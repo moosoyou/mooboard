@@ -1,65 +1,170 @@
-import Image from "next/image";
+"use client";
+
+import { useMemo, useState } from "react";
+import { TickerTape } from "@/components/TickerTape";
+import { Watchlist } from "@/components/Watchlist";
+import { PriceChart } from "@/components/PriceChart";
+import { NewsFeed } from "@/components/NewsFeed";
+import { SymbolSearch } from "@/components/SymbolSearch";
+import { Clock } from "@/components/Clock";
+import { StatusBanner } from "@/components/StatusBanner";
+import { PortfolioPanel } from "@/components/PortfolioPanel";
+import { MoversPanel } from "@/components/MoversPanel";
+import { CalendarPanel } from "@/components/CalendarPanel";
+import { useWatchlist } from "@/lib/useWatchlist";
+import { useTradeStream } from "@/lib/useTradeStream";
+
+type View = "markets" | "portfolio" | "movers" | "calendar";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "markets", label: "Markets" },
+  { id: "portfolio", label: "Portfolio" },
+  { id: "movers", label: "Movers" },
+  { id: "calendar", label: "Calendar" },
+];
 
 export default function Home() {
+  const { symbols, add, remove, reorder, loaded } = useWatchlist();
+  const [active, setActive] = useState("AAPL");
+  const [view, setView] = useState<View>("markets");
+
+  const streamSymbols = useMemo(
+    () => [...new Set([active, ...symbols])],
+    [active, symbols],
+  );
+  const { prices: livePrices, streaming } = useTradeStream(streamSymbols);
+
+  function handleAdd(symbol: string) {
+    add(symbol);
+    setActive(symbol);
+    setView("markets");
+  }
+
+  function handleRemove(symbol: string) {
+    remove(symbol);
+    if (symbol === active) {
+      const next = symbols.find((s) => s !== symbol);
+      if (next) setActive(next);
+    }
+  }
+
+  /** Selecting a symbol anywhere jumps to the chart. */
+  function jumpTo(symbol: string) {
+    setActive(symbol);
+    setView("markets");
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex h-screen flex-col overflow-hidden">
+      {/* Top bar */}
+      <header className="flex items-center gap-3 border-b border-border-strong bg-panel px-4 py-2">
+        <span className="text-lg font-black tracking-tight text-accent">
+          MOO<span className="text-text">BOARD</span>
+        </span>
+
+        {/* View nav */}
+        <nav className="ml-2 flex items-center gap-0.5">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              onClick={() => setView(v.id)}
+              className={`rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                view === v.id
+                  ? "bg-panel-2 text-text"
+                  : "text-text-faint hover:text-text-dim"
+              }`}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {v.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="ml-2 flex-1">
+          <SymbolSearch onSelect={handleAdd} />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        <span
+          className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider md:flex"
+          title={streaming ? "Live streaming via WebSocket" : "Polling every 10s"}
+        >
+          <span
+            className="inline-block h-1.5 w-1.5 rounded-full"
+            style={{
+              background: streaming ? "var(--up)" : "var(--text-faint)",
+              boxShadow: streaming ? "0 0 6px var(--up)" : "none",
+            }}
+          />
+          <span className="text-text-faint">{streaming ? "Live" : "Polling"}</span>
+        </span>
+        <Clock />
+      </header>
+
+      <TickerTape />
+      <StatusBanner />
+
+      {/* Views */}
+      {view === "markets" && (
+        <main className="grid flex-1 grid-cols-1 gap-px overflow-hidden bg-border lg:grid-cols-[260px_1fr_320px]">
+          <section className="flex min-h-0 flex-col bg-panel">
+            <PanelHeader title="Watchlist" subtitle={`${symbols.length} symbols`} />
+            {loaded && (
+              <Watchlist
+                symbols={symbols}
+                active={active}
+                livePrices={livePrices}
+                onSelect={setActive}
+                onRemove={handleRemove}
+                onReorder={reorder}
+              />
+            )}
+          </section>
+
+          <section className="flex min-h-[460px] flex-col bg-panel lg:min-h-0">
+            <PriceChart symbol={active} livePrice={livePrices[active]} />
+          </section>
+
+          <section className="flex min-h-0 flex-col bg-panel">
+            <NewsFeed symbol={active} />
+          </section>
+        </main>
+      )}
+
+      {view === "portfolio" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          <PortfolioPanel livePrices={livePrices} onSelect={jumpTo} />
+        </main>
+      )}
+
+      {view === "movers" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          <MoversPanel livePrices={livePrices} onSelect={jumpTo} />
+        </main>
+      )}
+
+      {view === "calendar" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          <CalendarPanel onSelect={jumpTo} />
+        </main>
+      )}
+    </div>
+  );
+}
+
+function PanelHeader({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between border-b border-border px-3 py-2">
+      <span className="text-[10px] uppercase tracking-wider text-text-faint">
+        {title}
+      </span>
+      {subtitle && (
+        <span className="num text-[10px] text-text-faint">{subtitle}</span>
+      )}
     </div>
   );
 }

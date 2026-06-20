@@ -1,0 +1,76 @@
+export interface Quote {
+  symbol: string;
+  price: number;
+  change: number;
+  changePct: number;
+  high: number;
+  low: number;
+  open: number;
+  prevClose: number;
+  /** epoch seconds of last update */
+  t: number;
+}
+
+export interface Candle {
+  /** epoch seconds */
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface NewsItem {
+  id: string;
+  headline: string;
+  summary: string;
+  source: string;
+  url: string;
+  datetime: number;
+  related?: string;
+  image?: string;
+}
+
+export interface SearchResult {
+  symbol: string;
+  description: string;
+  type: string;
+}
+
+export type Resolution = "1day" | "1week" | "1h" | "15min" | "5min";
+
+export interface Mover {
+  symbol: string;
+  name: string;
+  sector: string;
+  price: number;
+  change: number;
+  changePct: number;
+}
+
+export interface EarningsEvent {
+  symbol: string;
+  date: string; // YYYY-MM-DD
+  hour: string; // "bmo" | "amc" | "dmh" | ""
+  epsEstimate: number | null;
+  epsActual: number | null;
+  revenueEstimate: number | null;
+  revenueActual: number | null;
+}
+
+export interface IpoEvent {
+  symbol: string;
+  name: string;
+  date: string;
+  exchange: string;
+  priceRange: string;
+  shares: number | null;
+}
+
+/** A single streamed trade tick. */
+export interface Trade {
+  symbol: string;
+  price: number;
+  t: number;
+}

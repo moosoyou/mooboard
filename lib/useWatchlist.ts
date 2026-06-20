@@ -1,0 +1,51 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+const KEY = "mooboard.watchlist.v1";
+const DEFAULT = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META"];
+
+export function useWatchlist() {
+  const [symbols, setSymbols] = useState<string[]>(DEFAULT);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) setSymbols(parsed);
+      }
+    } catch {
+      /* ignore */
+    }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (loaded) localStorage.setItem(KEY, JSON.stringify(symbols));
+  }, [symbols, loaded]);
+
+  const add = useCallback((s: string) => {
+    const sym = s.trim().toUpperCase();
+    if (!sym) return;
+    setSymbols((prev) => (prev.includes(sym) ? prev : [...prev, sym]));
+  }, []);
+
+  const remove = useCallback((s: string) => {
+    setSymbols((prev) => prev.filter((x) => x !== s));
+  }, []);
+
+  const reorder = useCallback((from: number, to: number) => {
+    setSymbols((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length)
+        return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }, []);
+
+  return { symbols, add, remove, reorder, loaded };
+}

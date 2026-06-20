@@ -1,0 +1,51 @@
+export function fmtPrice(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  const abs = Math.abs(n);
+  const decimals = abs >= 1000 ? 2 : abs >= 1 ? 2 : 4;
+  return n.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/** Always 2 decimals with thousands separators — for dollar amounts. */
+export function fmtMoney(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  return n.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function fmtChange(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  const sign = n > 0 ? "+" : "";
+  return sign + fmtPrice(n);
+}
+
+export function fmtPct(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)}%`;
+}
+
+export function fmtVolume(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n) || n === 0) return "—";
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+  return String(n);
+}
+
+export function timeAgo(epochSeconds: number): string {
+  const diff = Date.now() / 1000 - epochSeconds;
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
+export function colorClass(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n) || n === 0) return "text-text-dim";
+  return n > 0 ? "text-up" : "text-down";
+}

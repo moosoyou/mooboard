@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mooboard
 
-## Getting Started
+A real-time, Bloomberg-style investment terminal in the browser. Live quotes, an
+interactive candlestick chart, and a market/company news feed — all in a dense,
+dark, keyboard-friendly dashboard.
 
-First, run the development server:
+## Stack
+
+- **Next.js 16** (App Router) + **React 19** + **TypeScript**
+- **Tailwind CSS v4** — custom terminal theme in `app/globals.css`
+- **TanStack Query** — polling, caching, background refresh
+- **TradingView Advanced Chart** widget — full charting (indicators, drawing
+  tools, timeframes), no data key required
+
+## Features
+
+Four views, switchable from the top nav (**Markets · Portfolio · Movers ·
+Calendar**). Selecting a ticker anywhere jumps to its chart.
+
+- **Ticker tape** — scrolling index/megacap quotes across the top.
+- **Watchlist** — live quotes, **drag-to-reorder**, sortable columns,
+  price-flash on update, add via search, remove inline. Persisted to
+  `localStorage`.
+- **Interactive chart** — TradingView Advanced Chart (candlesticks, all
+  timeframes, dozens of indicators, drawing tools). Click any watchlist row to
+  load it; a Finnhub-driven quote header sits above for watchlist consistency.
+- **News feed** — toggle between general market news and headlines for the
+  selected symbol.
+- **Portfolio / P&L** — add holdings (symbol, shares, avg cost), with live
+  market value, total & day P&L, and an allocation bar. Persisted to
+  `localStorage`.
+- **Movers & heatmap** — top gainers/losers and a sector heatmap computed from a
+  curated large-cap universe (`lib/universe.ts`).
+- **Calendar** — upcoming earnings and IPOs (next 14 days) from Finnhub.
+- **Streaming quotes** — a server-sent-events route proxies Finnhub's trade
+  WebSocket so prices tick live (during market hours) without exposing the key.
+  Falls back to polling; a **Live / Polling** dot in the header shows which.
+- **Market session clock** — ET time with PRE / OPEN / AFTER / CLOSED indicator.
+
+## Data sources
+
+Quotes, news, and search are fetched **server-side** through API routes
+(`app/api/*`) so your keys never reach the browser. The chart is powered by the
+TradingView widget, which supplies its own data — no key needed.
+
+| Source                                 | Powers               | Free tier         |
+| -------------------------------------- | -------------------- | ----------------- |
+| [Finnhub](https://finnhub.io/register) | quotes, news, search | 60 req/min        |
+| TradingView widget                     | the chart            | free, no key      |
+| [Twelve Data](https://twelvedata.com)  | _optional_ `/api/candles` | 800 req/day  |
+
+So a single free **Finnhub** key takes the whole dashboard live. Without it,
+quotes/news fall back to **realistic simulated data** (a "DEMO DATA" banner shows
+when this is the case); the chart is live regardless.
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.local.example .env.local   # then paste your keys (optional)
+npm run dev                        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+To go live, add `FINNHUB_API_KEY` and `TWELVEDATA_API_KEY` to `.env.local` and
+restart the dev server.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Project layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+app/
+  api/{quote,candles,news,search,status,movers,calendar,stream}/route.ts
+                                                     server-side data proxies
+  page.tsx                                           views + nav + live stream
+  providers.tsx                                      TanStack Query provider
+components/   TickerTape, Watchlist, PriceChart, NewsFeed, SymbolSearch, Clock,
+              PortfolioPanel, MoversPanel, CalendarPanel, StatusBanner
+lib/
+  providers.ts      real APIs + mock fallback (server-only)
+  hooks.ts          client query hooks
+  useTradeStream.ts SSE consumer for live trade ticks
+  useWatchlist.ts   localStorage watchlist (+ reorder)
+  usePortfolio.ts   localStorage holdings
+  universe.ts       curated large-cap universe for movers/heatmap
+  mock.ts           deterministic demo-data generator
+  format.ts         number / price / money / time formatting
+```
 
-## Learn More
+## Roadmap ideas
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Multiple named watchlists & saved workspaces
+- Drag-resizable multi-pane layouts
+- Fundamentals, options chains, economic calendar (needs paid data tier)
+- Alerts on price / % moves
+- Crypto & FX coverage
+```

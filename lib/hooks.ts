@@ -1,0 +1,99 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import type {
+  Candle,
+  EarningsEvent,
+  IpoEvent,
+  Mover,
+  NewsItem,
+  Quote,
+  Resolution,
+  SearchResult,
+} from "./types";
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  return res.json();
+}
+
+export function useQuotes(symbols: string[]) {
+  const key = symbols.join(",");
+  return useQuery({
+    queryKey: ["quotes", key],
+    queryFn: () =>
+      fetchJson<{ quotes: Quote[] }>(
+        `/api/quote?symbols=${encodeURIComponent(key)}`,
+      ).then((d) => d.quotes),
+    enabled: symbols.length > 0,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useCandles(symbol: string, resolution: Resolution) {
+  return useQuery({
+    queryKey: ["candles", symbol, resolution],
+    queryFn: () =>
+      fetchJson<{ candles: Candle[] }>(
+        `/api/candles?symbol=${encodeURIComponent(symbol)}&resolution=${resolution}`,
+      ).then((d) => d.candles),
+    enabled: !!symbol,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useNews(symbol?: string) {
+  return useQuery({
+    queryKey: ["news", symbol ?? "general"],
+    queryFn: () =>
+      fetchJson<{ news: NewsItem[] }>(
+        `/api/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`,
+      ).then((d) => d.news),
+    refetchInterval: 120_000,
+  });
+}
+
+export function useMovers() {
+  return useQuery({
+    queryKey: ["movers"],
+    queryFn: () =>
+      fetchJson<{ movers: Mover[] }>("/api/movers").then((d) => d.movers),
+    refetchInterval: 20_000,
+  });
+}
+
+export function useEarningsCalendar(from: string, to: string) {
+  return useQuery({
+    queryKey: ["calendar", "earnings", from, to],
+    queryFn: () =>
+      fetchJson<{ earnings: EarningsEvent[] }>(
+        `/api/calendar?type=earnings&from=${from}&to=${to}`,
+      ).then((d) => d.earnings),
+    staleTime: 600_000,
+  });
+}
+
+export function useIpoCalendar(from: string, to: string) {
+  return useQuery({
+    queryKey: ["calendar", "ipo", from, to],
+    queryFn: () =>
+      fetchJson<{ ipos: IpoEvent[] }>(
+        `/api/calendar?type=ipo&from=${from}&to=${to}`,
+      ).then((d) => d.ipos),
+    staleTime: 600_000,
+  });
+}
+
+export function useSearch(q: string) {
+  return useQuery({
+    queryKey: ["search", q],
+    queryFn: () =>
+      fetchJson<{ results: SearchResult[] }>(
+        `/api/search?q=${encodeURIComponent(q)}`,
+      ).then((d) => d.results),
+    enabled: q.trim().length >= 1,
+    staleTime: 300_000,
+  });
+}
