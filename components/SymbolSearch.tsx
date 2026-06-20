@@ -38,8 +38,14 @@ export function SymbolSearch({
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const first = results?.[0]?.symbol;
-    if (first) choose(first);
-    else if (q.trim()) choose(q.trim());
+    if (first) {
+      choose(first);
+      return;
+    }
+    // No match — only accept free text that looks like a ticker, never a
+    // company name (which would resolve to nothing / break the chart).
+    const raw = q.trim().toUpperCase();
+    if (/^[A-Z][A-Z0-9.\-:]{0,9}$/.test(raw)) choose(raw);
   }
 
   return (

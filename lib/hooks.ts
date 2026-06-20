@@ -27,7 +27,7 @@ export function useQuotes(symbols: string[]) {
         `/api/quote?symbols=${encodeURIComponent(key)}`,
       ).then((d) => d.quotes),
     enabled: symbols.length > 0,
-    refetchInterval: 10_000,
+    refetchInterval: 15_000,
   });
 }
 
@@ -60,7 +60,7 @@ export function useMovers() {
     queryKey: ["movers"],
     queryFn: () =>
       fetchJson<{ movers: Mover[] }>("/api/movers").then((d) => d.movers),
-    refetchInterval: 20_000,
+    refetchInterval: 30_000,
   });
 }
 

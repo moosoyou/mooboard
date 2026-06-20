@@ -45,15 +45,45 @@ async function fetchJson(url: string, ttlMs: number): Promise<any> {
   return json;
 }
 
+/**
+ * Quote cache TTL. Finnhub's free tier allows 60 req/min and each symbol is a
+ * separate call (no batch), so we cache generously and let the streaming
+ * WebSocket provide intraday freshness. This keeps us comfortably under the
+ * limit even with the tape + watchlist + movers all polling.
+ */
+const QUOTE_TTL = 60_000;
+
+/** Last successful real quote per symbol — served on transient errors so we
+ * never show a fabricated price when a real key is configured. */
+const lastGoodQuote = new Map<string, Quote>();
+
+function emptyQuote(symbol: string): Quote {
+  return {
+    symbol,
+    price: 0,
+    change: 0,
+    changePct: 0,
+    high: 0,
+    low: 0,
+    open: 0,
+    prevClose: 0,
+    t: 0,
+  };
+}
+
 export async function getQuote(symbol: string): Promise<Quote> {
+  // No key → demo mode (a banner tells the user it's simulated).
   if (!hasFinnhub) return mockQuote(symbol);
   try {
     const j = await fetchJson(
       `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
-      8000,
+      QUOTE_TTL,
     );
-    if (j.c == null || j.c === 0) return mockQuote(symbol);
-    return {
+    if (j.c == null || j.c === 0) {
+      // Unknown symbol or no data — never fabricate; serve last good or empty.
+      return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
+    }
+    const q: Quote = {
       symbol,
       price: j.c,
       change: j.d ?? 0,
@@ -64,8 +94,11 @@ export async function getQuote(symbol: string): Promise<Quote> {
       prevClose: j.pc ?? 0,
       t: j.t ?? Math.floor(Date.now() / 1000),
     };
+    lastGoodQuote.set(symbol, q);
+    return q;
   } catch {
-    return mockQuote(symbol);
+    // Rate-limited / network error: serve last known good, otherwise empty.
+    return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
   }
 }
 
