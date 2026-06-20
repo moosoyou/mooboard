@@ -32,6 +32,14 @@ export function useWatchlist() {
     setSymbols((prev) => (prev.includes(sym) ? prev : [...prev, sym]));
   }, []);
 
+  const addMany = useCallback((syms: string[]) => {
+    const clean = syms.map((s) => s.trim().toUpperCase()).filter(Boolean);
+    setSymbols((prev) => {
+      const set = new Set(prev);
+      return [...prev, ...clean.filter((s) => !set.has(s))];
+    });
+  }, []);
+
   const remove = useCallback((s: string) => {
     setSymbols((prev) => prev.filter((x) => x !== s));
   }, []);
@@ -47,5 +55,5 @@ export function useWatchlist() {
     });
   }, []);
 
-  return { symbols, add, remove, reorder, loaded };
+  return { symbols, add, addMany, remove, reorder, loaded };
 }

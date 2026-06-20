@@ -8,6 +8,7 @@ import { NewsFeed } from "@/components/NewsFeed";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { Clock } from "@/components/Clock";
 import { StatusBanner } from "@/components/StatusBanner";
+import { PresetMenu } from "@/components/PresetMenu";
 import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
@@ -24,7 +25,7 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 export default function Home() {
-  const { symbols, add, remove, reorder, loaded } = useWatchlist();
+  const { symbols, add, addMany, remove, reorder, loaded } = useWatchlist();
   const [active, setActive] = useState("AAPL");
   const [view, setView] = useState<View>("markets");
 
@@ -52,6 +53,11 @@ export default function Home() {
   function jumpTo(symbol: string) {
     setActive(symbol);
     setView("markets");
+  }
+
+  function handleAddGroup(syms: string[]) {
+    addMany(syms);
+    if (syms[0]) setActive(syms[0]);
   }
 
   return (
@@ -106,7 +112,17 @@ export default function Home() {
       {view === "markets" && (
         <main className="grid flex-1 grid-cols-1 gap-px overflow-hidden bg-border lg:grid-cols-[260px_1fr_320px]">
           <section className="flex min-h-0 flex-col bg-panel">
-            <PanelHeader title="Watchlist" subtitle={`${symbols.length} symbols`} />
+            <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-text-faint">
+                Watchlist
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="num text-[10px] text-text-faint">
+                  {symbols.length}
+                </span>
+                <PresetMenu onAdd={handleAddGroup} />
+              </div>
+            </div>
             {loaded && (
               <Watchlist
                 symbols={symbols}
@@ -145,25 +161,6 @@ export default function Home() {
         <main className="flex-1 overflow-hidden bg-panel">
           <CalendarPanel onSelect={jumpTo} />
         </main>
-      )}
-    </div>
-  );
-}
-
-function PanelHeader({
-  title,
-  subtitle,
-}: {
-  title: string;
-  subtitle?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between border-b border-border px-3 py-2">
-      <span className="text-[10px] uppercase tracking-wider text-text-faint">
-        {title}
-      </span>
-      {subtitle && (
-        <span className="num text-[10px] text-text-faint">{subtitle}</span>
       )}
     </div>
   );

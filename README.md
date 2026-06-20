@@ -43,11 +43,19 @@ Quotes, news, and search are fetched **server-side** through API routes
 (`app/api/*`) so your keys never reach the browser. The chart is powered by the
 TradingView widget, which supplies its own data — no key needed.
 
-| Source                                 | Powers               | Free tier         |
-| -------------------------------------- | -------------------- | ----------------- |
-| [Finnhub](https://finnhub.io/register) | quotes, news, search | 60 req/min        |
-| TradingView widget                     | the chart            | free, no key      |
-| [Twelve Data](https://twelvedata.com)  | _optional_ `/api/candles` | 800 req/day  |
+| Source                                 | Powers                          | Free tier    |
+| -------------------------------------- | ------------------------------- | ------------ |
+| [Finnhub](https://finnhub.io/register) | US quotes, news, search         | 60 req/min   |
+| TradingView widget                     | US charts                       | free, no key |
+| Yahoo Finance                          | international quotes + charts (e.g. `.HK`) | free, no key |
+| [Twelve Data](https://twelvedata.com)  | _optional_ US `/api/candles`    | 800 req/day  |
+
+**International coverage:** any symbol with an exchange suffix (e.g. `2269.HK`,
+`7203.T`) is routed to Yahoo Finance for quotes and charts, since Finnhub's free
+tier and the free TradingView widget don't cover non-US listings. These quotes
+show their native currency and are ~15-min delayed (and don't use the streaming
+WebSocket, which is US-only). A one-click **HK Healthcare** preset (the "+ Group"
+button in the watchlist header) adds a curated set of HK pharma/biotech names.
 
 So a single free **Finnhub** key takes the whole dashboard live. Without it,
 quotes/news fall back to **realistic simulated data** (a "DEMO DATA" banner shows

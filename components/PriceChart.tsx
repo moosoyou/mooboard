@@ -3,11 +3,32 @@
 import { useEffect, useId, useRef } from "react";
 import { useQuotes } from "@/lib/hooks";
 import { colorClass, fmtChange, fmtPct, fmtPrice } from "@/lib/format";
+import { LightweightChart } from "./LightweightChart";
 
 declare global {
   interface Window {
     TradingView?: { widget: new (config: Record<string, unknown>) => unknown };
   }
+}
+
+/** Map our symbols (e.g. "2269.HK") to TradingView exchange-prefixed symbols
+ * (e.g. "HKEX:2269") so the chart resolves international listings. */
+const TV_EXCHANGE: Record<string, string> = {
+  HK: "HKEX", T: "TSE", SS: "SSE", SZ: "SZSE", L: "LSE", TW: "TWSE",
+  KS: "KRX", PA: "EURONEXT", DE: "XETR", SW: "SIX", AS: "EURONEXT",
+  TO: "TSX", NS: "NSE", BO: "BSE", MI: "MIL", MC: "BME", AX: "ASX",
+  SI: "SGX",
+};
+
+function tvSymbol(symbol: string): string {
+  const dot = symbol.lastIndexOf(".");
+  if (dot === -1) return symbol;
+  const base = symbol.slice(0, dot);
+  const exchange = TV_EXCHANGE[symbol.slice(dot + 1).toUpperCase()];
+  if (!exchange) return symbol;
+  // HKEX tickers drop leading zeros (0700 -> 700).
+  const code = exchange === "HKEX" ? String(parseInt(base, 10)) : base;
+  return `${exchange}:${code}`;
 }
 
 let tvScriptPromise: Promise<void> | null = null;
@@ -43,11 +64,16 @@ export function PriceChart({
         }
       : base;
 
+  // International symbols (e.g. .HK) can't render in the free TradingView
+  // widget, so we draw them ourselves from Yahoo candles.
+  const international = symbol.includes(".");
+
   const rawId = useId().replace(/[:]/g, "");
   const containerId = `tv_${rawId}`;
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (international) return;
     let cancelled = false;
     loadTradingView().then(() => {
       if (cancelled || !containerRef.current || !window.TradingView) return;
@@ -55,7 +81,7 @@ export function PriceChart({
       new window.TradingView.widget({
         container_id: containerId,
         autosize: true,
-        symbol,
+        symbol: tvSymbol(symbol),
         interval: "D",
         timezone: "America/New_York",
         theme: "dark",
@@ -74,7 +100,7 @@ export function PriceChart({
     return () => {
       cancelled = true;
     };
-  }, [symbol, containerId]);
+  }, [symbol, containerId, international]);
 
   return (
     <div className="flex h-full flex-col">
@@ -84,13 +110,20 @@ export function PriceChart({
         {quote && quote.price > 0 && (
           <>
             <span className="num text-lg text-text">{fmtPrice(quote.price)}</span>
+            {quote.currency && quote.currency !== "USD" && (
+              <span className="text-[11px] font-medium text-text-faint">
+                {quote.currency}
+              </span>
+            )}
             <span className={`num text-sm ${colorClass(quote.change)}`}>
               {fmtChange(quote.change)} ({fmtPct(quote.changePct)})
             </span>
             <span className="num ml-auto hidden gap-4 text-[11px] text-text-dim sm:flex">
-              <span>
-                <span className="text-text-faint">O</span> {fmtPrice(quote.open)}
-              </span>
+              {quote.open > 0 && (
+                <span>
+                  <span className="text-text-faint">O</span> {fmtPrice(quote.open)}
+                </span>
+              )}
               <span>
                 <span className="text-text-faint">H</span> {fmtPrice(quote.high)}
               </span>
@@ -106,10 +139,16 @@ export function PriceChart({
         )}
       </div>
 
-      {/* TradingView Advanced Chart */}
-      <div className="relative flex-1">
-        <div id={containerId} ref={containerRef} className="absolute inset-0" />
-      </div>
+      {/* Chart body: TradingView for US, self-hosted for international */}
+      {international ? (
+        <div className="relative flex-1">
+          <LightweightChart symbol={symbol} />
+        </div>
+      ) : (
+        <div className="relative flex-1">
+          <div id={containerId} ref={containerRef} className="absolute inset-0" />
+        </div>
+      )}
     </div>
   );
 }

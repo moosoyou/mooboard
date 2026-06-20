@@ -9,6 +9,8 @@ export interface Quote {
   prevClose: number;
   /** epoch seconds of last update */
   t: number;
+  /** ISO currency code, e.g. "USD" or "HKD". */
+  currency?: string;
 }
 
 export interface Candle {

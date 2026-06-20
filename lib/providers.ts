@@ -38,7 +38,11 @@ function setCache(key: string, data: unknown, ttlMs: number) {
 async function fetchJson(url: string, ttlMs: number): Promise<any> {
   const cached = getCache<any>(url);
   if (cached) return cached;
-  const res = await fetch(url, { next: { revalidate: 0 } });
+  const res = await fetch(url, {
+    next: { revalidate: 0 },
+    // Yahoo Finance rejects requests without a browser-like User-Agent.
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; Mooboard/1.0)" },
+  });
   if (!res.ok) throw new Error(`Upstream ${res.status}`);
   const json = await res.json();
   setCache(url, json, ttlMs);
@@ -71,7 +75,48 @@ function emptyQuote(symbol: string): Quote {
   };
 }
 
+/** International listings (e.g. "2269.HK", "7203.T") carry an exchange suffix.
+ * Finnhub's free tier can't quote these, so we route them to Yahoo Finance. */
+function isInternational(symbol: string): boolean {
+  return symbol.includes(".");
+}
+
+/** Quote an international symbol via Yahoo Finance (free, no key, global). */
+async function getYahooQuote(symbol: string): Promise<Quote> {
+  try {
+    const j = await fetchJson(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`,
+      QUOTE_TTL,
+    );
+    const m = j?.chart?.result?.[0]?.meta;
+    if (!m || m.regularMarketPrice == null) {
+      return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
+    }
+    const price = m.regularMarketPrice;
+    const prevClose = m.chartPreviousClose ?? m.previousClose ?? price;
+    const change = price - prevClose;
+    const q: Quote = {
+      symbol,
+      price,
+      change,
+      changePct: prevClose ? (change / prevClose) * 100 : 0,
+      high: m.regularMarketDayHigh ?? 0,
+      low: m.regularMarketDayLow ?? 0,
+      open: m.regularMarketOpen ?? 0,
+      prevClose,
+      t: m.regularMarketTime ?? Math.floor(Date.now() / 1000),
+      currency: m.currency ?? undefined,
+    };
+    lastGoodQuote.set(symbol, q);
+    return q;
+  } catch {
+    return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
+  }
+}
+
 export async function getQuote(symbol: string): Promise<Quote> {
+  // International symbols always go to Yahoo (works with or without a key).
+  if (isInternational(symbol)) return getYahooQuote(symbol);
   // No key → demo mode (a banner tells the user it's simulated).
   if (!hasFinnhub) return mockQuote(symbol);
   try {
@@ -93,6 +138,7 @@ export async function getQuote(symbol: string): Promise<Quote> {
       open: j.o ?? 0,
       prevClose: j.pc ?? 0,
       t: j.t ?? Math.floor(Date.now() / 1000),
+      currency: "USD",
     };
     lastGoodQuote.set(symbol, q);
     return q;
@@ -114,10 +160,53 @@ const RES_OUTSIZE: Record<Resolution, number> = {
   "5min": 120,
 };
 
+/** Yahoo interval + range per resolution (used for international charts). */
+const YAHOO_RANGE: Record<Resolution, { interval: string; range: string }> = {
+  "1day": { interval: "1d", range: "1y" },
+  "1week": { interval: "1wk", range: "5y" },
+  "1h": { interval: "1h", range: "1mo" },
+  "15min": { interval: "15m", range: "5d" },
+  "5min": { interval: "5m", range: "5d" },
+};
+
+async function getYahooCandles(
+  symbol: string,
+  resolution: Resolution,
+): Promise<Candle[]> {
+  const { interval, range } = YAHOO_RANGE[resolution] ?? YAHOO_RANGE["1day"];
+  try {
+    const j = await fetchJson(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+      60000,
+    );
+    const r = j?.chart?.result?.[0];
+    const ts: number[] = r?.timestamp ?? [];
+    const q = r?.indicators?.quote?.[0];
+    if (!ts.length || !q) return [];
+    const out: Candle[] = [];
+    for (let i = 0; i < ts.length; i++) {
+      if (q.open[i] == null || q.close[i] == null) continue;
+      out.push({
+        time: ts[i],
+        open: q.open[i],
+        high: q.high[i],
+        low: q.low[i],
+        close: q.close[i],
+        volume: q.volume[i] ?? 0,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export async function getCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
+  // International listings → Yahoo (TradingView's free widget can't chart them).
+  if (isInternational(symbol)) return getYahooCandles(symbol, resolution);
   const outputsize = RES_OUTSIZE[resolution] ?? 180;
   if (!hasTwelve) return mockCandles(symbol, outputsize);
   try {
@@ -247,6 +336,20 @@ export async function getIpoCalendar(
   }
 }
 
+/** Exchange suffixes we can quote via Yahoo. Keeps US tickers plus the major
+ * global exchanges (HK first-class) and drops noisy minor cross-listings. */
+const INTL_SUFFIXES = new Set([
+  "HK", "T", "SS", "SZ", "TW", "KS", "KQ", "L", "PA", "DE", "SW", "AS", "MI",
+  "MC", "TO", "V", "NS", "BO", "SI", "AX", "HE", "ST", "CO", "OL", "BR", "LS",
+]);
+
+function isSearchable(symbol: string | undefined): boolean {
+  if (!symbol) return false;
+  const dot = symbol.lastIndexOf(".");
+  if (dot === -1) return true; // US-listed
+  return INTL_SUFFIXES.has(symbol.slice(dot + 1).toUpperCase());
+}
+
 export async function searchSymbols(q: string): Promise<SearchResult[]> {
   if (!hasFinnhub) {
     const upper = q.toUpperCase();
@@ -261,8 +364,8 @@ export async function searchSymbols(q: string): Promise<SearchResult[]> {
     );
     if (!Array.isArray(j.result)) return [];
     return j.result
-      .filter((r: any) => r.symbol && !r.symbol.includes("."))
-      .slice(0, 12)
+      .filter((r: any) => isSearchable(r.symbol))
+      .slice(0, 14)
       .map((r: any) => ({
         symbol: r.symbol,
         description: r.description ?? "",
