@@ -174,11 +174,18 @@ export function Watchlist({
             >
               <div className="flex min-w-0 items-center gap-2">
                 {isActive && (
-                  <span className="h-3.5 w-0.5 shrink-0 rounded bg-accent" />
+                  <span className="h-7 w-0.5 shrink-0 rounded bg-accent" />
                 )}
-                <span className="num truncate font-semibold text-text">
-                  {q.symbol}
-                </span>
+                <div className="min-w-0">
+                  <div className="num truncate font-semibold leading-tight text-text">
+                    {q.symbol}
+                  </div>
+                  {q.name && (
+                    <div className="truncate text-[10px] leading-tight text-text-faint">
+                      {q.name}
+                    </div>
+                  )}
+                </div>
               </div>
               <span className="num text-right text-text-dim">
                 {q.price ? fmtPrice(q.price) : "—"}

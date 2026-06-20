@@ -5,8 +5,10 @@ import { PRESETS } from "@/lib/presets";
 
 export function PresetMenu({
   onAdd,
+  onClear,
 }: {
   onAdd: (symbols: string[]) => void;
+  onClear: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -45,6 +47,15 @@ export function PresetMenu({
               </span>
             </button>
           ))}
+          <button
+            onClick={() => {
+              onClear();
+              setOpen(false);
+            }}
+            className="w-full border-t border-border px-3 py-2 text-left text-xs text-text-faint hover:bg-panel-2 hover:text-down"
+          >
+            Clear watchlist
+          </button>
         </div>
       )}
     </div>

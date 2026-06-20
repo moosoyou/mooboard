@@ -25,8 +25,9 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 export default function Home() {
-  const { symbols, add, addMany, remove, reorder, loaded } = useWatchlist();
-  const [active, setActive] = useState("AAPL");
+  const { symbols, add, addMany, remove, reorder, clear, loaded } =
+    useWatchlist();
+  const [active, setActive] = useState("2359.HK");
   const [view, setView] = useState<View>("markets");
 
   const streamSymbols = useMemo(
@@ -120,7 +121,7 @@ export default function Home() {
                 <span className="num text-[10px] text-text-faint">
                   {symbols.length}
                 </span>
-                <PresetMenu onAdd={handleAddGroup} />
+                <PresetMenu onAdd={handleAddGroup} onClear={clear} />
               </div>
             </div>
             {loaded && (

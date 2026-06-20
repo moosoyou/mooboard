@@ -81,6 +81,28 @@ function isInternational(symbol: string): boolean {
   return symbol.includes(".");
 }
 
+/** Company-name cache. Names are static, so we keep them for the process
+ * lifetime. Seeded from the curated universe so megacaps/movers need no extra
+ * profile calls; other US tickers are looked up once via Finnhub profile2. */
+const nameCache = new Map<string, string>(
+  UNIVERSE.map((u) => [u.symbol, u.name]),
+);
+
+/** Lazily fetch and cache a US company name (fire-and-forget, never blocks). */
+async function warmName(symbol: string): Promise<void> {
+  if (!hasFinnhub || nameCache.has(symbol)) return;
+  nameCache.set(symbol, ""); // mark in-flight to avoid duplicate fetches
+  try {
+    const j = await fetchJson(
+      `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
+      7 * 86400_000,
+    );
+    if (j?.name) nameCache.set(symbol, j.name);
+  } catch {
+    nameCache.delete(symbol); // allow a retry later
+  }
+}
+
 /** Quote an international symbol via Yahoo Finance (free, no key, global). */
 async function getYahooQuote(symbol: string): Promise<Quote> {
   try {
@@ -106,6 +128,7 @@ async function getYahooQuote(symbol: string): Promise<Quote> {
       prevClose,
       t: m.regularMarketTime ?? Math.floor(Date.now() / 1000),
       currency: m.currency ?? undefined,
+      name: m.shortName || m.longName || undefined,
     };
     lastGoodQuote.set(symbol, q);
     return q;
@@ -139,7 +162,9 @@ export async function getQuote(symbol: string): Promise<Quote> {
       prevClose: j.pc ?? 0,
       t: j.t ?? Math.floor(Date.now() / 1000),
       currency: "USD",
+      name: nameCache.get(symbol) || undefined,
     };
+    if (!nameCache.has(symbol)) void warmName(symbol);
     lastGoodQuote.set(symbol, q);
     return q;
   } catch {

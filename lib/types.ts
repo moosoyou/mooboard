@@ -11,6 +11,8 @@ export interface Quote {
   t: number;
   /** ISO currency code, e.g. "USD" or "HKD". */
   currency?: string;
+  /** Company display name, e.g. "WuXi Biologics". */
+  name?: string;
 }
 
 export interface Candle {

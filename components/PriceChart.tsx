@@ -107,6 +107,11 @@ export function PriceChart({
       {/* Header — live quote from Finnhub, consistent with the watchlist */}
       <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-2.5">
         <span className="num text-lg font-bold text-text">{symbol}</span>
+        {quote?.name && (
+          <span className="max-w-[220px] truncate text-xs text-text-dim">
+            {quote.name}
+          </span>
+        )}
         {quote && quote.price > 0 && (
           <>
             <span className="num text-lg text-text">{fmtPrice(quote.price)}</span>

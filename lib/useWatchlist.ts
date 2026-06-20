@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PRESETS } from "./presets";
 
 const KEY = "mooboard.watchlist.v1";
-const DEFAULT = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META"];
+// Default coverage: China biopharma, market-cap ordered (first preset).
+const DEFAULT = PRESETS[0].symbols;
 
 export function useWatchlist() {
   const [symbols, setSymbols] = useState<string[]>(DEFAULT);
@@ -44,6 +46,8 @@ export function useWatchlist() {
     setSymbols((prev) => prev.filter((x) => x !== s));
   }, []);
 
+  const clear = useCallback(() => setSymbols([]), []);
+
   const reorder = useCallback((from: number, to: number) => {
     setSymbols((prev) => {
       if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length)
@@ -55,5 +59,5 @@ export function useWatchlist() {
     });
   }, []);
 
-  return { symbols, add, addMany, remove, reorder, loaded };
+  return { symbols, add, addMany, remove, reorder, clear, loaded };
 }
