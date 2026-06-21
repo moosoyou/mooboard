@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useHeatmap, useMovers } from "@/lib/hooks";
 import { REGIONS } from "@/lib/regions";
 import { colorClass, fmtMktCap, fmtPair, fmtPct, fmtPrice } from "@/lib/format";
+import { marketForRegion, type MarketId } from "@/lib/marketSession";
 
 type AssetClass = "equity" | "crypto";
 type Mode = "heatmap" | "movers" | "rank";
@@ -199,9 +200,12 @@ function TreeMap({
 
 export function MoversPanel({
   onSelect,
+  onContextChange,
 }: {
   livePrices?: Record<string, number>;
   onSelect: (s: string) => void;
+  /** Report the market currently shown so the header session label can match. */
+  onContextChange?: (market: MarketId) => void;
 }) {
   const [assetClass, setAssetClass] = useState<AssetClass>("equity");
   const [region, setRegion] = useState(EQUITY_REGIONS[0].id);
@@ -210,6 +214,11 @@ export function MoversPanel({
   const [mode, setMode] = useState<Mode>("heatmap");
 
   const isCrypto = assetClass === "crypto";
+
+  // Keep the parent informed of the active market (for the header session).
+  useEffect(() => {
+    onContextChange?.(isCrypto ? "crypto" : marketForRegion(region));
+  }, [isCrypto, region, onContextChange]);
   const eqHeat = useHeatmap(region, !isCrypto);
   const cryptoMov = useMovers(cryptoMarket, isCrypto);
   const isLoading = isCrypto ? cryptoMov.isLoading : eqHeat.isLoading;

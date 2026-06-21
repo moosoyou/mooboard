@@ -378,21 +378,25 @@ export async function getNews(
 ): Promise<NewsItem[]> {
   if (!hasFinnhub) return mockNews(symbol);
   try {
-    // Per-coin crypto news: filter the crypto category feed by coin keywords.
+    // Per-coin crypto news: filter the crypto category feed to items that
+    // actually mention the coin. Match the full name (e.g. "bitcoin") as a
+    // substring and the ticker only on a word boundary (so "OP" doesn't match
+    // "shop"). Returns only genuinely coin-specific items — possibly empty, so
+    // the UI can show an honest empty state instead of mislabeling the feed.
     if (symbol && isCrypto(symbol)) {
       const coin = symbol.replace(/-USD$/i, "").toUpperCase();
       const feed = await fetchJson(
         `https://finnhub.io/api/v1/news?category=crypto&token=${FINNHUB_KEY}`,
         120000,
       );
-      if (!Array.isArray(feed)) return mockNews(symbol);
+      if (!Array.isArray(feed)) return [];
       const items = mapNewsItems(feed, symbol);
-      const needles = [coin.toLowerCase(), CRYPTO_ALIASES[coin]].filter(Boolean);
-      const filtered = items.filter((n) => {
-        const t = `${n.headline} ${n.summary}`.toLowerCase();
-        return needles.some((w) => t.includes(w!));
+      const alias = CRYPTO_ALIASES[coin];
+      const tickerRe = new RegExp(`\\b${coin.replace(/[^A-Z0-9]/gi, "")}\\b`, "i");
+      return items.filter((n) => {
+        const t = `${n.headline} ${n.summary}`;
+        return (alias && t.toLowerCase().includes(alias)) || tickerRe.test(t);
       });
-      return filtered.length ? filtered : items;
     }
     // Tradfi perp → news for the underlying ticker (e.g. AAPL-XYZ → AAPL).
     if (symbol && isHlTradfi(symbol)) symbol = symbol.replace(/-XYZ$/i, "");
@@ -407,10 +411,12 @@ export async function getNews(
       url = `https://finnhub.io/api/v1/news?category=${opts?.crypto ? "crypto" : "general"}&token=${FINNHUB_KEY}`;
     }
     const j = await fetchJson(url, 120000);
-    if (!Array.isArray(j) || j.length === 0) return mockNews(symbol);
+    // Live mode: an empty company feed means no recent ticker-specific news —
+    // return [] so the UI shows an honest empty state (never fabricated news).
+    if (!Array.isArray(j) || j.length === 0) return [];
     return mapNewsItems(j, symbol);
   } catch {
-    return mockNews(symbol);
+    return [];
   }
 }
 

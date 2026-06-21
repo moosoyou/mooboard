@@ -20,6 +20,7 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
 import { isCryptoTabSymbol } from "@/lib/format";
 import { PRESETS } from "@/lib/presets";
+import type { BoardContext, MarketId } from "@/lib/marketSession";
 
 type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio";
 
@@ -40,6 +41,9 @@ export default function Home() {
   const [activeEquity, setActiveEquity] = useState("AAPL");
   const [activeCrypto, setActiveCrypto] = useState("SMSN-XYZ");
   const [view, setView] = useState<View>("equity");
+  // Market the Heatmap is currently showing (reported up by MoversPanel) so the
+  // header session label matches the selected region.
+  const [heatmapMarket, setHeatmapMarket] = useState<MarketId>("us");
 
   // Transient toast (e.g. "list duplicated"), auto-dismissed.
   const [toast, setToast] = useState<string | null>(null);
@@ -205,6 +209,17 @@ export default function Home() {
 
   const searchClass = view === "crypto" ? "crypto" : "equity";
 
+  const context: BoardContext =
+    view === "equity"
+      ? { board: "equity", symbol: activeEquity }
+      : view === "crypto"
+        ? { board: "crypto", symbol: activeCrypto }
+        : view === "heatmap"
+          ? { board: "heatmap", market: heatmapMarket }
+          : view === "portfolio"
+            ? { board: "portfolio" }
+            : { board: "calendar" };
+
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border-strong bg-panel px-3 py-2 lg:flex-nowrap lg:px-4">
@@ -251,7 +266,7 @@ export default function Home() {
           <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
         <div className="order-4 hidden lg:order-4 lg:block">
-          <MarketStatus streaming={streaming} lastUpdate={lastUpdate} pollSeconds={15} />
+          <MarketStatus streaming={streaming} lastUpdate={lastUpdate} pollSeconds={15} context={context} />
         </div>
         <div className="order-3 lg:order-5">
           <ThemeToggle />
@@ -271,7 +286,7 @@ export default function Home() {
 
       {view === "heatmap" && (
         <main className="flex-1 overflow-hidden bg-panel">
-          <MoversPanel livePrices={livePrices} onSelect={jumpTo} />
+          <MoversPanel livePrices={livePrices} onSelect={jumpTo} onContextChange={setHeatmapMarket} />
         </main>
       )}
       {view === "calendar" && (

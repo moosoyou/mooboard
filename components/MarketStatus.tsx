@@ -2,30 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { contextSession, marketOfContext, type BoardContext } from "@/lib/marketSession";
 
 interface Status {
   quotes: string;
   news: string;
   live: boolean;
-}
-
-/** NYSE regular-session state from the wall clock (Eastern time). */
-function usSession(now: Date): { label: string; tone: "open" | "ext" | "closed" } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    hour: "2-digit",
-    minute: "2-digit",
-    weekday: "short",
-    hour12: false,
-  }).formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  const wd = get("weekday");
-  const mins = (Number(get("hour")) % 24) * 60 + Number(get("minute"));
-  if (wd === "Sat" || wd === "Sun") return { label: "US market closed", tone: "closed" };
-  if (mins >= 570 && mins < 960) return { label: "US market open", tone: "open" }; // 9:30–16:00
-  if (mins >= 240 && mins < 570) return { label: "US pre-market", tone: "ext" }; // 4:00–9:30
-  if (mins >= 960 && mins < 1200) return { label: "US after-hours", tone: "ext" }; // 16:00–20:00
-  return { label: "US market closed", tone: "closed" };
 }
 
 function ago(ms: number): string {
@@ -45,10 +27,13 @@ export function MarketStatus({
   streaming,
   lastUpdate,
   pollSeconds = 15,
+  context,
 }: {
   streaming: boolean;
   lastUpdate: number;
   pollSeconds?: number;
+  /** Current board/symbol/region — drives the contextual session label. */
+  context: BoardContext;
 }) {
   const { data } = useQuery<Status>({
     queryKey: ["status"],
@@ -63,15 +48,16 @@ export function MarketStatus({
   }, []);
 
   const demo = data ? !data.live : false;
-  const session = usSession(new Date());
+  const session = contextSession(context, new Date());
   const sessionColor =
-    session.tone === "open" ? "var(--up)" : session.tone === "ext" ? "var(--accent)" : "var(--text-faint)";
+    session.state === "open" ? "var(--up)" : session.state === "closed" ? "var(--text-faint)" : "var(--text-dim)";
 
-  // "LIVE" only when the socket is actually delivering recent ticks — a
-  // connected-but-idle stream (e.g. market closed) reads as DELAYED/polling,
-  // so the badge never contradicts the session indicator.
+  // The live stream is US-equity only (Finnhub WS). "LIVE" therefore applies
+  // solely when the current context is US equities AND ticks are flowing —
+  // every other context (crypto, intl, FX, heatmap, mixed) is honestly DELAYED
+  // (polled). This keeps the global data badge truthful per asset class.
   const recentTick = lastUpdate > 0 && Date.now() - lastUpdate < 60_000;
-  const live = streaming && recentTick;
+  const live = !demo && streaming && recentTick && marketOfContext(context) === "us";
   const mode = demo
     ? { label: "DEMO", color: "var(--accent-2)", title: "Simulated data — no API key configured." }
     : live
@@ -86,13 +72,15 @@ export function MarketStatus({
 
   return (
     <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider">
-      {/* Market session */}
-      <span className="hidden items-center gap-1.5 xl:flex" title="US (NYSE) regular trading session">
-        <span
-          className="inline-block h-1.5 w-1.5 rounded-full"
-          style={{ background: sessionColor, boxShadow: session.tone === "open" ? `0 0 6px ${sessionColor}` : "none" }}
-        />
-        <span className="text-text-faint">{session.label}</span>
+      {/* Market session — scoped to the current board/symbol/region */}
+      <span className="hidden items-center gap-1.5 xl:flex" title="Trading session for the current context">
+        {session.state !== "na" && (
+          <span
+            className="inline-block h-1.5 w-1.5 rounded-full"
+            style={{ background: sessionColor, boxShadow: session.state === "open" ? `0 0 6px ${sessionColor}` : "none" }}
+          />
+        )}
+        <span className="text-text-faint normal-case">{session.label}</span>
       </span>
       {/* Data mode */}
       <span className="flex items-center gap-1.5" title={mode.title}>

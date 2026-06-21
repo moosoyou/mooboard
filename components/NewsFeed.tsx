@@ -43,16 +43,22 @@ export function NewsFeed({
   const company = useNews(symbol, assetClass);
 
   const usingSymbol = cat === "symbol";
-  const { data, isLoading, isError } = usingSymbol ? company : market;
-
-  const items = useMemo(() => {
-    const list = data ?? [];
-    // Crypto news is already asset-scoped server-side (general / per-coin feed).
-    if (isCrypto || usingSymbol || cat === "all") return list;
-    return list.filter((n) => classify(n) === cat);
-  }, [data, cat, usingSymbol, isCrypto]);
-
   const shortSym = symbol.replace(/-USD$|-XYZ$/i, "");
+
+  // Category-filtered market feed (used when NOT viewing a single ticker).
+  const marketItems = useMemo(() => {
+    const list = market.data ?? [];
+    if (isCrypto || cat === "all") return list;
+    return list.filter((n) => classify(n) === cat);
+  }, [market.data, cat, isCrypto]);
+
+  // Genuinely ticker-specific articles (Finnhub company-news for equities, a
+  // coin-filtered feed for crypto). May be empty — we never pad it with
+  // generic market news under a company header.
+  const companyItems = company.data ?? [];
+  const hasCompany = companyItems.length > 0;
+  const relatedItems = market.data ?? []; // honest fallback, clearly labeled
+
   const chips: { id: Cat; label: string }[] = isCrypto
     ? [
         { id: "all", label: "All Crypto" },
@@ -73,7 +79,38 @@ export function NewsFeed({
       ? "Crypto market news"
       : cat === "all"
         ? "Market-wide news"
-        : `${cat[0].toUpperCase()}${cat.slice(1)} news`;
+        : cat === "company"
+          ? "Company & corporate news"
+          : `${cat[0].toUpperCase()}${cat.slice(1)} news`;
+
+  const row = (n: NewsItem, i: number, opts?: { tag?: boolean }) => (
+    <a
+      key={`${n.id}-${i}`}
+      href={n.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block border-b border-border/40 px-3 py-2.5 hover:bg-panel-2/60"
+    >
+      <div className="flex items-center gap-2 text-[10px] text-text-faint">
+        <span className="uppercase tracking-wide text-accent-2">{n.source}</span>
+        <span>·</span>
+        <span className="num">{timeAgo(n.datetime)}</span>
+        {opts?.tag && (
+          <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
+            {classify(n)}
+          </span>
+        )}
+      </div>
+      <div className="mt-1 text-[13px] leading-snug text-text">{n.headline}</div>
+    </a>
+  );
+
+  const sectionHeader = (label: string, note?: string) => (
+    <div className="flex items-center justify-between border-b border-border/60 bg-panel-2/40 px-3 py-1">
+      <span className="text-[10px] uppercase tracking-wider text-text-dim">{label}</span>
+      {note && <span className="text-[9px] uppercase tracking-wide text-text-faint">{note}</span>}
+    </div>
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -85,6 +122,14 @@ export function NewsFeed({
           <button
             key={c.id}
             onClick={() => setCat(c.id)}
+            aria-pressed={cat === c.id}
+            title={
+              c.id === "company"
+                ? "General company & corporate news"
+                : c.id === "symbol"
+                  ? `Articles specific to ${shortSym}`
+                  : undefined
+            }
             className={`num rounded px-2 py-0.5 text-[11px] font-medium ${
               cat === c.id
                 ? "bg-panel-2 text-text"
@@ -99,49 +144,49 @@ export function NewsFeed({
         <span className="text-[10px] uppercase tracking-wider text-text-dim">
           {scopeLabel}
         </span>
-        {usingSymbol && (
-          <span className="text-[9px] uppercase tracking-wide text-text-faint">
+        {usingSymbol && hasCompany && (
+          <span className="text-[9px] uppercase tracking-wide text-up">
             ticker-specific
           </span>
         )}
       </div>
+
       <div className="flex-1 overflow-y-auto">
-        {isLoading && (
+        {usingSymbol ? (
+          company.isLoading ? (
+            <div className="px-3 py-4 text-xs text-text-faint">Loading news…</div>
+          ) : company.isError ? (
+            <div className="px-3 py-4 text-xs text-down">Failed to load news.</div>
+          ) : hasCompany ? (
+            companyItems.map((n, i) => row(n, i))
+          ) : (
+            <>
+              <div className="px-3 py-4 text-xs text-text-faint">
+                No recent {isCrypto ? "" : "company-"}specific news found for{" "}
+                <span className="num text-text-dim">{shortSym}</span>.
+              </div>
+              {relatedItems.length > 0 && (
+                <>
+                  {sectionHeader(
+                    isCrypto ? "Crypto market news" : "Related market news",
+                    "not ticker-specific",
+                  )}
+                  {relatedItems.slice(0, 20).map((n, i) => row(n, i))}
+                </>
+              )}
+            </>
+          )
+        ) : market.isLoading ? (
           <div className="px-3 py-4 text-xs text-text-faint">Loading news…</div>
-        )}
-        {isError && (
+        ) : market.isError ? (
           <div className="px-3 py-4 text-xs text-down">Failed to load news.</div>
-        )}
-        {!isLoading && items.length === 0 && (
+        ) : marketItems.length === 0 ? (
           <div className="px-3 py-4 text-xs text-text-faint">
             No {cat === "all" ? "" : cat + " "}headlines right now.
           </div>
+        ) : (
+          marketItems.map((n, i) => row(n, i, { tag: !isCrypto }))
         )}
-        {items.map((n, i) => (
-          <a
-            key={`${n.id}-${i}`}
-            href={n.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block border-b border-border/40 px-3 py-2.5 hover:bg-panel-2/60"
-          >
-            <div className="flex items-center gap-2 text-[10px] text-text-faint">
-              <span className="uppercase tracking-wide text-accent-2">
-                {n.source}
-              </span>
-              <span>·</span>
-              <span className="num">{timeAgo(n.datetime)}</span>
-              {!usingSymbol && !isCrypto && (
-                <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
-                  {classify(n)}
-                </span>
-              )}
-            </div>
-            <div className="mt-1 text-[13px] leading-snug text-text">
-              {n.headline}
-            </div>
-          </a>
-        ))}
       </div>
     </div>
   );
