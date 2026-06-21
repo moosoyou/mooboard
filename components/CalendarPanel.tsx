@@ -2,22 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useEarningsCalendar, useIpoCalendar } from "@/lib/hooks";
-import { fmtVolume } from "@/lib/format";
 import type { EarningsEvent, IpoEvent } from "@/lib/types";
 
-function isoDate(d: Date) {
-  return d.toISOString().slice(0, 10);
+function iso(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
-function prettyDate(iso: string) {
-  const d = new Date(iso + "T00:00:00");
-  return d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HOUR_LABEL: Record<string, string> = {
   bmo: "Before open",
   amc: "After close",
@@ -26,141 +16,154 @@ const HOUR_LABEL: Record<string, string> = {
 
 export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
   const [tab, setTab] = useState<"earnings" | "ipo">("earnings");
-  const { from, to } = useMemo(() => {
-    const today = new Date();
-    return {
-      from: isoDate(today),
-      to: isoDate(new Date(today.getTime() + 14 * 86400_000)),
-    };
-  }, []);
+  const [offset, setOffset] = useState(0); // months from current
 
-  const earnings = useEarningsCalendar(from, to);
-  const ipos = useIpoCalendar(from, to);
+  const grid = useMemo(() => {
+    const base = new Date();
+    base.setDate(1);
+    base.setMonth(base.getMonth() + offset);
+    const year = base.getFullYear();
+    const month = base.getMonth();
+    const startDow = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const weeks = Math.ceil((startDow + daysInMonth) / 7);
+    const start = new Date(year, month, 1 - startDow);
+    const cells: Date[] = [];
+    for (let i = 0; i < weeks * 7; i++)
+      cells.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+    return { base, month, cells, from: iso(cells[0]), to: iso(cells[cells.length - 1]) };
+  }, [offset]);
 
-  const earningsByDate = useMemo(
-    () => groupByDate(earnings.data ?? [], (e) => e.date),
-    [earnings.data],
-  );
-  const iposByDate = useMemo(
-    () => groupByDate(ipos.data ?? [], (e) => e.date),
-    [ipos.data],
-  );
-
+  const earnings = useEarningsCalendar(grid.from, grid.to);
+  const ipos = useIpoCalendar(grid.from, grid.to);
   const loading = tab === "earnings" ? earnings.isLoading : ipos.isLoading;
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, { symbol: string; title: string }[]>();
+    const push = (date: string, symbol: string, title: string) => {
+      if (!date || !symbol) return;
+      if (!map.has(date)) map.set(date, []);
+      map.get(date)!.push({ symbol, title });
+    };
+    if (tab === "earnings") {
+      (earnings.data ?? []).forEach((e: EarningsEvent) =>
+        push(
+          e.date,
+          e.symbol,
+          `${e.symbol} · ${HOUR_LABEL[e.hour] ?? "—"}${e.epsEstimate != null ? ` · EPS est ${e.epsEstimate.toFixed(2)}` : ""}`,
+        ),
+      );
+    } else {
+      (ipos.data ?? []).forEach((e: IpoEvent) =>
+        push(e.date, e.symbol || e.name.slice(0, 6), `${e.name} · ${e.exchange}${e.priceRange ? ` · $${e.priceRange}` : ""}`),
+      );
+    }
+    return map;
+  }, [tab, earnings.data, ipos.data]);
+
+  const todayIso = iso(new Date());
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-border px-4 py-2">
-        <span className="mr-auto text-[10px] uppercase tracking-wider text-text-faint">
-          Next 14 days
+      {/* Header */}
+      <div className="flex items-center gap-3 border-b border-border px-4 py-2">
+        <button
+          onClick={() => setOffset((o) => o - 1)}
+          className="rounded border border-border px-2 py-0.5 text-xs text-text-dim hover:border-border-strong hover:text-text"
+        >
+          ◀
+        </button>
+        <span className="num min-w-[150px] text-center text-sm font-semibold text-text">
+          {grid.base.toLocaleString("en-US", { month: "long", year: "numeric" })}
         </span>
-        <Tab active={tab === "earnings"} onClick={() => setTab("earnings")}>
-          Earnings
-        </Tab>
-        <Tab active={tab === "ipo"} onClick={() => setTab("ipo")}>
-          IPOs
-        </Tab>
+        <button
+          onClick={() => setOffset((o) => o + 1)}
+          className="rounded border border-border px-2 py-0.5 text-xs text-text-dim hover:border-border-strong hover:text-text"
+        >
+          ▶
+        </button>
+        {offset !== 0 && (
+          <button
+            onClick={() => setOffset(0)}
+            className="rounded px-2 py-0.5 text-[11px] text-accent hover:text-accent/80"
+          >
+            Today
+          </button>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <Tab active={tab === "earnings"} onClick={() => setTab("earnings")}>
+            Earnings
+          </Tab>
+          <Tab active={tab === "ipo"} onClick={() => setTab("ipo")}>
+            IPOs
+          </Tab>
+          {loading && <span className="ml-2 text-[10px] text-text-faint">loading…</span>}
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        {loading && (
-          <div className="py-8 text-center text-xs text-text-faint">Loading…</div>
-        )}
-
-        {tab === "earnings" &&
-          earningsByDate.map(([date, items]) => (
-            <DateGroup key={date} date={date}>
-              {items.map((e, i) => (
-                <button
-                  key={`${e.symbol}-${i}`}
-                  onClick={() => onSelect(e.symbol)}
-                  className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-panel-2/60"
-                >
-                  <span className="num w-16 text-left font-semibold text-text">
-                    {e.symbol}
-                  </span>
-                  <span className="flex-1 text-left text-[11px] text-text-faint">
-                    {HOUR_LABEL[e.hour] ?? "—"}
-                  </span>
-                  {e.epsEstimate != null && (
-                    <span className="num text-xs text-text-dim">
-                      EPS est {e.epsEstimate.toFixed(2)}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </DateGroup>
-          ))}
-
-        {tab === "earnings" && !loading && earningsByDate.length === 0 && (
-          <Empty>No earnings scheduled in this window.</Empty>
-        )}
-
-        {tab === "ipo" &&
-          iposByDate.map(([date, items]) => (
-            <DateGroup key={date} date={date}>
-              {items.map((e, i) => (
-                <div
-                  key={`${e.symbol}-${i}`}
-                  className="flex items-center gap-3 px-2 py-1.5 text-sm"
-                >
-                  <span className="num w-16 text-left font-semibold text-text">
-                    {e.symbol || "—"}
-                  </span>
-                  <span className="flex-1 truncate text-left text-[11px] text-text-dim">
-                    {e.name}
-                  </span>
-                  <span className="text-[11px] text-text-faint">{e.exchange}</span>
-                  {e.priceRange && (
-                    <span className="num text-xs text-text-dim">${e.priceRange}</span>
-                  )}
-                  {e.shares && (
-                    <span className="num text-[11px] text-text-faint">
-                      {fmtVolume(e.shares)} sh
-                    </span>
-                  )}
-                </div>
-              ))}
-            </DateGroup>
-          ))}
-
-        {tab === "ipo" && !loading && iposByDate.length === 0 && (
-          <Empty>No IPOs scheduled in this window.</Empty>
-        )}
-
-        <p className="mt-4 text-[10px] leading-relaxed text-text-faint">
-          Earnings &amp; IPO data via Finnhub. Economic-calendar events require a
-          Finnhub paid tier and are not shown.
-        </p>
+      {/* Weekday header */}
+      <div className="grid grid-cols-7 border-b border-border">
+        {WEEKDAYS.map((w) => (
+          <div key={w} className="px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint">
+            {w}
+          </div>
+        ))}
       </div>
-    </div>
-  );
-}
 
-function groupByDate<T>(items: T[], getDate: (t: T) => string): [string, T[]][] {
-  const map = new Map<string, T[]>();
-  for (const it of items) {
-    const d = getDate(it);
-    if (!d) continue;
-    if (!map.has(d)) map.set(d, []);
-    map.get(d)!.push(it);
-  }
-  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-}
-
-function DateGroup({
-  date,
-  children,
-}: {
-  date: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mb-3">
-      <div className="sticky top-0 mb-1 bg-panel py-1 text-[11px] font-semibold text-accent-2">
-        {prettyDate(date)}
+      {/* Grid */}
+      <div
+        className="grid flex-1 grid-cols-7 gap-px overflow-y-auto bg-border"
+        style={{ gridAutoRows: "minmax(0, 1fr)" }}
+      >
+        {grid.cells.map((d) => {
+          const key = iso(d);
+          const inMonth = d.getMonth() === grid.month;
+          const isToday = key === todayIso;
+          const events = byDate.get(key) ?? [];
+          return (
+            <div
+              key={key}
+              className={`flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
+                inMonth ? "bg-panel" : "bg-panel/40"
+              }`}
+            >
+              <div
+                className={`num text-[11px] ${
+                  isToday
+                    ? "inline-flex h-5 w-5 items-center justify-center self-start rounded-full bg-accent font-bold text-black"
+                    : inMonth
+                      ? "text-text-dim"
+                      : "text-text-faint"
+                }`}
+              >
+                {d.getDate()}
+              </div>
+              <div className="flex flex-col gap-0.5 overflow-hidden">
+                {events.slice(0, 4).map((ev, i) => (
+                  <button
+                    key={`${ev.symbol}-${i}`}
+                    onClick={() => onSelect(ev.symbol)}
+                    title={ev.title}
+                    className="num truncate rounded bg-accent-2/15 px-1 py-0.5 text-left text-[10px] font-semibold text-accent-2 hover:bg-accent-2/30"
+                  >
+                    {ev.symbol}
+                  </button>
+                ))}
+                {events.length > 4 && (
+                  <span className="px-1 text-[10px] text-text-faint">
+                    +{events.length - 4} more
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="space-y-0.5">{children}</div>
+
+      <p className="border-t border-border px-4 py-1.5 text-[10px] text-text-faint">
+        Earnings &amp; IPO data via Finnhub. Click a ticker to open its chart.
+        Economic-calendar events require a Finnhub paid tier.
+      </p>
     </div>
   );
 }
@@ -183,11 +186,5 @@ function Tab({
     >
       {children}
     </button>
-  );
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="py-8 text-center text-xs text-text-faint">{children}</div>
   );
 }
