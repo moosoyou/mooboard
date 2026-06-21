@@ -60,4 +60,20 @@ export const PRESETS: Preset[] = [
     label: "US Megacap",
     symbols: ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA"],
   },
+  {
+    id: "crypto",
+    label: "Crypto",
+    symbols: [
+      "BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD", "XRP-USD",
+      "DOGE-USD", "ADA-USD", "AVAX-USD", "LINK-USD", "TRX-USD",
+    ],
+  },
+  {
+    id: "fx",
+    label: "FX majors",
+    symbols: [
+      "EURUSD=X", "USDJPY=X", "GBPUSD=X", "USDKRW=X",
+      "USDHKD=X", "USDCNY=X", "AUDUSD=X", "USDCAD=X",
+    ],
+  },
 ];

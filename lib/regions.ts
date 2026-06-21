@@ -211,6 +211,40 @@ export const REGIONS: Region[] = [
       { symbol: "6981.T", name: "Murata" },
     ],
   },
+  {
+    id: "crypto",
+    label: "Crypto",
+    stocks: [
+      { symbol: "BTC-USD", name: "Bitcoin" },
+      { symbol: "ETH-USD", name: "Ethereum" },
+      { symbol: "BNB-USD", name: "BNB" },
+      { symbol: "SOL-USD", name: "Solana" },
+      { symbol: "XRP-USD", name: "XRP" },
+      { symbol: "ADA-USD", name: "Cardano" },
+      { symbol: "DOGE-USD", name: "Dogecoin" },
+      { symbol: "AVAX-USD", name: "Avalanche" },
+      { symbol: "LINK-USD", name: "Chainlink" },
+      { symbol: "TRX-USD", name: "TRON" },
+      { symbol: "DOT-USD", name: "Polkadot" },
+      { symbol: "MATIC-USD", name: "Polygon" },
+    ],
+  },
+  {
+    id: "fx",
+    label: "FX",
+    stocks: [
+      { symbol: "EURUSD=X", name: "EUR / USD" },
+      { symbol: "USDJPY=X", name: "USD / JPY" },
+      { symbol: "GBPUSD=X", name: "GBP / USD" },
+      { symbol: "USDKRW=X", name: "USD / KRW" },
+      { symbol: "USDHKD=X", name: "USD / HKD" },
+      { symbol: "USDCNY=X", name: "USD / CNY" },
+      { symbol: "AUDUSD=X", name: "AUD / USD" },
+      { symbol: "USDCAD=X", name: "USD / CAD" },
+      { symbol: "USDTWD=X", name: "USD / TWD" },
+      { symbol: "USDSGD=X", name: "USD / SGD" },
+    ],
+  },
 ];
 
 export const DEFAULT_REGION = "sp";

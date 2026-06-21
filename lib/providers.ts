@@ -78,11 +78,10 @@ function emptyQuote(symbol: string): Quote {
   };
 }
 
-/** International listings (e.g. "2269.HK", "7203.T") carry an exchange suffix,
- * and FX pairs (e.g. "HKDUSD=X") use "=". Finnhub's free tier can't quote
- * either, so we route them to Yahoo Finance. */
+/** Symbols Yahoo handles that Finnhub's free tier can't: international
+ * listings ("2269.HK"), FX pairs ("HKDUSD=X"), and crypto ("BTC-USD"). */
 function isInternational(symbol: string): boolean {
-  return symbol.includes(".") || symbol.includes("=");
+  return symbol.includes(".") || symbol.includes("=") || symbol.includes("-");
 }
 
 /** Company-name cache. Names are static, so we keep them for the process
@@ -419,7 +418,7 @@ export async function getMarketCapsUsd(
     const rate = fx.get(n.currency);
     if (rate) out[n.symbol] = n.marketCap * rate;
   }
-  setCache(key, out, 10 * 60_000);
+  setCache(key, out, 20_000);
   return out;
 }
 

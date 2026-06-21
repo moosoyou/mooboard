@@ -64,8 +64,8 @@ export function useMarketCaps(symbols: string[]) {
         `/api/marketcap?symbols=${encodeURIComponent(key)}`,
       ).then((d) => d.caps),
     enabled: symbols.length > 0,
-    staleTime: 600_000,
-    refetchInterval: 600_000,
+    staleTime: 15_000,
+    refetchInterval: 20_000,
   });
 }
 

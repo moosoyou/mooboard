@@ -45,7 +45,8 @@ export function SymbolSearch({
     // No match — only accept free text that looks like a ticker, never a
     // company name (which would resolve to nothing / break the chart).
     const raw = q.trim().toUpperCase();
-    if (/^[A-Z][A-Z0-9.\-:]{0,9}$/.test(raw)) choose(raw);
+    // Accept tickers, crypto (BTC-USD), and FX (EURUSD=X) free-text.
+    if (/^[A-Z][A-Z0-9.\-:=]{0,11}$/.test(raw)) choose(raw);
   }
 
   return (
