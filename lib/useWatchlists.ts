@@ -131,6 +131,30 @@ export function useWatchlists(ns: string = "equity") {
     [mutate],
   );
 
+  /** Load a preset group as a named list: switch to it if it already exists,
+   * reuse the current list if it's empty, otherwise create a new one. Never
+   * appends to (or overwrites) an existing populated list. */
+  const loadPreset = useCallback((name: string, symbols: string[]) => {
+    const clean = [
+      ...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean)),
+    ];
+    setState((s) => {
+      const existing = s.lists.find((l) => l.name === name);
+      if (existing) return { ...s, activeId: existing.id };
+      const active = s.lists.find((l) => l.id === s.activeId);
+      if (active && active.symbols.length === 0) {
+        return {
+          ...s,
+          lists: s.lists.map((l) =>
+            l.id === active.id ? { ...l, name, symbols: clean } : l,
+          ),
+        };
+      }
+      const id = newId();
+      return { lists: [...s.lists, { id, name, symbols: clean }], activeId: id };
+    });
+  }, []);
+
   const switchList = useCallback((id: string) => setState((s) => ({ ...s, activeId: id })), []);
   const createList = useCallback((name?: string) => {
     const id = newId();
@@ -169,6 +193,7 @@ export function useWatchlists(ns: string = "equity") {
     remove,
     reorder,
     clear,
+    loadPreset,
     switchList,
     createList,
     renameList,

@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { PRESETS, type Preset } from "@/lib/presets";
 
 export function PresetMenu({
-  onAdd,
+  onLoad,
   onClear,
   presets = PRESETS,
 }: {
-  onAdd: (symbols: string[]) => void;
+  onLoad: (preset: Preset) => void;
   onClear: () => void;
   presets?: Preset[];
 }) {
@@ -38,7 +38,7 @@ export function PresetMenu({
             <button
               key={p.id}
               onClick={() => {
-                onAdd(p.symbols);
+                onLoad(p);
                 setOpen(false);
               }}
               className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-panel-2"

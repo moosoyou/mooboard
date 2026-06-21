@@ -120,9 +120,9 @@ export default function Home() {
             <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
             <PresetMenu
               presets={presets}
-              onAdd={(syms) => {
-                wl.addMany(syms);
-                if (syms[0]) setActive(syms[0]);
+              onLoad={(preset) => {
+                wl.loadPreset(preset.label, preset.symbols);
+                if (preset.symbols[0]) setActive(preset.symbols[0]);
               }}
               onClear={wl.clear}
             />
