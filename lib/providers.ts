@@ -236,31 +236,11 @@ export async function getCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  // International listings → Yahoo (TradingView's free widget can't chart them).
-  if (isInternational(symbol)) return getYahooCandles(symbol, resolution);
-  const outputsize = RES_OUTSIZE[resolution] ?? 180;
-  if (!hasTwelve) return mockCandles(symbol, outputsize);
-  try {
-    const j = await fetchJson(
-      `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${resolution}&outputsize=${outputsize}&apikey=${TWELVE_KEY}`,
-      60000,
-    );
-    if (j.status === "error" || !Array.isArray(j.values)) {
-      return mockCandles(symbol, outputsize);
-    }
-    return j.values
-      .map((v: any) => ({
-        time: Math.floor(new Date(v.datetime).getTime() / 1000),
-        open: parseFloat(v.open),
-        high: parseFloat(v.high),
-        low: parseFloat(v.low),
-        close: parseFloat(v.close),
-        volume: parseFloat(v.volume ?? "0"),
-      }))
-      .reverse();
-  } catch {
-    return mockCandles(symbol, outputsize);
-  }
+  // All charts use our own engine fed by Yahoo (covers US + international,
+  // free, no key). Fall back to mock only when Yahoo returns nothing.
+  const candles = await getYahooCandles(symbol, resolution);
+  if (candles.length) return candles;
+  return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
 }
 
 export async function getNews(symbol?: string): Promise<NewsItem[]> {

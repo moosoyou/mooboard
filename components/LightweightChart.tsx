@@ -15,6 +15,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useCandles } from "@/lib/hooks";
+import { useChartPrefs } from "@/lib/useChartPrefs";
 import type { Candle, Resolution } from "@/lib/types";
 
 const TZ = "Asia/Seoul";
@@ -34,20 +35,9 @@ function kstTickFormatter(
     case TickMarkType.DayOfMonth:
       return d.toLocaleString(locale, { ...base, day: "numeric" });
     case TickMarkType.Time:
-      return d.toLocaleString(locale, {
-        ...base,
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      });
+      return d.toLocaleString(locale, { ...base, hour: "2-digit", minute: "2-digit", hour12: false });
     default:
-      return d.toLocaleString(locale, {
-        ...base,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      });
+      return d.toLocaleString(locale, { ...base, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   }
 }
 
@@ -60,7 +50,6 @@ const TIMEFRAMES: { label: string; value: Resolution }[] = [
   { label: "1M", value: "1month" },
 ];
 
-// EMA ribbon periods and colors.
 const EMAS: { period: number; color: string }[] = [
   { period: 5, color: "#f0b90b" },
   { period: 10, color: "#4c9aff" },
@@ -73,112 +62,163 @@ const EMAS: { period: number; color: string }[] = [
 
 type Pt = { time: UTCTimestamp; value: number };
 
-function ema(candles: Candle[], period: number): Pt[] {
-  if (candles.length < period) return [];
+// ---- indicator math ----
+function emaPts(candles: Candle[], period: number): Pt[] {
+  const v = emaArr(candles.map((c) => c.close), period);
+  return toPts(candles, v);
+}
+function emaArr(values: number[], period: number): (number | null)[] {
+  const out: (number | null)[] = new Array(values.length).fill(null);
+  if (values.length < period) return out;
   const k = 2 / (period + 1);
-  const out: Pt[] = [];
   let prev = 0;
-  for (let i = 0; i < period; i++) prev += candles[i].close;
+  for (let i = 0; i < period; i++) prev += values[i];
   prev /= period;
-  out.push({ time: candles[period - 1].time as UTCTimestamp, value: prev });
-  for (let i = period; i < candles.length; i++) {
-    prev = candles[i].close * k + prev * (1 - k);
-    out.push({ time: candles[i].time as UTCTimestamp, value: prev });
+  out[period - 1] = prev;
+  for (let i = period; i < values.length; i++) {
+    prev = values[i] * k + prev * (1 - k);
+    out[i] = prev;
   }
   return out;
 }
-
-/** Wilder RSI, aligned to candle indices (null until enough data). */
-function rsi(closes: number[], period = 14): (number | null)[] {
+function emaNullable(arr: (number | null)[], period: number): (number | null)[] {
+  const out: (number | null)[] = new Array(arr.length).fill(null);
+  const start = arr.findIndex((v) => v != null);
+  if (start < 0 || arr.length - start < period) return out;
+  const k = 2 / (period + 1);
+  let prev = 0;
+  for (let i = start; i < start + period; i++) prev += arr[i] as number;
+  prev /= period;
+  out[start + period - 1] = prev;
+  for (let i = start + period; i < arr.length; i++) {
+    if (arr[i] == null) continue;
+    prev = (arr[i] as number) * k + prev * (1 - k);
+    out[i] = prev;
+  }
+  return out;
+}
+function rsiArr(closes: number[], period = 14): (number | null)[] {
   const out: (number | null)[] = new Array(closes.length).fill(null);
   if (closes.length <= period) return out;
-  let gain = 0;
-  let loss = 0;
+  let g = 0, l = 0;
   for (let i = 1; i <= period; i++) {
     const ch = closes[i] - closes[i - 1];
-    if (ch >= 0) gain += ch;
-    else loss -= ch;
+    if (ch >= 0) g += ch;
+    else l -= ch;
   }
-  let avgG = gain / period;
-  let avgL = loss / period;
-  out[period] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  let aG = g / period, aL = l / period;
+  out[period] = aL === 0 ? 100 : 100 - 100 / (1 + aG / aL);
   for (let i = period + 1; i < closes.length; i++) {
     const ch = closes[i] - closes[i - 1];
-    avgG = (avgG * (period - 1) + (ch > 0 ? ch : 0)) / period;
-    avgL = (avgL * (period - 1) + (ch < 0 ? -ch : 0)) / period;
-    out[i] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+    aG = (aG * (period - 1) + (ch > 0 ? ch : 0)) / period;
+    aL = (aL * (period - 1) + (ch < 0 ? -ch : 0)) / period;
+    out[i] = aL === 0 ? 100 : 100 - 100 / (1 + aG / aL);
   }
   return out;
 }
-
-/** Simple moving average over a contiguous (null-aware) series. */
 function smaArr(arr: (number | null)[], period: number): (number | null)[] {
   const out: (number | null)[] = new Array(arr.length).fill(null);
   const buf: number[] = [];
   let sum = 0;
   for (let i = 0; i < arr.length; i++) {
     const v = arr[i];
-    if (v == null) {
-      buf.length = 0;
-      sum = 0;
-      continue;
-    }
-    buf.push(v);
-    sum += v;
+    if (v == null) { buf.length = 0; sum = 0; continue; }
+    buf.push(v); sum += v;
     if (buf.length > period) sum -= buf.shift() as number;
     if (buf.length === period) out[i] = sum / period;
   }
   return out;
 }
-
-/** Stochastic RSI (14,14,3,3) → %K and %D. */
+function toPts(candles: Candle[], arr: (number | null)[]): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < candles.length; i++) {
+    if (arr[i] != null) out.push({ time: candles[i].time as UTCTimestamp, value: arr[i] as number });
+  }
+  return out;
+}
 function stochRsi(candles: Candle[]) {
-  const closes = candles.map((c) => c.close);
-  const r = rsi(closes, 14);
-  const stoch: (number | null)[] = new Array(closes.length).fill(null);
-  for (let i = 0; i < closes.length; i++) {
+  const r = rsiArr(candles.map((c) => c.close), 14);
+  const stoch: (number | null)[] = new Array(r.length).fill(null);
+  for (let i = 0; i < r.length; i++) {
     if (r[i] == null) continue;
-    let lo = Infinity;
-    let hi = -Infinity;
-    let ok = true;
+    let lo = Infinity, hi = -Infinity, ok = true;
     for (let j = i - 13; j <= i; j++) {
       const rv = j >= 0 ? r[j] : null;
-      if (rv == null) {
-        ok = false;
-        break;
-      }
-      lo = Math.min(lo, rv);
-      hi = Math.max(hi, rv);
+      if (rv == null) { ok = false; break; }
+      lo = Math.min(lo, rv); hi = Math.max(hi, rv);
     }
     if (!ok) continue;
-    stoch[i] = hi === lo ? 0 : ((r[i] as number - lo) / (hi - lo)) * 100;
+    stoch[i] = hi === lo ? 0 : (((r[i] as number) - lo) / (hi - lo)) * 100;
   }
   const k = smaArr(stoch, 3);
-  const d = smaArr(k, 3);
-  const toPts = (a: (number | null)[]): Pt[] =>
-    a
-      .map((v, i) =>
-        v == null ? null : { time: candles[i].time as UTCTimestamp, value: v },
-      )
-      .filter((x): x is Pt => x !== null);
-  return { k: toPts(k), d: toPts(d) };
+  return { k: toPts(candles, k), d: toPts(candles, smaArr(k, 3)) };
+}
+function bollinger(candles: Candle[], period = 20, mult = 2) {
+  const upper: Pt[] = [], mid: Pt[] = [], lower: Pt[] = [];
+  for (let i = period - 1; i < candles.length; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += candles[j].close;
+    const m = sum / period;
+    let v = 0;
+    for (let j = i - period + 1; j <= i; j++) { const d = candles[j].close - m; v += d * d; }
+    const sd = Math.sqrt(v / period);
+    const t = candles[i].time as UTCTimestamp;
+    mid.push({ time: t, value: m });
+    upper.push({ time: t, value: m + mult * sd });
+    lower.push({ time: t, value: m - mult * sd });
+  }
+  return { upper, mid, lower };
+}
+function macd(candles: Candle[]) {
+  const closes = candles.map((c) => c.close);
+  const e12 = emaArr(closes, 12), e26 = emaArr(closes, 26);
+  const line = closes.map((_, i) =>
+    e12[i] != null && e26[i] != null ? (e12[i] as number) - (e26[i] as number) : null,
+  );
+  const signal = emaNullable(line, 9);
+  const macdPts: Pt[] = [], sigPts: Pt[] = [];
+  const hist: { time: UTCTimestamp; value: number; color: string }[] = [];
+  for (let i = 0; i < candles.length; i++) {
+    const t = candles[i].time as UTCTimestamp;
+    if (line[i] != null) macdPts.push({ time: t, value: line[i] as number });
+    if (signal[i] != null) sigPts.push({ time: t, value: signal[i] as number });
+    if (line[i] != null && signal[i] != null) {
+      const h = (line[i] as number) - (signal[i] as number);
+      hist.push({ time: t, value: h, color: h >= 0 ? "rgba(22,199,132,0.5)" : "rgba(234,57,67,0.5)" });
+    }
+  }
+  return { macdPts, sigPts, hist };
 }
 
 export function LightweightChart({ symbol }: { symbol: string }) {
-  const [resolution, setResolution] = useState<Resolution>("1day");
-  const [emaOn, setEmaOn] = useState<Record<number, boolean>>(
-    Object.fromEntries(EMAS.map((e) => [e.period, true])),
-  );
-  const [showStoch, setShowStoch] = useState(true);
+  const { prefs, setResolution, toggleEma, toggle } = useChartPrefs();
+  const { resolution, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd } = prefs;
   const { data: candles, isLoading } = useCandles(symbol, resolution);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const volSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const emaRefs = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
-  const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bollRef = useRef<{ u: ISeriesApi<"Line">; m: ISeriesApi<"Line">; l: ISeriesApi<"Line"> } | null>(null);
+  // oscillator refs (rebuilt when the enabled set changes)
+  const oscList = useRef<ISeriesApi<"Line" | "Histogram">[]>([]);
+  const stochK = useRef<ISeriesApi<"Line"> | null>(null);
+  const stochD = useRef<ISeriesApi<"Line"> | null>(null);
+  const rsiRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const macdHist = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const macdLine = useRef<ISeriesApi<"Line"> | null>(null);
+  const macdSig = useRef<ISeriesApi<"Line"> | null>(null);
+
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
 
   // Create chart + price-pane series once.
   useEffect(() => {
@@ -189,10 +229,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         textColor: "#8b98a8",
         fontFamily: "var(--font-geist-mono), monospace",
       },
-      grid: {
-        vertLines: { color: "rgba(28,36,48,0.5)" },
-        horzLines: { color: "rgba(28,36,48,0.5)" },
-      },
+      grid: { vertLines: { color: "rgba(28,36,48,0.5)" }, horzLines: { color: "rgba(28,36,48,0.5)" } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#1c2430" },
       timeScale: {
@@ -204,139 +241,128 @@ export function LightweightChart({ symbol }: { symbol: string }) {
       localization: {
         timeFormatter: (t: UTCTimestamp | number) =>
           new Date((t as number) * 1000).toLocaleString("en-US", {
-            timeZone: TZ,
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
+            timeZone: TZ, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
           }),
       },
       autoSize: true,
     });
     chartRef.current = chart;
-
-    candleSeriesRef.current = chart.addSeries(CandlestickSeries, {
-      upColor: "#16c784",
-      downColor: "#ea3943",
-      borderUpColor: "#16c784",
-      borderDownColor: "#ea3943",
-      wickUpColor: "#16c784",
-      wickDownColor: "#ea3943",
+    candleRef.current = chart.addSeries(CandlestickSeries, {
+      upColor: "#16c784", downColor: "#ea3943",
+      borderUpColor: "#16c784", borderDownColor: "#ea3943",
+      wickUpColor: "#16c784", wickDownColor: "#ea3943",
     });
-    volSeriesRef.current = chart.addSeries(HistogramSeries, {
-      priceFormat: { type: "volume" },
-      priceScaleId: "vol",
-    });
+    volRef.current = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol" });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
-
     for (const { period, color } of EMAS) {
-      const s = chart.addSeries(LineSeries, {
-        color,
-        lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      });
-      emaRefs.current.set(period, s);
+      emaRefs.current.set(
+        period,
+        chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+      );
     }
-
+    const mkBoll = (color: string, style: LineStyle) =>
+      chart.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    bollRef.current = {
+      u: mkBoll("rgba(76,154,255,0.7)", LineStyle.Solid),
+      m: mkBoll("rgba(139,152,168,0.8)", LineStyle.Dashed),
+      l: mkBoll("rgba(76,154,255,0.7)", LineStyle.Solid),
+    };
     return () => {
       chart.remove();
       chartRef.current = null;
       emaRefs.current.clear();
-      stochKRef.current = null;
-      stochDRef.current = null;
+      bollRef.current = null;
+      oscList.current = [];
     };
   }, []);
 
-  // Price / volume / EMA data.
-  useEffect(() => {
-    if (!candles || !candleSeriesRef.current) return;
-    candleSeriesRef.current.setData(
-      candles.map((c) => ({
-        time: c.time as UTCTimestamp,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-      })),
-    );
-    volSeriesRef.current?.setData(
-      candles.map((c) => ({
-        time: c.time as UTCTimestamp,
-        value: c.volume,
-        color: c.close >= c.open ? "rgba(22,199,132,0.4)" : "rgba(234,57,67,0.4)",
-      })),
-    );
-    for (const { period } of EMAS) {
-      const s = emaRefs.current.get(period);
-      s?.setData(emaOn[period] ? ema(candles, period) : []);
-    }
-    chartRef.current?.timeScale().fitContent();
-  }, [candles, emaOn]);
-
-  // Stochastic RSI in its own lower pane.
+  // Rebuild oscillator panes when the enabled set changes.
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    for (const s of oscList.current) { try { chart.removeSeries(s); } catch { /* ignore */ } }
+    oscList.current = [];
+    stochK.current = stochD.current = rsiRef.current = null;
+    macdHist.current = macdLine.current = macdSig.current = null;
 
-    if (showStoch && candles) {
-      if (!stochKRef.current) {
-        stochKRef.current = chart.addSeries(
-          LineSeries,
-          { color: "#4c9aff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false },
-          1,
-        );
-        stochDRef.current = chart.addSeries(
-          LineSeries,
-          { color: "#f0b90b", lineWidth: 1, priceLineVisible: false, lastValueVisible: false },
-          1,
-        );
-        stochKRef.current.createPriceLine({
-          price: 80,
-          color: "rgba(234,57,67,0.5)",
-          lineStyle: LineStyle.Dashed,
-          lineWidth: 1,
-          axisLabelVisible: true,
-          title: "80",
-        });
-        stochKRef.current.createPriceLine({
-          price: 20,
-          color: "rgba(22,199,132,0.5)",
-          lineStyle: LineStyle.Dashed,
-          lineWidth: 1,
-          axisLabelVisible: true,
-          title: "20",
-        });
-        chart.panes()[1]?.setHeight(120);
-      }
-      const { k, d } = stochRsi(candles);
-      stochKRef.current.setData(k);
-      stochDRef.current?.setData(d);
-    } else {
-      if (stochKRef.current) chart.removeSeries(stochKRef.current);
-      if (stochDRef.current) chart.removeSeries(stochDRef.current);
-      stochKRef.current = null;
-      stochDRef.current = null;
+    let pane = 1;
+    const line = (color: string, p: number) =>
+      chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, p);
+
+    if (showStoch) {
+      const k = line("#4c9aff", pane);
+      const d = line("#f0b90b", pane);
+      k.createPriceLine({ price: 80, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "80" });
+      k.createPriceLine({ price: 20, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "20" });
+      chart.panes()[pane]?.setHeight(110);
+      stochK.current = k; stochD.current = d; oscList.current.push(k, d); pane++;
     }
-  }, [candles, showStoch]);
+    if (showRsi) {
+      const r = line("#a855f7", pane);
+      r.createPriceLine({ price: 70, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "70" });
+      r.createPriceLine({ price: 30, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "30" });
+      chart.panes()[pane]?.setHeight(110);
+      rsiRef.current = r; oscList.current.push(r); pane++;
+    }
+    if (showMacd) {
+      const h = chart.addSeries(HistogramSeries, { priceFormat: { type: "price", precision: 4, minMove: 0.0001 }, priceLineVisible: false, lastValueVisible: false }, pane);
+      const m = line("#4c9aff", pane);
+      const sg = line("#f0b90b", pane);
+      chart.panes()[pane]?.setHeight(120);
+      macdHist.current = h; macdLine.current = m; macdSig.current = sg;
+      oscList.current.push(h, m, sg); pane++;
+    }
+  }, [showStoch, showRsi, showMacd]);
+
+  // Push data on candle / indicator changes.
+  useEffect(() => {
+    if (!candles || !candleRef.current) return;
+    candleRef.current.setData(
+      candles.map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })),
+    );
+    volRef.current?.setData(
+      showVolume
+        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(22,199,132,0.4)" : "rgba(234,57,67,0.4)" }))
+        : [],
+    );
+    for (const { period } of EMAS) {
+      emaRefs.current.get(period)?.setData(emaOn[period] ? emaPts(candles, period) : []);
+    }
+    if (bollRef.current) {
+      const b = showBoll ? bollinger(candles) : { upper: [], mid: [], lower: [] };
+      bollRef.current.u.setData(b.upper);
+      bollRef.current.m.setData(b.mid);
+      bollRef.current.l.setData(b.lower);
+    }
+    if (stochK.current) { const s = stochRsi(candles); stochK.current.setData(s.k); stochD.current?.setData(s.d); }
+    if (rsiRef.current) rsiRef.current.setData(toPts(candles, rsiArr(candles.map((c) => c.close))));
+    if (macdLine.current) {
+      const m = macd(candles);
+      macdHist.current?.setData(m.hist);
+      macdLine.current.setData(m.macdPts);
+      macdSig.current?.setData(m.sigPts);
+    }
+    chartRef.current?.timeScale().fitContent();
+  }, [candles, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd]);
+
+  const INDICATORS: { key: "showVolume" | "showBoll" | "showStoch" | "showRsi" | "showMacd"; label: string }[] = [
+    { key: "showVolume", label: "Volume" },
+    { key: "showBoll", label: "Bollinger Bands (20,2)" },
+    { key: "showStoch", label: "Stochastic RSI" },
+    { key: "showRsi", label: "RSI (14)" },
+    { key: "showMacd", label: "MACD (12,26,9)" },
+  ];
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-1.5">
-        {/* EMA ribbon toggles */}
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">
-          EMA
-        </span>
+        <span className="text-[10px] uppercase tracking-wider text-text-faint">EMA</span>
         <div className="flex items-center gap-1">
           {EMAS.map((e) => (
             <button
               key={e.period}
-              onClick={() =>
-                setEmaOn((prev) => ({ ...prev, [e.period]: !prev[e.period] }))
-              }
-              className="num rounded px-1.5 py-0.5 text-[11px] font-semibold transition-opacity"
+              onClick={() => toggleEma(e.period)}
+              className="num rounded px-1.5 py-0.5 text-[11px] font-semibold"
               style={{
                 color: emaOn[e.period] ? "#07090d" : e.color,
                 background: emaOn[e.period] ? e.color : "transparent",
@@ -349,15 +375,36 @@ export function LightweightChart({ symbol }: { symbol: string }) {
             </button>
           ))}
         </div>
-        <button
-          onClick={() => setShowStoch((v) => !v)}
-          className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-            showStoch ? "bg-accent/15 text-accent" : "text-text-faint hover:text-text-dim"
-          }`}
-          title="Stochastic RSI (14, 14, 3, 3)"
-        >
-          Stoch RSI
-        </button>
+
+        {/* Indicators menu */}
+        <div ref={menuRef} className="relative">
+          <button
+            onClick={() => setMenuOpen((v) => !v)}
+            className="rounded border border-border px-2 py-0.5 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text"
+          >
+            Indicators ▾
+          </button>
+          {menuOpen && (
+            <div className="absolute left-0 z-50 mt-1 w-52 overflow-hidden rounded border border-border-strong bg-panel shadow-2xl">
+              {INDICATORS.map((ind) => (
+                <button
+                  key={ind.key}
+                  onClick={() => toggle(ind.key)}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-panel-2"
+                >
+                  <span
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-[9px] ${
+                      prefs[ind.key] ? "border-accent bg-accent text-black" : "border-border-strong text-transparent"
+                    }`}
+                  >
+                    ✓
+                  </span>
+                  <span className={prefs[ind.key] ? "text-text" : "text-text-dim"}>{ind.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="ml-auto flex items-center gap-1">
           {TIMEFRAMES.map((tf) => (
@@ -365,9 +412,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
               key={tf.value}
               onClick={() => setResolution(tf.value)}
               className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
-                resolution === tf.value
-                  ? "bg-panel-2 text-text"
-                  : "text-text-faint hover:text-text-dim"
+                resolution === tf.value ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
             >
               {tf.label}

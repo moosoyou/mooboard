@@ -1,49 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
 import { useQuotes } from "@/lib/hooks";
 import { colorClass, fmtChange, fmtPct, fmtPrice } from "@/lib/format";
 import { LightweightChart } from "./LightweightChart";
-
-declare global {
-  interface Window {
-    TradingView?: { widget: new (config: Record<string, unknown>) => unknown };
-  }
-}
-
-/** Map our symbols (e.g. "2269.HK") to TradingView exchange-prefixed symbols
- * (e.g. "HKEX:2269") so the chart resolves international listings. */
-const TV_EXCHANGE: Record<string, string> = {
-  HK: "HKEX", T: "TSE", SS: "SSE", SZ: "SZSE", L: "LSE", TW: "TWSE",
-  KS: "KRX", PA: "EURONEXT", DE: "XETR", SW: "SIX", AS: "EURONEXT",
-  TO: "TSX", NS: "NSE", BO: "BSE", MI: "MIL", MC: "BME", AX: "ASX",
-  SI: "SGX",
-};
-
-function tvSymbol(symbol: string): string {
-  const dot = symbol.lastIndexOf(".");
-  if (dot === -1) return symbol;
-  const base = symbol.slice(0, dot);
-  const exchange = TV_EXCHANGE[symbol.slice(dot + 1).toUpperCase()];
-  if (!exchange) return symbol;
-  // HKEX tickers drop leading zeros (0700 -> 700).
-  const code = exchange === "HKEX" ? String(parseInt(base, 10)) : base;
-  return `${exchange}:${code}`;
-}
-
-let tvScriptPromise: Promise<void> | null = null;
-function loadTradingView(): Promise<void> {
-  if (tvScriptPromise) return tvScriptPromise;
-  tvScriptPromise = new Promise((resolve) => {
-    if (window.TradingView) return resolve();
-    const script = document.createElement("script");
-    script.src = "https://s3.tradingview.com/tv.js";
-    script.async = true;
-    script.onload = () => resolve();
-    document.head.appendChild(script);
-  });
-  return tvScriptPromise;
-}
 
 export function PriceChart({
   symbol,
@@ -64,47 +23,9 @@ export function PriceChart({
         }
       : base;
 
-  // International symbols (e.g. .HK) can't render in the free TradingView
-  // widget, so we draw them ourselves from Yahoo candles.
-  const international = symbol.includes(".");
-
-  const rawId = useId().replace(/[:]/g, "");
-  const containerId = `tv_${rawId}`;
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (international) return;
-    let cancelled = false;
-    loadTradingView().then(() => {
-      if (cancelled || !containerRef.current || !window.TradingView) return;
-      containerRef.current.innerHTML = "";
-      new window.TradingView.widget({
-        container_id: containerId,
-        autosize: true,
-        symbol: tvSymbol(symbol),
-        interval: "D",
-        timezone: "Asia/Seoul",
-        theme: "dark",
-        style: "1", // candlesticks
-        locale: "en",
-        enable_publishing: false,
-        allow_symbol_change: true,
-        hide_side_toolbar: false,
-        backgroundColor: "#07090d",
-        gridColor: "rgba(28,36,48,0.5)",
-        toolbar_bg: "#0d1117",
-        studies: ["STD;SMA"],
-        withdateranges: true,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [symbol, containerId, international]);
-
   return (
     <div className="flex h-full flex-col">
-      {/* Header — live quote from Finnhub, consistent with the watchlist */}
+      {/* Header — live quote (Finnhub for US, Yahoo for international) */}
       <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-2.5">
         <span className="num text-lg font-bold text-text">{symbol}</span>
         {quote?.name && (
@@ -144,16 +65,10 @@ export function PriceChart({
         )}
       </div>
 
-      {/* Chart body: TradingView for US, self-hosted for international */}
-      {international ? (
-        <div className="relative flex-1">
-          <LightweightChart symbol={symbol} />
-        </div>
-      ) : (
-        <div className="relative flex-1">
-          <div id={containerId} ref={containerRef} className="absolute inset-0" />
-        </div>
-      )}
+      {/* Unified chart engine for all symbols (US + international) */}
+      <div className="relative flex-1">
+        <LightweightChart symbol={symbol} />
+      </div>
     </div>
   );
 }
