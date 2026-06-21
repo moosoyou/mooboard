@@ -73,6 +73,12 @@ export async function getEastMoneyHeatmap(
         const cap = Number(d.f20);
         const chg = Number(d.f3);
         if (!d.f12 || !(price > 0)) continue;
+        // HK: drop RMB dual-counter duplicates (code 8xxxx / name "…-R") — they
+        // mirror the main HKD line (e.g. 80700 = 00700 Tencent).
+        if (market === "hk") {
+          const num = parseInt(String(d.f12), 10);
+          if ((num >= 80000 && num < 90000) || /-R$/.test(String(d.f14 ?? ""))) continue;
+        }
         cells.push({
           symbol: emToYahoo(market, String(d.f12)),
           name: d.f14 ?? String(d.f12),
