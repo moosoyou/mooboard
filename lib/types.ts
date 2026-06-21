@@ -53,6 +53,7 @@ export type Resolution =
 export interface Mover {
   symbol: string;
   name: string;
+  sector: string;
   price: number;
   change: number;
   changePct: number;

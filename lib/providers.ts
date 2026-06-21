@@ -18,6 +18,7 @@ import {
 } from "./mock";
 import { UNIVERSE } from "./universe";
 import { REGIONS, DEFAULT_REGION } from "./regions";
+import { SECTORS } from "./sectors";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -76,10 +77,11 @@ function emptyQuote(symbol: string): Quote {
   };
 }
 
-/** International listings (e.g. "2269.HK", "7203.T") carry an exchange suffix.
- * Finnhub's free tier can't quote these, so we route them to Yahoo Finance. */
+/** International listings (e.g. "2269.HK", "7203.T") carry an exchange suffix,
+ * and FX pairs (e.g. "HKDUSD=X") use "=". Finnhub's free tier can't quote
+ * either, so we route them to Yahoo Finance. */
 function isInternational(symbol: string): boolean {
-  return symbol.includes(".");
+  return symbol.includes(".") || symbol.includes("=");
 }
 
 /** Company-name cache. Names are static, so we keep them for the process
@@ -312,6 +314,7 @@ export async function getMovers(regionId?: string): Promise<Mover[]> {
     return {
       symbol: s.symbol,
       name: s.name,
+      sector: SECTORS[s.symbol] ?? "Other",
       price: q?.price ?? 0,
       change: q?.change ?? 0,
       changePct: q?.changePct ?? 0,

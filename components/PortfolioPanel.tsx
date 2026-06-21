@@ -1,9 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/lib/usePortfolio";
-import { useQuotes } from "@/lib/hooks";
+import { useQuotes, useSearch } from "@/lib/hooks";
 import { colorClass, fmtMoney, fmtPct, fmtPrice } from "@/lib/format";
+
+const CURRENCY_SYMBOL: Record<string, string> = {
+  USD: "$", KRW: "₩", HKD: "HK$", JPY: "¥", CNY: "¥", TWD: "NT$",
+  EUR: "€", GBP: "£", SGD: "S$", AUD: "A$",
+};
+const BASES = ["USD", "KRW", "HKD", "JPY"];
+
+function cur(value: number, code: string): string {
+  const sym = CURRENCY_SYMBOL[code] ?? "";
+  const sign = value < 0 ? "−" : "";
+  return `${sign}${sym}${fmtMoney(Math.abs(value))}${sym ? "" : " " + code}`;
+}
 
 export function PortfolioPanel({
   livePrices,
@@ -13,6 +25,8 @@ export function PortfolioPanel({
   onSelect: (s: string) => void;
 }) {
   const { holdings, add, remove, loaded } = usePortfolio();
+  const [base, setBase] = useState("USD");
+
   const symbols = useMemo(
     () => [...new Set(holdings.map((h) => h.symbol))],
     [holdings],
@@ -23,35 +37,55 @@ export function PortfolioPanel({
     [quotes],
   );
 
+  // FX: rate from each holding currency → base.
+  const currencies = useMemo(
+    () => [...new Set((quotes ?? []).map((q) => q.currency || "USD"))],
+    [quotes],
+  );
+  const fxSymbols = useMemo(
+    () => currencies.filter((c) => c !== base).map((c) => `${c}${base}=X`),
+    [currencies, base],
+  );
+  const { data: fxData } = useQuotes(fxSymbols);
+  const fxMap = useMemo(
+    () => new Map((fxData ?? []).map((q) => [q.symbol, q.price])),
+    [fxData],
+  );
+  const rateTo = (code: string): number =>
+    code === base ? 1 : fxMap.get(`${code}${base}=X`) ?? 0;
+
   const [sym, setSym] = useState("");
   const [shares, setShares] = useState("");
   const [cost, setCost] = useState("");
 
   const rows = holdings.map((h) => {
     const q = quoteMap.get(h.symbol);
+    const ccy = q?.currency || "USD";
     const live = livePrices[h.symbol];
     const price = live && live > 0 ? live : (q?.price ?? 0);
     const prevClose = q?.prevClose ?? 0;
-    const mktValue = price * h.shares;
-    const costValue = h.costBasis * h.shares;
+    const rate = rateTo(ccy);
+    const mktValue = price * h.shares * rate;
+    const costValue = h.costBasis * h.shares * rate;
     const totalPL = mktValue - costValue;
     const totalPLPct = costValue ? (totalPL / costValue) * 100 : 0;
-    const dayPL = prevClose ? (price - prevClose) * h.shares : 0;
-    return { ...h, price, mktValue, costValue, totalPL, totalPLPct, dayPL };
+    const dayPL = prevClose ? (price - prevClose) * h.shares * rate : 0;
+    return { ...h, ccy, price, mktValue, costValue, totalPL, totalPLPct, dayPL };
   });
 
   const totals = rows.reduce(
-    (acc, r) => {
-      acc.mkt += r.mktValue;
-      acc.cost += r.costValue;
-      acc.day += r.dayPL;
-      return acc;
+    (a, r) => {
+      a.mkt += r.mktValue;
+      a.cost += r.costValue;
+      a.day += r.dayPL;
+      return a;
     },
     { mkt: 0, cost: 0, day: 0 },
   );
   const totalPL = totals.mkt - totals.cost;
   const totalPLPct = totals.cost ? (totalPL / totals.cost) * 100 : 0;
-  const dayPct = totals.mkt - totals.day ? (totals.day / (totals.mkt - totals.day)) * 100 : 0;
+  const dayPct =
+    totals.mkt - totals.day ? (totals.day / (totals.mkt - totals.day)) * 100 : 0;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,25 +102,46 @@ export function PortfolioPanel({
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      {/* Summary cards */}
+      {/* Base currency */}
+      <div className="flex items-center gap-2 border-b border-border px-4 py-1.5">
+        <span className="text-[10px] uppercase tracking-wider text-text-faint">
+          Base currency
+        </span>
+        <select
+          value={base}
+          onChange={(e) => setBase(e.target.value)}
+          className="num rounded border border-border bg-panel-2 px-2 py-0.5 text-xs text-text outline-none"
+        >
+          {BASES.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+        <span className="text-[10px] text-text-faint">
+          holdings converted at live FX
+        </span>
+      </div>
+
+      {/* Summary */}
       <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4">
-        <SummaryCard label="Market Value" value={`$${fmtMoney(totals.mkt)}`} />
-        <SummaryCard label="Total Cost" value={`$${fmtMoney(totals.cost)}`} />
+        <SummaryCard label="Market Value" value={cur(totals.mkt, base)} />
+        <SummaryCard label="Total Cost" value={cur(totals.cost, base)} />
         <SummaryCard
           label="Total P&L"
-          value={`${totalPL >= 0 ? "+" : "−"}$${fmtMoney(Math.abs(totalPL))}`}
+          value={(totalPL >= 0 ? "+" : "") + cur(totalPL, base)}
           sub={fmtPct(totalPLPct)}
           tone={totalPL}
         />
         <SummaryCard
           label="Day P&L"
-          value={`${totals.day >= 0 ? "+" : "−"}$${fmtMoney(Math.abs(totals.day))}`}
+          value={(totals.day >= 0 ? "+" : "") + cur(totals.day, base)}
           sub={fmtPct(dayPct)}
           tone={totals.day}
         />
       </div>
 
-      {/* Allocation bar */}
+      {/* Allocation */}
       {totals.mkt > 0 && (
         <div className="border-b border-border px-4 py-3">
           <div className="mb-1.5 text-[10px] uppercase tracking-wider text-text-faint">
@@ -98,11 +153,10 @@ export function PortfolioPanel({
               .sort((a, b) => b.mktValue - a.mktValue)
               .map((r, i) => {
                 const pct = (r.mktValue / totals.mkt) * 100;
-                const hue = (i * 47) % 360;
                 return (
                   <div
                     key={r.id}
-                    style={{ width: `${pct}%`, background: `hsl(${hue} 55% 45%)` }}
+                    style={{ width: `${pct}%`, background: `hsl(${(i * 47) % 360} 55% 45%)` }}
                     title={`${r.symbol} ${pct.toFixed(1)}%`}
                   />
                 );
@@ -111,14 +165,14 @@ export function PortfolioPanel({
         </div>
       )}
 
-      {/* Add holding */}
+      {/* Add holding (with symbol search) */}
       <form
         onSubmit={submit}
         className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3"
       >
-        <Field label="Symbol" value={sym} onChange={setSym} placeholder="AAPL" width="w-24" />
-        <Field label="Shares" value={shares} onChange={setShares} placeholder="100" width="w-24" type="number" />
-        <Field label="Avg Cost" value={cost} onChange={setCost} placeholder="150.00" width="w-28" type="number" />
+        <SymbolField value={sym} onChange={setSym} />
+        <Field label="Shares" value={shares} onChange={setShares} placeholder="100" width="w-24" />
+        <Field label="Avg Cost (native ccy)" value={cost} onChange={setCost} placeholder="150.00" width="w-32" />
         <button
           type="submit"
           className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-black hover:bg-accent/90"
@@ -127,39 +181,43 @@ export function PortfolioPanel({
         </button>
       </form>
 
-      {/* Holdings table */}
+      {/* Holdings */}
       <div className="min-w-0">
-        <div className="grid grid-cols-[1.4fr_0.8fr_1fr_1.2fr_1.2fr_24px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+        <div className="grid grid-cols-[1.5fr_0.7fr_1fr_1.1fr_1.2fr_24px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
           <span>Symbol</span>
           <span className="text-right">Shares</span>
           <span className="text-right">Last</span>
-          <span className="text-right">Mkt Value</span>
-          <span className="text-right">Total P&L</span>
+          <span className="text-right">Value ({base})</span>
+          <span className="text-right">P&L ({base})</span>
           <span />
         </div>
         {rows.length === 0 && (
           <div className="px-4 py-8 text-center text-xs text-text-faint">
-            No holdings yet. Add one above to track P&L.
+            No holdings yet. Search a ticker above (US or international, e.g.
+            2269.HK) to track P&L.
           </div>
         )}
         {rows.map((r) => (
           <div
             key={r.id}
             onClick={() => onSelect(r.symbol)}
-            className="grid cursor-pointer grid-cols-[1.4fr_0.8fr_1fr_1.2fr_1.2fr_24px] items-center gap-2 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60"
+            className="grid cursor-pointer grid-cols-[1.5fr_0.7fr_1fr_1.1fr_1.2fr_24px] items-center gap-2 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60"
           >
             <div className="min-w-0">
               <div className="num font-semibold text-text">{r.symbol}</div>
               <div className="num text-[10px] text-text-faint">
-                @ {fmtPrice(r.costBasis)}
+                {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
               </div>
             </div>
             <span className="num text-right text-text-dim">{r.shares}</span>
-            <span className="num text-right text-text-dim">{fmtPrice(r.price)}</span>
-            <span className="num text-right text-text">${fmtMoney(r.mktValue)}</span>
+            <span className="num text-right text-text-dim">
+              {fmtPrice(r.price)}
+              <span className="ml-1 text-[9px] text-text-faint">{r.ccy}</span>
+            </span>
+            <span className="num text-right text-text">{cur(r.mktValue, base)}</span>
             <div className="text-right">
               <div className={`num ${colorClass(r.totalPL)}`}>
-                {r.totalPL >= 0 ? "+" : "−"}${fmtMoney(Math.abs(r.totalPL))}
+                {(r.totalPL >= 0 ? "+" : "") + cur(r.totalPL, base)}
               </div>
               <div className={`num text-[10px] ${colorClass(r.totalPL)}`}>
                 {fmtPct(r.totalPLPct)}
@@ -201,7 +259,80 @@ function SummaryCard({
       <div className={`num mt-1 text-lg font-semibold ${tone != null ? colorClass(tone) : "text-text"}`}>
         {value}
       </div>
-      {sub && <div className={`num text-xs ${tone != null ? colorClass(tone) : "text-text-dim"}`}>{sub}</div>}
+      {sub && (
+        <div className={`num text-xs ${tone != null ? colorClass(tone) : "text-text-dim"}`}>
+          {sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Ticker input with search autocomplete (US + international). */
+function SymbolField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [debounced, setDebounced] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const { data: results } = useSearch(debounced);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), 250);
+    return () => clearTimeout(id);
+  }, [value]);
+
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  return (
+    <div ref={wrapRef} className="relative flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wider text-text-faint">
+        Symbol
+      </span>
+      <input
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value.toUpperCase());
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="AAPL / 2269.HK"
+        className="num w-40 rounded border border-border bg-panel-2 px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none focus:border-border-strong"
+      />
+      {open && debounced && results && results.length > 0 && (
+        <div className="absolute top-full z-50 mt-1 max-h-56 w-64 overflow-y-auto rounded border border-border-strong bg-panel shadow-2xl">
+          {results.map((r) => (
+            <button
+              key={r.symbol}
+              type="button"
+              onClick={() => {
+                onChange(r.symbol.toUpperCase());
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-panel-2"
+            >
+              <span className="num text-sm font-semibold text-text">
+                {r.symbol}
+              </span>
+              <span className="truncate text-[11px] text-text-dim">
+                {r.description}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -212,14 +343,12 @@ function Field({
   onChange,
   placeholder,
   width,
-  type = "text",
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
   width: string;
-  type?: string;
 }) {
   return (
     <label className="flex flex-col gap-1">
@@ -227,7 +356,7 @@ function Field({
         {label}
       </span>
       <input
-        type={type}
+        type="number"
         step="any"
         value={value}
         onChange={(e) => onChange(e.target.value)}
