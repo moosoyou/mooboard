@@ -505,7 +505,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           )}
         </div>
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf.value}

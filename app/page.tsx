@@ -217,7 +217,7 @@ export default function Home() {
           </svg>
           <span className="text-lg font-bold tracking-tight text-text">mooboard</span>
         </button>
-        <nav className="order-5 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 lg:order-2 lg:mx-0 lg:ml-2 lg:w-auto lg:overflow-visible">
+        <nav className="order-4 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 lg:order-2 lg:mx-0 lg:ml-2 lg:w-auto lg:overflow-visible">
           {VIEWS.map((v) => (
             <button
               key={v.id}
@@ -230,11 +230,11 @@ export default function Home() {
             </button>
           ))}
         </nav>
-        <div className="order-4 w-full lg:order-3 lg:ml-2 lg:w-auto lg:flex-1">
+        <div className="order-2 min-w-0 flex-1 lg:order-3 lg:ml-2">
           <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
         <span
-          className="order-3 hidden items-center gap-1.5 text-[10px] uppercase tracking-wider md:flex lg:order-4"
+          className="order-4 hidden items-center gap-1.5 text-[10px] uppercase tracking-wider lg:order-4 lg:flex"
           title={streaming ? "Live streaming via WebSocket" : "Polling"}
         >
           <span
@@ -246,8 +246,10 @@ export default function Home() {
           />
           <span className="text-text-faint">{streaming ? "Live" : "Polling"}</span>
         </span>
-        <div className="order-2 ml-auto flex items-center gap-2 lg:order-5 lg:ml-0">
+        <div className="order-3 lg:order-5">
           <ThemeToggle />
+        </div>
+        <div className="order-2 hidden lg:order-6 lg:block">
           <Clock />
         </div>
       </header>
@@ -277,7 +279,7 @@ export default function Home() {
       )}
 
       <footer className="flex items-center justify-between gap-2 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
-        <span>© Mooboard. All rights reserved by 무소유.</span>
+        <span>© {new Date().getFullYear()} Mooboard. All rights reserved by 무소유.</span>
         <span className="hidden truncate sm:inline">
           Market data may be delayed · For informational purposes only, not investment advice.
         </span>
