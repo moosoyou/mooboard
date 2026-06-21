@@ -16,24 +16,28 @@ import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
+import { isCryptoSymbol } from "@/lib/format";
+import { PRESETS } from "@/lib/presets";
 
-type View = "markets" | "portfolio" | "movers" | "calendar";
+type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio";
 
 const VIEWS: { id: View; label: string }[] = [
-  { id: "markets", label: "Markets" },
-  { id: "portfolio", label: "Portfolio" },
-  { id: "movers", label: "Movers" },
+  { id: "equity", label: "Equity" },
+  { id: "crypto", label: "Crypto" },
+  { id: "heatmap", label: "Heatmap" },
   { id: "calendar", label: "Calendar" },
+  { id: "portfolio", label: "Portfolio" },
 ];
 
+const EQUITY_PRESETS = PRESETS.filter((p) => p.id !== "crypto");
+const CRYPTO_PRESETS = PRESETS.filter((p) => p.id === "crypto");
+
 export default function Home() {
-  const {
-    lists, activeId, symbols, loaded,
-    add, addMany, remove, reorder, clear,
-    switchList, createList, renameList, deleteList,
-  } = useWatchlists();
-  const [active, setActive] = useState("AAPL");
-  const [view, setView] = useState<View>("markets");
+  const eq = useWatchlists("equity");
+  const cx = useWatchlists("crypto");
+  const [activeEquity, setActiveEquity] = useState("AAPL");
+  const [activeCrypto, setActiveCrypto] = useState("BTC-USD");
+  const [view, setView] = useState<View>("equity");
 
   // Resizable panels only on wide screens; stacked on small.
   const [wide, setWide] = useState(true);
@@ -45,75 +49,125 @@ export default function Home() {
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  // Live streaming (Finnhub WebSocket) is US-equity only.
   const streamSymbols = useMemo(
-    () => [...new Set([active, ...symbols])],
-    [active, symbols],
+    () => [...new Set([activeEquity, ...eq.symbols])],
+    [activeEquity, eq.symbols],
   );
   const { prices: livePrices, streaming } = useTradeStream(streamSymbols);
 
+  // Route a symbol to the right asset-class tab.
   function handleAdd(symbol: string) {
-    add(symbol);
-    setActive(symbol);
-    setView("markets");
-  }
-  function handleRemove(symbol: string) {
-    remove(symbol);
-    if (symbol === active) {
-      const next = symbols.find((s) => s !== symbol);
-      if (next) setActive(next);
+    if (isCryptoSymbol(symbol)) {
+      cx.add(symbol);
+      setActiveCrypto(symbol);
+      setView("crypto");
+    } else {
+      eq.add(symbol);
+      setActiveEquity(symbol);
+      setView("equity");
     }
   }
   function jumpTo(symbol: string) {
-    setActive(symbol);
-    setView("markets");
+    if (isCryptoSymbol(symbol)) {
+      setActiveCrypto(symbol);
+      setView("crypto");
+    } else {
+      setActiveEquity(symbol);
+      setView("equity");
+    }
   }
-  function handleAddGroup(syms: string[]) {
-    addMany(syms);
-    if (syms[0]) setActive(syms[0]);
-  }
-
-  const watchlistPane = (
-    <section className="flex h-full min-h-0 flex-col bg-panel">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-        <WatchlistSelector
-          lists={lists}
-          activeId={activeId}
-          onSwitch={switchList}
-          onCreate={createList}
-          onRename={renameList}
-          onDelete={deleteList}
-        />
-        <div className="flex items-center gap-2">
-          <span className="num text-[10px] text-text-faint">{symbols.length}</span>
-          <PresetMenu onAdd={handleAddGroup} onClear={clear} />
-        </div>
-      </div>
-      {loaded && (
-        <Watchlist
-          symbols={symbols}
-          active={active}
-          livePrices={livePrices}
-          onSelect={setActive}
-          onRemove={handleRemove}
-          onReorder={reorder}
-        />
-      )}
-    </section>
-  );
-  const chartPane = (
-    <section className="flex h-full min-h-0 flex-col bg-panel">
-      <PriceChart symbol={active} livePrice={livePrices[active]} />
-    </section>
-  );
-  const newsPane = (
-    <section className="flex h-full min-h-0 flex-col bg-panel">
-      <NewsFeed symbol={active} />
-    </section>
-  );
 
   const handle = (
     <PanelResizeHandle className="w-1 bg-border transition-colors hover:bg-accent data-[resize-handle-state=drag]:bg-accent" />
   );
+
+  type Wl = ReturnType<typeof useWatchlists>;
+  function marketsView(
+    wl: Wl,
+    active: string,
+    setActive: (s: string) => void,
+    assetClass: "equity" | "crypto",
+    layoutId: string,
+  ) {
+    const presets = assetClass === "crypto" ? CRYPTO_PRESETS : EQUITY_PRESETS;
+    const live = assetClass === "equity" ? livePrices : {};
+    function onRemove(symbol: string) {
+      wl.remove(symbol);
+      if (symbol === active) {
+        const next = wl.symbols.find((s) => s !== symbol);
+        if (next) setActive(next);
+      }
+    }
+    const watchlistPane = (
+      <section className="flex h-full min-h-0 flex-col bg-panel">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+          <WatchlistSelector
+            lists={wl.lists}
+            activeId={wl.activeId}
+            onSwitch={wl.switchList}
+            onCreate={wl.createList}
+            onRename={wl.renameList}
+            onDelete={wl.deleteList}
+          />
+          <div className="flex items-center gap-2">
+            <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
+            <PresetMenu
+              presets={presets}
+              onAdd={(syms) => {
+                wl.addMany(syms);
+                if (syms[0]) setActive(syms[0]);
+              }}
+              onClear={wl.clear}
+            />
+          </div>
+        </div>
+        {wl.loaded && (
+          <Watchlist
+            symbols={wl.symbols}
+            active={active}
+            livePrices={live}
+            onSelect={setActive}
+            onRemove={onRemove}
+            onReorder={wl.reorder}
+            assetClass={assetClass}
+          />
+        )}
+      </section>
+    );
+    const chartPane = (
+      <section className="flex h-full min-h-0 flex-col bg-panel">
+        <PriceChart symbol={active} livePrice={live[active]} />
+      </section>
+    );
+    const newsPane = (
+      <section className="flex h-full min-h-0 flex-col bg-panel">
+        <NewsFeed symbol={active} />
+      </section>
+    );
+
+    return wide ? (
+      <PanelGroup
+        direction="horizontal"
+        autoSaveId={layoutId}
+        className="flex-1 overflow-hidden bg-border"
+      >
+        <Panel defaultSize={22} minSize={12}>{watchlistPane}</Panel>
+        {handle}
+        <Panel defaultSize={52} minSize={30}>{chartPane}</Panel>
+        {handle}
+        <Panel defaultSize={26} minSize={15}>{newsPane}</Panel>
+      </PanelGroup>
+    ) : (
+      <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">
+        <div className="min-h-[320px]">{watchlistPane}</div>
+        <div className="min-h-[460px]">{chartPane}</div>
+        <div className="min-h-[400px]">{newsPane}</div>
+      </main>
+    );
+  }
+
+  const searchClass = view === "crypto" ? "crypto" : "equity";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
@@ -135,7 +189,7 @@ export default function Home() {
           ))}
         </nav>
         <div className="ml-2 flex-1">
-          <SymbolSearch onSelect={handleAdd} />
+          <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
         <span
           className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider md:flex"
@@ -156,33 +210,12 @@ export default function Home() {
       <TickerTape />
       <StatusBanner />
 
-      {view === "markets" &&
-        (wide ? (
-          <PanelGroup
-            direction="horizontal"
-            autoSaveId="mooboard.markets.layout"
-            className="flex-1 overflow-hidden bg-border"
-          >
-            <Panel defaultSize={22} minSize={12}>{watchlistPane}</Panel>
-            {handle}
-            <Panel defaultSize={52} minSize={30}>{chartPane}</Panel>
-            {handle}
-            <Panel defaultSize={26} minSize={15}>{newsPane}</Panel>
-          </PanelGroup>
-        ) : (
-          <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">
-            <div className="min-h-[320px]">{watchlistPane}</div>
-            <div className="min-h-[460px]">{chartPane}</div>
-            <div className="min-h-[400px]">{newsPane}</div>
-          </main>
-        ))}
+      {view === "equity" &&
+        marketsView(eq, activeEquity, setActiveEquity, "equity", "mooboard.equity.layout")}
+      {view === "crypto" &&
+        marketsView(cx, activeCrypto, setActiveCrypto, "crypto", "mooboard.crypto.layout")}
 
-      {view === "portfolio" && (
-        <main className="flex-1 overflow-hidden bg-panel">
-          <PortfolioPanel livePrices={livePrices} onSelect={jumpTo} />
-        </main>
-      )}
-      {view === "movers" && (
+      {view === "heatmap" && (
         <main className="flex-1 overflow-hidden bg-panel">
           <MoversPanel livePrices={livePrices} onSelect={jumpTo} />
         </main>
@@ -190,6 +223,11 @@ export default function Home() {
       {view === "calendar" && (
         <main className="flex-1 overflow-hidden bg-panel">
           <CalendarPanel onSelect={jumpTo} />
+        </main>
+      )}
+      {view === "portfolio" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          <PortfolioPanel livePrices={livePrices} onSelect={jumpTo} />
         </main>
       )}
     </div>

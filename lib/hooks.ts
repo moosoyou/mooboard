@@ -102,12 +102,12 @@ export function useIpoCalendar(from: string, to: string) {
   });
 }
 
-export function useSearch(q: string) {
+export function useSearch(q: string, assetClass?: "equity" | "crypto") {
   return useQuery({
-    queryKey: ["search", q],
+    queryKey: ["search", q, assetClass ?? "all"],
     queryFn: () =>
       fetchJson<{ results: SearchResult[] }>(
-        `/api/search?q=${encodeURIComponent(q)}`,
+        `/api/search?q=${encodeURIComponent(q)}${assetClass ? `&class=${assetClass}` : ""}`,
       ).then((d) => d.results),
     enabled: q.trim().length >= 1,
     staleTime: 300_000,

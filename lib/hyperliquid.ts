@@ -41,7 +41,19 @@ const NAMES: Record<string, string> = {
   BCH: "Bitcoin Cash", SHIB: "Shiba Inu", UNI: "Uniswap", ATOM: "Cosmos",
   XLM: "Stellar", ETC: "Ethereum Classic", NEAR: "NEAR Protocol",
   APT: "Aptos", ARB: "Arbitrum", OP: "Optimism", HYPE: "Hyperliquid",
+  SUI: "Sui", INJ: "Injective", AAVE: "Aave", CRV: "Curve", LDO: "Lido",
+  TIA: "Celestia", SEI: "Sei", WLD: "Worldcoin", PEPE: "Pepe", WIF: "dogwifhat",
+  BONK: "Bonk", JUP: "Jupiter", PYTH: "Pyth", JTO: "Jito", RNDR: "Render",
+  FTM: "Fantom", GMX: "GMX", SNX: "Synthetix", COMP: "Compound", MKR: "Maker",
+  APE: "ApeCoin", DYDX: "dYdX", STX: "Stacks", CFX: "Conflux", FIL: "Filecoin",
+  TON: "Toncoin", KAS: "Kaspa", TAO: "Bittensor", ENA: "Ethena", ONDO: "Ondo",
 };
+
+/** Hyperliquid quotes "k"-prefixed coins in thousands (e.g. kPEPE). Strip for
+ * display/name lookup. */
+function displayCoin(coin: string): string {
+  return coin.startsWith("k") && coin.length > 1 ? coin.slice(1) : coin;
+}
 
 type AssetCtx = {
   funding: string;
@@ -54,7 +66,8 @@ type AssetCtx = {
 };
 type Meta = { universe: { name: string }[] };
 
-/** coin -> ctx, cached briefly (one request covers every coin). */
+/** coin -> ctx, cached briefly (one request covers every coin). Keyed by the
+ * exact universe name. */
 async function perpCtxs(): Promise<Map<string, AssetCtx>> {
   const [meta, ctxs] = await hlPost<[Meta, AssetCtx[]]>(
     { type: "metaAndAssetCtxs" },
@@ -66,6 +79,58 @@ async function perpCtxs(): Promise<Map<string, AssetCtx>> {
     if (ctxs[i]) map.set(u.name, ctxs[i]);
   });
   return map;
+}
+
+/** Resolve a ctx case-insensitively (app symbols are uppercased, but a few
+ * Hyperliquid coins are mixed-case, e.g. "kPEPE"). */
+function ctxFor(map: Map<string, AssetCtx>, coin: string): AssetCtx | undefined {
+  const direct = map.get(coin);
+  if (direct) return direct;
+  const up = coin.toUpperCase();
+  for (const [k, v] of map) if (k.toUpperCase() === up) return v;
+  return undefined;
+}
+
+export interface HlMarketRow {
+  symbol: string;
+  coin: string;
+  name: string;
+  price: number;
+  prevClose: number;
+  change: number;
+  changePct: number;
+  volumeUsd: number;
+  openInterestUsd: number;
+}
+
+/** Snapshot of every Hyperliquid perp (one request) for the crypto heatmap. */
+export async function getHyperliquidMarket(): Promise<HlMarketRow[]> {
+  let ctxs: Map<string, AssetCtx>;
+  try {
+    ctxs = await perpCtxs();
+  } catch {
+    return [];
+  }
+  const out: HlMarketRow[] = [];
+  for (const [coin, ctx] of ctxs) {
+    const price = Number(ctx.markPx);
+    const prevClose = Number(ctx.prevDayPx);
+    if (!price || !prevClose) continue;
+    const change = price - prevClose;
+    const disp = displayCoin(coin);
+    out.push({
+      symbol: `${coin.toUpperCase()}-USD`,
+      coin,
+      name: NAMES[disp.toUpperCase()] ?? disp,
+      price,
+      prevClose,
+      change,
+      changePct: (change / prevClose) * 100,
+      volumeUsd: Number(ctx.dayNtlVlm),
+      openInterestUsd: Number(ctx.openInterest) * price,
+    });
+  }
+  return out;
 }
 
 let coinSet: { exp: number; set: Set<string> } | null = null;
@@ -135,7 +200,7 @@ export async function getHyperliquidQuote(symbol: string): Promise<Quote | null>
   const coin = hlCoin(symbol);
   let ctx: AssetCtx | undefined;
   try {
-    ctx = (await perpCtxs()).get(coin);
+    ctx = ctxFor(await perpCtxs(), coin);
   } catch {
     return null;
   }
@@ -172,7 +237,7 @@ export async function getHyperliquidQuote(symbol: string): Promise<Quote | null>
     prevClose,
     t: Math.floor(Date.now() / 1000),
     currency: "USD",
-    name: NAMES[coin] ?? coin,
+    name: NAMES[displayCoin(coin).toUpperCase()] ?? displayCoin(coin),
     venue: "Hyperliquid",
     funding: Number(ctx.funding),
     openInterestUsd: Number(ctx.openInterest) * price,

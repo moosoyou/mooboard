@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuotes } from "@/lib/hooks";
-import { colorClass, fmtChange, fmtMktCap, fmtPct, fmtPrice } from "@/lib/format";
+import { colorClass, fmtChange, fmtMktCap, fmtPair, fmtPct, fmtPrice } from "@/lib/format";
 import { LightweightChart } from "./LightweightChart";
 
 export function PriceChart({
@@ -27,7 +27,7 @@ export function PriceChart({
     <div className="flex h-full flex-col">
       {/* Header — live quote (Finnhub for US, Yahoo for international) */}
       <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-2.5">
-        <span className="num text-lg font-bold text-text">{symbol}</span>
+        <span className="num text-lg font-bold text-text">{fmtPair(symbol)}</span>
         {quote?.name && (
           <span className="max-w-[220px] truncate text-xs text-text-dim">
             {quote.name}

@@ -16,7 +16,7 @@ import {
 } from "lightweight-charts";
 import { useCandles } from "@/lib/hooks";
 import { useChartPrefs } from "@/lib/useChartPrefs";
-import { fmtPrice, fmtVolume, fmtPct } from "@/lib/format";
+import { fmtPrice, fmtVolume, fmtPct, fmtPair } from "@/lib/format";
 import type { Candle, Resolution } from "@/lib/types";
 
 const TZ = "Asia/Seoul";
@@ -486,7 +486,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         )}
         {legend && (
           <div className="pointer-events-none absolute left-2 top-2 z-20 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm">
-            <span className="font-semibold text-text">{symbol}</span>
+            <span className="font-semibold text-text">{fmtPair(symbol)}</span>
             {(() => {
               const up = legend.close >= legend.open;
               const c = up ? "text-up" : "text-down";

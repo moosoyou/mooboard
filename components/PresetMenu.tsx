@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PRESETS } from "@/lib/presets";
+import { PRESETS, type Preset } from "@/lib/presets";
 
 export function PresetMenu({
   onAdd,
   onClear,
+  presets = PRESETS,
 }: {
   onAdd: (symbols: string[]) => void;
   onClear: () => void;
+  presets?: Preset[];
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -32,7 +34,7 @@ export function PresetMenu({
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded border border-border-strong bg-panel shadow-2xl">
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <button
               key={p.id}
               onClick={() => {

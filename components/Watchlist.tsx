@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMarketCaps, useQuotes } from "@/lib/hooks";
-import { colorClass, fmtMktCap, fmtPct, fmtPrice } from "@/lib/format";
+import { colorClass, fmtMktCap, fmtPair, fmtPct, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 
 type SortKey = "manual" | "symbol" | "price" | "changePct" | "marketCap";
@@ -26,6 +26,7 @@ export function Watchlist({
   onSelect,
   onRemove,
   onReorder,
+  assetClass = "equity",
 }: {
   symbols: string[];
   active: string;
@@ -33,10 +34,16 @@ export function Watchlist({
   onSelect: (s: string) => void;
   onRemove: (s: string) => void;
   onReorder: (from: number, to: number) => void;
+  assetClass?: "equity" | "crypto";
 }) {
+  const isCrypto = assetClass === "crypto";
   const { data, isLoading, isError } = useQuotes(symbols);
-  const { data: caps } = useMarketCaps(symbols);
+  // Crypto has no market cap — the 4th column shows Hyperliquid 24h volume from
+  // the quote instead, so skip the (equity-only) Yahoo market-cap fetch.
+  const { data: caps } = useMarketCaps(isCrypto ? [] : symbols);
   const capMap = caps ?? {};
+  const metricOf = (q: Quote) =>
+    isCrypto ? q.volumeUsd ?? 0 : capMap[q.symbol] ?? 0;
   const [sortKey, setSortKey] = useState<SortKey>("manual");
   const [asc, setAsc] = useState(false);
   const prevPrices = useRef<Record<string, number>>({});
@@ -86,13 +93,13 @@ export function Watchlist({
     arr.sort((a, b) => {
       let cmp: number;
       if (sortKey === "symbol") cmp = a.symbol.localeCompare(b.symbol);
-      else if (sortKey === "marketCap")
-        cmp = (capMap[a.symbol] ?? 0) - (capMap[b.symbol] ?? 0);
+      else if (sortKey === "marketCap") cmp = metricOf(a) - metricOf(b);
       else cmp = (a[sortKey] as number) - (b[sortKey] as number);
       return asc ? cmp : -cmp;
     });
     return arr;
-  }, [quotes, sortKey, asc, capMap]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quotes, sortKey, asc, capMap, isCrypto]);
 
   function toggleSort(key: Exclude<SortKey, "manual">) {
     if (key === sortKey) setAsc((v) => !v);
@@ -136,9 +143,10 @@ export function Watchlist({
         <button
           className="text-right hover:text-text-dim"
           onClick={() => toggleSort("marketCap")}
-          title="Market cap (USD)"
+          title={isCrypto ? "24h volume (USD)" : "Market cap (USD)"}
         >
-          Cap{arrow("marketCap")}
+          {isCrypto ? "Vol" : "Cap"}
+          {arrow("marketCap")}
         </button>
         <span />
       </div>
@@ -188,7 +196,7 @@ export function Watchlist({
                 )}
                 <div className="min-w-0">
                   <div className="num truncate font-semibold leading-tight text-text">
-                    {q.symbol}
+                    {fmtPair(q.symbol)}
                   </div>
                   {q.name && (
                     <div className="truncate text-[10px] leading-tight text-text-faint">
@@ -204,7 +212,7 @@ export function Watchlist({
                 {q.price ? fmtPct(q.changePct) : "—"}
               </span>
               <span className="num text-right text-text-dim">
-                {fmtMktCap(capMap[q.symbol])}
+                {fmtMktCap(metricOf(q) || null)}
               </span>
               <button
                 onClick={(e) => {

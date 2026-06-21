@@ -19,7 +19,11 @@ import {
 import { UNIVERSE } from "./universe";
 import { REGIONS, DEFAULT_REGION } from "./regions";
 import { SECTORS } from "./sectors";
-import { getHyperliquidQuote, getHyperliquidCandles } from "./hyperliquid";
+import {
+  getHyperliquidQuote,
+  getHyperliquidCandles,
+  getHyperliquidMarket,
+} from "./hyperliquid";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -300,6 +304,21 @@ export function getFinnhubKey(): string | undefined {
 }
 
 export async function getMovers(regionId?: string): Promise<Mover[]> {
+  // Crypto is sourced live from Hyperliquid's full perp universe (one request),
+  // carrying volume / open interest instead of market cap.
+  if (regionId === "crypto") {
+    const market = await getHyperliquidMarket();
+    return market.map((m) => ({
+      symbol: m.symbol,
+      name: m.name,
+      sector: "Crypto",
+      price: m.price,
+      change: m.change,
+      changePct: m.changePct,
+      volumeUsd: m.volumeUsd,
+      openInterestUsd: m.openInterestUsd,
+    }));
+  }
   const region =
     REGIONS.find((r) => r.id === regionId) ??
     REGIONS.find((r) => r.id === DEFAULT_REGION) ??
@@ -453,39 +472,67 @@ function isSearchable(symbol: string | undefined): boolean {
   return INTL_SUFFIXES.has(symbol.slice(dot + 1).toUpperCase());
 }
 
-// Crypto (xxx-USD) and FX (xxx=X) pairs Finnhub search doesn't surface well.
-const SEARCH_EXTRAS: SearchResult[] = [
-  ...[
-    ["BTC", "Bitcoin"], ["ETH", "Ethereum"], ["SOL", "Solana"], ["BNB", "BNB"],
-    ["XRP", "XRP"], ["ADA", "Cardano"], ["DOGE", "Dogecoin"], ["AVAX", "Avalanche"],
-    ["LINK", "Chainlink"], ["TRX", "TRON"], ["DOT", "Polkadot"], ["MATIC", "Polygon"],
-    ["LTC", "Litecoin"], ["BCH", "Bitcoin Cash"], ["SHIB", "Shiba Inu"],
-    ["UNI", "Uniswap"], ["ATOM", "Cosmos"], ["XLM", "Stellar"], ["ETC", "Ethereum Classic"],
-    ["NEAR", "NEAR Protocol"], ["APT", "Aptos"], ["ARB", "Arbitrum"], ["OP", "Optimism"],
-  ].map(([t, name]) => ({ symbol: `${t}-USD`, description: `${name} / USD`, type: "Crypto" })),
-  ...[
-    ["EURUSD", "EUR / USD"], ["USDJPY", "USD / JPY"], ["GBPUSD", "GBP / USD"],
-    ["USDKRW", "USD / KRW"], ["USDHKD", "USD / HKD"], ["USDCNY", "USD / CNY"],
-    ["AUDUSD", "AUD / USD"], ["USDCAD", "USD / CAD"], ["USDTWD", "USD / TWD"],
-    ["USDSGD", "USD / SGD"], ["USDCHF", "USD / CHF"],
-  ].map(([t, name]) => ({ symbol: `${t}=X`, description: name, type: "FX" })),
-];
+export type AssetClass = "equity" | "crypto";
 
-function matchExtras(q: string): SearchResult[] {
+// FX (xxx=X) pairs Finnhub search doesn't surface well — kept under "equity"
+// (tradfi) since FX lives in the equity heatmap subcategories.
+const FX_EXTRAS: SearchResult[] = [
+  ["EURUSD", "EUR / USD"], ["USDJPY", "USD / JPY"], ["GBPUSD", "GBP / USD"],
+  ["USDKRW", "USD / KRW"], ["USDHKD", "USD / HKD"], ["USDCNY", "USD / CNY"],
+  ["AUDUSD", "AUD / USD"], ["USDCAD", "USD / CAD"], ["USDTWD", "USD / TWD"],
+  ["USDSGD", "USD / SGD"], ["USDCHF", "USD / CHF"],
+].map(([t, name]) => ({ symbol: `${t}=X`, description: name, type: "FX" }));
+
+function matchFx(q: string): SearchResult[] {
   const ql = q.toLowerCase();
-  return SEARCH_EXTRAS.filter(
+  return FX_EXTRAS.filter(
     (e) =>
       e.symbol.toLowerCase().includes(ql) ||
       e.description.toLowerCase().includes(ql),
-  ).slice(0, 6);
+  ).slice(0, 4);
 }
 
-export async function searchSymbols(q: string): Promise<SearchResult[]> {
-  const extras = matchExtras(q);
+/** Crypto search against Hyperliquid's live universe (cached). Matches coin
+ * ticker or name; returns USDC-labelled pairs. */
+async function searchCrypto(q: string): Promise<SearchResult[]> {
+  const ql = q.toLowerCase();
+  try {
+    const market = await getHyperliquidMarket();
+    return market
+      .filter(
+        (m) =>
+          m.coin.toLowerCase().includes(ql) ||
+          m.name.toLowerCase().includes(ql),
+      )
+      // exact ticker / startsWith first, then by volume
+      .sort((a, b) => {
+        const ax = a.coin.toLowerCase() === ql ? 0 : a.coin.toLowerCase().startsWith(ql) ? 1 : 2;
+        const bx = b.coin.toLowerCase() === ql ? 0 : b.coin.toLowerCase().startsWith(ql) ? 1 : 2;
+        return ax !== bx ? ax - bx : b.volumeUsd - a.volumeUsd;
+      })
+      .slice(0, 14)
+      .map((m) => ({
+        symbol: m.symbol,
+        description: `${m.name} / USDC`,
+        type: "Crypto",
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function searchSymbols(
+  q: string,
+  assetClass?: AssetClass,
+): Promise<SearchResult[]> {
+  if (assetClass === "crypto") return searchCrypto(q);
+
+  // Equity (default): Finnhub stocks + international suffixes + FX, no crypto.
+  const fx = matchFx(q);
   if (!hasFinnhub) {
     const upper = q.toUpperCase();
     return [
-      ...extras,
+      ...fx,
       { symbol: upper, description: `${upper} (demo)`, type: "Common Stock" },
     ];
   }
@@ -494,7 +541,7 @@ export async function searchSymbols(q: string): Promise<SearchResult[]> {
       `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${FINNHUB_KEY}`,
       300000,
     );
-    const seen = new Set<string>(extras.map((e) => e.symbol));
+    const seen = new Set<string>(fx.map((e) => e.symbol));
     const stocks = Array.isArray(j.result)
       ? j.result
           .filter((r: any) => {
@@ -509,9 +556,8 @@ export async function searchSymbols(q: string): Promise<SearchResult[]> {
             type: r.type ?? "",
           }))
       : [];
-    // Crypto/FX matches first, then stocks.
-    return [...extras, ...stocks].slice(0, 14);
+    return [...fx, ...stocks].slice(0, 14);
   } catch {
-    return extras;
+    return fx;
   }
 }

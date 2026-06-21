@@ -20,38 +20,44 @@ all on free data tiers.
 
 ## Features
 
-Four views via the top nav (**Markets · Portfolio · Movers · Calendar**).
-Selecting a ticker anywhere jumps to its chart. Timezone is **KST**.
+Five views via the top nav (**Equity · Crypto · Heatmap · Calendar ·
+Portfolio**). Selecting a ticker anywhere jumps to its chart in the right tab.
+Timezone is **KST**. Search and watchlists are **scoped per asset class** —
+Equity search returns stocks + FX, Crypto search returns Hyperliquid coins.
 
-### Markets
-- **Resizable 3-pane layout** (watchlist · chart · news) — drag the dividers;
-  sizes persist.
-- **Multiple named watchlists** — create / rename (inline) / delete / switch;
-  each list has its own symbols. Drag-to-reorder, sortable columns,
-  price-flash, **USD market-cap column**, one-click **preset groups**
-  (China Biopharma, US Megacap, Crypto, FX). Persisted to `localStorage`.
-- **Chart** — candlesticks on our own engine (so it works for every market),
-  with an **Indicators menu**: EMA ribbon (5/10/20/50/100/150/200),
-  Stochastic RSI, RSI, MACD, Bollinger Bands, volume. Timeframes 5m → **monthly**.
-  Indicator + timeframe choices persist.
-- **Categorized news** — market headlines auto-sorted into **Macro / Regional /
-  Company** (plus All and per-symbol), each tagged.
+### Equity & Crypto
+Both share a **resizable 3-pane layout** (watchlist · chart · news) — drag the
+dividers; sizes persist — with **independent watchlists**.
+- **Multiple named watchlists** — create / rename (inline) / delete / switch.
+  Drag-to-reorder, sortable columns, price-flash, one-click **preset groups**.
+  Persisted to `localStorage`, namespaced per asset class.
+  - Equity shows a **USD market-cap** column; crypto shows **24h volume**.
+  - Crypto pairs are labelled **USDC** (e.g. `BTC/USDC`).
+- **Chart** — candlesticks on our own engine (works for every market), with a
+  **crosshair OHLC legend** (O/H/L/C, change %, volume, live EMA values) and an
+  **Indicators menu**: EMA ribbon (5/10/20/50/100/150/200), Stochastic RSI, RSI,
+  MACD, Bollinger Bands, volume. Timeframes 5m → **monthly**; choices persist.
+  Crypto charts add a **funding / open-interest / 24h-volume** row.
+- **Categorized news** — auto-sorted into **Macro / Regional / Company**.
+
+### Heatmap
+- **Asset-class toggle** (Equity / Crypto) → relevant subcategories.
+  - **Equity**: region tabs (S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai,
+    KOSPI, KOSDAQ, Japan, FX); modes **Heatmap** (color tiles grouped by sector),
+    **Movers** (gainers/losers), **Market Cap**.
+  - **Crypto**: Hyperliquid's full perp universe ranked by **24h Vol / Open
+    Interest / % Change**; modes **Heatmap** (color tiles), **Movers**, **Ranking**.
+- Tiles are colored green/red by % move; click any tile to open its chart.
+
+### Calendar
+- **Month grid** of upcoming **earnings & IPOs** (Finnhub) with prev/next-month
+  navigation, per-day ticker chips, and a click-through day-detail view.
 
 ### Portfolio
 - Add holdings (symbol, shares, avg cost) via search — **US or international**.
 - **Multi-currency**: each holding shows its native currency; totals (market
   value, total & day P&L) convert to a selectable **base currency**
   (USD/KRW/HKD/JPY) via live FX. Allocation bar. Persisted.
-
-### Movers
-- **Region tabs**: S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai, KOSPI,
-  KOSDAQ, Japan, **Crypto**, **FX** (curated baskets in `lib/regions.ts`).
-- **Top Movers** (gainers/losers) or **Market Cap** mode (ranked by USD market
-  cap with the cap shown — great for crypto).
-
-### Calendar
-- **Month grid** of upcoming **earnings & IPOs** (Finnhub) with prev/next-month
-  navigation and per-day ticker chips.
 
 ### Other
 - **Streaming quotes** — an SSE route proxies Finnhub's trade WebSocket (US
@@ -131,8 +137,10 @@ lib/
 
 ## Roadmap
 
-Done: named watchlists · resizable layout · crypto & FX · custom indicators ·
-multi-currency portfolio · market-cap views · categorized news · calendar grid.
+Done: per-asset-class nav (Equity/Crypto) · full Hyperliquid crypto universe
+(USDC pairs, funding/OI) · color-tile heatmaps · crosshair OHLC legend · named
+watchlists · resizable layout · custom indicators · multi-currency portfolio ·
+market-cap views · categorized news · calendar grid.
 
 Next ideas:
 - Price / %-move alerts

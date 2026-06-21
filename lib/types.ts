@@ -65,6 +65,9 @@ export interface Mover {
   price: number;
   change: number;
   changePct: number;
+  /** Crypto (Hyperliquid) extras — 24h notional volume / open interest in USD. */
+  volumeUsd?: number;
+  openInterestUsd?: number;
 }
 
 export interface EarningsEvent {

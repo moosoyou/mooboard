@@ -13,20 +13,32 @@ interface State {
   activeId: string;
 }
 
-const KEY = "mooboard.watchlists.v1";
-const LEGACY_KEY = "mooboard.watchlist.v1";
+/** Per-asset-class seeds for a fresh install. */
+const SEEDS: Record<string, string[]> = {
+  equity: [],
+  crypto: ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"],
+};
 
 function newId() {
   return Math.random().toString(36).slice(2, 9);
 }
 
-function initial(): State {
+function initial(ns: string): State {
   const id = newId();
-  return { lists: [{ id, name: "Watchlist 1", symbols: [] }], activeId: id };
+  return {
+    lists: [{ id, name: "Watchlist 1", symbols: SEEDS[ns] ?? [] }],
+    activeId: id,
+  };
 }
 
-export function useWatchlists() {
-  const [state, setState] = useState<State>(initial);
+/**
+ * Named watchlists, namespaced per asset class (e.g. "equity", "crypto") so the
+ * Equity and Crypto tabs keep independent lists. Defaults to "equity", which
+ * also migrates the pre-namespace storage keys.
+ */
+export function useWatchlists(ns: string = "equity") {
+  const KEY = `mooboard.watchlists.${ns}.v1`;
+  const [state, setState] = useState<State>(() => initial(ns));
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -40,24 +52,36 @@ export function useWatchlists() {
           return;
         }
       }
-      // Migrate a single legacy watchlist into a named list.
-      const legacy = localStorage.getItem(LEGACY_KEY);
-      if (legacy) {
-        const syms = JSON.parse(legacy);
-        if (Array.isArray(syms) && syms.length) {
-          const id = newId();
-          setState({ lists: [{ id, name: "Watchlist 1", symbols: syms }], activeId: id });
+      // Equity inherits the pre-namespace storage (single combined watchlist).
+      if (ns === "equity") {
+        const prior = localStorage.getItem("mooboard.watchlists.v1");
+        if (prior) {
+          const parsed = JSON.parse(prior);
+          if (parsed?.lists?.length) {
+            setState(parsed);
+            setLoaded(true);
+            return;
+          }
+        }
+        const legacy = localStorage.getItem("mooboard.watchlist.v1");
+        if (legacy) {
+          const syms = JSON.parse(legacy);
+          if (Array.isArray(syms) && syms.length) {
+            const id = newId();
+            setState({ lists: [{ id, name: "Watchlist 1", symbols: syms }], activeId: id });
+          }
         }
       }
     } catch {
       /* ignore */
     }
     setLoaded(true);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [KEY]);
 
   useEffect(() => {
     if (loaded) localStorage.setItem(KEY, JSON.stringify(state));
-  }, [state, loaded]);
+  }, [state, loaded, KEY]);
 
   const active = useMemo(
     () => state.lists.find((l) => l.id === state.activeId) ?? state.lists[0],

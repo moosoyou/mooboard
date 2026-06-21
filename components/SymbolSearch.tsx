@@ -2,17 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearch } from "@/lib/hooks";
+import { fmtPair } from "@/lib/format";
 
 export function SymbolSearch({
   onSelect,
+  assetClass = "equity",
 }: {
   onSelect: (symbol: string) => void;
+  assetClass?: "equity" | "crypto";
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [debounced, setDebounced] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
-  const { data: results, isFetching } = useSearch(debounced);
+  const { data: results, isFetching } = useSearch(debounced, assetClass);
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q), 250);
@@ -61,7 +64,11 @@ export function SymbolSearch({
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
-            placeholder="Search ticker — add to watchlist"
+            placeholder={
+              assetClass === "crypto"
+                ? "Search crypto — Hyperliquid"
+                : "Search ticker — add to watchlist"
+            }
             className="num w-full bg-transparent text-sm text-text placeholder:text-text-faint outline-none"
           />
         </div>
@@ -81,7 +88,7 @@ export function SymbolSearch({
               className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-panel-2"
             >
               <span className="num text-sm font-semibold text-text">
-                {r.symbol}
+                {fmtPair(r.symbol)}
               </span>
               <span className="truncate text-xs text-text-dim">
                 {r.description}
