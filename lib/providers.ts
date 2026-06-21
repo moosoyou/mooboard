@@ -19,6 +19,7 @@ import {
 import { UNIVERSE } from "./universe";
 import { REGIONS, DEFAULT_REGION } from "./regions";
 import { SECTORS } from "./sectors";
+import { getHyperliquidQuote, getHyperliquidCandles } from "./hyperliquid";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -84,6 +85,11 @@ function isInternational(symbol: string): boolean {
   return symbol.includes(".") || symbol.includes("=") || symbol.includes("-");
 }
 
+/** Crypto pairs ("BTC-USD") — quoted/charted via Hyperliquid (Yahoo fallback). */
+function isCrypto(symbol: string): boolean {
+  return /-USD$/i.test(symbol);
+}
+
 /** Company-name cache. Names are static, so we keep them for the process
  * lifetime. Seeded from the curated universe so megacaps/movers need no extra
  * profile calls; other US tickers are looked up once via Finnhub profile2. */
@@ -141,6 +147,12 @@ async function getYahooQuote(symbol: string): Promise<Quote> {
 }
 
 export async function getQuote(symbol: string): Promise<Quote> {
+  // Crypto → Hyperliquid (richer perp data); Yahoo if the coin isn't listed.
+  if (isCrypto(symbol)) {
+    const hl = await getHyperliquidQuote(symbol);
+    if (hl) return hl;
+    return getYahooQuote(symbol);
+  }
   // International symbols always go to Yahoo (works with or without a key).
   if (isInternational(symbol)) return getYahooQuote(symbol);
   // No key → demo mode (a banner tells the user it's simulated).
@@ -236,7 +248,12 @@ export async function getCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  // All charts use our own engine fed by Yahoo (covers US + international,
+  // Crypto charts come from Hyperliquid; Yahoo backstops unlisted coins.
+  if (isCrypto(symbol)) {
+    const hl = await getHyperliquidCandles(symbol, resolution);
+    if (hl.length) return hl;
+  }
+  // All other charts use our own engine fed by Yahoo (covers US + international,
   // free, no key). Fall back to mock only when Yahoo returns nothing.
   const candles = await getYahooCandles(symbol, resolution);
   if (candles.length) return candles;

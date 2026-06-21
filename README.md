@@ -67,12 +67,14 @@ so keys never reach the browser.
 | Source                                 | Powers                                              | Free tier      |
 | -------------------------------------- | --------------------------------------------------- | -------------- |
 | [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
-| Yahoo Finance                          | all charts (candles), international/crypto/FX quotes, market cap | free, no key |
+| [Hyperliquid](https://hyperliquid.xyz) | crypto quotes & candles + funding / open interest   | free, no key   |
+| Yahoo Finance                          | non-US charts (candles), international/FX quotes, market cap, unlisted-coin fallback | free, no key |
 | [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
 
-- **Routing:** plain US tickers → Finnhub; anything with an exchange suffix
-  (`2269.HK`), FX (`EURUSD=X`), or crypto (`BTC-USD`) → Yahoo. All **charts**
-  use Yahoo candles.
+- **Routing:** crypto (`BTC-USD`) → Hyperliquid (Yahoo backstops coins it
+  doesn't list); plain US tickers → Finnhub; exchange suffixes (`2269.HK`) and
+  FX (`EURUSD=X`) → Yahoo. Charts use Hyperliquid candles for crypto, Yahoo
+  candles for everything else.
 - A single free **Finnhub** key takes US quotes/news live; international, crypto,
   FX, and **all charts** work with no key at all (Yahoo). Without a Finnhub key,
   US quotes/news fall back to simulated data with a "DEMO DATA" banner.
@@ -114,6 +116,7 @@ components/   TickerTape, Watchlist, WatchlistSelector, PresetMenu, PriceChart,
               PortfolioPanel, MoversPanel, CalendarPanel
 lib/
   providers.ts        server-side data (Finnhub + Yahoo, crumb flow, FX, mock)
+  hyperliquid.ts      crypto quotes/candles + funding & open interest
   hooks.ts            client query hooks
   useWatchlists.ts    named watchlists (localStorage)
   usePortfolio.ts     holdings (localStorage)

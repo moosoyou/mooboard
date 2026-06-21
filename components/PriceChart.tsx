@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuotes } from "@/lib/hooks";
-import { colorClass, fmtChange, fmtPct, fmtPrice } from "@/lib/format";
+import { colorClass, fmtChange, fmtMktCap, fmtPct, fmtPrice } from "@/lib/format";
 import { LightweightChart } from "./LightweightChart";
 
 export function PriceChart({
@@ -64,6 +64,35 @@ export function PriceChart({
           </>
         )}
       </div>
+
+      {/* Crypto perp extras (Hyperliquid) */}
+      {quote?.venue === "Hyperliquid" && (
+        <div className="num flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-1 text-[11px] text-text-dim">
+          {quote.funding != null && (
+            <span>
+              <span className="text-text-faint">Funding</span>{" "}
+              <span className={colorClass(quote.funding)}>
+                {(quote.funding * 100).toFixed(4)}%
+              </span>
+            </span>
+          )}
+          {quote.openInterestUsd != null && quote.openInterestUsd > 0 && (
+            <span>
+              <span className="text-text-faint">OI</span>{" "}
+              {fmtMktCap(quote.openInterestUsd)}
+            </span>
+          )}
+          {quote.volumeUsd != null && quote.volumeUsd > 0 && (
+            <span>
+              <span className="text-text-faint">24h Vol</span>{" "}
+              {fmtMktCap(quote.volumeUsd)}
+            </span>
+          )}
+          <span className="ml-auto text-[10px] uppercase tracking-wider text-accent-2">
+            Hyperliquid
+          </span>
+        </div>
+      )}
 
       {/* Unified chart engine for all symbols (US + international) */}
       <div className="relative flex-1">

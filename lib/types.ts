@@ -13,6 +13,14 @@ export interface Quote {
   currency?: string;
   /** Company display name, e.g. "WuXi Biologics". */
   name?: string;
+  /** Data source, e.g. "Hyperliquid" — set for venue-specific quotes. */
+  venue?: string;
+  /** Crypto perp extras (Hyperliquid): hourly funding rate (decimal). */
+  funding?: number;
+  /** Open interest, in USD notional. */
+  openInterestUsd?: number;
+  /** 24h traded volume, in USD notional. */
+  volumeUsd?: number;
 }
 
 export interface Candle {
