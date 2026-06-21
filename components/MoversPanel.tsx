@@ -44,6 +44,10 @@ function tileColor(pct: number): string {
 }
 
 const short = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "");
+/** Tile label: US tickers/crypto are recognizable as-is, but Asian numeric
+ * codes (0005.HK, 005930.KS) aren't — show the company name for those. */
+const tileLabel = (t: { symbol: string; name: string }) =>
+  /\.[A-Za-z]+$/.test(t.symbol) ? t.name : short(t.symbol);
 
 // ---- squarified treemap ----
 interface Rect { x: number; y: number; w: number; h: number }
@@ -156,8 +160,8 @@ function TreeMap({
           style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: tileColor(c.changePct) }}
         >
           {c.w >= 30 && c.h >= 18 && (
-            <span className="num truncate font-bold leading-none text-text" style={{ fontSize: Math.min(15, Math.max(8, c.w / 5)) }}>
-              {short(c.symbol)}
+            <span className="w-full truncate px-0.5 font-bold leading-none text-text" style={{ fontSize: Math.min(15, Math.max(8, c.w / 5)) }}>
+              {tileLabel(c)}
             </span>
           )}
           {c.w >= 38 && c.h >= 32 && (
