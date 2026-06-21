@@ -13,9 +13,26 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION =
+  "One playful board for every market — live quotes, charts, Finviz-style heatmaps, news and a multi-currency portfolio across US, Asia, crypto and FX.";
+
 export const metadata: Metadata = {
-  title: "Mooboard · Investment Terminal",
-  description: "A real-time, Bloomberg-style investment dashboard.",
+  metadataBase: new URL("https://mooboard.xyz"),
+  title: "Mooboard — one board for every market",
+  description: DESCRIPTION,
+  applicationName: "Mooboard",
+  openGraph: {
+    title: "Mooboard — one board for every market",
+    description: DESCRIPTION,
+    url: "https://mooboard.xyz",
+    siteName: "Mooboard",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Mooboard — one board for every market",
+    description: DESCRIPTION,
+  },
 };
 
 export default function RootLayout({

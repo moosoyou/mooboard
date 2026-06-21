@@ -1,107 +1,101 @@
-# Mooboard
+# 🐮 Mooboard
 
-> Financial dashboard for all normies — including myself.
+> One playful board for every market.
 
-A real-time, Bloomberg-style investment terminal in the browser: live quotes,
-fully-indicatored charts, a categorized news feed, a multi-currency portfolio,
-market movers, and an earnings calendar — in a dense, dark, keyboard-friendly UI.
+**Live: [mooboard.xyz](https://mooboard.xyz)**
 
-Covers **US, international (HK / China / Korea / Japan / …), crypto, and FX** —
-all on free data tiers.
+Mooboard is a fast, good-looking dashboard for following global markets in one
+place — US, Asia (HK / China / Korea / Japan), crypto, and FX — with live quotes,
+charts, Finviz-style heatmaps, news, and a multi-currency portfolio. Built for
+curious investors, not just terminal pros: clean, light/dark, and free to run.
 
-## Stack
+## Highlights
 
-- **Next.js 16** (App Router) + **React 19** + **TypeScript**
-- **Tailwind CSS v4** — custom terminal theme in `app/globals.css`
-- **TanStack Query** — polling, caching, background refresh
-- **lightweight-charts** (TradingView's open-source library) — our own chart
-  engine with custom indicators
-- **react-resizable-panels** — drag-resizable layout
+- **Five views** — Equity · Crypto · Heatmap · Calendar · Portfolio.
+- **Asset-class aware** — separate, scoped search + watchlists for equities and
+  crypto; click any ticker anywhere to open its chart.
+- **Own chart engine** (lightweight-charts) — EMA ribbon + Stoch RSI / RSI / MACD
+  / Bollinger / volume, a crosshair OHLC legend, timeframes **1m → monthly**
+  (incl. 4H / 6H / 12H), and a one-tap **Fit** reset.
+- **Full-depth heatmaps** — Finviz-style treemaps (sized by market cap, grouped
+  by sector) covering the top ~100 names of S&P / Nasdaq / Russell / HKEX /
+  Shanghai / Japan / KOSPI / KOSDAQ, plus a live crypto + tradfi-perp heatmap.
+- **Crypto via Hyperliquid** — the full perp universe (USDC pairs) with funding,
+  open interest and 24h volume, plus Hyperliquid's tradfi perps (stock / index /
+  commodity / FX, traded 24/7).
+- **Light / dark themes** — "Rose Copper" light, "Gunmetal Chrome" dark, with a
+  toggle (remembers your choice, respects system preference).
+- **Multi-currency portfolio**, **earnings/IPO calendar**, and an
+  asset-aware **news feed** — all on free data tiers.
 
-## Features
-
-Five views via the top nav (**Equity · Crypto · Heatmap · Calendar ·
-Portfolio**). Selecting a ticker anywhere jumps to its chart in the right tab.
-Timezone is **KST**. Search and watchlists are **scoped per asset class** —
-Equity search returns stocks + FX; Crypto search returns Hyperliquid coins +
-tradfi perps.
+## Views
 
 ### Equity & Crypto
-Both share a **resizable 3-pane layout** (watchlist · chart · news) — drag the
-dividers; sizes persist — with **independent watchlists**.
-- **Multiple named watchlists** — create / rename (inline) / delete / switch.
-  Drag-to-reorder, sortable columns, price-flash, one-click **preset groups**.
-  Persisted to `localStorage`, namespaced per asset class.
-  - Equity shows a **USD market-cap** column; crypto shows **24h volume**.
-  - Crypto pairs are labelled **USDC** (e.g. `BTC/USDC`).
-- **Chart** — candlesticks on our own engine (works for every market), with a
-  **crosshair OHLC legend** (O/H/L/C, change %, volume, live EMA values) and an
-  **Indicators menu**: EMA ribbon (5/10/20/50/100/150/200), Stochastic RSI, RSI,
-  MACD, Bollinger Bands, volume. Timeframes 5m → **monthly**; choices persist.
-  Crypto charts add a **funding / open-interest / 24h-volume** row.
-- **News follows the symbol** — Equity shows market headlines auto-sorted into
-  **Macro / Regional / Company**; Crypto shows a **crypto news feed** (general +
-  per-coin). Tradfi-perp news maps to the underlying company.
+A resizable 3-pane layout (watchlist · chart · news) with **independent,
+namespaced watchlists** per asset class.
+
+- **Watchlists** — multiple named lists (create / inline-rename / delete /
+  switch), drag-to-reorder, sortable columns, price-flash. Start empty; load a
+  **preset group** (US MAG7, sector groups, China Healthcare/Internet, FX,
+  Crypto majors/DeFi) in one tap, then **Copy** it into your own editable list.
+  Equity shows a USD market-cap column; crypto shows 24h volume and labels pairs
+  as `BTC/USDC`.
+- **Chart** — works for every market; crosshair OHLC legend, indicator menu,
+  persisted timeframe/indicator choices. Crypto charts add a funding / OI / 24h
+  volume row.
+- **News follows the symbol** — equities auto-sort into Macro / Regional /
+  Company; crypto shows a crypto feed (general + per-coin); tradfi perps map to
+  the underlying company.
 
 ### Heatmap
-- **Asset-class toggle** (Equity / Crypto) → relevant subcategories.
-  - **Equity**: region tabs (S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai,
-    KOSPI, KOSDAQ, Japan, FX); modes **Heatmap**, **Movers** (gainers/losers),
-    **Market Cap**. The **Heatmap** is a Finviz-style **treemap** — tiles sized
-    by market cap, grouped into labelled sectors, colored by % change. Each
-    region pulls its **full top ~100 by market cap**: **S&P / Nasdaq / Russell /
-    HKEX / Shanghai / Japan** via the **Yahoo screener** (queried per GICS sector
-    for grouping — Nasdaq filtered to NMS-listed, Russell to a small/mid-cap
-    band, Shanghai to `.SS`); **KOSPI / KOSDAQ** via **Naver Finance** (WICS
-    industries mapped to GICS). Each falls back to a curated basket if its source
-    is unreachable.
-  - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
-    perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
-    trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
-    Open Interest / % Change**; the crypto treemap is sized by the chosen metric.
-    Untraded/illiquid perps are hidden.
-- Tiles are colored green/red by % move; **Movers** shows top 10 gainers and
-  bottom 10 losers. Click any tile/row to open its chart.
+An **Equity / Crypto** toggle over Finviz-style treemaps.
+
+- **Equity** — region tabs (S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai,
+  KOSPI, KOSDAQ, Japan, FX); modes Heatmap · Movers (top 10 gainers/losers) ·
+  Market Cap. Each region loads its full top ~100 by market cap, grouped into
+  GICS sectors.
+- **Crypto** — a Crypto / TradFi sub-toggle over Hyperliquid's universe, ranked
+  by 24h Vol / Open Interest / % Change.
 
 ### Calendar
-- **Month grid** of upcoming **earnings & IPOs** (Finnhub) with prev/next-month
-  navigation, per-day ticker chips, and a click-through day-detail view.
+Month grid of upcoming **earnings & IPOs** (Finnhub) with month navigation,
+per-day ticker chips, and a click-through day detail.
 
 ### Portfolio
-- Add holdings (symbol, shares, avg cost) via search — **US or international**.
-- **Multi-currency**: each holding shows its native currency; totals (market
-  value, total & day P&L) convert to a selectable **base currency**
-  (USD/KRW/HKD/JPY) via live FX. Allocation bar. Persisted.
-
-### Other
-- **Streaming quotes** — an SSE route proxies Finnhub's trade WebSocket (US
-  stocks) so prices tick live; falls back to polling (header shows Live/Polling).
-- **Market clock** — KST with a KRX session indicator (PRE / OPEN / AFTER /
-  CLOSED).
+Add holdings (symbol, shares, avg cost) via search — US or international.
+**Multi-currency:** each holding shows its native currency; totals (market value,
+total & day P&L) convert to a selectable base (USD / KRW / HKD / JPY) via live FX.
 
 ## Data sources
 
-Quotes, news, search, and market cap are fetched **server-side** (`app/api/*`)
-so keys never reach the browser.
+Everything is fetched **server-side** (`app/api/*`) so keys never reach the
+browser. Timezone is **KST**.
 
-| Source                                 | Powers                                              | Free tier      |
-| -------------------------------------- | --------------------------------------------------- | -------------- |
-| [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
-| [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding / OI    | free, no key   |
-| Naver Finance                          | full-depth KOSPI / KOSDAQ heatmap (top ~100 by cap) | free, no key   |
-| East Money (东方财富)                   | full-depth Shanghai / HKEX heatmap (top ~100 + sector) | free, no key |
-| Yahoo Finance                          | non-US charts (candles), international/FX quotes, market cap, unlisted-coin fallback | free, no key |
-| [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
+| Source | Powers | Free tier |
+| --- | --- | --- |
+| [Finnhub](https://finnhub.io/register) | US quotes, news (incl. crypto), symbol search, earnings/IPO | 60 req/min |
+| [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding / OI, crypto heatmap | free, no key |
+| Yahoo Finance | charts (non-crypto), international/FX quotes, market cap, and the per-sector **screener** powering the S&P / Nasdaq / Russell / HKEX / Shanghai / Japan heatmaps | free, no key |
+| Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap + sectors | free, no key |
+| [Twelve Data](https://twelvedata.com) | _unused fallback_ | 800 req/day |
 
-- **Routing:** crypto (`BTC-USD`) → Hyperliquid (Yahoo backstops coins it
-  doesn't list); plain US tickers → Finnhub; exchange suffixes (`2269.HK`) and
-  FX (`EURUSD=X`) → Yahoo. Charts use Hyperliquid candles for crypto, Yahoo
-  candles for everything else.
-- A single free **Finnhub** key takes US quotes/news live; international, crypto,
-  FX, and **all charts** work with no key at all (Yahoo). Without a Finnhub key,
-  US quotes/news fall back to simulated data with a "DEMO DATA" banner.
-- Non-US/crypto data is ~15-min delayed and polled (the live WebSocket is
-  US-only).
+- **Routing:** crypto (`BTC-USD`) and tradfi perps (`AAPL-XYZ`) → Hyperliquid
+  (Yahoo backstops unlisted coins); plain US tickers → Finnhub; exchange suffixes
+  (`2269.HK`) and FX (`EURUSD=X`) → Yahoo.
+- A single free **Finnhub** key takes US quotes/news live; everything else
+  (charts, international, crypto, FX, heatmaps) works with **no key**. Without a
+  Finnhub key, US quotes/news fall back to demo data with a banner.
+- Heatmap sources fall back to a curated basket if a provider is unreachable.
+- Data is polled (≈15-min delayed for non-US); live WebSocket streaming is
+  US-equity only and doesn't run on serverless (auto-falls back to polling).
+
+## Tech
+
+- **Next.js 16** (App Router) + **React 19** + **TypeScript**
+- **Tailwind CSS v4** — themed via CSS variables (light/dark) in `app/globals.css`
+- **TanStack Query** — polling, caching, background refresh
+- **lightweight-charts** — our own chart engine with custom indicators
+- **react-resizable-panels** — drag-resizable layout
 
 ## Getting started
 
@@ -113,54 +107,54 @@ npm run dev                        # http://localhost:3000
 
 ## Deploy (Vercel)
 
-Host free on [Vercel](https://vercel.com). **Never commit API keys** — set them
-as Vercel environment variables (`.env.local` is gitignored).
+Hosted on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
+**Never commit API keys** — set them as Vercel environment variables
+(`.env.local` is gitignored).
 
-1. vercel.com → **Add New… → Project** → import `moosoyou/mooboard`.
-2. **Environment Variables** → add `FINNHUB_API_KEY` (and optionally
-   `TWELVEDATA_API_KEY`).
-3. **Deploy** → public `https://<name>.vercel.app`; every push to `main`
-   auto-redeploys.
-
-Notes: the Finnhub free tier (60 req/min) is shared across all visitors; and
-live WebSocket streaming doesn't run on serverless (auto-falls back to polling) —
-use a persistent host (Railway/Render/Fly) for true streaming.
+1. Import the repo in Vercel → **Add New… → Project**.
+2. **Environment Variables** → add `FINNHUB_API_KEY` (optional).
+3. **Deploy** — every push to `main` auto-redeploys.
 
 ## Project layout
 
 ```
 app/
-  api/{quote,candles,news,search,status,movers,calendar,marketcap,stream}/route.ts
-  page.tsx                       views, nav, resizable layout, live stream
-  providers.tsx                  TanStack Query provider
-components/   TickerTape, Watchlist, WatchlistSelector, PresetMenu, PriceChart,
-              LightweightChart, NewsFeed, SymbolSearch, Clock, StatusBanner,
-              PortfolioPanel, MoversPanel, CalendarPanel
+  api/{quote,candles,news,search,status,movers,marketcap,heatmap,calendar,stream}/route.ts
+  page.tsx              views, nav, theme toggle, resizable layout, footer
+  layout.tsx           metadata + OG, no-flash theme script
+  opengraph-image.tsx  social share card
+  icon.svg             cow favicon
+  globals.css          light/dark theme tokens
+components/  Watchlist, WatchlistSelector, PresetMenu, PriceChart, LightweightChart,
+             NewsFeed, SymbolSearch, MoversPanel, PortfolioPanel, CalendarPanel,
+             TickerTape, Clock, StatusBanner, ThemeToggle
 lib/
-  providers.ts        server-side data (Finnhub + Yahoo, crumb flow, FX, mock)
-  hyperliquid.ts      crypto quotes/candles + funding & open interest
-  hooks.ts            client query hooks
-  useWatchlists.ts    named watchlists (localStorage)
-  usePortfolio.ts     holdings (localStorage)
-  useChartPrefs.ts    persisted indicator/timeframe prefs
-  useTradeStream.ts   SSE consumer for live ticks
-  regions.ts          Movers baskets per market
-  presets.ts          one-click watchlist groups
-  sectors.ts          symbol → sector map
-  mock.ts             demo-data generator
-  format.ts           number / price / money / market-cap / time formatting
+  providers.ts     server-side data (Finnhub, Yahoo crumb/FX, Yahoo screener)
+  hyperliquid.ts   crypto + tradfi perps (quotes/candles/market)
+  naver.ts         full-depth KOSPI/KOSDAQ heatmap + sectors
+  hooks.ts         client query hooks
+  useWatchlists.ts named watchlists, presets, copy (localStorage)
+  usePortfolio.ts  holdings (localStorage)
+  useChartPrefs.ts persisted indicator/timeframe prefs
+  useTheme.ts      light/dark theme
+  useTradeStream.ts SSE consumer for live US ticks
+  regions.ts       curated fallback baskets · presets.ts · sectors.ts · format.ts
 ```
 
 ## Roadmap
 
-Done: per-asset-class nav (Equity/Crypto) · full Hyperliquid crypto universe
-(USDC pairs, funding/OI) · color-tile heatmaps · crosshair OHLC legend · named
-watchlists · resizable layout · custom indicators · multi-currency portfolio ·
-market-cap views · categorized news · calendar grid.
+Done: per-asset-class nav · full-depth Finviz heatmaps (US + Asia) · Hyperliquid
+crypto + tradfi perps · light/dark themes · preset catalog + copy · multi-currency
+portfolio · crosshair OHLC legend · 1m–monthly timeframes · asset-aware news.
 
 Next ideas:
+
 - Price / %-move alerts
-- Saved workspaces (layout + active symbol + indicator presets)
-- Fundamentals, options chains, economic calendar (need a paid data tier)
-- True real-time streaming (persistent host) and intraday crypto/FX streaming
-```
+- Saved workspaces (layout + symbol + indicator presets)
+- Fundamentals, options chains, economic calendar (paid data tier)
+- True real-time streaming on a persistent host
+
+## Credits
+
+Built by **Harry Kim** (무소유). © Mooboard. Market data may be delayed; for
+informational purposes only, not investment advice.
