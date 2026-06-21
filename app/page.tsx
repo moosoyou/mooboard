@@ -16,7 +16,7 @@ import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
-import { isCryptoSymbol } from "@/lib/format";
+import { isCryptoTabSymbol } from "@/lib/format";
 import { PRESETS } from "@/lib/presets";
 
 type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio";
@@ -56,9 +56,10 @@ export default function Home() {
   );
   const { prices: livePrices, streaming } = useTradeStream(streamSymbols);
 
-  // Route a symbol to the right asset-class tab.
+  // Route a symbol to the right asset-class tab (crypto coins + HL tradfi perps
+  // → Crypto tab; everything else → Equity).
   function handleAdd(symbol: string) {
-    if (isCryptoSymbol(symbol)) {
+    if (isCryptoTabSymbol(symbol)) {
       cx.add(symbol);
       setActiveCrypto(symbol);
       setView("crypto");
@@ -69,7 +70,7 @@ export default function Home() {
     }
   }
   function jumpTo(symbol: string) {
-    if (isCryptoSymbol(symbol)) {
+    if (isCryptoTabSymbol(symbol)) {
       setActiveCrypto(symbol);
       setView("crypto");
     } else {
@@ -142,7 +143,7 @@ export default function Home() {
     );
     const newsPane = (
       <section className="flex h-full min-h-0 flex-col bg-panel">
-        <NewsFeed symbol={active} />
+        <NewsFeed symbol={active} assetClass={assetClass} />
       </section>
     );
 

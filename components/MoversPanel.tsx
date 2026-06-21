@@ -9,8 +9,14 @@ import type { Mover } from "@/lib/types";
 type AssetClass = "equity" | "crypto";
 type Mode = "heatmap" | "movers" | "rank";
 type CryptoMetric = "volumeUsd" | "openInterestUsd" | "changePct";
+type CryptoMarket = "crypto" | "tradfi";
 
 const EQUITY_REGIONS = REGIONS.filter((r) => r.id !== "crypto");
+
+const CRYPTO_MARKETS: { id: CryptoMarket; label: string }[] = [
+  { id: "crypto", label: "Crypto" },
+  { id: "tradfi", label: "TradFi" },
+];
 
 const CRYPTO_METRICS: { id: CryptoMetric; label: string }[] = [
   { id: "volumeUsd", label: "24h Vol" },
@@ -35,11 +41,12 @@ export function MoversPanel({
 }) {
   const [assetClass, setAssetClass] = useState<AssetClass>("equity");
   const [region, setRegion] = useState(EQUITY_REGIONS[0].id);
+  const [cryptoMarket, setCryptoMarket] = useState<CryptoMarket>("crypto");
   const [metric, setMetric] = useState<CryptoMetric>("volumeUsd");
   const [mode, setMode] = useState<Mode>("heatmap");
 
   const isCrypto = assetClass === "crypto";
-  const regionId = isCrypto ? "crypto" : region;
+  const regionId = isCrypto ? cryptoMarket : region;
   const { data, isLoading } = useMovers(regionId);
 
   const movers = useMemo(() => {
@@ -76,8 +83,9 @@ export function MoversPanel({
     () => [...valid].sort((a, b) => b.changePct - a.changePct),
     [valid],
   );
-  const gainers = ranked.slice(0, 12);
-  const losers = ranked.slice(Math.max(12, ranked.length - 12)).reverse();
+  const gainers = ranked.slice(0, 10);
+  // Bottom 10, biggest loser first.
+  const losers = ranked.slice(Math.max(10, ranked.length - 10)).reverse();
 
   const byMetric = useMemo(
     () => [...valid].sort((a, b) => metricOf(b) - metricOf(a)),
@@ -133,20 +141,34 @@ export function MoversPanel({
         </div>
       </div>
 
-      {/* Subcategory: equity regions, or crypto rank metric */}
+      {/* Subcategory: equity regions, or crypto market + rank metric */}
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-1.5">
         {isCrypto
-          ? CRYPTO_METRICS.map((x) => (
-              <button
-                key={x.id}
-                onClick={() => setMetric(x.id)}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium ${
-                  metric === x.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
-                }`}
-              >
-                {x.label}
-              </button>
-            ))
+          ? [
+              ...CRYPTO_MARKETS.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => setCryptoMarket(m.id)}
+                  className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+                    cryptoMarket === m.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              )),
+              <span key="sep" className="mx-1 text-text-faint">·</span>,
+              ...CRYPTO_METRICS.map((x) => (
+                <button
+                  key={x.id}
+                  onClick={() => setMetric(x.id)}
+                  className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                    metric === x.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+                  }`}
+                >
+                  {x.label}
+                </button>
+              )),
+            ]
           : EQUITY_REGIONS.map((r) => (
               <button
                 key={r.id}
@@ -217,7 +239,7 @@ function TileGrid({
           style={{ background: tileColor(m.changePct) }}
         >
           <span className="num truncate text-[11px] font-bold text-text">
-            {m.symbol.includes("-USD") ? m.symbol.replace(/-USD$/, "") : m.symbol}
+            {m.symbol.replace(/-USD$|-XYZ$/i, "")}
           </span>
           <span className="num text-[10px] text-text/80">{fmtPrice(m.price)}</span>
           <span className="num text-[10px] font-semibold text-text">

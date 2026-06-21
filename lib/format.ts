@@ -59,15 +59,25 @@ export function colorClass(n: number | null | undefined): string {
   return n > 0 ? "text-up" : "text-down";
 }
 
-/** Crypto symbols are stored Yahoo-style ("BTC-USD") but quoted in USDC on
+/** Crypto coins are stored Yahoo-style ("BTC-USD") but quoted in USDC on
  * Hyperliquid — detect them so we can label pairs correctly. */
 export function isCryptoSymbol(symbol: string): boolean {
   return /-USD$/i.test(symbol);
 }
 
-/** Display label for a symbol: crypto → "BTC/USDC", everything else passes
- * through unchanged. */
+/** Hyperliquid tradfi perps (stocks/indices/commodities/FX) — stored "AAPL-XYZ". */
+export function isHlTradfiSymbol(symbol: string): boolean {
+  return /-XYZ$/i.test(symbol);
+}
+
+/** Belongs to the Crypto tab (native crypto coin or HL tradfi perp). */
+export function isCryptoTabSymbol(symbol: string): boolean {
+  return isCryptoSymbol(symbol) || isHlTradfiSymbol(symbol);
+}
+
+/** Display label: crypto → "BTC/USDC", tradfi perp → "AAPL", else unchanged. */
 export function fmtPair(symbol: string): string {
   if (isCryptoSymbol(symbol)) return `${symbol.replace(/-USD$/i, "")}/USDC`;
+  if (isHlTradfiSymbol(symbol)) return symbol.replace(/-XYZ$/i, "");
   return symbol;
 }

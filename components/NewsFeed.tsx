@@ -30,27 +30,41 @@ function classify(item: NewsItem): "macro" | "regional" | "company" {
   return "macro"; // world / general news defaults to macro
 }
 
-export function NewsFeed({ symbol }: { symbol: string }) {
+export function NewsFeed({
+  symbol,
+  assetClass = "equity",
+}: {
+  symbol: string;
+  assetClass?: "equity" | "crypto";
+}) {
+  const isCrypto = assetClass === "crypto";
   const [cat, setCat] = useState<Cat>("all");
-  const market = useNews(undefined);
-  const company = useNews(symbol);
+  const market = useNews(undefined, assetClass);
+  const company = useNews(symbol, assetClass);
 
   const usingSymbol = cat === "symbol";
   const { data, isLoading, isError } = usingSymbol ? company : market;
 
   const items = useMemo(() => {
     const list = data ?? [];
-    if (usingSymbol || cat === "all") return list;
+    // Crypto news is already asset-scoped server-side (general / per-coin feed).
+    if (isCrypto || usingSymbol || cat === "all") return list;
     return list.filter((n) => classify(n) === cat);
-  }, [data, cat, usingSymbol]);
+  }, [data, cat, usingSymbol, isCrypto]);
 
-  const chips: { id: Cat; label: string }[] = [
-    { id: "all", label: "All" },
-    { id: "macro", label: "Macro" },
-    { id: "regional", label: "Regional" },
-    { id: "company", label: "Company" },
-    { id: "symbol", label: symbol },
-  ];
+  const shortSym = symbol.replace(/-USD$|-XYZ$/i, "");
+  const chips: { id: Cat; label: string }[] = isCrypto
+    ? [
+        { id: "all", label: "All Crypto" },
+        { id: "symbol", label: shortSym },
+      ]
+    : [
+        { id: "all", label: "All" },
+        { id: "macro", label: "Macro" },
+        { id: "regional", label: "Regional" },
+        { id: "company", label: "Company" },
+        { id: "symbol", label: symbol },
+      ];
 
   return (
     <div className="flex h-full flex-col">
@@ -98,7 +112,7 @@ export function NewsFeed({ symbol }: { symbol: string }) {
               </span>
               <span>·</span>
               <span className="num">{timeAgo(n.datetime)}</span>
-              {!usingSymbol && (
+              {!usingSymbol && !isCrypto && (
                 <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
                   {classify(n)}
                 </span>

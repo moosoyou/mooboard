@@ -23,7 +23,8 @@ all on free data tiers.
 Five views via the top nav (**Equity · Crypto · Heatmap · Calendar ·
 Portfolio**). Selecting a ticker anywhere jumps to its chart in the right tab.
 Timezone is **KST**. Search and watchlists are **scoped per asset class** —
-Equity search returns stocks + FX, Crypto search returns Hyperliquid coins.
+Equity search returns stocks + FX; Crypto search returns Hyperliquid coins +
+tradfi perps.
 
 ### Equity & Crypto
 Both share a **resizable 3-pane layout** (watchlist · chart · news) — drag the
@@ -38,16 +39,21 @@ dividers; sizes persist — with **independent watchlists**.
   **Indicators menu**: EMA ribbon (5/10/20/50/100/150/200), Stochastic RSI, RSI,
   MACD, Bollinger Bands, volume. Timeframes 5m → **monthly**; choices persist.
   Crypto charts add a **funding / open-interest / 24h-volume** row.
-- **Categorized news** — auto-sorted into **Macro / Regional / Company**.
+- **News follows the symbol** — Equity shows market headlines auto-sorted into
+  **Macro / Regional / Company**; Crypto shows a **crypto news feed** (general +
+  per-coin). Tradfi-perp news maps to the underlying company.
 
 ### Heatmap
 - **Asset-class toggle** (Equity / Crypto) → relevant subcategories.
   - **Equity**: region tabs (S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai,
     KOSPI, KOSDAQ, Japan, FX); modes **Heatmap** (color tiles grouped by sector),
     **Movers** (gainers/losers), **Market Cap**.
-  - **Crypto**: Hyperliquid's full perp universe ranked by **24h Vol / Open
-    Interest / % Change**; modes **Heatmap** (color tiles), **Movers**, **Ranking**.
-- Tiles are colored green/red by % move; click any tile to open its chart.
+  - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
+    perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
+    trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
+    Open Interest / % Change**; modes **Heatmap**, **Movers**, **Ranking**.
+- Tiles are colored green/red by % move; **Movers** shows top 10 gainers and
+  bottom 10 losers. Click any tile/row to open its chart.
 
 ### Calendar
 - **Month grid** of upcoming **earnings & IPOs** (Finnhub) with prev/next-month
@@ -73,7 +79,7 @@ so keys never reach the browser.
 | Source                                 | Powers                                              | Free tier      |
 | -------------------------------------- | --------------------------------------------------- | -------------- |
 | [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
-| [Hyperliquid](https://hyperliquid.xyz) | crypto quotes & candles + funding / open interest   | free, no key   |
+| [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding / OI    | free, no key   |
 | Yahoo Finance                          | non-US charts (candles), international/FX quotes, market cap, unlisted-coin fallback | free, no key |
 | [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
 

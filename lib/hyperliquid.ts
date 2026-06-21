@@ -28,10 +28,23 @@ async function hlPost<T>(body: unknown, key: string, ttlMs: number): Promise<T> 
   return json;
 }
 
-/** App crypto symbols are Yahoo-style ("BTC-USD"); Hyperliquid uses the bare
- * coin ("BTC"). */
-export function hlCoin(symbol: string): string {
-  return symbol.replace(/-USD$/i, "").toUpperCase();
+/**
+ * Hyperliquid serves two kinds of perps: native crypto (the default dex) and
+ * "tradfi" perps (stocks, indices, commodities, FX) on the builder dex "xyz".
+ * App symbols encode the venue: "BTC-USD" → crypto coin BTC; "AAPL-XYZ" →
+ * tradfi coin "xyz:AAPL" on dex "xyz".
+ */
+const TRADFI_DEX = "xyz";
+
+export function isHlTradfi(symbol: string): boolean {
+  return /-XYZ$/i.test(symbol);
+}
+
+/** App symbol → Hyperliquid coin string + dex. */
+export function hlAsset(symbol: string): { coin: string; dex?: string } {
+  const up = symbol.toUpperCase();
+  if (isHlTradfi(up)) return { coin: `${TRADFI_DEX}:${up.replace(/-XYZ$/, "")}`, dex: TRADFI_DEX };
+  return { coin: up.replace(/-USD$/, "") };
 }
 
 const NAMES: Record<string, string> = {
@@ -49,10 +62,41 @@ const NAMES: Record<string, string> = {
   TON: "Toncoin", KAS: "Kaspa", TAO: "Bittensor", ENA: "Ethena", ONDO: "Ondo",
 };
 
+/** Friendly names for the non-obvious tradfi perps (tickers fall back to
+ * themselves). */
+const TRADFI_NAMES: Record<string, string> = {
+  SP500: "S&P 500", XYZ100: "XYZ 100", JP225: "Nikkei 225", KR200: "KOSPI 200",
+  NIFTY: "Nifty 50", IBOV: "Bovespa", DXY: "Dollar Index", VIX: "VIX",
+  GOLD: "Gold", SILVER: "Silver", PLATINUM: "Platinum", PALLADIUM: "Palladium",
+  COPPER: "Copper", ALUMINIUM: "Aluminium", CL: "WTI Crude", BRENTOIL: "Brent Crude",
+  NATGAS: "Natural Gas", URANIUM: "Uranium", CORN: "Corn", WHEAT: "Wheat",
+  TTF: "Dutch TTF Gas", EUR: "EUR / USD", JPY: "USD / JPY", GBP: "GBP / USD",
+  KRW: "USD / KRW", MSTR: "MicroStrategy", COIN: "Coinbase", CRCL: "Circle",
+  CRWV: "CoreWeave", HOOD: "Robinhood", PLTR: "Palantir", NBIS: "Nebius",
+  SOFTBANK: "SoftBank", HYUNDAI: "Hyundai", SMSN: "Samsung", SKHX: "SK hynix",
+  KIOXIA: "Kioxia", TSM: "TSMC", BABA: "Alibaba", ZHIPU: "Zhipu AI",
+};
+
 /** Hyperliquid quotes "k"-prefixed coins in thousands (e.g. kPEPE). Strip for
  * display/name lookup. */
 function displayCoin(coin: string): string {
   return coin.startsWith("k") && coin.length > 1 ? coin.slice(1) : coin;
+}
+
+/** Resolve a display name for any HL coin (crypto or "xyz:TICKER" tradfi). */
+function coinName(coin: string): string {
+  if (coin.includes(":")) {
+    const t = coin.split(":").pop()!.toUpperCase();
+    return TRADFI_NAMES[t] ?? t;
+  }
+  const d = displayCoin(coin);
+  return NAMES[d.toUpperCase()] ?? d;
+}
+
+/** HL coin string → app symbol ("BTC" → "BTC-USD", "xyz:AAPL" → "AAPL-XYZ"). */
+function appSymbol(coin: string): string {
+  if (coin.includes(":")) return `${coin.split(":").pop()!.toUpperCase()}-XYZ`;
+  return `${coin.toUpperCase()}-USD`;
 }
 
 type AssetCtx = {
@@ -66,12 +110,13 @@ type AssetCtx = {
 };
 type Meta = { universe: { name: string }[] };
 
-/** coin -> ctx, cached briefly (one request covers every coin). Keyed by the
- * exact universe name. */
-async function perpCtxs(): Promise<Map<string, AssetCtx>> {
+/** coin -> ctx, cached briefly (one request covers every coin on the dex).
+ * Keyed by the exact universe name. `dex` selects the builder dex (tradfi). */
+async function perpCtxs(dex?: string): Promise<Map<string, AssetCtx>> {
+  const body = dex ? { type: "metaAndAssetCtxs", dex } : { type: "metaAndAssetCtxs" };
   const [meta, ctxs] = await hlPost<[Meta, AssetCtx[]]>(
-    { type: "metaAndAssetCtxs" },
-    "hl:ctxs",
+    body,
+    `hl:ctxs:${dex ?? "main"}`,
     10_000,
   );
   const map = new Map<string, AssetCtx>();
@@ -103,11 +148,12 @@ export interface HlMarketRow {
   openInterestUsd: number;
 }
 
-/** Snapshot of every Hyperliquid perp (one request) for the crypto heatmap. */
-export async function getHyperliquidMarket(): Promise<HlMarketRow[]> {
+/** Snapshot of every Hyperliquid perp on a dex (one request) for the heatmap.
+ * No `dex` → native crypto; "xyz" → tradfi (stocks/indices/commodities/FX). */
+export async function getHyperliquidMarket(dex?: string): Promise<HlMarketRow[]> {
   let ctxs: Map<string, AssetCtx>;
   try {
-    ctxs = await perpCtxs();
+    ctxs = await perpCtxs(dex);
   } catch {
     return [];
   }
@@ -117,11 +163,10 @@ export async function getHyperliquidMarket(): Promise<HlMarketRow[]> {
     const prevClose = Number(ctx.prevDayPx);
     if (!price || !prevClose) continue;
     const change = price - prevClose;
-    const disp = displayCoin(coin);
     out.push({
-      symbol: `${coin.toUpperCase()}-USD`,
+      symbol: appSymbol(coin),
       coin,
-      name: NAMES[disp.toUpperCase()] ?? disp,
+      name: coinName(coin),
       price,
       prevClose,
       change,
@@ -168,7 +213,7 @@ export async function getHyperliquidCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  const coin = hlCoin(symbol);
+  const { coin } = hlAsset(symbol);
   const interval = HL_INTERVAL[resolution] ?? "1d";
   const end = Date.now();
   const start = end - (HL_LOOKBACK_MS[resolution] ?? HL_LOOKBACK_MS["1day"]);
@@ -197,10 +242,10 @@ export async function getHyperliquidCandles(
 /** Quote a crypto symbol via Hyperliquid. Returns null when the coin isn't
  * listed (caller then falls back to Yahoo). */
 export async function getHyperliquidQuote(symbol: string): Promise<Quote | null> {
-  const coin = hlCoin(symbol);
+  const { coin, dex } = hlAsset(symbol);
   let ctx: AssetCtx | undefined;
   try {
-    ctx = ctxFor(await perpCtxs(), coin);
+    ctx = ctxFor(await perpCtxs(dex), coin);
   } catch {
     return null;
   }
@@ -237,7 +282,7 @@ export async function getHyperliquidQuote(symbol: string): Promise<Quote | null>
     prevClose,
     t: Math.floor(Date.now() / 1000),
     currency: "USD",
-    name: NAMES[displayCoin(coin).toUpperCase()] ?? displayCoin(coin),
+    name: coinName(coin),
     venue: "Hyperliquid",
     funding: Number(ctx.funding),
     openInterestUsd: Number(ctx.openInterest) * price,

@@ -44,13 +44,19 @@ export function useCandles(symbol: string, resolution: Resolution) {
   });
 }
 
-export function useNews(symbol?: string) {
+export function useNews(symbol?: string, assetClass?: "equity" | "crypto") {
+  const crypto = assetClass === "crypto";
   return useQuery({
-    queryKey: ["news", symbol ?? "general"],
-    queryFn: () =>
-      fetchJson<{ news: NewsItem[] }>(
-        `/api/news${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`,
-      ).then((d) => d.news),
+    queryKey: ["news", symbol ?? "general", crypto ? "crypto" : "eq"],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (symbol) params.set("symbol", symbol);
+      if (crypto) params.set("class", "crypto");
+      const qs = params.toString();
+      return fetchJson<{ news: NewsItem[] }>(
+        `/api/news${qs ? `?${qs}` : ""}`,
+      ).then((d) => d.news);
+    },
     refetchInterval: 120_000,
   });
 }

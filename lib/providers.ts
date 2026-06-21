@@ -23,6 +23,7 @@ import {
   getHyperliquidQuote,
   getHyperliquidCandles,
   getHyperliquidMarket,
+  isHlTradfi,
 } from "./hyperliquid";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
@@ -94,6 +95,11 @@ function isCrypto(symbol: string): boolean {
   return /-USD$/i.test(symbol);
 }
 
+/** Any Hyperliquid perp (crypto coin or "AAPL-XYZ" tradfi perp). */
+function isHlPerp(symbol: string): boolean {
+  return isCrypto(symbol) || isHlTradfi(symbol);
+}
+
 /** Company-name cache. Names are static, so we keep them for the process
  * lifetime. Seeded from the curated universe so megacaps/movers need no extra
  * profile calls; other US tickers are looked up once via Finnhub profile2. */
@@ -151,11 +157,13 @@ async function getYahooQuote(symbol: string): Promise<Quote> {
 }
 
 export async function getQuote(symbol: string): Promise<Quote> {
-  // Crypto → Hyperliquid (richer perp data); Yahoo if the coin isn't listed.
-  if (isCrypto(symbol)) {
+  // Crypto + tradfi perps → Hyperliquid. Crypto falls back to Yahoo if the coin
+  // isn't listed; tradfi perps are HL-only.
+  if (isHlPerp(symbol)) {
     const hl = await getHyperliquidQuote(symbol);
     if (hl) return hl;
-    return getYahooQuote(symbol);
+    if (isCrypto(symbol)) return getYahooQuote(symbol);
+    return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
   }
   // International symbols always go to Yahoo (works with or without a key).
   if (isInternational(symbol)) return getYahooQuote(symbol);
@@ -252,7 +260,12 @@ export async function getCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  // Crypto charts come from Hyperliquid; Yahoo backstops unlisted coins.
+  // Crypto + tradfi charts come from Hyperliquid. Tradfi perps are HL-only;
+  // crypto falls through to Yahoo for unlisted coins.
+  if (isHlTradfi(symbol)) {
+    const hl = await getHyperliquidCandles(symbol, resolution);
+    return hl.length ? hl : mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
+  }
   if (isCrypto(symbol)) {
     const hl = await getHyperliquidCandles(symbol, resolution);
     if (hl.length) return hl;
@@ -264,34 +277,72 @@ export async function getCandles(
   return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
 }
 
-export async function getNews(symbol?: string): Promise<NewsItem[]> {
+// Coin ticker → name keywords, so per-coin crypto news can be filtered out of
+// the general crypto feed (Finnhub has no per-coin crypto endpoint).
+const CRYPTO_ALIASES: Record<string, string> = {
+  BTC: "bitcoin", ETH: "ethereum", SOL: "solana", XRP: "xrp", BNB: "bnb",
+  ADA: "cardano", DOGE: "dogecoin", AVAX: "avalanche", LINK: "chainlink",
+  DOT: "polkadot", LTC: "litecoin", BCH: "bitcoin cash", TRX: "tron",
+  MATIC: "polygon", SHIB: "shiba", UNI: "uniswap", ATOM: "cosmos", XLM: "stellar",
+  NEAR: "near", APT: "aptos", ARB: "arbitrum", OP: "optimism", SUI: "sui",
+  TON: "toncoin", HYPE: "hyperliquid", PEPE: "pepe", WIF: "dogwifhat",
+  TAO: "bittensor", INJ: "injective", FIL: "filecoin", KAS: "kaspa",
+  ENA: "ethena", ONDO: "ondo",
+};
+
+function mapNewsItems(j: any[], symbol?: string): NewsItem[] {
+  return j
+    .filter((n: any) => n.headline && n.url)
+    .slice(0, 40)
+    .map((n: any) => ({
+      id: String(n.id ?? n.url),
+      headline: n.headline,
+      summary: n.summary ?? "",
+      source: n.source ?? "",
+      url: n.url,
+      datetime: n.datetime ?? Math.floor(Date.now() / 1000),
+      related: n.related ?? symbol,
+      image: n.image || undefined,
+    }));
+}
+
+export async function getNews(
+  symbol?: string,
+  opts?: { crypto?: boolean },
+): Promise<NewsItem[]> {
   if (!hasFinnhub) return mockNews(symbol);
   try {
+    // Per-coin crypto news: filter the crypto category feed by coin keywords.
+    if (symbol && isCrypto(symbol)) {
+      const coin = symbol.replace(/-USD$/i, "").toUpperCase();
+      const feed = await fetchJson(
+        `https://finnhub.io/api/v1/news?category=crypto&token=${FINNHUB_KEY}`,
+        120000,
+      );
+      if (!Array.isArray(feed)) return mockNews(symbol);
+      const items = mapNewsItems(feed, symbol);
+      const needles = [coin.toLowerCase(), CRYPTO_ALIASES[coin]].filter(Boolean);
+      const filtered = items.filter((n) => {
+        const t = `${n.headline} ${n.summary}`.toLowerCase();
+        return needles.some((w) => t.includes(w!));
+      });
+      return filtered.length ? filtered : items;
+    }
+    // Tradfi perp → news for the underlying ticker (e.g. AAPL-XYZ → AAPL).
+    if (symbol && isHlTradfi(symbol)) symbol = symbol.replace(/-XYZ$/i, "");
+
     let url: string;
     if (symbol) {
       const to = new Date().toISOString().slice(0, 10);
-      const from = new Date(Date.now() - 7 * 86400_000)
-        .toISOString()
-        .slice(0, 10);
+      const from = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
       url = `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${FINNHUB_KEY}`;
     } else {
-      url = `https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`;
+      // General market feed — crypto category for the Crypto tab.
+      url = `https://finnhub.io/api/v1/news?category=${opts?.crypto ? "crypto" : "general"}&token=${FINNHUB_KEY}`;
     }
     const j = await fetchJson(url, 120000);
     if (!Array.isArray(j) || j.length === 0) return mockNews(symbol);
-    return j
-      .filter((n: any) => n.headline && n.url)
-      .slice(0, 40)
-      .map((n: any) => ({
-        id: String(n.id ?? n.url),
-        headline: n.headline,
-        summary: n.summary ?? "",
-        source: n.source ?? "",
-        url: n.url,
-        datetime: n.datetime ?? Math.floor(Date.now() / 1000),
-        related: n.related ?? symbol,
-        image: n.image || undefined,
-      }));
+    return mapNewsItems(j, symbol);
   } catch {
     return mockNews(symbol);
   }
@@ -304,14 +355,15 @@ export function getFinnhubKey(): string | undefined {
 }
 
 export async function getMovers(regionId?: string): Promise<Mover[]> {
-  // Crypto is sourced live from Hyperliquid's full perp universe (one request),
+  // Crypto + tradfi are sourced live from Hyperliquid (one request per dex),
   // carrying volume / open interest instead of market cap.
-  if (regionId === "crypto") {
-    const market = await getHyperliquidMarket();
+  if (regionId === "crypto" || regionId === "tradfi") {
+    const market = await getHyperliquidMarket(regionId === "tradfi" ? "xyz" : undefined);
+    const sector = regionId === "tradfi" ? "TradFi" : "Crypto";
     return market.map((m) => ({
       symbol: m.symbol,
       name: m.name,
-      sector: "Crypto",
+      sector,
       price: m.price,
       change: m.change,
       changePct: m.changePct,
@@ -492,30 +544,36 @@ function matchFx(q: string): SearchResult[] {
   ).slice(0, 4);
 }
 
-/** Crypto search against Hyperliquid's live universe (cached). Matches coin
- * ticker or name; returns USDC-labelled pairs. */
+/** Crypto search against Hyperliquid's live universe — native crypto coins plus
+ * tradfi perps (stocks/indices/commodities/FX on the "xyz" dex). */
 async function searchCrypto(q: string): Promise<SearchResult[]> {
   const ql = q.toLowerCase();
+  const ticker = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "").toLowerCase();
+  const rank = (a: { symbol: string; volumeUsd: number }, b: { symbol: string; volumeUsd: number }) => {
+    const score = (s: string) => (ticker(s) === ql ? 0 : ticker(s).startsWith(ql) ? 1 : 2);
+    const d = score(a.symbol) - score(b.symbol);
+    return d !== 0 ? d : b.volumeUsd - a.volumeUsd;
+  };
+  const match = (m: { coin: string; name: string; symbol: string }) =>
+    m.coin.toLowerCase().includes(ql) ||
+    m.name.toLowerCase().includes(ql) ||
+    ticker(m.symbol).includes(ql);
   try {
-    const market = await getHyperliquidMarket();
-    return market
-      .filter(
-        (m) =>
-          m.coin.toLowerCase().includes(ql) ||
-          m.name.toLowerCase().includes(ql),
-      )
-      // exact ticker / startsWith first, then by volume
-      .sort((a, b) => {
-        const ax = a.coin.toLowerCase() === ql ? 0 : a.coin.toLowerCase().startsWith(ql) ? 1 : 2;
-        const bx = b.coin.toLowerCase() === ql ? 0 : b.coin.toLowerCase().startsWith(ql) ? 1 : 2;
-        return ax !== bx ? ax - bx : b.volumeUsd - a.volumeUsd;
-      })
-      .slice(0, 14)
-      .map((m) => ({
-        symbol: m.symbol,
-        description: `${m.name} / USDC`,
-        type: "Crypto",
-      }));
+    const [crypto, tradfi] = await Promise.all([
+      getHyperliquidMarket(),
+      getHyperliquidMarket("xyz"),
+    ]);
+    const cryptoR = crypto
+      .filter(match)
+      .sort(rank)
+      .slice(0, 12)
+      .map((m) => ({ symbol: m.symbol, description: `${m.name} / USDC`, type: "Crypto" }));
+    const tradfiR = tradfi
+      .filter(match)
+      .sort(rank)
+      .slice(0, 8)
+      .map((m) => ({ symbol: m.symbol, description: `${m.name} · HL TradFi perp`, type: "TradFi" }));
+    return [...cryptoR, ...tradfiR].slice(0, 16);
   } catch {
     return [];
   }
