@@ -50,8 +50,8 @@ dividers; sizes persist — with **independent watchlists**.
     **Market Cap**. The **Heatmap** is a Finviz-style **treemap** — tiles sized
     by market cap, grouped into labelled sectors, colored by % change (one
     batched Yahoo request powers a comprehensive basket). **KOSPI / KOSDAQ**
-    pull the full top ~100 by market cap from **Naver Finance** (rendered as a
-    flat market-cap treemap, since Naver carries no sector tags).
+    pull the full top ~100 by market cap from **Naver Finance**, sector-grouped
+    via Naver's WICS industry classification mapped to GICS.
   - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
     perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
     trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
