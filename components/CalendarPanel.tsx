@@ -17,6 +17,7 @@ const HOUR_LABEL: Record<string, string> = {
 export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
   const [tab, setTab] = useState<"earnings" | "ipo">("earnings");
   const [offset, setOffset] = useState(0); // months from current
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const grid = useMemo(() => {
     const base = new Date();
@@ -64,7 +65,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
   const todayIso = iso(new Date());
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-border px-4 py-2">
         <button
@@ -120,12 +121,14 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
           const inMonth = d.getMonth() === grid.month;
           const isToday = key === todayIso;
           const events = byDate.get(key) ?? [];
+          const hasEvents = events.length > 0;
           return (
             <div
               key={key}
+              onClick={() => hasEvents && setSelectedDate(key)}
               className={`flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
                 inMonth ? "bg-panel" : "bg-panel/40"
-              }`}
+              } ${hasEvents ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
             >
               <div
                 className={`num text-[11px] ${
@@ -142,7 +145,10 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                 {events.slice(0, 4).map((ev, i) => (
                   <button
                     key={`${ev.symbol}-${i}`}
-                    onClick={() => onSelect(ev.symbol)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect(ev.symbol);
+                    }}
                     title={ev.title}
                     className="num truncate rounded bg-accent-2/15 px-1 py-0.5 text-left text-[10px] font-semibold text-accent-2 hover:bg-accent-2/30"
                   >
@@ -150,7 +156,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                   </button>
                 ))}
                 {events.length > 4 && (
-                  <span className="px-1 text-[10px] text-text-faint">
+                  <span className="px-1 text-[10px] font-medium text-accent">
                     +{events.length - 4} more
                   </span>
                 )}
@@ -159,6 +165,56 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
           );
         })}
       </div>
+
+      {/* Day detail overlay */}
+      {selectedDate && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSelectedDate(null)}
+        >
+          <div
+            className="flex max-h-[80%] w-full max-w-md flex-col overflow-hidden rounded-lg border border-border-strong bg-panel shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+              <span className="text-sm font-semibold text-text">
+                {new Date(selectedDate + "T00:00:00").toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}
+                <span className="num ml-2 text-[11px] text-text-faint">
+                  {(byDate.get(selectedDate) ?? []).length} {tab === "ipo" ? "IPOs" : "earnings"}
+                </span>
+              </span>
+              <button
+                onClick={() => setSelectedDate(null)}
+                className="text-text-faint hover:text-text"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {(byDate.get(selectedDate) ?? []).map((ev, i) => (
+                <button
+                  key={`${ev.symbol}-${i}`}
+                  onClick={() => {
+                    onSelect(ev.symbol);
+                    setSelectedDate(null);
+                  }}
+                  className="flex w-full items-baseline gap-3 border-b border-border/40 px-4 py-2 text-left hover:bg-panel-2/60"
+                >
+                  <span className="num shrink-0 font-semibold text-accent-2">
+                    {ev.symbol}
+                  </span>
+                  <span className="truncate text-xs text-text-dim">{ev.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <p className="border-t border-border px-4 py-1.5 text-[10px] text-text-faint">
         Earnings &amp; IPO data via Finnhub. Click a ticker to open its chart.

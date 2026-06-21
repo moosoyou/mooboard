@@ -436,10 +436,39 @@ function isSearchable(symbol: string | undefined): boolean {
   return INTL_SUFFIXES.has(symbol.slice(dot + 1).toUpperCase());
 }
 
+// Crypto (xxx-USD) and FX (xxx=X) pairs Finnhub search doesn't surface well.
+const SEARCH_EXTRAS: SearchResult[] = [
+  ...[
+    ["BTC", "Bitcoin"], ["ETH", "Ethereum"], ["SOL", "Solana"], ["BNB", "BNB"],
+    ["XRP", "XRP"], ["ADA", "Cardano"], ["DOGE", "Dogecoin"], ["AVAX", "Avalanche"],
+    ["LINK", "Chainlink"], ["TRX", "TRON"], ["DOT", "Polkadot"], ["MATIC", "Polygon"],
+    ["LTC", "Litecoin"], ["BCH", "Bitcoin Cash"], ["SHIB", "Shiba Inu"],
+    ["UNI", "Uniswap"], ["ATOM", "Cosmos"], ["XLM", "Stellar"], ["ETC", "Ethereum Classic"],
+    ["NEAR", "NEAR Protocol"], ["APT", "Aptos"], ["ARB", "Arbitrum"], ["OP", "Optimism"],
+  ].map(([t, name]) => ({ symbol: `${t}-USD`, description: `${name} / USD`, type: "Crypto" })),
+  ...[
+    ["EURUSD", "EUR / USD"], ["USDJPY", "USD / JPY"], ["GBPUSD", "GBP / USD"],
+    ["USDKRW", "USD / KRW"], ["USDHKD", "USD / HKD"], ["USDCNY", "USD / CNY"],
+    ["AUDUSD", "AUD / USD"], ["USDCAD", "USD / CAD"], ["USDTWD", "USD / TWD"],
+    ["USDSGD", "USD / SGD"], ["USDCHF", "USD / CHF"],
+  ].map(([t, name]) => ({ symbol: `${t}=X`, description: name, type: "FX" })),
+];
+
+function matchExtras(q: string): SearchResult[] {
+  const ql = q.toLowerCase();
+  return SEARCH_EXTRAS.filter(
+    (e) =>
+      e.symbol.toLowerCase().includes(ql) ||
+      e.description.toLowerCase().includes(ql),
+  ).slice(0, 6);
+}
+
 export async function searchSymbols(q: string): Promise<SearchResult[]> {
+  const extras = matchExtras(q);
   if (!hasFinnhub) {
     const upper = q.toUpperCase();
     return [
+      ...extras,
       { symbol: upper, description: `${upper} (demo)`, type: "Common Stock" },
     ];
   }
@@ -448,22 +477,24 @@ export async function searchSymbols(q: string): Promise<SearchResult[]> {
       `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${FINNHUB_KEY}`,
       300000,
     );
-    if (!Array.isArray(j.result)) return [];
-    const seen = new Set<string>();
-    return j.result
-      .filter((r: any) => {
-        // Finnhub can return the same ticker twice — dedupe by symbol.
-        if (!isSearchable(r.symbol) || seen.has(r.symbol)) return false;
-        seen.add(r.symbol);
-        return true;
-      })
-      .slice(0, 14)
-      .map((r: any) => ({
-        symbol: r.symbol,
-        description: r.description ?? "",
-        type: r.type ?? "",
-      }));
+    const seen = new Set<string>(extras.map((e) => e.symbol));
+    const stocks = Array.isArray(j.result)
+      ? j.result
+          .filter((r: any) => {
+            // Finnhub can return the same ticker twice — dedupe by symbol.
+            if (!isSearchable(r.symbol) || seen.has(r.symbol)) return false;
+            seen.add(r.symbol);
+            return true;
+          })
+          .map((r: any) => ({
+            symbol: r.symbol,
+            description: r.description ?? "",
+            type: r.type ?? "",
+          }))
+      : [];
+    // Crypto/FX matches first, then stocks.
+    return [...extras, ...stocks].slice(0, 14);
   } catch {
-    return [];
+    return extras;
   }
 }
