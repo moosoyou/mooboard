@@ -72,8 +72,28 @@ cp .env.local.example .env.local   # then paste your keys (optional)
 npm run dev                        # http://localhost:3000
 ```
 
-To go live, add `FINNHUB_API_KEY` and `TWELVEDATA_API_KEY` to `.env.local` and
-restart the dev server.
+To go live locally, add `FINNHUB_API_KEY` to `.env.local` (Twelve Data is
+optional) and restart the dev server.
+
+## Deploy (Vercel)
+
+Host it for free on [Vercel](https://vercel.com). **Never commit API keys** —
+set them as Vercel environment variables instead (`.env.local` is gitignored).
+
+1. Push this repo to GitHub (already done).
+2. On vercel.com → **Add New… → Project** → import `moosoyou/mooboard`.
+3. Under **Environment Variables**, add:
+   - `FINNHUB_API_KEY` = your Finnhub key (required)
+   - `TWELVEDATA_API_KEY` = your Twelve Data key (optional)
+4. **Deploy.** You'll get a public `https://<name>.vercel.app` URL to share.
+   Every `git push` to `main` auto-redeploys.
+
+Notes for a shared deployment:
+- The Finnhub free tier is **60 requests/min per key**, shared across all
+  visitors — fine for a few friends, not a public launch.
+- Live WebSocket **streaming** doesn't run on serverless hosts (Vercel); the
+  app automatically falls back to polling. For true streaming, use a
+  persistent host (Railway / Render / Fly.io).
 
 ## Project layout
 
