@@ -277,7 +277,7 @@ export default function Home() {
       )}
 
       <footer className="flex items-center justify-between gap-2 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
-        <span>© {new Date().getFullYear()} Mooboard. All rights reserved.</span>
+        <span>© Mooboard. All rights reserved by 무소유.</span>
         <span className="hidden truncate sm:inline">
           Market data may be delayed · For informational purposes only, not investment advice.
         </span>

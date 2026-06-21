@@ -517,6 +517,20 @@ export function LightweightChart({ symbol }: { symbol: string }) {
               {tf.label}
             </button>
           ))}
+          <span className="mx-1 h-4 w-px bg-border" />
+          <button
+            onClick={() => {
+              const c = chartRef.current;
+              if (!c) return;
+              c.timeScale().fitContent();
+              c.priceScale("right").applyOptions({ autoScale: true });
+            }}
+            title="Reset view — fit all candles"
+            aria-label="Reset chart view"
+            className="rounded px-2 py-1 text-[11px] font-semibold text-text-faint hover:text-text-dim"
+          >
+            ⤢ Fit
+          </button>
         </div>
       </div>
       <div className="relative flex-1">
