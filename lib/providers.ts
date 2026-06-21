@@ -27,6 +27,7 @@ import {
   isHlTradfi,
 } from "./hyperliquid";
 import { getNaverHeatmap } from "./naver";
+import { getEastMoneyHeatmap } from "./eastmoney";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -530,6 +531,29 @@ export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]
       const fx = await getYahooQuote("KRWUSD=X");
       const rate = fx.price > 0 ? fx.price : 0;
       const out = rate ? cells.map((c) => ({ ...c, marketCap: c.marketCap * rate })) : cells;
+      setCache("heatmap:" + regionId, out, 60_000);
+      return out;
+    }
+    // else fall through to the curated Yahoo basket below
+  }
+
+  // Shanghai / Hong Kong: East Money gives full depth + sector (reachable from
+  // Vercel; curated Yahoo basket is the fallback when it isn't).
+  if (regionId === "shanghai" || regionId === "hkex") {
+    const emCached = getCache<HeatmapCell[]>("heatmap:" + regionId);
+    if (emCached) return emCached;
+    const market = regionId === "hkex" ? "hk" : "shanghai";
+    const cells = await getEastMoneyHeatmap(market);
+    if (cells.length) {
+      const fx = await getYahooQuote(market === "hk" ? "HKDUSD=X" : "CNYUSD=X");
+      const rate = fx.price > 0 ? fx.price : 0;
+      let out = rate ? cells.map((c) => ({ ...c, marketCap: c.marketCap * rate })) : cells;
+      // Show recognizable English names for the HK majors we curate.
+      if (market === "hk") {
+        const hk = REGIONS.find((r) => r.id === "hkex");
+        const names = new Map((hk?.stocks ?? []).map((s) => [s.symbol, s.name]));
+        out = out.map((c) => (names.has(c.symbol) ? { ...c, name: names.get(c.symbol)! } : c));
+      }
       setCache("heatmap:" + regionId, out, 60_000);
       return out;
     }
