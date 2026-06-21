@@ -26,6 +26,7 @@ import {
   getHyperliquidMarket,
   isHlTradfi,
 } from "./hyperliquid";
+import { getNaverHeatmap } from "./naver";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -518,6 +519,23 @@ export async function getMarketCapsUsd(
  * FX-converted to USD so tile areas are comparable across markets.
  */
 export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]> {
+  // Korea: Naver Finance gives full-depth KOSPI/KOSDAQ (top ~100 by cap) that
+  // Finnhub/Yahoo can't. Caps come back in KRW → convert to USD for the
+  // Market-Cap column / cross-region comparability.
+  if (regionId === "kospi" || regionId === "kosdaq") {
+    const krCached = getCache<HeatmapCell[]>("heatmap:" + regionId);
+    if (krCached) return krCached;
+    const cells = await getNaverHeatmap(regionId === "kospi" ? "KOSPI" : "KOSDAQ");
+    if (cells.length) {
+      const fx = await getYahooQuote("KRWUSD=X");
+      const rate = fx.price > 0 ? fx.price : 0;
+      const out = rate ? cells.map((c) => ({ ...c, marketCap: c.marketCap * rate })) : cells;
+      setCache("heatmap:" + regionId, out, 60_000);
+      return out;
+    }
+    // else fall through to the curated Yahoo basket below
+  }
+
   const region =
     REGIONS.find((r) => r.id === regionId && r.id !== "crypto") ??
     REGIONS.find((r) => r.id === DEFAULT_REGION) ??

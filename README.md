@@ -49,7 +49,9 @@ dividers; sizes persist — with **independent watchlists**.
     KOSPI, KOSDAQ, Japan, FX); modes **Heatmap**, **Movers** (gainers/losers),
     **Market Cap**. The **Heatmap** is a Finviz-style **treemap** — tiles sized
     by market cap, grouped into labelled sectors, colored by % change (one
-    batched Yahoo request powers a comprehensive basket).
+    batched Yahoo request powers a comprehensive basket). **KOSPI / KOSDAQ**
+    pull the full top ~100 by market cap from **Naver Finance** (rendered as a
+    flat market-cap treemap, since Naver carries no sector tags).
   - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
     perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
     trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
@@ -83,6 +85,7 @@ so keys never reach the browser.
 | -------------------------------------- | --------------------------------------------------- | -------------- |
 | [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
 | [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding / OI    | free, no key   |
+| Naver Finance                          | full-depth KOSPI / KOSDAQ heatmap (top ~100 by cap) | free, no key   |
 | Yahoo Finance                          | non-US charts (candles), international/FX quotes, market cap, unlisted-coin fallback | free, no key |
 | [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
 

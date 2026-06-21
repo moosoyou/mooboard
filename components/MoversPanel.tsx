@@ -231,6 +231,14 @@ export function MoversPanel({
     [tiles],
   );
 
+  // Group tiles by sector only when we actually have sectors (US/HK); Korea
+  // (Naver) has no sector data → render a flat market-cap treemap.
+  const sectorCount = useMemo(
+    () => new Set(tiles.filter((t) => t.sector && t.sector !== "Other").map((t) => t.sector)).size,
+    [tiles],
+  );
+  const groupBySector = !isCrypto && sectorCount >= 2;
+
   const metricLabel = isCrypto ? CRYPTO_METRICS.find((x) => x.id === metric)!.label : "Mkt Cap";
   const fmtMetric = (t: Tile) =>
     isCrypto && metric === "changePct" ? fmtPct(t.changePct) : fmtMktCap(t.metricVal || null);
@@ -308,7 +316,7 @@ export function MoversPanel({
           Loading {assetClass}…
         </div>
       ) : mode === "heatmap" ? (
-        <TreeMap tiles={isCrypto ? byMetric.slice(0, 120) : tiles} groupBySector={!isCrypto} onSelect={onSelect} />
+        <TreeMap tiles={isCrypto ? byMetric.slice(0, 120) : tiles} groupBySector={groupBySector} onSelect={onSelect} />
       ) : mode === "movers" ? (
         <div className="grid flex-1 grid-cols-1 gap-px overflow-y-auto bg-border md:grid-cols-2">
           <MoverList title="Top Gainers" rows={gainers} onSelect={onSelect} />
