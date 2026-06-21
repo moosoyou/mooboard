@@ -179,8 +179,9 @@ export async function getQuotes(symbols: string[]): Promise<Quote[]> {
 }
 
 const RES_OUTSIZE: Record<Resolution, number> = {
-  "1day": 180,
+  "1month": 120,
   "1week": 156,
+  "1day": 180,
   "1h": 168,
   "15min": 130,
   "5min": 120,
@@ -188,8 +189,10 @@ const RES_OUTSIZE: Record<Resolution, number> = {
 
 /** Yahoo interval + range per resolution (used for international charts). */
 const YAHOO_RANGE: Record<Resolution, { interval: string; range: string }> = {
-  "1day": { interval: "1d", range: "1y" },
+  // "max" glitches 1mo to weekly spacing, so 10y is used for monthly.
+  "1month": { interval: "1mo", range: "10y" },
   "1week": { interval: "1wk", range: "5y" },
+  "1day": { interval: "1d", range: "1y" },
   "1h": { interval: "1h", range: "1mo" },
   "15min": { interval: "15m", range: "5d" },
   "5min": { interval: "5m", range: "5d" },

@@ -83,7 +83,7 @@ export function PriceChart({
         autosize: true,
         symbol: tvSymbol(symbol),
         interval: "D",
-        timezone: "America/New_York",
+        timezone: "Asia/Seoul",
         theme: "dark",
         style: "1", // candlesticks
         locale: "en",

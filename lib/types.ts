@@ -42,7 +42,13 @@ export interface SearchResult {
   type: string;
 }
 
-export type Resolution = "1day" | "1week" | "1h" | "15min" | "5min";
+export type Resolution =
+  | "1month"
+  | "1week"
+  | "1day"
+  | "1h"
+  | "15min"
+  | "5min";
 
 export interface Mover {
   symbol: string;

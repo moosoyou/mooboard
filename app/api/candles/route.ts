@@ -4,7 +4,14 @@ import type { Resolution } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED: Resolution[] = ["1day", "1week", "1h", "15min", "5min"];
+const ALLOWED: Resolution[] = [
+  "1month",
+  "1week",
+  "1day",
+  "1h",
+  "15min",
+  "5min",
+];
 
 export async function GET(req: NextRequest) {
   const symbol = req.nextUrl.searchParams.get("symbol")?.toUpperCase();
