@@ -206,31 +206,62 @@ export async function getQuotes(symbols: string[]): Promise<Quote[]> {
   return Promise.all(symbols.map((s) => getQuote(s)));
 }
 
-const RES_OUTSIZE: Record<Resolution, number> = {
+const RES_OUTSIZE: Partial<Record<Resolution, number>> = {
   "1month": 120,
   "1week": 156,
   "1day": 180,
+  "12h": 160,
+  "6h": 160,
+  "4h": 160,
   "1h": 168,
   "15min": 130,
   "5min": 120,
+  "1min": 150,
 };
 
-/** Yahoo interval + range per resolution (used for international charts). */
-const YAHOO_RANGE: Record<Resolution, { interval: string; range: string }> = {
+/** Yahoo interval + range per resolution. 4h/6h/12h are derived (aggregated
+ * from 1h), so they aren't listed here. */
+const YAHOO_RANGE: Partial<Record<Resolution, { interval: string; range: string }>> = {
   // "max" glitches 1mo to weekly spacing, so 10y is used for monthly.
   "1month": { interval: "1mo", range: "10y" },
   "1week": { interval: "1wk", range: "5y" },
   "1day": { interval: "1d", range: "1y" },
-  "1h": { interval: "1h", range: "1mo" },
+  "1h": { interval: "1h", range: "3mo" },
   "15min": { interval: "15m", range: "5d" },
   "5min": { interval: "5m", range: "5d" },
+  "1min": { interval: "1m", range: "5d" },
 };
+
+/** Resolutions with no native source interval — aggregated from 1h candles. */
+const AGG_HOURS: Partial<Record<Resolution, number>> = { "4h": 4, "6h": 6, "12h": 12 };
+
+/** Bucket finer candles into fixed N-hour OHLCV bars (aligned to UTC). */
+function aggregateCandles(c: Candle[], hours: number): Candle[] {
+  const span = hours * 3600;
+  const out: Candle[] = [];
+  const idx = new Map<number, Candle>();
+  for (const k of c) {
+    const b = Math.floor(k.time / span) * span;
+    const cur = idx.get(b);
+    if (!cur) {
+      const bar = { time: b, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume || 0 };
+      idx.set(b, bar);
+      out.push(bar);
+    } else {
+      cur.high = Math.max(cur.high, k.high);
+      cur.low = Math.min(cur.low, k.low);
+      cur.close = k.close;
+      cur.volume += k.volume || 0;
+    }
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
 
 async function getYahooCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  const { interval, range } = YAHOO_RANGE[resolution] ?? YAHOO_RANGE["1day"];
+  const { interval, range } = YAHOO_RANGE[resolution] ?? { interval: "1d", range: "1y" };
   try {
     const j = await fetchJson(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
@@ -262,19 +293,34 @@ export async function getCandles(
   symbol: string,
   resolution: Resolution,
 ): Promise<Candle[]> {
-  // Crypto + tradfi charts come from Hyperliquid. Tradfi perps are HL-only;
-  // crypto falls through to Yahoo for unlisted coins.
-  if (isHlTradfi(symbol)) {
-    const hl = await getHyperliquidCandles(symbol, resolution);
-    return hl.length ? hl : mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
-  }
-  if (isCrypto(symbol)) {
-    const hl = await getHyperliquidCandles(symbol, resolution);
+  const aggH = AGG_HOURS[resolution]; // 4/6/12, or undefined
+
+  // Crypto + tradfi charts come from Hyperliquid. 4h/12h are native; 6h (and
+  // any non-native interval) is aggregated from 1h. Tradfi is HL-only; crypto
+  // falls through to Yahoo for unlisted coins.
+  if (isCrypto(symbol) || isHlTradfi(symbol)) {
+    let hl: Candle[];
+    if (aggH) {
+      const base = await getHyperliquidCandles(symbol, "1h");
+      hl = base.length ? aggregateCandles(base, aggH) : [];
+    } else {
+      hl = await getHyperliquidCandles(symbol, resolution);
+    }
     if (hl.length) return hl;
+    if (isHlTradfi(symbol)) return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
+    // crypto: fall through to Yahoo for unlisted coins
   }
+
   // All other charts use our own engine fed by Yahoo (covers US + international,
-  // free, no key). Fall back to mock only when Yahoo returns nothing.
-  const candles = await getYahooCandles(symbol, resolution);
+  // free, no key). 4h/6h/12h are aggregated from 1h. Fall back to mock only
+  // when Yahoo returns nothing.
+  let candles: Candle[];
+  if (aggH) {
+    const base = await getYahooCandles(symbol, "1h");
+    candles = base.length ? aggregateCandles(base, aggH) : [];
+  } else {
+    candles = await getYahooCandles(symbol, resolution);
+  }
   if (candles.length) return candles;
   return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
 }

@@ -43,9 +43,13 @@ function kstTickFormatter(
 }
 
 const TIMEFRAMES: { label: string; value: Resolution }[] = [
+  { label: "1m", value: "1min" },
   { label: "5m", value: "5min" },
   { label: "15m", value: "15min" },
   { label: "1H", value: "1h" },
+  { label: "4H", value: "4h" },
+  { label: "6H", value: "6h" },
+  { label: "12H", value: "12h" },
   { label: "1D", value: "1day" },
   { label: "1W", value: "1week" },
   { label: "1M", value: "1month" },

@@ -8,9 +8,13 @@ const ALLOWED: Resolution[] = [
   "1month",
   "1week",
   "1day",
+  "12h",
+  "6h",
+  "4h",
   "1h",
   "15min",
   "5min",
+  "1min",
 ];
 
 export async function GET(req: NextRequest) {

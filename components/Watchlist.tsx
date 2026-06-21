@@ -27,6 +27,8 @@ export function Watchlist({
   onRemove,
   onReorder,
   assetClass = "equity",
+  presets,
+  onLoadPreset,
 }: {
   symbols: string[];
   active: string;
@@ -35,6 +37,8 @@ export function Watchlist({
   onRemove: (s: string) => void;
   onReorder: (from: number, to: number) => void;
   assetClass?: "equity" | "crypto";
+  presets?: { id: string; label: string; symbols: string[] }[];
+  onLoadPreset?: (p: { id: string; label: string; symbols: string[] }) => void;
 }) {
   const isCrypto = assetClass === "crypto";
   const { data, isLoading, isError } = useQuotes(symbols);
@@ -159,7 +163,20 @@ export function Watchlist({
         )}
         {sorted.length === 0 && !isLoading && (
           <div className="px-3 py-6 text-center text-xs text-text-faint">
-            Watchlist empty — search a ticker above to add one.
+            <div>Watchlist empty — search above, or load a group:</div>
+            {presets && onLoadPreset && (
+              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                {presets.slice(0, 6).map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => onLoadPreset(p)}
+                    className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {sorted.map((q) => {

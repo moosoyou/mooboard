@@ -146,6 +146,11 @@ export default function Home() {
             onRemove={onRemove}
             onReorder={wl.reorder}
             assetClass={assetClass}
+            presets={presets}
+            onLoadPreset={(preset) => {
+              wl.loadPreset(preset.label, preset.symbols);
+              if (preset.symbols[0]) setActive(preset.symbols[0]);
+            }}
           />
         )}
       </section>
@@ -270,6 +275,13 @@ export default function Home() {
           <PortfolioPanel livePrices={livePrices} onSelect={jumpTo} />
         </main>
       )}
+
+      <footer className="flex items-center justify-between gap-2 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
+        <span>© {new Date().getFullYear()} Mooboard. All rights reserved.</span>
+        <span className="hidden truncate sm:inline">
+          Market data may be delayed · For informational purposes only, not investment advice.
+        </span>
+      </footer>
     </div>
   );
 }

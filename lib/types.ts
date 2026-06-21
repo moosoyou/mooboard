@@ -54,9 +54,13 @@ export type Resolution =
   | "1month"
   | "1week"
   | "1day"
+  | "12h"
+  | "6h"
+  | "4h"
   | "1h"
   | "15min"
-  | "5min";
+  | "5min"
+  | "1min";
 
 export interface Mover {
   symbol: string;

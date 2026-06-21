@@ -194,21 +194,28 @@ export async function hlCoins(): Promise<Set<string>> {
   }
 }
 
-const HL_INTERVAL: Record<Resolution, string> = {
+// 6h has no native Hyperliquid interval — the provider aggregates it from 1h.
+const HL_INTERVAL: Partial<Record<Resolution, string>> = {
   "1month": "1M",
   "1week": "1w",
   "1day": "1d",
+  "12h": "12h",
+  "4h": "4h",
   "1h": "1h",
   "15min": "15m",
   "5min": "5m",
+  "1min": "1m",
 };
-const HL_LOOKBACK_MS: Record<Resolution, number> = {
+const HL_LOOKBACK_MS: Partial<Record<Resolution, number>> = {
   "1month": 5 * 365 * 86_400_000,
   "1week": 3 * 365 * 86_400_000,
   "1day": 365 * 86_400_000,
+  "12h": 3 * 365 * 86_400_000,
+  "4h": 365 * 86_400_000,
   "1h": 30 * 86_400_000,
   "15min": 5 * 86_400_000,
   "5min": 3 * 86_400_000,
+  "1min": 2 * 86_400_000,
 };
 
 export async function getHyperliquidCandles(
@@ -218,7 +225,7 @@ export async function getHyperliquidCandles(
   const { coin } = hlAsset(symbol);
   const interval = HL_INTERVAL[resolution] ?? "1d";
   const end = Date.now();
-  const start = end - (HL_LOOKBACK_MS[resolution] ?? HL_LOOKBACK_MS["1day"]);
+  const start = end - (HL_LOOKBACK_MS[resolution] ?? 365 * 86_400_000);
   try {
     const rows = await hlPost<
       { t: number; o: string; h: string; l: string; c: string; v: string }[]
