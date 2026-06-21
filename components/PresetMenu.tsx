@@ -33,7 +33,7 @@ export function PresetMenu({
         + Group
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded border border-border-strong bg-panel shadow-2xl">
+        <div className="absolute right-0 z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded border border-border-strong bg-panel shadow-2xl">
           {presets.map((p) => (
             <button
               key={p.id}

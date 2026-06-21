@@ -13,10 +13,11 @@ interface State {
   activeId: string;
 }
 
-/** Per-asset-class seeds for a fresh install. */
+/** Per-asset-class seeds for a fresh install — empty by design; users start
+ * blank and load preset groups (or build their own). */
 const SEEDS: Record<string, string[]> = {
   equity: [],
-  crypto: ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"],
+  crypto: [],
 };
 
 function newId() {
@@ -155,6 +156,24 @@ export function useWatchlists(ns: string = "equity") {
     });
   }, []);
 
+  /** Fork a list into a new editable "(copy)" list and switch to it — so a
+   * loaded preset can become the user's own customizable watchlist. */
+  const duplicateList = useCallback((id?: string) => {
+    setState((s) => {
+      const src = s.lists.find((l) => l.id === (id ?? s.activeId));
+      if (!src) return s;
+      const base = src.name.replace(/ \(copy(?: \d+)?\)$/, "");
+      let name = `${base} (copy)`;
+      let n = 2;
+      while (s.lists.some((l) => l.name === name)) name = `${base} (copy ${n++})`;
+      const nid = newId();
+      return {
+        lists: [...s.lists, { id: nid, name, symbols: [...src.symbols] }],
+        activeId: nid,
+      };
+    });
+  }, []);
+
   const switchList = useCallback((id: string) => setState((s) => ({ ...s, activeId: id })), []);
   const createList = useCallback((name?: string) => {
     const id = newId();
@@ -194,6 +213,7 @@ export function useWatchlists(ns: string = "equity") {
     reorder,
     clear,
     loadPreset,
+    duplicateList,
     switchList,
     createList,
     renameList,

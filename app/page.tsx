@@ -30,8 +30,8 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "portfolio", label: "Portfolio" },
 ];
 
-const EQUITY_PRESETS = PRESETS.filter((p) => p.id !== "crypto");
-const CRYPTO_PRESETS = PRESETS.filter((p) => p.id === "crypto");
+const EQUITY_PRESETS = PRESETS.filter((p) => p.class !== "crypto");
+const CRYPTO_PRESETS = PRESETS.filter((p) => p.class === "crypto");
 
 export default function Home() {
   const eq = useWatchlists("equity");
@@ -118,6 +118,15 @@ export default function Home() {
           />
           <div className="flex items-center gap-2">
             <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
+            {wl.symbols.length > 0 && (
+              <button
+                onClick={() => wl.duplicateList()}
+                title="Copy this list into your own editable watchlist"
+                className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+              >
+                ⧉ Copy
+              </button>
+            )}
             <PresetMenu
               presets={presets}
               onLoad={(preset) => {
