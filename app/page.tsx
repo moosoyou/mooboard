@@ -78,6 +78,10 @@ export default function Home() {
       setView("equity");
     }
   }
+  // Clicking the logo returns to the default landing view.
+  function goHome() {
+    setView("equity");
+  }
 
   const handle = (
     <PanelResizeHandle className="w-1 bg-border transition-colors hover:bg-accent data-[resize-handle-state=drag]:bg-accent" />
@@ -172,16 +176,20 @@ export default function Home() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <header className="flex items-center gap-3 border-b border-border-strong bg-panel px-4 py-2">
-        <span className="text-lg font-black tracking-tight text-accent">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border-strong bg-panel px-3 py-2 lg:flex-nowrap lg:px-4">
+        <button
+          onClick={goHome}
+          title="Home"
+          className="order-1 text-lg font-black tracking-tight text-accent transition-opacity hover:opacity-80"
+        >
           MOO<span className="text-text">BOARD</span>
-        </span>
-        <nav className="ml-2 flex items-center gap-0.5">
+        </button>
+        <nav className="order-5 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 lg:order-2 lg:mx-0 lg:ml-2 lg:w-auto lg:overflow-visible">
           {VIEWS.map((v) => (
             <button
               key={v.id}
               onClick={() => setView(v.id)}
-              className={`rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
+              className={`shrink-0 rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 view === v.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
             >
@@ -189,11 +197,11 @@ export default function Home() {
             </button>
           ))}
         </nav>
-        <div className="ml-2 flex-1">
+        <div className="order-4 w-full lg:order-3 lg:ml-2 lg:w-auto lg:flex-1">
           <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
         <span
-          className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider md:flex"
+          className="order-3 hidden items-center gap-1.5 text-[10px] uppercase tracking-wider md:flex lg:order-4"
           title={streaming ? "Live streaming via WebSocket" : "Polling"}
         >
           <span
@@ -205,7 +213,9 @@ export default function Home() {
           />
           <span className="text-text-faint">{streaming ? "Live" : "Polling"}</span>
         </span>
-        <Clock />
+        <div className="order-2 ml-auto lg:order-5 lg:ml-0">
+          <Clock />
+        </div>
       </header>
 
       <TickerTape />

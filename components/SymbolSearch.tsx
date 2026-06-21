@@ -53,10 +53,10 @@ export function SymbolSearch({
   }
 
   return (
-    <div ref={wrapRef} className="relative w-full max-w-xs">
+    <div ref={wrapRef} className="relative w-full lg:max-w-xs">
       <form onSubmit={onSubmit}>
-        <div className="flex items-center gap-2 rounded border border-border bg-panel-2 px-2.5 py-1.5 focus-within:border-border-strong">
-          <span className="text-text-faint text-xs">⌕</span>
+        <div className="flex items-center gap-2 rounded border border-border bg-panel-2 px-2.5 py-1.5 focus-within:border-accent">
+          <span className="text-accent text-sm">⌕</span>
           <input
             value={q}
             onChange={(e) => {
