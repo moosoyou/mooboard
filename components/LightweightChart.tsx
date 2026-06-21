@@ -16,6 +16,7 @@ import {
 } from "lightweight-charts";
 import { useCandles } from "@/lib/hooks";
 import { useChartPrefs } from "@/lib/useChartPrefs";
+import { fmtPrice, fmtVolume, fmtPct } from "@/lib/format";
 import type { Candle, Resolution } from "@/lib/types";
 
 const TZ = "Asia/Seoul";
@@ -61,6 +62,15 @@ const EMAS: { period: number; color: string }[] = [
 ];
 
 type Pt = { time: UTCTimestamp; value: number };
+
+type Legend = {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  emas: { period: number; color: string; value: number }[];
+};
 
 // ---- indicator math ----
 function emaPts(candles: Candle[], period: number): Pt[] {
@@ -196,6 +206,8 @@ export function LightweightChart({ symbol }: { symbol: string }) {
   const { data: candles, isLoading } = useCandles(symbol, resolution);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [legend, setLegend] = useState<Legend | null>(null);
+  const defaultLegend = useRef<Legend | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -267,6 +279,32 @@ export function LightweightChart({ symbol }: { symbol: string }) {
       m: mkBoll("rgba(139,152,168,0.8)", LineStyle.Dashed),
       l: mkBoll("rgba(76,154,255,0.7)", LineStyle.Solid),
     };
+
+    // OHLC + indicator legend that tracks the crosshair (falls back to the
+    // latest candle when the pointer leaves the chart).
+    chart.subscribeCrosshairMove((param) => {
+      const bar =
+        param.time && candleRef.current
+          ? (param.seriesData.get(candleRef.current) as
+              | { open: number; high: number; low: number; close: number }
+              | undefined)
+          : undefined;
+      if (!bar) {
+        setLegend(defaultLegend.current);
+        return;
+      }
+      const vol = volRef.current
+        ? (param.seriesData.get(volRef.current) as { value: number } | undefined)
+        : undefined;
+      const emas: Legend["emas"] = [];
+      for (const { period, color } of EMAS) {
+        const s = emaRefs.current.get(period);
+        const d = s ? (param.seriesData.get(s) as { value: number } | undefined) : undefined;
+        if (d) emas.push({ period, color, value: d.value });
+      }
+      setLegend({ ...bar, volume: vol?.value ?? 0, emas });
+    });
+
     return () => {
       chart.remove();
       chartRef.current = null;
@@ -343,6 +381,26 @@ export function LightweightChart({ symbol }: { symbol: string }) {
       macdSig.current?.setData(m.sigPts);
     }
     chartRef.current?.timeScale().fitContent();
+
+    // Default legend = latest candle (shown when not hovering).
+    const last = candles[candles.length - 1];
+    if (last) {
+      const emas: Legend["emas"] = [];
+      for (const { period, color } of EMAS) {
+        if (!emaOn[period]) continue;
+        const pts = emaPts(candles, period);
+        if (pts.length) emas.push({ period, color, value: pts[pts.length - 1].value });
+      }
+      defaultLegend.current = {
+        open: last.open,
+        high: last.high,
+        low: last.low,
+        close: last.close,
+        volume: last.volume,
+        emas,
+      };
+      setLegend(defaultLegend.current);
+    }
   }, [candles, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd]);
 
   const INDICATORS: { key: "showVolume" | "showBoll" | "showStoch" | "showRsi" | "showMacd"; label: string }[] = [
@@ -424,6 +482,47 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-text-faint">
             Loading chart…
+          </div>
+        )}
+        {legend && (
+          <div className="pointer-events-none absolute left-2 top-2 z-20 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm">
+            <span className="font-semibold text-text">{symbol}</span>
+            {(() => {
+              const up = legend.close >= legend.open;
+              const c = up ? "text-up" : "text-down";
+              const chg = legend.close - legend.open;
+              const pct = legend.open ? (chg / legend.open) * 100 : 0;
+              return (
+                <>
+                  <span className="text-text-faint">
+                    O <span className={`num ${c}`}>{fmtPrice(legend.open)}</span>
+                  </span>
+                  <span className="text-text-faint">
+                    H <span className={`num ${c}`}>{fmtPrice(legend.high)}</span>
+                  </span>
+                  <span className="text-text-faint">
+                    L <span className={`num ${c}`}>{fmtPrice(legend.low)}</span>
+                  </span>
+                  <span className="text-text-faint">
+                    C <span className={`num ${c}`}>{fmtPrice(legend.close)}</span>
+                  </span>
+                  <span className={`num ${c}`}>
+                    {chg >= 0 ? "+" : ""}
+                    {fmtPrice(chg)} ({fmtPct(pct)})
+                  </span>
+                  {legend.volume > 0 && (
+                    <span className="text-text-faint">
+                      Vol <span className="num text-text-dim">{fmtVolume(legend.volume)}</span>
+                    </span>
+                  )}
+                  {legend.emas.map((e) => (
+                    <span key={e.period} className="num" style={{ color: e.color }}>
+                      {e.period} {fmtPrice(e.value)}
+                    </span>
+                  ))}
+                </>
+              );
+            })()}
           </div>
         )}
         <div ref={containerRef} className="absolute inset-0" />
