@@ -181,9 +181,23 @@ export default function Home() {
         <button
           onClick={goHome}
           title="Home"
-          className="order-1 text-lg font-black tracking-tight text-accent transition-opacity hover:opacity-80"
+          aria-label="Mooboard home"
+          className="order-1 flex items-center gap-2 text-accent transition-opacity hover:opacity-80"
         >
-          MOO<span className="text-text">BOARD</span>
+          <svg width="26" height="26" viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
+            <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+              <path d="M10 13 L7 6 L14 10" />
+              <path d="M30 13 L33 6 L26 10" />
+              <rect x="8" y="11" width="24" height="21" rx="11" />
+            </g>
+            <g fill="currentColor">
+              <circle cx="16" cy="19" r="1.9" />
+              <circle cx="24" cy="19" r="1.9" />
+              <circle cx="17.5" cy="26" r="1.2" />
+              <circle cx="22.5" cy="26" r="1.2" />
+            </g>
+          </svg>
+          <span className="text-lg font-bold tracking-tight text-text">mooboard</span>
         </button>
         <nav className="order-5 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 lg:order-2 lg:mx-0 lg:ml-2 lg:w-auto lg:overflow-visible">
           {VIEWS.map((v) => (
