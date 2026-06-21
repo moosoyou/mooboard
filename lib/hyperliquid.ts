@@ -161,7 +161,9 @@ export async function getHyperliquidMarket(dex?: string): Promise<HlMarketRow[]>
   for (const [coin, ctx] of ctxs) {
     const price = Number(ctx.markPx);
     const prevClose = Number(ctx.prevDayPx);
-    if (!price || !prevClose) continue;
+    const volumeUsd = Number(ctx.dayNtlVlm);
+    // Skip untraded/illiquid markets (e.g. weekend-dormant tradfi perps).
+    if (!price || !prevClose || !(volumeUsd > 0)) continue;
     const change = price - prevClose;
     out.push({
       symbol: appSymbol(coin),
@@ -171,7 +173,7 @@ export async function getHyperliquidMarket(dex?: string): Promise<HlMarketRow[]>
       prevClose,
       change,
       changePct: (change / prevClose) * 100,
-      volumeUsd: Number(ctx.dayNtlVlm),
+      volumeUsd,
       openInterestUsd: Number(ctx.openInterest) * price,
     });
   }

@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMarketCaps, useMovers } from "@/lib/hooks";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useHeatmap, useMovers } from "@/lib/hooks";
 import { REGIONS } from "@/lib/regions";
 import { colorClass, fmtMktCap, fmtPair, fmtPct, fmtPrice } from "@/lib/format";
-import type { Mover } from "@/lib/types";
 
 type AssetClass = "equity" | "crypto";
 type Mode = "heatmap" | "movers" | "rank";
@@ -17,26 +16,165 @@ const CRYPTO_MARKETS: { id: CryptoMarket; label: string }[] = [
   { id: "crypto", label: "Crypto" },
   { id: "tradfi", label: "TradFi" },
 ];
-
 const CRYPTO_METRICS: { id: CryptoMetric; label: string }[] = [
   { id: "volumeUsd", label: "24h Vol" },
   { id: "openInterestUsd", label: "Open Int" },
   { id: "changePct", label: "% Change" },
 ];
 
+/** A heatmap constituent, normalized across asset classes. */
+interface Tile {
+  symbol: string;
+  name: string;
+  sector: string;
+  price: number;
+  changePct: number;
+  /** Treemap area weight. */
+  area: number;
+  /** Value for the ranking table / column. */
+  metricVal: number;
+}
+
 /** Tile background — green/red, intensity scaling with |% move| (saturates ±6%). */
 function tileColor(pct: number): string {
-  const a = 0.12 + Math.min(Math.abs(pct) / 6, 1) * 0.6;
+  const a = 0.1 + Math.min(Math.abs(pct) / 6, 1) * 0.62;
   if (pct > 0) return `rgba(22,199,132,${a})`;
   if (pct < 0) return `rgba(234,57,67,${a})`;
-  return "rgba(139,152,168,0.12)";
+  return "rgba(120,130,145,0.18)";
+}
+
+const short = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "");
+
+// ---- squarified treemap ----
+interface Rect { x: number; y: number; w: number; h: number }
+function squarify<T extends { value: number }>(items: T[], rect: Rect): (T & Rect)[] {
+  const out: (T & Rect)[] = [];
+  const valid = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
+  const total = valid.reduce((s, i) => s + i.value, 0);
+  if (total <= 0 || rect.w <= 0 || rect.h <= 0) return out;
+  let { x, y, w, h } = rect;
+  const area = w * h;
+  const scaled = valid.map((i) => ({ item: i, a: (i.value / total) * area }));
+  let row: { item: T; a: number }[] = [];
+  const sum = (r: { a: number }[]) => r.reduce((s, e) => s + e.a, 0);
+  const worst = (r: { a: number }[], side: number) => {
+    if (!r.length) return Infinity;
+    const s = sum(r);
+    const mx = Math.max(...r.map((e) => e.a));
+    const mn = Math.min(...r.map((e) => e.a));
+    return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+  };
+  const layoutRow = (r: { item: T; a: number }[]) => {
+    const s = sum(r);
+    if (w <= h) {
+      const rh = s / w;
+      let cx = x;
+      for (const e of r) { const rw = e.a / rh; out.push({ ...(e.item as T), x: cx, y, w: rw, h: rh }); cx += rw; }
+      y += rh; h -= rh;
+    } else {
+      const cw = s / h;
+      let cy = y;
+      for (const e of r) { const rh = e.a / cw; out.push({ ...(e.item as T), x, y: cy, w: cw, h: rh }); cy += rh; }
+      x += cw; w -= cw;
+    }
+  };
+  for (const e of scaled) {
+    const side = Math.min(w, h);
+    if (!row.length || worst([...row, e], side) <= worst(row, side)) row.push(e);
+    else { layoutRow(row); row = [e]; }
+  }
+  if (row.length) layoutRow(row);
+  return out;
+}
+
+function TreeMap({
+  tiles,
+  groupBySector,
+  onSelect,
+}: {
+  tiles: Tile[];
+  groupBySector: boolean;
+  onSelect: (s: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [dim, setDim] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setDim({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { cells, labels } = useMemo(() => {
+    const W = dim.w, H = dim.h;
+    if (!W || !H || !tiles.length) return { cells: [] as (Tile & Rect)[], labels: [] as (Rect & { sector: string })[] };
+    const withVal = (t: Tile) => ({ ...t, value: Math.max(t.area, 1) });
+    if (!groupBySector) {
+      return { cells: squarify(tiles.map(withVal), { x: 0, y: 0, w: W, h: H }), labels: [] };
+    }
+    const groups = new Map<string, Tile[]>();
+    for (const t of tiles) {
+      const s = t.sector || "Other";
+      if (!groups.has(s)) groups.set(s, []);
+      groups.get(s)!.push(t);
+    }
+    const groupItems = [...groups.entries()].map(([sector, children]) => ({
+      sector,
+      children,
+      value: children.reduce((s, c) => s + Math.max(c.area, 1), 0),
+    }));
+    const sectorRects = squarify(groupItems, { x: 0, y: 0, w: W, h: H });
+    const cells: (Tile & Rect)[] = [];
+    const labels: (Rect & { sector: string })[] = [];
+    const LH = 14;
+    for (const sr of sectorRects) {
+      labels.push({ sector: sr.sector, x: sr.x, y: sr.y, w: sr.w, h: LH });
+      const inner = { x: sr.x + 1, y: sr.y + LH, w: sr.w - 2, h: sr.h - LH - 1 };
+      if (inner.w > 2 && inner.h > 2) cells.push(...squarify(sr.children.map(withVal), inner));
+    }
+    return { cells, labels };
+  }, [tiles, dim, groupBySector]);
+
+  return (
+    <div ref={ref} className="relative min-h-0 flex-1">
+      {labels.map((l) => (
+        <div
+          key={`L${l.sector}-${l.x}`}
+          className="pointer-events-none absolute overflow-hidden whitespace-nowrap px-1 text-[9px] font-semibold uppercase tracking-wider text-text-faint"
+          style={{ left: l.x, top: l.y, width: l.w, height: l.h, lineHeight: `${l.h}px` }}
+        >
+          {l.sector}
+        </div>
+      ))}
+      {cells.map((c) => (
+        <button
+          key={c.symbol}
+          onClick={() => onSelect(c.symbol)}
+          title={`${c.name} · ${fmtPrice(c.price)} · ${fmtPct(c.changePct)}`}
+          className="group absolute flex flex-col items-center justify-center overflow-hidden border border-bg/60 px-0.5 text-center transition-[filter] hover:brightness-125"
+          style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: tileColor(c.changePct) }}
+        >
+          {c.w >= 30 && c.h >= 18 && (
+            <span className="num truncate font-bold leading-none text-text" style={{ fontSize: Math.min(15, Math.max(8, c.w / 5)) }}>
+              {short(c.symbol)}
+            </span>
+          )}
+          {c.w >= 38 && c.h >= 32 && (
+            <span className="num leading-none text-text/90" style={{ fontSize: 10, marginTop: 2 }}>
+              {fmtPct(c.changePct)}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function MoversPanel({
-  livePrices,
   onSelect,
 }: {
-  livePrices: Record<string, number>;
+  livePrices?: Record<string, number>;
   onSelect: (s: string) => void;
 }) {
   const [assetClass, setAssetClass] = useState<AssetClass>("equity");
@@ -46,73 +184,56 @@ export function MoversPanel({
   const [mode, setMode] = useState<Mode>("heatmap");
 
   const isCrypto = assetClass === "crypto";
-  const regionId = isCrypto ? cryptoMarket : region;
-  const { data, isLoading } = useMovers(regionId);
+  const eqHeat = useHeatmap(region, !isCrypto);
+  const cryptoMov = useMovers(cryptoMarket, isCrypto);
+  const isLoading = isCrypto ? cryptoMov.isLoading : eqHeat.isLoading;
 
-  const movers = useMemo(() => {
-    return (data ?? []).map((m) => {
-      const live = livePrices[m.symbol];
-      if (live && live > 0 && m.price > 0) {
-        const prevClose = m.price - m.change;
-        if (prevClose > 0) {
-          const change = live - prevClose;
-          return { ...m, price: live, change, changePct: (change / prevClose) * 100 };
-        }
-      }
-      return m;
-    });
-  }, [data, livePrices]);
-
-  const valid = useMemo(() => movers.filter((m) => m.price > 0), [movers]);
-
-  // Equity market cap (rank mode only).
-  const symbols = useMemo(() => valid.map((m) => m.symbol), [valid]);
-  const { data: caps } = useMarketCaps(
-    !isCrypto && mode === "rank" ? symbols : [],
-  );
-  const capMap = caps ?? {};
-
-  const metricOf = (m: Mover) =>
-    isCrypto
-      ? metric === "changePct"
-        ? m.changePct
-        : (m[metric] ?? 0)
-      : capMap[m.symbol] ?? 0;
-
-  const ranked = useMemo(
-    () => [...valid].sort((a, b) => b.changePct - a.changePct),
-    [valid],
-  );
-  const gainers = ranked.slice(0, 10);
-  // Bottom 10, biggest loser first.
-  const losers = ranked.slice(Math.max(10, ranked.length - 10)).reverse();
-
-  const byMetric = useMemo(
-    () => [...valid].sort((a, b) => metricOf(b) - metricOf(a)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [valid, capMap, isCrypto, metric],
-  );
-
-  // Heatmap tiles: equity grouped by sector; crypto a flat grid (top by metric).
-  const heatTiles = isCrypto ? byMetric.slice(0, 96) : valid;
-  const sectorGroups = useMemo(() => {
-    if (isCrypto) return null;
-    const m = new Map<string, Mover[]>();
-    for (const t of heatTiles) {
-      const s = t.sector || "Other";
-      if (!m.has(s)) m.set(s, []);
-      m.get(s)!.push(t);
+  const tiles = useMemo<Tile[]>(() => {
+    if (isCrypto) {
+      return (cryptoMov.data ?? [])
+        .filter((m) => m.price > 0)
+        .map((m) => {
+          const vol = m.volumeUsd ?? 0;
+          const oi = m.openInterestUsd ?? 0;
+          return {
+            symbol: m.symbol,
+            name: m.name,
+            sector: m.sector,
+            price: m.price,
+            changePct: m.changePct,
+            area: metric === "openInterestUsd" ? oi : vol,
+            metricVal: metric === "changePct" ? m.changePct : metric === "openInterestUsd" ? oi : vol,
+          };
+        });
     }
-    return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
-  }, [heatTiles, isCrypto]);
+    return (eqHeat.data ?? [])
+      .filter((c) => c.price > 0)
+      .map((c) => ({
+        symbol: c.symbol,
+        name: c.name,
+        sector: c.sector,
+        price: c.price,
+        changePct: c.changePct,
+        area: c.marketCap,
+        metricVal: c.marketCap,
+      }));
+  }, [isCrypto, cryptoMov.data, eqHeat.data, metric]);
 
-  const rankLabel = isCrypto
-    ? CRYPTO_METRICS.find((x) => x.id === metric)!.label
-    : "Mkt Cap";
+  const ranked = useMemo(() => [...tiles].sort((a, b) => b.changePct - a.changePct), [tiles]);
+  const gainers = ranked.slice(0, 10);
+  const losers = ranked.slice(Math.max(10, ranked.length - 10)).reverse();
+  const byMetric = useMemo(
+    () => [...tiles].sort((a, b) => b.metricVal - a.metricVal),
+    [tiles],
+  );
+
+  const metricLabel = isCrypto ? CRYPTO_METRICS.find((x) => x.id === metric)!.label : "Mkt Cap";
+  const fmtMetric = (t: Tile) =>
+    isCrypto && metric === "changePct" ? fmtPct(t.changePct) : fmtMktCap(t.metricVal || null);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      {/* Asset class */}
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* Asset class + mode */}
       <div className="flex items-center gap-1 border-b border-border px-4 py-2">
         {(["equity", "crypto"] as AssetClass[]).map((c) => (
           <button
@@ -129,12 +250,8 @@ export function MoversPanel({
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
-          <ModeBtn active={mode === "heatmap"} onClick={() => setMode("heatmap")}>
-            Heatmap
-          </ModeBtn>
-          <ModeBtn active={mode === "movers"} onClick={() => setMode("movers")}>
-            Movers
-          </ModeBtn>
+          <ModeBtn active={mode === "heatmap"} onClick={() => setMode("heatmap")}>Heatmap</ModeBtn>
+          <ModeBtn active={mode === "movers"} onClick={() => setMode("movers")}>Movers</ModeBtn>
           <ModeBtn active={mode === "rank"} onClick={() => setMode("rank")}>
             {isCrypto ? "Ranking" : "Market Cap"}
           </ModeBtn>
@@ -182,33 +299,40 @@ export function MoversPanel({
             ))}
       </div>
 
-      {isLoading && valid.length === 0 ? (
+      {isLoading && tiles.length === 0 ? (
         <div className="flex flex-1 items-center justify-center text-xs text-text-faint">
           Loading {assetClass}…
         </div>
+      ) : mode === "heatmap" ? (
+        <TreeMap tiles={isCrypto ? byMetric.slice(0, 120) : tiles} groupBySector={!isCrypto} onSelect={onSelect} />
       ) : mode === "movers" ? (
-        <div className="grid grid-cols-1 gap-px bg-border md:grid-cols-2">
+        <div className="grid flex-1 grid-cols-1 gap-px overflow-y-auto bg-border md:grid-cols-2">
           <MoverList title="Top Gainers" rows={gainers} onSelect={onSelect} />
           <MoverList title="Top Losers" rows={losers} onSelect={onSelect} />
         </div>
-      ) : mode === "rank" ? (
-        <RankTable
-          rows={byMetric}
-          metricOf={metricOf}
-          metricLabel={rankLabel}
-          onSelect={onSelect}
-        />
-      ) : isCrypto ? (
-        <TileGrid rows={heatTiles} onSelect={onSelect} />
       ) : (
-        <div className="flex flex-col gap-3 p-3">
-          {sectorGroups!.map(([sector, rows]) => (
-            <div key={sector}>
-              <div className="mb-1 px-1 text-[10px] uppercase tracking-wider text-text-faint">
-                {sector}
-              </div>
-              <TileGrid rows={rows} onSelect={onSelect} flat />
-            </div>
+        <div className="flex-1 overflow-y-auto">
+          <div className="grid grid-cols-[1.6fr_auto_auto_auto] gap-3 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+            <span>Name</span>
+            <span className="text-right">Price</span>
+            <span className="text-right">Chg%</span>
+            <span className="text-right">{metricLabel}</span>
+          </div>
+          {byMetric.map((t, i) => (
+            <button
+              key={t.symbol}
+              onClick={() => onSelect(t.symbol)}
+              className="grid w-full grid-cols-[1.6fr_auto_auto_auto] items-center gap-3 border-b border-border/40 px-4 py-2 text-sm hover:bg-panel-2/60"
+            >
+              <span className="flex min-w-0 items-center gap-2 text-left">
+                <span className="num w-5 shrink-0 text-text-faint">{i + 1}</span>
+                <span className="num shrink-0 font-semibold text-text">{fmtPair(t.symbol)}</span>
+                <span className="truncate text-xs text-text-dim">{t.name}</span>
+              </span>
+              <span className="num text-right text-text-dim">{fmtPrice(t.price)}</span>
+              <span className={`num w-16 text-right ${colorClass(t.changePct)}`}>{fmtPct(t.changePct)}</span>
+              <span className="num w-20 text-right text-text">{fmtMetric(t)}</span>
+            </button>
           ))}
         </div>
       )}
@@ -216,95 +340,7 @@ export function MoversPanel({
   );
 }
 
-function TileGrid({
-  rows,
-  onSelect,
-  flat,
-}: {
-  rows: Mover[];
-  onSelect: (s: string) => void;
-  flat?: boolean;
-}) {
-  return (
-    <div
-      className={`grid gap-1 ${flat ? "" : "p-3"}`}
-      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))" }}
-    >
-      {rows.map((m) => (
-        <button
-          key={m.symbol}
-          onClick={() => onSelect(m.symbol)}
-          title={`${m.name} · ${fmtPct(m.changePct)}`}
-          className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-left transition-transform hover:scale-[1.03]"
-          style={{ background: tileColor(m.changePct) }}
-        >
-          <span className="num truncate text-[11px] font-bold text-text">
-            {m.symbol.replace(/-USD$|-XYZ$/i, "")}
-          </span>
-          <span className="num text-[10px] text-text/80">{fmtPrice(m.price)}</span>
-          <span className="num text-[10px] font-semibold text-text">
-            {fmtPct(m.changePct)}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function RankTable({
-  rows,
-  metricOf,
-  metricLabel,
-  onSelect,
-}: {
-  rows: Mover[];
-  metricOf: (m: Mover) => number;
-  metricLabel: string;
-  onSelect: (s: string) => void;
-}) {
-  return (
-    <div>
-      <div className="grid grid-cols-[1.6fr_auto_auto_auto] gap-3 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
-        <span>Name</span>
-        <span className="text-right">Price</span>
-        <span className="text-right">Chg%</span>
-        <span className="text-right">{metricLabel}</span>
-      </div>
-      {rows.map((m, i) => (
-        <button
-          key={m.symbol}
-          onClick={() => onSelect(m.symbol)}
-          className="grid w-full grid-cols-[1.6fr_auto_auto_auto] items-center gap-3 border-b border-border/40 px-4 py-2 text-sm hover:bg-panel-2/60"
-        >
-          <span className="flex min-w-0 items-center gap-2 text-left">
-            <span className="num w-5 shrink-0 text-text-faint">{i + 1}</span>
-            <span className="num shrink-0 font-semibold text-text">
-              {fmtPair(m.symbol)}
-            </span>
-            <span className="truncate text-xs text-text-dim">{m.name}</span>
-          </span>
-          <span className="num text-right text-text-dim">{fmtPrice(m.price)}</span>
-          <span className={`num w-16 text-right ${colorClass(m.changePct)}`}>
-            {fmtPct(m.changePct)}
-          </span>
-          <span className="num w-20 text-right text-text">
-            {fmtMktCap(metricOf(m) || null)}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ModeBtn({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function ModeBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       onClick={onClick}
@@ -317,15 +353,7 @@ function ModeBtn({
   );
 }
 
-function MoverList({
-  title,
-  rows,
-  onSelect,
-}: {
-  title: string;
-  rows: Mover[];
-  onSelect: (s: string) => void;
-}) {
+function MoverList({ title, rows, onSelect }: { title: string; rows: Tile[]; onSelect: (s: string) => void }) {
   return (
     <div className="bg-panel">
       <div className="border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
@@ -337,16 +365,10 @@ function MoverList({
           onClick={() => onSelect(m.symbol)}
           className="flex w-full items-center gap-3 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60"
         >
-          <span className="num w-24 shrink-0 text-left font-semibold text-text">
-            {fmtPair(m.symbol)}
-          </span>
-          <span className="flex-1 truncate text-left text-xs text-text-dim">
-            {m.name}
-          </span>
+          <span className="num w-24 shrink-0 text-left font-semibold text-text">{fmtPair(m.symbol)}</span>
+          <span className="flex-1 truncate text-left text-xs text-text-dim">{m.name}</span>
           <span className="num text-text-dim">{fmtPrice(m.price)}</span>
-          <span className={`num w-16 text-right ${colorClass(m.changePct)}`}>
-            {fmtPct(m.changePct)}
-          </span>
+          <span className={`num w-16 text-right ${colorClass(m.changePct)}`}>{fmtPct(m.changePct)}</span>
         </button>
       ))}
     </div>

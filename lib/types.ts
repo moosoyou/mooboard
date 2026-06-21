@@ -70,6 +70,18 @@ export interface Mover {
   openInterestUsd?: number;
 }
 
+/** A constituent in the equity treemap (Finviz-style): sized by market cap,
+ * grouped by sector, colored by % change. */
+export interface HeatmapCell {
+  symbol: string;
+  name: string;
+  sector: string;
+  price: number;
+  changePct: number;
+  /** Market cap in USD — drives tile area. */
+  marketCap: number;
+}
+
 export interface EarningsEvent {
   symbol: string;
   date: string; // YYYY-MM-DD

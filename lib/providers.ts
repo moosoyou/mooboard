@@ -2,6 +2,7 @@ import "server-only";
 import type {
   Candle,
   EarningsEvent,
+  HeatmapCell,
   IpoEvent,
   Mover,
   NewsItem,
@@ -508,6 +509,92 @@ export async function getMarketCapsUsd(
   }
   setCache(key, out, 20_000);
   return out;
+}
+
+/**
+ * Finviz-style equity heatmap: one batched Yahoo v7 request gives price,
+ * % change, and market cap for an entire region's basket — so the map can be
+ * comprehensive (dozens of names) without per-symbol rate limits. Caps are
+ * FX-converted to USD so tile areas are comparable across markets.
+ */
+export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]> {
+  const region =
+    REGIONS.find((r) => r.id === regionId && r.id !== "crypto") ??
+    REGIONS.find((r) => r.id === DEFAULT_REGION) ??
+    REGIONS[0];
+  const stocks = region.stocks;
+  const cacheKey = "heatmap:" + region.id;
+  const cached = getCache<HeatmapCell[]>(cacheKey);
+  if (cached) return cached;
+
+  const nameOf = new Map(stocks.map((s) => [s.symbol, s.name]));
+  const sectorOf = (sym: string) =>
+    SECTORS[sym] ?? stocks.find((s) => s.symbol === sym)?.sector ?? "Other";
+
+  const fallback = async (): Promise<HeatmapCell[]> => {
+    const movers = await getMovers(region.id);
+    return movers.map((m) => ({
+      symbol: m.symbol,
+      name: m.name,
+      sector: sectorOf(m.symbol),
+      price: m.price,
+      changePct: m.changePct,
+      marketCap: 0,
+    }));
+  };
+
+  const c = await getYahooCrumb();
+  if (!c) return fallback();
+
+  const syms = stocks.map((s) => s.symbol);
+  const raw: { symbol: string; price: number; changePct: number; cap: number; currency: string }[] = [];
+  const CHUNK = 50;
+  for (let i = 0; i < syms.length; i += CHUNK) {
+    const chunk = syms.slice(i, i + CHUNK);
+    try {
+      const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(chunk.join(","))}&crumb=${encodeURIComponent(c.crumb)}`;
+      const res = await fetch(url, { headers: { "User-Agent": UA, cookie: c.cookie } });
+      if (!res.ok) continue;
+      const j = await res.json();
+      for (const q of j?.quoteResponse?.result ?? []) {
+        raw.push({
+          symbol: q.symbol,
+          price: q.regularMarketPrice ?? 0,
+          changePct: q.regularMarketChangePercent ?? 0,
+          cap: q.marketCap ?? 0,
+          currency: q.currency || "USD",
+        });
+      }
+    } catch {
+      /* skip chunk */
+    }
+  }
+  if (!raw.length) return fallback();
+
+  // Convert caps to USD via live FX so areas compare across markets.
+  const currencies = [...new Set(raw.map((r) => r.currency))];
+  const fx = new Map<string, number>([["USD", 1]]);
+  await Promise.all(
+    currencies
+      .filter((cur) => cur !== "USD")
+      .map(async (cur) => {
+        const q = await getYahooQuote(`${cur}USD=X`);
+        if (q.price > 0) fx.set(cur, q.price);
+      }),
+  );
+
+  const cells: HeatmapCell[] = raw
+    .filter((r) => r.price > 0)
+    .map((r) => ({
+      symbol: r.symbol,
+      name: nameOf.get(r.symbol) ?? r.symbol,
+      sector: sectorOf(r.symbol),
+      price: r.price,
+      changePct: r.changePct,
+      marketCap: r.cap * (fx.get(r.currency) ?? 1),
+    }));
+  setCache(cacheKey, cells, 30_000);
+  return cells;
 }
 
 /** Exchange suffixes we can quote via Yahoo. Keeps US tickers plus the major

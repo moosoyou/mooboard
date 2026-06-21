@@ -46,12 +46,15 @@ dividers; sizes persist — with **independent watchlists**.
 ### Heatmap
 - **Asset-class toggle** (Equity / Crypto) → relevant subcategories.
   - **Equity**: region tabs (S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai,
-    KOSPI, KOSDAQ, Japan, FX); modes **Heatmap** (color tiles grouped by sector),
-    **Movers** (gainers/losers), **Market Cap**.
+    KOSPI, KOSDAQ, Japan, FX); modes **Heatmap**, **Movers** (gainers/losers),
+    **Market Cap**. The **Heatmap** is a Finviz-style **treemap** — tiles sized
+    by market cap, grouped into labelled sectors, colored by % change (one
+    batched Yahoo request powers a comprehensive basket).
   - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
     perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
     trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
-    Open Interest / % Change**; modes **Heatmap**, **Movers**, **Ranking**.
+    Open Interest / % Change**; the crypto treemap is sized by the chosen metric.
+    Untraded/illiquid perps are hidden.
 - Tiles are colored green/red by % move; **Movers** shows top 10 gainers and
   bottom 10 losers. Click any tile/row to open its chart.
 

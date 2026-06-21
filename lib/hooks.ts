@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type {
   Candle,
   EarningsEvent,
+  HeatmapCell,
   IpoEvent,
   Mover,
   NewsItem,
@@ -75,13 +76,26 @@ export function useMarketCaps(symbols: string[]) {
   });
 }
 
-export function useMovers(region: string) {
+export function useMovers(region: string, enabled = true) {
   return useQuery({
     queryKey: ["movers", region],
     queryFn: () =>
       fetchJson<{ movers: Mover[] }>(
         `/api/movers?region=${encodeURIComponent(region)}`,
       ).then((d) => d.movers),
+    enabled: enabled && !!region,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useHeatmap(region: string, enabled = true) {
+  return useQuery({
+    queryKey: ["heatmap", region],
+    queryFn: () =>
+      fetchJson<{ cells: HeatmapCell[] }>(
+        `/api/heatmap?region=${encodeURIComponent(region)}`,
+      ).then((d) => d.cells),
+    enabled: enabled && !!region,
     refetchInterval: 30_000,
   });
 }
