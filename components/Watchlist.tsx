@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuotes } from "@/lib/hooks";
-import { colorClass, fmtPct, fmtPrice } from "@/lib/format";
+import { useMarketCaps, useQuotes } from "@/lib/hooks";
+import { colorClass, fmtMktCap, fmtPct, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 
-type SortKey = "manual" | "symbol" | "price" | "changePct";
+type SortKey = "manual" | "symbol" | "price" | "changePct" | "marketCap";
 
 /** Overlay a live streamed price onto a polled quote. */
 function applyLive(q: Quote, live?: number): Quote {
@@ -35,6 +35,8 @@ export function Watchlist({
   onReorder: (from: number, to: number) => void;
 }) {
   const { data, isLoading, isError } = useQuotes(symbols);
+  const { data: caps } = useMarketCaps(symbols);
+  const capMap = caps ?? {};
   const [sortKey, setSortKey] = useState<SortKey>("manual");
   const [asc, setAsc] = useState(false);
   const prevPrices = useRef<Record<string, number>>({});
@@ -82,14 +84,15 @@ export function Watchlist({
     if (sortKey === "manual") return quotes;
     const arr = [...quotes];
     arr.sort((a, b) => {
-      const cmp =
-        sortKey === "symbol"
-          ? a.symbol.localeCompare(b.symbol)
-          : (a[sortKey] as number) - (b[sortKey] as number);
+      let cmp: number;
+      if (sortKey === "symbol") cmp = a.symbol.localeCompare(b.symbol);
+      else if (sortKey === "marketCap")
+        cmp = (capMap[a.symbol] ?? 0) - (capMap[b.symbol] ?? 0);
+      else cmp = (a[sortKey] as number) - (b[sortKey] as number);
       return asc ? cmp : -cmp;
     });
     return arr;
-  }, [quotes, sortKey, asc]);
+  }, [quotes, sortKey, asc, capMap]);
 
   function toggleSort(key: Exclude<SortKey, "manual">) {
     if (key === sortKey) setAsc((v) => !v);
@@ -110,7 +113,7 @@ export function Watchlist({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-[1fr_auto_auto_24px] gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+      <div className="grid grid-cols-[1fr_auto_auto_auto_20px] gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint">
         <button
           className="text-left hover:text-text-dim"
           onClick={() => (sortKey === "manual" ? toggleSort("symbol") : setSortKey("manual"))}
@@ -129,6 +132,13 @@ export function Watchlist({
           onClick={() => toggleSort("changePct")}
         >
           Chg%{arrow("changePct")}
+        </button>
+        <button
+          className="text-right hover:text-text-dim"
+          onClick={() => toggleSort("marketCap")}
+          title="Market cap (USD)"
+        >
+          Cap{arrow("marketCap")}
         </button>
         <span />
       </div>
@@ -164,7 +174,7 @@ export function Watchlist({
                 setOverIdx(null);
               }}
               onClick={() => onSelect(q.symbol)}
-              className={`group grid grid-cols-[1fr_auto_auto_24px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
+              className={`group grid grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
                 draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
               } ${isActive ? "bg-panel-2" : "hover:bg-panel-2/60"} ${
                 overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""
@@ -192,6 +202,9 @@ export function Watchlist({
               </span>
               <span className={`num text-right ${colorClass(q.changePct)}`}>
                 {q.price ? fmtPct(q.changePct) : "—"}
+              </span>
+              <span className="num text-right text-text-dim">
+                {fmtMktCap(capMap[q.symbol])}
               </span>
               <button
                 onClick={(e) => {

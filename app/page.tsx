@@ -111,7 +111,7 @@ export default function Home() {
 
       {/* Views */}
       {view === "markets" && (
-        <main className="grid flex-1 grid-cols-1 gap-px overflow-hidden bg-border lg:grid-cols-[260px_1fr_320px]">
+        <main className="grid flex-1 grid-cols-1 gap-px overflow-hidden bg-border lg:grid-cols-[300px_1fr_320px]">
           <section className="flex min-h-0 flex-col bg-panel">
             <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
               <span className="text-[10px] uppercase tracking-wider text-text-faint">

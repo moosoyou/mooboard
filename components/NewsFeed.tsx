@@ -48,9 +48,9 @@ export function NewsFeed({ symbol }: { symbol: string }) {
             No recent headlines.
           </div>
         )}
-        {news?.map((n) => (
+        {news?.map((n, i) => (
           <a
-            key={n.id}
+            key={`${n.id}-${i}`}
             href={n.url}
             target="_blank"
             rel="noopener noreferrer"

@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PRESETS } from "./presets";
 
 const KEY = "mooboard.watchlist.v1";
-// Default coverage: China biopharma, market-cap ordered (first preset).
-const DEFAULT = PRESETS[0].symbols;
+// Starts empty — users build their own list (or use the "+ Group" presets).
+const DEFAULT: string[] = [];
 
 export function useWatchlist() {
   const [symbols, setSymbols] = useState<string[]>(DEFAULT);

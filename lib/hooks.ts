@@ -55,6 +55,20 @@ export function useNews(symbol?: string) {
   });
 }
 
+export function useMarketCaps(symbols: string[]) {
+  const key = symbols.join(",");
+  return useQuery({
+    queryKey: ["marketcap", key],
+    queryFn: () =>
+      fetchJson<{ caps: Record<string, number> }>(
+        `/api/marketcap?symbols=${encodeURIComponent(key)}`,
+      ).then((d) => d.caps),
+    enabled: symbols.length > 0,
+    staleTime: 600_000,
+    refetchInterval: 600_000,
+  });
+}
+
 export function useMovers(region: string) {
   return useQuery({
     queryKey: ["movers", region],

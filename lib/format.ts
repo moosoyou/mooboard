@@ -37,6 +37,15 @@ export function fmtVolume(n: number | null | undefined): string {
   return String(n);
 }
 
+/** Compact USD market cap, e.g. "$3.21T", "$120.4B". */
+export function fmtMktCap(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n) || n <= 0) return "—";
+  if (n >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(0)}M`;
+  return `$${n.toFixed(0)}`;
+}
+
 export function timeAgo(epochSeconds: number): string {
   const diff = Date.now() / 1000 - epochSeconds;
   if (diff < 60) return "just now";

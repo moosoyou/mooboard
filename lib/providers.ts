@@ -22,6 +22,7 @@ import { SECTORS } from "./sectors";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
+const UA = "Mozilla/5.0 (compatible; Mooboard/1.0)";
 
 export const hasFinnhub = !!FINNHUB_KEY;
 export const hasTwelve = !!TWELVE_KEY;
@@ -351,6 +352,77 @@ export async function getIpoCalendar(
   }
 }
 
+/** Yahoo cookie+crumb (required for the v7 quote endpoint that carries
+ * market cap). Cached ~30 min. */
+let crumbState: { cookie: string; crumb: string; exp: number } | null = null;
+async function getYahooCrumb(): Promise<{ cookie: string; crumb: string } | null> {
+  if (crumbState && crumbState.exp > Date.now()) return crumbState;
+  try {
+    const r = await fetch("https://fc.yahoo.com", { headers: { "User-Agent": UA } });
+    const set = r.headers.getSetCookie?.() ?? [];
+    const cookie = set.map((c) => c.split(";")[0]).join("; ");
+    if (!cookie) return null;
+    const cr = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
+      headers: { "User-Agent": UA, cookie },
+    });
+    const crumb = (await cr.text()).trim();
+    if (!crumb || crumb.includes("<") || crumb.length > 40) return null;
+    crumbState = { cookie, crumb, exp: Date.now() + 30 * 60_000 };
+    return crumbState;
+  } catch {
+    return null;
+  }
+}
+
+/** Market cap in USD for each symbol (native market cap from Yahoo v7,
+ * converted via live FX). Cached ~10 min. */
+export async function getMarketCapsUsd(
+  symbols: string[],
+): Promise<Record<string, number>> {
+  const key = "mcap:" + symbols.slice().sort().join(",");
+  const cached = getCache<Record<string, number>>(key);
+  if (cached) return cached;
+
+  const c = await getYahooCrumb();
+  if (!c) return {};
+  let native: { symbol: string; marketCap: number; currency: string }[] = [];
+  try {
+    const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbols.join(","))}&crumb=${encodeURIComponent(c.crumb)}`;
+    const res = await fetch(url, { headers: { "User-Agent": UA, cookie: c.cookie } });
+    if (!res.ok) return {};
+    const j = await res.json();
+    native = (j?.quoteResponse?.result ?? [])
+      .filter((q: any) => q.marketCap)
+      .map((q: any) => ({
+        symbol: q.symbol,
+        marketCap: q.marketCap,
+        currency: q.currency || "USD",
+      }));
+  } catch {
+    return {};
+  }
+
+  // Convert each currency to USD via Yahoo FX.
+  const currencies = [...new Set(native.map((n) => n.currency))];
+  const fx = new Map<string, number>([["USD", 1]]);
+  await Promise.all(
+    currencies
+      .filter((cur) => cur !== "USD")
+      .map(async (cur) => {
+        const q = await getYahooQuote(`${cur}USD=X`);
+        if (q.price > 0) fx.set(cur, q.price);
+      }),
+  );
+
+  const out: Record<string, number> = {};
+  for (const n of native) {
+    const rate = fx.get(n.currency);
+    if (rate) out[n.symbol] = n.marketCap * rate;
+  }
+  setCache(key, out, 10 * 60_000);
+  return out;
+}
+
 /** Exchange suffixes we can quote via Yahoo. Keeps US tickers plus the major
  * global exchanges (HK first-class) and drops noisy minor cross-listings. */
 const INTL_SUFFIXES = new Set([
@@ -378,8 +450,14 @@ export async function searchSymbols(q: string): Promise<SearchResult[]> {
       300000,
     );
     if (!Array.isArray(j.result)) return [];
+    const seen = new Set<string>();
     return j.result
-      .filter((r: any) => isSearchable(r.symbol))
+      .filter((r: any) => {
+        // Finnhub can return the same ticker twice — dedupe by symbol.
+        if (!isSearchable(r.symbol) || seen.has(r.symbol)) return false;
+        seen.add(r.symbol);
+        return true;
+      })
       .slice(0, 14)
       .map((r: any) => ({
         symbol: r.symbol,
