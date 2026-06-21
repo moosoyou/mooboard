@@ -531,8 +531,9 @@ async function yahooScreenerPage(
   sector: string | null,
   size: number,
   crumb: { cookie: string; crumb: string },
+  extra: any[] = [],
 ): Promise<HeatmapCell[]> {
-  const operands: any[] = [{ operator: "EQ", operands: ["region", region] }];
+  const operands: any[] = [{ operator: "EQ", operands: ["region", region] }, ...extra];
   if (sector) operands.push({ operator: "EQ", operands: ["sector", sector] });
   try {
     const res = await fetch(
@@ -572,16 +573,33 @@ async function yahooScreenerPage(
 
 /** Full-depth, sector-grouped heatmap for a region via the Yahoo screener:
  * query the top names per GICS sector and merge (top `limit` by cap). */
+interface ScreenerOpts {
+  suffix?: string;
+  exchanges?: string[]; // e.g. ["NMS"] for Nasdaq
+  capMin?: number; // USD market-cap floor (e.g. Russell small-caps)
+  capMax?: number; // USD market-cap ceiling
+}
 async function getYahooScreener(
   region: string,
   limit = 100,
-  suffix?: string,
+  opts: ScreenerOpts = {},
 ): Promise<HeatmapCell[]> {
+  const { suffix, exchanges, capMin, capMax } = opts;
   const c = await getYahooCrumb();
   if (!c) return [];
   try {
-    // Over-fetch per sector; double it when filtering by suffix (e.g. region
-    // "cn" returns Shanghai + Shenzhen, but the Shanghai tab keeps only ".SS").
+    const extra: any[] = [];
+    if (exchanges?.length) {
+      extra.push(
+        exchanges.length === 1
+          ? { operator: "EQ", operands: ["exchange", exchanges[0]] }
+          : { operator: "OR", operands: exchanges.map((e) => ({ operator: "EQ", operands: ["exchange", e] })) },
+      );
+    }
+    if (capMin != null) extra.push({ operator: "GT", operands: ["intradaymarketcap", capMin] });
+    if (capMax != null) extra.push({ operator: "LT", operands: ["intradaymarketcap", capMax] });
+
+    // Over-fetch per sector; double it when post-filtering by suffix.
     const base = Math.ceil((limit * 1.6) / GICS_SECTORS.length);
     const perSector = Math.max(12, suffix ? base * 2 : base);
     const seen = new Set<string>();
@@ -590,7 +608,7 @@ async function getYahooScreener(
     for (let i = 0; i < GICS_SECTORS.length; i += CONC) {
       const batch = GICS_SECTORS.slice(i, i + CONC);
       const results = await Promise.all(
-        batch.map((s) => yahooScreenerPage(region, s, perSector, c)),
+        batch.map((s) => yahooScreenerPage(region, s, perSector, c, extra)),
       );
       for (const cells of results) {
         for (const cell of cells) {
@@ -632,24 +650,31 @@ export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]
     // else fall through to the curated Yahoo basket below
   }
 
-  // Hong Kong, Shanghai, Japan: Yahoo screener (region by market cap, queried
-  // per GICS sector) for full depth + sectors. Reliable everywhere (unlike
-  // East Money, which intermittently blocks Vercel). Curated basket is the
-  // fallback. Shanghai uses region "cn" filtered to ".SS".
-  const SCREENER: Record<string, { region: string; fx: string; suffix?: string }> = {
+  // Full-depth heatmaps via the Yahoo screener (region by market cap, queried
+  // per GICS sector). Reliable everywhere; curated basket is the fallback.
+  //  - Shanghai: region "cn" filtered to ".SS"
+  //  - US: region "us" — S&P ≈ top large caps; Nasdaq = NMS-listed;
+  //    Russell ≈ US small/mid-caps ($300M–$10B). fx omitted (already USD).
+  const SCREENER: Record<string, { region: string; fx?: string; opts?: ScreenerOpts }> = {
     hkex: { region: "hk", fx: "HKDUSD=X" },
-    shanghai: { region: "cn", fx: "CNYUSD=X", suffix: ".SS" },
+    shanghai: { region: "cn", fx: "CNYUSD=X", opts: { suffix: ".SS" } },
     japan: { region: "jp", fx: "JPYUSD=X" },
+    sp: { region: "us" },
+    nasdaq: { region: "us", opts: { exchanges: ["NMS"] } },
+    russell: { region: "us", opts: { capMin: 3e8, capMax: 1e10 } },
   };
   if (regionId && SCREENER[regionId]) {
-    const { region: scrRegion, fx: fxSym, suffix } = SCREENER[regionId];
+    const { region: scrRegion, fx: fxSym, opts } = SCREENER[regionId];
     const cached = getCache<HeatmapCell[]>("heatmap:" + regionId);
     if (cached) return cached;
-    const cells = await getYahooScreener(scrRegion, 100, suffix);
+    const cells = await getYahooScreener(scrRegion, 100, opts);
     if (cells.length) {
-      const fx = await getYahooQuote(fxSym);
-      const rate = fx.price > 0 ? fx.price : 0;
-      const out = rate ? cells.map((c) => ({ ...c, marketCap: c.marketCap * rate })) : cells;
+      let out = cells;
+      if (fxSym) {
+        const fx = await getYahooQuote(fxSym);
+        const rate = fx.price > 0 ? fx.price : 0;
+        if (rate) out = cells.map((c) => ({ ...c, marketCap: c.marketCap * rate }));
+      }
       setCache("heatmap:" + regionId, out, 60_000);
       return out;
     }
