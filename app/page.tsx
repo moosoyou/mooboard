@@ -185,16 +185,20 @@ export default function Home() {
           className="order-1 flex items-center gap-2 text-accent transition-opacity hover:opacity-80"
         >
           <svg width="26" height="26" viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
-            <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
-              <path d="M10 13 L7 6 L14 10" />
-              <path d="M30 13 L33 6 L26 10" />
-              <rect x="8" y="11" width="24" height="21" rx="11" />
+            <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+              <path d="M12 12 C8 7 11 4 15 9" />
+              <path d="M28 12 C32 7 29 4 25 9" />
+              <rect x="8" y="10" width="24" height="22" rx="12" />
+              <path d="M18 9 q2 -3 4 0" />
+              <path d="M16 26 q4 3.5 8 0" />
             </g>
             <g fill="currentColor">
-              <circle cx="16" cy="19" r="1.9" />
-              <circle cx="24" cy="19" r="1.9" />
-              <circle cx="17.5" cy="26" r="1.2" />
-              <circle cx="22.5" cy="26" r="1.2" />
+              <circle cx="16" cy="19.5" r="2.7" />
+              <circle cx="24" cy="19.5" r="2.7" />
+            </g>
+            <g fill="currentColor" opacity="0.4">
+              <circle cx="12.5" cy="24" r="1.9" />
+              <circle cx="27.5" cy="24" r="1.9" />
             </g>
           </svg>
           <span className="text-lg font-bold tracking-tight text-text">mooboard</span>

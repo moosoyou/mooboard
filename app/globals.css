@@ -1,22 +1,22 @@
 @import "tailwindcss";
 
-/* Theme: "Rose Copper" / dark = "Mocha Calm" (eye-soothing, lifted off black).
+/* Dark = "Gunmetal Chrome" (cool black-metallic); light = "Rose Copper".
  * Dark is the default; [data-theme="light"] overrides. */
 :root {
-  --bg: #1a1613;
-  --panel: #221c18;
-  --panel-2: #2b241f;
-  --border: #38302a;
-  --border-strong: #473c33;
-  --text: #e8ded4;
-  --text-dim: #a99c8f;
-  --text-faint: #756a5f;
-  --up: #62bd97;
-  --up-bg: rgba(98, 189, 151, 0.14);
-  --down: #e07e72;
-  --down-bg: rgba(224, 126, 114, 0.14);
-  --accent: #d49a86;
-  --accent-2: #8aa9c4;
+  --bg: #0c0e11;
+  --panel: #14181d;
+  --panel-2: #1b2027;
+  --border: #2a313a;
+  --border-strong: #3a434e;
+  --text: #e9eef3;
+  --text-dim: #9aa6b2;
+  --text-faint: #64707c;
+  --up: #46c08a;
+  --up-bg: rgba(70, 192, 138, 0.14);
+  --down: #ec5f5f;
+  --down-bg: rgba(236, 95, 95, 0.14);
+  --accent: #8fb6d8;
+  --accent-2: #d49a86;
   --chart-grid: rgba(255, 255, 255, 0.05);
 }
 
