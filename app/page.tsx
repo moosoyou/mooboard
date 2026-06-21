@@ -11,6 +11,7 @@ import { Clock } from "@/components/Clock";
 import { StatusBanner } from "@/components/StatusBanner";
 import { PresetMenu } from "@/components/PresetMenu";
 import { WatchlistSelector } from "@/components/WatchlistSelector";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
@@ -213,7 +214,8 @@ export default function Home() {
           />
           <span className="text-text-faint">{streaming ? "Live" : "Polling"}</span>
         </span>
-        <div className="order-2 ml-auto lg:order-5 lg:ml-0">
+        <div className="order-2 ml-auto flex items-center gap-2 lg:order-5 lg:ml-0">
+          <ThemeToggle />
           <Clock />
         </div>
       </header>

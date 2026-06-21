@@ -58,8 +58,22 @@ const EMAS: { period: number; color: string }[] = [
   { period: 50, color: "#ea3943" },
   { period: 100, color: "#a855f7" },
   { period: 150, color: "#ec4899" },
-  { period: 200, color: "#e6edf3" },
+  { period: 200, color: "#94a3b8" },
 ];
+
+/** Read theme-dependent chart colors from CSS variables (so candles/grid/text
+ * follow light/dark mode). */
+function chartColors() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => s.getPropertyValue(name).trim() || fallback;
+  return {
+    text: v("--text-dim", "#8b98a8"),
+    grid: v("--chart-grid", "rgba(140,140,140,0.08)"),
+    border: v("--border", "#1c2430"),
+    up: v("--up", "#16c784"),
+    down: v("--down", "#ea3943"),
+  };
+}
 
 type Pt = { time: UTCTimestamp; value: number };
 
@@ -235,17 +249,18 @@ export function LightweightChart({ symbol }: { symbol: string }) {
   // Create chart + price-pane series once.
   useEffect(() => {
     if (!containerRef.current) return;
+    const cc = chartColors();
     const chart = createChart(containerRef.current, {
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#8b98a8",
+        textColor: cc.text,
         fontFamily: "var(--font-geist-mono), monospace",
       },
-      grid: { vertLines: { color: "rgba(28,36,48,0.5)" }, horzLines: { color: "rgba(28,36,48,0.5)" } },
+      grid: { vertLines: { color: cc.grid }, horzLines: { color: cc.grid } },
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#1c2430" },
+      rightPriceScale: { borderColor: cc.border },
       timeScale: {
-        borderColor: "#1c2430",
+        borderColor: cc.border,
         timeVisible: true,
         secondsVisible: false,
         tickMarkFormatter: kstTickFormatter,
@@ -260,9 +275,9 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     });
     chartRef.current = chart;
     candleRef.current = chart.addSeries(CandlestickSeries, {
-      upColor: "#16c784", downColor: "#ea3943",
-      borderUpColor: "#16c784", borderDownColor: "#ea3943",
-      wickUpColor: "#16c784", wickDownColor: "#ea3943",
+      upColor: cc.up, downColor: cc.down,
+      borderUpColor: cc.up, borderDownColor: cc.down,
+      wickUpColor: cc.up, wickDownColor: cc.down,
     });
     volRef.current = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol" });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
@@ -314,6 +329,28 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     };
   }, []);
 
+  // Re-apply theme-dependent colors when the user toggles light/dark.
+  useEffect(() => {
+    function onTheme() {
+      const chart = chartRef.current;
+      if (!chart) return;
+      const cc = chartColors();
+      chart.applyOptions({
+        layout: { textColor: cc.text },
+        grid: { vertLines: { color: cc.grid }, horzLines: { color: cc.grid } },
+        rightPriceScale: { borderColor: cc.border },
+        timeScale: { borderColor: cc.border },
+      });
+      candleRef.current?.applyOptions({
+        upColor: cc.up, downColor: cc.down,
+        borderUpColor: cc.up, borderDownColor: cc.down,
+        wickUpColor: cc.up, wickDownColor: cc.down,
+      });
+    }
+    window.addEventListener("themechange", onTheme);
+    return () => window.removeEventListener("themechange", onTheme);
+  }, []);
+
   // Rebuild oscillator panes when the enabled set changes.
   useEffect(() => {
     const chart = chartRef.current;
@@ -360,7 +397,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     );
     volRef.current?.setData(
       showVolume
-        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(22,199,132,0.4)" : "rgba(234,57,67,0.4)" }))
+        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(76,192,138,0.45)" : "rgba(236,92,82,0.45)" }))
         : [],
     );
     for (const { period } of EMAS) {

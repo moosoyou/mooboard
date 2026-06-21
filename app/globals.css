@@ -1,20 +1,40 @@
 @import "tailwindcss";
 
+/* Theme: "Rose Copper" — dark is the default; [data-theme="light"] overrides. */
 :root {
-  --bg: #07090d;
-  --panel: #0d1117;
-  --panel-2: #11161f;
-  --border: #1c2430;
-  --border-strong: #2a3543;
-  --text: #e6edf3;
-  --text-dim: #8b98a8;
-  --text-faint: #5b6776;
-  --up: #16c784;
-  --up-bg: rgba(22, 199, 132, 0.12);
-  --down: #ea3943;
-  --down-bg: rgba(234, 57, 67, 0.12);
-  --accent: #f0b90b;
-  --accent-2: #4c9aff;
+  --bg: #0d0a09;
+  --panel: #16100e;
+  --panel-2: #1e1613;
+  --border: #2c211d;
+  --border-strong: #3b2c25;
+  --text: #f1e7e2;
+  --text-dim: #a8978c;
+  --text-faint: #6e5f55;
+  --up: #4cc08a;
+  --up-bg: rgba(76, 192, 138, 0.14);
+  --down: #ec5c52;
+  --down-bg: rgba(236, 92, 82, 0.14);
+  --accent: #cf8978;
+  --accent-2: #8aa9c4;
+  --chart-grid: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] {
+  --bg: #f4f0ee;
+  --panel: #ffffff;
+  --panel-2: #f1ece9;
+  --border: #e4d9d3;
+  --border-strong: #d4c5ba;
+  --text: #1a1310;
+  --text-dim: #6a5d54;
+  --text-faint: #9c8d82;
+  --up: #0f9d6b;
+  --up-bg: rgba(15, 157, 107, 0.12);
+  --down: #d6402f;
+  --down-bg: rgba(214, 64, 47, 0.12);
+  --accent: #b05e4c;
+  --accent-2: #4f7e98;
+  --chart-grid: rgba(0, 0, 0, 0.07);
 }
 
 @theme inline {
@@ -64,6 +84,16 @@ body {
 .num {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* iOS Safari auto-zooms when a focused input's font-size is < 16px. Force 16px
+ * on touch-sized viewports so searching never zooms the page. */
+@media (max-width: 1023px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .tape-scroll {
