@@ -126,8 +126,13 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
             <div
               key={key}
               onClick={() => hasEvents && setSelectedDate(key)}
-              className={`flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
-                inMonth ? "bg-panel" : "bg-panel/40"
+              aria-current={isToday ? "date" : undefined}
+              className={`relative flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
+                isToday
+                  ? "bg-accent/10 ring-1 ring-inset ring-accent/50"
+                  : inMonth
+                    ? "bg-panel"
+                    : "bg-panel/40"
               } ${hasEvents ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
             >
               <div
@@ -150,15 +155,26 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                       onSelect(ev.symbol);
                     }}
                     title={ev.title}
-                    className="num truncate rounded bg-accent-2/15 px-1 py-0.5 text-left text-[10px] font-semibold text-accent-2 hover:bg-accent-2/30"
+                    aria-label={ev.title}
+                    className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-[10px] font-semibold hover:brightness-110 ${
+                      tab === "ipo"
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-accent-2 bg-accent-2/15 text-accent-2"
+                    }`}
                   >
                     {ev.symbol}
                   </button>
                 ))}
                 {events.length > 4 && (
-                  <span className="px-1 text-[10px] font-medium text-accent">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedDate(key);
+                    }}
+                    className="px-1 text-left text-[10px] font-medium text-text-dim hover:text-text"
+                  >
                     +{events.length - 4} more
-                  </span>
+                  </button>
                 )}
               </div>
             </div>

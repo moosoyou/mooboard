@@ -44,6 +44,27 @@ function tileColor(pct: number): string {
 }
 
 const short = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "");
+
+/** Exchange/asset tag derived from a symbol's shape. */
+function venueOf(sym: string): string {
+  const dot = sym.lastIndexOf(".");
+  if (dot !== -1) return sym.slice(dot + 1).toUpperCase();
+  if (/-USD$/i.test(sym)) return "Crypto";
+  if (/-XYZ$/i.test(sym)) return "HL Perp";
+  return "US";
+}
+
+/** Rich hover tooltip for a heatmap tile. */
+function tileTooltip(t: Tile): string {
+  const parts = [
+    `${short(t.symbol)} · ${t.name}`,
+    venueOf(t.symbol),
+    fmtPrice(t.price),
+    fmtPct(t.changePct),
+  ];
+  if (t.metricVal > 0) parts.push(fmtMktCap(t.metricVal));
+  return parts.join("  ·  ");
+}
 /** Tile label: US tickers/crypto are recognizable as-is, but Asian numeric
  * codes (0005.HK, 005930.KS) aren't — show the company name for those. */
 const tileLabel = (t: { symbol: string; name: string }) =>
@@ -155,7 +176,8 @@ function TreeMap({
         <button
           key={c.symbol}
           onClick={() => onSelect(c.symbol)}
-          title={`${c.name} · ${fmtPrice(c.price)} · ${fmtPct(c.changePct)}`}
+          title={tileTooltip(c)}
+          aria-label={tileTooltip(c)}
           className="group absolute flex flex-col items-center justify-center overflow-hidden border border-bg/60 px-0.5 text-center transition-[filter] hover:brightness-125"
           style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: tileColor(c.changePct) }}
         >

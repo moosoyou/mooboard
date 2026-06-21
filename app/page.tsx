@@ -12,6 +12,7 @@ import { StatusBanner } from "@/components/StatusBanner";
 import { PresetMenu } from "@/components/PresetMenu";
 import { WatchlistSelector } from "@/components/WatchlistSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { MarketStatus } from "@/components/MarketStatus";
 import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
@@ -40,6 +41,14 @@ export default function Home() {
   const [activeCrypto, setActiveCrypto] = useState("SMSN-XYZ");
   const [view, setView] = useState<View>("equity");
 
+  // Transient toast (e.g. "list duplicated"), auto-dismissed.
+  const [toast, setToast] = useState<string | null>(null);
+  function notify(msg: string) {
+    setToast(msg);
+    window.clearTimeout((notify as { _t?: number })._t);
+    (notify as { _t?: number })._t = window.setTimeout(() => setToast(null), 2600);
+  }
+
   // Resizable panels only on wide screens; stacked on small.
   const [wide, setWide] = useState(true);
   useEffect(() => {
@@ -55,7 +64,7 @@ export default function Home() {
     () => [...new Set([activeEquity, ...eq.symbols])],
     [activeEquity, eq.symbols],
   );
-  const { prices: livePrices, streaming } = useTradeStream(streamSymbols);
+  const { prices: livePrices, streaming, lastUpdate } = useTradeStream(streamSymbols);
 
   // Route a symbol to the right asset-class tab (crypto coins + HL tradfi perps
   // → Crypto tab; everything else → Equity).
@@ -120,11 +129,14 @@ export default function Home() {
             <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
             {wl.symbols.length > 0 && (
               <button
-                onClick={() => wl.duplicateList()}
-                title="Copy this list into your own editable watchlist"
+                onClick={() => {
+                  wl.duplicateList();
+                  notify("List duplicated — now editable as your own copy");
+                }}
+                title="Duplicate this list into your own editable watchlist"
                 className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
               >
-                ⧉ Copy
+                ⧉ Duplicate
               </button>
             )}
             <PresetMenu
@@ -150,6 +162,10 @@ export default function Home() {
             onLoadPreset={(preset) => {
               wl.loadPreset(preset.label, preset.symbols);
               if (preset.symbols[0]) setActive(preset.symbols[0]);
+            }}
+            onAdd={(symbol) => {
+              wl.add(symbol);
+              setActive(symbol);
             }}
           />
         )}
@@ -222,6 +238,7 @@ export default function Home() {
             <button
               key={v.id}
               onClick={() => setView(v.id)}
+              aria-current={view === v.id ? "page" : undefined}
               className={`shrink-0 rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 view === v.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
@@ -233,19 +250,9 @@ export default function Home() {
         <div className="order-2 min-w-0 flex-1 lg:order-3 lg:ml-2">
           <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
-        <span
-          className="order-4 hidden items-center gap-1.5 text-[10px] uppercase tracking-wider lg:order-4 lg:flex"
-          title={streaming ? "Live streaming via WebSocket" : "Polling"}
-        >
-          <span
-            className="inline-block h-1.5 w-1.5 rounded-full"
-            style={{
-              background: streaming ? "var(--up)" : "var(--text-faint)",
-              boxShadow: streaming ? "0 0 6px var(--up)" : "none",
-            }}
-          />
-          <span className="text-text-faint">{streaming ? "Live" : "Polling"}</span>
-        </span>
+        <div className="order-4 hidden lg:order-4 lg:block">
+          <MarketStatus streaming={streaming} lastUpdate={lastUpdate} pollSeconds={15} />
+        </div>
         <div className="order-3 lg:order-5">
           <ThemeToggle />
         </div>
@@ -284,6 +291,15 @@ export default function Home() {
           Market data may be delayed · For informational purposes only, not investment advice.
         </span>
       </footer>
+
+      {toast && (
+        <div
+          role="status"
+          className="pointer-events-none fixed bottom-6 left-1/2 z-[100] -translate-x-1/2 rounded-md border border-border-strong bg-panel-2 px-4 py-2 text-xs font-medium text-text shadow-2xl"
+        >
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

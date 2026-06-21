@@ -11,6 +11,13 @@ const CURRENCY_SYMBOL: Record<string, string> = {
 };
 const BASES = ["USD", "KRW", "HKD", "JPY"];
 
+// Categorical allocation palette — distinct hues that avoid the up/down
+// red & green used for P&L (so weight is never mistaken for gain/loss).
+const ALLOC_COLORS = [
+  "#5b8def", "#9b6dde", "#3fb6c0", "#e0a23c", "#7e8aa0",
+  "#c77dba", "#4f9d8f", "#d98050", "#6f74c9", "#8aa44a",
+];
+
 function cur(value: number, code: string): string {
   const sym = CURRENCY_SYMBOL[code] ?? "";
   const sign = value < 0 ? "−" : "";
@@ -57,6 +64,18 @@ export function PortfolioPanel({
   const [sym, setSym] = useState("");
   const [shares, setShares] = useState("");
   const [cost, setCost] = useState("");
+  const [errors, setErrors] = useState<{ sym?: string; shares?: string; cost?: string }>({});
+
+  // Field-level validation (also gates the Add button so the form can't be
+  // submitted with missing/invalid values).
+  function validate() {
+    const e: { sym?: string; shares?: string; cost?: string } = {};
+    if (!sym.trim()) e.sym = "Symbol required";
+    if (!shares.trim() || !(Number(shares) > 0)) e.shares = "Shares must be > 0";
+    if (!cost.trim() || !(Number(cost) >= 0)) e.cost = "Avg cost must be ≥ 0";
+    return e;
+  }
+  const formValid = Object.keys(validate()).length === 0;
 
   const rows = holdings.map((h) => {
     const q = quoteMap.get(h.symbol);
@@ -89,13 +108,16 @@ export function PortfolioPanel({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const s = Number(shares);
-    const c = Number(cost);
-    if (!sym.trim() || !(s > 0) || !(c >= 0)) return;
-    add(sym, s, c);
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setErrors(errs); // surface inline messages instead of silently no-op'ing
+      return;
+    }
+    add(sym, Number(shares), Number(cost));
     setSym("");
     setShares("");
     setCost("");
+    setErrors({});
   }
 
   if (!loaded) return null;
@@ -141,41 +163,90 @@ export function PortfolioPanel({
         />
       </div>
 
-      {/* Allocation */}
+      {/* Allocation — categorical colors (deliberately NOT the red/green used
+          for P&L, so a large holding never looks like a loss). */}
       {totals.mkt > 0 && (
         <div className="border-b border-border px-4 py-3">
           <div className="mb-1.5 text-[10px] uppercase tracking-wider text-text-faint">
             Allocation
           </div>
-          <div className="flex h-3 w-full overflow-hidden rounded">
-            {rows
+          {(() => {
+            const alloc = rows
               .slice()
               .sort((a, b) => b.mktValue - a.mktValue)
-              .map((r, i) => {
-                const pct = (r.mktValue / totals.mkt) * 100;
-                return (
-                  <div
-                    key={r.id}
-                    style={{ width: `${pct}%`, background: `hsl(${(i * 47) % 360} 55% 45%)` }}
-                    title={`${r.symbol} ${pct.toFixed(1)}%`}
-                  />
-                );
-              })}
-          </div>
+              .map((r, i) => ({
+                ...r,
+                pct: (r.mktValue / totals.mkt) * 100,
+                color: ALLOC_COLORS[i % ALLOC_COLORS.length],
+              }));
+            return (
+              <>
+                <div className="flex h-3 w-full overflow-hidden rounded">
+                  {alloc.map((r) => (
+                    <div
+                      key={r.id}
+                      style={{ width: `${r.pct}%`, background: r.color }}
+                      title={`${r.symbol} ${r.pct.toFixed(1)}%`}
+                    />
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                  {alloc.map((r) => (
+                    <span key={r.id} className="flex items-center gap-1.5 text-[10px] text-text-dim">
+                      <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />
+                      <span className="num font-semibold text-text">{r.symbol}</span>
+                      <span className="num">{r.pct.toFixed(1)}%</span>
+                    </span>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
       {/* Add holding (with symbol search) */}
       <form
         onSubmit={submit}
-        className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3"
+        noValidate
+        className="flex flex-wrap items-start gap-2 border-b border-border px-4 py-3"
       >
-        <SymbolField value={sym} onChange={setSym} />
-        <Field label="Shares" value={shares} onChange={setShares} placeholder="100" width="w-24" />
-        <Field label="Avg Cost (native ccy)" value={cost} onChange={setCost} placeholder="150.00" width="w-32" />
+        <SymbolField
+          value={sym}
+          onChange={(v) => {
+            setSym(v);
+            if (errors.sym) setErrors((e) => ({ ...e, sym: undefined }));
+          }}
+          error={errors.sym}
+        />
+        <Field
+          label="Shares"
+          value={shares}
+          onChange={(v) => {
+            setShares(v);
+            if (errors.shares) setErrors((e) => ({ ...e, shares: undefined }));
+          }}
+          placeholder="100"
+          width="w-24"
+          error={errors.shares}
+        />
+        <Field
+          label="Avg Cost (native ccy)"
+          value={cost}
+          onChange={(v) => {
+            setCost(v);
+            if (errors.cost) setErrors((e) => ({ ...e, cost: undefined }));
+          }}
+          placeholder="150.00"
+          width="w-32"
+          error={errors.cost}
+        />
         <button
           type="submit"
-          className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-black hover:bg-accent/90"
+          aria-disabled={!formValid}
+          className={`mt-[18px] rounded px-3 py-1.5 text-xs font-semibold text-black transition-opacity ${
+            formValid ? "bg-accent hover:bg-accent/90" : "bg-accent/40"
+          }`}
         >
           + Add
         </button>
@@ -272,9 +343,11 @@ function SummaryCard({
 function SymbolField({
   value,
   onChange,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
+  error?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -309,8 +382,12 @@ function SymbolField({
         }}
         onFocus={() => setOpen(true)}
         placeholder="AAPL / 2269.HK"
-        className="num w-40 rounded border border-border bg-panel-2 px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none focus:border-border-strong"
+        aria-invalid={!!error}
+        className={`num w-40 rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none ${
+          error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
+        }`}
       />
+      {error && <span className="text-[10px] text-down">{error}</span>}
       {open && debounced && results && results.length > 0 && (
         <div className="absolute top-full z-50 mt-1 max-h-56 w-64 overflow-y-auto rounded border border-border-strong bg-panel shadow-2xl">
           {results.map((r) => (
@@ -343,12 +420,14 @@ function Field({
   onChange,
   placeholder,
   width,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
   width: string;
+  error?: string;
 }) {
   return (
     <label className="flex flex-col gap-1">
@@ -361,8 +440,12 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`num ${width} rounded border border-border bg-panel-2 px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none focus:border-border-strong`}
+        aria-invalid={!!error}
+        className={`num ${width} rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none ${
+          error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
+        }`}
       />
+      {error && <span className="text-[10px] text-down">{error}</span>}
     </label>
   );
 }

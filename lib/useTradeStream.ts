@@ -7,6 +7,8 @@ interface StreamState {
   prices: Record<string, number>;
   /** Whether the server reported an active upstream socket. */
   streaming: boolean;
+  /** epoch ms of the last applied tick (0 until the first tick). */
+  lastUpdate: number;
 }
 
 /**
@@ -18,6 +20,7 @@ export function useTradeStream(symbols: string[]): StreamState {
   const key = symbols.join(",");
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [streaming, setStreaming] = useState(false);
+  const [lastUpdate, setLastUpdate] = useState(0);
   const bufferRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export function useTradeStream(symbols: string[]): StreamState {
       if (Object.keys(bufferRef.current).length) {
         setPrices((prev) => ({ ...prev, ...bufferRef.current }));
         bufferRef.current = {};
+        setLastUpdate(Date.now());
       }
     }, 1000);
 
@@ -60,5 +64,5 @@ export function useTradeStream(symbols: string[]): StreamState {
     };
   }, [key]);
 
-  return { prices, streaming };
+  return { prices, streaming, lastUpdate };
 }

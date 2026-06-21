@@ -63,8 +63,17 @@ export function NewsFeed({
         { id: "macro", label: "Macro" },
         { id: "regional", label: "Regional" },
         { id: "company", label: "Company" },
-        { id: "symbol", label: symbol },
+        { id: "symbol", label: shortSym },
       ];
+
+  // Context line under the chips: market-wide feed vs. a single ticker.
+  const scopeLabel = usingSymbol
+    ? `News for ${shortSym}`
+    : isCrypto
+      ? "Crypto market news"
+      : cat === "all"
+        ? "Market-wide news"
+        : `${cat[0].toUpperCase()}${cat.slice(1)} news`;
 
   return (
     <div className="flex h-full flex-col">
@@ -85,6 +94,16 @@ export function NewsFeed({
             {c.label}
           </button>
         ))}
+      </div>
+      <div className="flex items-center justify-between border-b border-border/60 px-3 py-1">
+        <span className="text-[10px] uppercase tracking-wider text-text-dim">
+          {scopeLabel}
+        </span>
+        {usingSymbol && (
+          <span className="text-[9px] uppercase tracking-wide text-text-faint">
+            ticker-specific
+          </span>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading && (

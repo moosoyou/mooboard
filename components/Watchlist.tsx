@@ -29,6 +29,7 @@ export function Watchlist({
   assetClass = "equity",
   presets,
   onLoadPreset,
+  onAdd,
 }: {
   symbols: string[];
   active: string;
@@ -39,6 +40,7 @@ export function Watchlist({
   assetClass?: "equity" | "crypto";
   presets?: { id: string; label: string; symbols: string[] }[];
   onLoadPreset?: (p: { id: string; label: string; symbols: string[] }) => void;
+  onAdd?: (symbol: string) => void;
 }) {
   const isCrypto = assetClass === "crypto";
   const { data, isLoading, isError } = useQuotes(symbols);
@@ -163,19 +165,38 @@ export function Watchlist({
         )}
         {sorted.length === 0 && !isLoading && (
           <div className="px-3 py-6 text-center text-xs text-text-faint">
-            <div>Watchlist empty — search above, or load a group:</div>
+            <div className="text-text-dim">Your watchlist is empty</div>
+            {onAdd && (
+              <>
+                <div className="mt-3 text-[10px] uppercase tracking-wider">Try a ticker</div>
+                <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+                  {(isCrypto ? ["BTC-USD", "ETH-USD", "SOL-USD"] : ["AAPL", "NVDA", "MSFT"]).map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => onAdd(s)}
+                      className="num rounded-full border border-border px-2.5 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                    >
+                      + {fmtPair(s)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             {presets && onLoadPreset && (
-              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-                {presets.slice(0, 6).map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => onLoadPreset(p)}
-                    className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="mt-4 text-[10px] uppercase tracking-wider">Or load a group</div>
+                <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+                  {presets.slice(0, 6).map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => onLoadPreset(p)}
+                      className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         )}
@@ -199,6 +220,11 @@ export function Watchlist({
                 setOverIdx(null);
               }}
               onClick={() => onSelect(q.symbol)}
+              role="button"
+              aria-pressed={isActive}
+              aria-label={`${fmtPair(q.symbol)}${q.name ? `, ${q.name}` : ""}${
+                q.price ? `, ${fmtPrice(q.price)}, ${fmtPct(q.changePct)}` : ""
+              }`}
               className={`group grid grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
                 draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
               } ${isActive ? "bg-panel-2" : "hover:bg-panel-2/60"} ${
@@ -236,8 +262,9 @@ export function Watchlist({
                   e.stopPropagation();
                   onRemove(q.symbol);
                 }}
-                className="text-text-faint opacity-0 transition-opacity hover:text-down group-hover:opacity-100"
+                className="text-text-faint opacity-0 transition-opacity hover:text-down group-hover:opacity-100 focus:opacity-100"
                 title="Remove"
+                aria-label={`Remove ${fmtPair(q.symbol)} from watchlist`}
               >
                 ✕
               </button>

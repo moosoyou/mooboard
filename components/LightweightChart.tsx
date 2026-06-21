@@ -461,6 +461,8 @@ export function LightweightChart({ symbol }: { symbol: string }) {
             <button
               key={e.period}
               onClick={() => toggleEma(e.period)}
+              aria-pressed={emaOn[e.period]}
+              aria-label={`EMA ${e.period}`}
               className="num rounded px-1.5 py-0.5 text-[11px] font-semibold"
               style={{
                 color: emaOn[e.period] ? "#07090d" : e.color,
@@ -474,6 +476,8 @@ export function LightweightChart({ symbol }: { symbol: string }) {
             </button>
           ))}
         </div>
+
+        <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
 
         {/* Indicators menu */}
         <div ref={menuRef} className="relative">
@@ -506,12 +510,18 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          <span className="mr-0.5 hidden text-[10px] uppercase tracking-wider text-text-faint sm:inline">
+            TF
+          </span>
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf.value}
               onClick={() => setResolution(tf.value)}
-              className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
-                resolution === tf.value ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+              aria-pressed={resolution === tf.value}
+              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                resolution === tf.value
+                  ? "bg-accent/15 text-accent ring-1 ring-inset ring-accent/40"
+                  : "text-text-faint hover:text-text-dim"
               }`}
             >
               {tf.label}
@@ -537,6 +547,12 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-text-faint">
             Loading chart…
+          </div>
+        )}
+        {!isLoading && candles && candles.length === 0 && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 text-center text-xs text-text-faint">
+            <span className="text-text-dim">No chart data for {fmtPair(symbol)}</span>
+            <span>This symbol may be delisted or unsupported.</span>
           </div>
         )}
         {legend && (

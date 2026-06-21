@@ -177,7 +177,16 @@ export async function getQuote(symbol: string): Promise<Quote> {
       QUOTE_TTL,
     );
     if (j.c == null || j.c === 0) {
-      // Unknown symbol or no data — never fabricate; serve last good or empty.
+      // No data from Finnhub (rate-limited, or a ticker the free tier can't
+      // quote). Fall back to Yahoo — the same source the chart uses — so a
+      // watchlist row never shows "—" while its chart is populated. Truly
+      // unknown symbols return empty everywhere (no fabricated prices).
+      const yq = await getYahooQuote(symbol);
+      if (yq.price > 0) {
+        if (!yq.name) yq.name = nameCache.get(symbol) || undefined;
+        lastGoodQuote.set(symbol, yq);
+        return yq;
+      }
       return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
     }
     const q: Quote = {
@@ -197,8 +206,12 @@ export async function getQuote(symbol: string): Promise<Quote> {
     lastGoodQuote.set(symbol, q);
     return q;
   } catch {
-    // Rate-limited / network error: serve last known good, otherwise empty.
-    return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
+    // Rate-limited / network error: serve last known good, else try Yahoo,
+    // else empty (never a fabricated price when a real key is configured).
+    const cached = lastGoodQuote.get(symbol);
+    if (cached) return cached;
+    const yq = await getYahooQuote(symbol);
+    return yq.price > 0 ? yq : emptyQuote(symbol);
   }
 }
 
@@ -307,7 +320,9 @@ export async function getCandles(
       hl = await getHyperliquidCandles(symbol, resolution);
     }
     if (hl.length) return hl;
-    if (isHlTradfi(symbol)) return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
+    // Only synthesize candles in demo mode (no key). In live mode an empty
+    // result means the symbol genuinely has no data — never fabricate a chart.
+    if (isHlTradfi(symbol)) return hasFinnhub ? [] : mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
     // crypto: fall through to Yahoo for unlisted coins
   }
 
@@ -322,7 +337,10 @@ export async function getCandles(
     candles = await getYahooCandles(symbol, resolution);
   }
   if (candles.length) return candles;
-  return mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
+  // Live mode: no upstream data → return empty (the chart shows "no data")
+  // rather than a fabricated series. Demo mode keeps synthetic candles so the
+  // unconfigured app still demonstrates the UI.
+  return hasFinnhub ? [] : mockCandles(symbol, RES_OUTSIZE[resolution] ?? 180);
 }
 
 // Coin ticker → name keywords, so per-coin crypto news can be filtered out of
