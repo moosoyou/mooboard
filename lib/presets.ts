@@ -90,6 +90,20 @@ export const PRESETS: Preset[] = [
     ],
   },
   {
+    // Hyperliquid tradfi perps (24/7) — global megacaps + Asian semis + the
+    // crypto-adjacent equities the market watches most.
+    id: "tradfi",
+    label: "TradFi perps",
+    class: "crypto",
+    symbols: [
+      "SMSN-XYZ", "SKHX-XYZ", "KIOXIA-XYZ", "TSM-XYZ", "HYUNDAI-XYZ", "SOFTBANK-XYZ",
+      "NVDA-XYZ", "AAPL-XYZ", "MSFT-XYZ", "GOOGL-XYZ", "AMZN-XYZ", "META-XYZ",
+      "AVGO-XYZ", "AMD-XYZ", "ASML-XYZ", "ARM-XYZ",
+      "MSTR-XYZ", "COIN-XYZ", "CRCL-XYZ", "HOOD-XYZ",
+      "GOLD-XYZ", "SP500-XYZ",
+    ],
+  },
+  {
     id: "crypto-defi",
     label: "Crypto DeFi",
     class: "crypto",
