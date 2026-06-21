@@ -38,8 +38,8 @@ interface Tile {
 /** Tile background — green/red, intensity scaling with |% move| (saturates ±6%). */
 function tileColor(pct: number): string {
   const a = 0.1 + Math.min(Math.abs(pct) / 6, 1) * 0.62;
-  if (pct > 0) return `rgba(76,192,138,${a})`;
-  if (pct < 0) return `rgba(236,92,82,${a})`;
+  if (pct > 0) return `rgba(98,189,151,${a})`;
+  if (pct < 0) return `rgba(224,126,114,${a})`;
   return "rgba(120,130,145,0.18)";
 }
 

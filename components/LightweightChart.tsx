@@ -397,7 +397,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     );
     volRef.current?.setData(
       showVolume
-        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(76,192,138,0.45)" : "rgba(236,92,82,0.45)" }))
+        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(98,189,151,0.45)" : "rgba(224,126,114,0.45)" }))
         : [],
     );
     for (const { period } of EMAS) {
