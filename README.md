@@ -1,5 +1,7 @@
 # Mooboard
 
+> Financial dashboard for all normies — including myself.
+
 A real-time, Bloomberg-style investment terminal in the browser. Live quotes, an
 interactive candlestick chart, and a market/company news feed — all in a dense,
 dark, keyboard-friendly dashboard.
