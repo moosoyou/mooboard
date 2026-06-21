@@ -13,12 +13,16 @@ interface State {
   activeId: string;
 }
 
-/** Per-asset-class seeds for a fresh install — empty by design; users start
- * blank and load preset groups (or build their own). */
+import { PRESETS } from "./presets";
+
+/** Per-asset-class seeds for a fresh install. Equity starts blank; Crypto opens
+ * on the TradFi-perps group (high market attention). */
+const TRADFI_SEED = PRESETS.find((p) => p.id === "tradfi")?.symbols ?? [];
 const SEEDS: Record<string, string[]> = {
   equity: [],
-  crypto: [],
+  crypto: TRADFI_SEED,
 };
+const SEED_NAME: Record<string, string> = { crypto: "TradFi perps" };
 
 function newId() {
   return Math.random().toString(36).slice(2, 9);
@@ -26,10 +30,9 @@ function newId() {
 
 function initial(ns: string): State {
   const id = newId();
-  return {
-    lists: [{ id, name: "Watchlist 1", symbols: SEEDS[ns] ?? [] }],
-    activeId: id,
-  };
+  const symbols = SEEDS[ns] ?? [];
+  const name = (symbols.length && SEED_NAME[ns]) || "Watchlist 1";
+  return { lists: [{ id, name, symbols }], activeId: id };
 }
 
 /**

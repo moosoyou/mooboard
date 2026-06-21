@@ -37,7 +37,7 @@ export default function Home() {
   const eq = useWatchlists("equity");
   const cx = useWatchlists("crypto");
   const [activeEquity, setActiveEquity] = useState("AAPL");
-  const [activeCrypto, setActiveCrypto] = useState("BTC-USD");
+  const [activeCrypto, setActiveCrypto] = useState("SMSN-XYZ");
   const [view, setView] = useState<View>("equity");
 
   // Resizable panels only on wide screens; stacked on small.
