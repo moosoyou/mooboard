@@ -4,7 +4,26 @@ export const alt = "Mooboard — one playful board for every market";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function Image() {
+const BYLINE = "Built by 무소유 · Telegram @llllIIIllIIl";
+
+// Satori has no CJK glyphs by default — load a Korean-capable font (subset to
+// only the characters we need) so the byline renders.
+async function loadBylineFont(): Promise<ArrayBuffer | null> {
+  try {
+    const css = await fetch(
+      `https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500&text=${encodeURIComponent(BYLINE)}`,
+      { headers: { "User-Agent": "Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.1)" } },
+    ).then((r) => r.text());
+    const url = css.match(/src: url\((.+?)\) format/)?.[1];
+    if (!url) return null;
+    return await fetch(url).then((r) => r.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export default async function Image() {
+  const krFont = await loadBylineFont();
   return new ImageResponse(
     (
       <div
@@ -49,11 +68,24 @@ export default function Image() {
         <div style={{ fontSize: 26, color: "#9aa6b2", marginTop: "12px" }}>
           Stocks · Crypto · Global markets · Heatmaps · Charts · News
         </div>
-        <div style={{ display: "flex", marginTop: "58px", fontSize: 24, color: "#64707c" }}>
-          Built by Harry Kim · k.hyemin0913@gmail.com
+        <div
+          style={{
+            display: "flex",
+            marginTop: "58px",
+            fontSize: 24,
+            color: "#64707c",
+            fontFamily: krFont ? "Noto Sans KR" : "sans-serif",
+          }}
+        >
+          {BYLINE}
         </div>
       </div>
     ),
-    { ...size },
+    {
+      ...size,
+      fonts: krFont
+        ? [{ name: "Noto Sans KR", data: krFont, style: "normal", weight: 500 }]
+        : undefined,
+    },
   );
 }
