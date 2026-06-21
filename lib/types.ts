@@ -47,7 +47,6 @@ export type Resolution = "1day" | "1week" | "1h" | "15min" | "5min";
 export interface Mover {
   symbol: string;
   name: string;
-  sector: string;
   price: number;
   change: number;
   changePct: number;

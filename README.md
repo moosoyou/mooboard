@@ -29,8 +29,9 @@ Calendar**). Selecting a ticker anywhere jumps to its chart.
 - **Portfolio / P&L** — add holdings (symbol, shares, avg cost), with live
   market value, total & day P&L, and an allocation bar. Persisted to
   `localStorage`.
-- **Movers & heatmap** — top gainers/losers and a sector heatmap computed from a
-  curated large-cap universe (`lib/universe.ts`).
+- **Movers & heatmap** — top gainers/losers and a color-coded heatmap with
+  **regional tabs**: S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai, KOSPI,
+  KOSDAQ, Japan (curated baskets in `lib/regions.ts`).
 - **Calendar** — upcoming earnings and IPOs (next 14 days) from Finnhub.
 - **Streaming quotes** — a server-sent-events route proxies Finnhub's trade
   WebSocket so prices tick live (during market hours) without exposing the key.

@@ -55,11 +55,13 @@ export function useNews(symbol?: string) {
   });
 }
 
-export function useMovers() {
+export function useMovers(region: string) {
   return useQuery({
-    queryKey: ["movers"],
+    queryKey: ["movers", region],
     queryFn: () =>
-      fetchJson<{ movers: Mover[] }>("/api/movers").then((d) => d.movers),
+      fetchJson<{ movers: Mover[] }>(
+        `/api/movers?region=${encodeURIComponent(region)}`,
+      ).then((d) => d.movers),
     refetchInterval: 30_000,
   });
 }

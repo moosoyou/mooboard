@@ -17,6 +17,7 @@ import {
   mockQuote,
 } from "./mock";
 import { UNIVERSE } from "./universe";
+import { REGIONS, DEFAULT_REGION } from "./regions";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -296,15 +297,18 @@ export function getFinnhubKey(): string | undefined {
   return FINNHUB_KEY;
 }
 
-export async function getMovers(): Promise<Mover[]> {
-  const quotes = await getQuotes(UNIVERSE.map((u) => u.symbol));
+export async function getMovers(regionId?: string): Promise<Mover[]> {
+  const region =
+    REGIONS.find((r) => r.id === regionId) ??
+    REGIONS.find((r) => r.id === DEFAULT_REGION) ??
+    REGIONS[0];
+  const quotes = await getQuotes(region.stocks.map((s) => s.symbol));
   const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
-  return UNIVERSE.map((u) => {
-    const q = bySymbol.get(u.symbol);
+  return region.stocks.map((s) => {
+    const q = bySymbol.get(s.symbol);
     return {
-      symbol: u.symbol,
-      name: u.name,
-      sector: u.sector,
+      symbol: s.symbol,
+      name: s.name,
       price: q?.price ?? 0,
       change: q?.change ?? 0,
       changePct: q?.changePct ?? 0,
