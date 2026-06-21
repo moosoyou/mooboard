@@ -51,7 +51,10 @@ dividers; sizes persist — with **independent watchlists**.
     by market cap, grouped into labelled sectors, colored by % change (one
     batched Yahoo request powers a comprehensive basket). **KOSPI / KOSDAQ**
     pull the full top ~100 by market cap from **Naver Finance**, sector-grouped
-    via Naver's WICS industry classification mapped to GICS.
+    via Naver's WICS industry classification mapped to GICS. **Shanghai / HKEX**
+    pull the full top ~100 from **East Money** (industry mapped to GICS; HK
+    majors shown with English names). All Asian sources fall back to a curated
+    Yahoo basket if unreachable.
   - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
     perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
     trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
@@ -86,6 +89,7 @@ so keys never reach the browser.
 | [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
 | [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding / OI    | free, no key   |
 | Naver Finance                          | full-depth KOSPI / KOSDAQ heatmap (top ~100 by cap) | free, no key   |
+| East Money (东方财富)                   | full-depth Shanghai / HKEX heatmap (top ~100 + sector) | free, no key |
 | Yahoo Finance                          | non-US charts (candles), international/FX quotes, market cap, unlisted-coin fallback | free, no key |
 | [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
 
