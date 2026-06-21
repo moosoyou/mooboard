@@ -2,125 +2,138 @@
 
 > Financial dashboard for all normies — including myself.
 
-A real-time, Bloomberg-style investment terminal in the browser. Live quotes, an
-interactive candlestick chart, and a market/company news feed — all in a dense,
-dark, keyboard-friendly dashboard.
+A real-time, Bloomberg-style investment terminal in the browser: live quotes,
+fully-indicatored charts, a categorized news feed, a multi-currency portfolio,
+market movers, and an earnings calendar — in a dense, dark, keyboard-friendly UI.
+
+Covers **US, international (HK / China / Korea / Japan / …), crypto, and FX** —
+all on free data tiers.
 
 ## Stack
 
 - **Next.js 16** (App Router) + **React 19** + **TypeScript**
 - **Tailwind CSS v4** — custom terminal theme in `app/globals.css`
 - **TanStack Query** — polling, caching, background refresh
-- **TradingView Advanced Chart** widget — full charting (indicators, drawing
-  tools, timeframes), no data key required
+- **lightweight-charts** (TradingView's open-source library) — our own chart
+  engine with custom indicators
+- **react-resizable-panels** — drag-resizable layout
 
 ## Features
 
-Four views, switchable from the top nav (**Markets · Portfolio · Movers ·
-Calendar**). Selecting a ticker anywhere jumps to its chart.
+Four views via the top nav (**Markets · Portfolio · Movers · Calendar**).
+Selecting a ticker anywhere jumps to its chart. Timezone is **KST**.
 
-- **Ticker tape** — scrolling index/megacap quotes across the top.
-- **Watchlist** — live quotes, **drag-to-reorder**, sortable columns,
-  price-flash on update, add via search, remove inline. Persisted to
-  `localStorage`.
-- **Interactive chart** — TradingView Advanced Chart (candlesticks, all
-  timeframes, dozens of indicators, drawing tools). Click any watchlist row to
-  load it; a Finnhub-driven quote header sits above for watchlist consistency.
-- **News feed** — toggle between general market news and headlines for the
-  selected symbol.
-- **Portfolio / P&L** — add holdings (symbol, shares, avg cost), with live
-  market value, total & day P&L, and an allocation bar. Persisted to
-  `localStorage`.
-- **Movers & heatmap** — top gainers/losers and a color-coded heatmap with
-  **regional tabs**: S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai, KOSPI,
-  KOSDAQ, Japan (curated baskets in `lib/regions.ts`).
-- **Calendar** — upcoming earnings and IPOs (next 14 days) from Finnhub.
-- **Streaming quotes** — a server-sent-events route proxies Finnhub's trade
-  WebSocket so prices tick live (during market hours) without exposing the key.
-  Falls back to polling; a **Live / Polling** dot in the header shows which.
-- **Market session clock** — ET time with PRE / OPEN / AFTER / CLOSED indicator.
+### Markets
+- **Resizable 3-pane layout** (watchlist · chart · news) — drag the dividers;
+  sizes persist.
+- **Multiple named watchlists** — create / rename (inline) / delete / switch;
+  each list has its own symbols. Drag-to-reorder, sortable columns,
+  price-flash, **USD market-cap column**, one-click **preset groups**
+  (China Biopharma, US Megacap, Crypto, FX). Persisted to `localStorage`.
+- **Chart** — candlesticks on our own engine (so it works for every market),
+  with an **Indicators menu**: EMA ribbon (5/10/20/50/100/150/200),
+  Stochastic RSI, RSI, MACD, Bollinger Bands, volume. Timeframes 5m → **monthly**.
+  Indicator + timeframe choices persist.
+- **Categorized news** — market headlines auto-sorted into **Macro / Regional /
+  Company** (plus All and per-symbol), each tagged.
+
+### Portfolio
+- Add holdings (symbol, shares, avg cost) via search — **US or international**.
+- **Multi-currency**: each holding shows its native currency; totals (market
+  value, total & day P&L) convert to a selectable **base currency**
+  (USD/KRW/HKD/JPY) via live FX. Allocation bar. Persisted.
+
+### Movers
+- **Region tabs**: S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai, KOSPI,
+  KOSDAQ, Japan, **Crypto**, **FX** (curated baskets in `lib/regions.ts`).
+- **Top Movers** (gainers/losers) or **Market Cap** mode (ranked by USD market
+  cap with the cap shown — great for crypto).
+
+### Calendar
+- **Month grid** of upcoming **earnings & IPOs** (Finnhub) with prev/next-month
+  navigation and per-day ticker chips.
+
+### Other
+- **Streaming quotes** — an SSE route proxies Finnhub's trade WebSocket (US
+  stocks) so prices tick live; falls back to polling (header shows Live/Polling).
+- **Market clock** — KST with a KRX session indicator (PRE / OPEN / AFTER /
+  CLOSED).
 
 ## Data sources
 
-Quotes, news, and search are fetched **server-side** through API routes
-(`app/api/*`) so your keys never reach the browser. The chart is powered by the
-TradingView widget, which supplies its own data — no key needed.
+Quotes, news, search, and market cap are fetched **server-side** (`app/api/*`)
+so keys never reach the browser.
 
-| Source                                 | Powers                          | Free tier    |
-| -------------------------------------- | ------------------------------- | ------------ |
-| [Finnhub](https://finnhub.io/register) | US quotes, news, search         | 60 req/min   |
-| TradingView widget                     | US charts                       | free, no key |
-| Yahoo Finance                          | international quotes + charts (e.g. `.HK`) | free, no key |
-| [Twelve Data](https://twelvedata.com)  | _optional_ US `/api/candles`    | 800 req/day  |
+| Source                                 | Powers                                              | Free tier      |
+| -------------------------------------- | --------------------------------------------------- | -------------- |
+| [Finnhub](https://finnhub.io/register) | US quotes, news, symbol search, earnings/IPO        | 60 req/min     |
+| Yahoo Finance                          | all charts (candles), international/crypto/FX quotes, market cap | free, no key |
+| [Twelve Data](https://twelvedata.com)  | _unused fallback_                                   | 800 req/day    |
 
-**International coverage:** any symbol with an exchange suffix (e.g. `2269.HK`,
-`7203.T`) is routed to Yahoo Finance for quotes and charts, since Finnhub's free
-tier and the free TradingView widget don't cover non-US listings. These quotes
-show their native currency and are ~15-min delayed (and don't use the streaming
-WebSocket, which is US-only). A one-click **HK Healthcare** preset (the "+ Group"
-button in the watchlist header) adds a curated set of HK pharma/biotech names.
-
-So a single free **Finnhub** key takes the whole dashboard live. Without it,
-quotes/news fall back to **realistic simulated data** (a "DEMO DATA" banner shows
-when this is the case); the chart is live regardless.
+- **Routing:** plain US tickers → Finnhub; anything with an exchange suffix
+  (`2269.HK`), FX (`EURUSD=X`), or crypto (`BTC-USD`) → Yahoo. All **charts**
+  use Yahoo candles.
+- A single free **Finnhub** key takes US quotes/news live; international, crypto,
+  FX, and **all charts** work with no key at all (Yahoo). Without a Finnhub key,
+  US quotes/news fall back to simulated data with a "DEMO DATA" banner.
+- Non-US/crypto data is ~15-min delayed and polled (the live WebSocket is
+  US-only).
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.local.example .env.local   # then paste your keys (optional)
+cp .env.local.example .env.local   # add FINNHUB_API_KEY (optional)
 npm run dev                        # http://localhost:3000
 ```
 
-To go live locally, add `FINNHUB_API_KEY` to `.env.local` (Twelve Data is
-optional) and restart the dev server.
-
 ## Deploy (Vercel)
 
-Host it for free on [Vercel](https://vercel.com). **Never commit API keys** —
-set them as Vercel environment variables instead (`.env.local` is gitignored).
+Host free on [Vercel](https://vercel.com). **Never commit API keys** — set them
+as Vercel environment variables (`.env.local` is gitignored).
 
-1. Push this repo to GitHub (already done).
-2. On vercel.com → **Add New… → Project** → import `moosoyou/mooboard`.
-3. Under **Environment Variables**, add:
-   - `FINNHUB_API_KEY` = your Finnhub key (required)
-   - `TWELVEDATA_API_KEY` = your Twelve Data key (optional)
-4. **Deploy.** You'll get a public `https://<name>.vercel.app` URL to share.
-   Every `git push` to `main` auto-redeploys.
+1. vercel.com → **Add New… → Project** → import `moosoyou/mooboard`.
+2. **Environment Variables** → add `FINNHUB_API_KEY` (and optionally
+   `TWELVEDATA_API_KEY`).
+3. **Deploy** → public `https://<name>.vercel.app`; every push to `main`
+   auto-redeploys.
 
-Notes for a shared deployment:
-- The Finnhub free tier is **60 requests/min per key**, shared across all
-  visitors — fine for a few friends, not a public launch.
-- Live WebSocket **streaming** doesn't run on serverless hosts (Vercel); the
-  app automatically falls back to polling. For true streaming, use a
-  persistent host (Railway / Render / Fly.io).
+Notes: the Finnhub free tier (60 req/min) is shared across all visitors; and
+live WebSocket streaming doesn't run on serverless (auto-falls back to polling) —
+use a persistent host (Railway/Render/Fly) for true streaming.
 
 ## Project layout
 
 ```
 app/
-  api/{quote,candles,news,search,status,movers,calendar,stream}/route.ts
-                                                     server-side data proxies
-  page.tsx                                           views + nav + live stream
-  providers.tsx                                      TanStack Query provider
-components/   TickerTape, Watchlist, PriceChart, NewsFeed, SymbolSearch, Clock,
-              PortfolioPanel, MoversPanel, CalendarPanel, StatusBanner
+  api/{quote,candles,news,search,status,movers,calendar,marketcap,stream}/route.ts
+  page.tsx                       views, nav, resizable layout, live stream
+  providers.tsx                  TanStack Query provider
+components/   TickerTape, Watchlist, WatchlistSelector, PresetMenu, PriceChart,
+              LightweightChart, NewsFeed, SymbolSearch, Clock, StatusBanner,
+              PortfolioPanel, MoversPanel, CalendarPanel
 lib/
-  providers.ts      real APIs + mock fallback (server-only)
-  hooks.ts          client query hooks
-  useTradeStream.ts SSE consumer for live trade ticks
-  useWatchlist.ts   localStorage watchlist (+ reorder)
-  usePortfolio.ts   localStorage holdings
-  universe.ts       curated large-cap universe for movers/heatmap
-  mock.ts           deterministic demo-data generator
-  format.ts         number / price / money / time formatting
+  providers.ts        server-side data (Finnhub + Yahoo, crumb flow, FX, mock)
+  hooks.ts            client query hooks
+  useWatchlists.ts    named watchlists (localStorage)
+  usePortfolio.ts     holdings (localStorage)
+  useChartPrefs.ts    persisted indicator/timeframe prefs
+  useTradeStream.ts   SSE consumer for live ticks
+  regions.ts          Movers baskets per market
+  presets.ts          one-click watchlist groups
+  sectors.ts          symbol → sector map
+  mock.ts             demo-data generator
+  format.ts           number / price / money / market-cap / time formatting
 ```
 
-## Roadmap ideas
+## Roadmap
 
-- Multiple named watchlists & saved workspaces
-- Drag-resizable multi-pane layouts
-- Fundamentals, options chains, economic calendar (needs paid data tier)
-- Alerts on price / % moves
-- Crypto & FX coverage
+Done: named watchlists · resizable layout · crypto & FX · custom indicators ·
+multi-currency portfolio · market-cap views · categorized news · calendar grid.
+
+Next ideas:
+- Price / %-move alerts
+- Saved workspaces (layout + active symbol + indicator presets)
+- Fundamentals, options chains, economic calendar (need a paid data tier)
+- True real-time streaming (persistent host) and intraday crypto/FX streaming
 ```

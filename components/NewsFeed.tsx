@@ -7,20 +7,27 @@ import type { NewsItem } from "@/lib/types";
 
 type Cat = "all" | "macro" | "regional" | "company" | "symbol";
 
-const MACRO_RE =
-  /\b(fed|federal reserve|inflation|interest rate|rate cut|rate hike|rate decision|central bank|gdp|recession|cpi|ppi|unemployment|payrolls?|jobs report|tariffs?|trade war|treasur(y|ies)|bond yields?|monetary|fiscal|stimulus|the economy|economic (data|growth|outlook)|dollar index|crude|oil prices?|opec|ecb|boj|sanctions?|geopolit|war\b|ceasefire|election|summit)\b/i;
-const REGION_RE =
-  /\b(china|chinese|hong kong|korea|korean|japan|japanese|asia|asian|europe|european|eurozone|germany|france|britain|u\.?k\.?|india|taiwan|singapore|brazil|russia|middle east|emerging markets?)\b/i;
+// Explicit single-company signals — checked first so company news about a
+// company in a covered region is tagged "company", not "regional".
 const COMPANY_RE =
-  /\b(inc|incorporated|corp|corporation|ltd|limited|plc|holdings|shares|earnings|quarterly|q[1-4] (results|earnings)|stock|ipo|merger|acquisition|buyback|dividend|ceo|cfo|guidance|profit|revenue|launches?|unveils?|recall)\b/i;
+  /\b(inc|incorporated|corp|corporation|ltd|limited|plc|llc|holdings|shares of|earnings|quarterly|q[1-4] (results|earnings)|results beat|results miss|ipo|merger|acquisitions?|takeover|buyback|dividend|guidance|price target|downgrade[sd]?|upgrade[sd]?|analysts?|ceo|cfo|layoffs?|restructuring|unveils?|launches?|recall|lawsuit|fda (approval|clearance)|patent|drug trial|phase [1-3])\b/i;
+
+// Region / specific-market news (foreign markets — US/global stays macro).
+const REGION_RE =
+  /\b(china|chinese|beijing|shanghai|shenzhen|yuan|renminbi|hang seng|hong kong|korea|korean|kospi|kosdaq|samsung|japan|japanese|nikkei|\byen\b|taiwan|taiwanese|tsmc|india|indian|sensex|nifty|singapore|indonesia|vietnam|thailand|\basia\b|asian|asia.pacific|apac|emerging markets?|europe|european|euro ?zone|euro area|germany|german|\bdax\b|france|french|britain|british|\bftse\b|italy|spain|australia|\basx\b)\b/i;
+
+// World economics & global policy / geopolitics.
+const MACRO_RE =
+  /\b(fed|federal reserve|fomc|ecb|boj|pboc|bank of england|central bank|interest rates?|rate (cut|hike|decision)s?|basis points?|monetary policy|quantitative (easing|tightening)|hawkish|dovish|inflation|deflation|disinflation|cpi|ppi|pce|gdp|recession|economic (data|growth|outlook|slowdown)|\bpmi\b|\bism\b|unemployment|jobless claims|nonfarm|payrolls?|jobs report|labou?r market|treasur(y|ies)|bond yields?|yield curve|dollar index|\bdxy\b|tariffs?|trade war|trade deal|sanctions?|fiscal|stimulus|debt ceiling|budget deficit|government shutdown|\bopec\b|crude|oil prices?|gold prices?|geopolit\w*|ceasefire|\bwar\b|conflict|summit|election)\b/i;
 
 function classify(item: NewsItem): "macro" | "regional" | "company" {
   const t = `${item.headline} ${item.summary ?? ""}`;
-  if (MACRO_RE.test(t)) return "macro";
+  // A non-empty related-ticker on a *company* news item is a strong signal.
+  if (item.related && /^[A-Za-z]/.test(item.related.trim())) return "company";
+  if (COMPANY_RE.test(t)) return "company";
   if (REGION_RE.test(t)) return "regional";
-  if ((item.related && /[A-Za-z]/.test(item.related)) || COMPANY_RE.test(t))
-    return "company";
-  return "macro"; // world / general news defaults to macro, not company
+  if (MACRO_RE.test(t)) return "macro";
+  return "macro"; // world / general news defaults to macro
 }
 
 export function NewsFeed({ symbol }: { symbol: string }) {
