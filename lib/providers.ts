@@ -514,6 +514,94 @@ export async function getMarketCapsUsd(
 }
 
 /**
+ * Yahoo screener — top equities for a region by market cap, in one request
+ * (uses the same crumb as market caps; not geo-blocked). Returns English GICS
+ * sectors directly, so it gives full-depth heatmaps for markets where we have
+ * no dedicated source (e.g. Japan).
+ */
+const GICS_SECTORS = [
+  "Technology", "Financial Services", "Healthcare", "Consumer Cyclical",
+  "Consumer Defensive", "Communication Services", "Industrials", "Energy",
+  "Basic Materials", "Utilities", "Real Estate",
+];
+
+/** One Yahoo screener page for a region, optionally filtered to a sector (the
+ * screener omits the sector field, so we query per-sector and tag the rows). */
+async function yahooScreenerPage(
+  region: string,
+  sector: string | null,
+  size: number,
+  crumb: { cookie: string; crumb: string },
+): Promise<HeatmapCell[]> {
+  const operands: any[] = [{ operator: "EQ", operands: ["region", region] }];
+  if (sector) operands.push({ operator: "EQ", operands: ["sector", sector] });
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v1/finance/screener?crumb=${encodeURIComponent(crumb.crumb)}&lang=en-US&region=US`,
+      {
+        method: "POST",
+        headers: { "User-Agent": UA, cookie: crumb.cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          size,
+          offset: 0,
+          sortField: "intradaymarketcap",
+          sortType: "DESC",
+          quoteType: "EQUITY",
+          query: { operator: "AND", operands },
+          userId: "",
+          userIdType: "guid",
+        }),
+        next: { revalidate: 0 },
+      },
+    );
+    if (!res.ok) return [];
+    const quotes: any[] = (await res.json())?.finance?.result?.[0]?.quotes ?? [];
+    return quotes
+      .filter((q) => q.regularMarketPrice > 0)
+      .map((q) => ({
+        symbol: q.symbol,
+        name: q.shortName || q.longName || q.symbol,
+        sector: sector || q.sector || SECTORS[q.symbol] || "Other",
+        price: q.regularMarketPrice ?? 0,
+        changePct: q.regularMarketChangePercent ?? 0,
+        marketCap: q.marketCap ?? 0, // native currency; caller converts
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** Full-depth, sector-grouped heatmap for a region via the Yahoo screener:
+ * query the top names per GICS sector and merge (top `limit` by cap). */
+async function getYahooScreener(region: string, limit = 100): Promise<HeatmapCell[]> {
+  const c = await getYahooCrumb();
+  if (!c) return [];
+  try {
+    const perSector = Math.max(12, Math.ceil((limit * 1.6) / GICS_SECTORS.length));
+    const seen = new Set<string>();
+    const all: HeatmapCell[] = [];
+    const CONC = 4;
+    for (let i = 0; i < GICS_SECTORS.length; i += CONC) {
+      const batch = GICS_SECTORS.slice(i, i + CONC);
+      const results = await Promise.all(
+        batch.map((s) => yahooScreenerPage(region, s, perSector, c)),
+      );
+      for (const cells of results) {
+        for (const cell of cells) {
+          if (seen.has(cell.symbol)) continue;
+          seen.add(cell.symbol);
+          all.push(cell);
+        }
+      }
+    }
+    all.sort((a, b) => b.marketCap - a.marketCap);
+    return all.slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Finviz-style equity heatmap: one batched Yahoo v7 request gives price,
  * % change, and market cap for an entire region's basket — so the map can be
  * comprehensive (dozens of names) without per-symbol rate limits. Caps are
@@ -555,6 +643,21 @@ export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]
         out = out.map((c) => (names.has(c.symbol) ? { ...c, name: names.get(c.symbol)! } : c));
       }
       setCache("heatmap:" + regionId, out, 60_000);
+      return out;
+    }
+    // else fall through to the curated Yahoo basket below
+  }
+
+  // Japan: Yahoo screener (region jp, by market cap) for full depth + sectors.
+  if (regionId === "japan") {
+    const jpCached = getCache<HeatmapCell[]>("heatmap:japan");
+    if (jpCached) return jpCached;
+    const cells = await getYahooScreener("jp", 100);
+    if (cells.length) {
+      const fx = await getYahooQuote("JPYUSD=X");
+      const rate = fx.price > 0 ? fx.price : 0;
+      const out = rate ? cells.map((c) => ({ ...c, marketCap: c.marketCap * rate })) : cells;
+      setCache("heatmap:japan", out, 60_000);
       return out;
     }
     // else fall through to the curated Yahoo basket below

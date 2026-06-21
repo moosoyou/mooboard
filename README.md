@@ -53,8 +53,9 @@ dividers; sizes persist — with **independent watchlists**.
     pull the full top ~100 by market cap from **Naver Finance**, sector-grouped
     via Naver's WICS industry classification mapped to GICS. **Shanghai / HKEX**
     pull the full top ~100 from **East Money** (industry mapped to GICS; HK
-    majors shown with English names). All Asian sources fall back to a curated
-    Yahoo basket if unreachable.
+    majors shown with English names). **Japan** pulls the top ~100 via the
+    **Yahoo screener** (queried per GICS sector for grouping). All Asian sources
+    fall back to a curated Yahoo basket if unreachable.
   - **Crypto**: a **Crypto / TradFi** sub-toggle. _Crypto_ = Hyperliquid's full
     perp universe; _TradFi_ = Hyperliquid's stock/index/commodity/FX perps (which
     trade 24/7, so weekend moves preview Monday's open). Both rank by **24h Vol /
