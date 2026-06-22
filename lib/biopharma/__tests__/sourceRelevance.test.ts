@@ -75,7 +75,10 @@ describe("scoreRelevance — opinion source with real substance", () => {
       source: "Seeking Alpha",
     });
     expect(sa.biopharmaRelevant).toBe(true);
-    expect(sa.opinionLike).toBe(false);
+    // An opinion-publisher article is flagged opinion-like, but a real event
+    // (Phase 3 / FDA filing) keeps it in the feed — just downranked + labeled.
+    expect(sa.opinionLike).toBe(true);
+    expect(sa.materialEventSubstance).toBe(true);
     expect(shouldDrop(sa)).toBe(false); // not auto-discarded
 
     const wire = scoreRelevance({
@@ -84,6 +87,80 @@ describe("scoreRelevance — opinion source with real substance", () => {
     });
     // Same content from a wire outranks the opinion-source version.
     expect(wire.score).toBeGreaterThan(sa.score);
+  });
+});
+
+describe("aggregator-masked opinion (Finnhub reports 'Yahoo')", () => {
+  it("drops 'X vs. Y: Which Stock Is a Better Buy' even when sourced as Yahoo", () => {
+    const r = scoreRelevance({
+      headline: "Amgen vs. NovoCure: Which Health Care Stock Is a Better Buy in 2026?",
+      source: "Yahoo",
+    });
+    expect(r.opinionLike).toBe(true);
+    expect(r.materialEventSubstance).toBe(false);
+    expect(shouldDrop(r)).toBe(true);
+  });
+
+  it("drops 'What If X Stock's Patent Worries...Growth Engine' narrative pieces", () => {
+    const r = scoreRelevance({
+      headline: "What If Amgen Stock’s Patent Worries Are Hiding Its Real Growth Engine?",
+      source: "Yahoo",
+    });
+    expect(r.opinionLike).toBe(true);
+    expect(r.materialEventSubstance).toBe(false);
+    expect(shouldDrop(r)).toBe(true);
+  });
+
+  it("flags opinion via the Motley Fool / Seeking Alpha domain even if source is Yahoo", () => {
+    const fool = scoreRelevance({
+      headline: "3 reasons Amgen looks attractive",
+      source: "Yahoo",
+      url: "https://www.fool.com/investing/2026/01/05/amgen-analysis/",
+    });
+    expect(fool.tier).toBe("opinion_low_signal");
+    expect(fool.opinionLike).toBe(true);
+
+    const sa = scoreRelevance({
+      headline: "Amgen: a closer look",
+      source: "Yahoo",
+      url: "https://seekingalpha.com/article/123-amgen",
+    });
+    expect(sa.opinionLike).toBe(true);
+  });
+
+  it("keeps an opinion-like headline that carries a real event, but downranked", () => {
+    const opinionWithEvent = scoreRelevance({
+      headline: "Is Amgen a Buy After FDA Approves New Therapy?",
+      source: "Yahoo",
+    });
+    expect(opinionWithEvent.opinionLike).toBe(true);
+    expect(opinionWithEvent.materialEventSubstance).toBe(true);
+    expect(shouldDrop(opinionWithEvent)).toBe(false);
+
+    const cleanEvent = scoreRelevance({
+      headline: "Amgen Phase 3 trial meets primary endpoint",
+      source: "Reuters",
+    });
+    // The opinion variant must rank below the clean event variant.
+    expect(opinionWithEvent.score).toBeLessThan(cleanEvent.score);
+  });
+
+  it("does not drop a real FDA/Phase 3 event reported via Yahoo", () => {
+    const r = scoreRelevance({
+      headline: "Amgen's Phase 3 trial meets primary endpoint in obesity",
+      source: "Yahoo",
+    });
+    expect(r.opinionLike).toBe(false);
+    expect(r.materialEventSubstance).toBe(true);
+    expect(shouldDrop(r)).toBe(false);
+  });
+
+  it("never flags a clinical 'vs.' comparison as opinion", () => {
+    const r = scoreRelevance({
+      headline: "Drug A improved overall survival vs. chemotherapy in Phase 3",
+      source: "Reuters",
+    });
+    expect(r.opinionLike).toBe(false);
   });
 });
 

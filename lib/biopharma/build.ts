@@ -147,7 +147,7 @@ export function buildEvent(
   const peers = entry ? resolvePeers(entry.peers) : [];
 
   const tier = sourceQuality(item.source);
-  const rel = scoreRelevance({ headline, summary, source: item.source });
+  const rel = scoreRelevance({ headline, summary, source: item.source, url: item.url });
   const factual = factualConfidence(tier);
   const confidence = overallConfidence({
     factual,
