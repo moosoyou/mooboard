@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useEventEnrichment } from "@/lib/hooks";
 import type {
   BiopharmaEvent,
   CatalystDetail,
@@ -189,6 +190,9 @@ export function EventDrawer({
   event: BiopharmaEvent | null;
   onClose: () => void;
 }) {
+  // On-demand source-grounded enrichment (no-op when disabled or on failure).
+  const { data, isFetching } = useEventEnrichment(event);
+
   useEffect(() => {
     if (!event) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -198,10 +202,14 @@ export function EventDrawer({
 
   if (!event) return null;
 
-  const tags = event.eventTags;
-  const rt = event.readThrough;
+  // Use validated enrichment when available; otherwise the deterministic event.
+  const ev = data?.enriched ? data.event : event;
+  const enriching = isFetching && !data;
+
+  const tags = ev.eventTags;
+  const rt = ev.readThrough;
   const hasReadThrough = !!(rt.directImpact || rt.themeImpact);
-  const hasLink = event.source.url && event.source.url !== "#";
+  const hasLink = ev.source.url && ev.source.url !== "#";
 
   return (
     <div className="fixed inset-0 z-[90] flex justify-end bg-black/50" onClick={onClose}>
@@ -210,18 +218,23 @@ export function EventDrawer({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={`${event.company} event detail`}
+        aria-label={`${ev.company} event detail`}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="num text-base font-bold text-text">{event.symbol}</span>
-              <span className="truncate text-xs text-text-dim">{event.company}</span>
-              <TypeBadge type={event.type} />
-              <ImpactTag impact={event.impact} />
+              <span className="num text-base font-bold text-text">{ev.symbol}</span>
+              <span className="truncate text-xs text-text-dim">{ev.company}</span>
+              <TypeBadge type={ev.type} />
+              <ImpactTag impact={ev.impact} />
             </div>
-            <p className="mt-1.5 text-sm leading-snug text-text">{event.headline}</p>
+            <p className="mt-1.5 text-sm leading-snug text-text">{ev.headline}</p>
+            {enriching && (
+              <p className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">
+                Enriching from source…
+              </p>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -244,7 +257,7 @@ export function EventDrawer({
           {/* Facts (verbatim) */}
           <Section title="Key facts">
             <ul className="flex flex-col gap-1">
-              {event.facts.map((f, i) => (
+              {ev.facts.map((f, i) => (
                 <li key={i} className="flex gap-1.5 text-[12px] leading-snug text-text-dim">
                   <span className="text-text-faint" aria-hidden>
                     ·
@@ -257,14 +270,30 @@ export function EventDrawer({
 
           {/* So What (interpretation) — SoWhatBlock provides its own header */}
           <section className="border-t border-border px-4 py-3">
-            <SoWhatBlock soWhat={event.soWhat} />
+            <SoWhatBlock soWhat={ev.soWhat} />
           </section>
 
           {/* Type-specific detail */}
-          {event.detail?.kind === "deal" && <DealSection d={event.detail} />}
-          {event.detail?.kind === "clinical" && <ClinicalSection d={event.detail} />}
-          {event.detail?.kind === "regulatory" && <RegulatorySection d={event.detail} />}
-          {event.detail?.kind === "catalyst" && <CatalystSection d={event.detail} />}
+          {ev.detail?.kind === "deal" && <DealSection d={ev.detail} />}
+          {ev.detail?.kind === "clinical" && <ClinicalSection d={ev.detail} />}
+          {ev.detail?.kind === "regulatory" && <RegulatorySection d={ev.detail} />}
+          {ev.detail?.kind === "catalyst" && <CatalystSection d={ev.detail} />}
+
+          {/* Caveats — only present from validated source-grounded enrichment */}
+          {ev.caveats && ev.caveats.length > 0 && (
+            <Section title="Caveats">
+              <ul className="flex flex-col gap-1">
+                {ev.caveats.map((c, i) => (
+                  <li key={i} className="flex gap-1.5 text-[12px] leading-snug text-text-dim">
+                    <span className="text-text-faint" aria-hidden>
+                      ·
+                    </span>
+                    <span>{c}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
 
           {/* Read-through */}
           <Section title="Read-through">
@@ -299,13 +328,13 @@ export function EventDrawer({
           </Section>
 
           {/* Company exposure — context, NOT event tags */}
-          {event.companyExposure.length > 0 && (
+          {ev.companyExposure.length > 0 && (
             <Section title="Company exposure">
               <p className="mb-1.5 text-[10px] italic leading-snug text-text-faint">
-                {event.company}&apos;s broader focus areas — not specific to this event.
+                {ev.company}&apos;s broader focus areas — not specific to this event.
               </p>
               <div className="flex flex-wrap gap-1">
-                {event.companyExposure.map((t) => (
+                {ev.companyExposure.map((t) => (
                   <TagChip key={t}>{t}</TagChip>
                 ))}
               </div>
@@ -315,22 +344,22 @@ export function EventDrawer({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2.5">
-          <ProvenanceBadge provenance={event.provenance} />
-          <SourceBadge tier={event.source.tier} />
-          <ConfidenceBadge level={event.factualConfidence} kind="fact" />
+          <ProvenanceBadge provenance={ev.provenance} />
+          <SourceBadge tier={ev.source.tier} />
+          <ConfidenceBadge level={ev.factualConfidence} kind="fact" />
           <span className="ml-auto flex items-center gap-2 text-[9px] uppercase tracking-wider text-text-faint">
-            <span className="num normal-case">{timeAgo(event.source.datetime)}</span>
+            <span className="num normal-case">{timeAgo(ev.source.datetime)}</span>
             {hasLink ? (
               <a
-                href={event.source.url}
+                href={ev.source.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-accent-2 hover:underline"
               >
-                {event.source.name} ↗
+                {ev.source.name} ↗
               </a>
             ) : (
-              <span className="normal-case text-text-faint">{event.source.name}</span>
+              <span className="normal-case text-text-faint">{ev.source.name}</span>
             )}
           </span>
         </div>

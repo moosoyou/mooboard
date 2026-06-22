@@ -12,7 +12,7 @@ import type {
   Resolution,
   SearchResult,
 } from "./types";
-import type { BiopharmaEventsResponse } from "./biopharma/types";
+import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types";
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -132,6 +132,24 @@ export function useBiopharmaEvents() {
     staleTime: 300_000,
     refetchInterval: 300_000,
     refetchOnWindowFocus: false,
+  });
+}
+
+/** On-demand source-grounded LLM enrichment for one event (fired on drawer
+ * open). Returns the deterministic event unchanged when enrichment is disabled
+ * or fails — never errors to the user. */
+export function useEventEnrichment(event: BiopharmaEvent | null) {
+  return useQuery({
+    queryKey: ["biopharma", "enrich", event?.id, event?.source.url],
+    queryFn: () =>
+      fetch("/api/biopharma/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event }),
+      }).then((r) => r.json() as Promise<{ event: BiopharmaEvent; enriched: boolean }>),
+    enabled: !!event,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 

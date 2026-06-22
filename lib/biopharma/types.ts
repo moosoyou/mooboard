@@ -172,6 +172,8 @@ export interface BiopharmaEvent {
   confidence: Confidence;
   headline: string;
   detail: EventDetail | null;
+  /** Source-grounded caveats — only set by validated LLM enrichment (Tier-B). */
+  caveats?: string[];
 }
 
 export type BoardMode = "live" | "demo";
