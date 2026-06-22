@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useBiopharmaEvents } from "@/lib/hooks";
+import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
+import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
+import { EventCard } from "./EventCard";
+import { EventDrawer } from "./EventDrawer";
+
+type Filter = "all" | EventType;
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "catalyst", label: "Catalyst" },
+  { id: "clinical", label: "Clinical" },
+  { id: "deal", label: "Deal" },
+  { id: "regulatory", label: "Regulatory" },
+  { id: "commercial", label: "Commercial" },
+];
+
+function ago(ms: number): string {
+  const s = Math.floor((Date.now() - ms) / 1000);
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  return `${Math.floor(m / 60)}h ago`;
+}
+
+export function BiopharmaBoard() {
+  const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selected, setSelected] = useState<BiopharmaEvent | null>(null);
+
+  // Re-render every 30s so the "Updated Xm ago" label stays current.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const events = data?.events ?? [];
+  const mode = data?.mode;
+  const updatedAt = data?.updatedAt ?? dataUpdatedAt;
+  // React Query keeps the last good data on a background refetch error.
+  const usingCached = isError && events.length > 0;
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: events.length };
+    for (const e of events) c[e.type] = (c[e.type] ?? 0) + 1;
+    return c;
+  }, [events]);
+
+  const visible = useMemo(
+    () => (filter === "all" ? events : events.filter((e) => e.type === filter)),
+    [events, filter],
+  );
+
+  // Split into a fresh zone (≤72h) and an "Earlier this week" zone; each keeps
+  // the engine's relevance+recency order.
+  const { fresh, earlier } = useMemo(() => {
+    const nowSec = Date.now() / 1000;
+    const fresh: BiopharmaEvent[] = [];
+    const earlier: BiopharmaEvent[] = [];
+    for (const e of visible) {
+      ((nowSec - e.source.datetime) / 3600 <= FRESH_HOURS ? fresh : earlier).push(e);
+    }
+    return { fresh, earlier };
+  }, [visible]);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* Header */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+            Biopharma
+          </span>
+          <span className="text-[10px] uppercase tracking-wider text-text-faint">
+            · specialist lens
+          </span>
+          {/* Freshness — compact, dashboard-native */}
+          <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-text-faint">
+            {mode === "demo" ? (
+              <span>· Demo · sample events</span>
+            ) : usingCached ? (
+              <span className="normal-case text-down/80">
+                · Using cached feed · updated {ago(updatedAt)}
+              </span>
+            ) : isLoading ? (
+              <span>· Updating…</span>
+            ) : (
+              <>
+                <span>· Updated {ago(updatedAt)}</span>
+                <span>· Last 7D</span>
+                <span>· Source-filtered</span>
+              </>
+            )}
+          </span>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f.id}
+              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                filter === f.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+              }`}
+            >
+              {f.label}
+              {counts[f.id] != null && f.id !== "all" && (
+                <span className="num ml-1 text-[9px] text-text-faint">{counts[f.id]}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Demo banner — honest about non-live data */}
+      {mode === "demo" && (
+        <div className="border-b border-border bg-panel-2/50 px-4 py-1.5 text-[11px] text-text-dim">
+          <span className="font-semibold text-accent-2">Demo data</span> · illustrative sample
+          events, not live news. Add a Finnhub API key for live biopharma headlines.
+        </div>
+      )}
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto">
+        {isLoading && events.length === 0 ? (
+          <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
+        ) : isError && events.length === 0 ? (
+          <div className="px-4 py-6 text-xs text-down">
+            Failed to load biopharma events. Please try again.
+          </div>
+        ) : events.length === 0 ? (
+          <div className="px-4 py-10 text-center">
+            <p className="text-sm text-text-dim">No biopharma events in the last 7 days.</p>
+            <p className="mt-1 text-xs text-text-faint">
+              The feed covers a curated large-cap biopharma universe.
+            </p>
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="px-4 py-10 text-center text-xs text-text-faint">
+            No {filter} events right now.
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-3xl flex-col gap-2.5 px-4 py-3">
+            {fresh.map((e) => (
+              <EventCard key={e.id} event={e} onOpen={setSelected} />
+            ))}
+            {fresh.length === 0 && earlier.length > 0 && (
+              <p className="px-1 py-2 text-xs text-text-faint">
+                No new {filter === "all" ? "events" : `${filter} events`} in the last 72 hours.
+              </p>
+            )}
+            {earlier.length > 0 && (
+              <>
+                <div className="mt-2 flex items-center gap-2 px-1">
+                  <span className="text-[10px] uppercase tracking-wider text-text-faint">
+                    Earlier this week
+                  </span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                {earlier.map((e) => (
+                  <EventCard key={e.id} event={e} onOpen={setSelected} />
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <EventDrawer event={selected} onClose={() => setSelected(null)} />
+    </div>
+  );
+}

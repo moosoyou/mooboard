@@ -12,6 +12,7 @@ import type {
   Resolution,
   SearchResult,
 } from "./types";
+import type { BiopharmaEventsResponse } from "./biopharma/types";
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -119,6 +120,18 @@ export function useIpoCalendar(from: string, to: string) {
         `/api/calendar?type=ipo&from=${from}&to=${to}`,
       ).then((d) => d.ipos),
     staleTime: 600_000,
+  });
+}
+
+export function useBiopharmaEvents() {
+  return useQuery({
+    queryKey: ["biopharma", "events"],
+    queryFn: () =>
+      fetchJson<BiopharmaEventsResponse>("/api/biopharma/events"),
+    // Refresh every ~5 min (server cache TTL matches), not on a tight interval.
+    staleTime: 300_000,
+    refetchInterval: 300_000,
+    refetchOnWindowFocus: false,
   });
 }
 

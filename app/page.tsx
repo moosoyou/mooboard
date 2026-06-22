@@ -16,18 +16,20 @@ import { MarketStatus } from "@/components/MarketStatus";
 import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
+import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
 import { isCryptoTabSymbol } from "@/lib/format";
 import { PRESETS } from "@/lib/presets";
 import type { BoardContext, MarketId } from "@/lib/marketSession";
 
-type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio";
+type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio" | "biopharma";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "equity", label: "Equity" },
   { id: "crypto", label: "Crypto" },
   { id: "heatmap", label: "Heatmap" },
+  { id: "biopharma", label: "Biopharma" },
   { id: "calendar", label: "Calendar" },
   { id: "portfolio", label: "Portfolio" },
 ];
@@ -218,7 +220,9 @@ export default function Home() {
           ? { board: "heatmap", market: heatmapMarket }
           : view === "portfolio"
             ? { board: "portfolio" }
-            : { board: "calendar" };
+            : view === "biopharma"
+              ? { board: "biopharma" }
+              : { board: "calendar" };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
@@ -287,6 +291,11 @@ export default function Home() {
       {view === "heatmap" && (
         <main className="flex-1 overflow-hidden bg-panel">
           <MoversPanel livePrices={livePrices} onSelect={jumpTo} onContextChange={setHeatmapMarket} />
+        </main>
+      )}
+      {view === "biopharma" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          <BiopharmaBoard />
         </main>
       )}
       {view === "calendar" && (

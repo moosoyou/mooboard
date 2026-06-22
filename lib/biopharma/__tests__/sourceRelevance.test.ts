@@ -1,0 +1,108 @@
+import { describe, it, expect } from "vitest";
+import { scoreRelevance, shouldDrop } from "../sourceRelevance";
+import { demoEvents } from "../demo";
+
+describe("scoreRelevance — high-quality biopharma sources", () => {
+  it("scores wires and specialist trade press high", () => {
+    const wire = scoreRelevance({
+      headline: "Lilly announces topline Phase 3 results",
+      source: "PR Newswire",
+    });
+    expect(wire.tier).toBe("official_or_wire");
+    expect(wire.score).toBeGreaterThanOrEqual(90);
+
+    const bw = scoreRelevance({ headline: "Company enters licensing deal", source: "Business Wire" });
+    expect(bw.tier).toBe("official_or_wire");
+
+    const fierce = scoreRelevance({ headline: "FDA approves new therapy", source: "Fierce Biotech" });
+    expect(fierce.tier).toBe("specialist");
+    expect(fierce.score).toBeGreaterThanOrEqual(100);
+
+    const dive = scoreRelevance({ headline: "Biotech reports Phase 2 data", source: "BioPharma Dive" });
+    expect(dive.tier).toBe("specialist");
+  });
+
+  it("scores FDA / approval / Phase 3 / collaboration headlines high and relevant", () => {
+    const reg = scoreRelevance({
+      headline: "FDA grants approval after Phase 3 trial met its primary endpoint",
+      source: "Reuters",
+    });
+    expect(reg.biopharmaRelevant).toBe(true);
+    expect(reg.score).toBeGreaterThanOrEqual(100);
+
+    const deal = scoreRelevance({
+      headline: "Merck announces licensing collaboration for an oncology antibody",
+      source: "Business Wire",
+    });
+    expect(deal.biopharmaRelevant).toBe(true);
+    expect(shouldDrop(deal)).toBe(false);
+  });
+});
+
+describe("scoreRelevance — low-signal stock opinion", () => {
+  it("scores a generic 'is this stock a buy?' piece low and drops it", () => {
+    const r = scoreRelevance({ headline: "Is Eli Lilly Stock a Buy Now?", source: "Seeking Alpha" });
+    expect(r.tier).toBe("opinion_low_signal");
+    expect(r.opinionLike).toBe(true);
+    expect(r.biopharmaRelevant).toBe(false);
+    expect(r.score).toBeLessThanOrEqual(10);
+    expect(shouldDrop(r)).toBe(true);
+  });
+
+  it("scores price-target-only / analyst-rating-only headlines low", () => {
+    const pt = scoreRelevance({
+      headline: "Analyst raises price target on Eli Lilly to new high",
+      source: "Zacks",
+    });
+    expect(pt.opinionLike).toBe(true);
+    expect(shouldDrop(pt)).toBe(true);
+
+    // Even from a reputable source, a rating-only headline scores low (kept but
+    // demoted) rather than leading the feed.
+    const rating = scoreRelevance({
+      headline: "Eli Lilly given new Buy rating by brokerage",
+      source: "Reuters",
+    });
+    expect(rating.opinionLike).toBe(true);
+    expect(rating.score).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("scoreRelevance — opinion source with real substance", () => {
+  it("keeps a Seeking Alpha article with real clinical/deal keywords, but lower priority", () => {
+    const sa = scoreRelevance({
+      headline: "Eli Lilly's Phase 3 obesity data supports an FDA filing",
+      source: "Seeking Alpha",
+    });
+    expect(sa.biopharmaRelevant).toBe(true);
+    expect(sa.opinionLike).toBe(false);
+    expect(shouldDrop(sa)).toBe(false); // not auto-discarded
+
+    const wire = scoreRelevance({
+      headline: "Eli Lilly's Phase 3 obesity data supports an FDA filing",
+      source: "PR Newswire",
+    });
+    // Same content from a wire outranks the opinion-source version.
+    expect(wire.score).toBeGreaterThan(sa.score);
+  });
+});
+
+describe("filtered feed graceful states", () => {
+  it("filters an all-opinion batch down to an empty list (engine then shows the empty state)", () => {
+    const batch = [
+      { headline: "Is LLY a buy now?", source: "Seeking Alpha" },
+      { headline: "3 stocks to buy this week", source: "Motley Fool" },
+    ];
+    const kept = batch.filter((i) => !shouldDrop(scoreRelevance(i)));
+    expect(kept).toHaveLength(0);
+  });
+
+  it("demo events all carry a relevance tier and are non-opinion", () => {
+    const events = demoEvents();
+    expect(events.length).toBeGreaterThan(0);
+    for (const e of events) {
+      expect(e.relevance).toBeTruthy();
+      expect(e.opinionLike).toBe(false);
+    }
+  });
+});

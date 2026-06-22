@@ -110,7 +110,8 @@ export type BoardContext =
   | { board: "crypto"; symbol: string }
   | { board: "heatmap"; market: MarketId }
   | { board: "portfolio" }
-  | { board: "calendar" };
+  | { board: "calendar" }
+  | { board: "biopharma" };
 
 /** The single market a context maps to, or null when it spans many. */
 export function marketOfContext(ctx: BoardContext): MarketId | null {
@@ -121,6 +122,8 @@ export function marketOfContext(ctx: BoardContext): MarketId | null {
       return "crypto";
     case "heatmap":
       return ctx.market;
+    case "biopharma":
+      return "us"; // curated biopharma universe is US-listed
     default:
       return null;
   }

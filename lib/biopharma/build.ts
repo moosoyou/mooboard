@@ -1,0 +1,213 @@
+/**
+ * Pure event builder — turns a real NewsItem + curated universe entry into a
+ * deterministic ("rule") BiopharmaEvent. No network, no synthesized values:
+ * facts are verbatim-derived from the headline/summary, and detail fields are
+ * populated ONLY from text that literally appears in the source.
+ */
+import type { NewsItem } from "../types";
+import type {
+  BiopharmaEvent,
+  Confidence,
+  EventDetail,
+  EventType,
+  Impact,
+} from "./types";
+import type { BioEntry } from "./universe";
+import { resolvePeers } from "./universe";
+import {
+  classifyImpact,
+  classifyType,
+  extractAgency,
+  extractDecision,
+  extractPhase,
+} from "./classify";
+import { sourceQuality } from "./sourceQuality";
+import { factualConfidence, overallConfidence } from "./confidence";
+import { buildReadThrough, buildSoWhat, type SoWhatInput } from "./sowhat";
+import { scoreRelevance } from "./sourceRelevance";
+
+const CROSS_TRIAL_CAVEAT =
+  "Cross-trial comparisons are not like-for-like; populations and endpoints differ.";
+
+/** ≤3 verbatim facts: the headline plus up to two summary sentences. */
+function deriveFacts(headline: string, summary: string): string[] {
+  const h = headline.trim();
+  const facts = [h];
+  const clean = summary.trim();
+  if (clean) {
+    const sentences = clean
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const s of sentences) {
+      if (facts.length >= 3) break;
+      if (s.toLowerCase() === h.toLowerCase()) continue;
+      facts.push(s.length > 160 ? s.slice(0, 157).trimEnd() + "…" : s);
+    }
+  }
+  return facts.slice(0, 3);
+}
+
+function pickDiseaseArea(text: string, entry: BioEntry | undefined): string | null {
+  if (!entry) return null;
+  const lower = text.toLowerCase();
+  return (
+    entry.diseaseAreas.find((d) => lower.includes(d.toLowerCase())) ??
+    entry.diseaseAreas[0] ??
+    null
+  );
+}
+
+function pickModality(text: string, entry: BioEntry | undefined): string | null {
+  if (!entry) return null;
+  const lower = text.toLowerCase();
+  return entry.modalities.find((m) => lower.includes(m.toLowerCase())) ?? null;
+}
+
+function buildDetail(
+  type: EventType,
+  text: string,
+  diseaseArea: string | null,
+  asset: string | null,
+  evidenceQuality: Confidence,
+  whyItMatters: string | null,
+  peers: { symbol: string; name: string }[],
+): EventDetail | null {
+  switch (type) {
+    case "deal": {
+      const dealType = /acquisition|acquir|buyout|takeover|tender offer/i.test(text)
+        ? "Acquisition"
+        : /licen[sc]|licensing/i.test(text)
+          ? "Licensing"
+          : /partnership|partner with|collaborat|joint venture/i.test(text)
+            ? "Partnership / collaboration"
+            : null;
+      return {
+        kind: "deal",
+        dealType,
+        upfront: null,
+        milestones: null,
+        royalty: null,
+        territory: null,
+        optionRights: null,
+        asset,
+        stage: null,
+        buyerRationale: null,
+        sellerRationale: null,
+        economicSubstance: null,
+        keyRisk: null,
+        readThrough: null,
+      };
+    }
+    case "clinical":
+      return {
+        kind: "clinical",
+        drug: asset,
+        indication: diseaseArea,
+        phase: extractPhase(text),
+        population: null,
+        endpoint: null,
+        efficacy: null,
+        safety: null,
+        comparator: null,
+        evidenceQuality,
+        crossTrialCaveat: CROSS_TRIAL_CAVEAT,
+        posDirection: null,
+      };
+    case "regulatory":
+      return {
+        kind: "regulatory",
+        agency: extractAgency(text),
+        decision: extractDecision(text),
+        date: null,
+        labelScope: null,
+      };
+    case "catalyst":
+      return {
+        kind: "catalyst",
+        expectedTiming: null,
+        whyItMatters,
+        relatedNames: peers.map((p) => p.name),
+        expectationRisk: null,
+      };
+    case "commercial":
+      return null;
+  }
+}
+
+export function buildEvent(
+  item: NewsItem,
+  entry: BioEntry | undefined,
+  symbol: string,
+  company: string,
+): BiopharmaEvent {
+  const headline = item.headline;
+  const summary = item.summary ?? "";
+  const text = `${headline} ${summary}`;
+
+  const { type, certain } = classifyType(text);
+  const impact: Impact = classifyImpact(text);
+  const diseaseArea = pickDiseaseArea(text, entry);
+  const modality = pickModality(text, entry);
+  const peers = entry ? resolvePeers(entry.peers) : [];
+
+  const tier = sourceQuality(item.source);
+  const rel = scoreRelevance({ headline, summary, source: item.source });
+  const factual = factualConfidence(tier);
+  const confidence = overallConfidence({
+    factual,
+    impact,
+    certainType: certain,
+    textLength: text.length,
+  });
+
+  const swInput: SoWhatInput = {
+    type,
+    impact,
+    company,
+    diseaseArea,
+    modality,
+    certainType: certain,
+    peers,
+  };
+  const soWhat = buildSoWhat(swInput);
+  const readThrough = buildReadThrough(swInput);
+
+  const detail = buildDetail(
+    type,
+    text,
+    diseaseArea,
+    null,
+    factual,
+    soWhat.whyItMatters,
+    peers,
+  );
+
+  return {
+    id: item.id,
+    symbol,
+    company,
+    asset: null,
+    type,
+    diseaseArea,
+    modality,
+    themes: entry?.themes ?? [],
+    impact,
+    facts: deriveFacts(headline, summary),
+    soWhat,
+    readThrough,
+    source: {
+      name: item.source || "Unknown",
+      url: item.url || "#",
+      tier,
+      datetime: item.datetime,
+    },
+    relevance: rel.tier,
+    opinionLike: rel.opinionLike,
+    provenance: "rule",
+    factualConfidence: factual,
+    confidence,
+    headline,
+    detail,
+  };
+}
