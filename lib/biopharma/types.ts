@@ -47,6 +47,15 @@ export interface SourceRef {
   datetime: number;
 }
 
+/** An additional article clustered into the same underlying event. */
+export interface CoverageSource {
+  name: string;
+  url: string;
+  headline: string;
+  tier: SourceTier;
+  datetime: number;
+}
+
 /**
  * Structured "So What" — interpretation, kept separate from `facts`. In P0 this
  * is a deterministic, templated scaffold (no synthesized numbers); `inferred`
@@ -174,6 +183,10 @@ export interface BiopharmaEvent {
   detail: EventDetail | null;
   /** Source-grounded caveats — only set by validated LLM enrichment (Tier-B). */
   caveats?: string[];
+  /** Number of articles clustered into this event (1 = single article). */
+  coverageCount: number;
+  /** Additional articles (beyond the primary `source`) covering this event. */
+  coverage?: CoverageSource[];
 }
 
 export type BoardMode = "live" | "demo";

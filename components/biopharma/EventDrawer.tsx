@@ -327,6 +327,33 @@ export function EventDrawer({
             )}
           </Section>
 
+          {/* Coverage — other articles clustered into this event */}
+          {ev.coverage && ev.coverage.length > 0 && (
+            <Section title={`Coverage · ${ev.coverageCount} sources`}>
+              <ul className="flex flex-col gap-1.5">
+                {ev.coverage.map((c, i) => (
+                  <li key={i} className="flex flex-col gap-0.5">
+                    <span className="text-[12px] leading-snug text-text-dim">{c.headline}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-text-faint">
+                      {c.url && c.url !== "#" ? (
+                        <a
+                          href={c.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-accent-2 hover:underline"
+                        >
+                          {c.name} ↗
+                        </a>
+                      ) : (
+                        c.name
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
           {/* Company exposure — context, NOT event tags */}
           {ev.companyExposure.length > 0 && (
             <Section title="Company exposure">

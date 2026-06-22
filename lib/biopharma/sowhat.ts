@@ -22,6 +22,13 @@ export interface SoWhatInput {
   modality: string | null;
   certainType: boolean;
   peers: { symbol: string; name: string }[];
+  /** Deal value (source-derived display string, e.g. "$10.9 Billion"). */
+  dealAmount?: string | null;
+  /** Acquisition / partner target (source-derived display name). */
+  target?: string | null;
+  /** True only when the event's company is the acquirer (not merely mentioned).
+   * Gates the specific deal So What so we never misattribute another firm's deal. */
+  isAcquirer?: boolean;
 }
 
 const WHAT_CHANGED: Record<EventType, string> = {
@@ -54,9 +61,30 @@ function fill(t: string, company: string, area: string | null): string {
     .replace("{area}", area ? ` in ${area.toLowerCase()}` : "");
 }
 
+/** A deal whyItMatters/watchNext anchored on the actual target/value/theme,
+ * rather than the generic "deals reshape the pipeline" boilerplate. Uses only
+ * source-derived facts (amount/target extracted upstream); interpretation framing
+ * stays high-level. */
+function dealSoWhat(input: SoWhatInput): { whatChanged: string; whyItMatters: string; watchNext: string } | null {
+  // Only assert "{company} is paying…" when the company is actually the acquirer.
+  if (input.type !== "deal" || !input.isAcquirer) return null;
+  const area = input.diseaseArea ?? input.modality ?? null;
+  const amt = input.dealAmount?.trim() || null;
+  const tgt = input.target?.trim() || null;
+  if (!amt && !tgt && !area) return null; // nothing specific → use generic template
+  const areaLc = area ? area.toLowerCase() : null;
+  const whatChanged = `${input.company} ${tgt ? `is set to acquire ${tgt}` : "announced deal activity"}${amt ? ` for ${amt}` : ""}.`;
+  const whyItMatters = amt
+    ? `${input.company} is paying ${amt}${areaLc ? ` to deepen ${areaLc} exposure` : ""}; the question is whether ${tgt ? `${tgt}'s` : "the"} pipeline is incremental enough to justify the premium.`
+    : `${input.company} is expanding${areaLc ? ` its ${areaLc} position` : " its pipeline"}; the question is whether the asset is incremental to what it already owns.`;
+  const watchNext = `Watch for ${tgt ? `${tgt}'s ` : ""}pipeline readouts, the deal close${areaLc ? `, and integration into the ${areaLc} franchise` : ", and integration"}.`;
+  return { whatChanged, whyItMatters, watchNext };
+}
+
 export function buildSoWhat(input: SoWhatInput): SoWhat {
   const { type, impact, company, diseaseArea, peers } = input;
   const confidence = interpretationConfidence({ certainType: input.certainType, impact });
+  const deal = dealSoWhat(input);
 
   // Beneficiary / loser framing is only asserted when direction is clear, and
   // even then it stays high-level (no quantification).
@@ -72,11 +100,11 @@ export function buildSoWhat(input: SoWhatInput): SoWhat {
   }
 
   return {
-    whatChanged: fill(WHAT_CHANGED[type], company, diseaseArea),
-    whyItMatters: fill(WHY_MATTERS[type], company, diseaseArea),
+    whatChanged: deal?.whatChanged ?? fill(WHAT_CHANGED[type], company, diseaseArea),
+    whyItMatters: deal?.whyItMatters ?? fill(WHY_MATTERS[type], company, diseaseArea),
     whoBenefits,
     whoIsHurt,
-    watchNext: fill(WATCH_NEXT[type], company, diseaseArea),
+    watchNext: deal?.watchNext ?? fill(WATCH_NEXT[type], company, diseaseArea),
     confidence,
     inferred: true,
   };

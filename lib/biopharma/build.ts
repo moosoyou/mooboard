@@ -27,6 +27,7 @@ import { factualConfidence, overallConfidence } from "./confidence";
 import { buildReadThrough, buildSoWhat, type SoWhatInput } from "./sowhat";
 import { scoreRelevance } from "./sourceRelevance";
 import { companyExposure, deriveEventTags } from "./eventTags";
+import { extractDealAmount, extractDealTarget, isLikelyAcquirer } from "./cluster";
 
 const CROSS_TRIAL_CAVEAT =
   "Cross-trial comparisons are not like-for-like; populations and endpoints differ.";
@@ -156,6 +157,9 @@ export function buildEvent(
     textLength: text.length,
   });
 
+  const isAcquirer = type === "deal" && isLikelyAcquirer(headline, company);
+  const dealAmount = type === "deal" ? extractDealAmount(text)?.display ?? null : null;
+  const target = type === "deal" ? extractDealTarget(text)?.name ?? null : null;
   const swInput: SoWhatInput = {
     type,
     impact,
@@ -164,6 +168,9 @@ export function buildEvent(
     modality,
     certainType: certain,
     peers,
+    dealAmount,
+    target,
+    isAcquirer,
   };
   const soWhat = buildSoWhat(swInput);
   const readThrough = buildReadThrough(swInput);
@@ -205,5 +212,6 @@ export function buildEvent(
     confidence,
     headline,
     detail,
+    coverageCount: 1,
   };
 }

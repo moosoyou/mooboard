@@ -5,6 +5,7 @@ import type { BiopharmaEvent, BiopharmaEventsResponse } from "./types";
 import { BIOPHARMA_UNIVERSE, BIO_BY_SYMBOL } from "./universe";
 import { buildEvent } from "./build";
 import { demoEvents } from "./demo";
+import { clusterEvents } from "./cluster";
 import {
   ageHours,
   feedMeta,
@@ -53,10 +54,9 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
   );
 
   // Score each candidate for source quality + biopharma relevance, drop pure
-  // stock-opinion noise and out-of-window items, then rank by relevance MINUS a
-  // recency penalty so the feed leads with fresh, meaningful events.
+  // stock-opinion noise and out-of-window items.
   const nowSec = Math.floor(now / 1000);
-  const scored: { event: BiopharmaEvent; score: number }[] = [];
+  const candidates: BiopharmaEvent[] = [];
   const seen = new Set<string>();
   for (const { entry, items } of lists) {
     const recent = [...items].sort((a, b) => b.datetime - a.datetime).slice(0, PER_TICKER);
@@ -65,15 +65,25 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
       seen.add(item.id);
       const age = ageHours(item.datetime, nowSec);
       if (!isWithinWindow(age)) continue; // hide items older than the 7-day window
-      const rel = scoreRelevance(item);
-      if (shouldDrop(rel)) continue;
+      if (shouldDrop(scoreRelevance(item))) continue;
       const company = BIO_BY_SYMBOL.get(entry.symbol)?.company ?? entry.company;
-      scored.push({
-        event: buildEvent(item, entry, entry.symbol, company),
-        score: rankScore(rel.score, age),
-      });
+      candidates.push(buildEvent(item, entry, entry.symbol, company));
     }
   }
+
+  // Cluster same-event articles into one card, then rank by relevance − recency
+  // (+ a small boost for multi-source coverage) so fresh, well-covered events lead.
+  const clustered = clusterEvents(candidates);
+  const scored = clustered.map((event) => {
+    const rel = scoreRelevance({
+      headline: event.headline,
+      summary: event.facts.join(" "),
+      source: event.source.name,
+      url: event.source.url,
+    });
+    const coverageBoost = Math.min(event.coverageCount - 1, 5) * 3;
+    return { event, score: rankScore(rel.score, ageHours(event.source.datetime, nowSec)) + coverageBoost };
+  });
 
   scored.sort((a, b) => b.score - a.score || b.event.source.datetime - a.event.source.datetime);
   const data: BiopharmaEventsResponse = {

@@ -231,6 +231,7 @@ export function demoEvents(): BiopharmaEvent[] {
       confidence: s.confidence,
       headline: s.headline,
       detail: s.detail,
+      coverageCount: 1,
     } satisfies BiopharmaEvent;
   });
 }

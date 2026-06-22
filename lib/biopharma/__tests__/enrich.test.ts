@@ -3,7 +3,7 @@ import type { NewsItem } from "../../types";
 import type { BiopharmaEvent } from "../types";
 import { buildEvent } from "../build";
 import { BIO_BY_SYMBOL } from "../universe";
-import { applyEnrichment, enrichEvent, getProvider } from "../llm/enrich";
+import { applyEnrichment, buildPrompt, enrichEvent, getProvider } from "../llm/enrich";
 import type { EnrichmentOutput, LlmProvider } from "../llm/types";
 
 const lly = BIO_BY_SYMBOL.get("LLY")!;
@@ -103,6 +103,40 @@ describe("enrichEvent fallback", () => {
     expect(r1.event.provenance).toBe("llm");
     expect(r1.event.soWhat.whyItMatters).toMatch(/market access/i);
     expect(spy.calls).toBe(1); // second call served from cache
+  });
+});
+
+describe("enrichment prompt (anti-boilerplate)", () => {
+  it("instructs the model to prefer one event-specific incremental insight", () => {
+    const { system } = buildPrompt(event({ headline: "FDA approves Eli Lilly therapy" }));
+    expect(system).toMatch(/Prefer one incremental insight that is SPECIFIC to this event/i);
+    expect(system).toMatch(/AVOID boilerplate/i);
+  });
+
+  it("includes deal-specific guidance for deal events", () => {
+    const e = event(
+      { headline: "AbbVie to acquire Apogee Therapeutics for $10.9 billion", summary: "" },
+      BIO_BY_SYMBOL.get("ABBV")!,
+      "ABBV",
+      "AbbVie",
+    );
+    expect(e.type).toBe("deal");
+    const { user } = buildPrompt(e);
+    expect(user).toMatch(/DEAL focus/i);
+    expect(user).toMatch(/incremental vs the existing portfolio/i);
+  });
+
+  it("maps an event-specific So What from the model correctly", () => {
+    const e = event({ headline: "AbbVie to acquire Apogee for $10.9 billion" }, BIO_BY_SYMBOL.get("ABBV")!, "ABBV", "AbbVie");
+    const specific =
+      "AbbVie adds Apogee's atopic-dermatitis antibody to extend its immunology franchise.";
+    const r = applyEnrichment(
+      e,
+      output({ soWhat: { whyItMatters: specific, whoBenefits: null, whoIsHurt: null, watchNext: null } }),
+      `${e.headline} ${e.facts.join(" ")} atopic dermatitis antibody immunology`,
+    );
+    expect(r.enriched).toBe(true);
+    expect(r.event.soWhat.whyItMatters).toBe(specific);
   });
 });
 

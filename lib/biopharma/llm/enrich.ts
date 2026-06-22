@@ -90,7 +90,7 @@ function failureReason(err: unknown): { reason: string; http_status?: number } {
   return { reason: "error" };
 }
 
-const SYSTEM = [
+export const ENRICHMENT_SYSTEM = [
   "You are a biopharma analyst assistant that enriches a single news event into strict JSON.",
   "GROUNDING RULES (critical):",
   "- Use ONLY the provided SOURCE (headline, summary, source name/URL, published date) and the deterministic event fields.",
@@ -101,9 +101,37 @@ const SYSTEM = [
   "- FORBIDDEN entirely: target prices, price targets, buy/sell/hold recommendations or ratings, valuation impact, probability of success (PoS), rNPV, invented PDUFA/readout dates.",
   "- Interpretation is allowed ONLY in soWhat, readThrough, and caveats; keep it conservative and concise.",
   "- Facts (dealTerms, clinicalData, regulatoryData, asset) must be source-grounded or null.",
+  "QUALITY BAR:",
+  "- Prefer one incremental insight that is SPECIFIC to this event over a generic correct statement.",
+  "- Be concrete: name the asset, indication, mechanism, target, or franchise when the SOURCE supports it.",
+  "- Do NOT pad. One sharp, specific line beats three vague ones. Use null rather than filler.",
+  "- AVOID boilerplate such as 'Deals reshape the pipeline, capital allocation, and the competitive map', 'Watch for disclosed terms, closing conditions, and integration details', or 'Regulatory decisions gate market access and launch timing' — UNLESS the SOURCE truly offers nothing more specific.",
 ].join("\n");
 
+const TYPE_GUIDANCE: Record<string, string[]> = {
+  deal: [
+    "DEAL focus (only what the SOURCE supports):",
+    "- whyItMatters: the buyer's strategic rationale specific to the asset/target; what is incremental vs the existing portfolio; mechanism/franchise/indication fit.",
+    "- whoBenefits/whoIsHurt: buyer vs seller rationale if inferable; competitors only via readThrough and only if event-supported.",
+    "- watchNext: something beyond generic closing conditions (e.g. a named pipeline readout, integration risk, or regulatory step).",
+    "- caveats: the key integration or development risk.",
+  ],
+  clinical: [
+    "CLINICAL focus (only what the SOURCE supports):",
+    "- whyItMatters: what changed versus prior uncertainty; endpoint/population/line of therapy if stated; magnitude ONLY if stated.",
+    "- watchNext: what data are still missing and what would change the investment debate next.",
+    "- caveats: cross-trial / single-readout limitations.",
+  ],
+  regulatory: [
+    "REGULATORY focus (only what the SOURCE supports):",
+    "- whyItMatters: label scope and market-access / launch implications.",
+    "- watchNext: the next decision point.",
+    "- caveats: constraints or label limitations.",
+  ],
+};
+
 function buildUser(src: EnrichmentSource): string {
+  const guidance = TYPE_GUIDANCE[src.eventType] ?? [];
   return [
     "SOURCE (the only evidence you may use for facts):",
     `Headline: ${src.headline}`,
@@ -120,9 +148,15 @@ function buildUser(src: EnrichmentSource): string {
     "METADATA (company context only — NOT source evidence):",
     `company: ${src.company} (${src.symbol})`,
     `companyExposure: ${src.companyExposure.join(", ") || "(none)"}`,
+    ...(guidance.length ? ["", ...guidance] : []),
     "",
-    "Return the JSON object per the schema. Use null for anything not stated in the SOURCE.",
+    "Return the JSON object per the schema. Prefer one event-specific incremental insight; use null for anything not stated in the SOURCE.",
   ].join("\n");
+}
+
+/** Exposed for tests: the exact system + user prompt for an event. */
+export function buildPrompt(event: BiopharmaEvent): { system: string; user: string } {
+  return { system: ENRICHMENT_SYSTEM, user: buildUser(buildSource(event)) };
 }
 
 function buildSource(event: BiopharmaEvent): EnrichmentSource {
@@ -288,7 +322,7 @@ export async function enrichEvent(
 
   const src = buildSource(event);
   try {
-    const raw = await p.complete(SYSTEM, buildUser(src), ENRICHMENT_JSON_SCHEMA);
+    const raw = await p.complete(ENRICHMENT_SYSTEM, buildUser(src), ENRICHMENT_JSON_SCHEMA);
     const result = applyEnrichment(event, raw, `${src.headline} ${src.factsText}`);
     if (result.enriched) cache.set(key, { exp: Date.now() + TTL, val: result });
     logDiag({

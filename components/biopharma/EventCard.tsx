@@ -77,6 +77,14 @@ export function EventCard({
         <ProvenanceBadge provenance={event.provenance} />
         <SourceBadge tier={event.source.tier} />
         <ConfidenceBadge level={event.factualConfidence} kind="fact" />
+        {event.coverageCount > 1 && (
+          <span
+            className="num text-[9px] uppercase tracking-wider text-text-faint"
+            title={`${event.coverageCount} articles cover this event`}
+          >
+            {event.coverageCount} sources
+          </span>
+        )}
         {event.opinionLike && (
           <span
             className="text-[9px] uppercase tracking-wider italic text-text-faint"

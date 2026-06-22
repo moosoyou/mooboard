@@ -14,7 +14,7 @@ const TYPE_RULES: { type: EventType; re: RegExp }[] = [
   },
   {
     type: "deal",
-    re: /\b(acquir\w+|acquisition|merger|to buy|buyout|takeover|licen[sc]\w+|licensing|partnership|partner with|collaborat\w+|joint venture|definitive agreement|option to|milestone payment|upfront payment|royalt\w+|divest\w+|stake in|tender offer)\b/i,
+    re: /\b(?:acquir\w+|acquisition|merger|to buy|buyout|takeover|licen[sc]\w+|licensing|partnership|partner with|collaborat\w+|joint venture|definitive agreement|option to|milestone payment|upfront payment|royalt\w+|divest\w+|stake in|tender offer|deal for|deal to)\b|(?:\$|usd\s?)[\d.,]+\s*(?:billion|bn|million|mn|trillion|tn)\s+(?:deal|takeover|acquisition|merger)|\bstrikes?\s+(?:a\s+)?[\w$.,\s]{0,20}?\bdeal\b/i,
   },
   {
     type: "clinical",
