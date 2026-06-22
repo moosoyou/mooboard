@@ -85,6 +85,10 @@ export interface DealDetail {
   upfront: string | null;
   milestones: string | null;
   royalty: string | null;
+  /** M&A terms — populated only from explicit source text. */
+  perShare: string | null;
+  transactionValue: string | null;
+  premium: string | null;
   territory: string | null;
   optionRights: string | null;
   asset: string | null;
@@ -145,7 +149,12 @@ export interface BiopharmaEvent {
   type: EventType;
   diseaseArea: string | null;
   modality: string | null;
-  themes: string[];
+  /** Event tags shown on the card — derived from the event text, not the
+   * company's whole business. May be empty (we never pad with company tags). */
+  eventTags: string[];
+  /** Company's broader focus areas not specific to this event — labeled
+   * secondary context (drawer only). */
+  companyExposure: string[];
   impact: Impact;
   /** ≤3 verbatim-derived facts. Never contains synthesized numbers. */
   facts: string[];

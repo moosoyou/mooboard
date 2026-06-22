@@ -19,13 +19,7 @@ export function EventCard({
   event: BiopharmaEvent;
   onOpen: (e: BiopharmaEvent) => void;
 }) {
-  const tags = [
-    ...new Set(
-      [event.diseaseArea, event.modality, ...event.themes].filter(
-        (t): t is string => !!t,
-      ),
-    ),
-  ].slice(0, 4);
+  const tags = event.eventTags;
   const hasLink = event.source.url && event.source.url !== "#";
 
   return (

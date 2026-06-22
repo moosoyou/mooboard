@@ -3,6 +3,7 @@ import {
   classifyImpact,
   classifyType,
   extractAgency,
+  extractDealTerms,
   extractDecision,
   extractPhase,
 } from "../classify";
@@ -81,5 +82,40 @@ describe("source-backed extraction", () => {
     );
     expect(extractDecision("FDA approves the therapy")).toBe("Approval");
     expect(extractDecision("routine update")).toBeNull();
+  });
+});
+
+describe("extractDealTerms (source-backed, verbatim only)", () => {
+  it("extracts AbbVie/Apogee-style acquisition terms when explicitly stated", () => {
+    const t = extractDealTerms(
+      "AbbVie agreed to acquire Apogee for $90.00 per share, a transaction value of $2.5 billion, " +
+        "representing a 40% premium; $400 million upfront and up to $1 billion in milestones with tiered royalties of 12%.",
+    );
+    expect(t.perShare).toMatch(/\$90\.00 per share/i);
+    expect(t.transactionValue).toMatch(/\$2\.5 billion/i);
+    expect(t.premium).toMatch(/40% premium/i);
+    expect(t.upfront).toMatch(/\$400 million upfront/i);
+    expect(t.milestones).toMatch(/\$1 billion in milestones/i);
+    expect(t.royalty).toMatch(/12%/);
+  });
+
+  it("handles USD wording and 'amount in upfront payment' order, plus 'worth up to'", () => {
+    const t = extractDealTerms(
+      "BioArctic will receive USD 30 million in upfront payment under the collaboration.",
+    );
+    expect(t.upfront).toMatch(/USD 30 million/i);
+
+    const w = extractDealTerms("Biogen to acquire RayThera in a deal worth up to $1 billion.");
+    expect(w.transactionValue).toMatch(/\$1 billion/i);
+  });
+
+  it("returns null for terms not present in the text (never invented)", () => {
+    const t = extractDealTerms("Pfizer to acquire an oncology biotech to expand its pipeline.");
+    expect(t.perShare).toBeNull();
+    expect(t.transactionValue).toBeNull();
+    expect(t.upfront).toBeNull();
+    expect(t.milestones).toBeNull();
+    expect(t.royalty).toBeNull();
+    expect(t.premium).toBeNull();
   });
 });

@@ -72,7 +72,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function DealSection({ d }: { d: DealDetail }) {
   const allTermsNull =
-    !d.upfront && !d.milestones && !d.royalty && !d.territory && !d.optionRights;
+    !d.upfront &&
+    !d.milestones &&
+    !d.royalty &&
+    !d.perShare &&
+    !d.transactionValue &&
+    !d.premium &&
+    !d.territory &&
+    !d.optionRights;
   const meta: [string, string | null][] = [
     ["Deal type", d.dealType],
     ["Asset", d.asset],
@@ -90,6 +97,9 @@ function DealSection({ d }: { d: DealDetail }) {
         ))}
         {!allTermsNull && (
           <>
+            <Row label="Per share" value={d.perShare} />
+            <Row label="Transaction value" value={d.transactionValue} />
+            <Row label="Premium" value={d.premium} />
             <Row label="Upfront" value={d.upfront} />
             <Row label="Milestones" value={d.milestones} />
             <Row label="Royalty" value={d.royalty} />
@@ -188,13 +198,7 @@ export function EventDrawer({
 
   if (!event) return null;
 
-  const tags = [
-    ...new Set(
-      [event.diseaseArea, event.modality, ...event.themes].filter(
-        (t): t is string => !!t,
-      ),
-    ),
-  ];
+  const tags = event.eventTags;
   const rt = event.readThrough;
   const hasReadThrough = !!(rt.directImpact || rt.themeImpact);
   const hasLink = event.source.url && event.source.url !== "#";
@@ -293,6 +297,20 @@ export function EventDrawer({
               </p>
             )}
           </Section>
+
+          {/* Company exposure — context, NOT event tags */}
+          {event.companyExposure.length > 0 && (
+            <Section title="Company exposure">
+              <p className="mb-1.5 text-[10px] italic leading-snug text-text-faint">
+                {event.company}&apos;s broader focus areas — not specific to this event.
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {event.companyExposure.map((t) => (
+                  <TagChip key={t}>{t}</TagChip>
+                ))}
+              </div>
+            </Section>
+          )}
         </div>
 
         {/* Footer */}

@@ -19,12 +19,14 @@ import {
   classifyType,
   extractAgency,
   extractDecision,
+  extractDealTerms,
   extractPhase,
 } from "./classify";
 import { sourceQuality } from "./sourceQuality";
 import { factualConfidence, overallConfidence } from "./confidence";
 import { buildReadThrough, buildSoWhat, type SoWhatInput } from "./sowhat";
 import { scoreRelevance } from "./sourceRelevance";
+import { companyExposure, deriveEventTags } from "./eventTags";
 
 const CROSS_TRIAL_CAVEAT =
   "Cross-trial comparisons are not like-for-like; populations and endpoints differ.";
@@ -48,22 +50,6 @@ function deriveFacts(headline: string, summary: string): string[] {
   return facts.slice(0, 3);
 }
 
-function pickDiseaseArea(text: string, entry: BioEntry | undefined): string | null {
-  if (!entry) return null;
-  const lower = text.toLowerCase();
-  return (
-    entry.diseaseAreas.find((d) => lower.includes(d.toLowerCase())) ??
-    entry.diseaseAreas[0] ??
-    null
-  );
-}
-
-function pickModality(text: string, entry: BioEntry | undefined): string | null {
-  if (!entry) return null;
-  const lower = text.toLowerCase();
-  return entry.modalities.find((m) => lower.includes(m.toLowerCase())) ?? null;
-}
-
 function buildDetail(
   type: EventType,
   text: string,
@@ -75,19 +61,25 @@ function buildDetail(
 ): EventDetail | null {
   switch (type) {
     case "deal": {
-      const dealType = /acquisition|acquir|buyout|takeover|tender offer/i.test(text)
-        ? "Acquisition"
-        : /licen[sc]|licensing/i.test(text)
-          ? "Licensing"
-          : /partnership|partner with|collaborat|joint venture/i.test(text)
-            ? "Partnership / collaboration"
-            : null;
+      const dealType = /tender offer/i.test(text)
+        ? "Tender offer"
+        : /acquisition|acquir|buyout|takeover/i.test(text)
+          ? "Acquisition"
+          : /licen[sc]|licensing/i.test(text)
+            ? "Licensing"
+            : /partnership|partner with|collaborat|joint venture/i.test(text)
+              ? "Partnership / collaboration"
+              : null;
+      const terms = extractDealTerms(text);
       return {
         kind: "deal",
         dealType,
-        upfront: null,
-        milestones: null,
-        royalty: null,
+        upfront: terms.upfront,
+        milestones: terms.milestones,
+        royalty: terms.royalty,
+        perShare: terms.perShare,
+        transactionValue: terms.transactionValue,
+        premium: terms.premium,
         territory: null,
         optionRights: null,
         asset,
@@ -147,8 +139,11 @@ export function buildEvent(
 
   const { type, certain } = classifyType(text);
   const impact: Impact = classifyImpact(text);
-  const diseaseArea = pickDiseaseArea(text, entry);
-  const modality = pickModality(text, entry);
+  // Tags are derived from the EVENT text, not the company's whole business.
+  const derived = deriveEventTags(text, entry);
+  const diseaseArea = derived.diseaseArea;
+  const modality = derived.modality;
+  const exposure = companyExposure(entry, derived.tags);
   const peers = entry ? resolvePeers(entry.peers) : [];
 
   const tier = sourceQuality(item.source);
@@ -191,7 +186,8 @@ export function buildEvent(
     type,
     diseaseArea,
     modality,
-    themes: entry?.themes ?? [],
+    eventTags: derived.tags,
+    companyExposure: exposure,
     impact,
     facts: deriveFacts(headline, summary),
     soWhat,

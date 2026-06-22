@@ -47,6 +47,24 @@ describe("buildEvent", () => {
     }
   });
 
+  it("derives event tags from the event, not the company (BBB shuttle, not Lilly's metabolic tags)", () => {
+    const e = buildEvent(
+      news({
+        headline: "BioArctic and Eli Lilly expand blood-brain barrier shuttle collaboration",
+        summary: "The deal targets antibody delivery across the BBB for neurodegeneration.",
+        source: "Business Wire",
+      }),
+      lly,
+      "LLY",
+      lly.company,
+    );
+    expect(e.eventTags).toContain("CNS");
+    expect(e.eventTags).not.toContain("Diabetes");
+    expect(e.eventTags).not.toContain("Incretin");
+    // Company-level areas are demoted to labeled exposure context.
+    expect(e.companyExposure).toContain("Diabetes");
+  });
+
   it("populates clinical detail only from source-backed cues (phase), leaving comparator null", () => {
     const e = buildEvent(
       news({

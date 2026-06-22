@@ -9,6 +9,7 @@ import type { BiopharmaEvent, EventType, Impact } from "./types";
 import { BIO_BY_SYMBOL, resolvePeers } from "./universe";
 import { buildReadThrough, buildSoWhat } from "./sowhat";
 import { scoreRelevance } from "./sourceRelevance";
+import { companyExposure, deriveEventTags } from "./eventTags";
 
 const now = Math.floor(Date.now() / 1000);
 const hrs = (h: number) => now - h * 3600;
@@ -99,9 +100,12 @@ const SEEDS: Seed[] = [
     detail: {
       kind: "deal",
       dealType: "Acquisition",
-      upfront: "Disclosed upfront (sample)",
-      milestones: "Development milestones (sample)",
+      upfront: "$400 million upfront (sample)",
+      milestones: "Up to $1 billion in milestones (sample)",
       royalty: null,
+      perShare: "$90.00 per share (sample)",
+      transactionValue: "Transaction value of $2.5 billion (sample)",
+      premium: "40% premium (sample)",
       territory: null,
       optionRights: null,
       asset: "Clinical-stage ADC (sample)",
@@ -185,13 +189,11 @@ export function demoEvents(): BiopharmaEvent[] {
   return SEEDS.map((s) => {
     const entry = BIO_BY_SYMBOL.get(s.symbol);
     const company = entry?.company ?? s.symbol;
-    const text = `${s.headline} ${s.facts.join(" ")}`.toLowerCase();
-    const diseaseArea =
-      entry?.diseaseAreas.find((d) => text.includes(d.toLowerCase())) ??
-      entry?.diseaseAreas[0] ??
-      null;
-    const modality =
-      entry?.modalities.find((m) => text.includes(m.toLowerCase())) ?? null;
+    const text = `${s.headline} ${s.facts.join(" ")}`;
+    const derived = deriveEventTags(text, entry);
+    const diseaseArea = derived.diseaseArea;
+    const modality = derived.modality;
+    const exposure = companyExposure(entry, derived.tags);
     const peers = entry ? resolvePeers(entry.peers) : [];
     const rel = scoreRelevance({
       headline: s.headline,
@@ -215,7 +217,8 @@ export function demoEvents(): BiopharmaEvent[] {
       type: s.type,
       diseaseArea,
       modality,
-      themes: entry?.themes ?? [],
+      eventTags: derived.tags,
+      companyExposure: exposure,
       impact: s.impact,
       facts: s.facts.slice(0, 3),
       soWhat: buildSoWhat(swInput),

@@ -88,6 +88,60 @@ export function extractAgency(text: string): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
+export interface DealTerms {
+  upfront: string | null;
+  milestones: string | null;
+  royalty: string | null;
+  perShare: string | null;
+  transactionValue: string | null;
+  premium: string | null;
+}
+
+// A monetary amount: "$2.5 billion", "USD 30 million", "US$1bn", "€400m".
+// AMT allows a bare amount; AMT_MAG requires a magnitude word (for looser
+// "worth $X" / "for $X" phrasings, to avoid matching trivial figures).
+const AMT = String.raw`(?:\$|US\$|USD\s?|€|EUR\s?)[\d,.]+\s*(?:billion|bn|million|mn|trillion|tn|[mbt])?`;
+const AMT_MAG = String.raw`(?:\$|US\$|USD\s?|€|EUR\s?)[\d,.]+\s*(?:billion|bn|million|mn|trillion|tn)`;
+
+const DEAL_TERM_RES: Record<keyof DealTerms, RegExp> = {
+  perShare: new RegExp(
+    String.raw`(?:\$|US\$|USD\s?)[\d,]+(?:\.\d+)?\s*(?:per share|a share|\/\s?share)`,
+    "i",
+  ),
+  transactionValue: new RegExp(
+    String.raw`(?:transaction|equity|enterprise|deal)\s+valu\w*(?:\s+(?:of|at))?\s+${AMT}` +
+      String.raw`|valu\w+\s+(?:at|of)\s+${AMT}` +
+      String.raw`|(?:deal\s+)?worth\s+(?:up to\s+)?${AMT_MAG}` +
+      String.raw`|\bfor\s+(?:up to\s+|approximately\s+|about\s+|around\s+|~)?${AMT_MAG}`,
+    "i",
+  ),
+  upfront: new RegExp(
+    `${AMT}` + String.raw`\s+(?:in\s+)?upfront|upfront(?:\s+payment)?\s+(?:of\s+)?${AMT}`,
+    "i",
+  ),
+  milestones: new RegExp(
+    `${AMT}` +
+      String.raw`\s+(?:in\s+)?(?:development\s+|regulatory\s+|sales\s+|commercial\s+)?milestones?` +
+      String.raw`|milestone\s+payments?\s+(?:of\s+|up to\s+)?${AMT}`,
+    "i",
+  ),
+  royalty: /(?:tiered\s+)?royalt\w*\s+(?:of\s+|up to\s+)?[\d.]+\s*%|[\d.]+\s*%\s+(?:tiered\s+)?royalt/i,
+  premium: /[\d.]+\s*%\s+premium|premium\s+of\s+[\d.]+\s*%/i,
+};
+
+/**
+ * Extract deal economics — ONLY where the term literally appears in the source
+ * text. Returns the verbatim matched phrase (no computation, no invention).
+ */
+export function extractDealTerms(text: string): DealTerms {
+  const out = {} as DealTerms;
+  for (const key of Object.keys(DEAL_TERM_RES) as (keyof DealTerms)[]) {
+    const m = text.match(DEAL_TERM_RES[key]);
+    out[key] = m ? m[0].trim() : null;
+  }
+  return out;
+}
+
 /** Regulatory decision label, only from explicit cues (never a date/timeline). */
 export function extractDecision(text: string): string | null {
   if (/\bcomplete response letter\b|\bcrl\b/i.test(text)) return "Complete Response Letter (CRL)";
