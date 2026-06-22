@@ -9,6 +9,7 @@
  * conflicting amounts/targets blocking a merge. No LLM, no network.
  */
 import type { BiopharmaEvent, CoverageSource, RelevanceTier } from "./types";
+import { BIOPHARMA_UNIVERSE, BIO_BY_SYMBOL } from "./universe";
 
 const WINDOW_S = 48 * 3600;
 const TOKEN_JACCARD_MIN = 0.5;
@@ -69,6 +70,95 @@ export function isLikelyAcquirer(headline: string, company: string): boolean {
   return nameWords.some((w) => before.includes(w));
 }
 
+// ---- cross-ticker deal fingerprinting ------------------------------------
+// Distinctive lowercase name tokens → ticker, so the ACQUIRER can be resolved
+// from the headline even when the article was served under another feed's ticker.
+const NAME_GENERIC = new Set([
+  "pharmaceuticals", "pharmaceutical", "pharma", "therapeutics", "sciences",
+  "biosciences", "bio", "biologics", "nordisk", "group", "inc", "corp", "co",
+  "plc", "ltd", "and",
+]);
+const COMPANY_TOKENS: { symbol: string; tokens: string[] }[] = BIOPHARMA_UNIVERSE.map(
+  (e) => ({
+    symbol: e.symbol,
+    tokens: e.company
+      .toLowerCase()
+      .split(/[\s&]+/)
+      .map((t) => t.replace(/[^a-z0-9]/g, ""))
+      .filter((t) => t.length >= 3 && !NAME_GENERIC.has(t)),
+  }),
+);
+
+/** The universe company appearing EARLIEST in the text = the likely acquirer
+ * (deal headlines lead with the buyer). Returns a ticker, or null. */
+function acquirerKey(text: string): string | null {
+  const lower = text.toLowerCase();
+  let best: string | null = null;
+  let bestIdx = Infinity;
+  for (const c of COMPANY_TOKENS) {
+    for (const tok of c.tokens) {
+      const idx = lower.search(new RegExp(`\\b${tok}\\b`));
+      if (idx >= 0 && idx < bestIdx) {
+        bestIdx = idx;
+        best = c.symbol;
+      }
+    }
+  }
+  return best;
+}
+
+/** Target via verb-form ("to buy X", "acquire X"), "deal with X", or noun-form
+ * ("X buyout"). Used only for cross-ticker fingerprinting. */
+function robustTargetKey(text: string): string | null {
+  const v = extractDealTarget(text);
+  if (v) return v.key;
+  // "X's deal/partnership/agreement with Y"
+  const w = text.match(/\b(?:deal|partnership|collaboration|agreement|tie-?up)\s+with\s+([A-Za-z][A-Za-z0-9&.\-]+)/i);
+  if (w && /^[A-Z]/.test(w[1])) {
+    const k = w[1].replace(TARGET_SUFFIX_RE, "").replace(/[.,]+$/, "").trim().toLowerCase();
+    if (k) return k;
+  }
+  const m = text.match(
+    /\b([A-Za-z][A-Za-z0-9&.\-]*(?:\s+[A-Za-z][A-Za-z0-9&.\-]*){0,3})\s+(?:buyout|takeover|acquisition)\b/i,
+  );
+  if (!m) return null;
+  const words = m[1]
+    .split(/\s+/)
+    .filter((w) => /^[A-Z]/.test(w) && !/^(billion|million|trillion|bn|mn|tn|deal|its|the|new)$/i.test(w));
+  const cleaned = words.join(" ").replace(TARGET_SUFFIX_RE, "").replace(/[.,]+$/, "").trim();
+  const cw = cleaned.split(/\s+/).filter(Boolean);
+  return cw.length ? cw[0].toLowerCase() : null;
+}
+
+function parseAmt(key: string): { n: number; u: string } | null {
+  const m = key.match(/^([\d.]+)([mbt])$/);
+  return m ? { n: parseFloat(m[1]), u: m[2] } : null;
+}
+/** Tolerant amount match — handles rounding ("$10.9B" vs "$11B"). */
+function amountsClose(a: string, b: string): boolean {
+  const pa = parseAmt(a);
+  const pb = parseAmt(b);
+  if (!pa || !pb) return a === b;
+  if (pa.u !== pb.u) return false; // different magnitude → not the same figure
+  const hi = Math.max(pa.n, pb.n);
+  return hi > 0 && Math.abs(pa.n - pb.n) / hi <= 0.15;
+}
+
+export interface DealFingerprint {
+  acquirer: string; // ticker
+  target: string;
+  amount: string | null;
+}
+/** A confident acquisition fingerprint, or null. Requires BOTH an acquirer
+ * (universe company) and a target — so passing mentions don't fingerprint. */
+export function dealFingerprint(text: string): DealFingerprint | null {
+  const acquirer = acquirerKey(text);
+  const target = robustTargetKey(text);
+  if (!acquirer || !target) return null;
+  if (target === acquirer.toLowerCase()) return null;
+  return { acquirer, target, amount: extractDealAmount(text)?.key ?? null };
+}
+
 const STOP = new Set([
   "the", "and", "for", "with", "its", "into", "from", "that", "this", "are", "has",
   "after", "amid", "over", "new", "inc", "corp", "ltd", "plc", "stock", "shares",
@@ -91,24 +181,33 @@ const textOf = (e: BiopharmaEvent) => `${e.headline} ${e.facts.join(" ")}`;
 
 /** Do two events describe the same underlying event? Conservative. */
 export function sameEvent(a: BiopharmaEvent, b: BiopharmaEvent): boolean {
-  if (a.symbol !== b.symbol) return false;
-  if (a.type !== b.type) return false;
   if (Math.abs(a.source.datetime - b.source.datetime) > WINDOW_S) return false;
 
   const ta = textOf(a);
   const tb = textOf(b);
+
+  // Cross-ticker deal path: when BOTH headlines are confident acquisitions,
+  // merge iff same acquirer + same target (amount must not strongly conflict).
+  // This is terminal — two distinct fingerprinted deals are NOT the same event.
+  const fa = dealFingerprint(ta);
+  const fb = dealFingerprint(tb);
+  if (fa && fb) {
+    if (fa.acquirer !== fb.acquirer || fa.target !== fb.target) return false;
+    if (fa.amount && fb.amount && !amountsClose(fa.amount, fb.amount)) return false;
+    return true;
+  }
+
+  // Same-ticker path: needs same ticker + type + a corroborating signal.
+  if (a.symbol !== b.symbol) return false;
+  if (a.type !== b.type) return false;
   const amtA = extractDealAmount(ta)?.key;
   const amtB = extractDealAmount(tb)?.key;
   const tgtA = extractDealTarget(ta)?.key;
   const tgtB = extractDealTarget(tb)?.key;
-
-  // Conflicting strong signals → definitely different events.
   if (amtA && amtB && amtA !== amtB) return false;
   if (tgtA && tgtB && tgtA !== tgtB) return false;
-  // Matching strong signal → same event.
   if (amtA && amtB && amtA === amtB) return true;
   if (tgtA && tgtB && tgtA === tgtB) return true;
-  // Otherwise fall back to headline-token overlap (high bar).
   return jaccard(tokens(a.headline), tokens(b.headline)) >= TOKEN_JACCARD_MIN;
 }
 
@@ -121,18 +220,38 @@ const REL_RANK: Record<RelevanceTier, number> = {
   opinion_low_signal: 4,
 };
 
+const ROUNDUP_RE = /[|;]|stock movers|\bmovers\b|watchlist|round-?up|things to know|what to watch/i;
+
+/** Penalty for poor primary candidates: multi-topic roundups and amount-less
+ * deal headlines should not become the card's title when a clean one exists. */
+function demerit(e: BiopharmaEvent): number {
+  let d = 0;
+  if (ROUNDUP_RE.test(e.headline)) d += 2;
+  if (!extractDealAmount(textOf(e))) d += 1;
+  return d;
+}
+
 function byPrimary(a: BiopharmaEvent, b: BiopharmaEvent): number {
   const r = REL_RANK[a.relevance] - REL_RANK[b.relevance];
   if (r !== 0) return r;
+  const dm = demerit(a) - demerit(b);
+  if (dm !== 0) return dm;
   // Tie-break: factual density, then recency.
   const dens = textOf(b).length - textOf(a).length;
   if (dens !== 0) return dens;
   return b.source.datetime - a.source.datetime;
 }
 
-function merge(members: BiopharmaEvent[]): BiopharmaEvent {
+function merge(members: BiopharmaEvent[], acquirerSym?: string | null): BiopharmaEvent {
   if (members.length === 1) return { ...members[0], coverageCount: 1 };
-  const sorted = [...members].sort(byPrimary);
+  // Prefer the acquirer's own article as primary, then quality/density/recency.
+  const sorted = [...members].sort((a, b) => {
+    if (acquirerSym) {
+      const r = (a.symbol === acquirerSym ? 0 : 1) - (b.symbol === acquirerSym ? 0 : 1);
+      if (r !== 0) return r;
+    }
+    return byPrimary(a, b);
+  });
   const [primary, ...others] = sorted;
   const coverage: CoverageSource[] = others.map((o) => ({
     name: o.source.name,
@@ -141,7 +260,14 @@ function merge(members: BiopharmaEvent[]): BiopharmaEvent {
     tier: o.source.tier,
     datetime: o.source.datetime,
   }));
-  return { ...primary, coverageCount: members.length, coverage };
+  let out: BiopharmaEvent = { ...primary, coverageCount: members.length, coverage };
+  // If the deal is clearly the acquirer's but the primary article came from a
+  // cross-posted ticker feed, re-attribute the card to the acquirer.
+  if (acquirerSym && out.symbol !== acquirerSym) {
+    const co = BIO_BY_SYMBOL.get(acquirerSym);
+    if (co) out = { ...out, symbol: acquirerSym, company: co.company };
+  }
+  return out;
 }
 
 /** Cluster same-event articles into single events (each carrying coverage). */
@@ -152,5 +278,8 @@ export function clusterEvents(events: BiopharmaEvent[]): BiopharmaEvent[] {
     if (cluster) cluster.push(e);
     else clusters.push([e]);
   }
-  return clusters.map(merge);
+  return clusters.map((c) => {
+    const acquirerSym = c.map((e) => dealFingerprint(textOf(e))?.acquirer).find((s): s is string => !!s) ?? null;
+    return merge(c, acquirerSym);
+  });
 }

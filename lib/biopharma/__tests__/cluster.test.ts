@@ -92,6 +92,58 @@ describe("clusterEvents — same-event dedup", () => {
   });
 });
 
+describe("clusterEvents — cross-ticker deal coverage", () => {
+  it("clusters AbbVie–Apogee articles served under ABBV, LLY and REGN into one ABBV event", () => {
+    const events = [
+      ev("abbv", "AbbVie deepens immunology legacy in $10.9bn Apogee buyout", "Business Wire", "ABBV"),
+      ev("lly", "Why AbbVie Is Spending $11 Billion to Buy Apogee Therapeutics", "Yahoo", "LLY"),
+      ev("regn", "AbbVie’s $10.9 Billion Apogee Therapeutics Buyout Protects Its Immunology Crown", "Reuters", "REGN"),
+    ];
+    const clustered = clusterEvents(events);
+    expect(clustered).toHaveLength(1);
+    expect(clustered[0].coverageCount).toBe(3);
+    // re-attributed to the acquirer, not the LLY/REGN feed ticker
+    expect(clustered[0].symbol).toBe("ABBV");
+    expect(clustered[0].company).toBe("AbbVie");
+    expect(clustered[0].coverage).toHaveLength(2);
+  });
+
+  it("attributes the card to the acquirer even with NO ABBV-feed article present", () => {
+    const clustered = clusterEvents([
+      ev("lly", "Why AbbVie Is Spending $11 Billion to Buy Apogee Therapeutics", "Yahoo", "LLY"),
+      ev("regn", "AbbVie’s $10.9 Billion Apogee Therapeutics Buyout Protects Its Immunology Crown", "Reuters", "REGN"),
+    ]);
+    expect(clustered).toHaveLength(1);
+    expect(clustered[0].symbol).toBe("ABBV");
+    expect(clustered[0].coverageCount).toBe(2);
+  });
+
+  it("folds a 'Deal with X' roundup into the same acquisition event", () => {
+    const clustered = clusterEvents([
+      ev("abbv", "AbbVie deepens immunology legacy in $10.9bn Apogee buyout", "Business Wire", "ABBV"),
+      ev("mv", "AbbVie's Deal with Apogee; Regenxbio Moves on Gene Therapy Drug | Stock Movers", "Yahoo", "ABBV"),
+    ]);
+    expect(clustered).toHaveLength(1);
+    expect(clustered[0].coverageCount).toBe(2);
+  });
+
+  it("does NOT merge a cross-ticker same-sector mention lacking acquirer+target", () => {
+    const clustered = clusterEvents([
+      ev("abbv", "AbbVie to acquire Apogee for $10.9 billion", "Reuters", "ABBV"),
+      ev("regn", "Regeneron defends its immunology franchise amid sector M&A", "Reuters", "REGN"),
+    ]);
+    expect(clustered).toHaveLength(2);
+  });
+
+  it("does NOT merge different acquirers buying different targets", () => {
+    const clustered = clusterEvents([
+      ev("a", "AbbVie to acquire Apogee for $10.9 billion", "Reuters", "ABBV"),
+      ev("b", "Merck to acquire Harpoon for $0.7 billion", "Reuters", "MRK"),
+    ]);
+    expect(clustered).toHaveLength(2);
+  });
+});
+
 describe("clustered deterministic So What", () => {
   it("is event-specific (target + value + theme), not boilerplate", () => {
     const e = ev(
