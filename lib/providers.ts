@@ -97,6 +97,13 @@ function isCrypto(symbol: string): boolean {
   return /-USD$/i.test(symbol);
 }
 
+/** Yahoo-quoted index symbols ("^GSPC", "^IXIC", "^VIX"). Finnhub's free tier
+ * can't quote indices, and the banner must show the index LEVEL itself — not a
+ * tracking ETF (SPY ≠ S&P 500). Routed to Yahoo like international symbols. */
+function isYahooIndex(symbol: string): boolean {
+  return symbol.startsWith("^");
+}
+
 /** Any Hyperliquid perp (crypto coin or "AAPL-XYZ" tradfi perp). */
 function isHlPerp(symbol: string): boolean {
   return isCrypto(symbol) || isHlTradfi(symbol);
@@ -167,8 +174,9 @@ export async function getQuote(symbol: string): Promise<Quote> {
     if (isCrypto(symbol)) return getYahooQuote(symbol);
     return lastGoodQuote.get(symbol) ?? emptyQuote(symbol);
   }
-  // International symbols always go to Yahoo (works with or without a key).
-  if (isInternational(symbol)) return getYahooQuote(symbol);
+  // Indices + international symbols go to Yahoo (Finnhub's free tier can't quote
+  // them; works with or without a key).
+  if (isYahooIndex(symbol) || isInternational(symbol)) return getYahooQuote(symbol);
   // No key → demo mode (a banner tells the user it's simulated).
   if (!hasFinnhub) return mockQuote(symbol);
   try {

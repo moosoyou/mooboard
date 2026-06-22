@@ -3,13 +3,16 @@
 import { useQuotes } from "@/lib/hooks";
 import { fmtPct, fmtPrice } from "@/lib/format";
 
-const TAPE_SYMBOLS = ["SPY", "QQQ", "DIA", "IWM", "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "META", "GOOGL", "JPM"];
+// Indices are real Yahoo index symbols (the index level itself, not a tracking
+// ETF), so "S&P 500" shows ~6800 rather than SPY's ~$600 share price.
+const TAPE_SYMBOLS = ["^GSPC", "^IXIC", "^DJI", "^RUT", "^VIX", "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "META", "GOOGL", "JPM"];
 
 const LABELS: Record<string, string> = {
-  SPY: "S&P 500",
-  QQQ: "NASDAQ",
-  DIA: "DOW",
-  IWM: "RUSSELL",
+  "^GSPC": "S&P 500",
+  "^IXIC": "NASDAQ",
+  "^DJI": "DOW",
+  "^RUT": "RUSSELL",
+  "^VIX": "VIX",
 };
 
 export function TickerTape() {
