@@ -7,7 +7,7 @@
 export type Confidence = "low" | "medium" | "high";
 
 export interface LlmProvider {
-  readonly id: "openai";
+  readonly id: "openai" | "anthropic";
   readonly model: string;
   /**
    * Return a parsed JSON object conforming to the supplied JSON schema, or

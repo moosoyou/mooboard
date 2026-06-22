@@ -12,6 +12,7 @@ import type {
   PeerReadThrough,
 } from "../types";
 import { OpenAiProvider } from "./openai";
+import { AnthropicProvider } from "./anthropic";
 import { ENRICHMENT_JSON_SCHEMA, coerceOutput } from "./schema";
 import { clampConfidence, hasForbiddenClaim, numericProvenanceGuard } from "./guards";
 import type { EnrichmentOutput, EnrichmentSource, LlmProvider } from "./types";
@@ -21,13 +22,72 @@ export interface EnrichmentResult {
   enriched: boolean;
 }
 
+const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+/** Current Claude Sonnet; override via BIOPHARMA_LLM_MODEL with a valid model
+ * from the Anthropic Console if this id is not available to your account. */
+const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5-20250929";
+
+interface ProviderDiag {
+  provider_env: "openai" | "anthropic" | "none-or-missing" | "other" | "injected";
+  selected: "openai" | "anthropic" | null;
+  key_present: boolean;
+  model: string | null;
+}
+
+/** Resolve the configured provider plus sanitized diagnostics (no secrets). */
+function selectProvider(): { provider: LlmProvider | null; diag: ProviderDiag } {
+  const raw = process.env.BIOPHARMA_LLM_PROVIDER?.trim();
+  const envModel = process.env.BIOPHARMA_LLM_MODEL?.trim() || null;
+
+  if (raw === "openai") {
+    const key = process.env.OPENAI_API_KEY?.trim();
+    const model = envModel || DEFAULT_OPENAI_MODEL;
+    if (!key)
+      return { provider: null, diag: { provider_env: "openai", selected: null, key_present: false, model } };
+    return {
+      provider: new OpenAiProvider(key, model),
+      diag: { provider_env: "openai", selected: "openai", key_present: true, model },
+    };
+  }
+  if (raw === "anthropic") {
+    const key = process.env.ANTHROPIC_API_KEY?.trim();
+    const model = envModel || DEFAULT_ANTHROPIC_MODEL;
+    if (!key)
+      return { provider: null, diag: { provider_env: "anthropic", selected: null, key_present: false, model } };
+    return {
+      provider: new AnthropicProvider(key, model),
+      diag: { provider_env: "anthropic", selected: "anthropic", key_present: true, model },
+    };
+  }
+  const category = !raw || raw === "none" ? "none-or-missing" : "other";
+  return { provider: null, diag: { provider_env: category, selected: null, key_present: false, model: envModel } };
+}
+
 /** Resolve the configured provider, or null (→ deterministic, no-op). */
 export function getProvider(): LlmProvider | null {
-  if (process.env.BIOPHARMA_LLM_PROVIDER?.trim() !== "openai") return null;
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) return null;
-  const model = process.env.BIOPHARMA_LLM_MODEL?.trim() || "gpt-4o-mini";
-  return new OpenAiProvider(key, model);
+  return selectProvider().provider;
+}
+
+/** Sanitized, server-side diagnostics for provider selection / fallback reason.
+ * Never logs secrets or raw errors; silenced under test. */
+function logDiag(fields: Record<string, unknown>): void {
+  if (process.env.NODE_ENV === "test") return;
+  try {
+    console.info(`[biopharma-enrich] ${JSON.stringify(fields)}`);
+  } catch {
+    /* never let logging throw */
+  }
+}
+
+/** Classify a thrown error into a sanitized reason + optional HTTP status. */
+function failureReason(err: unknown): { reason: string; http_status?: number } {
+  if (err instanceof Error && err.name === "AbortError") return { reason: "timeout" };
+  if (err instanceof SyntaxError) return { reason: "parse-error" };
+  const msg = err instanceof Error ? err.message : String(err);
+  const m = msg.match(/(?:OpenAI|Anthropic)\s+(\d{3})/);
+  if (m) return { reason: "api-error", http_status: Number(m[1]) };
+  if (/timeout|abort/i.test(msg)) return { reason: "timeout" };
+  return { reason: "error" };
 }
 
 const SYSTEM = [
@@ -199,24 +259,47 @@ const cache = new Map<string, { exp: number; val: EnrichmentResult }>();
 const cacheKey = (e: BiopharmaEvent, p: LlmProvider) =>
   `${e.id}|${e.source.url}|${e.headline}|${p.id}|${p.model}`;
 
-/** Enrich one event on demand. Falls back to the deterministic event on any
- * failure or when no provider is configured. */
+/**
+ * Enrich one event on demand. Falls back to the deterministic event on any
+ * failure or when no provider is configured. Pass `provider` explicitly (incl.
+ * `null`) in tests; omit it in production to resolve from env + emit diagnostics.
+ */
 export async function enrichEvent(
   event: BiopharmaEvent,
-  provider: LlmProvider | null = getProvider(),
+  provider?: LlmProvider | null,
 ): Promise<EnrichmentResult> {
-  if (!provider) return { event, enriched: false };
-  const key = cacheKey(event, provider);
+  const resolved = provider === undefined ? selectProvider() : null;
+  const p = provider === undefined ? resolved!.provider : provider;
+  const diag: ProviderDiag = resolved
+    ? resolved.diag
+    : { provider_env: "injected", selected: p?.id ?? null, key_present: !!p, model: p?.model ?? null };
+
+  if (!p) {
+    logDiag({ ...diag, enriched: false, cache_hit: false, reason: "no-provider" });
+    return { event, enriched: false };
+  }
+
+  const key = cacheKey(event, p);
   const hit = cache.get(key);
-  if (hit && hit.exp > Date.now()) return hit.val;
+  if (hit && hit.exp > Date.now()) {
+    logDiag({ ...diag, enriched: hit.val.enriched, cache_hit: true });
+    return hit.val;
+  }
 
   const src = buildSource(event);
   try {
-    const raw = await provider.complete(SYSTEM, buildUser(src), ENRICHMENT_JSON_SCHEMA);
+    const raw = await p.complete(SYSTEM, buildUser(src), ENRICHMENT_JSON_SCHEMA);
     const result = applyEnrichment(event, raw, `${src.headline} ${src.factsText}`);
     if (result.enriched) cache.set(key, { exp: Date.now() + TTL, val: result });
+    logDiag({
+      ...diag,
+      enriched: result.enriched,
+      cache_hit: false,
+      ...(result.enriched ? {} : { reason: "guard-rejection" }),
+    });
     return result;
-  } catch {
+  } catch (err) {
+    logDiag({ ...diag, enriched: false, cache_hit: false, ...failureReason(err) });
     return { event, enriched: false };
   }
 }
