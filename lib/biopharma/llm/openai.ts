@@ -6,7 +6,7 @@
 import type { LlmProvider } from "./types";
 
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
-const TIMEOUT_MS = 9000;
+const TIMEOUT_MS = 15_000;
 
 export class OpenAiProvider implements LlmProvider {
   readonly id = "openai" as const;

@@ -231,7 +231,7 @@ export function EventDrawer({
             </div>
             <p className="mt-1.5 text-sm leading-snug text-text">{ev.headline}</p>
             {enriching && (
-              <p className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">
+              <p className="mt-1 animate-pulse text-[10px] uppercase tracking-wider text-text-faint">
                 Enriching from source…
               </p>
             )}

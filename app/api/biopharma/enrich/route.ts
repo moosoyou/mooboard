@@ -3,6 +3,9 @@ import { enrichEvent } from "@/lib/biopharma/llm/enrich";
 import type { BiopharmaEvent } from "@/lib/biopharma/types";
 
 export const dynamic = "force-dynamic";
+// Allow the on-demand LLM call (up to ~20s provider timeout) to finish before
+// the platform kills the function. Clamped to the deployment plan's max.
+export const maxDuration = 30;
 
 /**
  * On-demand, source-grounded LLM enrichment for a SINGLE event (drawer open).

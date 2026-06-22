@@ -10,7 +10,7 @@ import type { LlmProvider } from "./types";
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
 const TOOL_NAME = "emit_biopharma_enrichment";
-const TIMEOUT_MS = 9000;
+const TIMEOUT_MS = 20_000;
 
 export class AnthropicProvider implements LlmProvider {
   readonly id = "anthropic" as const;
