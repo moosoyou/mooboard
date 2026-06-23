@@ -2,10 +2,11 @@ import "server-only";
 import type { NewsItem } from "../types";
 import { getNews, hasFinnhub } from "../providers";
 import type { BiopharmaEvent, BiopharmaEventsResponse } from "./types";
-import { BIOPHARMA_UNIVERSE, BIO_BY_SYMBOL } from "./universe";
+import { BIO_BY_SYMBOL, BIO_SYMBOLS } from "./universe";
 import { buildEvent } from "./build";
 import { demoEvents } from "./demo";
 import { clusterEvents } from "./cluster";
+import { selectNewsCandidates } from "./sourceSelection";
 import {
   ageHours,
   feedMeta,
@@ -15,11 +16,11 @@ import {
   shouldDrop,
 } from "./sourceRelevance";
 
-/** Tickers to fetch live news for (top slice of the universe — bounded to stay
- * within the Finnhub free tier; one company-news call per ticker). */
-const LIVE_LIMIT = 16;
-/** Recent candidates considered per ticker before relevance filtering. */
-const PER_TICKER = 5;
+/** Fetch the full curated biopharma symbol set. One company-news call per unique
+ * ticker; with the 5-minute assembled-feed cache this stays comfortably below
+ * Finnhub's per-minute free-tier ceiling while avoiding blind spots in mid-cap
+ * clinical/regulatory/deal names. */
+const LIVE_SYMBOLS = BIO_SYMBOLS;
 const MAX_EVENTS = 45;
 /** Assembled-feed cache TTL — aligned with the ~5 min client poll so repeated
  * requests don't re-hit Finnhub, keeping us within the free tier. */
@@ -41,7 +42,9 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
   }
   if (liveCache && liveCache.exp > now) return liveCache.data;
 
-  const targets = BIOPHARMA_UNIVERSE.slice(0, LIVE_LIMIT);
+  const targets = LIVE_SYMBOLS.map((symbol) => BIO_BY_SYMBOL.get(symbol)).filter(
+    (entry): entry is NonNullable<typeof entry> => !!entry,
+  );
   const lists = await Promise.all(
     targets.map(async (entry) => {
       try {
@@ -59,8 +62,8 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
   const candidates: BiopharmaEvent[] = [];
   const seen = new Set<string>();
   for (const { entry, items } of lists) {
-    const recent = [...items].sort((a, b) => b.datetime - a.datetime).slice(0, PER_TICKER);
-    for (const item of recent) {
+    const selected = selectNewsCandidates(items);
+    for (const item of selected) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       const age = ageHours(item.datetime, nowSec);
