@@ -73,6 +73,14 @@ describe("pmLens", () => {
       "official-anchor",
     ]);
     expect(snapshot.focusCards[0].kicker).toContain("high priority");
+    expect(snapshot.calendarGradeStats).toMatchObject({
+      totalCatalysts: 1,
+      calendarGradeReady: 1,
+      officialAnchoredCatalysts: 1,
+      mediaDiscoveredCatalysts: 0,
+      timingToVerify: 0,
+    });
+    expect(snapshot.verificationQueue).toEqual([]);
   });
 
   it("keeps source mix and official-source lanes explicit", () => {
@@ -93,5 +101,44 @@ describe("pmLens", () => {
     expect(lanes.find((l) => l.id === "company-ir")?.currentAnchors).toBeGreaterThan(0);
     expect(lanes.find((l) => l.id === "regulatory")?.currentAnchors).toBeGreaterThan(0);
     expect(lanes.find((l) => l.id === "conferences")?.currentAnchors).toBeGreaterThan(0);
+  });
+
+  it("separates calendar-grade catalysts from media-discovered verification rows", () => {
+    const events = [
+      event({
+        id: "official-dated",
+        type: "regulatory",
+        headline: "ABC Bio announces FDA PDUFA target action date of July 10, 2026",
+        facts: ["ABC Bio announces FDA PDUFA target action date of July 10, 2026"],
+        source: { name: "Business Wire", url: "#", tier: "official-pr", datetime: NOW / 1000 },
+      }),
+      event({
+        id: "media-tba",
+        type: "clinical",
+        symbol: "XYZ",
+        company: "XYZ Pharma",
+        headline: "XYZ Pharma is expected to present Phase 2 data at an upcoming conference",
+        facts: ["XYZ Pharma is expected to present Phase 2 data at an upcoming conference"],
+        source: { name: "Reuters", url: "#", tier: "reputable-media", datetime: NOW / 1000 },
+        relevance: "reputable_media",
+      }),
+    ];
+
+    const snapshot = buildPMLensSnapshot(events, NOW);
+    expect(snapshot.calendarGradeStats).toMatchObject({
+      totalCatalysts: 2,
+      calendarGradeReady: 1,
+      officialAnchoredCatalysts: 1,
+      mediaDiscoveredCatalysts: 1,
+      timingToVerify: 1,
+    });
+    expect(snapshot.verificationQueue).toEqual([
+      expect.objectContaining({
+        symbol: "XYZ",
+        lane: "clinicaltrials",
+        reason: "media-discovered; official anchor and timing still needed",
+      }),
+    ]);
+    expect(snapshot.officialSourceLanes.find((l) => l.id === "clinicaltrials")?.verificationQueue).toBe(1);
   });
 });

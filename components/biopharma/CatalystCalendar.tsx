@@ -47,6 +47,13 @@ function priorityClass(priority: CatalystPriority): string {
   return "border-border-strong text-text-faint";
 }
 
+function sourceStatus(item: CatalystItem): { label: string; className: string } {
+  const official = ["official-pr", "regulatory-filing", "conference"].includes(item.event.source.tier);
+  if (official && item.timing.kind !== "tba") return { label: "Calendar-grade", className: "text-up" };
+  if (official) return { label: "Timing to verify", className: "text-accent-2" };
+  return { label: "Official verify", className: "text-accent" };
+}
+
 function urgencyClass(urgency: CatalystUrgency): string {
   if (urgency === "overdue") return "text-down";
   if (urgency === "next-30d") return "text-accent";
@@ -100,6 +107,7 @@ function CatalystTable({
           </div>
           {items.map((item) => {
             const e = item.event;
+            const status = sourceStatus(item);
             return (
               <button
                 key={item.id}
@@ -137,6 +145,7 @@ function CatalystTable({
                   {item.insight}
                 </div>
                 <div className="text-right text-[9px] uppercase tracking-wider text-text-faint">
+                  <div className={`mb-1 font-semibold ${status.className}`}>{status.label}</div>
                   {e.source.url && e.source.url !== "#" ? (
                     <a
                       href={e.source.url}
@@ -205,8 +214,10 @@ export function CatalystCalendar({
                   {lane.currentAnchors}
                 </span>
               </div>
-              <div className="mt-1 text-[9px] uppercase tracking-wider text-accent-2/80">
-                {lane.cadence}
+              <div className="mt-1 flex flex-wrap gap-1 text-[9px] uppercase tracking-wider">
+                <span className="text-accent-2/80">{lane.cadence}</span>
+                <span className="text-text-faint">· cal {lane.calendarAnchors}</span>
+                {lane.verificationQueue > 0 && <span className="text-accent">· verify {lane.verificationQueue}</span>}
               </div>
             </div>
           ))}

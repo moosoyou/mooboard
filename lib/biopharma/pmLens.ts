@@ -27,6 +27,27 @@ export interface OfficialSourceLane {
   cadence: string;
   rationale: string;
   currentAnchors: number;
+  /** Catalyst rows that are official/public-source anchored in this lane. */
+  calendarAnchors: number;
+  /** Catalyst rows that still need an official/public timing or event check. */
+  verificationQueue: number;
+}
+
+export interface CalendarGradeStats {
+  totalCatalysts: number;
+  calendarGradeReady: number;
+  officialAnchoredCatalysts: number;
+  mediaDiscoveredCatalysts: number;
+  timingToVerify: number;
+}
+
+export interface VerificationQueueItem {
+  id: string;
+  label: string;
+  symbol: string;
+  timing: string;
+  lane: string;
+  reason: string;
 }
 
 export interface PMLensSnapshot {
@@ -37,6 +58,8 @@ export interface PMLensSnapshot {
   sourceMix: SourceMixItem[];
   focusCards: PMLensFocusCard[];
   officialSourceLanes: OfficialSourceLane[];
+  calendarGradeStats: CalendarGradeStats;
+  verificationQueue: VerificationQueueItem[];
 }
 
 const OFFICIAL_TIERS: SourceTier[] = ["official-pr", "regulatory-filing", "conference"];
@@ -93,6 +116,55 @@ function upcomingCatalyst(catalysts: CatalystItem[]): CatalystItem | undefined {
   return catalysts.find((c) => c.urgency === "next-30d" || c.urgency === "next-90d") ?? catalysts[0];
 }
 
+function laneIdForCatalyst(catalyst: CatalystItem): string {
+  if (catalyst.category === "regulatory") return "regulatory";
+  if (catalyst.category === "clinical-readout") return "clinicaltrials";
+  if (catalyst.category === "conference") return "conferences";
+  if (catalyst.category === "deal-close") return "company-ir";
+  return catalyst.event.source.tier === "regulatory-filing" ? "regulatory" : "company-ir";
+}
+
+function verificationReason(catalyst: CatalystItem): string | null {
+  const needsOfficial = !isOfficialAnchor(catalyst.event);
+  const needsTiming = catalyst.timing.kind === "tba";
+  if (needsOfficial && needsTiming) return "media-discovered; official anchor and timing still needed";
+  if (needsOfficial) return "media-discovered; verify against official/public source";
+  if (needsTiming) return "official anchor present; timing still not pinned";
+  return null;
+}
+
+function isCalendarGradeReady(catalyst: CatalystItem): boolean {
+  return isOfficialAnchor(catalyst.event) && catalyst.timing.kind !== "tba";
+}
+
+function calendarGradeStats(catalysts: CatalystItem[]): CalendarGradeStats {
+  return {
+    totalCatalysts: catalysts.length,
+    calendarGradeReady: catalysts.filter(isCalendarGradeReady).length,
+    officialAnchoredCatalysts: catalysts.filter((c) => isOfficialAnchor(c.event)).length,
+    mediaDiscoveredCatalysts: catalysts.filter((c) => !isOfficialAnchor(c.event)).length,
+    timingToVerify: catalysts.filter((c) => c.timing.kind === "tba").length,
+  };
+}
+
+function verificationQueue(catalysts: CatalystItem[]): VerificationQueueItem[] {
+  return catalysts
+    .map((catalyst) => {
+      const reason = verificationReason(catalyst);
+      if (!reason) return null;
+      return {
+        id: catalyst.id,
+        label: catalyst.label,
+        symbol: catalyst.event.symbol,
+        timing: catalyst.timing.label,
+        lane: laneIdForCatalyst(catalyst),
+        reason,
+      } satisfies VerificationQueueItem;
+    })
+    .filter((item): item is VerificationQueueItem => !!item)
+    .slice(0, 4);
+}
+
 export function sourceMix(events: BiopharmaEvent[]): SourceMixItem[] {
   const total = events.length || 1;
   const counts = new Map<SourceTier, number>();
@@ -104,41 +176,52 @@ export function sourceMix(events: BiopharmaEvent[]): SourceMixItem[] {
   })).filter((item) => item.count > 0);
 }
 
-export function officialSourceLanes(events: BiopharmaEvent[]): OfficialSourceLane[] {
+export function officialSourceLanes(events: BiopharmaEvent[], catalysts = deriveCatalystItems(events)): OfficialSourceLane[] {
   const officialEvents = events.filter(isOfficialAnchor);
   const regulatorAnchors = officialEvents.filter((e) => e.source.tier === "regulatory-filing" || e.type === "regulatory").length;
   const trialAnchors = officialEvents.filter((e) => e.type === "clinical" || /clinicaltrials\.gov|trial|phase/i.test(`${e.source.name} ${e.headline}`)).length;
   const conferenceAnchors = officialEvents.filter((e) => e.source.tier === "conference" || /conference|asco|esmo|ash|aacr|aha|ada|easl/i.test(e.headline)).length;
   const irAnchors = officialEvents.filter((e) => e.source.tier === "official-pr" || e.relevance === "official_or_wire").length;
 
+  const laneCalendarAnchors = (laneId: string) => catalysts.filter((c) => laneIdForCatalyst(c) === laneId && isOfficialAnchor(c.event)).length;
+  const laneQueue = (laneId: string) => catalysts.filter((c) => laneIdForCatalyst(c) === laneId && !!verificationReason(c)).length;
+
   return [
     {
       id: "company-ir",
       label: "Company IR / PR",
-      cadence: "refresh with feed TTL; promote only source-backed events",
+      cadence: "active via official PR/wire feed refresh",
       rationale: "Primary anchor for deal terms, topline releases, label language, guidance, and management framing.",
       currentAnchors: irAnchors,
+      calendarAnchors: laneCalendarAnchors("company-ir"),
+      verificationQueue: laneQueue("company-ir"),
     },
     {
       id: "regulatory",
       label: "FDA / EMA / SEC",
-      cadence: "scheduled public-source lane next",
+      cadence: "verify PDUFA/AdCom/filing rows before calendar-grade",
       rationale: "Official decisions, AdCom/PDUFA signals, 8-Ks, and label scope should drive the calendar before media recaps.",
       currentAnchors: regulatorAnchors,
+      calendarAnchors: laneCalendarAnchors("regulatory"),
+      verificationQueue: laneQueue("regulatory"),
     },
     {
       id: "clinicaltrials",
       label: "ClinicalTrials.gov",
-      cadence: "scheduled public-source lane next",
+      cadence: "verify readout/status rows before calendar-grade",
       rationale: "Trial status, primary-completion shifts, enrollment changes, and endpoint updates are often incremental before headlines.",
       currentAnchors: trialAnchors,
+      calendarAnchors: laneCalendarAnchors("clinicaltrials"),
+      verificationQueue: laneQueue("clinicaltrials"),
     },
     {
       id: "conferences",
       label: "Congress calendars",
-      cadence: "scheduled public-source lane next",
+      cadence: "verify abstract/late-breaker windows before calendar-grade",
       rationale: "ASCO/ESMO/ASH/AACR/AHA/ADA/EASL abstract and late-breaker calendars turn scattered headlines into investable event windows.",
       currentAnchors: conferenceAnchors,
+      calendarAnchors: laneCalendarAnchors("conferences"),
+      verificationQueue: laneQueue("conferences"),
     },
   ];
 }
@@ -194,6 +277,9 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
     },
   ];
 
+  const stats = calendarGradeStats(catalysts);
+  const queue = verificationQueue(catalysts);
+
   return {
     totalEvents: events.length,
     officialAnchors: events.filter(isOfficialAnchor).length,
@@ -201,6 +287,8 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
     highImpactEvents: events.filter((e) => ["clinical", "regulatory", "deal"].includes(e.type) && e.impact !== "unclear").length,
     sourceMix: sourceMix(events),
     focusCards: cards,
-    officialSourceLanes: officialSourceLanes(events),
+    officialSourceLanes: officialSourceLanes(events, catalysts),
+    calendarGradeStats: stats,
+    verificationQueue: queue,
   };
 }

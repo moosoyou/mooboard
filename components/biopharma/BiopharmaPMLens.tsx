@@ -94,11 +94,13 @@ export function BiopharmaPMLens({ events, onOpen }: { events: BiopharmaEvent[]; 
               <div className="text-[9px] uppercase tracking-wider text-text-faint">official anchored</div>
             </div>
           </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <Stat label="events" value={snapshot.totalEvents} hint="Current source-filtered feed window." />
             <Stat label="official anchors" value={snapshot.officialAnchors} hint="Company, filing, regulator, or conference-quality primary sources." />
             <Stat label="high confidence" value={snapshot.highConfidence} hint="Factual confidence strong enough for first-pass PM triage." />
             <Stat label="high-impact tape" value={snapshot.highImpactEvents} hint="Clinical, regulatory, or deal items with directional impact." />
+            <Stat label="calendar-grade" value={snapshot.calendarGradeStats.calendarGradeReady} hint="Catalysts with official anchor plus source-stated timing." />
+            <Stat label="verify queue" value={snapshot.verificationQueue.length} hint="Media-led or unpinned catalyst rows needing official/public checks." />
           </div>
         </div>
 
@@ -121,11 +123,33 @@ export function BiopharmaPMLens({ events, onOpen }: { events: BiopharmaEvent[]; 
                     <span className="text-[10px] font-semibold text-text-dim">{lane.label}</span>
                     <span className="num rounded bg-panel-2 px-1.5 py-0.5 text-[9px] text-text-faint">{lane.currentAnchors}</span>
                   </div>
-                  <div className="mt-1 text-[9px] uppercase tracking-wider text-accent-2/80">{lane.cadence}</div>
+                  <div className="mt-1 flex flex-wrap gap-1 text-[9px] uppercase tracking-wider">
+                    <span className="text-accent-2/80">{lane.cadence}</span>
+                    <span className="text-text-faint">· cal {lane.calendarAnchors}</span>
+                    {lane.verificationQueue > 0 && <span className="text-accent">· verify {lane.verificationQueue}</span>}
+                  </div>
                   <div className="mt-1 line-clamp-2 text-[10px] leading-snug text-text-faint">{lane.rationale}</div>
                 </div>
               ))}
             </div>
+
+            {snapshot.verificationQueue.length > 0 && (
+              <div className="mt-3 border-t border-border/70 pt-3">
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">Official verification queue</div>
+                <div className="space-y-1.5">
+                  {snapshot.verificationQueue.map((item) => (
+                    <div key={item.id} className="rounded border border-accent/20 bg-accent/5 px-2 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold text-text-dim">{item.symbol} · {item.label}</span>
+                        <span className="text-[9px] uppercase tracking-wider text-text-faint">{item.timing}</span>
+                      </div>
+                      <div className="mt-0.5 text-[9px] uppercase tracking-wider text-accent-2/80">{item.lane}</div>
+                      <div className="mt-0.5 text-[10px] leading-snug text-text-faint">{item.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {snapshot.sourceMix.length > 0 && (
               <div className="mt-3 border-t border-border/70 pt-3">
