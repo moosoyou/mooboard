@@ -9,6 +9,7 @@ import {
   type CatalystPriority,
   type CatalystUrgency,
 } from "@/lib/biopharma/catalysts";
+import { officialSourceLanes } from "@/lib/biopharma/pmLens";
 
 function categoryLabel(category: CatalystCategory): string {
   switch (category) {
@@ -168,6 +169,7 @@ export function CatalystCalendar({
 }) {
   const items = deriveCatalystItems(events);
   const stats = catalystStats(items);
+  const lanes = officialSourceLanes(events);
   const dated = items.filter((i) => i.timing.kind !== "tba");
   const tba = items.filter((i) => i.timing.kind === "tba");
 
@@ -180,7 +182,7 @@ export function CatalystCalendar({
               Catalyst calendar
             </div>
             <p className="mt-1 max-w-2xl text-[12px] leading-snug text-text-faint">
-              FDA Tracker-style timeline for upcoming PDUFA, regulatory, readout, conference, and deal-close catalysts. Current version is source-backed from the refreshed news feed; timing is shown only when stated. Academic/conference calendars can be added as a scheduled public-source search lane next.
+              FDA Tracker-style timeline for upcoming PDUFA, regulatory, readout, conference, and deal-close catalysts. Timing is shown only when source-stated. Calendar-grade events should be refreshed from official/public sources — IR/PR, SEC/FDA/EMA, ClinicalTrials.gov, and congress calendars — rather than media recaps alone.
             </p>
           </div>
           <div className="text-right text-[10px] uppercase tracking-wider text-text-faint">
@@ -193,6 +195,21 @@ export function CatalystCalendar({
           <InsightChip label="next 90d" value={stats.next90} />
           <InsightChip label="high priority" value={stats.highPriority} />
           {stats.timingTba > 0 && <InsightChip label="timing tba" value={stats.timingTba} />}
+        </div>
+        <div className="mt-3 grid gap-2 md:grid-cols-2 lg:grid-cols-4">
+          {lanes.map((lane) => (
+            <div key={lane.id} className="rounded border border-border bg-panel/60 px-2 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-text-dim">{lane.label}</span>
+                <span className="num rounded bg-panel-2 px-1.5 py-0.5 text-[9px] text-text-faint">
+                  {lane.currentAnchors}
+                </span>
+              </div>
+              <div className="mt-1 text-[9px] uppercase tracking-wider text-accent-2/80">
+                {lane.cadence}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

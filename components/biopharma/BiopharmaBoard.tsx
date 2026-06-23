@@ -5,6 +5,7 @@ import { useBiopharmaEvents } from "@/lib/hooks";
 import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
 import { deriveCatalystItems } from "@/lib/biopharma/catalysts";
+import { BiopharmaPMLens } from "./BiopharmaPMLens";
 import { CatalystCalendar } from "./CatalystCalendar";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
@@ -152,6 +153,8 @@ export function BiopharmaBoard() {
             No {filter} events right now.
           </div>
         ) : (
+          <>
+          {filter === "all" && <BiopharmaPMLens events={events} onOpen={setSelected} />}
           <div className="mx-auto flex max-w-3xl flex-col gap-2.5 px-4 py-3">
             {fresh.map((e) => (
               <EventCard key={e.id} event={e} onOpen={setSelected} />
@@ -175,6 +178,7 @@ export function BiopharmaBoard() {
               </>
             )}
           </div>
+          </>
         )}
       </div>
 
