@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useBiopharmaEvents } from "@/lib/hooks";
+import { useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
 import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
-import { deriveCatalystItems } from "@/lib/biopharma/catalysts";
 import { BiopharmaPMLens } from "./BiopharmaPMLens";
 import { CatalystCalendar } from "./CatalystCalendar";
 import { EventCard } from "./EventCard";
@@ -31,6 +30,11 @@ function ago(ms: number): string {
 
 export function BiopharmaBoard() {
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
+  const {
+    data: catalystCalendar,
+    isLoading: isCatalystLoading,
+    isError: isCatalystError,
+  } = useBiopharmaCatalysts();
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<BiopharmaEvent | null>(null);
 
@@ -46,16 +50,16 @@ export function BiopharmaBoard() {
   const updatedAt = data?.updatedAt ?? dataUpdatedAt;
   // React Query keeps the last good data on a background refetch error.
   const usingCached = isError && events.length > 0;
-  const catalystItems = useMemo(() => deriveCatalystItems(events), [events]);
+  const catalystCount = catalystCalendar?.rows.length ?? 0;
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: events.length, catalyst: catalystItems.length };
+    const c: Record<string, number> = { all: events.length, catalyst: catalystCount };
     for (const e of events) {
       if (e.type === "catalyst") continue;
       c[e.type] = (c[e.type] ?? 0) + 1;
     }
     return c;
-  }, [events, catalystItems.length]);
+  }, [events, catalystCount]);
 
   const visible = useMemo(
     () => (filter === "all" ? events : events.filter((e) => e.type === filter)),
@@ -133,7 +137,9 @@ export function BiopharmaBoard() {
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto">
-        {isLoading && events.length === 0 ? (
+        {filter === "catalyst" ? (
+          <CatalystCalendar calendar={catalystCalendar} isLoading={isCatalystLoading} isError={isCatalystError} />
+        ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
         ) : isError && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-down">
@@ -146,8 +152,7 @@ export function BiopharmaBoard() {
               The feed covers a curated large-cap biopharma universe.
             </p>
           </div>
-        ) : filter === "catalyst" ? (
-          <CatalystCalendar events={events} onOpen={setSelected} />
+
         ) : visible.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-text-faint">
             No {filter} events right now.

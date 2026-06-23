@@ -13,6 +13,7 @@ import type {
   SearchResult,
 } from "./types";
 import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types";
+import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
 
 type EnrichmentResponse = {
   event: BiopharmaEvent;
@@ -138,6 +139,17 @@ export function useBiopharmaEvents() {
     // Refresh every ~5 min (server cache TTL matches), not on a tight interval.
     staleTime: 300_000,
     refetchInterval: 300_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useBiopharmaCatalysts() {
+  return useQuery({
+    queryKey: ["biopharma", "catalysts"],
+    queryFn: () => fetchJson<CatalystCalendarResponse>("/api/biopharma/catalysts"),
+    // Public registry/official calendar data changes slower than news tape.
+    staleTime: 6 * 60 * 60_000,
+    refetchInterval: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
   });
 }
