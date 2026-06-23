@@ -1,5 +1,6 @@
 import type { NewsItem } from "../types";
 import { scoreRelevance, shouldDrop } from "./sourceRelevance";
+import { canOriginateBiopharmaEvent } from "./sourceTrust";
 
 /** Always scan more upstream headlines than we render per ticker: timely, high-
  * signal events are sometimes buried below generic stock/opinion posts in
@@ -22,8 +23,8 @@ function isHighSignal(item: NewsItem): boolean {
 /**
  * Select per-ticker candidates for the event builder.
  *
- * Quantity: keep the freshest N items so the feed remains timely.
- * Quality: additionally scan deeper and pull in only high-signal clinical /
+ * Quantity: keep the freshest trusted-originating items so the feed remains timely.
+ * Quality: additionally scan deeper and pull in high-signal clinical /
  * regulatory / deal / specialist / official items that would otherwise be
  * missed behind lower-signal market chatter.
  */
@@ -40,10 +41,17 @@ export function selectNewsCandidates(
   const maxSelected = opts.maxSelected ?? MAX_SELECTED_PER_TICKER;
 
   const sorted = [...items].sort((a, b) => b.datetime - a.datetime);
-  const selected = sorted.slice(0, recentLimit);
-  const seen = new Set(selected.map((i) => i.id));
+  const selected: NewsItem[] = [];
+  const seen = new Set<string>();
 
-  for (const item of sorted.slice(recentLimit, scanLimit)) {
+  for (const item of sorted) {
+    if (selected.length >= recentLimit) break;
+    if (!canOriginateBiopharmaEvent(item)) continue;
+    selected.push(item);
+    seen.add(item.id);
+  }
+
+  for (const item of sorted.slice(0, scanLimit)) {
     if (selected.length >= maxSelected) break;
     if (seen.has(item.id)) continue;
     if (!isHighSignal(item)) continue;

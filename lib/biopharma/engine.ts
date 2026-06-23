@@ -5,8 +5,9 @@ import type { BiopharmaEvent, BiopharmaEventsResponse } from "./types";
 import { BIO_BY_SYMBOL, BIO_SYMBOLS } from "./universe";
 import { buildEvent } from "./build";
 import { demoEvents } from "./demo";
-import { clusterEvents } from "./cluster";
+import { clusterEvents, dealFingerprint } from "./cluster";
 import { selectNewsCandidates } from "./sourceSelection";
+import { mentionsCompanyOrTicker } from "./sourceTrust";
 import {
   ageHours,
   feedMeta,
@@ -70,6 +71,8 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
       if (!isWithinWindow(age)) continue; // hide items older than the 7-day window
       if (shouldDrop(scoreRelevance(item))) continue;
       const company = BIO_BY_SYMBOL.get(entry.symbol)?.company ?? entry.company;
+      const text = `${item.headline} ${item.summary ?? ""}`;
+      if (!mentionsCompanyOrTicker(item.headline, entry.symbol, company) && !dealFingerprint(text)) continue;
       candidates.push(buildEvent(item, entry, entry.symbol, company));
     }
   }

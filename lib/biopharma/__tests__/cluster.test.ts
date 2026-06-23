@@ -85,7 +85,7 @@ describe("clusterEvents — same-event dedup", () => {
   });
 
   it("leaves single-article events as coverageCount 1 with no coverage", () => {
-    const clustered = clusterEvents([ev("solo", "AbbVie reports a corporate update", "Reuters")]);
+    const clustered = clusterEvents([ev("solo", "Reuters: AbbVie reports Phase 3 clinical data met primary endpoint", "Reuters")]);
     expect(clustered).toHaveLength(1);
     expect(clustered[0].coverageCount).toBe(1);
     expect(clustered[0].coverage).toBeUndefined();
@@ -130,7 +130,7 @@ describe("clusterEvents — cross-ticker deal coverage", () => {
   it("does NOT merge a cross-ticker same-sector mention lacking acquirer+target", () => {
     const clustered = clusterEvents([
       ev("abbv", "AbbVie to acquire Apogee for $10.9 billion", "Reuters", "ABBV"),
-      ev("regn", "Regeneron defends its immunology franchise amid sector M&A", "Reuters", "REGN"),
+      ev("regn", "Regeneron reports Phase 3 oncology data met primary endpoint", "Reuters", "REGN"),
     ]);
     expect(clustered).toHaveLength(2);
   });

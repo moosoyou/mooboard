@@ -10,6 +10,7 @@
  */
 import type { BiopharmaEvent, CoverageSource, RelevanceTier } from "./types";
 import { BIOPHARMA_UNIVERSE, BIO_BY_SYMBOL } from "./universe";
+import { canOriginateEvent } from "./sourceTrust";
 
 const WINDOW_S = 48 * 3600;
 const TOKEN_JACCARD_MIN = 0.5;
@@ -278,8 +279,10 @@ export function clusterEvents(events: BiopharmaEvent[]): BiopharmaEvent[] {
     if (cluster) cluster.push(e);
     else clusters.push([e]);
   }
-  return clusters.map((c) => {
-    const acquirerSym = c.map((e) => dealFingerprint(textOf(e))?.acquirer).find((s): s is string => !!s) ?? null;
-    return merge(c, acquirerSym);
-  });
+  return clusters
+    .filter((c) => c.some(canOriginateEvent))
+    .map((c) => {
+      const acquirerSym = c.map((e) => dealFingerprint(textOf(e))?.acquirer).find((s): s is string => !!s) ?? null;
+      return merge(c, acquirerSym);
+    });
 }

@@ -15,10 +15,12 @@ function item(id: string, headline: string, ageRank: number, source = "Yahoo", u
 }
 
 describe("selectNewsCandidates", () => {
-  it("keeps the freshest baseline items for timely quantity", () => {
-    const items = Array.from({ length: 8 }, (_, i) => item(`n${i}`, `Market update ${i}`, i));
+  it("keeps the freshest trusted-source baseline items for timely quantity", () => {
+    const items = Array.from({ length: 8 }, (_, i) =>
+      item(`n${i}`, `Company announces Phase 3 clinical update ${i}`, i, "Reuters", `https://reuters.com/${i}`),
+    );
 
-    expect(selectNewsCandidates(items, { recentLimit: 5, scanLimit: 8, maxSelected: 8 }).map((i) => i.id)).toEqual([
+    expect(selectNewsCandidates(items, { recentLimit: 5, scanLimit: 8, maxSelected: 5 }).map((i) => i.id)).toEqual([
       "n0",
       "n1",
       "n2",
@@ -53,10 +55,6 @@ describe("selectNewsCandidates", () => {
 
     expect(selectNewsCandidates(items, { recentLimit: 5, scanLimit: 7, maxSelected: 8 }).map((i) => i.id)).toEqual([
       "n0",
-      "n1",
-      "n2",
-      "n3",
-      "n4",
     ]);
   });
 });
