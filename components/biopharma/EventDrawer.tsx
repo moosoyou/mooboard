@@ -270,7 +270,7 @@ export function EventDrawer({
 
           {/* So What (interpretation) — SoWhatBlock provides its own header */}
           <section className="border-t border-border px-4 py-3">
-            <SoWhatBlock soWhat={ev.soWhat} />
+            <SoWhatBlock soWhat={ev.soWhat} provenance={ev.provenance} />
           </section>
 
           {/* Type-specific detail */}
