@@ -79,6 +79,23 @@ describe("getProvider (env-gated)", () => {
     process.env.BIOPHARMA_LLM_PROVIDER = "openai";
     expect(getProvider()).toBeNull();
   });
+
+  it("auto-selects OpenAI when only OPENAI_API_KEY is present", () => {
+    process.env.OPENAI_API_KEY = "***";
+    expect(getProvider()?.id).toBe("openai");
+  });
+
+  it("auto-selects Anthropic before OpenAI when both keys are present and provider is unset", () => {
+    process.env.OPENAI_API_KEY = "***";
+    process.env.ANTHROPIC_API_KEY = "***";
+    expect(getProvider()?.id).toBe("anthropic");
+  });
+
+  it("normalizes provider names from env", () => {
+    process.env.BIOPHARMA_LLM_PROVIDER = "OpenAI";
+    process.env.OPENAI_API_KEY = "***";
+    expect(getProvider()?.id).toBe("openai");
+  });
 });
 
 describe("enrichEvent fallback", () => {

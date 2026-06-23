@@ -36,27 +36,29 @@ interface ProviderDiag {
 
 /** Resolve the configured provider plus sanitized diagnostics (no secrets). */
 function selectProvider(): { provider: LlmProvider | null; diag: ProviderDiag } {
-  const raw = process.env.BIOPHARMA_LLM_PROVIDER?.trim();
+  const raw = process.env.BIOPHARMA_LLM_PROVIDER?.trim().toLowerCase();
   const envModel = process.env.BIOPHARMA_LLM_MODEL?.trim() || null;
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const autoProvider = !raw && (anthropicKey ? "anthropic" : openAiKey ? "openai" : null);
+  const requested = raw || autoProvider;
 
-  if (raw === "openai") {
-    const key = process.env.OPENAI_API_KEY?.trim();
+  if (requested === "openai") {
     const model = envModel || DEFAULT_OPENAI_MODEL;
-    if (!key)
+    if (!openAiKey)
       return { provider: null, diag: { provider_env: "openai", selected: null, key_present: false, model } };
     return {
-      provider: new OpenAiProvider(key, model),
-      diag: { provider_env: "openai", selected: "openai", key_present: true, model },
+      provider: new OpenAiProvider(openAiKey, model),
+      diag: { provider_env: raw ? "openai" : "none-or-missing", selected: "openai", key_present: true, model },
     };
   }
-  if (raw === "anthropic") {
-    const key = process.env.ANTHROPIC_API_KEY?.trim();
+  if (requested === "anthropic") {
     const model = envModel || DEFAULT_ANTHROPIC_MODEL;
-    if (!key)
+    if (!anthropicKey)
       return { provider: null, diag: { provider_env: "anthropic", selected: null, key_present: false, model } };
     return {
-      provider: new AnthropicProvider(key, model),
-      diag: { provider_env: "anthropic", selected: "anthropic", key_present: true, model },
+      provider: new AnthropicProvider(anthropicKey, model),
+      diag: { provider_env: raw ? "anthropic" : "none-or-missing", selected: "anthropic", key_present: true, model },
     };
   }
   const category = !raw || raw === "none" ? "none-or-missing" : "other";
