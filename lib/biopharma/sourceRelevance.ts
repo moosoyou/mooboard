@@ -131,6 +131,7 @@ const MATERIAL_PATTERNS: RegExp[] = [
   /\bchmp\b/i,
   /phase\s*(1|2|3|i{1,3})\b/i,
   /met (its|the)[\w\s]*endpoint|primary endpoint|secondary endpoint|top-?line (data|results)|data readout|\breadout\b|interim (analysis|results|data)|pivotal (trial|study|data)|trial results/i,
+  /\b(announces?|reports?|presents?|presented|shares?)\b[\s\S]{0,80}\b(new|positive|long-?term|three-?year|two-?year|one-?year)?\s*(clinical |pediatric |extension )?(data|results?)\b/i,
   /\bpfs\b|overall survival|progression-free|objective response|\borr\b/i,
   /acquisition|acquir(e|ed|es|ing)|merger|buyout|takeover|tender offer/i,
   /collaborat|licens(e|ed|ing)|licensing|partnership|joint venture/i,

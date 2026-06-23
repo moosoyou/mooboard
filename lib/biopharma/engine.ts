@@ -8,11 +8,11 @@ import { demoEvents } from "./demo";
 import { clusterEvents, dealFingerprint } from "./cluster";
 import { selectNewsCandidates } from "./sourceSelection";
 import { mentionsCompanyOrTicker } from "./sourceTrust";
+import { orderEventsNewestFirst } from "./feedOrdering";
 import {
   ageHours,
   feedMeta,
   isWithinWindow,
-  rankScore,
   scoreRelevance,
   shouldDrop,
 } from "./sourceRelevance";
@@ -77,23 +77,13 @@ export async function getBiopharmaEvents(): Promise<BiopharmaEventsResponse> {
     }
   }
 
-  // Cluster same-event articles into one card, then rank by relevance − recency
-  // (+ a small boost for multi-source coverage) so fresh, well-covered events lead.
+  // Cluster same-event articles into one card, then render qualified cards in
+  // reverse-chronological order. Source quality/relevance remains a tie-breaker
+  // inside identical timestamps, but the board should read like a live tape.
   const clustered = clusterEvents(candidates);
-  const scored = clustered.map((event) => {
-    const rel = scoreRelevance({
-      headline: event.headline,
-      summary: event.facts.join(" "),
-      source: event.source.name,
-      url: event.source.url,
-    });
-    const coverageBoost = Math.min(event.coverageCount - 1, 5) * 3;
-    return { event, score: rankScore(rel.score, ageHours(event.source.datetime, nowSec)) + coverageBoost };
-  });
-
-  scored.sort((a, b) => b.score - a.score || b.event.source.datetime - a.event.source.datetime);
+  const ordered = orderEventsNewestFirst(clustered, nowSec);
   const data: BiopharmaEventsResponse = {
-    events: scored.slice(0, MAX_EVENTS).map((s) => s.event),
+    events: ordered.slice(0, MAX_EVENTS),
     mode: "live",
     ...feedMeta(now),
   };

@@ -180,6 +180,18 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 
 const textOf = (e: BiopharmaEvent) => `${e.headline} ${e.facts.join(" ")}`;
 
+function eventSubjectKey(text: string): string | null {
+  const lower = text.toLowerCase();
+  if (/\bflu vaccine\b|seasonal flu vaccine|influenza vaccine/i.test(text) && /\bfda\b|adcom|advisory committee|panel/i.test(text)) {
+    return "flu-vaccine-fda-panel";
+  }
+  const productCode = lower.match(/\bmrna-\d+\b/)?.[0];
+  if (productCode) return productCode;
+  const branded = text.match(/\b([A-Z][A-Za-z0-9-]{2,})®/)?.[1]?.toLowerCase();
+  if (branded) return branded;
+  return null;
+}
+
 /** Do two events describe the same underlying event? Conservative. */
 export function sameEvent(a: BiopharmaEvent, b: BiopharmaEvent): boolean {
   if (Math.abs(a.source.datetime - b.source.datetime) > WINDOW_S) return false;
@@ -209,6 +221,9 @@ export function sameEvent(a: BiopharmaEvent, b: BiopharmaEvent): boolean {
   if (tgtA && tgtB && tgtA !== tgtB) return false;
   if (amtA && amtB && amtA === amtB) return true;
   if (tgtA && tgtB && tgtA === tgtB) return true;
+  const subjectA = eventSubjectKey(ta);
+  const subjectB = eventSubjectKey(tb);
+  if (subjectA && subjectB) return subjectA === subjectB;
   return jaccard(tokens(a.headline), tokens(b.headline)) >= TOKEN_JACCARD_MIN;
 }
 

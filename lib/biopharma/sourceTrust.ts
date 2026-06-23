@@ -13,13 +13,15 @@ import { scoreRelevance, shouldDrop } from "./sourceRelevance";
  */
 const OFFICIAL_STYLE_HEADLINE_RE =
   /\b(announces?|receives?|reports?|presents?|publishes?|submits?|files?|wins?|secures?|grants?|approves?|accepts?|completes?|initiates?)\b[\s\S]{0,80}\b(phase\s*(1|2|3|i{1,3})|top-?line|results?|data|fda|ema|chmp|approval|approved|clearance|submission|application|endpoint|acquisition|acquire|buyout|transaction|milestone|royalty|label expansion)\b/i;
+const AGENCY_ACTION_HEADLINE_RE =
+  /\b(fda|ema|chmp|mhra|pmda)\b[\s\S]{0,80}\b(approves?|approval|authori[sz]es?|clearance|accepts?|grants?|recommends?|backs?|rejects?|issues?|decision|panel|committee|review)\b/i;
 
 function isOfficialStyleHeadline(headline: string): boolean {
-  return OFFICIAL_STYLE_HEADLINE_RE.test(headline);
+  return OFFICIAL_STYLE_HEADLINE_RE.test(headline) || AGENCY_ACTION_HEADLINE_RE.test(headline);
 }
 
 function isTrustedSyndicator(source: string): boolean {
-  return /^yahoo$/i.test(source.trim());
+  return /^(yahoo|benzinga)$/i.test(source.trim());
 }
 
 const COMPANY_STOP = new Set([

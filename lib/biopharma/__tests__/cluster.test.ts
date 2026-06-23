@@ -90,6 +90,16 @@ describe("clusterEvents — same-event dedup", () => {
     expect(clustered[0].coverageCount).toBe(1);
     expect(clustered[0].coverage).toBeUndefined();
   });
+
+  it("clusters same-ticker regulatory coverage around the same vaccine FDA panel event", () => {
+    const clustered = clusterEvents([
+      ev("m1", "Moderna’s mRNA flu vaccine passes FDA AdCom, review underway", "Yahoo", "MRNA", "", 2_000),
+      ev("m2", "Moderna's Flu Vaccine Clears Key FDA Panel Vote As Advisory Committee Backs Shot 9-0", "Benzinga", "MRNA", "", 1_995),
+      ev("m3", "Moderna Announces FDA Advisory Committee Votes Unanimously in Favor of mRNA-1010 Seasonal Flu Vaccine", "Yahoo", "MRNA", "", 1_990),
+    ]);
+    expect(clustered).toHaveLength(1);
+    expect(clustered[0].coverageCount).toBe(3);
+  });
 });
 
 describe("clusterEvents — cross-ticker deal coverage", () => {

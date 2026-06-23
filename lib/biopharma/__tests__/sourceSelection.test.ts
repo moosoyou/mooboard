@@ -31,15 +31,13 @@ describe("selectNewsCandidates", () => {
 
   it("scans deeper to rescue high-signal material biopharma events buried behind lower-signal headlines", () => {
     const items = [
-      item("n0", "Eli Lilly shares edge higher in broad market rally", 0),
-      item("n1", "Why Lilly stock could be a better buy this week", 1, "Yahoo", "https://fool.com/lly"),
-      item("n2", "Analysts reiterate rating on Eli Lilly", 2),
-      item("n3", "Lilly stock movers: what investors are watching", 3),
-      item("n4", "Healthcare ETFs drift after Fed decision", 4),
-      item("n5", "Eli Lilly announces Phase 3 obesity trial met primary endpoint", 5, "PR Newswire", "https://prnewswire.com/lly-phase-3"),
+      ...Array.from({ length: 18 }, (_, i) =>
+        item(`n${i}`, `Eli Lilly shares move in routine market update ${i}`, i),
+      ),
+      item("n18", "Eli Lilly announces Phase 3 obesity trial met primary endpoint", 18, "PR Newswire", "https://prnewswire.com/lly-phase-3"),
     ];
 
-    expect(selectNewsCandidates(items, { recentLimit: 5, scanLimit: 6, maxSelected: 8 }).map((i) => i.id)).toContain("n5");
+    expect(selectNewsCandidates(items).map((i) => i.id)).toContain("n18");
   });
 
   it("does not pad the feed with deeper generic stock opinion when scanning for quality", () => {

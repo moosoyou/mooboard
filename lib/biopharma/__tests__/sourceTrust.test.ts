@@ -46,6 +46,11 @@ describe("biopharma source trust policy", () => {
     ).toBe(true);
     expect(
       canOriginateBiopharmaEvent(
+        item("yahoo-agency-action", "FDA Approves Roche's New Oncology Drug for Earlier-Line Lung Cancer", "Yahoo", "https://finnhub.io/api/news?id=roche-fda-approval"),
+      ),
+    ).toBe(true);
+    expect(
+      canOriginateBiopharmaEvent(
         item("cnbc", "U.S. opens tariff probe targeting Germany’s drug pricing policies", "CNBC", "https://www.cnbc.com/drug-pricing-tariff-probe"),
       ),
     ).toBe(false);
@@ -70,17 +75,19 @@ describe("biopharma source trust policy", () => {
     ).toBe(false);
   });
 
-  it("keeps generic finance material events as coverage candidates, not trusted originators", () => {
+  it("allows general-financial publishers only for clean material event headlines, not stock chatter", () => {
     const items = [
-      item("fresh-benzinga", "AbbVie announces Phase 3 trial met primary endpoint", "Benzinga", "https://benzinga.com/abbv-phase-3", 1_005),
-      item("wire", "AbbVie announces Phase 3 trial met primary endpoint", "PR Newswire", "https://prnewswire.com/abbv-phase-3", 1_004),
+      item("fresh-benzinga", "GSK and Spero Therapeutics Announce FDA Approves Utebzi To Treat Complicated UTIs", "Benzinga", "https://benzinga.com/gsk-fda-approval", 1_005),
+      item("wire", "GSK and Spero Therapeutics Announce FDA Approves Utebzi To Treat Complicated UTIs", "PR Newswire", "https://prnewswire.com/gsk-fda-approval", 1_004),
+      item("analyst", "BMO Capital Upgrades Incyte to Market Perform, Raises Price Target", "Benzinga", "https://benzinga.com/incyte-price-target", 1_003),
     ];
 
-    expect(canOriginateBiopharmaEvent(items[0])).toBe(false);
+    expect(canOriginateBiopharmaEvent(items[0])).toBe(true);
     expect(canOriginateBiopharmaEvent(items[1])).toBe(true);
-    expect(selectNewsCandidates(items, { recentLimit: 2, scanLimit: 2, maxSelected: 2 }).map((i) => i.id)).toEqual([
-      "wire",
+    expect(canOriginateBiopharmaEvent(items[2])).toBe(false);
+    expect(selectNewsCandidates(items, { recentLimit: 3, scanLimit: 3, maxSelected: 3 }).map((i) => i.id)).toEqual([
       "fresh-benzinga",
+      "wire",
     ]);
   });
 

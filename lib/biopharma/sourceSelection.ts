@@ -5,9 +5,9 @@ import { canOriginateBiopharmaEvent } from "./sourceTrust";
 /** Always scan more upstream headlines than we render per ticker: timely, high-
  * signal events are sometimes buried below generic stock/opinion posts in
  * Finnhub/Yahoo company-news feeds. */
-export const RECENT_PER_TICKER = 5;
-export const SCAN_PER_TICKER = 12;
-export const MAX_SELECTED_PER_TICKER = 8;
+export const RECENT_PER_TICKER = 8;
+export const SCAN_PER_TICKER = 24;
+export const MAX_SELECTED_PER_TICKER = 12;
 
 function isHighSignal(item: NewsItem): boolean {
   const rel = scoreRelevance({
@@ -44,14 +44,16 @@ export function selectNewsCandidates(
   const selected: NewsItem[] = [];
   const seen = new Set<string>();
 
-  for (const item of sorted) {
+  const scanWindow = sorted.slice(0, scanLimit);
+
+  for (const item of scanWindow) {
     if (selected.length >= recentLimit) break;
     if (!canOriginateBiopharmaEvent(item)) continue;
     selected.push(item);
     seen.add(item.id);
   }
 
-  for (const item of sorted.slice(0, scanLimit)) {
+  for (const item of scanWindow) {
     if (selected.length >= maxSelected) break;
     if (seen.has(item.id)) continue;
     if (!isHighSignal(item)) continue;

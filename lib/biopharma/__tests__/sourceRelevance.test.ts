@@ -37,6 +37,17 @@ describe("scoreRelevance — high-quality biopharma sources", () => {
     expect(deal.biopharmaRelevant).toBe(true);
     expect(shouldDrop(deal)).toBe(false);
   });
+
+  it("treats company-announced clinical data updates as material even without explicit phase wording", () => {
+    const data = scoreRelevance({
+      headline: "BioMarin Announces New Three-Year VOXZOGO Data in Hypochondroplasia",
+      source: "Yahoo",
+    });
+
+    expect(data.biopharmaRelevant).toBe(true);
+    expect(data.materialEventSubstance).toBe(true);
+    expect(shouldDrop(data)).toBe(false);
+  });
 });
 
 describe("scoreRelevance — low-signal stock opinion", () => {
