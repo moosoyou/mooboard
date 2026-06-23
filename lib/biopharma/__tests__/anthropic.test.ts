@@ -138,11 +138,18 @@ describe("getProvider — anthropic env gating", () => {
     expect(p?.model).toBe("claude-sonnet-4-5-20250929");
   });
 
-  it("honors BIOPHARMA_LLM_MODEL override", () => {
+  it("honors a valid BIOPHARMA_LLM_MODEL override", () => {
     process.env.BIOPHARMA_LLM_PROVIDER = "anthropic";
-    process.env.ANTHROPIC_API_KEY = "sk-ant-not-real";
+    process.env.ANTHROPIC_API_KEY = "***";
     process.env.BIOPHARMA_LLM_MODEL = "claude-3-5-sonnet-latest";
     expect(getProvider()?.model).toBe("claude-3-5-sonnet-latest");
+  });
+
+  it("ignores Anthropic display-name aliases that are not API model IDs", () => {
+    process.env.BIOPHARMA_LLM_PROVIDER = "anthropic";
+    process.env.ANTHROPIC_API_KEY = "***";
+    process.env.BIOPHARMA_LLM_MODEL = "claude-sonnet-4-6";
+    expect(getProvider()?.model).toBe("claude-sonnet-4-5-20250929");
   });
 });
 

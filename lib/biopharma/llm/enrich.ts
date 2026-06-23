@@ -29,6 +29,9 @@ const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 /** Current Claude Sonnet; override via BIOPHARMA_LLM_MODEL with a valid model
  * from the Anthropic Console if this id is not available to your account. */
 const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5-20250929";
+const VALID_ANTHROPIC_MODEL_RE = /^claude-[a-z0-9-]+-(?:\d{8}|latest)$/;
+const anthropicModel = (model: string | null) =>
+  model && VALID_ANTHROPIC_MODEL_RE.test(model) ? model : DEFAULT_ANTHROPIC_MODEL;
 
 interface ProviderDiag {
   provider_env: "openai" | "anthropic" | "none-or-missing" | "other" | "injected";
@@ -56,7 +59,7 @@ function selectProvider(): { provider: LlmProvider | null; diag: ProviderDiag } 
     };
   }
   if (requested === "anthropic") {
-    const model = envModel || DEFAULT_ANTHROPIC_MODEL;
+    const model = anthropicModel(envModel);
     if (!anthropicKey)
       return { provider: null, diag: { provider_env: "anthropic", selected: null, key_present: false, model } };
     return {
