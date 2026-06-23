@@ -14,6 +14,13 @@ import type {
 } from "./types";
 import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types";
 
+type EnrichmentResponse = {
+  event: BiopharmaEvent;
+  enriched: boolean;
+  reason?: string;
+  http_status?: number;
+};
+
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Request failed: ${res.status}`);
@@ -141,14 +148,24 @@ export function useBiopharmaEvents() {
 export function useEventEnrichment(event: BiopharmaEvent | null) {
   return useQuery({
     queryKey: ["biopharma", "enrich", event?.id, event?.source.url],
-    queryFn: () =>
-      fetch("/api/biopharma/enrich", {
+    queryFn: async () => {
+      const res = await fetch("/api/biopharma/enrich", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ event }),
-      }).then((r) => r.json() as Promise<{ event: BiopharmaEvent; enriched: boolean }>),
+      });
+      const data = (await res.json()) as EnrichmentResponse;
+      // Do not cache negative fallback as a successful enrichment result. A
+      // missing provider, timeout, or guard rejection should be retried on the
+      // next drawer open after env/config is fixed rather than persisting for
+      // the whole browser session.
+      if (!res.ok || !data.enriched) {
+        throw new Error(`Biopharma enrichment unavailable: ${data.reason ?? res.status}`);
+      }
+      return data;
+    },
     enabled: !!event,
-    staleTime: Infinity,
+    staleTime: 30 * 60_000,
     retry: false,
   });
 }

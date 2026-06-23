@@ -99,10 +99,11 @@ describe("getProvider (env-gated)", () => {
 });
 
 describe("enrichEvent fallback", () => {
-  it("returns the deterministic event unchanged when no provider is configured", async () => {
+  it("returns the deterministic event unchanged with a no-provider reason when no provider is configured", async () => {
     const e = event({ headline: "Eli Lilly provides a corporate update" });
     const r = await enrichEvent(e, null);
     expect(r.enriched).toBe(false);
+    expect(r.reason).toBe("no-provider");
     expect(r.event).toBe(e);
   });
 
@@ -168,9 +169,9 @@ describe("applyEnrichment validation + guards", () => {
     expect(r.event.caveats?.[0]).toMatch(/not disclosed/i);
   });
 
-  it("falls back when the output is malformed (not an object)", () => {
+  it("falls back with parse-error when the output is malformed (not an object)", () => {
     const e = event({ headline: "FDA approves Eli Lilly therapy" });
-    expect(applyEnrichment(e, "nope", sourceText).enriched).toBe(false);
+    expect(applyEnrichment(e, "nope", sourceText).reason).toBe("parse-error");
     expect(applyEnrichment(e, null, sourceText).enriched).toBe(false);
     expect(applyEnrichment(e, 42, sourceText).enriched).toBe(false);
   });

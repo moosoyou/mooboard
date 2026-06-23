@@ -20,6 +20,9 @@ import type { EnrichmentOutput, EnrichmentSource, LlmProvider } from "./types";
 export interface EnrichmentResult {
   event: BiopharmaEvent;
   enriched: boolean;
+  /** Sanitized fallback reason for QA/observability; never includes provider secrets or raw prompts. */
+  reason?: "no-provider" | "guard-rejection" | "timeout" | "parse-error" | "api-error" | "error";
+  http_status?: number;
 }
 
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
@@ -81,8 +84,10 @@ function logDiag(fields: Record<string, unknown>): void {
   }
 }
 
+type EnrichmentFallbackReason = NonNullable<EnrichmentResult["reason"]>;
+
 /** Classify a thrown error into a sanitized reason + optional HTTP status. */
-function failureReason(err: unknown): { reason: string; http_status?: number } {
+function failureReason(err: unknown): { reason: EnrichmentFallbackReason; http_status?: number } {
   if (err instanceof Error && err.name === "AbortError") return { reason: "timeout" };
   if (err instanceof SyntaxError) return { reason: "parse-error" };
   const msg = err instanceof Error ? err.message : String(err);
@@ -282,8 +287,8 @@ export function applyEnrichment(
   sourceText: string,
 ): EnrichmentResult {
   const coerced = coerceOutput(raw);
-  if (!coerced) return { event, enriched: false };
-  if (hasForbiddenClaim(coerced)) return { event, enriched: false };
+  if (!coerced) return { event, enriched: false, reason: "parse-error" };
+  if (hasForbiddenClaim(coerced)) return { event, enriched: false, reason: "guard-rejection" };
   const guarded = numericProvenanceGuard(coerced, sourceText);
   const clamped = clampConfidence(guarded, sourceText);
   return { event: mapToEvent(event, clamped), enriched: true };
@@ -312,7 +317,7 @@ export async function enrichEvent(
 
   if (!p) {
     logDiag({ ...diag, enriched: false, cache_hit: false, reason: "no-provider" });
-    return { event, enriched: false };
+    return { event, enriched: false, reason: "no-provider" };
   }
 
   const key = cacheKey(event, p);
@@ -331,11 +336,12 @@ export async function enrichEvent(
       ...diag,
       enriched: result.enriched,
       cache_hit: false,
-      ...(result.enriched ? {} : { reason: "guard-rejection" }),
+      ...(result.enriched ? {} : { reason: result.reason ?? "guard-rejection" }),
     });
     return result;
   } catch (err) {
-    logDiag({ ...diag, enriched: false, cache_hit: false, ...failureReason(err) });
-    return { event, enriched: false };
+    const reason = failureReason(err);
+    logDiag({ ...diag, enriched: false, cache_hit: false, ...reason });
+    return { event, enriched: false, ...reason };
   }
 }
