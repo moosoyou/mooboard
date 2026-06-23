@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useBiopharmaEvents } from "@/lib/hooks";
 import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
+import { deriveCatalystItems } from "@/lib/biopharma/catalysts";
+import { CatalystCalendar } from "./CatalystCalendar";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 
@@ -43,12 +45,16 @@ export function BiopharmaBoard() {
   const updatedAt = data?.updatedAt ?? dataUpdatedAt;
   // React Query keeps the last good data on a background refetch error.
   const usingCached = isError && events.length > 0;
+  const catalystItems = useMemo(() => deriveCatalystItems(events), [events]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: events.length };
-    for (const e of events) c[e.type] = (c[e.type] ?? 0) + 1;
+    const c: Record<string, number> = { all: events.length, catalyst: catalystItems.length };
+    for (const e of events) {
+      if (e.type === "catalyst") continue;
+      c[e.type] = (c[e.type] ?? 0) + 1;
+    }
     return c;
-  }, [events]);
+  }, [events, catalystItems.length]);
 
   const visible = useMemo(
     () => (filter === "all" ? events : events.filter((e) => e.type === filter)),
@@ -139,6 +145,8 @@ export function BiopharmaBoard() {
               The feed covers a curated large-cap biopharma universe.
             </p>
           </div>
+        ) : filter === "catalyst" ? (
+          <CatalystCalendar events={events} onOpen={setSelected} />
         ) : visible.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-text-faint">
             No {filter} events right now.
