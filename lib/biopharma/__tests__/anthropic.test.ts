@@ -83,8 +83,24 @@ describe("AnthropicProvider.complete (mocked fetch)", () => {
 
   it("throws on a non-OK HTTP status (→ caller falls back)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 400, json: async () => ({}) })));
-    const provider = new AnthropicProvider("sk-test-not-real", "claude-sonnet-4-5-20250929");
+    const provider = new AnthropicProvider("***", "claude-sonnet-4-5-20250929");
     await expect(provider.complete("s", "u", {})).rejects.toThrow(/Anthropic 400/);
+  });
+
+  it("retries once on transient provider overload before falling back", async () => {
+    const payload = output();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 529, json: async () => ({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          content: [{ type: "tool_use", name: "emit_biopharma_enrichment", input: payload }],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new AnthropicProvider("***", "claude-sonnet-4-5-20250929");
+    await expect(provider.complete("sys", "user", {})).resolves.toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("throws when no tool_use block is returned", async () => {
