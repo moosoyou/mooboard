@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeBioPharmaDiveRows } from "../capitalFlowBioPharmaDive";
 import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
-import { buildHeatmap, capitalFlowStats } from "../capitalFlowStats";
+import { buildHeatmap, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
@@ -67,6 +67,22 @@ describe("capitalFlow", () => {
     expect(stats.maShare).toBe(0.5);
     expect(stats.disclosedEconomicsShare).toBe(0.5);
     expect(stats.hottestModality).toBeTruthy();
+  });
+
+  it("builds a YTD progress frame against comparable prior-year tape", () => {
+    const frame = buildYtdFrame([
+      deal({ id: "current-1", announcedAt: Date.UTC(2026, 0, 15), totalValueUsd: 2_000_000_000 }),
+      deal({ id: "current-2", announcedAt: Date.UTC(2026, 3, 15), totalValueUsd: 4_000_000_000 }),
+      deal({ id: "prior-ytd", announcedAt: Date.UTC(2025, 1, 15), totalValueUsd: 1_000_000_000 }),
+      deal({ id: "prior-late", announcedAt: Date.UTC(2025, 9, 15), totalValueUsd: 3_000_000_000 }),
+    ], Date.UTC(2026, 5, 24));
+
+    expect(frame.currentYear).toBe(2026);
+    expect(frame.ytd.dealCount).toBe(2);
+    expect(frame.priorYtd.dealCount).toBe(1);
+    expect(frame.priorFullYear.dealCount).toBe(2);
+    expect(frame.impliedFullYearDealCount).toBeGreaterThan(frame.ytd.dealCount);
+    expect(frame.elapsedYearPct).toBeGreaterThan(0.4);
   });
 
   it("normalizes BioPharma Dive tracker rows into scored M&A deal objects", () => {

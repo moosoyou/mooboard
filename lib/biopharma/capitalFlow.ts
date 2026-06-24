@@ -2,10 +2,10 @@ import "server-only";
 import { fetchBioPharmaDiveMADeals } from "./capitalFlowBioPharmaDive";
 import { getBiopharmaEvents } from "./engine";
 import { extractCapitalFlowDeals } from "./capitalFlowExtract";
-import { buildAnnualTrend, buildBuyerMap, buildHeatmap, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
+import { buildAnnualTrend, buildBuyerMap, buildHeatmap, buildYtdFrame, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
 import type { CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal } from "./capitalFlowTypes";
 
-const WINDOW_MS: Record<CapitalFlowWindow, number | null> = {
+const WINDOW_MS: Record<Exclude<CapitalFlowWindow, "ytd">, number | null> = {
   "30d": 30 * 86400_000,
   "90d": 90 * 86400_000,
   "6m": 183 * 86400_000,
@@ -14,11 +14,15 @@ const WINDOW_MS: Record<CapitalFlowWindow, number | null> = {
 };
 
 function normalizeWindow(raw: string | null): CapitalFlowWindow {
-  if (raw === "30d" || raw === "90d" || raw === "6m" || raw === "1y" || raw === "all") return raw;
+  if (raw === "30d" || raw === "90d" || raw === "6m" || raw === "ytd" || raw === "1y" || raw === "all") return raw;
   return "90d";
 }
 
 function filterWindow(deals: HealthcareDeal[], window: CapitalFlowWindow, now: number): HealthcareDeal[] {
+  if (window === "ytd") {
+    const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
+    return deals.filter((deal) => deal.announcedAt >= yearStart && deal.announcedAt <= now);
+  }
   const ms = WINDOW_MS[window];
   if (!ms) return deals;
   return deals.filter((deal) => deal.announcedAt >= now - ms);
@@ -49,6 +53,7 @@ export async function getCapitalFlow(rawWindow: string | null = "90d"): Promise<
     heatmap: buildHeatmap(deals),
     buyerMap: buildBuyerMap(deals),
     annualTrend: buildAnnualTrend(deals),
+    ytdFrame: buildYtdFrame(allDeals, now),
     sourceLanes: capitalFlowSourceLanes(deals, { feedRows: feedDeals.length, bioPharmaDiveRows: historicalMA.length }),
     window,
     mode: historicalMA.length > 0 ? "hybrid" : feed.mode === "demo" ? "demo" : "feed-derived",

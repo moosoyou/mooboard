@@ -1,4 +1,4 @@
-import type { BuyerActivity, CapitalFlowPeriodTrend, CapitalFlowSourceLane, CapitalFlowStats, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
+import type { BuyerActivity, CapitalFlowPeriodTrend, CapitalFlowSourceLane, CapitalFlowStats, CapitalFlowYtdFrame, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
 
 function sum(values: Array<number | null | undefined>): number {
   return values.reduce<number>((acc, value) => acc + (value ?? 0), 0);
@@ -95,15 +95,78 @@ export function buildAnnualTrend(deals: HealthcareDeal[]): CapitalFlowPeriodTren
   return [...groups.entries()]
     .sort((a, b) => Number(b[0]) - Number(a[0]))
     .slice(0, 9)
-    .map(([period, group]) => ({
-      period,
-      dealCount: group.length,
-      totalValueUsd: sum(group.map((deal) => deal.totalValueUsd)),
-      upfrontUsd: sum(group.map((deal) => deal.upfrontUsd)),
-      maShare: group.length ? group.filter((deal) => deal.dealType === "m&a").length / group.length : 0,
-      topTherapeuticArea: topByCount(group, (deal) => deal.therapeuticArea),
-      topModality: topByCount(group, (deal) => deal.modality),
-    }));
+    .map(([period, group]) => buildPeriodTrend(period, group));
+}
+
+function buildPeriodTrend(period: string, group: HealthcareDeal[]): CapitalFlowPeriodTrend {
+  return {
+    period,
+    dealCount: group.length,
+    totalValueUsd: sum(group.map((deal) => deal.totalValueUsd)),
+    upfrontUsd: sum(group.map((deal) => deal.upfrontUsd)),
+    maShare: group.length ? group.filter((deal) => deal.dealType === "m&a").length / group.length : 0,
+    topTherapeuticArea: topByCount(group, (deal) => deal.therapeuticArea),
+    topModality: topByCount(group, (deal) => deal.modality),
+  };
+}
+
+function pctChange(current: number, prior: number): number | null {
+  if (prior <= 0) return current > 0 ? null : 0;
+  return (current - prior) / prior;
+}
+
+function dayOfYear(date: Date): number {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.floor((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - start) / 86400_000) + 1;
+}
+
+export function buildYtdFrame(deals: HealthcareDeal[], nowMs = Date.now()): CapitalFlowYtdFrame {
+  const now = new Date(nowMs);
+  const currentYear = now.getUTCFullYear();
+  const asOfDayOfYear = dayOfYear(now);
+  const daysInYear = Date.UTC(currentYear + 1, 0, 1) - Date.UTC(currentYear, 0, 1) === 366 * 86400_000 ? 366 : 365;
+  const elapsedYearPct = asOfDayOfYear / daysInYear;
+  const currentYtdStart = Date.UTC(currentYear, 0, 1);
+  const priorYtdStart = Date.UTC(currentYear - 1, 0, 1);
+  const priorYtdEnd = Date.UTC(currentYear - 1, 0, asOfDayOfYear + 1);
+  const priorFullYearStart = priorYtdStart;
+  const priorFullYearEnd = Date.UTC(currentYear, 0, 1);
+
+  const ytdDeals = deals.filter((deal) => deal.announcedAt >= currentYtdStart && deal.announcedAt <= nowMs);
+  const priorYtdDeals = deals.filter((deal) => deal.announcedAt >= priorYtdStart && deal.announcedAt < priorYtdEnd);
+  const priorFullYearDeals = deals.filter((deal) => deal.announcedAt >= priorFullYearStart && deal.announcedAt < priorFullYearEnd);
+  const ytd = buildPeriodTrend(`${currentYear} YTD`, ytdDeals);
+  const priorYtd = buildPeriodTrend(`${currentYear - 1} comparable YTD`, priorYtdDeals);
+  const priorFullYear = buildPeriodTrend(`${currentYear - 1} full-year`, priorFullYearDeals);
+  const impliedFullYearDealCount = elapsedYearPct > 0 ? Math.round(ytd.dealCount / elapsedYearPct) : 0;
+  const impliedFullYearTotalValueUsd = elapsedYearPct > 0 ? Math.round(ytd.totalValueUsd / elapsedYearPct) : 0;
+  const paceVsPriorFullYearDeals = priorFullYear.dealCount ? impliedFullYearDealCount / priorFullYear.dealCount - 1 : null;
+  const paceVsPriorFullYearValue = priorFullYear.totalValueUsd ? impliedFullYearTotalValueUsd / priorFullYear.totalValueUsd - 1 : null;
+  const dealCountYoY = pctChange(ytd.dealCount, priorYtd.dealCount);
+  const totalValueYoY = pctChange(ytd.totalValueUsd, priorYtd.totalValueUsd);
+  const progressSignal = priorYtd.dealCount < 3
+    ? "insufficient-data"
+    : (dealCountYoY ?? 0) >= 0.15 || (totalValueYoY ?? 0) >= 0.25
+      ? "ahead"
+      : (dealCountYoY ?? 0) <= -0.15 && (totalValueYoY ?? 0) <= -0.25
+        ? "lagging"
+        : "in-line";
+
+  return {
+    currentYear,
+    asOfDayOfYear,
+    elapsedYearPct,
+    ytd,
+    priorYtd,
+    priorFullYear,
+    dealCountYoY,
+    totalValueYoY,
+    impliedFullYearDealCount,
+    impliedFullYearTotalValueUsd,
+    paceVsPriorFullYearDeals,
+    paceVsPriorFullYearValue,
+    progressSignal,
+  };
 }
 
 export function capitalFlowSourceLanes(deals: HealthcareDeal[], counts?: { feedRows?: number; bioPharmaDiveRows?: number }): CapitalFlowSourceLane[] {

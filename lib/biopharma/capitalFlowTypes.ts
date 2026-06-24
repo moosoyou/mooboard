@@ -1,4 +1,4 @@
-export type CapitalFlowWindow = "30d" | "90d" | "6m" | "1y" | "all";
+export type CapitalFlowWindow = "30d" | "90d" | "6m" | "ytd" | "1y" | "all";
 export type DealType = "m&a" | "licensing" | "collaboration" | "option" | "royalty" | "equity" | "regional-rights" | "other";
 export type DealModality =
   | "adc"
@@ -111,6 +111,22 @@ export interface CapitalFlowStats {
   riskLabel: RiskAppetiteLabel;
 }
 
+export interface CapitalFlowYtdFrame {
+  currentYear: number;
+  asOfDayOfYear: number;
+  elapsedYearPct: number;
+  ytd: CapitalFlowPeriodTrend;
+  priorYtd: CapitalFlowPeriodTrend;
+  priorFullYear: CapitalFlowPeriodTrend;
+  dealCountYoY: number | null;
+  totalValueYoY: number | null;
+  impliedFullYearDealCount: number;
+  impliedFullYearTotalValueUsd: number;
+  paceVsPriorFullYearDeals: number | null;
+  paceVsPriorFullYearValue: number | null;
+  progressSignal: "ahead" | "in-line" | "lagging" | "insufficient-data";
+}
+
 export interface CapitalFlowSourceLane {
   id: string;
   label: string;
@@ -125,6 +141,7 @@ export interface CapitalFlowResponse {
   heatmap: HeatmapCell[];
   buyerMap: BuyerActivity[];
   annualTrend: CapitalFlowPeriodTrend[];
+  ytdFrame: CapitalFlowYtdFrame;
   sourceLanes: CapitalFlowSourceLane[];
   window: CapitalFlowWindow;
   mode: "feed-derived" | "hybrid" | "demo" | "historical";

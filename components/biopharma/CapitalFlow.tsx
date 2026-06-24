@@ -2,7 +2,7 @@
 
 import type { CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, HeatmapCell } from "@/lib/biopharma/capitalFlowTypes";
 
-const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "1y", "all"];
+const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
 
 function money(value: number | null | undefined): string {
   if (!value) return "—";
@@ -13,6 +13,12 @@ function money(value: number | null | undefined): string {
 function pct(value: number | null | undefined): string {
   if (value == null) return "—";
   return `${Math.round(value * 100)}%`;
+}
+
+function signedPct(value: number | null | undefined): string {
+  if (value == null) return "—";
+  const rounded = Math.round(value * 100);
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
 }
 
 function ago(ms: number): string {
@@ -119,7 +125,7 @@ export function CapitalFlow({
         </div>
         {data && (
           <div className="mt-2 text-[9px] uppercase tracking-wider text-text-faint">
-            {data.mode} · updated {ago(data.updatedAt)} · BioPharma Dive M&A backbone active for 6M/1Y/All trend memory
+            {data.mode} · updated {ago(data.updatedAt)} · YTD frame + BioPharma Dive M&A backbone active for 6M/1Y/All trend memory
           </div>
         )}
       </section>
@@ -145,6 +151,29 @@ export function CapitalFlow({
             <Stat label="official anchored" value={pct(data.stats.officialAnchoredShare)} hint="Official, filing, or wire-backed rows." />
             <Stat label="economics disclosed" value={pct(data.stats.disclosedEconomicsShare)} hint="Rows with at least partial stated economics." />
           </div>
+
+          <section className="rounded-xl border border-border bg-bg/35 p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">YTD progress frame</div>
+                <div className="mt-0.5 text-[10px] text-text-faint">Current year progress vs comparable prior-year tape; useful for judging whether the M&A cycle is tracking ahead or fading.</div>
+              </div>
+              <div className="rounded bg-accent-2/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent-2">
+                {data.ytdFrame.progressSignal} · {pct(data.ytdFrame.elapsedYearPct)} elapsed
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label={`${data.ytdFrame.currentYear} YTD deals`} value={data.ytdFrame.ytd.dealCount} hint={`YoY vs comparable YTD: ${signedPct(data.ytdFrame.dealCountYoY)}.`} />
+              <Stat label="YTD value" value={money(data.ytdFrame.ytd.totalValueUsd)} hint={`YoY value: ${signedPct(data.ytdFrame.totalValueYoY)}; disclosed only.`} />
+              <Stat label="implied FY deals" value={data.ytdFrame.impliedFullYearDealCount} hint={`Pace vs prior full-year: ${signedPct(data.ytdFrame.paceVsPriorFullYearDeals)}.`} />
+              <Stat label="implied FY value" value={money(data.ytdFrame.impliedFullYearTotalValueUsd)} hint={`Pace vs prior full-year: ${signedPct(data.ytdFrame.paceVsPriorFullYearValue)}.`} />
+            </div>
+            <div className="mt-2 grid gap-2 text-[10px] text-text-faint sm:grid-cols-3">
+              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorYtd.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorYtd.totalValueUsd)}</span><br />prior comparable YTD</div>
+              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorFullYear.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorFullYear.totalValueUsd)}</span><br />prior full-year baseline</div>
+              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="text-text">{data.ytdFrame.ytd.topTherapeuticArea ?? "—"}</span> / <span className="text-text">{data.ytdFrame.ytd.topModality ?? "—"}</span><br />current YTD top lane</div>
+            </div>
+          </section>
 
           <section className="rounded-xl border border-border bg-bg/35 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
