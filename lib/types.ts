@@ -33,6 +33,17 @@ export interface Candle {
   volume: number;
 }
 
+export type NewsRelevanceScope = "company" | "adjacent" | "market" | "rejected";
+export type NewsConfidence = "high" | "medium" | "low";
+export type NewsSourceTier =
+  | "official"
+  | "wire"
+  | "mainstream"
+  | "specialist"
+  | "market-data"
+  | "excluded-opinion"
+  | "unknown";
+
 export interface NewsItem {
   id: string;
   headline: string;
@@ -42,6 +53,12 @@ export interface NewsItem {
   datetime: number;
   related?: string;
   image?: string;
+  /** Company-news relevance metadata, present on ticker-scoped equity news. */
+  relevanceScope?: NewsRelevanceScope;
+  relevanceScore?: number;
+  relevanceReasons?: string[];
+  sourceTier?: NewsSourceTier;
+  confidence?: NewsConfidence;
 }
 
 export interface SearchResult {

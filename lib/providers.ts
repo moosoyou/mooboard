@@ -27,6 +27,7 @@ import {
   isHlTradfi,
 } from "./hyperliquid";
 import { getNaverHeatmap } from "./naver";
+import { annotateCompanyNews, isLowQualityNewsItem } from "./news/companyRelevance";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -411,8 +412,9 @@ export async function getNews(
 
     let url: string;
     if (symbol) {
+      warmName(symbol).catch(() => {});
       const to = new Date().toISOString().slice(0, 10);
-      const from = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
+      const from = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
       url = `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${FINNHUB_KEY}`;
     } else {
       // General market feed — crypto category for the Crypto tab.
@@ -422,7 +424,12 @@ export async function getNews(
     // Live mode: an empty company feed means no recent ticker-specific news —
     // return [] so the UI shows an honest empty state (never fabricated news).
     if (!Array.isArray(j) || j.length === 0) return [];
-    return mapNewsItems(j, symbol);
+    const items = mapNewsItems(j, symbol);
+    if (symbol) {
+      const companyName = nameCache.get(symbol) || undefined;
+      return annotateCompanyNews(items, { symbol, companyName });
+    }
+    return items.filter((item) => !isLowQualityNewsItem(item));
   } catch {
     return [];
   }
