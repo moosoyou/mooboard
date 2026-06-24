@@ -13,16 +13,14 @@ interface State {
   activeId: string;
 }
 
-import { PRESETS } from "./presets";
-
 /** Per-asset-class seeds for a fresh install. Equity starts blank; Crypto opens
- * on the TradFi-perps group (high market attention). */
-const TRADFI_SEED = PRESETS.find((p) => p.id === "tradfi")?.symbols ?? [];
+ * on a compact, high-liquidity native-crypto list. */
+const CRYPTO_SEED = ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"];
 const SEEDS: Record<string, string[]> = {
   equity: [],
-  crypto: TRADFI_SEED,
+  crypto: CRYPTO_SEED,
 };
-const SEED_NAME: Record<string, string> = { crypto: "TradFi perps" };
+const SEED_NAME: Record<string, string> = { crypto: "Crypto majors" };
 
 function newId() {
   return Math.random().toString(36).slice(2, 9);

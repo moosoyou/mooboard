@@ -41,7 +41,7 @@ export default function Home() {
   const eq = useWatchlists("equity");
   const cx = useWatchlists("crypto");
   const [activeEquity, setActiveEquity] = useState("AAPL");
-  const [activeCrypto, setActiveCrypto] = useState("SMSN-XYZ");
+  const [activeCrypto, setActiveCrypto] = useState("BTC-USD");
   const [view, setView] = useState<View>("equity");
   const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   // Market the Heatmap is currently showing (reported up by MoversPanel) so the
