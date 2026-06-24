@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeBioPharmaDiveRows } from "../capitalFlowBioPharmaDive";
 import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
 import { buildHeatmap, capitalFlowStats } from "../capitalFlowStats";
@@ -66,5 +67,36 @@ describe("capitalFlow", () => {
     expect(stats.maShare).toBe(0.5);
     expect(stats.disclosedEconomicsShare).toBe(0.5);
     expect(stats.hottestModality).toBeTruthy();
+  });
+
+  it("normalizes BioPharma Dive tracker rows into scored M&A deal objects", () => {
+    const rows = normalizeBioPharmaDiveRows([
+      {
+        acquired_company: "Fusion Pharmaceuticals",
+        acquirer: "AstraZeneca",
+        additional_consideration: "Contingent payment worth $250 million",
+        currency: "$",
+        date_of_deal_announcement: "3/19/2024",
+        link_to_deal_coverage: "https://example.com/fusion",
+        premium_over_prev_days_close: "0.97",
+        price_paid_cash_mil: "2000",
+        price_paid_equity_mil: "",
+        therapeutic_focus: "Cancer",
+        total_consideration_mil: "2000",
+      },
+    ], Date.UTC(2026, 0, 1));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual(expect.objectContaining({
+      buyer: "AstraZeneca",
+      seller: "Fusion Pharmaceuticals",
+      dealType: "m&a",
+      modality: "radiopharma",
+      therapeuticArea: "oncology",
+      totalValueUsd: 2_000_000_000,
+      sourceName: "BioPharma Dive M&A tracker",
+      confidence: "high",
+    }));
+    expect(rows[0].scores.total).toBeGreaterThan(0);
   });
 });

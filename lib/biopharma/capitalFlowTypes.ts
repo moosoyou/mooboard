@@ -87,6 +87,16 @@ export interface BuyerActivity {
   riskLabel: RiskAppetiteLabel;
 }
 
+export interface CapitalFlowPeriodTrend {
+  period: string;
+  dealCount: number;
+  totalValueUsd: number;
+  upfrontUsd: number;
+  maShare: number;
+  topTherapeuticArea: DealTherapeuticArea | null;
+  topModality: DealModality | null;
+}
+
 export interface CapitalFlowStats {
   totalDeals: number;
   disclosedTotalUsd: number;
@@ -114,8 +124,9 @@ export interface CapitalFlowResponse {
   stats: CapitalFlowStats;
   heatmap: HeatmapCell[];
   buyerMap: BuyerActivity[];
+  annualTrend: CapitalFlowPeriodTrend[];
   sourceLanes: CapitalFlowSourceLane[];
   window: CapitalFlowWindow;
-  mode: "feed-derived" | "demo" | "historical";
+  mode: "feed-derived" | "hybrid" | "demo" | "historical";
   updatedAt: number;
 }

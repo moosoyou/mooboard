@@ -119,7 +119,7 @@ export function CapitalFlow({
         </div>
         {data && (
           <div className="mt-2 text-[9px] uppercase tracking-wider text-text-faint">
-            {data.mode} · updated {ago(data.updatedAt)} · 6M/1Y framework active; historical BioPharma Dive M&A backbone is next lane
+            {data.mode} · updated {ago(data.updatedAt)} · BioPharma Dive M&A backbone active for 6M/1Y/All trend memory
           </div>
         )}
       </section>
@@ -153,6 +153,28 @@ export function CapitalFlow({
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {heatmap.slice(0, 9).map((cell) => <HeatCell key={`${cell.therapeuticArea}-${cell.modality}`} cell={cell} />)}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-bg/35 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Annual M&A trend memory</div>
+              <div className="text-[9px] uppercase tracking-wider text-text-faint">BioPharma Dive-backed historical lane</div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {(data.annualTrend ?? []).slice(0, 6).map((period) => (
+                <div key={period.period} className="rounded-lg border border-border bg-panel p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="num text-sm font-semibold text-text">{period.period}</div>
+                    <div className="num rounded bg-panel-2 px-2 py-0.5 text-[10px] text-text-dim">{period.dealCount} deals</div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] text-text-faint">
+                    <div><span className="num text-text">{money(period.totalValueUsd)}</span><br />total</div>
+                    <div><span className="num text-text">{pct(period.maShare)}</span><br />M&A</div>
+                    <div><span className="text-text">{period.topTherapeuticArea ?? "—"}</span><br />top TA</div>
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
 

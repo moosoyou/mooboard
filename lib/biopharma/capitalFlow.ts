@@ -1,7 +1,8 @@
 import "server-only";
+import { fetchBioPharmaDiveMADeals } from "./capitalFlowBioPharmaDive";
 import { getBiopharmaEvents } from "./engine";
 import { extractCapitalFlowDeals } from "./capitalFlowExtract";
-import { buildBuyerMap, buildHeatmap, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
+import { buildAnnualTrend, buildBuyerMap, buildHeatmap, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
 import type { CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal } from "./capitalFlowTypes";
 
 const WINDOW_MS: Record<CapitalFlowWindow, number | null> = {
@@ -23,20 +24,34 @@ function filterWindow(deals: HealthcareDeal[], window: CapitalFlowWindow, now: n
   return deals.filter((deal) => deal.announcedAt >= now - ms);
 }
 
+function dedupeDeals(deals: HealthcareDeal[]): HealthcareDeal[] {
+  const seen = new Set<string>();
+  const out: HealthcareDeal[] = [];
+  for (const deal of deals) {
+    const key = `${deal.dealType}:${deal.buyer}:${deal.seller}:${new Date(deal.announcedAt).getUTCFullYear()}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(deal);
+  }
+  return out;
+}
+
 export async function getCapitalFlow(rawWindow: string | null = "90d"): Promise<CapitalFlowResponse> {
   const now = Date.now();
   const window = normalizeWindow(rawWindow);
-  const feed = await getBiopharmaEvents();
-  const allDeals = extractCapitalFlowDeals(feed.events, now);
+  const [feed, historicalMA] = await Promise.all([getBiopharmaEvents(), fetchBioPharmaDiveMADeals(now)]);
+  const feedDeals = extractCapitalFlowDeals(feed.events, now);
+  const allDeals = dedupeDeals([...feedDeals, ...historicalMA]);
   const deals = filterWindow(allDeals, window, now);
   return {
     deals,
     stats: capitalFlowStats(deals),
     heatmap: buildHeatmap(deals),
     buyerMap: buildBuyerMap(deals),
-    sourceLanes: capitalFlowSourceLanes(deals),
+    annualTrend: buildAnnualTrend(deals),
+    sourceLanes: capitalFlowSourceLanes(deals, { feedRows: feedDeals.length, bioPharmaDiveRows: historicalMA.length }),
     window,
-    mode: feed.mode === "demo" ? "demo" : "feed-derived",
+    mode: historicalMA.length > 0 ? "hybrid" : feed.mode === "demo" ? "demo" : "feed-derived",
     updatedAt: now,
   };
 }

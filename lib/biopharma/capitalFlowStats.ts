@@ -1,4 +1,4 @@
-import type { BuyerActivity, CapitalFlowSourceLane, CapitalFlowStats, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
+import type { BuyerActivity, CapitalFlowPeriodTrend, CapitalFlowSourceLane, CapitalFlowStats, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
 
 function sum(values: Array<number | null | undefined>): number {
   return values.reduce<number>((acc, value) => acc + (value ?? 0), 0);
@@ -86,21 +86,43 @@ export function buildBuyerMap(deals: HealthcareDeal[]): BuyerActivity[] {
     .slice(0, 8);
 }
 
-export function capitalFlowSourceLanes(deals: HealthcareDeal[]): CapitalFlowSourceLane[] {
+export function buildAnnualTrend(deals: HealthcareDeal[]): CapitalFlowPeriodTrend[] {
+  const groups = new Map<string, HealthcareDeal[]>();
+  for (const deal of deals) {
+    const year = String(new Date(deal.announcedAt).getUTCFullYear());
+    groups.set(year, [...(groups.get(year) ?? []), deal]);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => Number(b[0]) - Number(a[0]))
+    .slice(0, 9)
+    .map(([period, group]) => ({
+      period,
+      dealCount: group.length,
+      totalValueUsd: sum(group.map((deal) => deal.totalValueUsd)),
+      upfrontUsd: sum(group.map((deal) => deal.upfrontUsd)),
+      maShare: group.length ? group.filter((deal) => deal.dealType === "m&a").length / group.length : 0,
+      topTherapeuticArea: topByCount(group, (deal) => deal.therapeuticArea),
+      topModality: topByCount(group, (deal) => deal.modality),
+    }));
+}
+
+export function capitalFlowSourceLanes(deals: HealthcareDeal[], counts?: { feedRows?: number; bioPharmaDiveRows?: number }): CapitalFlowSourceLane[] {
+  const feedRows = counts?.feedRows ?? deals.filter((deal) => deal.sourceName !== "BioPharma Dive M&A tracker").length;
+  const bioPharmaDiveRows = counts?.bioPharmaDiveRows ?? deals.filter((deal) => deal.sourceName === "BioPharma Dive M&A tracker").length;
   return [
     {
       id: "feed-derived",
       label: "Mooboard deal feed",
       status: "active",
-      rows: deals.length,
+      rows: feedRows,
       note: "Structured deal objects derived from the current source-filtered biopharma event feed.",
     },
     {
       id: "biopharma-dive-ma-tracker",
       label: "BioPharma Dive M&A tracker",
-      status: "seed-next",
-      rows: 0,
-      note: "Next historical backbone lane for $50M+ upfront M&A since 2018; useful for 6M/1Y/annual trend memory.",
+      status: bioPharmaDiveRows > 0 ? "active" : "seed-next",
+      rows: bioPharmaDiveRows,
+      note: "Structured historical M&A backbone for $50M+ upfront drugmaker buyouts since 2018; supports 6M/1Y/All trend memory.",
     },
     {
       id: "official-ir-sec",
