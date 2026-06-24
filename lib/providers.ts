@@ -952,16 +952,18 @@ function matchFx(q: string): SearchResult[] {
  * tradfi perps (stocks/indices/commodities/FX on the "xyz" dex). */
 async function searchCrypto(q: string): Promise<SearchResult[]> {
   const ql = q.toLowerCase();
+  const qBase = ql.replace(/[-/](usd|usdc|xyz)$/i, "");
   const ticker = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "").toLowerCase();
   const rank = (a: { symbol: string; volumeUsd: number }, b: { symbol: string; volumeUsd: number }) => {
-    const score = (s: string) => (ticker(s) === ql ? 0 : ticker(s).startsWith(ql) ? 1 : 2);
+    const score = (s: string) => (ticker(s) === qBase || s.toLowerCase() === ql ? 0 : ticker(s).startsWith(qBase) ? 1 : 2);
     const d = score(a.symbol) - score(b.symbol);
     return d !== 0 ? d : b.volumeUsd - a.volumeUsd;
   };
   const match = (m: { coin: string; name: string; symbol: string }) =>
-    m.coin.toLowerCase().includes(ql) ||
-    m.name.toLowerCase().includes(ql) ||
-    ticker(m.symbol).includes(ql);
+    m.symbol.toLowerCase().includes(ql) ||
+    m.coin.toLowerCase().includes(qBase) ||
+    m.name.toLowerCase().includes(qBase) ||
+    ticker(m.symbol).includes(qBase);
   try {
     const [crypto, tradfi] = await Promise.all([
       getHyperliquidMarket(),

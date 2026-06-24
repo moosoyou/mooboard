@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useCandles, useQuotes } from "@/lib/hooks";
 import { buildEquitySignalSummary, type SignalTone } from "@/lib/equitySignals";
-import { colorClass, fmtChange, fmtPct, fmtPrice, fmtVolume } from "@/lib/format";
+import { colorClass, fmtChange, fmtPair, fmtPct, fmtPrice, fmtVolume } from "@/lib/format";
 
 function toneClass(tone: SignalTone): string {
   if (tone === "up") return "border-up/30 bg-up/10 text-up";
@@ -55,7 +55,7 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
               Setup cockpit
             </div>
             <div className="mt-0.5 text-sm font-semibold text-text">
-              {symbol} signal panel
+              {fmtPair(symbol)} signal panel
             </div>
             <div className="mt-0.5 text-[10px] uppercase tracking-wide text-text-faint">
               Daily setup · live quote overlay
@@ -196,13 +196,11 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
               </ul>
             </section>
 
-            {quote && quote.volumeUsd == null && (
-              <div className="text-[10px] leading-snug text-text-faint">
-                Data note: signals are computed from available quote and daily OHLCV data only. Trend uses chart-aligned daily EMAs; ATR14 uses daily true range. No news inference or generated company narrative is used.
-                {quote.t ? ` Last quote timestamp: ${new Date(quote.t * 1000).toLocaleString()}.` : ""}
-                {summary.volume.value !== "—" ? ` Latest volume: ${fmtVolume((candles.data ?? []).at(-1)?.volume)}.` : ""}
-              </div>
-            )}
+            <div className="text-[10px] leading-snug text-text-faint">
+              Data note: signals are computed from available quote and daily OHLCV data only. Trend uses chart-aligned daily EMAs; ATR14 uses daily true range. No news inference or generated company narrative is used.
+              {quote?.t ? ` Last quote timestamp: ${new Date(quote.t * 1000).toLocaleString()}.` : ""}
+              {summary.volume.value !== "—" ? ` Latest volume: ${fmtVolume((candles.data ?? []).at(-1)?.volume)}.` : ""}
+            </div>
           </div>
         )}
       </div>

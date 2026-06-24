@@ -5,7 +5,6 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { TickerTape } from "@/components/TickerTape";
 import { Watchlist } from "@/components/Watchlist";
 import { PriceChart } from "@/components/PriceChart";
-import { NewsFeed } from "@/components/NewsFeed";
 import { EquitySignalPanel } from "@/components/EquitySignalPanel";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { Clock } from "@/components/Clock";
@@ -217,11 +216,7 @@ export default function Home() {
     );
     const insightPane = (
       <section className="flex h-full min-h-0 flex-col bg-panel">
-        {assetClass === "equity" ? (
-          <EquitySignalPanel symbol={active} />
-        ) : (
-          <NewsFeed symbol={active} assetClass={assetClass} />
-        )}
+        <EquitySignalPanel symbol={active} />
       </section>
     );
 
