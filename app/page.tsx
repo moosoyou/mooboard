@@ -44,6 +44,7 @@ export default function Home() {
   const [activeEquity, setActiveEquity] = useState("AAPL");
   const [activeCrypto, setActiveCrypto] = useState("SMSN-XYZ");
   const [view, setView] = useState<View>("equity");
+  const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   // Market the Heatmap is currently showing (reported up by MoversPanel) so the
   // header session label matches the selected region.
   const [heatmapMarket, setHeatmapMarket] = useState<MarketId>("us");
@@ -121,20 +122,48 @@ export default function Home() {
         if (next) setActive(next);
       }
     }
+    const sidebarCompact = wide && !watchlistExpanded;
     const watchlistPane = (
       <section className="flex h-full min-h-0 flex-col bg-panel">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-          <WatchlistSelector
-            lists={wl.lists}
-            activeId={wl.activeId}
-            onSwitch={wl.switchList}
-            onCreate={wl.createList}
-            onRename={wl.renameList}
-            onDelete={wl.deleteList}
-          />
-          <div className="flex items-center gap-2">
+        <div
+          className={
+            sidebarCompact
+              ? "flex flex-col items-center gap-1.5 border-b border-border px-1.5 py-2"
+              : "flex items-center justify-between gap-2 border-b border-border px-3 py-1.5"
+          }
+        >
+          <div className={sidebarCompact ? "max-w-full" : "min-w-0"}>
+            {sidebarCompact ? (
+              <button
+                onClick={() => setWatchlistExpanded(true)}
+                title="Expand watchlist"
+                aria-label="Expand watchlist"
+                className="rounded border border-border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-faint hover:border-accent hover:text-text"
+              >
+                WL
+              </button>
+            ) : (
+              <WatchlistSelector
+                lists={wl.lists}
+                activeId={wl.activeId}
+                onSwitch={wl.switchList}
+                onCreate={wl.createList}
+                onRename={wl.renameList}
+                onDelete={wl.deleteList}
+              />
+            )}
+          </div>
+          <div className={sidebarCompact ? "flex flex-col items-center gap-1" : "flex items-center gap-2"}>
             <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
-            {wl.symbols.length > 0 && (
+            <button
+              onClick={() => setWatchlistExpanded((v) => !v)}
+              title={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
+              aria-label={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
+              className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+            >
+              {sidebarCompact ? "»" : "« Sidebar"}
+            </button>
+            {!sidebarCompact && wl.symbols.length > 0 && (
               <button
                 onClick={() => {
                   wl.duplicateList();
@@ -146,14 +175,16 @@ export default function Home() {
                 ⧉ Duplicate
               </button>
             )}
-            <PresetMenu
-              presets={presets}
-              onLoad={(preset) => {
-                wl.loadPreset(preset.label, preset.symbols);
-                if (preset.symbols[0]) setActive(preset.symbols[0]);
-              }}
-              onClear={wl.clear}
-            />
+            {!sidebarCompact && (
+              <PresetMenu
+                presets={presets}
+                onLoad={(preset) => {
+                  wl.loadPreset(preset.label, preset.symbols);
+                  if (preset.symbols[0]) setActive(preset.symbols[0]);
+                }}
+                onClear={wl.clear}
+              />
+            )}
           </div>
         </div>
         {wl.loaded && (
@@ -174,6 +205,7 @@ export default function Home() {
               wl.add(symbol);
               setActive(symbol);
             }}
+            compact={sidebarCompact}
           />
         )}
       </section>
@@ -199,11 +231,11 @@ export default function Home() {
         autoSaveId={layoutId}
         className="flex-1 overflow-hidden bg-border"
       >
-        <Panel defaultSize={22} minSize={12}>{watchlistPane}</Panel>
+        <Panel defaultSize={watchlistExpanded ? 22 : 9} minSize={7} maxSize={watchlistExpanded ? 30 : 12}>{watchlistPane}</Panel>
         {handle}
-        <Panel defaultSize={52} minSize={30}>{chartPane}</Panel>
+        <Panel defaultSize={watchlistExpanded ? 52 : 63} minSize={38}>{chartPane}</Panel>
         {handle}
-        <Panel defaultSize={26} minSize={15}>{insightPane}</Panel>
+        <Panel defaultSize={watchlistExpanded ? 26 : 28} minSize={18}>{insightPane}</Panel>
       </PanelGroup>
     ) : (
       <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">

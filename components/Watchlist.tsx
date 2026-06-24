@@ -30,6 +30,7 @@ export function Watchlist({
   presets,
   onLoadPreset,
   onAdd,
+  compact = false,
 }: {
   symbols: string[];
   active: string;
@@ -41,6 +42,7 @@ export function Watchlist({
   presets?: { id: string; label: string; symbols: string[] }[];
   onLoadPreset?: (p: { id: string; label: string; symbols: string[] }) => void;
   onAdd?: (symbol: string) => void;
+  compact?: boolean;
 }) {
   const isCrypto = assetClass === "crypto";
   const { data, isLoading, isError } = useQuotes(symbols);
@@ -126,35 +128,51 @@ export function Watchlist({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-[1fr_auto_auto_auto_20px] gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+      <div
+        className={
+          compact
+            ? "flex items-center justify-center border-b border-border px-1.5 py-2 text-[9px] uppercase tracking-wider text-text-faint"
+            : "grid grid-cols-[1fr_auto_auto_auto_20px] gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint"
+        }
+      >
         <button
-          className="text-left hover:text-text-dim"
+          className={compact ? "truncate hover:text-text-dim" : "text-left hover:text-text-dim"}
           onClick={() => (sortKey === "manual" ? toggleSort("symbol") : setSortKey("manual"))}
           title={sortKey === "manual" ? "Sort A–Z" : "Back to manual order (drag to reorder)"}
         >
-          {sortKey === "manual" ? "⠿ Symbol" : `Symbol${arrow("symbol")}`}
+          {compact
+            ? sortKey === "manual"
+              ? "List"
+              : `A–Z${arrow("symbol")}`
+            : sortKey === "manual"
+              ? "⠿ Symbol"
+              : `Symbol${arrow("symbol")}`}
         </button>
-        <button
-          className="text-right hover:text-text-dim"
-          onClick={() => toggleSort("price")}
-        >
-          Last{arrow("price")}
-        </button>
-        <button
-          className="text-right hover:text-text-dim"
-          onClick={() => toggleSort("changePct")}
-        >
-          Chg%{arrow("changePct")}
-        </button>
-        <button
-          className="text-right hover:text-text-dim"
-          onClick={() => toggleSort("marketCap")}
-          title={isCrypto ? "24h volume (USD)" : "Market cap (USD)"}
-        >
-          {isCrypto ? "Vol" : "Cap"}
-          {arrow("marketCap")}
-        </button>
-        <span />
+        {!compact && (
+          <>
+            <button
+              className="text-right hover:text-text-dim"
+              onClick={() => toggleSort("price")}
+            >
+              Last{arrow("price")}
+            </button>
+            <button
+              className="text-right hover:text-text-dim"
+              onClick={() => toggleSort("changePct")}
+            >
+              Chg%{arrow("changePct")}
+            </button>
+            <button
+              className="text-right hover:text-text-dim"
+              onClick={() => toggleSort("marketCap")}
+              title={isCrypto ? "24h volume (USD)" : "Market cap (USD)"}
+            >
+              {isCrypto ? "Vol" : "Cap"}
+              {arrow("marketCap")}
+            </button>
+            <span />
+          </>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading && (
@@ -164,41 +182,48 @@ export function Watchlist({
           <div className="px-3 py-4 text-xs text-down">Failed to load quotes.</div>
         )}
         {sorted.length === 0 && !isLoading && (
-          <div className="px-3 py-6 text-center text-xs text-text-faint">
-            <div className="text-text-dim">Your watchlist is empty</div>
-            {onAdd && (
-              <>
-                <div className="mt-3 text-[10px] uppercase tracking-wider">Try a ticker</div>
-                <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-                  {(isCrypto ? ["BTC-USD", "ETH-USD", "SOL-USD"] : ["AAPL", "NVDA", "MSFT"]).map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => onAdd(s)}
-                      className="num rounded-full border border-border px-2.5 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
-                    >
-                      + {fmtPair(s)}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {presets && onLoadPreset && (
-              <>
-                <div className="mt-4 text-[10px] uppercase tracking-wider">Or load a group</div>
-                <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-                  {presets.slice(0, 6).map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => onLoadPreset(p)}
-                      className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          compact ? (
+            <div className="px-1.5 py-4 text-center text-[10px] text-text-faint">
+              <div className="text-text-dim">Empty</div>
+              <div className="mt-1 leading-tight">Use search</div>
+            </div>
+          ) : (
+            <div className="px-3 py-6 text-center text-xs text-text-faint">
+              <div className="text-text-dim">Your watchlist is empty</div>
+              {onAdd && (
+                <>
+                  <div className="mt-3 text-[10px] uppercase tracking-wider">Try a ticker</div>
+                  <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+                    {(isCrypto ? ["BTC-USD", "ETH-USD", "SOL-USD"] : ["AAPL", "NVDA", "MSFT"]).map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => onAdd(s)}
+                        className="num rounded-full border border-border px-2.5 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                      >
+                        + {fmtPair(s)}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {presets && onLoadPreset && (
+                <>
+                  <div className="mt-4 text-[10px] uppercase tracking-wider">Or load a group</div>
+                  <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+                    {presets.slice(0, 6).map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => onLoadPreset(p)}
+                        className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )
         )}
         {sorted.map((q) => {
           const idx = symbols.indexOf(q.symbol);
@@ -226,48 +251,69 @@ export function Watchlist({
                 q.price ? `, ${fmtPrice(q.price)}, ${fmtPct(q.changePct)}` : ""
               }`}
               className={`group grid grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
-                draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
-              } ${isActive ? "bg-panel-2" : "hover:bg-panel-2/60"} ${
-                overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""
-              } ${dragIdx === idx ? "opacity-40" : ""} ${
-                fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
-              }`}
+                compact ? "!grid-cols-1 !gap-1 !px-1.5 !py-1.5 text-center" : ""
+              } ${draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${
+                isActive ? "bg-panel-2" : "hover:bg-panel-2/60"
+              } ${overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""} ${
+                dragIdx === idx ? "opacity-40" : ""
+              } ${fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""}`}
             >
-              <div className="flex min-w-0 items-center gap-2">
+              <div className={compact ? "flex min-w-0 flex-col items-center gap-1" : "flex min-w-0 items-center gap-2"}>
                 {isActive && (
-                  <span className="h-7 w-0.5 shrink-0 rounded bg-accent" />
+                  <span
+                    className={
+                      compact
+                        ? "h-0.5 w-8 shrink-0 rounded bg-accent"
+                        : "h-7 w-0.5 shrink-0 rounded bg-accent"
+                    }
+                  />
                 )}
                 <div className="min-w-0">
-                  <div className="num truncate font-semibold leading-tight text-text">
+                  <div
+                    className={
+                      compact
+                        ? "num max-w-[4.4rem] truncate text-[11px] font-semibold leading-tight text-text"
+                        : "num truncate font-semibold leading-tight text-text"
+                    }
+                  >
                     {fmtPair(q.symbol)}
                   </div>
-                  {q.name && (
+                  {!compact && q.name && (
                     <div className="truncate text-[10px] leading-tight text-text-faint">
                       {q.name}
                     </div>
                   )}
+                  {compact && (
+                    <div className={`num mt-0.5 text-[10px] leading-tight ${colorClass(q.changePct)}`}>
+                      {q.price ? fmtPct(q.changePct) : "—"}
+                    </div>
+                  )}
                 </div>
               </div>
-              <span className="num text-right text-text-dim">
-                {q.price ? fmtPrice(q.price) : "—"}
-              </span>
-              <span className={`num text-right ${colorClass(q.changePct)}`}>
-                {q.price ? fmtPct(q.changePct) : "—"}
-              </span>
-              <span className="num text-right text-text-dim">
-                {fmtMktCap(metricOf(q) || null)}
-              </span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove(q.symbol);
-                }}
-                className="text-text-faint opacity-0 transition-opacity hover:text-down group-hover:opacity-100 focus:opacity-100"
-                title="Remove"
-                aria-label={`Remove ${fmtPair(q.symbol)} from watchlist`}
-              >
-                ✕
-              </button>
+              {!compact && (
+                <>
+                  <span className="num text-right text-text-dim">
+                    {q.price ? fmtPrice(q.price) : "—"}
+                  </span>
+                  <span className={`num text-right ${colorClass(q.changePct)}`}>
+                    {q.price ? fmtPct(q.changePct) : "—"}
+                  </span>
+                  <span className="num text-right text-text-dim">
+                    {fmtMktCap(metricOf(q) || null)}
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemove(q.symbol);
+                    }}
+                    className="text-text-faint opacity-0 transition-opacity hover:text-down group-hover:opacity-100 focus:opacity-100"
+                    title="Remove"
+                    aria-label={`Remove ${fmtPair(q.symbol)} from watchlist`}
+                  >
+                    ✕
+                  </button>
+                </>
+              )}
             </div>
           );
         })}
