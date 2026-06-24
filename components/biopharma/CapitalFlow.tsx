@@ -30,6 +30,29 @@ function ago(ms: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+const LABEL_OVERRIDES: Record<string, string> = {
+  adc: "ADC",
+  ai: "AI",
+  cns: "CNS",
+  "m&a": "M&A",
+  ma: "M&A",
+  rna: "RNA",
+};
+
+function prettyLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return value
+    .split(/([-/])/g)
+    .map((part) => {
+      if (part === "-" || part === "/") return " ";
+      const key = part.toLowerCase();
+      return LABEL_OVERRIDES[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function Stat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
   return (
     <div className="rounded-lg border border-border bg-panel px-3 py-2">
@@ -46,7 +69,7 @@ function CategoryCell({ cell }: { cell: TherapeuticCategoryCell }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Therapeutic category</div>
-          <div className="mt-0.5 text-sm font-semibold text-text">{cell.therapeuticArea}</div>
+          <div className="mt-0.5 text-sm font-semibold text-text">{prettyLabel(cell.therapeuticArea)}</div>
         </div>
         <div className="num rounded bg-accent-2/10 px-2 py-0.5 text-xs font-semibold text-accent-2">{pct(cell.shareOfDeals)}</div>
       </div>
@@ -83,13 +106,13 @@ function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: H
         <div className="num rounded border border-accent-2/30 px-2 py-0.5 text-xs text-accent-2">{deal.scores.total}</div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1 text-[9px] uppercase tracking-wider">
-        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.dealType}</span>
-        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.therapeuticArea}</span>
-        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.riskLabel}</span>
+        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{prettyLabel(deal.dealType)}</span>
+        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{prettyLabel(deal.therapeuticArea)}</span>
+        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{prettyLabel(deal.riskLabel)}</span>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-text-faint sm:grid-cols-3">
         <div><span className="num text-text">{money(deal.totalValueUsd)}</span><br />deal value</div>
-        <div><span className="text-text">{deal.therapeuticArea}</span><br />category</div>
+        <div><span className="text-text">{prettyLabel(deal.therapeuticArea)}</span><br />category</div>
         <div><span className="num text-text">{deal.scores.economicCommitment}</span><br />conviction</div>
       </div>
       <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-text-dim">{deal.pmReadThrough}</p>
@@ -125,7 +148,7 @@ function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDe
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">PM deal brief</div>
             <h3 className="mt-1 text-base font-semibold text-text">{deal.buyer} → {deal.seller}</h3>
-            <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {deal.therapeuticArea} · {money(deal.totalValueUsd)}</div>
+            <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {prettyLabel(deal.therapeuticArea)} · {money(deal.totalValueUsd)}</div>
           </div>
           <button onClick={onClose} className="rounded border border-border px-2 py-1 text-xs text-text-faint">Close</button>
         </div>
@@ -235,8 +258,8 @@ export function CapitalFlow({
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="deals" value={data.stats.totalDeals} hint="BioPharma Dive M&A tracker rows in the selected window." />
             <Stat label="deal value" value={money(data.stats.disclosedTotalUsd)} hint="Disclosed headline consideration from tracker fields." />
-            <Stat label="top category" value={data.stats.hottestTherapeuticArea ?? "—"} hint="Most frequent therapeutic category in the selected window." />
-            <Stat label="risk appetite" value={data.stats.riskLabel} hint="Aggregate signal from transaction size and score, not a recommendation." />
+            <Stat label="top category" value={prettyLabel(data.stats.hottestTherapeuticArea)} hint="Most frequent therapeutic category in the selected window." />
+            <Stat label="risk appetite" value={prettyLabel(data.stats.riskLabel)} hint="Aggregate signal from transaction size and score, not a recommendation." />
           </div>
 
           <section className="rounded-xl border border-border bg-bg/35 p-3">
@@ -246,7 +269,7 @@ export function CapitalFlow({
                 <div className="mt-0.5 text-[10px] text-text-faint">Current year progress vs comparable prior-year tape; useful for judging whether the M&A cycle is tracking ahead or fading.</div>
               </div>
               <div className="rounded bg-accent-2/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent-2">
-                {data.ytdFrame.progressSignal} · {pct(data.ytdFrame.elapsedYearPct)} elapsed
+                {prettyLabel(data.ytdFrame.progressSignal)} · {pct(data.ytdFrame.elapsedYearPct)} elapsed
               </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -258,7 +281,7 @@ export function CapitalFlow({
             <div className="mt-2 grid gap-2 text-[10px] text-text-faint sm:grid-cols-3">
               <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorYtd.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorYtd.totalValueUsd)}</span><br />prior comparable YTD</div>
               <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorFullYear.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorFullYear.totalValueUsd)}</span><br />prior full-year baseline</div>
-              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="text-text">{data.ytdFrame.ytd.topTherapeuticArea ?? "—"}</span><br />current YTD top category</div>
+              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="text-text">{prettyLabel(data.ytdFrame.ytd.topTherapeuticArea)}</span><br />current YTD top category</div>
             </div>
           </section>
 
@@ -287,7 +310,7 @@ export function CapitalFlow({
                   <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] text-text-faint">
                     <div><span className="num text-text">{money(period.totalValueUsd)}</span><br />total</div>
                     <div><span className="num text-text">{pct(period.maShare)}</span><br />M&A</div>
-                    <div><span className="text-text">{period.topTherapeuticArea ?? "—"}</span><br />top TA</div>
+                    <div><span className="text-text">{prettyLabel(period.topTherapeuticArea)}</span><br />top TA</div>
                   </div>
                 </div>
               ))}
