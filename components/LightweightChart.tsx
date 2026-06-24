@@ -453,8 +453,8 @@ export function LightweightChart({ symbol }: { symbol: string }) {
   ];
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-1.5">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden border-b border-border px-4 py-1.5">
         <span className="text-[10px] uppercase tracking-wider text-text-faint">EMA</span>
         <div className="flex items-center gap-1">
           {EMAS.map((e) => (
@@ -509,7 +509,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           )}
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
           <span className="mr-0.5 hidden text-[10px] uppercase tracking-wider text-text-faint sm:inline">
             TF
           </span>
@@ -543,7 +543,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           </button>
         </div>
       </div>
-      <div className="relative flex-1">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-text-faint">
             Loading chart…
@@ -556,7 +556,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           </div>
         )}
         {legend && (
-          <div className="pointer-events-none absolute left-2 top-2 z-20 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm">
+          <div className="pointer-events-none absolute left-2 top-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden rounded bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm">
             <span className="font-semibold text-text">{fmtPair(symbol)}</span>
             {(() => {
               const up = legend.close >= legend.open;

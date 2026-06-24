@@ -24,12 +24,12 @@ export function PriceChart({
       : base;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden">
       {/* Header — live quote (Finnhub for US, Yahoo for international) */}
-      <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-2.5">
-        <span className="num text-lg font-bold text-text">{fmtPair(symbol)}</span>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-3 overflow-hidden border-b border-border px-4 py-2.5">
+        <span className="num shrink-0 text-lg font-bold text-text">{fmtPair(symbol)}</span>
         {quote?.name && (
-          <span className="max-w-[220px] truncate text-xs text-text-dim">
+          <span className="min-w-0 max-w-[220px] truncate text-xs text-text-dim">
             {quote.name}
           </span>
         )}
@@ -95,7 +95,7 @@ export function PriceChart({
       )}
 
       {/* Unified chart engine for all symbols (US + international) */}
-      <div className="relative flex-1">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         <LightweightChart symbol={symbol} />
       </div>
     </div>

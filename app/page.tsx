@@ -123,7 +123,7 @@ export default function Home() {
     }
     const sidebarCompact = wide && !watchlistExpanded;
     const watchlistPane = (
-      <section className="flex h-full min-h-0 flex-col bg-panel">
+      <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">
         <div
           className={
             sidebarCompact
@@ -210,12 +210,12 @@ export default function Home() {
       </section>
     );
     const chartPane = (
-      <section className="flex h-full min-h-0 flex-col bg-panel">
+      <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">
         <PriceChart symbol={active} livePrice={live[active]} />
       </section>
     );
     const insightPane = (
-      <section className="flex h-full min-h-0 flex-col bg-panel">
+      <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">
         <EquitySignalPanel symbol={active} />
       </section>
     );
@@ -223,14 +223,15 @@ export default function Home() {
     return wide ? (
       <PanelGroup
         direction="horizontal"
-        autoSaveId={layoutId}
+        key={`${layoutId}.${watchlistExpanded ? "expanded" : "compact"}`}
+        autoSaveId={`${layoutId}.${watchlistExpanded ? "expanded" : "compact"}`}
         className="flex-1 overflow-hidden bg-border"
       >
-        <Panel defaultSize={watchlistExpanded ? 22 : 9} minSize={7} maxSize={watchlistExpanded ? 30 : 12}>{watchlistPane}</Panel>
+        <Panel className="min-w-0 overflow-hidden" defaultSize={watchlistExpanded ? 22 : 9} minSize={7} maxSize={watchlistExpanded ? 30 : 12}>{watchlistPane}</Panel>
         {handle}
-        <Panel defaultSize={watchlistExpanded ? 52 : 63} minSize={38}>{chartPane}</Panel>
+        <Panel className="min-w-0 overflow-hidden" defaultSize={watchlistExpanded ? 52 : 63} minSize={38}>{chartPane}</Panel>
         {handle}
-        <Panel defaultSize={watchlistExpanded ? 26 : 28} minSize={18}>{insightPane}</Panel>
+        <Panel className="min-w-0 overflow-hidden" defaultSize={watchlistExpanded ? 26 : 28} minSize={18}>{insightPane}</Panel>
       </PanelGroup>
     ) : (
       <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">
