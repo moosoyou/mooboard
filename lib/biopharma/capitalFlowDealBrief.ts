@@ -5,11 +5,9 @@ import type { CapitalFlowDealBrief, HealthcareDeal } from "./capitalFlowTypes";
 const DEAL_BRIEF_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["buyerRationale", "sellerRationale", "strategicFit", "keyRisk", "pmReadThrough", "watchNext"],
+  required: ["specificRationaleImplication", "keyRisk", "pmReadThrough", "watchNext"],
   properties: {
-    buyerRationale: { type: "string" },
-    sellerRationale: { type: "string" },
-    strategicFit: { type: "string" },
+    specificRationaleImplication: { type: "string" },
     keyRisk: { type: "string" },
     pmReadThrough: { type: "string" },
     watchNext: { type: "string" },
@@ -20,7 +18,8 @@ const SYSTEM = [
   "You are a healthcare equity PM assistant writing a concise, source-grounded M&A deal brief.",
   "Use ONLY the provided BioPharma Dive tracker row fields. Do not use outside knowledge or invent product names, mechanisms, or financial terms.",
   "If the tracker row is sparse, provide conservative strategic interpretation and clearly frame it as inference from buyer/target/category/value.",
-  "Return strict JSON only. Keep each field one concise sentence, useful for mobile display.",
+  "Return strict JSON only. Keep each field one crisp, specific sentence, useful for mobile display.",
+  "Avoid generic or repetitive buyer/seller rationale. Combine what matters into specificRationaleImplication: why this deal likely happened and what it implies for the buyer, category, or capital-allocation tape.",
 ].join("\n");
 
 function deterministicBrief(deal: HealthcareDeal): CapitalFlowDealBrief {
@@ -28,9 +27,7 @@ function deterministicBrief(deal: HealthcareDeal): CapitalFlowDealBrief {
   const category = deal.therapeuticArea === "unknown" ? "undisclosed therapeutic category" : deal.therapeuticArea;
   return {
     dealId: deal.id,
-    buyerRationale: `${deal.buyer} is deploying M&A capital into ${category}, suggesting a portfolio or capability gap it preferred to buy rather than build.`,
-    sellerRationale: `${deal.seller} crystallizes value through a full acquisition, with ${value} of disclosed consideration in the tracker row.`,
-    strategicFit: `The transaction adds ${category} exposure and should be read as capital-allocation evidence rather than asset-level validation until filings or company materials are checked.`,
+    specificRationaleImplication: `${deal.buyer} is paying ${value} for ${deal.seller} to add ${category} exposure, a capital-allocation signal that still needs primary-source asset detail before it becomes valuation evidence.`,
     keyRisk: `BioPharma Dive tracker data is concise; asset details, integration risk, and pipeline-specific assumptions need confirmation from primary sources.`,
     pmReadThrough: `${deal.buyer} → ${deal.seller} is useful for category and buyer-pattern tracking, but not yet enough for standalone valuation work.`,
     watchNext: `Open the source and confirm target assets, closing terms, premium, and any buyer commentary on strategic fit.`,
@@ -52,7 +49,7 @@ function buildUser(deal: HealthcareDeal): string {
     `Source: ${deal.sourceName}`,
     `URL: ${deal.sourceUrl}`,
     "",
-    "Write a PM-style deal brief with buyer rationale, seller rationale, strategic fit, key risk, PM read-through, and watch-next. No outside facts.",
+    "Write a PM-style deal brief with one combined specific rationale & implication, key risk, PM read-through, and watch-next. No outside facts. Avoid vague phrasing and do not repeat separate buyer/seller rationale.",
   ].join("\n");
 }
 
@@ -68,18 +65,14 @@ export async function buildCapitalFlowDealBrief(deal: HealthcareDeal): Promise<C
     const raw = await provider.complete(SYSTEM, buildUser(deal), DEAL_BRIEF_SCHEMA);
     if (!raw || typeof raw !== "object") return fallback;
     const o = raw as Record<string, unknown>;
-    const buyerRationale = clean(o.buyerRationale);
-    const sellerRationale = clean(o.sellerRationale);
-    const strategicFit = clean(o.strategicFit);
+    const specificRationaleImplication = clean(o.specificRationaleImplication);
     const keyRisk = clean(o.keyRisk);
     const pmReadThrough = clean(o.pmReadThrough);
     const watchNext = clean(o.watchNext);
-    if (!buyerRationale || !sellerRationale || !strategicFit || !keyRisk || !pmReadThrough || !watchNext) return fallback;
+    if (!specificRationaleImplication || !keyRisk || !pmReadThrough || !watchNext) return fallback;
     return {
       dealId: deal.id,
-      buyerRationale,
-      sellerRationale,
-      strategicFit,
+      specificRationaleImplication,
       keyRisk,
       pmReadThrough,
       watchNext,

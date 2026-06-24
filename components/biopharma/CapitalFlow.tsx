@@ -130,13 +130,11 @@ function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDe
           <button onClick={onClose} className="rounded border border-border px-2 py-1 text-xs text-text-faint">Close</button>
         </div>
         {loading ? (
-          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-text-dim">Generating source-grounded PM rationale…</div>
+          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-text-dim">Generating source-grounded rationale & implication…</div>
         ) : brief ? (
           <div className="mt-4 grid gap-2 text-[12px] leading-snug">
             {[
-              ["Buyer rationale", brief.buyerRationale],
-              ["Seller rationale", brief.sellerRationale],
-              ["Strategic fit", brief.strategicFit],
+              ["Specific rationale & implication", brief.specificRationaleImplication],
               ["Key risk", brief.keyRisk],
               ["PM read-through", brief.pmReadThrough],
               ["Watch next", brief.watchNext],

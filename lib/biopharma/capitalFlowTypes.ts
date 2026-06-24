@@ -148,9 +148,7 @@ export interface CapitalFlowSourceLane {
 
 export interface CapitalFlowDealBrief {
   dealId: string;
-  buyerRationale: string;
-  sellerRationale: string;
-  strategicFit: string;
+  specificRationaleImplication: string;
   keyRisk: string;
   pmReadThrough: string;
   watchNext: string;
