@@ -57,9 +57,12 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
             <div className="mt-0.5 text-sm font-semibold text-text">
               {symbol} signal panel
             </div>
+            <div className="mt-0.5 text-[10px] uppercase tracking-wide text-text-faint">
+              Daily setup · live quote overlay
+            </div>
           </div>
           <div className="rounded border border-border bg-panel-2 px-2 py-1 text-[9px] uppercase tracking-wide text-text-faint">
-            OHLCV only
+            EMA + ATR · OHLCV only
           </div>
         </div>
       </div>
@@ -129,6 +132,28 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
               <MetricCard {...summary.momentum} />
               <MetricCard {...summary.range} />
               <MetricCard {...summary.volume} />
+              <MetricCard {...summary.volatility} />
+            </section>
+
+            <section className="rounded-xl border border-border bg-panel-2/40 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="text-[10px] uppercase tracking-wider text-text-faint">EMA stack</div>
+                <div className="text-[9px] uppercase tracking-wide text-text-faint">Daily</div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="rounded border border-border bg-panel px-2 py-2">
+                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA20</div>
+                  <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema20)}</div>
+                </div>
+                <div className="rounded border border-border bg-panel px-2 py-2">
+                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA50</div>
+                  <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema50)}</div>
+                </div>
+                <div className="rounded border border-border bg-panel px-2 py-2">
+                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA200</div>
+                  <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema200)}</div>
+                </div>
+              </div>
             </section>
 
             <section className="rounded-xl border border-border bg-panel-2/40 p-3">
@@ -140,10 +165,16 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
                 <div className="rounded border border-border bg-panel px-2 py-2">
                   <div className="text-[9px] uppercase tracking-wide text-text-faint">Support</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.levels.support)}</div>
+                  <div className="num mt-0.5 text-[10px] text-down">
+                    {summary.levels.downsideToSupportPct != null ? fmtPct(summary.levels.downsideToSupportPct) : "—"}
+                  </div>
                 </div>
                 <div className="rounded border border-border bg-panel px-2 py-2">
                   <div className="text-[9px] uppercase tracking-wide text-text-faint">Resistance</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.levels.resistance)}</div>
+                  <div className="num mt-0.5 text-[10px] text-up">
+                    {summary.levels.upsideToResistancePct != null ? fmtPct(summary.levels.upsideToResistancePct) : "—"}
+                  </div>
                 </div>
               </div>
             </section>
@@ -167,7 +198,7 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
 
             {quote && quote.volumeUsd == null && (
               <div className="text-[10px] leading-snug text-text-faint">
-                Data note: signals are computed from available quote and daily OHLCV data only. No news inference or generated company narrative is used.
+                Data note: signals are computed from available quote and daily OHLCV data only. Trend uses chart-aligned daily EMAs; ATR14 uses daily true range. No news inference or generated company narrative is used.
                 {quote.t ? ` Last quote timestamp: ${new Date(quote.t * 1000).toLocaleString()}.` : ""}
                 {summary.volume.value !== "—" ? ` Latest volume: ${fmtVolume((candles.data ?? []).at(-1)?.volume)}.` : ""}
               </div>

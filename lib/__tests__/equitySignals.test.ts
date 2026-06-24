@@ -18,22 +18,33 @@ describe("buildEquitySignalSummary", () => {
     expect(buildEquitySignalSummary(candlesFrom([1, 2, 3, 4]))).toBeNull();
   });
 
-  it("detects a constructive MA stack without invented text", () => {
-    const closes = Array.from({ length: 60 }, (_, i) => 100 + i);
+  it("detects a constructive EMA stack without invented text", () => {
+    const closes = Array.from({ length: 220 }, (_, i) => 100 + i);
     const summary = buildEquitySignalSummary(candlesFrom(closes));
 
     expect(summary?.trend.value).toBe("Constructive");
-    expect(summary?.trend.detail).toBe("Price ≥ 20D MA ≥ 50D MA");
+    expect(summary?.trend.detail).toBe("Price ≥ EMA20 ≥ EMA50 ≥ EMA200");
     expect(summary?.trend.tone).toBe("up");
-    expect(summary?.dataPoints).toBe(60);
+    expect(summary?.movingAverages.ema20).toBeGreaterThan(summary?.movingAverages.ema50 ?? 0);
+    expect(summary?.movingAverages.ema50).toBeGreaterThan(summary?.movingAverages.ema200 ?? 0);
+    expect(summary?.dataPoints).toBe(220);
   });
 
-  it("detects a deteriorating MA stack", () => {
-    const closes = Array.from({ length: 60 }, (_, i) => 160 - i);
+  it("detects a deteriorating EMA stack", () => {
+    const closes = Array.from({ length: 220 }, (_, i) => 320 - i);
     const summary = buildEquitySignalSummary(candlesFrom(closes));
 
     expect(summary?.trend.value).toBe("Deteriorating");
+    expect(summary?.trend.detail).toBe("Price ≤ EMA20 ≤ EMA50 ≤ EMA200");
     expect(summary?.trend.tone).toBe("down");
+  });
+
+  it("uses EMA20/50 when EMA200 is unavailable", () => {
+    const closes = Array.from({ length: 60 }, (_, i) => 100 + i);
+    const summary = buildEquitySignalSummary(candlesFrom(closes));
+
+    expect(summary?.trend.detail).toBe("Price ≥ EMA20 ≥ EMA50; EMA200 unavailable");
+    expect(summary?.movingAverages.ema200).toBeUndefined();
   });
 
   it("flags volume pulse relative to prior 20D average", () => {
@@ -44,6 +55,25 @@ describe("buildEquitySignalSummary", () => {
 
     expect(summary?.volume.value).toBe("2.5×");
     expect(summary?.volume.tone).toBe("up");
+  });
+
+  it("computes ATR14 as a percentage of current price", () => {
+    const closes = Array.from({ length: 30 }, () => 100);
+    const summary = buildEquitySignalSummary(candlesFrom(closes));
+
+    expect(summary?.volatility.label).toBe("ATR14");
+    expect(summary?.volatility.value).toBe("4.0%");
+    expect(summary?.volatility.detail).toBe("ATR14 as % of price");
+  });
+
+  it("computes distance to support and resistance", () => {
+    const closes = Array.from({ length: 60 }, (_, i) => 100 + i);
+    const summary = buildEquitySignalSummary(candlesFrom(closes));
+
+    expect(summary?.levels.support).toBe(138);
+    expect(summary?.levels.resistance).toBe(161);
+    expect(summary?.levels.downsideToSupportPct).toBeLessThan(0);
+    expect(summary?.levels.upsideToResistancePct).toBeGreaterThan(0);
   });
 
   it("uses live quote price when available", () => {
