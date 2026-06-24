@@ -1,0 +1,121 @@
+export type CapitalFlowWindow = "30d" | "90d" | "6m" | "1y" | "all";
+export type DealType = "m&a" | "licensing" | "collaboration" | "option" | "royalty" | "equity" | "regional-rights" | "other";
+export type DealModality =
+  | "adc"
+  | "radiopharma"
+  | "cell-therapy"
+  | "gene-therapy"
+  | "rna"
+  | "antibody"
+  | "bispecific"
+  | "small-molecule"
+  | "protein-degrader"
+  | "vaccine"
+  | "ai-discovery"
+  | "platform"
+  | "other"
+  | "unknown";
+export type DealTherapeuticArea =
+  | "oncology"
+  | "immunology"
+  | "metabolic"
+  | "rare-disease"
+  | "cns"
+  | "cardiovascular"
+  | "ophthalmology"
+  | "infectious-disease"
+  | "respiratory"
+  | "other"
+  | "unknown";
+export type RiskAppetiteLabel = "risk-on" | "selective" | "risk-sharing" | "defensive" | "risk-off";
+
+export interface CapitalFlowScoreBreakdown {
+  sourceQuality: number;
+  economicCommitment: number;
+  strategicRelevance: number;
+  modalityMomentum: number;
+  riskAppetite: number;
+  total: number;
+}
+
+export interface HealthcareDeal {
+  id: string;
+  announcedAt: number;
+  buyer: string;
+  buyerTicker: string | null;
+  seller: string;
+  sellerTicker: string | null;
+  asset: string | null;
+  indication: string | null;
+  dealType: DealType;
+  modality: DealModality;
+  therapeuticArea: DealTherapeuticArea;
+  upfrontUsd: number | null;
+  totalValueUsd: number | null;
+  economicsQuality: "disclosed" | "partial" | "undisclosed";
+  sourceName: string;
+  sourceUrl: string;
+  sourceTier: "official-pr" | "filing" | "specialist-media" | "wire" | "reputable-media" | "unverified";
+  confidence: "high" | "medium" | "low";
+  evidence: string;
+  strategicRationale: string;
+  pmReadThrough: string;
+  scores: CapitalFlowScoreBreakdown;
+  riskLabel: RiskAppetiteLabel;
+  coverageCount: number;
+}
+
+export interface HeatmapCell {
+  modality: DealModality;
+  therapeuticArea: DealTherapeuticArea;
+  dealCount: number;
+  upfrontUsd: number;
+  totalValueUsd: number;
+  heatScore: number;
+  avgQualityScore: number;
+  dominantDealType: DealType;
+  signal: string;
+}
+
+export interface BuyerActivity {
+  buyer: string;
+  dealCount: number;
+  totalValueUsd: number;
+  upfrontUsd: number;
+  preferredModality: DealModality;
+  preferredTherapeuticArea: DealTherapeuticArea;
+  riskLabel: RiskAppetiteLabel;
+}
+
+export interface CapitalFlowStats {
+  totalDeals: number;
+  disclosedTotalUsd: number;
+  disclosedUpfrontUsd: number;
+  upfrontToTotalRatio: number | null;
+  maShare: number;
+  licensingShare: number;
+  officialAnchoredShare: number;
+  disclosedEconomicsShare: number;
+  hottestModality: DealModality | null;
+  hottestTherapeuticArea: DealTherapeuticArea | null;
+  riskLabel: RiskAppetiteLabel;
+}
+
+export interface CapitalFlowSourceLane {
+  id: string;
+  label: string;
+  status: "active" | "planned" | "seed-next";
+  rows: number;
+  note: string;
+}
+
+export interface CapitalFlowResponse {
+  deals: HealthcareDeal[];
+  stats: CapitalFlowStats;
+  heatmap: HeatmapCell[];
+  buyerMap: BuyerActivity[];
+  sourceLanes: CapitalFlowSourceLane[];
+  window: CapitalFlowWindow;
+  mode: "feed-derived" | "demo" | "historical";
+  updatedAt: number;
+}

@@ -1,0 +1,113 @@
+import type { BuyerActivity, CapitalFlowSourceLane, CapitalFlowStats, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
+
+function sum(values: Array<number | null | undefined>): number {
+  return values.reduce<number>((acc, value) => acc + (value ?? 0), 0);
+}
+
+function topByCount<T extends string>(deals: HealthcareDeal[], pick: (deal: HealthcareDeal) => T): T | null {
+  const counts = new Map<T, number>();
+  for (const deal of deals) counts.set(pick(deal), (counts.get(pick(deal)) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+function aggregateRiskLabel(deals: HealthcareDeal[]): RiskAppetiteLabel {
+  if (deals.length === 0) return "risk-off";
+  const avg = deals.reduce((acc, deal) => acc + deal.scores.riskAppetite, 0) / deals.length;
+  if (avg >= 18) return "risk-on";
+  if (avg >= 14) return "selective";
+  if (avg >= 10) return "risk-sharing";
+  if (avg >= 6) return "defensive";
+  return "risk-off";
+}
+
+export function capitalFlowStats(deals: HealthcareDeal[]): CapitalFlowStats {
+  const totalDeals = deals.length;
+  const disclosedTotalUsd = sum(deals.map((deal) => deal.totalValueUsd));
+  const disclosedUpfrontUsd = sum(deals.map((deal) => deal.upfrontUsd));
+  return {
+    totalDeals,
+    disclosedTotalUsd,
+    disclosedUpfrontUsd,
+    upfrontToTotalRatio: disclosedTotalUsd > 0 ? disclosedUpfrontUsd / disclosedTotalUsd : null,
+    maShare: totalDeals ? deals.filter((deal) => deal.dealType === "m&a").length / totalDeals : 0,
+    licensingShare: totalDeals ? deals.filter((deal) => deal.dealType === "licensing" || deal.dealType === "option").length / totalDeals : 0,
+    officialAnchoredShare: totalDeals ? deals.filter((deal) => ["official-pr", "filing", "wire"].includes(deal.sourceTier)).length / totalDeals : 0,
+    disclosedEconomicsShare: totalDeals ? deals.filter((deal) => deal.economicsQuality !== "undisclosed").length / totalDeals : 0,
+    hottestModality: topByCount(deals, (deal) => deal.modality),
+    hottestTherapeuticArea: topByCount(deals, (deal) => deal.therapeuticArea),
+    riskLabel: aggregateRiskLabel(deals),
+  };
+}
+
+export function buildHeatmap(deals: HealthcareDeal[]): HeatmapCell[] {
+  const groups = new Map<string, HealthcareDeal[]>();
+  for (const deal of deals) {
+    const key = `${deal.therapeuticArea}|${deal.modality}`;
+    groups.set(key, [...(groups.get(key) ?? []), deal]);
+  }
+  return [...groups.entries()]
+    .map(([key, group]) => {
+      const [therapeuticArea, modality] = key.split("|") as [DealTherapeuticArea, DealModality];
+      const dealCount = group.length;
+      const upfrontUsd = sum(group.map((deal) => deal.upfrontUsd));
+      const totalValueUsd = sum(group.map((deal) => deal.totalValueUsd));
+      const avgQualityScore = group.reduce((acc, deal) => acc + deal.scores.total, 0) / dealCount;
+      const dominantDealType = topByCount(group, (deal) => deal.dealType) ?? "other";
+      const heatScore = Math.min(100, Math.round(avgQualityScore * 0.65 + Math.log10(totalValueUsd + upfrontUsd + 10_000_000) * 4 + dealCount * 5));
+      return {
+        modality,
+        therapeuticArea,
+        dealCount,
+        upfrontUsd,
+        totalValueUsd,
+        heatScore,
+        avgQualityScore: Math.round(avgQualityScore),
+        dominantDealType,
+        signal: heatScore >= 75 ? "heating" : heatScore >= 55 ? "active/selective" : "watchlist",
+      } satisfies HeatmapCell;
+    })
+    .sort((a, b) => b.heatScore - a.heatScore);
+}
+
+export function buildBuyerMap(deals: HealthcareDeal[]): BuyerActivity[] {
+  const groups = new Map<string, HealthcareDeal[]>();
+  for (const deal of deals) groups.set(deal.buyer, [...(groups.get(deal.buyer) ?? []), deal]);
+  return [...groups.entries()]
+    .map(([buyer, group]) => ({
+      buyer,
+      dealCount: group.length,
+      totalValueUsd: sum(group.map((deal) => deal.totalValueUsd)),
+      upfrontUsd: sum(group.map((deal) => deal.upfrontUsd)),
+      preferredModality: topByCount(group, (deal) => deal.modality) ?? "unknown",
+      preferredTherapeuticArea: topByCount(group, (deal) => deal.therapeuticArea) ?? "unknown",
+      riskLabel: aggregateRiskLabel(group),
+    }))
+    .sort((a, b) => b.dealCount - a.dealCount || b.totalValueUsd - a.totalValueUsd)
+    .slice(0, 8);
+}
+
+export function capitalFlowSourceLanes(deals: HealthcareDeal[]): CapitalFlowSourceLane[] {
+  return [
+    {
+      id: "feed-derived",
+      label: "Mooboard deal feed",
+      status: "active",
+      rows: deals.length,
+      note: "Structured deal objects derived from the current source-filtered biopharma event feed.",
+    },
+    {
+      id: "biopharma-dive-ma-tracker",
+      label: "BioPharma Dive M&A tracker",
+      status: "seed-next",
+      rows: 0,
+      note: "Next historical backbone lane for $50M+ upfront M&A since 2018; useful for 6M/1Y/annual trend memory.",
+    },
+    {
+      id: "official-ir-sec",
+      label: "Company IR / SEC",
+      status: "planned",
+      rows: 0,
+      note: "Planned official confirmation lane for transaction terms, 8-Ks, and disclosed economics.",
+    },
+  ];
+}

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import type { HealthcareDeal } from "../capitalFlowTypes";
+import { scoreDeal } from "../capitalFlowScoring";
+import { buildHeatmap, capitalFlowStats } from "../capitalFlowStats";
+import { parseUsdAmount } from "../capitalFlowExtract";
+
+function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
+  const base = {
+    id: partial.id ?? "d1",
+    announcedAt: Date.UTC(2026, 5, 24),
+    buyer: partial.buyer ?? "Big Pharma",
+    buyerTicker: partial.buyerTicker ?? "BPH",
+    seller: partial.seller ?? "Target Bio",
+    sellerTicker: null,
+    asset: partial.asset ?? "Drug A",
+    indication: partial.indication ?? "Cancer",
+    dealType: partial.dealType ?? "m&a",
+    modality: partial.modality ?? "adc",
+    therapeuticArea: partial.therapeuticArea ?? "oncology",
+    upfrontUsd: partial.upfrontUsd ?? 1_000_000_000,
+    totalValueUsd: partial.totalValueUsd ?? 5_000_000_000,
+    economicsQuality: partial.economicsQuality ?? "disclosed",
+    sourceName: partial.sourceName ?? "Business Wire",
+    sourceUrl: "https://example.com",
+    sourceTier: partial.sourceTier ?? "official-pr",
+    confidence: partial.confidence ?? "high",
+    evidence: "Big Pharma acquires Target Bio for $5 billion.",
+    strategicRationale: "Strategic rationale.",
+    pmReadThrough: "PM read-through.",
+    coverageCount: partial.coverageCount ?? 2,
+  } satisfies Omit<HealthcareDeal, "scores" | "riskLabel">;
+  return { ...base, ...scoreDeal(base), ...partial } as HealthcareDeal;
+}
+
+describe("capitalFlow", () => {
+  it("parses disclosed USD-style deal amounts", () => {
+    expect(parseUsdAmount("acquire Target for $5.2 billion")).toBe(5_200_000_000);
+    expect(parseUsdAmount("$250 million upfront payment", "upfront")).toBe(250_000_000);
+  });
+
+  it("scores source quality and economics separately from the final heat score", () => {
+    const high = deal({ dealType: "m&a", upfrontUsd: 1_000_000_000, totalValueUsd: 5_000_000_000, economicsQuality: "disclosed" });
+    const low = deal({ dealType: "option", upfrontUsd: null, totalValueUsd: 2_000_000_000, economicsQuality: "partial", sourceTier: "reputable-media", coverageCount: 1 });
+    expect(high.scores.economicCommitment).toBeGreaterThan(low.scores.economicCommitment);
+    expect(high.scores.sourceQuality).toBeGreaterThan(low.scores.sourceQuality);
+    expect(high.scores.total).toBeGreaterThan(low.scores.total);
+  });
+
+  it("builds modality and therapeutic-area heatmap cells", () => {
+    const cells = buildHeatmap([
+      deal({ id: "adc", modality: "adc", therapeuticArea: "oncology" }),
+      deal({ id: "rna", modality: "rna", therapeuticArea: "metabolic", dealType: "licensing", upfrontUsd: 150_000_000 }),
+    ]);
+    expect(cells).toEqual(expect.arrayContaining([
+      expect.objectContaining({ modality: "adc", therapeuticArea: "oncology", dealCount: 1 }),
+      expect.objectContaining({ modality: "rna", therapeuticArea: "metabolic", dealCount: 1 }),
+    ]));
+  });
+
+  it("summarizes quality, M&A share, and disclosed economics", () => {
+    const stats = capitalFlowStats([
+      deal({ id: "ma", dealType: "m&a" }),
+      deal({ id: "lic", dealType: "licensing", upfrontUsd: null, totalValueUsd: null, economicsQuality: "undisclosed", sourceTier: "reputable-media" }),
+    ]);
+    expect(stats.totalDeals).toBe(2);
+    expect(stats.maShare).toBe(0.5);
+    expect(stats.disclosedEconomicsShare).toBe(0.5);
+    expect(stats.hottestModality).toBeTruthy();
+  });
+});

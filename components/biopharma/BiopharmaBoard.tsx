@@ -1,21 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
+import { useBiopharmaCapitalFlow, useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
+import type { CapitalFlowWindow } from "@/lib/biopharma/capitalFlowTypes";
 import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
 import { BiopharmaPMLens } from "./BiopharmaPMLens";
+import { CapitalFlow } from "./CapitalFlow";
 import { CatalystCalendar } from "./CatalystCalendar";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 
-type Filter = "all" | EventType;
+type Filter = "all" | EventType | "capital-flow";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "catalyst", label: "Catalyst" },
   { id: "clinical", label: "Clinical" },
   { id: "deal", label: "Deal" },
+  { id: "capital-flow", label: "Capital Flow" },
   { id: "regulatory", label: "Regulatory" },
   { id: "commercial", label: "Commercial" },
 ];
@@ -36,6 +39,12 @@ export function BiopharmaBoard() {
     isError: isCatalystError,
   } = useBiopharmaCatalysts();
   const [filter, setFilter] = useState<Filter>("all");
+  const [capitalFlowWindow, setCapitalFlowWindow] = useState<CapitalFlowWindow>("90d");
+  const {
+    data: capitalFlow,
+    isLoading: isCapitalFlowLoading,
+    isError: isCapitalFlowError,
+  } = useBiopharmaCapitalFlow(capitalFlowWindow);
   const [selected, setSelected] = useState<BiopharmaEvent | null>(null);
 
   // Re-render every 30s so the "Updated Xm ago" label stays current.
@@ -51,18 +60,19 @@ export function BiopharmaBoard() {
   // React Query keeps the last good data on a background refetch error.
   const usingCached = isError && events.length > 0;
   const catalystCount = catalystCalendar?.rows.length ?? 0;
+  const capitalFlowCount = capitalFlow?.deals.length ?? 0;
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: events.length, catalyst: catalystCount };
+    const c: Record<string, number> = { all: events.length, catalyst: catalystCount, "capital-flow": capitalFlowCount };
     for (const e of events) {
       if (e.type === "catalyst") continue;
       c[e.type] = (c[e.type] ?? 0) + 1;
     }
     return c;
-  }, [events, catalystCount]);
+  }, [events, catalystCount, capitalFlowCount]);
 
   const visible = useMemo(
-    () => (filter === "all" ? events : events.filter((e) => e.type === filter)),
+    () => (filter === "all" || filter === "capital-flow" ? events : events.filter((e) => e.type === filter)),
     [events, filter],
   );
 
@@ -139,6 +149,14 @@ export function BiopharmaBoard() {
       <div className="flex-1 overflow-y-auto">
         {filter === "catalyst" ? (
           <CatalystCalendar calendar={catalystCalendar} isLoading={isCatalystLoading} isError={isCatalystError} />
+        ) : filter === "capital-flow" ? (
+          <CapitalFlow
+            data={capitalFlow}
+            isLoading={isCapitalFlowLoading}
+            isError={isCapitalFlowError}
+            window={capitalFlowWindow}
+            onWindowChange={setCapitalFlowWindow}
+          />
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
         ) : isError && events.length === 0 ? (

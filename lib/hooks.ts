@@ -13,6 +13,7 @@ import type {
   SearchResult,
 } from "./types";
 import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types";
+import type { CapitalFlowResponse, CapitalFlowWindow } from "./biopharma/capitalFlowTypes";
 import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
 
 type EnrichmentResponse = {
@@ -150,6 +151,17 @@ export function useBiopharmaCatalysts() {
     // Public registry/official calendar data changes slower than news tape.
     staleTime: 6 * 60 * 60_000,
     refetchInterval: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useBiopharmaCapitalFlow(window: CapitalFlowWindow) {
+  return useQuery({
+    queryKey: ["biopharma", "capital-flow", window],
+    queryFn: () => fetchJson<CapitalFlowResponse>(`/api/biopharma/capital-flow?window=${encodeURIComponent(window)}`),
+    // Capital-flow tape is derived from the current feed for v1; keep cadence aligned with news.
+    staleTime: 300_000,
+    refetchInterval: 300_000,
     refetchOnWindowFocus: false,
   });
 }
