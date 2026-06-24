@@ -81,12 +81,12 @@ export function BiopharmaPMLens({ events, onOpen }: { events: BiopharmaEvent[]; 
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.24em] text-accent-2">
-                Biopharma signal cockpit
+                Biopharma signal monitor
               </div>
-              <h2 className="mt-1 text-sm font-semibold text-text">Quality-first event monitor</h2>
+              <h2 className="mt-1 text-sm font-semibold text-text">Source-anchored event cockpit</h2>
               <p className="mt-1 max-w-2xl text-[11px] leading-snug text-text-faint">
-                Prioritizes official-source anchors, binary risk windows, clinical/regulatory signal,
-                and capital-allocation read-through without turning the dashboard into a research memo.
+                Tracks official-source anchors, binary risk windows, clinical/regulatory signal,
+                and capital-allocation read-through in a compact dashboard view.
               </p>
             </div>
             <div className="rounded-lg border border-accent-2/25 bg-accent-2/5 px-3 py-2 text-right">
