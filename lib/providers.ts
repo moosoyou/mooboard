@@ -31,6 +31,7 @@ import { annotateCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "
 import { getOfficialCompanyNews } from "./news/officialCompanyNews";
 import { searchCompanyDisclosures, searchCompanyNews } from "./news/searchFallback";
 import { getSecFilingNews } from "./news/secFilings";
+import { isSearchableSymbol, isTickerLikeQuery, mapYahooSearchQuotes } from "./symbolSearch";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -914,20 +915,6 @@ export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]
   return cells;
 }
 
-/** Exchange suffixes we can quote via Yahoo. Keeps US tickers plus the major
- * global exchanges (HK first-class) and drops noisy minor cross-listings. */
-const INTL_SUFFIXES = new Set([
-  "HK", "T", "SS", "SZ", "TW", "KS", "KQ", "L", "PA", "DE", "SW", "AS", "MI",
-  "MC", "TO", "V", "NS", "BO", "SI", "AX", "HE", "ST", "CO", "OL", "BR", "LS",
-]);
-
-function isSearchable(symbol: string | undefined): boolean {
-  if (!symbol) return false;
-  const dot = symbol.lastIndexOf(".");
-  if (dot === -1) return true; // US-listed
-  return INTL_SUFFIXES.has(symbol.slice(dot + 1).toUpperCase());
-}
-
 export type AssetClass = "equity" | "crypto";
 
 // FX (xxx=X) pairs Finnhub search doesn't surface well — kept under "equity"
@@ -985,33 +972,56 @@ async function searchCrypto(q: string): Promise<SearchResult[]> {
   }
 }
 
+async function searchYahooSymbols(q: string, seen: Set<string>): Promise<SearchResult[]> {
+  try {
+    const j = await fetchJson(
+      `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}`,
+      300000,
+    );
+    return mapYahooSearchQuotes(Array.isArray(j?.quotes) ? j.quotes : [], seen);
+  } catch {
+    return [];
+  }
+}
+
 export async function searchSymbols(
   q: string,
   assetClass?: AssetClass,
 ): Promise<SearchResult[]> {
   if (assetClass === "crypto") return searchCrypto(q);
 
-  // Equity (default): Finnhub stocks + international suffixes + FX, no crypto.
+  // Equity (default): Yahoo Finance search is the broad coverage backbone for
+  // HKEX/Shanghai and other non-US company-name lookups; Finnhub is merged when
+  // configured. This avoids inventing demo company matches for names like
+  // "Sihuan Pharma" while preserving ticker-like demo fallback for local dev.
   const fx = matchFx(q);
+  const seen = new Set<string>(fx.map((e) => e.symbol.toUpperCase()));
+  const yahoo = await searchYahooSymbols(q, seen);
+
   if (!hasFinnhub) {
     const upper = q.toUpperCase();
     return [
       ...fx,
-      { symbol: upper, description: `${upper} (demo)`, type: "Common Stock" },
-    ];
+      ...yahoo,
+      ...(yahoo.length === 0 && isTickerLikeQuery(q)
+        ? [{ symbol: upper, description: `${upper} (demo)`, type: "Common Stock" }]
+        : []),
+    ].slice(0, 14);
   }
+
   try {
     const j = await fetchJson(
       `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${FINNHUB_KEY}`,
       300000,
     );
-    const seen = new Set<string>(fx.map((e) => e.symbol));
     const stocks = Array.isArray(j.result)
       ? j.result
           .filter((r: any) => {
             // Finnhub can return the same ticker twice — dedupe by symbol.
-            if (!isSearchable(r.symbol) || seen.has(r.symbol)) return false;
-            seen.add(r.symbol);
+            const symbol = String(r.symbol ?? "");
+            const key = symbol.toUpperCase();
+            if (!isSearchableSymbol(symbol) || seen.has(key)) return false;
+            seen.add(key);
             return true;
           })
           .map((r: any) => ({
@@ -1020,8 +1030,8 @@ export async function searchSymbols(
             type: r.type ?? "",
           }))
       : [];
-    return [...fx, ...stocks].slice(0, 14);
+    return [...fx, ...yahoo, ...stocks].slice(0, 14);
   } catch {
-    return fx;
+    return [...fx, ...yahoo].slice(0, 14);
   }
 }
