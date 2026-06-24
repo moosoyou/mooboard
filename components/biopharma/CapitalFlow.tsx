@@ -1,6 +1,7 @@
 "use client";
 
-import type { CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, HeatmapCell } from "@/lib/biopharma/capitalFlowTypes";
+import { useState } from "react";
+import type { CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
 
 const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
 
@@ -39,27 +40,27 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
   );
 }
 
-function HeatCell({ cell }: { cell: HeatmapCell }) {
+function CategoryCell({ cell }: { cell: TherapeuticCategoryCell }) {
   return (
     <div className="rounded-lg border border-border bg-panel p-2">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">{cell.therapeuticArea}</div>
-          <div className="mt-0.5 text-xs font-semibold text-text">{cell.modality}</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Therapeutic category</div>
+          <div className="mt-0.5 text-sm font-semibold text-text">{cell.therapeuticArea}</div>
         </div>
-        <div className="num rounded bg-accent-2/10 px-2 py-0.5 text-xs font-semibold text-accent-2">{cell.heatScore}</div>
+        <div className="num rounded bg-accent-2/10 px-2 py-0.5 text-xs font-semibold text-accent-2">{pct(cell.shareOfDeals)}</div>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] text-text-faint">
         <div><span className="num text-text">{cell.dealCount}</span><br />deals</div>
-        <div><span className="num text-text">{money(cell.upfrontUsd)}</span><br />upfront</div>
-        <div><span className="num text-text">{money(cell.totalValueUsd)}</span><br />total</div>
+        <div><span className="num text-text">{money(cell.totalValueUsd)}</span><br />value</div>
+        <div><span className="text-text">{cell.topBuyer ?? "—"}</span><br />top buyer</div>
       </div>
-      <div className="mt-2 text-[9px] uppercase tracking-wider text-accent-2/80">{cell.signal} · {cell.dominantDealType}</div>
+      <div className="mt-2 text-[9px] uppercase tracking-wider text-accent-2/80">{cell.signal} · avg score {cell.avgQualityScore}</div>
     </div>
   );
 }
 
-function DealCard({ deal }: { deal: HealthcareDeal }) {
+function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: HealthcareDeal) => void }) {
   return (
     <div className="rounded-lg border border-border bg-panel p-3">
       <div className="flex items-start justify-between gap-2">
@@ -71,19 +72,60 @@ function DealCard({ deal }: { deal: HealthcareDeal }) {
       </div>
       <div className="mt-2 flex flex-wrap gap-1 text-[9px] uppercase tracking-wider">
         <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.dealType}</span>
-        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.modality}</span>
         <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.therapeuticArea}</span>
         <span className="rounded bg-panel-2 px-1.5 py-0.5 text-text-dim">{deal.riskLabel}</span>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-text-faint sm:grid-cols-4">
-        <div><span className="num text-text">{money(deal.upfrontUsd)}</span><br />upfront</div>
-        <div><span className="num text-text">{money(deal.totalValueUsd)}</span><br />total</div>
-        <div><span className="num text-text">{deal.scores.economicCommitment}</span><br />economics</div>
-        <div><span className="num text-text">{deal.scores.sourceQuality}</span><br />source</div>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-text-faint sm:grid-cols-3">
+        <div><span className="num text-text">{money(deal.totalValueUsd)}</span><br />deal value</div>
+        <div><span className="text-text">{deal.therapeuticArea}</span><br />category</div>
+        <div><span className="num text-text">{deal.scores.economicCommitment}</span><br />conviction</div>
       </div>
       <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-text-dim">{deal.pmReadThrough}</p>
-      <div className="mt-2 truncate text-[9px] uppercase tracking-wider text-text-faint">
-        <a href={deal.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-accent-2 hover:underline">{deal.sourceName} ↗</a> · {deal.economicsQuality}
+      <div className="mt-2 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
+        <a href={deal.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate text-accent-2 hover:underline">{deal.sourceName} ↗</a>
+        <button onClick={() => onSelect(deal)} className="shrink-0 rounded border border-accent-2/30 px-2 py-1 text-accent-2 hover:bg-accent-2/10">PM brief</button>
+      </div>
+    </div>
+  );
+}
+
+function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDeal; brief: CapitalFlowDealBrief | null; loading: boolean; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/50 p-2 sm:items-center sm:justify-center" onClick={onClose}>
+      <div className="max-h-[88vh] w-full overflow-y-auto rounded-2xl border border-border bg-bg p-4 shadow-2xl sm:max-w-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">PM deal brief</div>
+            <h3 className="mt-1 text-base font-semibold text-text">{deal.buyer} → {deal.seller}</h3>
+            <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {deal.therapeuticArea} · {money(deal.totalValueUsd)}</div>
+          </div>
+          <button onClick={onClose} className="rounded border border-border px-2 py-1 text-xs text-text-faint">Close</button>
+        </div>
+        {loading ? (
+          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-text-dim">Generating source-grounded PM rationale…</div>
+        ) : brief ? (
+          <div className="mt-4 grid gap-2 text-[12px] leading-snug">
+            {[
+              ["Buyer rationale", brief.buyerRationale],
+              ["Seller rationale", brief.sellerRationale],
+              ["Strategic fit", brief.strategicFit],
+              ["Key risk", brief.keyRisk],
+              ["PM read-through", brief.pmReadThrough],
+              ["Watch next", brief.watchNext],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-lg border border-border bg-panel p-3">
+                <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-text-faint">{label}</div>
+                <div className="text-text-dim">{value}</div>
+              </div>
+            ))}
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
+              <span>{brief.confidence === "llm" ? "LLM generated · source constrained" : "Deterministic fallback · source constrained"}</span>
+              <a href={brief.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-accent-2 hover:underline">Source ↗</a>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-down">Brief unavailable.</div>
+        )}
       </div>
     </div>
   );
@@ -103,7 +145,30 @@ export function CapitalFlow({
   onWindowChange: (window: CapitalFlowWindow) => void;
 }) {
   const deals = data?.deals ?? [];
-  const heatmap = data?.heatmap ?? [];
+  const categoryMix = data?.categoryMix ?? [];
+  const [selectedDeal, setSelectedDeal] = useState<HealthcareDeal | null>(null);
+  const [brief, setBrief] = useState<CapitalFlowDealBrief | null>(null);
+  const [briefLoading, setBriefLoading] = useState(false);
+
+  async function openDealBrief(deal: HealthcareDeal) {
+    setSelectedDeal(deal);
+    setBrief(null);
+    setBriefLoading(true);
+    try {
+      const res = await fetch("/api/biopharma/capital-flow/brief", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dealId: deal.id }),
+      });
+      const json = await res.json();
+      setBrief(json.brief ?? null);
+    } catch {
+      setBrief(null);
+    } finally {
+      setBriefLoading(false);
+    }
+  }
+
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
       <section className="rounded-xl border border-border bg-panel-2/40 p-3">
@@ -112,7 +177,7 @@ export function CapitalFlow({
             <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">Capital Flow</div>
             <h2 className="mt-1 text-sm font-semibold text-text">Global healthcare deal-flow cockpit</h2>
             <p className="mt-1 max-w-3xl text-[11px] leading-snug text-text-faint">
-              Structured view of M&A/licensing/collaboration signals, scored across source quality, economic commitment, strategic relevance, modality momentum, and risk appetite.
+              Structured view of BioPharma Dive M&A tracker rows, simplified for mobile around therapeutic category, buyer, target, deal value, and PM-style rationale.
             </p>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -125,7 +190,7 @@ export function CapitalFlow({
         </div>
         {data && (
           <div className="mt-2 text-[9px] uppercase tracking-wider text-text-faint">
-            {data.mode} · updated {ago(data.updatedAt)} · YTD frame + BioPharma Dive M&A backbone active for 6M/1Y/All trend memory
+            {data.mode} · updated {ago(data.updatedAt)} · BioPharma Dive M&A tracker only · tap any deal for PM brief
           </div>
         )}
       </section>
@@ -142,14 +207,10 @@ export function CapitalFlow({
       ) : (
         <>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="deals" value={data.stats.totalDeals} hint="Structured deal records, clustered from the feed." />
-            <Stat label="total value" value={money(data.stats.disclosedTotalUsd)} hint="Disclosed headline value only; undisclosed terms excluded." />
-            <Stat label="upfront" value={money(data.stats.disclosedUpfrontUsd)} hint="Visible upfront/initial commitment where stated." />
-            <Stat label="risk appetite" value={data.stats.riskLabel} hint="Multi-factor aggregate, not a single judgment." />
-            <Stat label="M&A share" value={pct(data.stats.maShare)} hint="Outright acquisition / merger share." />
-            <Stat label="licensing share" value={pct(data.stats.licensingShare)} hint="Licensing and option structures." />
-            <Stat label="official anchored" value={pct(data.stats.officialAnchoredShare)} hint="Official, filing, or wire-backed rows." />
-            <Stat label="economics disclosed" value={pct(data.stats.disclosedEconomicsShare)} hint="Rows with at least partial stated economics." />
+            <Stat label="deals" value={data.stats.totalDeals} hint="BioPharma Dive M&A tracker rows in the selected window." />
+            <Stat label="deal value" value={money(data.stats.disclosedTotalUsd)} hint="Disclosed headline consideration from tracker fields." />
+            <Stat label="top category" value={data.stats.hottestTherapeuticArea ?? "—"} hint="Most frequent therapeutic category in the selected window." />
+            <Stat label="risk appetite" value={data.stats.riskLabel} hint="Aggregate signal from transaction size and score, not a recommendation." />
           </div>
 
           <section className="rounded-xl border border-border bg-bg/35 p-3">
@@ -171,17 +232,17 @@ export function CapitalFlow({
             <div className="mt-2 grid gap-2 text-[10px] text-text-faint sm:grid-cols-3">
               <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorYtd.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorYtd.totalValueUsd)}</span><br />prior comparable YTD</div>
               <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="num text-text">{data.ytdFrame.priorFullYear.dealCount}</span> deals / <span className="num text-text">{money(data.ytdFrame.priorFullYear.totalValueUsd)}</span><br />prior full-year baseline</div>
-              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="text-text">{data.ytdFrame.ytd.topTherapeuticArea ?? "—"}</span> / <span className="text-text">{data.ytdFrame.ytd.topModality ?? "—"}</span><br />current YTD top lane</div>
+              <div className="rounded-lg border border-border bg-panel px-2 py-2"><span className="text-text">{data.ytdFrame.ytd.topTherapeuticArea ?? "—"}</span><br />current YTD top category</div>
             </div>
           </section>
 
           <section className="rounded-xl border border-border bg-bg/35 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Modality × therapeutic-area heatmap</div>
-              <div className="text-[9px] uppercase tracking-wider text-text-faint">top cells by heat score</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Therapeutic category mix</div>
+              <div className="text-[9px] uppercase tracking-wider text-text-faint">count, value, and top buyer</div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {heatmap.slice(0, 9).map((cell) => <HeatCell key={`${cell.therapeuticArea}-${cell.modality}`} cell={cell} />)}
+              {categoryMix.slice(0, 9).map((cell) => <CategoryCell key={cell.therapeuticArea} cell={cell} />)}
             </div>
           </section>
 
@@ -226,11 +287,12 @@ export function CapitalFlow({
           <section className="rounded-xl border border-border bg-bg/35 p-3">
             <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">Deal tape</div>
             <div className="grid gap-2">
-              {deals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} />)}
+              {deals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} onSelect={openDealBrief} />)}
             </div>
           </section>
         </>
       )}
+      {selectedDeal && <DealBriefDrawer deal={selectedDeal} brief={brief} loading={briefLoading} onClose={() => setSelectedDeal(null)} />}
     </div>
   );
 }

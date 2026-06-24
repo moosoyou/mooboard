@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeBioPharmaDiveRows } from "../capitalFlowBioPharmaDive";
 import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
-import { buildHeatmap, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
+import { buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
@@ -56,6 +56,17 @@ describe("capitalFlow", () => {
       expect.objectContaining({ modality: "adc", therapeuticArea: "oncology", dealCount: 1 }),
       expect.objectContaining({ modality: "rna", therapeuticArea: "metabolic", dealCount: 1 }),
     ]));
+  });
+
+  it("builds therapeutic category mix without requiring modality presentation", () => {
+    const mix = buildTherapeuticCategoryMix([
+      deal({ id: "onc-1", therapeuticArea: "oncology", modality: "unknown", buyer: "Buyer A", totalValueUsd: 2_000_000_000 }),
+      deal({ id: "onc-2", therapeuticArea: "oncology", modality: "adc", buyer: "Buyer A", totalValueUsd: 1_000_000_000 }),
+      deal({ id: "rare", therapeuticArea: "rare-disease", modality: "unknown", buyer: "Buyer B", totalValueUsd: 500_000_000 }),
+    ]);
+
+    expect(mix[0]).toEqual(expect.objectContaining({ therapeuticArea: "oncology", dealCount: 2, topBuyer: "Buyer A" }));
+    expect(mix[0].shareOfDeals).toBeCloseTo(2 / 3);
   });
 
   it("summarizes quality, M&A share, and disclosed economics", () => {

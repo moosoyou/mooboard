@@ -1,4 +1,4 @@
-import type { BuyerActivity, CapitalFlowPeriodTrend, CapitalFlowSourceLane, CapitalFlowStats, CapitalFlowYtdFrame, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel } from "./capitalFlowTypes";
+import type { BuyerActivity, CapitalFlowPeriodTrend, CapitalFlowSourceLane, CapitalFlowStats, CapitalFlowYtdFrame, DealModality, DealTherapeuticArea, HealthcareDeal, HeatmapCell, RiskAppetiteLabel, TherapeuticCategoryCell } from "./capitalFlowTypes";
 
 function sum(values: Array<number | null | undefined>): number {
   return values.reduce<number>((acc, value) => acc + (value ?? 0), 0);
@@ -67,6 +67,31 @@ export function buildHeatmap(deals: HealthcareDeal[]): HeatmapCell[] {
       } satisfies HeatmapCell;
     })
     .sort((a, b) => b.heatScore - a.heatScore);
+}
+
+export function buildTherapeuticCategoryMix(deals: HealthcareDeal[]): TherapeuticCategoryCell[] {
+  const groups = new Map<DealTherapeuticArea, HealthcareDeal[]>();
+  for (const deal of deals) groups.set(deal.therapeuticArea, [...(groups.get(deal.therapeuticArea) ?? []), deal]);
+  const totalDeals = deals.length;
+  return [...groups.entries()]
+    .map(([therapeuticArea, group]) => {
+      const dealCount = group.length;
+      const upfrontUsd = sum(group.map((deal) => deal.upfrontUsd));
+      const totalValueUsd = sum(group.map((deal) => deal.totalValueUsd));
+      const avgQualityScore = group.reduce((acc, deal) => acc + deal.scores.total, 0) / dealCount;
+      const score = Math.min(100, Math.round(avgQualityScore * 0.6 + Math.log10(totalValueUsd + upfrontUsd + 10_000_000) * 4 + dealCount * 5));
+      return {
+        therapeuticArea,
+        dealCount,
+        upfrontUsd,
+        totalValueUsd,
+        shareOfDeals: totalDeals ? dealCount / totalDeals : 0,
+        avgQualityScore: Math.round(avgQualityScore),
+        topBuyer: topByCount(group, (deal) => deal.buyer),
+        signal: score >= 75 ? "heating" : score >= 55 ? "active/selective" : "watchlist",
+      } satisfies TherapeuticCategoryCell;
+    })
+    .sort((a, b) => b.dealCount - a.dealCount || b.totalValueUsd - a.totalValueUsd);
 }
 
 export function buildBuyerMap(deals: HealthcareDeal[]): BuyerActivity[] {
@@ -169,30 +194,15 @@ export function buildYtdFrame(deals: HealthcareDeal[], nowMs = Date.now()): Capi
   };
 }
 
-export function capitalFlowSourceLanes(deals: HealthcareDeal[], counts?: { feedRows?: number; bioPharmaDiveRows?: number }): CapitalFlowSourceLane[] {
-  const feedRows = counts?.feedRows ?? deals.filter((deal) => deal.sourceName !== "BioPharma Dive M&A tracker").length;
+export function capitalFlowSourceLanes(deals: HealthcareDeal[], counts?: { bioPharmaDiveRows?: number }): CapitalFlowSourceLane[] {
   const bioPharmaDiveRows = counts?.bioPharmaDiveRows ?? deals.filter((deal) => deal.sourceName === "BioPharma Dive M&A tracker").length;
   return [
-    {
-      id: "feed-derived",
-      label: "Mooboard deal feed",
-      status: "active",
-      rows: feedRows,
-      note: "Structured deal objects derived from the current source-filtered biopharma event feed.",
-    },
     {
       id: "biopharma-dive-ma-tracker",
       label: "BioPharma Dive M&A tracker",
       status: bioPharmaDiveRows > 0 ? "active" : "seed-next",
       rows: bioPharmaDiveRows,
-      note: "Structured historical M&A backbone for $50M+ upfront drugmaker buyouts since 2018; supports 6M/1Y/All trend memory.",
-    },
-    {
-      id: "official-ir-sec",
-      label: "Company IR / SEC",
-      status: "planned",
-      rows: 0,
-      note: "Planned official confirmation lane for transaction terms, 8-Ks, and disclosed economics.",
+      note: "Single-source M&A backbone for $50M+ upfront drugmaker buyouts since 2018; avoids noisy deal-like news rows.",
     },
   ];
 }

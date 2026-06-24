@@ -1,8 +1,6 @@
 import "server-only";
 import { fetchBioPharmaDiveMADeals } from "./capitalFlowBioPharmaDive";
-import { getBiopharmaEvents } from "./engine";
-import { extractCapitalFlowDeals } from "./capitalFlowExtract";
-import { buildAnnualTrend, buildBuyerMap, buildHeatmap, buildYtdFrame, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
+import { buildAnnualTrend, buildBuyerMap, buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowSourceLanes, capitalFlowStats } from "./capitalFlowStats";
 import type { CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal } from "./capitalFlowTypes";
 
 const WINDOW_MS: Record<Exclude<CapitalFlowWindow, "ytd">, number | null> = {
@@ -43,20 +41,20 @@ function dedupeDeals(deals: HealthcareDeal[]): HealthcareDeal[] {
 export async function getCapitalFlow(rawWindow: string | null = "90d"): Promise<CapitalFlowResponse> {
   const now = Date.now();
   const window = normalizeWindow(rawWindow);
-  const [feed, historicalMA] = await Promise.all([getBiopharmaEvents(), fetchBioPharmaDiveMADeals(now)]);
-  const feedDeals = extractCapitalFlowDeals(feed.events, now);
-  const allDeals = dedupeDeals([...feedDeals, ...historicalMA]);
+  const historicalMA = await fetchBioPharmaDiveMADeals(now);
+  const allDeals = dedupeDeals(historicalMA);
   const deals = filterWindow(allDeals, window, now);
   return {
     deals,
     stats: capitalFlowStats(deals),
     heatmap: buildHeatmap(deals),
+    categoryMix: buildTherapeuticCategoryMix(deals),
     buyerMap: buildBuyerMap(deals),
     annualTrend: buildAnnualTrend(deals),
     ytdFrame: buildYtdFrame(allDeals, now),
-    sourceLanes: capitalFlowSourceLanes(deals, { feedRows: feedDeals.length, bioPharmaDiveRows: historicalMA.length }),
+    sourceLanes: capitalFlowSourceLanes(deals, { bioPharmaDiveRows: historicalMA.length }),
     window,
-    mode: historicalMA.length > 0 ? "hybrid" : feed.mode === "demo" ? "demo" : "feed-derived",
+    mode: "historical",
     updatedAt: now,
   };
 }

@@ -77,6 +77,17 @@ export interface HeatmapCell {
   signal: string;
 }
 
+export interface TherapeuticCategoryCell {
+  therapeuticArea: DealTherapeuticArea;
+  dealCount: number;
+  upfrontUsd: number;
+  totalValueUsd: number;
+  shareOfDeals: number;
+  avgQualityScore: number;
+  topBuyer: string | null;
+  signal: string;
+}
+
 export interface BuyerActivity {
   buyer: string;
   dealCount: number;
@@ -135,10 +146,23 @@ export interface CapitalFlowSourceLane {
   note: string;
 }
 
+export interface CapitalFlowDealBrief {
+  dealId: string;
+  buyerRationale: string;
+  sellerRationale: string;
+  strategicFit: string;
+  keyRisk: string;
+  pmReadThrough: string;
+  watchNext: string;
+  confidence: "deterministic" | "llm";
+  sourceUrl: string;
+}
+
 export interface CapitalFlowResponse {
   deals: HealthcareDeal[];
   stats: CapitalFlowStats;
   heatmap: HeatmapCell[];
+  categoryMix: TherapeuticCategoryCell[];
   buyerMap: BuyerActivity[];
   annualTrend: CapitalFlowPeriodTrend[];
   ytdFrame: CapitalFlowYtdFrame;
