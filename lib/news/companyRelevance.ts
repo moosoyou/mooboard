@@ -164,6 +164,13 @@ export function classifyCompanyNews(
   };
 }
 
+function rankingScore(item: NewsItem): number {
+  const score = item.relevanceScore ?? 0;
+  const ageDays = Math.max(0, (Date.now() / 1000 - item.datetime) / 86400);
+  const recencyPenalty = Math.min(60, ageDays * 2);
+  return score - recencyPenalty;
+}
+
 export function annotateCompanyNews(
   items: NewsItem[],
   context: { symbol: string; companyName?: string },
@@ -181,7 +188,7 @@ export function annotateCompanyNews(
       } satisfies NewsItem;
     })
     .filter((item) => item.relevanceScope === "company" || item.relevanceScope === "adjacent")
-    .sort((a, b) => (b.relevanceScore ?? 0) - (a.relevanceScore ?? 0) || b.datetime - a.datetime);
+    .sort((a, b) => rankingScore(b) - rankingScore(a) || b.datetime - a.datetime);
 }
 
 export function isExcludedNewsSource(source: string): boolean {

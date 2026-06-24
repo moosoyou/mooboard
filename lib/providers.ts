@@ -29,6 +29,7 @@ import {
 import { getNaverHeatmap } from "./naver";
 import { annotateCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "./news/companyRelevance";
 import { searchCompanyNews } from "./news/searchFallback";
+import { getSecFilingNews } from "./news/secFilings";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -444,8 +445,9 @@ export async function getNews(
         providerItems = [];
       }
       const searchItems = (await searchCompanyNews(symbol, companyName)).filter((item) => isTrustedNewsSource(item.source));
+      const secItems = await getSecFilingNews(symbol, companyName);
       const seen = new Set<string>();
-      const combined = [...providerItems, ...searchItems].filter((item) => {
+      const combined = [...providerItems, ...searchItems, ...secItems].filter((item) => {
         const key = `${item.headline.toLowerCase()}|${item.source.toLowerCase()}`;
         if (seen.has(key)) return false;
         seen.add(key);
