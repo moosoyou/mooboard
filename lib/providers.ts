@@ -28,7 +28,8 @@ import {
 } from "./hyperliquid";
 import { getNaverHeatmap } from "./naver";
 import { annotateCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "./news/companyRelevance";
-import { searchCompanyNews } from "./news/searchFallback";
+import { getOfficialCompanyNews } from "./news/officialCompanyNews";
+import { searchCompanyDisclosures, searchCompanyNews } from "./news/searchFallback";
 import { getSecFilingNews } from "./news/secFilings";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
@@ -134,10 +135,28 @@ async function warmName(symbol: string): Promise<void> {
   }
 }
 
+async function getYahooSearchName(symbol: string): Promise<string | undefined> {
+  try {
+    const j = await fetchJson(
+      `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}`,
+      7 * 86400_000,
+    );
+    const match = (j?.quotes ?? []).find((q: any) => String(q?.symbol ?? "").toUpperCase() === symbol.toUpperCase()) ?? j?.quotes?.[0];
+    return match?.longname || match?.shortname || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function resolveCompanyName(symbol: string): Promise<string | undefined> {
   const cached = nameCache.get(symbol);
   if (cached) return cached;
-  if (!hasFinnhub) return undefined;
+  if (!hasFinnhub) {
+    const yahooSearchName = await getYahooSearchName(symbol);
+    if (yahooSearchName) return yahooSearchName;
+    const yahooQuote = await getYahooQuote(symbol);
+    return yahooQuote.name;
+  }
   try {
     const j = await fetchJson(
       `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
@@ -149,6 +168,16 @@ async function resolveCompanyName(symbol: string): Promise<string | undefined> {
     }
   } catch {
     // Company name is helpful for search, but absence should not block news.
+  }
+  const yahooSearchName = await getYahooSearchName(symbol);
+  if (yahooSearchName) {
+    nameCache.set(symbol, yahooSearchName);
+    return yahooSearchName;
+  }
+  const yahooQuote = await getYahooQuote(symbol);
+  if (yahooQuote.name) {
+    nameCache.set(symbol, yahooQuote.name);
+    return yahooQuote.name;
   }
   return undefined;
 }
@@ -444,10 +473,18 @@ export async function getNews(
       } catch {
         providerItems = [];
       }
-      const searchItems = (await searchCompanyNews(symbol, companyName)).filter((item) => isTrustedNewsSource(item.source));
+      let searchItems = (await searchCompanyNews(symbol, companyName)).filter((item) => isTrustedNewsSource(item.source));
+      if (!searchItems.length && companyName) {
+        searchItems = (await searchCompanyNews(symbol)).filter((item) => isTrustedNewsSource(item.source));
+      }
+      let disclosureItems = (await searchCompanyDisclosures(symbol, companyName)).filter((item) => isTrustedNewsSource(item.source));
+      if (!disclosureItems.length && companyName) {
+        disclosureItems = (await searchCompanyDisclosures(symbol)).filter((item) => isTrustedNewsSource(item.source));
+      }
+      const officialItems = await getOfficialCompanyNews(symbol, companyName);
       const secItems = await getSecFilingNews(symbol, companyName);
       const seen = new Set<string>();
-      const combined = [...providerItems, ...searchItems, ...secItems].filter((item) => {
+      const combined = [...providerItems, ...officialItems, ...searchItems, ...disclosureItems, ...secItems].filter((item) => {
         const key = `${item.headline.toLowerCase()}|${item.source.toLowerCase()}`;
         if (seen.has(key)) return false;
         seen.add(key);

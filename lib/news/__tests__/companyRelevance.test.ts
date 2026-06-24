@@ -116,11 +116,114 @@ describe("company news relevance", () => {
     expect(isLowQualityNewsItem(news({ headline: "US stocks fall as Fed decision nears", source: "Reuters" }))).toBe(false);
   });
 
+  it("accepts non-US listed tickers using suffix/base ticker and global official sources", () => {
+    const item = news({
+      headline: "Tencent Holdings (0700) announces annual results",
+      source: "HKEX",
+      related: "0700.HK",
+    });
+
+    const result = classifyCompanyNews(item, { symbol: "0700.HK", companyName: "Tencent Holdings" });
+
+    expect(result.scope).toBe("company");
+    expect(result.sourceTier).toBe("official");
+    expect(result.confidence).toBe("high");
+  });
+
+  it("rejects analyst-rating and stock-picking chatter even when the ticker is explicit", () => {
+    const rating = classifyCompanyNews(
+      news({
+        headline: "Cantor Fitzgerald reiterates Eli Lilly stock Overweight rating at $1,230",
+        summary: "Analyst rating note.",
+        source: "Investing.com",
+        related: "LLY",
+      }),
+      { symbol: "LLY", companyName: "Eli Lilly" },
+    );
+    const roomToRun = classifyCompanyNews(
+      news({
+        headline: "Nvidia (NVDA) Stock Has Made Early Investors a Fortune. Is There Still Room to Run?",
+        summary: "Stock-picking commentary.",
+        source: "The Globe and Mail",
+        related: "NVDA",
+      }),
+      { symbol: "NVDA", companyName: "NVIDIA" },
+    );
+    const investorRightsAlert = classifyCompanyNews(
+      news({
+        headline: "Investor Rights Alert: Microsoft (MSFT) Faces Securities",
+        summary: "Law firm alert.",
+        source: "GlobeNewswire",
+        related: "MSFT",
+      }),
+      { symbol: "MSFT", companyName: "Microsoft" },
+    );
+    const ratingNoTarget = classifyCompanyNews(
+      news({
+        headline: "Baird reiterates Tesla stock rating ahead of Q2 deliveries",
+        summary: "Analyst note.",
+        source: "Investing.com",
+        related: "TSLA",
+      }),
+      { symbol: "TSLA", companyName: "Tesla" },
+    );
+    const boringStory = classifyCompanyNews(
+      news({
+        headline: "Microsoft’s Boring Stock Story May Be Its Biggest Strength",
+        summary: "Stock commentary.",
+        source: "Investing.com",
+        related: "MSFT",
+      }),
+      { symbol: "MSFT", companyName: "Microsoft" },
+    );
+    const ratingNoRatingWord = classifyCompanyNews(
+      news({
+        headline: "BMO reiterates Pfizer stock Outperform on pipeline strength",
+        summary: "Analyst note.",
+        source: "Investing.com",
+        related: "PFE",
+      }),
+      { symbol: "PFE", companyName: "Pfizer" },
+    );
+    const analystCalls = classifyCompanyNews(
+      news({
+        headline: "Here are Monday's biggest analyst calls: Nvidia, Micron, Ferrari, Rocket Lab, DataDog & more",
+        summary: "Roundup of analyst calls.",
+        source: "CNBC",
+        related: "NVDA",
+      }),
+      { symbol: "NVDA", companyName: "NVIDIA" },
+    );
+    const event = classifyCompanyNews(
+      news({
+        headline: "Pfizer Announces Topline Phase 3 Results for Sigvotatug Vedotin",
+        summary: "Pfizer announced Phase 3 clinical data.",
+        source: "Business Wire",
+        related: "PFE",
+      }),
+      { symbol: "PFE", companyName: "Pfizer" },
+    );
+
+    expect(rating.scope).toBe("rejected");
+    expect(roomToRun.scope).toBe("rejected");
+    expect(investorRightsAlert.scope).toBe("rejected");
+    expect(ratingNoTarget.scope).toBe("rejected");
+    expect(boringStory.scope).toBe("rejected");
+    expect(ratingNoRatingWord.scope).toBe("rejected");
+    expect(analystCalls.scope).toBe("rejected");
+    expect(event.scope).toBe("company");
+  });
+
   it("distinguishes trusted search fallback sources from commentary aggregators", () => {
     expect(isTrustedNewsSource("Reuters")).toBe(true);
     expect(isTrustedNewsSource("AP News")).toBe(true);
     expect(isTrustedNewsSource("Barron's")).toBe(true);
     expect(isTrustedNewsSource("Axios")).toBe(true);
+    expect(isTrustedNewsSource("HKEX")).toBe(true);
+    expect(isTrustedNewsSource("London Stock Exchange")).toBe(true);
+    expect(isTrustedNewsSource("Investing.com")).toBe(true);
+    expect(isTrustedNewsSource("marketscreener.com")).toBe(true);
+    expect(isTrustedNewsSource("FirstWord Pharma")).toBe(true);
     expect(isTrustedNewsSource("TIKR.com")).toBe(false);
     expect(isTrustedNewsSource("AOL.com")).toBe(false);
   });

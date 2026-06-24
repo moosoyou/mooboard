@@ -42,13 +42,13 @@ const EXCLUDED_SOURCE_RE =
   /\b(yahoo(?: finance)?|benzinga|motley fool|zacks|investorplace|seeking\s*alpha|thestreet|marketbeat|stocknews\.com|barchart|simply\s*wall|simplywall|stocktwits|quiver quantitative|gurufocus|moomoo|techstock|tipranks|msn|inkl)\b/i;
 
 const OFFICIAL_SOURCE_RE =
-  /\b(sec|investor relations|company website|businesswire|business wire|globenewswire|pr newswire|accesswire)\b/i;
+  /\b(sec|investor relations|company website|businesswire|business wire|globenewswire|pr newswire|accesswire|london stock exchange|\brns\b|hkex|hong kong stock exchange|jpx|japan exchange|tokyo stock exchange|korea exchange|\bkrx\b|shanghai stock exchange|shenzhen stock exchange|euronext|amf|deutsche boerse|xetra|six swiss exchange|tsx|tsxv|sedar|asx|australian securities exchange|sgx|singapore exchange|nse india|national stock exchange|bse india|bombay stock exchange|taiwan stock exchange|twse|taipei exchange|tpex|nasdaq stockholm|oslo bors|nasdaq copenhagen|borsa italiana|bolsa de madrid|cnmv|\bb3\b|\bcvm\b)\b/i;
 const WIRE_SOURCE_RE = /\b(reuters|associated press|\bap\b|dow jones|mt newswires)\b/i;
-const MAINSTREAM_SOURCE_RE = /\b(bloomberg|wall street journal|wsj|financial times|\bft\b|cnbc|marketwatch|barron'?s|fortune|axios|business insider|cnn|new york times|nytimes|washington post|the guardian|techcrunch|the verge|forbes)\b/i;
-const SPECIALIST_SOURCE_RE = /\b(fierce|biopharma dive|endpoints|stat|the information|semianalysis|digits to dollars)\b/i;
+const MAINSTREAM_SOURCE_RE = /\b(bloomberg|wall street journal|wsj|financial times|\bft\b|cnbc|marketwatch|barron'?s|fortune|axios|business insider|cnn|new york times|nytimes|washington post|the guardian|techcrunch|the verge|forbes|investing\.com|the globe and mail|nikkei|nikkei asia|south china morning post|scmp|japan times|korea herald|caixin)\b/i;
+const SPECIALIST_SOURCE_RE = /\b(fierce|biopharma dive|endpoints|stat|firstword pharma|the information|semianalysis|digits to dollars|marketscreener)\b/i;
 
 const OPINION_HEADLINE_RE =
-  /\b(is .* (a )?(buy|sell)|should you (buy|sell)|[0-9]+ stocks? to (buy|watch|avoid)|better buy|why i'?m (buying|selling)|my top stock|stock to own|could .* make you rich|millionaire-maker|undervalued stocks?|price target|analysts? .*upgrad(?:e|ed|es)|analysts? .*downgrad(?:e|ed|es)|upgrad(?:e|ed|es) .*to (buy|hold|sell|neutral|overweight|underweight)|downgrad(?:e|ed|es) .*to (buy|hold|sell|neutral|overweight|underweight)|put money to work|adding to (our|my) position|club'?s top|top [0-9]+ things to watch|highly successful people|good luck isn'?t random)\b/i;
+  /\b(is .* (a )?(buy|sell)|should you (buy|sell)|[0-9]+ stocks? to (buy|watch|avoid)|better buy|why i'?m (buying|selling)|my top stock|stock to own|could .* make you rich|millionaire-maker|undervalued stocks?|boring stock story|investor rights alert|room to run|has made .* investors .* fortune|shares are (sliding|trading lower|trading higher)|why .* shares are (sliding|trading lower|trading higher)|price target|stock rating|analyst calls|analysts? .*upgrad(?:e|ed|es)|analysts? .*downgrad(?:e|ed|es)|analysts? offer insights|(?:reiterates?|keeps?|sticks to|maintains?) .*\bstock\b.*\b(buy|hold|sell|neutral|outperform|underperform|overweight|underweight)\b|(?:reiterates?|keeps?|sticks to|maintains?) .*\b(buy|hold|sell|neutral|outperform|underperform|overweight|underweight)\b.*\brating\b|\b(buy|hold|sell|neutral|outperform|underperform|overweight|underweight)\b rating|upgrad(?:e|ed|es) .*to (buy|hold|sell|neutral|overweight|underweight)|downgrad(?:e|ed|es) .*to (buy|hold|sell|neutral|overweight|underweight)|put money to work|adding to (our|my) position|club'?s top|top [0-9]+ things to watch|highly successful people|good luck isn'?t random)\b/i;
 
 const MATERIALITY_RE =
   /\b(earnings|quarterly results|guidance|outlook|revenue|profit|margin|dividend|buyback|merger|acquisition|acquire[sd]?|takeover|deal|partnership|launch|unveil[sd]?|recall|lawsuit|antitrust|probe|investigation|settlement|ceo|cfo|layoffs?|restructuring|fda|approval|clearance|clinical|trial|phase [1-3]|patent|bankruptcy|warning)\b/i;
@@ -64,6 +64,10 @@ function normalizeSymbol(symbol: string) {
   return symbol.replace(/-XYZ$/i, "").replace(/-USD$/i, "").toUpperCase();
 }
 
+function baseTicker(symbol: string) {
+  return normalizeSymbol(symbol).replace(/\.[A-Z]+$/i, "");
+}
+
 function sourceTier(source: string): NewsSourceTier {
   if (EXCLUDED_SOURCE_RE.test(source)) return "excluded-opinion";
   if (OFFICIAL_SOURCE_RE.test(source)) return "official";
@@ -73,11 +77,23 @@ function sourceTier(source: string): NewsSourceTier {
   return "unknown";
 }
 
+function normalizedCompanyAliases(companyName?: string): string[] {
+  if (!companyName?.trim()) return [];
+  const raw = companyName.trim().replace(/\s+/g, " ");
+  const simplified = raw
+    .replace(/\b(class|cl)\s+[a-z]\b/gi, "")
+    .replace(/\b[AB]\s*\/\s*S\b/gi, "")
+    .replace(/\b(plc|limited|ltd|inc\.?|corp\.?|corporation|co\.?|company|holdings?|holding|group|ag|sa|se|nv|spa|kk|kabushiki kaisha)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Array.from(new Set([raw, simplified].filter((name) => name.length >= 3)));
+}
+
 function aliasesFor(symbol: string, companyName?: string): string[] {
-  const sym = normalizeSymbol(symbol);
+  const sym = baseTicker(symbol);
   const base = new Set<string>();
   const universeName = UNIVERSE_MAP.get(sym)?.name;
-  for (const value of [companyName, universeName, ...(CURATED_ALIASES[sym] ?? [])]) {
+  for (const value of [...normalizedCompanyAliases(companyName), universeName, ...(CURATED_ALIASES[sym] ?? [])]) {
     if (value && value.trim()) base.add(value.trim());
   }
   return [...base].filter((a) => a.length >= 2);
@@ -91,14 +107,12 @@ function hasAlias(text: string, aliases: string[]) {
 }
 
 function hasExplicitTicker(text: string, symbol: string) {
-  const sym = normalizeSymbol(symbol);
-  if (!sym || AMBIGUOUS_TICKERS.has(sym)) {
-    return new RegExp(`(\\$${escapeRegex(sym)}\\b|\\(${escapeRegex(sym)}\\)|\\b(NASDAQ|NYSE|AMEX):${escapeRegex(sym)}\\b)`, "i").test(text);
-  }
-  return new RegExp(
-    `(\\$${escapeRegex(sym)}\\b|\\(${escapeRegex(sym)}\\)|\\b(NASDAQ|NYSE|AMEX):${escapeRegex(sym)}\\b|\\b${escapeRegex(sym)}\\b)`,
-    "i",
-  ).test(text);
+  const full = normalizeSymbol(symbol);
+  const base = baseTicker(symbol);
+  const marketPrefix = "NASDAQ|NYSE|AMEX|LSE|HKEX|TSE|JPX|KRX|SSE|SZSE|ASX|TSX|TSXV|SGX|NSE|BSE|TWSE|EURONEXT|XETRA|SIX";
+  const patterns = [`\\$${escapeRegex(base)}\\b`, `\\(${escapeRegex(full)}\\)`, `\\(${escapeRegex(base)}\\)`, `\\b(${marketPrefix}):${escapeRegex(base)}\\b`];
+  if (!AMBIGUOUS_TICKERS.has(base)) patterns.push(`\\b${escapeRegex(full)}\\b`, `\\b${escapeRegex(base)}\\b`);
+  return new RegExp(`(${patterns.join("|")})`, "i").test(text);
 }
 
 export function classifyCompanyNews(
