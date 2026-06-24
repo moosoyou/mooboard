@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { normalizeSymbol, prependNewSymbols, prependSymbol } from "./watchlistOrder";
 
 export interface Watchlist {
   id: string;
@@ -103,18 +104,13 @@ export function useWatchlists(ns: string = "equity") {
 
   const add = useCallback(
     (s: string) => {
-      const sym = s.trim().toUpperCase();
-      if (sym) mutate((prev) => (prev.includes(sym) ? prev : [...prev, sym]));
+      if (normalizeSymbol(s)) mutate((prev) => prependSymbol(prev, s));
     },
     [mutate],
   );
   const addMany = useCallback(
     (syms: string[]) => {
-      const clean = syms.map((s) => s.trim().toUpperCase()).filter(Boolean);
-      mutate((prev) => {
-        const set = new Set(prev);
-        return [...prev, ...clean.filter((s) => !set.has(s))];
-      });
+      mutate((prev) => prependNewSymbols(prev, syms));
     },
     [mutate],
   );

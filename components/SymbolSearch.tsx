@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearch } from "@/lib/hooks";
 import { fmtPair } from "@/lib/format";
+import type { SearchResult } from "@/lib/types";
 
 export function SymbolSearch({
   onSelect,
@@ -15,6 +16,7 @@ export function SymbolSearch({
   const [open, setOpen] = useState(false);
   const [debounced, setDebounced] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const { data: results, isFetching } = useSearch(debounced, assetClass);
 
@@ -46,22 +48,50 @@ export function SymbolSearch({
     setError(null);
   }
 
-  function onSubmit(e: React.FormEvent) {
+  async function lookupNow(query: string): Promise<SearchResult[]> {
+    const params = new URLSearchParams({ q: query });
+    if (assetClass) params.set("class", assetClass);
+    const res = await fetch(`/api/search?${params.toString()}`);
+    if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+    const data = (await res.json()) as { results?: SearchResult[] };
+    return data.results ?? [];
+  }
+
+  function bestMatch(rows: SearchResult[], rawUpper: string): SearchResult | undefined {
+    return rows.find((r) => r.symbol.toUpperCase() === rawUpper) ?? rows[0];
+  }
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const raw = q.trim().toUpperCase();
+    const rawInput = q.trim();
+    const raw = rawInput.toUpperCase();
     if (!raw) return;
-    // Only add symbols that resolve to a real listing. Prefer an exact
-    // ticker match; otherwise take the top autocomplete result. A typed
-    // string with no matches is rejected — we never add an unvalidated
-    // ticker (which would resolve to no quote and a blank/fabricated chart).
-    if (results && results.length > 0) {
-      const exact = results.find((r) => r.symbol.toUpperCase() === raw);
-      choose((exact ?? results[0]).symbol);
-      return;
-    }
-    if (isFetching) return; // results still loading — wait for them
-    setError(`No symbol found for “${raw}”`);
+
+    // Submit must use the user's latest text, not the last debounced query.
+    // Otherwise fast Enter after typing a company name can validate against a
+    // stale/empty result set and incorrectly show "No symbol found".
+    setSubmitting(true);
     setOpen(true);
+    setError(null);
+    setDebounced(rawInput);
+    try {
+      const fresh = await lookupNow(rawInput);
+      const picked = bestMatch(fresh, raw);
+      if (picked) {
+        choose(picked.symbol);
+        return;
+      }
+      setError(`No symbol found for “${rawInput}”`);
+    } catch {
+      const picked = bestMatch(results ?? [], raw);
+      if (picked) {
+        choose(picked.symbol);
+        return;
+      }
+      setError(`Search unavailable for “${rawInput}”`);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -78,8 +108,8 @@ export function SymbolSearch({
             onFocus={() => setOpen(true)}
             placeholder={
               assetClass === "crypto"
-                ? "Search crypto — Hyperliquid"
-                : "Search ticker — add to watchlist"
+                ? "Search crypto / TradFi perp"
+                : "Search ticker or company name"
             }
             aria-label="Search symbols"
             aria-invalid={!!error}
@@ -98,10 +128,10 @@ export function SymbolSearch({
       )}
       {open && !error && debounced && (
         <div className="absolute z-50 mt-1 w-full overflow-hidden rounded border border-border-strong bg-panel shadow-2xl">
-          {isFetching && (
+          {(isFetching || submitting) && (
             <div className="px-3 py-2 text-xs text-text-faint">Searching…</div>
           )}
-          {!isFetching && results?.length === 0 && (
+          {!isFetching && !submitting && results?.length === 0 && (
             <div className="px-3 py-2 text-xs text-text-faint">
               No symbol found — try a different ticker or name.
             </div>

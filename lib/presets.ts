@@ -90,13 +90,14 @@ export const PRESETS: Preset[] = [
     ],
   },
   {
-    // Hyperliquid tradfi perps (24/7) — global megacaps + Asian semis + the
-    // crypto-adjacent equities the market watches most.
+    // Hyperliquid tradfi perps (24/7) — active/liquid pairs only. The HL xyz
+    // universe can include listed-but-inactive symbols; keep those out of the
+    // one-click preset so charts do not open blank by default.
     id: "tradfi",
     label: "TradFi perps",
     class: "crypto",
     symbols: [
-      "SMSN-XYZ", "SKHX-XYZ", "KIOXIA-XYZ", "TSM-XYZ", "HYUNDAI-XYZ", "SOFTBANK-XYZ",
+      "SMSN-XYZ", "SKHX-XYZ", "TSM-XYZ", "HYUNDAI-XYZ",
       "NVDA-XYZ", "AAPL-XYZ", "MSFT-XYZ", "GOOGL-XYZ", "AMZN-XYZ", "META-XYZ",
       "AVGO-XYZ", "AMD-XYZ", "ASML-XYZ", "ARM-XYZ",
       "MSTR-XYZ", "COIN-XYZ", "CRCL-XYZ", "HOOD-XYZ",
