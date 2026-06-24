@@ -43,13 +43,13 @@ function FocusCard({ card, onOpen }: { card: PMLensFocusCard; onOpen: (event: Bi
   );
 
   if (!clickable) {
-    return <div className="rounded-xl border border-border bg-panel p-3">{body}</div>;
+    return <div className="flex h-full flex-col justify-start rounded-xl border border-border bg-panel p-3">{body}</div>;
   }
 
   return (
     <button
       onClick={() => onOpen(card.event!)}
-      className="rounded-xl border border-border bg-panel p-3 text-left transition hover:border-border-strong hover:bg-panel-2/60"
+      className="flex h-full w-full appearance-none flex-col justify-start rounded-xl border border-border bg-panel p-3 text-left transition hover:border-border-strong hover:bg-panel-2/60"
       aria-label={`Open ${card.title} event details`}
     >
       {body}
