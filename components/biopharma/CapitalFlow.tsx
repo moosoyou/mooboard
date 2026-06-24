@@ -62,7 +62,19 @@ function CategoryCell({ cell }: { cell: TherapeuticCategoryCell }) {
 
 function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: HealthcareDeal) => void }) {
   return (
-    <div className="rounded-lg border border-border bg-panel p-3">
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Open PM deal brief for ${deal.buyer} acquiring ${deal.seller}`}
+      onClick={() => onSelect(deal)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(deal);
+        }
+      }}
+      className="cursor-pointer rounded-lg border border-border bg-panel p-3 transition-colors hover:border-accent-2/40 hover:bg-panel-2/40 focus:outline-none focus:ring-1 focus:ring-accent-2/50"
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}</div>
@@ -82,8 +94,24 @@ function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: H
       </div>
       <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-text-dim">{deal.pmReadThrough}</p>
       <div className="mt-2 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
-        <a href={deal.sourceUrl} target="_blank" rel="noopener noreferrer" className="truncate text-accent-2 hover:underline">{deal.sourceName} ↗</a>
-        <button onClick={() => onSelect(deal)} className="shrink-0 rounded border border-accent-2/30 px-2 py-1 text-accent-2 hover:bg-accent-2/10">PM brief</button>
+        <a
+          href={deal.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => event.stopPropagation()}
+          className="truncate text-accent-2 hover:underline"
+        >
+          {deal.sourceName} ↗
+        </a>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(deal);
+          }}
+          className="shrink-0 rounded border border-accent-2/30 px-2 py-1 text-accent-2 hover:bg-accent-2/10"
+        >
+          PM brief
+        </button>
       </div>
     </div>
   );
@@ -190,7 +218,7 @@ export function CapitalFlow({
         </div>
         {data && (
           <div className="mt-2 text-[9px] uppercase tracking-wider text-text-faint">
-            {data.mode} · updated {ago(data.updatedAt)} · BioPharma Dive M&A tracker only · tap any deal for PM brief
+            {data.mode} · updated {ago(data.updatedAt)} · BioPharma Dive M&A tracker only · tap deal card for PM brief
           </div>
         )}
       </section>
