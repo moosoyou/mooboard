@@ -39,12 +39,12 @@ const AMBIGUOUS_TICKERS = new Set([
 ]);
 
 const EXCLUDED_SOURCE_RE =
-  /\b(yahoo(?: finance)?|benzinga|motley fool|zacks|investorplace|seeking\s*alpha|thestreet|marketbeat|stocknews\.com)\b/i;
+  /\b(yahoo(?: finance)?|benzinga|motley fool|zacks|investorplace|seeking\s*alpha|thestreet|marketbeat|stocknews\.com|barchart|simply\s*wall|simplywall|stocktwits|quiver quantitative|gurufocus|moomoo|techstock|tipranks|msn|inkl)\b/i;
 
 const OFFICIAL_SOURCE_RE =
   /\b(sec|investor relations|company website|businesswire|business wire|globenewswire|pr newswire|accesswire)\b/i;
 const WIRE_SOURCE_RE = /\b(reuters|associated press|\bap\b|dow jones|mt newswires)\b/i;
-const MAINSTREAM_SOURCE_RE = /\b(bloomberg|wall street journal|wsj|financial times|\bft\b|cnbc|marketwatch|barron'?s|fortune)\b/i;
+const MAINSTREAM_SOURCE_RE = /\b(bloomberg|wall street journal|wsj|financial times|\bft\b|cnbc|marketwatch|barron'?s|fortune|axios|business insider|cnn|new york times|nytimes|washington post|the guardian|techcrunch|the verge|forbes)\b/i;
 const SPECIALIST_SOURCE_RE = /\b(fierce|biopharma dive|endpoints|stat|the information|semianalysis|digits to dollars)\b/i;
 
 const OPINION_HEADLINE_RE =
@@ -191,4 +191,9 @@ export function isExcludedNewsSource(source: string): boolean {
 export function isLowQualityNewsItem(item: Pick<NewsItem, "headline" | "summary" | "source">): boolean {
   const text = `${item.headline ?? ""} ${item.summary ?? ""}`;
   return sourceTier(item.source ?? "") === "excluded-opinion" || OPINION_HEADLINE_RE.test(text);
+}
+
+export function isTrustedNewsSource(source: string): boolean {
+  const tier = sourceTier(source);
+  return tier === "official" || tier === "wire" || tier === "mainstream" || tier === "specialist";
 }

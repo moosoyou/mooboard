@@ -27,7 +27,8 @@ import {
   isHlTradfi,
 } from "./hyperliquid";
 import { getNaverHeatmap } from "./naver";
-import { annotateCompanyNews, isLowQualityNewsItem } from "./news/companyRelevance";
+import { annotateCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "./news/companyRelevance";
+import { searchCompanyNews } from "./news/searchFallback";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
 const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
@@ -130,6 +131,25 @@ async function warmName(symbol: string): Promise<void> {
   } catch {
     nameCache.delete(symbol); // allow a retry later
   }
+}
+
+async function resolveCompanyName(symbol: string): Promise<string | undefined> {
+  const cached = nameCache.get(symbol);
+  if (cached) return cached;
+  if (!hasFinnhub) return undefined;
+  try {
+    const j = await fetchJson(
+      `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
+      7 * 86400_000,
+    );
+    if (j?.name) {
+      nameCache.set(symbol, j.name);
+      return j.name;
+    }
+  } catch {
+    // Company name is helpful for search, but absence should not block news.
+  }
+  return undefined;
 }
 
 /** Quote an international symbol via Yahoo Finance (free, no key, global). */
@@ -412,23 +432,33 @@ export async function getNews(
 
     let url: string;
     if (symbol) {
-      warmName(symbol).catch(() => {});
+      const companyName = await resolveCompanyName(symbol);
       const to = new Date().toISOString().slice(0, 10);
       const from = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
       url = `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${FINNHUB_KEY}`;
+      let providerItems: NewsItem[] = [];
+      try {
+        const j = await fetchJson(url, 120000);
+        providerItems = Array.isArray(j) ? mapNewsItems(j, symbol) : [];
+      } catch {
+        providerItems = [];
+      }
+      const searchItems = (await searchCompanyNews(symbol, companyName)).filter((item) => isTrustedNewsSource(item.source));
+      const seen = new Set<string>();
+      const combined = [...providerItems, ...searchItems].filter((item) => {
+        const key = `${item.headline.toLowerCase()}|${item.source.toLowerCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return annotateCompanyNews(combined, { symbol, companyName }).slice(0, 30);
     } else {
       // General market feed — crypto category for the Crypto tab.
       url = `https://finnhub.io/api/v1/news?category=${opts?.crypto ? "crypto" : "general"}&token=${FINNHUB_KEY}`;
     }
     const j = await fetchJson(url, 120000);
-    // Live mode: an empty company feed means no recent ticker-specific news —
-    // return [] so the UI shows an honest empty state (never fabricated news).
     if (!Array.isArray(j) || j.length === 0) return [];
     const items = mapNewsItems(j, symbol);
-    if (symbol) {
-      const companyName = nameCache.get(symbol) || undefined;
-      return annotateCompanyNews(items, { symbol, companyName });
-    }
     return items.filter((item) => !isLowQualityNewsItem(item));
   } catch {
     return [];

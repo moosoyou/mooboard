@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NewsItem } from "../../types";
-import { annotateCompanyNews, classifyCompanyNews, isLowQualityNewsItem } from "../companyRelevance";
+import { annotateCompanyNews, classifyCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "../companyRelevance";
 
 function news(partial: Partial<NewsItem>): NewsItem {
   return {
@@ -46,6 +46,12 @@ describe("company news relevance", () => {
       { symbol: "AAPL", companyName: "Apple" },
     );
     expect(compactSource.scope).toBe("rejected");
+
+    const fallbackJunk = classifyCompanyNews(
+      news({ headline: "Apple (AAPL) Stock Could Be Overvalued", source: "simplywall.st", related: "AAPL" }),
+      { symbol: "AAPL", companyName: "Apple" },
+    );
+    expect(fallbackJunk.scope).toBe("rejected");
   });
 
   it("rejects stock-picking opinion headlines from otherwise unknown sources", () => {
@@ -108,5 +114,14 @@ describe("company news relevance", () => {
       isLowQualityNewsItem(news({ headline: "Highly successful people do 5 things to get luckier", source: "CNBC" })),
     ).toBe(true);
     expect(isLowQualityNewsItem(news({ headline: "US stocks fall as Fed decision nears", source: "Reuters" }))).toBe(false);
+  });
+
+  it("distinguishes trusted search fallback sources from commentary aggregators", () => {
+    expect(isTrustedNewsSource("Reuters")).toBe(true);
+    expect(isTrustedNewsSource("AP News")).toBe(true);
+    expect(isTrustedNewsSource("Barron's")).toBe(true);
+    expect(isTrustedNewsSource("Axios")).toBe(true);
+    expect(isTrustedNewsSource("TIKR.com")).toBe(false);
+    expect(isTrustedNewsSource("AOL.com")).toBe(false);
   });
 });
