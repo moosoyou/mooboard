@@ -19,7 +19,7 @@ import { CalendarPanel } from "@/components/CalendarPanel";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
-import { isCryptoTabSymbol } from "@/lib/format";
+import { fmtPair, isCryptoTabSymbol } from "@/lib/format";
 import { PRESETS } from "@/lib/presets";
 import type { BoardContext, MarketId } from "@/lib/marketSession";
 
@@ -154,14 +154,16 @@ export default function Home() {
           </div>
           <div className={sidebarCompact ? "flex flex-col items-center gap-1" : "flex items-center gap-2"}>
             <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
-            <button
-              onClick={() => setWatchlistExpanded((v) => !v)}
-              title={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
-              aria-label={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
-              className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
-            >
-              {sidebarCompact ? "»" : "« Sidebar"}
-            </button>
+            {wide && (
+              <button
+                onClick={() => setWatchlistExpanded((v) => !v)}
+                title={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
+                aria-label={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
+                className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+              >
+                {sidebarCompact ? "»" : "« Sidebar"}
+              </button>
+            )}
             {!sidebarCompact && wl.symbols.length > 0 && (
               <button
                 onClick={() => {
@@ -220,6 +222,40 @@ export default function Home() {
       </section>
     );
 
+    const mobileTickerStrip = (
+      <div className="sticky top-0 z-10 border-b border-border bg-panel/95 px-3 py-2 backdrop-blur">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-[10px] uppercase tracking-wider text-text-faint">Watchlist</span>
+          <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch]">
+          {wl.symbols.length === 0 ? (
+            <span className="shrink-0 rounded border border-border px-2.5 py-1.5 text-[11px] text-text-faint">
+              Use search to add symbols
+            </span>
+          ) : (
+            wl.symbols.map((symbol) => {
+              const selected = symbol === active;
+              return (
+                <button
+                  key={symbol}
+                  onClick={() => setActive(symbol)}
+                  aria-pressed={selected}
+                  className={`num shrink-0 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                    selected
+                      ? "border-accent bg-accent/15 text-text"
+                      : "border-border text-text-dim hover:border-border-strong hover:text-text"
+                  }`}
+                >
+                  {fmtPair(symbol)}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+
     return wide ? (
       <PanelGroup
         direction="horizontal"
@@ -235,9 +271,15 @@ export default function Home() {
       </PanelGroup>
     ) : (
       <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">
-        <div className="min-h-[320px]">{watchlistPane}</div>
+        {mobileTickerStrip}
         <div className="min-h-[460px]">{chartPane}</div>
         <div className="min-h-[400px]">{insightPane}</div>
+        <details className="bg-panel">
+          <summary className="cursor-pointer border-b border-border px-3 py-2 text-xs uppercase tracking-wider text-text-faint">
+            Manage watchlist
+          </summary>
+          <div className="min-h-[320px]">{watchlistPane}</div>
+        </details>
       </main>
     );
   }
