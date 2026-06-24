@@ -159,7 +159,7 @@ export function BiopharmaBoard() {
           </div>
         ) : (
           <>
-          {filter === "all" && <BiopharmaPMLens events={events} onOpen={setSelected} />}
+          {filter === "all" && <BiopharmaPMLens events={events} calendarRows={catalystCalendar?.rows ?? []} onOpen={setSelected} />}
           <div className="mx-auto flex max-w-3xl flex-col gap-2.5 px-4 py-3">
             {fresh.map((e) => (
               <EventCard key={e.id} event={e} onOpen={setSelected} />

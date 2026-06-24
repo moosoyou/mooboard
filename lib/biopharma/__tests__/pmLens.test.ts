@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CatalystCalendarRow } from "../catalystCalendarTypes";
 import type { BiopharmaEvent } from "../types";
 import { buildPMLensSnapshot, officialSourceLanes, sourceMix } from "../pmLens";
 
@@ -37,6 +38,31 @@ function event(partial: Partial<BiopharmaEvent>): BiopharmaEvent {
     detail: null,
     coverageCount: partial.coverageCount ?? 1,
     coverage: [],
+    ...partial,
+  };
+}
+
+function calendarRow(partial: Partial<CatalystCalendarRow>): CatalystCalendarRow {
+  return {
+    id: partial.id ?? "ctgov:NCT00000000",
+    symbol: partial.symbol ?? "ABC",
+    company: partial.company ?? "ABC Bio",
+    asset: partial.asset ?? "Drug A",
+    indication: partial.indication ?? "Oncology",
+    phase: partial.phase ?? "Phase 3",
+    eventType: partial.eventType ?? "clinical-readout",
+    eventLabel: partial.eventLabel ?? "Primary completion / readout watch",
+    timingLabel: partial.timingLabel ?? "Jul 10, 2026",
+    timingStartMs: partial.timingStartMs ?? Date.UTC(2026, 6, 10),
+    timingEndMs: partial.timingEndMs ?? Date.UTC(2026, 6, 10),
+    priority: partial.priority ?? "high",
+    sourceLane: partial.sourceLane ?? "clinicaltrials",
+    sourceStatus: partial.sourceStatus ?? "calendar-grade",
+    sourceName: partial.sourceName ?? "ClinicalTrials.gov",
+    sourceUrl: partial.sourceUrl ?? "https://clinicaltrials.gov/study/NCT00000000",
+    lastVerified: partial.lastVerified ?? NOW,
+    evidence: partial.evidence ?? "Registry-stated primary completion date.",
+    watchNext: partial.watchNext ?? "Track registry updates and topline timing.",
     ...partial,
   };
 }
@@ -140,5 +166,36 @@ describe("pmLens", () => {
       }),
     ]);
     expect(snapshot.officialSourceLanes.find((l) => l.id === "clinicaltrials")?.verificationQueue).toBe(1);
+  });
+
+  it("rolls the public catalyst calendar into PM Lens official/calendar stats", () => {
+    const events = [
+      event({
+        id: "media-reg",
+        type: "regulatory",
+        source: { name: "Reuters", url: "#", tier: "reputable-media", datetime: NOW / 1000 },
+        relevance: "reputable_media",
+        factualConfidence: "medium",
+      }),
+    ];
+    const snapshot = buildPMLensSnapshot(events, NOW, [
+      calendarRow({ id: "ctgov:near", symbol: "REGN", company: "Regeneron", timingLabel: "Jul 14, 2026" }),
+      calendarRow({ id: "ctgov:later", symbol: "VRTX", company: "Vertex", timingLabel: "Sep 17, 2026" }),
+    ]);
+
+    expect(snapshot.totalEvents).toBe(1);
+    expect(snapshot.officialAnchors).toBe(2);
+    expect(snapshot.highConfidence).toBe(2);
+    expect(snapshot.calendarGradeStats).toMatchObject({
+      totalCatalysts: 2,
+      calendarGradeReady: 2,
+      officialAnchoredCatalysts: 2,
+    });
+    expect(snapshot.officialSourceLanes.find((l) => l.id === "clinicaltrials")?.calendarAnchors).toBe(2);
+    expect(snapshot.focusCards[0]).toMatchObject({
+      id: "binary-window",
+      kicker: "Jul 14, 2026 · high priority",
+      sourceLabel: "ClinicalTrials.gov · calendar-grade",
+    });
   });
 });

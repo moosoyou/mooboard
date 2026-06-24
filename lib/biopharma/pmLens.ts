@@ -1,4 +1,5 @@
 import { deriveCatalystItems, type CatalystItem } from "./catalysts";
+import type { CatalystCalendarRow } from "./catalystCalendarTypes";
 import type { BiopharmaEvent, EventType, SourceTier } from "./types";
 
 export type PMLensTone = "constructive" | "caution" | "watch";
@@ -116,6 +117,17 @@ function upcomingCatalyst(catalysts: CatalystItem[]): CatalystItem | undefined {
   return catalysts.find((c) => c.urgency === "next-30d" || c.urgency === "next-90d") ?? catalysts[0];
 }
 
+function upcomingCalendarRow(rows: CatalystCalendarRow[]): CatalystCalendarRow | undefined {
+  return [...rows]
+    .filter((row) => row.timingStartMs != null)
+    .sort((a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER))[0]
+    ?? rows[0];
+}
+
+function calendarRowTakeaway(row: CatalystCalendarRow): string {
+  return `${row.company}${row.asset ? ` · ${row.asset}` : ""}: ${row.eventLabel}. ${row.watchNext}`;
+}
+
 function laneIdForCatalyst(catalyst: CatalystItem): string {
   if (catalyst.category === "regulatory") return "regulatory";
   if (catalyst.category === "clinical-readout") return "clinicaltrials";
@@ -137,13 +149,16 @@ function isCalendarGradeReady(catalyst: CatalystItem): boolean {
   return isOfficialAnchor(catalyst.event) && catalyst.timing.kind !== "tba";
 }
 
-function calendarGradeStats(catalysts: CatalystItem[]): CalendarGradeStats {
+function calendarGradeStats(catalysts: CatalystItem[], calendarRows: CatalystCalendarRow[] = []): CalendarGradeStats {
+  const rowCalendarGrade = calendarRows.filter((row) => row.sourceStatus === "calendar-grade").length;
+  const rowOfficialVerify = calendarRows.filter((row) => row.sourceStatus === "official-verify").length;
+  const rowTimingToVerify = calendarRows.filter((row) => row.sourceStatus === "timing-to-verify" || row.timingStartMs == null).length;
   return {
-    totalCatalysts: catalysts.length,
-    calendarGradeReady: catalysts.filter(isCalendarGradeReady).length,
-    officialAnchoredCatalysts: catalysts.filter((c) => isOfficialAnchor(c.event)).length,
+    totalCatalysts: catalysts.length + calendarRows.length,
+    calendarGradeReady: catalysts.filter(isCalendarGradeReady).length + rowCalendarGrade,
+    officialAnchoredCatalysts: catalysts.filter((c) => isOfficialAnchor(c.event)).length + rowCalendarGrade + rowOfficialVerify,
     mediaDiscoveredCatalysts: catalysts.filter((c) => !isOfficialAnchor(c.event)).length,
-    timingToVerify: catalysts.filter((c) => c.timing.kind === "tba").length,
+    timingToVerify: catalysts.filter((c) => c.timing.kind === "tba").length + rowTimingToVerify,
   };
 }
 
@@ -176,15 +191,25 @@ export function sourceMix(events: BiopharmaEvent[]): SourceMixItem[] {
   })).filter((item) => item.count > 0);
 }
 
-export function officialSourceLanes(events: BiopharmaEvent[], catalysts = deriveCatalystItems(events)): OfficialSourceLane[] {
+export function officialSourceLanes(events: BiopharmaEvent[], catalysts = deriveCatalystItems(events), calendarRows: CatalystCalendarRow[] = []): OfficialSourceLane[] {
   const officialEvents = events.filter(isOfficialAnchor);
   const regulatorAnchors = officialEvents.filter((e) => e.source.tier === "regulatory-filing" || e.type === "regulatory").length;
   const trialAnchors = officialEvents.filter((e) => e.type === "clinical" || /clinicaltrials\.gov|trial|phase/i.test(`${e.source.name} ${e.headline}`)).length;
   const conferenceAnchors = officialEvents.filter((e) => e.source.tier === "conference" || /conference|asco|esmo|ash|aacr|aha|ada|easl/i.test(e.headline)).length;
   const irAnchors = officialEvents.filter((e) => e.source.tier === "official-pr" || e.relevance === "official_or_wire").length;
 
-  const laneCalendarAnchors = (laneId: string) => catalysts.filter((c) => laneIdForCatalyst(c) === laneId && isOfficialAnchor(c.event)).length;
-  const laneQueue = (laneId: string) => catalysts.filter((c) => laneIdForCatalyst(c) === laneId && !!verificationReason(c)).length;
+  const rowLaneId = (row: CatalystCalendarRow): string => {
+    if (row.sourceLane === "clinicaltrials") return "clinicaltrials";
+    if (row.sourceLane === "fda-ema-sec") return "regulatory";
+    if (row.sourceLane === "congress") return "conferences";
+    return "company-ir";
+  };
+  const laneCalendarAnchors = (laneId: string) =>
+    catalysts.filter((c) => laneIdForCatalyst(c) === laneId && isOfficialAnchor(c.event)).length +
+    calendarRows.filter((row) => rowLaneId(row) === laneId && row.sourceStatus === "calendar-grade").length;
+  const laneQueue = (laneId: string) =>
+    catalysts.filter((c) => laneIdForCatalyst(c) === laneId && !!verificationReason(c)).length +
+    calendarRows.filter((row) => rowLaneId(row) === laneId && row.sourceStatus !== "calendar-grade").length;
 
   return [
     {
@@ -226,9 +251,10 @@ export function officialSourceLanes(events: BiopharmaEvent[], catalysts = derive
   ];
 }
 
-export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()): PMLensSnapshot {
+export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now(), calendarRows: CatalystCalendarRow[] = []): PMLensSnapshot {
   const catalysts = deriveCatalystItems(events, nowMs);
   const nextCatalyst = upcomingCatalyst(catalysts);
+  const nextCalendarRow = upcomingCalendarRow(calendarRows);
   const clinicalOrReg = pickTop(events, (e) => e.type === "clinical" || e.type === "regulatory");
   const deal = pickTop(events, (e) => e.type === "deal");
   const official = pickTop(events, isOfficialAnchor);
@@ -237,13 +263,15 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
     {
       id: "binary-window",
       title: "Binary window",
-      kicker: nextCatalyst ? `${nextCatalyst.timing.label} · ${nextCatalyst.priority} priority` : "No pinned catalyst",
-      tone: nextCatalyst?.priority === "high" ? "caution" : "watch",
-      event: nextCatalyst?.event ?? null,
-      catalyst: nextCatalyst,
-      takeaway: nextCatalyst?.insight ?? "No source-stated upcoming catalyst is visible in the current feed window.",
-      question: nextCatalyst ? eventQuestion(nextCatalyst.event, "") : "Which official calendar lane should be checked first before adding risk?",
-      sourceLabel: sourceLabel(nextCatalyst?.event ?? null),
+      kicker: nextCalendarRow
+        ? `${nextCalendarRow.timingLabel} · ${nextCalendarRow.priority} priority`
+        : nextCatalyst ? `${nextCatalyst.timing.label} · ${nextCatalyst.priority} priority` : "No pinned catalyst",
+      tone: (nextCalendarRow?.priority ?? nextCatalyst?.priority) === "high" ? "caution" : "watch",
+      event: nextCalendarRow ? null : nextCatalyst?.event ?? null,
+      catalyst: nextCalendarRow ? undefined : nextCatalyst,
+      takeaway: nextCalendarRow ? calendarRowTakeaway(nextCalendarRow) : nextCatalyst?.insight ?? "No source-stated upcoming catalyst is visible in the current feed window.",
+      question: nextCalendarRow ? "Does this public-source event window change pre-event risk sizing or required evidence checks?" : nextCatalyst ? eventQuestion(nextCatalyst.event, "") : "Which official calendar lane should be checked first before adding risk?",
+      sourceLabel: nextCalendarRow ? `${nextCalendarRow.sourceName} · ${nextCalendarRow.sourceStatus}` : sourceLabel(nextCatalyst?.event ?? null),
     },
     {
       id: "clinical-reg",
@@ -277,17 +305,17 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
     },
   ];
 
-  const stats = calendarGradeStats(catalysts);
+  const stats = calendarGradeStats(catalysts, calendarRows);
   const queue = verificationQueue(catalysts);
 
   return {
     totalEvents: events.length,
-    officialAnchors: events.filter(isOfficialAnchor).length,
-    highConfidence: events.filter((e) => e.factualConfidence === "high" || e.confidence === "high").length,
+    officialAnchors: events.filter(isOfficialAnchor).length + calendarRows.filter((row) => row.sourceStatus === "calendar-grade" || row.sourceStatus === "official-verify").length,
+    highConfidence: events.filter((e) => e.factualConfidence === "high" || e.confidence === "high").length + calendarRows.filter((row) => row.sourceStatus === "calendar-grade").length,
     highImpactEvents: events.filter((e) => ["clinical", "regulatory", "deal"].includes(e.type) && e.impact !== "unclear").length,
     sourceMix: sourceMix(events),
     focusCards: cards,
-    officialSourceLanes: officialSourceLanes(events, catalysts),
+    officialSourceLanes: officialSourceLanes(events, catalysts, calendarRows),
     calendarGradeStats: stats,
     verificationQueue: queue,
   };

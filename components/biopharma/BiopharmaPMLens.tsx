@@ -1,6 +1,7 @@
 "use client";
 
 import type { BiopharmaEvent } from "@/lib/biopharma/types";
+import type { CatalystCalendarRow } from "@/lib/biopharma/catalystCalendarTypes";
 import { buildPMLensSnapshot, type PMLensFocusCard, type PMLensTone } from "@/lib/biopharma/pmLens";
 
 function toneClass(tone: PMLensTone): string {
@@ -70,9 +71,18 @@ function SourceBar({ label, count, share }: { label: string; count: number; shar
   );
 }
 
-export function BiopharmaPMLens({ events, onOpen }: { events: BiopharmaEvent[]; onOpen: (event: BiopharmaEvent) => void }) {
-  const snapshot = buildPMLensSnapshot(events);
-  const officialShare = snapshot.totalEvents === 0 ? 0 : Math.round((snapshot.officialAnchors / snapshot.totalEvents) * 100);
+export function BiopharmaPMLens({
+  events,
+  calendarRows = [],
+  onOpen,
+}: {
+  events: BiopharmaEvent[];
+  calendarRows?: CatalystCalendarRow[];
+  onOpen: (event: BiopharmaEvent) => void;
+}) {
+  const snapshot = buildPMLensSnapshot(events, Date.now(), calendarRows);
+  const officialDenominator = snapshot.totalEvents + calendarRows.length;
+  const officialShare = officialDenominator === 0 ? 0 : Math.round((snapshot.officialAnchors / officialDenominator) * 100);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-3">
@@ -95,7 +105,7 @@ export function BiopharmaPMLens({ events, onOpen }: { events: BiopharmaEvent[]; 
             </div>
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-            <Stat label="events" value={snapshot.totalEvents} hint="Current source-filtered feed window." />
+            <Stat label="events" value={snapshot.totalEvents} hint="Current source-filtered news feed window." />
             <Stat label="official anchors" value={snapshot.officialAnchors} hint="Company, filing, regulator, or conference-quality primary sources." />
             <Stat label="high confidence" value={snapshot.highConfidence} hint="Factual confidence strong enough for first-pass PM triage." />
             <Stat label="high-impact tape" value={snapshot.highImpactEvents} hint="Clinical, regulatory, or deal items with directional impact." />
