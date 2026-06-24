@@ -6,6 +6,7 @@ import { TickerTape } from "@/components/TickerTape";
 import { Watchlist } from "@/components/Watchlist";
 import { PriceChart } from "@/components/PriceChart";
 import { NewsFeed } from "@/components/NewsFeed";
+import { EquitySignalPanel } from "@/components/EquitySignalPanel";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { Clock } from "@/components/Clock";
 import { StatusBanner } from "@/components/StatusBanner";
@@ -182,9 +183,13 @@ export default function Home() {
         <PriceChart symbol={active} livePrice={live[active]} />
       </section>
     );
-    const newsPane = (
+    const insightPane = (
       <section className="flex h-full min-h-0 flex-col bg-panel">
-        <NewsFeed symbol={active} assetClass={assetClass} />
+        {assetClass === "equity" ? (
+          <EquitySignalPanel symbol={active} />
+        ) : (
+          <NewsFeed symbol={active} assetClass={assetClass} />
+        )}
       </section>
     );
 
@@ -198,13 +203,13 @@ export default function Home() {
         {handle}
         <Panel defaultSize={52} minSize={30}>{chartPane}</Panel>
         {handle}
-        <Panel defaultSize={26} minSize={15}>{newsPane}</Panel>
+        <Panel defaultSize={26} minSize={15}>{insightPane}</Panel>
       </PanelGroup>
     ) : (
       <main className="flex flex-1 flex-col gap-px overflow-y-auto bg-border">
         <div className="min-h-[320px]">{watchlistPane}</div>
         <div className="min-h-[460px]">{chartPane}</div>
-        <div className="min-h-[400px]">{newsPane}</div>
+        <div className="min-h-[400px]">{insightPane}</div>
       </main>
     );
   }
