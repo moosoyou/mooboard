@@ -120,11 +120,76 @@ export function Watchlist({
   const arrow = (key: SortKey) => (sortKey === key ? (asc ? " ▲" : " ▼") : "");
   const draggable = sortKey === "manual";
 
-  function handleDrop(toIdx: number) {
-    if (dragIdx != null && dragIdx !== toIdx) onReorder(dragIdx, toIdx);
+  // Pointer-based reorder (mouse, touch and pen) — HTML5 drag-and-drop is
+  // mouse-only, so a grab handle drives this instead. Geometry is snapshotted
+  // on grab; the hovered row is tracked on move; the move commits on release.
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowRects = useRef<{ idx: number; top: number; bottom: number }[]>([]);
+  const dragFromRef = useRef<number | null>(null);
+  const overToRef = useRef<number | null>(null);
+  const dragAbort = useRef<AbortController | null>(null);
+
+  function hoveredIndex(y: number): number | null {
+    const rects = rowRects.current;
+    if (!rects.length) return null;
+    for (const r of rects) if (y >= r.top && y <= r.bottom) return r.idx;
+    return y < rects[0].top ? rects[0].idx : rects[rects.length - 1].idx;
+  }
+
+  function onDragMove(e: PointerEvent) {
+    const to = hoveredIndex(e.clientY);
+    if (to != null) {
+      overToRef.current = to;
+      setOverIdx(to);
+    }
+  }
+
+  function endDrag() {
+    dragAbort.current?.abort();
+    dragAbort.current = null;
+    const from = dragFromRef.current;
+    const to = overToRef.current;
+    if (from != null && to != null && from !== to) onReorder(from, to);
+    dragFromRef.current = overToRef.current = null;
     setDragIdx(null);
     setOverIdx(null);
   }
+
+  function beginDrag(idx: number, e: React.PointerEvent) {
+    if (!draggable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragFromRef.current = idx;
+    overToRef.current = idx;
+    setDragIdx(idx);
+    setOverIdx(idx);
+    const els = listRef.current?.querySelectorAll<HTMLElement>("[data-row-index]");
+    rowRects.current = els
+      ? [...els].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { idx: Number(el.dataset.rowIndex), top: r.top, bottom: r.bottom };
+        })
+      : [];
+    const ac = new AbortController();
+    dragAbort.current = ac;
+    window.addEventListener("pointermove", onDragMove, { signal: ac.signal });
+    window.addEventListener("pointerup", endDrag, { signal: ac.signal });
+    window.addEventListener("pointercancel", endDrag, { signal: ac.signal });
+  }
+
+  // Keyboard reorder for accessibility: focus a handle, then Arrow Up/Down.
+  function onHandleKey(idx: number, e: React.KeyboardEvent) {
+    if (e.key === "ArrowUp" && idx > 0) {
+      e.preventDefault();
+      onReorder(idx, idx - 1);
+    } else if (e.key === "ArrowDown" && idx < symbols.length - 1) {
+      e.preventDefault();
+      onReorder(idx, idx + 1);
+    }
+  }
+
+  // Drop any in-flight pointer listeners if the component unmounts mid-drag.
+  useEffect(() => () => dragAbort.current?.abort(), []);
 
   return (
     <div className="flex h-full flex-col">
@@ -174,7 +239,7 @@ export function Watchlist({
           </>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div ref={listRef} className="flex-1 overflow-y-auto">
         {isLoading && (
           <div className="px-3 py-4 text-xs text-text-faint">Loading quotes…</div>
         )}
@@ -232,33 +297,35 @@ export function Watchlist({
           return (
             <div
               key={q.symbol}
-              draggable={draggable}
-              onDragStart={() => setDragIdx(idx)}
-              onDragOver={(e) => {
-                if (!draggable) return;
-                e.preventDefault();
-                setOverIdx(idx);
-              }}
-              onDrop={() => handleDrop(idx)}
-              onDragEnd={() => {
-                setDragIdx(null);
-                setOverIdx(null);
-              }}
+              data-row-index={idx}
               onClick={() => onSelect(q.symbol)}
               role="button"
               aria-pressed={isActive}
               aria-label={`${fmtPair(q.symbol)}${q.name ? `, ${q.name}` : ""}${
                 q.price ? `, ${fmtPrice(q.price)}, ${fmtPct(q.changePct)}` : ""
               }`}
-              className={`group grid grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
+              className={`group grid cursor-pointer grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
                 compact ? "!grid-cols-1 !gap-1 !px-1.5 !py-1.5 text-center" : ""
-              } ${draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${
-                isActive ? "bg-panel-2" : "hover:bg-panel-2/60"
-              } ${overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""} ${
-                dragIdx === idx ? "opacity-40" : ""
-              } ${fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""}`}
+              } ${isActive ? "bg-panel-2" : "hover:bg-panel-2/60"} ${
+                overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""
+              } ${dragIdx === idx ? "opacity-40" : ""} ${
+                fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
+              }`}
             >
               <div className={compact ? "flex min-w-0 flex-col items-center gap-1" : "flex min-w-0 items-center gap-2"}>
+                {!compact && draggable && (
+                  <button
+                    type="button"
+                    aria-label={`Reorder ${fmtPair(q.symbol)} — drag, or use arrow keys`}
+                    title="Drag to reorder"
+                    onPointerDown={(e) => beginDrag(idx, e)}
+                    onKeyDown={(e) => onHandleKey(idx, e)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="-ml-1 shrink-0 cursor-grab touch-none select-none px-1 leading-none text-text-faint opacity-100 transition-opacity hover:text-text-dim focus:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    ⠿
+                  </button>
+                )}
                 {isActive && (
                   <span
                     className={
