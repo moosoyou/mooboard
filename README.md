@@ -118,6 +118,8 @@ never committed). Every push to `main` triggers an automatic redeploy.
 app/
   api/{quote,candles,news,search,status,movers,marketcap,heatmap,calendar,stream}/route.ts
   api/biopharma/{events,catalysts,capital-flow,enrich}/route.ts
+  catalysts/{page,[ticker]/page}.tsx   SSR biopharma catalyst landing pages (SEO)
+  sitemap.ts · robots.ts               dynamic sitemap + robots (SEO)
   page.tsx               workspaces, navigation, theme toggle, layout, footer
   layout.tsx             metadata + social cards, no-flash theme bootstrap
   opengraph-image.tsx    branded share card · apple-icon.tsx · icon.svg
@@ -155,6 +157,10 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   read-through, source-quality / confidence labels, and optional source-grounded
   LLM enrichment.
 - **Capital-flow view** — deal and financing activity across the lens.
+- **Indexable catalyst pages** — server-rendered `/catalysts` and
+  `/catalysts/[ticker]` (ISR, 6h) with structured data + dynamic `sitemap.xml` /
+  `robots.txt`, turning the catalyst engine into crawlable landing pages
+  ("PDUFA calendar", "[company] FDA & clinical readouts").
 
 **Planned**
 
