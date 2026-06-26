@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { getCatalystCalendar } from "./catalystCalendar";
+import { getReactionProfile } from "./reaction";
 
 /**
  * Catalyst data for the SEO pages, wrapped in the persistent Data Cache so a
@@ -11,5 +12,12 @@ import { getCatalystCalendar } from "./catalystCalendar";
 export const getCatalystsForSeo = unstable_cache(
   async (symbols: string[]) => getCatalystCalendar(symbols),
   ["seo-catalysts-v1"],
+  { revalidate: 21600 },
+);
+
+/** Price-reaction profile for SEO pages, cached 6h in the Data Cache. */
+export const getReactionForSeo = unstable_cache(
+  async (symbol: string) => getReactionProfile(symbol),
+  ["seo-reaction-v1"],
   { revalidate: 21600 },
 );

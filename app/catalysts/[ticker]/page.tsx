@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { getCatalystsForSeo } from "@/lib/biopharma/seoData";
+import { getCatalystsForSeo, getReactionForSeo } from "@/lib/biopharma/seoData";
 import { bioName, slugToTicker } from "@/lib/biopharma/seo";
 import { CatalystList } from "@/components/seo/CatalystList";
+import { ReactionProfile } from "@/components/biopharma/ReactionProfile";
 
 // On-demand ISR: pages render on first request and cache for 6h, so the build
 // never makes 50 cold CT.gov/Finnhub calls. Sitemap lists them for discovery.
@@ -27,7 +28,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TickerCatalysts({ params }: Props) {
   const { ticker } = await params;
   const symbol = slugToTicker(ticker);
-  const data = await getCatalystsForSeo([symbol]);
+  const [data, reaction] = await Promise.all([
+    getCatalystsForSeo([symbol]),
+    getReactionForSeo(symbol),
+  ]);
   const name = data.rows[0]?.company ?? bioName(symbol);
 
   const jsonLd = {
@@ -75,6 +79,17 @@ export default async function TickerCatalysts({ params }: Props) {
       <div className="mt-8">
         <CatalystList rows={data.rows} />
       </div>
+
+      {reaction && reaction.sampleDays > 0 && (
+        <section className="mt-10">
+          <h2 className="text-sm font-semibold text-text">How {name} has moved — past-year price reactions</h2>
+          <p className="mb-3 mt-1 text-xs text-text-faint">
+            How binary is {symbol}? Its typical daily move, how often it swings ±10%, and its biggest single-day moves
+            over the last year — useful context for sizing around a catalyst.
+          </p>
+          <ReactionProfile data={reaction} />
+        </section>
+      )}
 
       <p className="mt-8 text-xs text-text-faint">
         See the full <a href="/catalysts" className="text-accent-2 hover:underline">biopharma catalyst calendar</a> across
