@@ -10,7 +10,7 @@ const cache = new Map<string, { exp: number; data: PipelineData | null }>();
 
 type CtStudy = {
   protocolSection?: {
-    identificationModule?: { nctId?: string };
+    identificationModule?: { nctId?: string; briefTitle?: string };
     statusModule?: { overallStatus?: string };
     designModule?: { phases?: string[] };
     conditionsModule?: { conditions?: string[] };
@@ -62,6 +62,7 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
         const p = s.protocolSection!;
         return {
           nctId: p.identificationModule?.nctId ?? "",
+          title: p.identificationModule?.briefTitle ?? "",
           phases: p.designModule?.phases ?? [],
           status: p.statusModule?.overallStatus ?? "",
           interventions: (p.armsInterventionsModule?.interventions ?? []).map((i) => ({

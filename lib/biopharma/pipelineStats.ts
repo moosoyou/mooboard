@@ -9,6 +9,8 @@
  * to it (Phase B) without reshaping this data.
  */
 
+import { therapeuticArea, type TherapeuticArea } from "./therapeuticArea";
+
 export type PipelinePhase = "Phase 1" | "Phase 2" | "Phase 3" | "Phase 4" | "Other";
 
 export const PHASE_RANK: Record<PipelinePhase, number> = {
@@ -28,6 +30,7 @@ export interface RawStudy {
   status: string;
   interventions: { name: string; type: string }[];
   conditions: string[];
+  title?: string; // briefTitle — used to infer the target area for healthy-only PK studies
 }
 
 export interface PipelineTrial {
@@ -41,6 +44,11 @@ export interface PipelineProgram {
   indication: string;
   phase: PipelinePhase;
   trials: PipelineTrial[];
+  /** Therapeutic area for coloring. For healthy-only PK studies this is inherited
+   * from the asset's lead area (see aggregatePipeline). */
+  area: TherapeuticArea;
+  /** True when the study(ies) only enrolled healthy volunteers (no disease condition). */
+  isHealthy?: boolean;
 }
 
 export interface PipelineAsset {
@@ -48,6 +56,9 @@ export interface PipelineAsset {
   asset: string;
   /** Furthest-along phase across this asset's programs. */
   topPhase: PipelinePhase;
+  /** The asset's lead therapeutic area — trial-count × phase weighted over its
+   * disease (non-healthy) programs; "Other" only if nothing classifies. */
+  area: TherapeuticArea;
   programs: PipelineProgram[];
   /** Resolved molecular target (attached server-side by the pipeline engine);
    * null/undefined when no tier resolved it. */
@@ -101,10 +112,17 @@ const EMPTY_PHASE_COUNTS = (): Record<PipelinePhase, number> => ({
   "Phase 4": 0,
 });
 
+/** A study that only enrolled healthy volunteers (PK/PD), with no disease condition. */
+const HEALTHY_RE = /\bhealthy\b|\bvolunteers?\b/i;
+const isHealthyCondition = (c: string) => HEALTHY_RE.test(c) && !/cancer|tumou?r|disease in/i.test(c);
+
 /**
- * Aggregate raw studies into the pipeline. Studies without a developmental phase,
- * an experimental drug, or a condition are skipped. Programs are deduped by
- * asset × indication × phase; trials are deduped by NCT id.
+ * Aggregate raw studies into the pipeline. Studies without a developmental phase
+ * or an experimental drug are skipped. The disease indication is the first
+ * NON-healthy condition; studies that only list "healthy volunteers" are kept as
+ * a PK/early program whose area is inferred from the trial title, then (if still
+ * unknown) inherited from the asset's lead area. Programs are deduped by
+ * asset × indication × phase; trials by NCT id.
  */
 export function aggregatePipeline(
   studies: RawStudy[],
@@ -119,16 +137,27 @@ export function aggregatePipeline(
     if (phase === "Other") continue;
     const asset = pickAsset(s.interventions);
     if (!asset) continue;
-    const indication = s.conditions[0]?.trim();
-    if (!indication) continue;
+    const conditions = s.conditions.map((c) => c.trim()).filter(Boolean);
+    const disease = conditions.find((c) => !isHealthyCondition(c));
+    // Skip only if there's truly nothing (no conditions at all and not even a healthy tag).
+    if (conditions.length === 0) continue;
+
+    const isHealthy = !disease;
+    const indication = disease ?? "Healthy volunteers";
+    // Non-healthy: area from the indication. Healthy: provisional area from the
+    // trial title (may be Other → resolved to the asset's area in the post-pass).
+    const provArea = isHealthy ? therapeuticArea(s.title ?? "") : therapeuticArea(indication);
 
     totalTrials++;
     const assetKey = assetKeyOf(asset);
-    const key = `${assetKey}|${indication.toLowerCase()}|${phase}`;
+    const indKey = isHealthy ? "__healthy__" : indication.toLowerCase();
+    const key = `${assetKey}|${indKey}|${phase}`;
     let program = programs.get(key);
     if (!program) {
-      program = { assetKey, asset, indication, phase, trials: [] };
+      program = { assetKey, asset, indication, phase, trials: [], area: provArea, isHealthy };
       programs.set(key, program);
+    } else if (isHealthy && program.area === "Other" && provArea !== "Other") {
+      program.area = provArea; // a later healthy study's title gave a better area
     }
     const trialId = `${key}:${s.nctId}`;
     if (s.nctId && !usedTrials.has(trialId)) {
@@ -144,7 +173,7 @@ export function aggregatePipeline(
     phaseCounts[program.phase]++;
     let asset = assetMap.get(program.assetKey);
     if (!asset) {
-      asset = { assetKey: program.assetKey, asset: program.asset, topPhase: program.phase, programs: [] };
+      asset = { assetKey: program.assetKey, asset: program.asset, topPhase: program.phase, area: "Other", programs: [] };
       assetMap.set(program.assetKey, asset);
     }
     asset.programs.push(program);
@@ -152,8 +181,38 @@ export function aggregatePipeline(
   }
 
   const assets = [...assetMap.values()];
-  // Sort programs within each asset by phase (most advanced first), then indication.
   for (const a of assets) {
+    // Lead area = trial-count × phase-rank weighted over the asset's DISEASE
+    // programs (so a metabolic drug's obesity/diabetes lead beats its scattered
+    // secondary indications). "Other" never wins unless nothing classifies.
+    const score = new Map<TherapeuticArea, number>();
+    for (const p of a.programs) {
+      if (p.isHealthy || p.area === "Other") continue;
+      score.set(p.area, (score.get(p.area) ?? 0) + PHASE_RANK[p.phase] * Math.max(1, p.trials.length));
+    }
+    let area: TherapeuticArea = "Other";
+    let best = 0;
+    for (const [ar, sc] of score) if (sc > best) ((best = sc), (area = ar));
+    if (area === "Other") {
+      // Fallback for assets with only PK/healthy programs: most common title area.
+      const h = new Map<TherapeuticArea, number>();
+      for (const p of a.programs) if (p.area !== "Other") h.set(p.area, (h.get(p.area) ?? 0) + 1);
+      let hb = 0;
+      for (const [ar, c] of h) if (c > hb) ((hb = c), (area = ar));
+    }
+    a.area = area;
+
+    // Healthy/PK programs inherit the lead area (color) and are relabeled to the
+    // area name when known — honest: we show the target area, not a fabricated
+    // specific disease.
+    for (const p of a.programs) {
+      if (!p.isHealthy) continue;
+      const eff = p.area !== "Other" ? p.area : area;
+      p.area = eff;
+      if (eff !== "Other") p.indication = eff;
+    }
+
+    // Sort programs by phase (most advanced first), then indication.
     a.programs.sort(
       (x, y) => PHASE_RANK[y.phase] - PHASE_RANK[x.phase] || x.indication.localeCompare(y.indication),
     );

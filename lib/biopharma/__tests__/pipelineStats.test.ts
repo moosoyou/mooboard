@@ -100,4 +100,61 @@ describe("aggregatePipeline", () => {
     );
     expect(data.assets[0].asset).toBe("LateDrug"); // Phase 3 first
   });
+
+  it("picks the lead area by trial-count × phase weight, not by counting scattered Others", () => {
+    const orf = (nctId: string, conditions: string[]) =>
+      study({ nctId, interventions: [{ name: "Orfo", type: "Drug" }], conditions, phases: ["PHASE3"] });
+    const data = aggregatePipeline(
+      [
+        orf("o1", ["Obesity"]),
+        orf("o2", ["Obesity"]), // 2 obesity trials → strong metabolic weight
+        orf("d1", ["Type 2 Diabetes"]),
+        orf("oa", ["Osteoarthritis, Knee"]), // Other
+        orf("ui", ["Urinary Incontinence"]), // Other
+        orf("pad", ["Peripheral Arterial Disease"]), // Cardiovascular (single)
+      ],
+      { symbol: "LLY", company: "Eli Lilly" },
+    );
+    expect(data.assets.find((a) => a.asset === "Orfo")!.area).toBe("Metabolic");
+  });
+
+  it("relabels healthy-only Phase 1 to the asset's lead area (inherited)", () => {
+    const data = aggregatePipeline(
+      [
+        study({ nctId: "p3", interventions: [{ name: "Drg", type: "Drug" }], conditions: ["Obesity"], phases: ["PHASE3"] }),
+        study({
+          nctId: "p1",
+          interventions: [{ name: "Drg", type: "Drug" }],
+          conditions: ["Healthy Volunteers"],
+          phases: ["PHASE1"],
+          title: "A Study of Drg in Healthy Participants",
+        }),
+      ],
+      { symbol: "LLY", company: "Eli Lilly" },
+    );
+    const drg = data.assets.find((a) => a.asset === "Drg")!;
+    expect(drg.area).toBe("Metabolic");
+    const ph1 = drg.programs.find((p) => p.phase === "Phase 1")!;
+    expect(ph1.isHealthy).toBe(true);
+    expect(ph1.area).toBe("Metabolic"); // inherited
+    expect(ph1.indication).toBe("Metabolic"); // relabeled from "Healthy volunteers"
+  });
+
+  it("infers a healthy study's area from the trial title when available", () => {
+    const data = aggregatePipeline(
+      [
+        study({
+          nctId: "t1",
+          interventions: [{ name: "Onc", type: "Drug" }],
+          conditions: ["Healthy"],
+          phases: ["PHASE1"],
+          title: "A Study of Onc in Participants With Advanced Solid Tumors",
+        }),
+      ],
+      { symbol: "X", company: "X" },
+    );
+    const onc = data.assets.find((a) => a.asset === "Onc")!;
+    expect(onc.area).toBe("Oncology");
+    expect(onc.programs[0].indication).toBe("Oncology");
+  });
 });

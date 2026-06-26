@@ -15,12 +15,52 @@ describe("therapeuticArea", () => {
     expect(therapeuticArea("Geographic Atrophy")).toBe("Ophthalmology");
   });
 
-  it("falls back to Other for unmatched indications", () => {
-    expect(therapeuticArea("Healthy Volunteers")).toBe("Other");
-    expect(therapeuticArea("")).toBe("Other");
+  it("fixes the word-boundary misses surfaced in QA", () => {
+    expect(therapeuticArea("Pancreatic Ductal Adenocarcinoma")).toBe("Oncology"); // was Other
+    expect(therapeuticArea("Haemophilia A")).toBe("Rare / Genetic"); // British spelling, was Other
+    expect(therapeuticArea("Glioblastoma")).toBe("Oncology");
   });
 
-  it("prefers oncology when a cancer term is present", () => {
-    expect(therapeuticArea("Breast Cancer")).toBe("Oncology");
+  it("splits Autoimmune from Immunology (classic boundary)", () => {
+    // Autoimmune
+    expect(therapeuticArea("Rheumatoid Arthritis")).toBe("Autoimmune");
+    expect(therapeuticArea("Systemic Lupus Erythematosus")).toBe("Autoimmune");
+    expect(therapeuticArea("Crohn's Disease")).toBe("Autoimmune");
+    expect(therapeuticArea("Ulcerative Colitis")).toBe("Autoimmune");
+    expect(therapeuticArea("Plaque Psoriasis")).toBe("Autoimmune");
+    expect(therapeuticArea("Myasthenia Gravis")).toBe("Autoimmune"); // was Other
+    expect(therapeuticArea("Sjögren's Syndrome")).toBe("Autoimmune"); // was Other
+    expect(therapeuticArea("Alopecia Areata")).toBe("Autoimmune"); // was Other
+    expect(therapeuticArea("Juvenile Idiopathic Arthritis")).toBe("Autoimmune");
+    // Immunology (allergic / inflammatory, non-autoimmune)
+    expect(therapeuticArea("Asthma")).toBe("Immunology");
+    expect(therapeuticArea("Atopic Dermatitis")).toBe("Immunology");
+    expect(therapeuticArea("Chronic Rhinosinusitis With Nasal Polyps")).toBe("Immunology");
+  });
+
+  it("keeps MS in Neuroscience and type-1 diabetes in Metabolic (clinical convention)", () => {
+    expect(therapeuticArea("Multiple Sclerosis")).toBe("Neuroscience");
+    expect(therapeuticArea("Type 1 Diabetes Mellitus")).toBe("Metabolic");
+  });
+
+  it("does NOT classify osteoarthritis as autoimmune/immunology (degenerative)", () => {
+    expect(therapeuticArea("Osteoarthritis, Knee")).toBe("Other");
+  });
+
+  it("expands coverage for recurring Others", () => {
+    expect(therapeuticArea("Alcohol Use Disorder")).toBe("Neuroscience");
+    expect(therapeuticArea("Smoking Cessation")).toBe("Neuroscience");
+    expect(therapeuticArea("AMD")).toBe("Ophthalmology");
+    expect(therapeuticArea("X-Linked Retinitis Pigmentosa")).toBe("Ophthalmology");
+    expect(therapeuticArea("Hypertrophic Cardiomyopathy")).toBe("Cardiovascular");
+    expect(therapeuticArea("Transthyretin Amyloid Cardiomyopathy (ATTR-CM)")).toBe("Rare / Genetic");
+    expect(therapeuticArea("Peripheral Arterial Disease")).toBe("Cardiovascular");
+    expect(therapeuticArea("Myelodysplastic Syndromes")).toBe("Oncology");
+  });
+
+  it("falls back to Other for genuinely unmatched indications", () => {
+    expect(therapeuticArea("Healthy Volunteers")).toBe("Other");
+    expect(therapeuticArea("Irritable Bowel Syndrome")).toBe("Other");
+    expect(therapeuticArea("")).toBe("Other");
   });
 });

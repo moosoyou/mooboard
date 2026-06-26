@@ -6,11 +6,12 @@ import {
   type PipelinePhase,
   type PipelineProgram,
 } from "@/lib/biopharma/pipelineStats";
-import { therapeuticArea, type TherapeuticArea } from "@/lib/biopharma/therapeuticArea";
+import type { TherapeuticArea } from "@/lib/biopharma/therapeuticArea";
 import type { MoaResult } from "@/lib/biopharma/moaFormat";
 
 const AREA_COLOR: Record<TherapeuticArea, string> = {
   Oncology: "#ec4899",
+  Autoimmune: "#a3e635", // lime — kept out of the green/teal/cyan band for clear contrast
   Immunology: "#16c784",
   Metabolic: "#f0b90b",
   Neuroscience: "#a855f7",
@@ -21,24 +22,12 @@ const AREA_COLOR: Record<TherapeuticArea, string> = {
   Other: "#8b98a8",
 };
 
-type DevAsset = PipelineAsset & { devPrograms: PipelineProgram[]; area: TherapeuticArea };
-
-function dominantArea(programs: PipelineProgram[]): TherapeuticArea {
-  const counts = new Map<TherapeuticArea, number>();
-  for (const p of programs) {
-    const a = therapeuticArea(p.indication);
-    counts.set(a, (counts.get(a) ?? 0) + 1);
-  }
-  let best: TherapeuticArea = "Other";
-  let n = -1;
-  for (const [a, c] of counts) if (c > n) ((best = a), (n = c));
-  return best;
-}
+type DevAsset = PipelineAsset & { devPrograms: PipelineProgram[] };
 
 const devTopRank = (a: DevAsset) => Math.max(...a.devPrograms.map((p) => PHASE_RANK[p.phase]));
 
 function Chip({ program }: { program: PipelineProgram }) {
-  const color = AREA_COLOR[therapeuticArea(program.indication)];
+  const color = AREA_COLOR[program.area];
   const nct = program.trials[0]?.nctId;
   const count = program.trials.length;
   const label = `${program.indication}${count > 1 ? ` (${count})` : ""}`;
@@ -127,7 +116,7 @@ export function PipelineMatrix({
   const devAssets: DevAsset[] = data.assets
     .map((a) => {
       const devPrograms = a.programs.filter((p) => MATRIX_PHASES.includes(p.phase));
-      return { ...a, devPrograms, area: dominantArea(devPrograms) };
+      return { ...a, devPrograms };
     })
     .filter((a) => a.devPrograms.length > 0)
     .sort(
@@ -142,7 +131,7 @@ export function PipelineMatrix({
   // Only the areas actually present in this pipeline, in canonical order — so
   // the legend stays a quick key, not an exhaustive taxonomy.
   const presentAreas = (Object.keys(AREA_COLOR) as TherapeuticArea[]).filter((area) =>
-    shown.some((a) => a.devPrograms.some((p) => therapeuticArea(p.indication) === area)),
+    shown.some((a) => a.devPrograms.some((p) => p.area === area)),
   );
 
   // Resolve each asset's target once; flag if any came from the disclosure tier
