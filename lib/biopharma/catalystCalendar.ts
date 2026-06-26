@@ -274,25 +274,30 @@ function normalizeSymbols(symbols: string[]): string[] {
 
 /**
  * Build the catalyst calendar for the user's watchlist. Resolves each ticker to
- * CT.gov catalysts globally; when the watchlist is empty or has no biopharma
- * names, falls back to the featured large-cap set (clearly flagged via
- * `personalized: false`). Seed (curated AdCom/PDUFA/conference) rows are merged
- * in, scoped to whichever symbol set is active.
+ * CT.gov catalysts globally. An *empty* watchlist falls back to the featured
+ * large-cap set (clearly flagged via `personalized: false`). A non-empty
+ * watchlist always stays personalized — even when its names currently have no
+ * in-window catalysts (the UI then shows an honest "no upcoming catalysts"
+ * state rather than misleadingly swapping in featured names). Seed (curated
+ * AdCom/PDUFA/conference) rows are merged in, scoped to the active symbol set.
  */
 export async function getCatalystCalendar(symbols: string[] = []): Promise<CatalystCalendarResponse> {
   const now = Date.now();
   const requested = normalizeSymbols(symbols);
 
-  let registryRows = requested.length > 0 ? await rowsForSymbols(requested, now) : [];
-  let personalized = registryRows.length > 0;
+  let registryRows: CatalystCalendarRow[];
+  let personalized: boolean;
   let activeSymbols: Set<string>;
 
-  if (personalized) {
+  if (requested.length > 0) {
+    registryRows = await rowsForSymbols(requested, now);
+    personalized = true;
     activeSymbols = new Set(requested);
   } else {
-    // Empty/non-biopharma watchlist → featured large-caps so the tab is useful
-    // for everyone (and the 10 names are a floor, never a ceiling).
+    // Empty watchlist → featured large-caps so the tab is useful out of the box
+    // (the 10 names are a floor, never a ceiling).
     registryRows = await rowsForSymbols(FEATURED.map((f) => f.symbol), now);
+    personalized = false;
     activeSymbols = new Set(FEATURED.map((f) => f.symbol));
   }
 

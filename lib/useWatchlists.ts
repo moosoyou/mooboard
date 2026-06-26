@@ -22,6 +22,9 @@ const SEEDS: Record<string, string[]> = {
   equity: [],
   crypto: CRYPTO_SEED,
   commodity: COMMODITY_SEED,
+  // Biopharma starts empty → the catalyst calendar shows featured large-caps
+  // until the user curates their own list.
+  biopharma: [],
 };
 const SEED_NAME: Record<string, string> = { crypto: "Crypto majors", commodity: "Commodities" };
 

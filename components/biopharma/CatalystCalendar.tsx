@@ -7,6 +7,7 @@ import {
   type CatalystHorizon,
 } from "@/lib/biopharma/catalystGrouping";
 import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
+import { SymbolSearch } from "@/components/SymbolSearch";
 import type {
   CatalystCalendarResponse,
   CatalystCalendarRow,
@@ -180,14 +181,24 @@ function HorizonSection({ horizon, rows }: { horizon: CatalystHorizon; rows: Cat
   );
 }
 
+interface WatchlistApi {
+  symbols: string[];
+  add: (s: string) => void;
+  remove: (s: string) => void;
+}
+
 export function CatalystCalendar({
   calendar,
   isLoading,
   isError,
+  watchlist,
 }: {
   calendar: CatalystCalendarResponse | undefined;
   isLoading: boolean;
   isError: boolean;
+  /** When provided, renders the inline biopharma-watchlist manager (add/remove)
+   * that drives which names the calendar fetches. */
+  watchlist?: WatchlistApi;
 }) {
   const [ticker, setTicker] = useState<string | null>(null);
 
@@ -282,22 +293,97 @@ export function CatalystCalendar({
           }`}
         >
           {calendar.personalized ? (
-            <>
-              <span className="font-semibold text-accent-2">★ Your watchlist</span> · tracking catalysts for{" "}
-              <span className="num text-text-dim">{calendar.coveredSymbols}</span> biopharma name
-              {calendar.coveredSymbols === 1 ? "" : "s"} you follow.
-            </>
+            calendar.coveredSymbols > 0 ? (
+              <>
+                <span className="font-semibold text-accent-2">★ Your watchlist</span> ·{" "}
+                <span className="num text-text-dim">{calendar.coveredSymbols}</span> name
+                {calendar.coveredSymbols === 1 ? "" : "s"} with upcoming catalysts.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-accent-2">★ Your watchlist</span> · no upcoming catalysts for your
+                tracked names yet — they&apos;ll appear here as dates enter the public lanes.
+              </>
+            )
           ) : (
             <>
-              <span className="font-semibold text-text-dim">Featured large-caps</span> · add biopharma tickers to your
-              equity watchlist to track their catalysts here.
+              <span className="font-semibold text-text-dim">Featured large-caps</span> · add biopharma names below to
+              track their catalysts here — the calendar fetches each one&apos;s clinical data automatically.
             </>
           )}
         </div>
       )}
 
-      {/* Controls — ticker filter + export */}
-      {calendar && allRows.length > 0 && (
+      {/* Watchlist manager — add/remove names that drive the calendar (auto-refetch). */}
+      {calendar && watchlist && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <span className="text-[10px] uppercase tracking-wider text-text-faint">Tracking</span>
+          {watchlist.symbols.length === 0 ? (
+            <span className="text-[11px] text-text-faint">— nothing yet; add a name to personalize</span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                onClick={() => setTicker(null)}
+                aria-pressed={ticker === null}
+                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                  ticker === null ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+                }`}
+              >
+                All
+              </button>
+              {watchlist.symbols.map((s) => {
+                const hasRows = tickers.includes(s);
+                return (
+                  <span
+                    key={s}
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                      ticker === s ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim"
+                    }`}
+                  >
+                    <button
+                      onClick={() => setTicker((cur) => (cur === s ? null : s))}
+                      title={hasRows ? `Filter to ${s}` : `${s} — no upcoming Phase 2/3 catalyst in window`}
+                      className={`num ${hasRows ? "" : "text-text-faint"}`}
+                    >
+                      {s}
+                    </button>
+                    <button
+                      onClick={() => {
+                        watchlist.remove(s);
+                        if (ticker === s) setTicker(null);
+                      }}
+                      title={`Remove ${s}`}
+                      aria-label={`Remove ${s} from biopharma watchlist`}
+                      className="text-text-faint hover:text-down"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="ml-auto flex items-center gap-2">
+            <div className="w-52">
+              <SymbolSearch assetClass="equity" onSelect={(sym) => watchlist.add(sym)} />
+            </div>
+            <button
+              onClick={exportIcs}
+              disabled={datedCount === 0}
+              title={datedCount === 0 ? "No dated catalysts to export" : "Download dated catalysts as a calendar file"}
+              className={`rounded border border-border px-2 py-1 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text ${
+                datedCount === 0 ? "cursor-not-allowed opacity-40" : ""
+              }`}
+            >
+              ↓ .ics
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Controls — ticker filter + export (when not watchlist-managed) */}
+      {calendar && !watchlist && allRows.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1">
             <button
@@ -347,9 +433,14 @@ export function CatalystCalendar({
         </div>
       ) : allRows.length === 0 ? (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
-          <p className="text-sm text-text-dim">No public-data catalyst rows available right now.</p>
+          <p className="text-sm text-text-dim">
+            {watchlist && watchlist.symbols.length > 0
+              ? "No upcoming catalysts for your tracked names."
+              : "No public-data catalyst rows available right now."}
+          </p>
           <p className="mt-1 text-xs text-text-faint">
-            This tab no longer pads from news headlines; rows appear only when official/public lanes produce auditable timing.
+            Phase 2/3 readout windows and verified AdCom / PDUFA / conference dates appear here as they enter the public
+            data lanes — rows are never padded from news headlines.
           </p>
         </div>
       ) : groups.length === 0 ? (

@@ -34,14 +34,12 @@ function ago(ms: number): string {
 
 export function BiopharmaBoard() {
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
-  // The catalyst calendar is driven by the user's equity watchlist (union of all
-  // their equity lists) — global, not a fixed preset. Empty/non-biopharma →
-  // featured fallback handled server-side.
-  const { lists } = useWatchlists("equity");
-  const watchlistSymbols = useMemo(
-    () => [...new Set(lists.flatMap((l) => l.symbols))],
-    [lists],
-  );
+  // The catalyst calendar is driven by a dedicated, user-curated Biopharma
+  // watchlist (add/remove/edit in the Catalyst tab) — global, not a fixed
+  // preset. Empty → featured large-cap fallback handled server-side. Editing
+  // the list re-keys the query below, so clinical data auto-refetches.
+  const bioWatch = useWatchlists("biopharma");
+  const watchlistSymbols = bioWatch.symbols;
   const {
     data: catalystCalendar,
     isLoading: isCatalystLoading,
@@ -157,7 +155,12 @@ export function BiopharmaBoard() {
       {/* Body */}
       <div className="flex-1 overflow-y-auto">
         {filter === "catalyst" ? (
-          <CatalystCalendar calendar={catalystCalendar} isLoading={isCatalystLoading} isError={isCatalystError} />
+          <CatalystCalendar
+            calendar={catalystCalendar}
+            isLoading={isCatalystLoading}
+            isError={isCatalystError}
+            watchlist={{ symbols: bioWatch.symbols, add: bioWatch.add, remove: bioWatch.remove }}
+          />
         ) : filter === "capital-flow" ? (
           <CapitalFlow
             data={capitalFlow}
