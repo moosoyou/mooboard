@@ -6,6 +6,7 @@ import type {
   CatalystSourceLaneStatus,
 } from "./catalystCalendarTypes";
 import { catalystStats } from "./catalystCalendarStats";
+import { seedRows, seededLanes } from "./catalystSeed";
 
 interface RegistryTarget {
   symbol: string;
@@ -141,6 +142,12 @@ function dedupeRows(rows: CatalystCalendarRow[]): CatalystCalendarRow[] {
 
 function laneStatuses(rows: CatalystCalendarRow[]): CatalystSourceLaneStatus[] {
   const count = (lane: CatalystCalendarSourceLane) => rows.filter((r) => r.sourceLane === lane).length;
+  const seeded = seededLanes(rows);
+  // A lane is "active" only when it actually contributes verified rows; until
+  // then it stays "planned" so the calendar never over-promises a lane it
+  // isn't feeding yet.
+  const laneStatus = (lane: CatalystCalendarSourceLane): CatalystSourceLaneStatus["status"] =>
+    seeded.has(lane) || count(lane) > 0 ? "active" : "planned";
   return [
     {
       id: "clinicaltrials",
@@ -153,26 +160,26 @@ function laneStatuses(rows: CatalystCalendarRow[]): CatalystSourceLaneStatus[] {
     {
       id: "fda-ema-sec",
       label: "FDA / EMA / SEC",
-      status: "planned",
+      status: laneStatus("fda-ema-sec"),
       rows: count("fda-ema-sec"),
-      cadence: "next lane: AdCom, PDUFA mentions, filings",
-      note: "PDUFA dates are usually disclosed across company releases and filings; this lane will promote verified regulatory rows.",
+      cadence: "verified AdCom / PDUFA / decision dates from official sources",
+      note: "PDUFA and AdCom dates are disclosed across company releases, filings, and FDA calendars; rows appear here only when transcribed from an official source.",
     },
     {
       id: "company-ir",
       label: "Company IR / PR",
-      status: "planned",
+      status: laneStatus("company-ir"),
       rows: count("company-ir"),
-      cadence: "next lane: company event calendars and releases",
+      cadence: "verified guidance / deal-close dates from company sources",
       note: "Primary source for PDUFA dates, topline guidance, label decisions, and deal-close timing.",
     },
     {
       id: "congress",
       label: "Congress calendars",
-      status: "planned",
+      status: laneStatus("congress"),
       rows: count("congress"),
-      cadence: "next lane: ASCO/ESMO/ASH/AACR calendars",
-      note: "Abstract and late-breaker schedules should become conference catalyst rows once verified.",
+      cadence: "verified ASCO / ESMO / ASH / AACR presentation windows",
+      note: "Abstract and late-breaker schedules become conference catalyst rows once transcribed from the official program.",
     },
     {
       id: "news-discovery",
@@ -190,7 +197,11 @@ export async function getCatalystCalendar(): Promise<CatalystCalendarResponse> {
   if (cache && cache.exp > now) return cache.data;
 
   const settled = await Promise.allSettled(REGISTRY_TARGETS.map((target) => fetchRegistryRows(target, now)));
-  const rows = dedupeRows(settled.flatMap((result) => (result.status === "fulfilled" ? result.value : [])))
+  const registryRows = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+  // Curated, source-linked rows (AdCom / PDUFA / conference) lead, then the
+  // automated registry readout watch. Both are deduped, sorted by timing, and
+  // capped together.
+  const rows = dedupeRows([...seedRows(now), ...registryRows])
     .sort((a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER))
     .slice(0, MAX_ROWS);
 
