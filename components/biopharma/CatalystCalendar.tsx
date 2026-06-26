@@ -9,6 +9,8 @@ import {
 import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
+import { ReactionProfile } from "./ReactionProfile";
+import { useReactionProfile } from "@/lib/hooks";
 import { PRESETS } from "@/lib/presets";
 import type {
   CatalystCalendarResponse,
@@ -207,6 +209,8 @@ export function CatalystCalendar({
   watchlist?: WatchlistApi;
 }) {
   const [ticker, setTicker] = useState<string | null>(null);
+  // When a single ticker is focused, fetch its price-reaction profile.
+  const reaction = useReactionProfile(ticker);
 
   const allRows = useMemo(() => calendar?.rows ?? [], [calendar]);
   const tickers = useMemo(() => [...new Set(allRows.map((r) => r.symbol))].sort(), [allRows]);
@@ -434,6 +438,25 @@ export function CatalystCalendar({
           >
             ↓ Add to calendar (.ics)
           </button>
+        </div>
+      )}
+
+      {/* Price-reaction profile for the focused ticker — how binary it is. */}
+      {ticker && (
+        <div className="rounded-lg border border-border bg-panel-2/40 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+              {ticker} · price reactions
+            </span>
+            <span className="text-[9px] uppercase tracking-wider text-text-faint">last 1Y</span>
+          </div>
+          {reaction.isLoading ? (
+            <div className="text-xs text-text-faint">Loading reaction history…</div>
+          ) : reaction.data ? (
+            <ReactionProfile data={reaction.data} dense />
+          ) : (
+            <div className="text-xs text-text-faint">No price-reaction data for {ticker}.</div>
+          )}
         </div>
       )}
 

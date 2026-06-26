@@ -15,6 +15,7 @@ import type {
 import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types";
 import type { CapitalFlowResponse, CapitalFlowWindow } from "./biopharma/capitalFlowTypes";
 import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
+import type { ReactionProfile } from "./biopharma/reactionStats";
 
 type EnrichmentResponse = {
   event: BiopharmaEvent;
@@ -156,6 +157,20 @@ export function useBiopharmaCatalysts(symbols: string[] = []) {
     // Public registry/official calendar data changes slower than news tape.
     staleTime: 6 * 60 * 60_000,
     refetchInterval: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useReactionProfile(symbol: string | null) {
+  return useQuery({
+    queryKey: ["biopharma", "reaction", symbol],
+    queryFn: () =>
+      fetchJson<{ profile: ReactionProfile | null }>(
+        `/api/biopharma/reaction?symbol=${encodeURIComponent(symbol!)}`,
+      ).then((d) => d.profile),
+    enabled: !!symbol,
+    // Daily-candle derived — changes slowly; cache for the session.
+    staleTime: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
   });
 }
