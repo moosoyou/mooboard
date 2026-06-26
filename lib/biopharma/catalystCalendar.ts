@@ -33,7 +33,28 @@ const FEATURED: SponsorTarget[] = [
   { symbol: "REGN", company: "Regeneron", sponsorQuery: "Regeneron Pharmaceuticals" },
   { symbol: "VRTX", company: "Vertex", sponsorQuery: "Vertex Pharmaceuticals" },
 ];
-const OVERRIDE = new Map(FEATURED.map((f) => [f.symbol, f]));
+/**
+ * Sponsor aliases for tickers whose ClinicalTrials.gov lead sponsor differs
+ * from the company name (subsidiaries / local naming), so dynamic resolution
+ * would miss them. Each `sponsorQuery` was verified against the registry to
+ * return matching Phase 2/3 trials. `company` stays the display name. These are
+ * an accuracy layer, NOT part of the featured-fallback set.
+ */
+const SPONSOR_ALIASES: SponsorTarget[] = [
+  { symbol: "JNJ", company: "Johnson & Johnson", sponsorQuery: "Janssen" },
+  { symbol: "MRNA", company: "Moderna", sponsorQuery: "ModernaTX" },
+  { symbol: "RO.SW", company: "Roche", sponsorQuery: "Hoffmann-La Roche" },
+  { symbol: "TAK", company: "Takeda", sponsorQuery: "Takeda" },
+  { symbol: "BAYN.DE", company: "Bayer", sponsorQuery: "Bayer" },
+  { symbol: "UCB.BR", company: "UCB", sponsorQuery: "UCB Biopharma" },
+  { symbol: "4519.T", company: "Chugai", sponsorQuery: "Chugai" },
+  { symbol: "4523.T", company: "Eisai", sponsorQuery: "Eisai" },
+  { symbol: "600276.SS", company: "Hengrui", sponsorQuery: "Jiangsu HengRui" },
+  { symbol: "1093.HK", company: "CSPC Pharmaceutical", sponsorQuery: "CSPC" },
+  { symbol: "1177.HK", company: "Sino Biopharm", sponsorQuery: "Chia Tai Tianqing" },
+  { symbol: "TEVA", company: "Teva", sponsorQuery: "Teva" },
+];
+const OVERRIDE = new Map([...FEATURED, ...SPONSOR_ALIASES].map((t) => [t.symbol, t]));
 
 const UA = "Mooboard/1.0 public catalyst calendar";
 const CACHE_TTL = 6 * 60 * 60_000;
@@ -127,10 +148,25 @@ function registryRow(
   };
 }
 
-/** Fetch Phase 2 + Phase 3 studies for one sponsor query from CT.gov. */
+/** Fetch ongoing Phase 2 + Phase 3 studies for one sponsor query from CT.gov.
+ * Restricting to active statuses (and sorting by soonest primary completion)
+ * surfaces upcoming readouts — without it, high-volume sponsors (Roche, Eisai)
+ * return mostly completed trials that the forward window then discards. */
 async function fetchStudies(sponsor: string): Promise<ClinicalTrialsStudy[]> {
-  const term = `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3)`;
-  const params = new URLSearchParams({ "query.term": term, pageSize: "20", format: "json" });
+  // Only trials whose primary completion is within ~30d-past..future, soonest
+  // first, so the 25 we fetch are the imminent readouts (not the far-future or
+  // already-completed bulk of a high-volume sponsor).
+  const floor = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
+  const term =
+    `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3) ` +
+    `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION) ` +
+    `AND AREA[PrimaryCompletionDate]RANGE[${floor},MAX]`;
+  const params = new URLSearchParams({
+    "query.term": term,
+    pageSize: "25",
+    sort: "PrimaryCompletionDate:asc",
+    format: "json",
+  });
   const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
     headers: { "User-Agent": UA },
     next: { revalidate: 0 },
@@ -155,7 +191,9 @@ async function rowsForSymbol(symbol: string, verifiedAt: number): Promise<Cataly
   let query: string;
 
   if (override) {
-    resolvedName = override.company;
+    // Match against the (verified) sponsor query, not the display company, so
+    // aliases like JNJ→"Janssen" / MRNA→"ModernaTX" pass the attribution guard.
+    resolvedName = override.sponsorQuery;
     company = override.company;
     query = override.sponsorQuery;
   } else {

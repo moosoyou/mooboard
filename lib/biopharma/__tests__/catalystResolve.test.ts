@@ -39,6 +39,16 @@ describe("sponsorMatches", () => {
     expect(sponsorMatches("Regeneron Pharmaceuticals", "Sanofi")).toBe(false);
   });
 
+  it("matches verified sponsor aliases against their CT.gov lead-sponsor names", () => {
+    // Aliases used by the catalyst engine for subsidiary / local-name sponsors.
+    expect(sponsorMatches("Janssen", "Janssen Research & Development, LLC")).toBe(true);
+    expect(sponsorMatches("ModernaTX", "ModernaTX, Inc.")).toBe(true);
+    expect(sponsorMatches("Hoffmann-La Roche", "Hoffmann-La Roche")).toBe(true);
+    expect(sponsorMatches("UCB Biopharma", "UCB Biopharma SRL")).toBe(true);
+    expect(sponsorMatches("Jiangsu HengRui", "Jiangsu HengRui Medicine Co., Ltd.")).toBe(true);
+    expect(sponsorMatches("Chia Tai Tianqing", "Chia Tai Tianqing Pharmaceutical Group Co., Ltd.")).toBe(true);
+  });
+
   it("does not match on generic domain words alone", () => {
     // Both contain "Pharmaceuticals"/"Therapeutics" but no shared brand token.
     expect(sponsorMatches("Acme Pharmaceuticals", "Globex Pharmaceuticals")).toBe(false);
