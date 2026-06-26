@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { getCatalystCalendar } from "./catalystCalendar";
 import { getReactionProfile } from "./reaction";
+import { getPipeline } from "./pipeline";
 
 /**
  * Catalyst data for the SEO pages, wrapped in the persistent Data Cache so a
@@ -19,5 +20,12 @@ export const getCatalystsForSeo = unstable_cache(
 export const getReactionForSeo = unstable_cache(
   async (symbol: string) => getReactionProfile(symbol),
   ["seo-reaction-v1"],
+  { revalidate: 21600 },
+);
+
+/** Clinical pipeline for SEO pages, cached 6h in the Data Cache. */
+export const getPipelineForSeo = unstable_cache(
+  async (symbol: string) => getPipeline(symbol),
+  ["seo-pipeline-v1"],
   { revalidate: 21600 },
 );

@@ -181,42 +181,45 @@ async function fetchStudies(sponsor: string): Promise<ClinicalTrialsStudy[]> {
  * (gate non-biopharma) → CT.gov sponsor query → attribution-guarded rows.
  * Cached per ticker so repeat/overlapping requests are cheap.
  */
+/**
+ * Resolve a ticker to its CT.gov sponsor query + display company. Uses the
+ * verified override/alias map first (JNJ→Janssen, MRNA→ModernaTX, …), else a
+ * dynamic company-profile lookup gated to biopharma. `matchName` is what the
+ * attribution guard matches lead-sponsor names against. Shared by the catalyst
+ * and pipeline engines. Returns null when the ticker isn't a resolvable
+ * biopharma sponsor.
+ */
+export async function sponsorForSymbol(
+  symbol: string,
+): Promise<{ company: string; query: string; matchName: string } | null> {
+  const override = OVERRIDE.get(symbol);
+  if (override) {
+    // Match against the (verified) sponsor query, not the display company, so
+    // aliases like JNJ→"Janssen" / MRNA→"ModernaTX" pass the attribution guard.
+    return { company: override.company, query: override.sponsorQuery, matchName: override.sponsorQuery };
+  }
+  const profile = await resolveCompanyProfile(symbol);
+  if (!profile.name || !shouldQueryCatalysts(profile.industry)) return null;
+  const q = sponsorQuery(profile.name);
+  if (!q) return null;
+  return { company: profile.name, query: q, matchName: profile.name };
+}
+
 async function rowsForSymbol(symbol: string, verifiedAt: number): Promise<CatalystCalendarRow[]> {
   const cached = tickerCache.get(symbol);
   if (cached && cached.exp > verifiedAt) return cached.rows;
 
-  const override = OVERRIDE.get(symbol);
-  let resolvedName: string | undefined;
-  let company: string | undefined;
-  let query: string;
-
-  if (override) {
-    // Match against the (verified) sponsor query, not the display company, so
-    // aliases like JNJ→"Janssen" / MRNA→"ModernaTX" pass the attribution guard.
-    resolvedName = override.sponsorQuery;
-    company = override.company;
-    query = override.sponsorQuery;
-  } else {
-    const profile = await resolveCompanyProfile(symbol);
-    if (!profile.name || !shouldQueryCatalysts(profile.industry)) {
-      tickerCache.set(symbol, { exp: verifiedAt + CACHE_TTL, rows: [] });
-      return [];
-    }
-    resolvedName = profile.name;
-    company = profile.name;
-    query = sponsorQuery(profile.name);
-  }
-
-  if (!query) {
+  const sponsor = await sponsorForSymbol(symbol);
+  if (!sponsor) {
     tickerCache.set(symbol, { exp: verifiedAt + CACHE_TTL, rows: [] });
     return [];
   }
 
   let rows: CatalystCalendarRow[] = [];
   try {
-    const studies = await fetchStudies(query);
+    const studies = await fetchStudies(sponsor.query);
     rows = studies
-      .map((study) => registryRow(study, { symbol, company: company as string }, verifiedAt, resolvedName as string))
+      .map((study) => registryRow(study, { symbol, company: sponsor.company }, verifiedAt, sponsor.matchName))
       .filter((r): r is CatalystCalendarRow => r != null);
   } catch {
     rows = [];

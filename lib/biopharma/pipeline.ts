@@ -1,0 +1,80 @@
+import "server-only";
+import { sponsorForSymbol } from "./catalystCalendar";
+import { sponsorMatches } from "./catalystResolve";
+import { aggregatePipeline, type PipelineData, type RawStudy } from "./pipelineStats";
+
+const UA = "Mooboard/1.0 clinical pipeline";
+const TTL = 6 * 60 * 60_000;
+const cache = new Map<string, { exp: number; data: PipelineData | null }>();
+
+type CtStudy = {
+  protocolSection?: {
+    identificationModule?: { nctId?: string };
+    statusModule?: { overallStatus?: string };
+    designModule?: { phases?: string[] };
+    conditionsModule?: { conditions?: string[] };
+    armsInterventionsModule?: { interventions?: { name?: string; type?: string }[] };
+    sponsorCollaboratorsModule?: { leadSponsor?: { name?: string } };
+  };
+};
+
+/** All ongoing interventional trials for a sponsor (every phase), up to 200 —
+ * the raw material for the pipeline matrix. */
+async function fetchPipelineStudies(sponsor: string): Promise<CtStudy[]> {
+  const term =
+    `AREA[LeadSponsorName]"${sponsor}" ` +
+    `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION)`;
+  const params = new URLSearchParams({ "query.term": term, pageSize: "200", format: "json" });
+  const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
+    headers: { "User-Agent": UA },
+    next: { revalidate: 0 },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { studies?: CtStudy[] };
+  return json.studies ?? [];
+}
+
+/**
+ * Trial-derived clinical pipeline for a ticker: active registered programs by
+ * asset × indication × phase, from ClinicalTrials.gov. Reuses the verified
+ * sponsor resolution (aliases incl.) + attribution guard. Cached per ticker 6h.
+ * Returns null when the ticker isn't a resolvable biopharma sponsor or has no
+ * qualifying ongoing programs.
+ */
+export async function getPipeline(symbol: string): Promise<PipelineData | null> {
+  const now = Date.now();
+  const cached = cache.get(symbol);
+  if (cached && cached.exp > now) return cached.data;
+
+  const sponsor = await sponsorForSymbol(symbol);
+  if (!sponsor) {
+    cache.set(symbol, { exp: now + TTL, data: null });
+    return null;
+  }
+
+  let data: PipelineData | null = null;
+  try {
+    const studies = await fetchPipelineStudies(sponsor.query);
+    const raw: RawStudy[] = studies
+      .filter((s) => sponsorMatches(sponsor.matchName, s.protocolSection?.sponsorCollaboratorsModule?.leadSponsor?.name))
+      .map((s) => {
+        const p = s.protocolSection!;
+        return {
+          nctId: p.identificationModule?.nctId ?? "",
+          phases: p.designModule?.phases ?? [],
+          status: p.statusModule?.overallStatus ?? "",
+          interventions: (p.armsInterventionsModule?.interventions ?? []).map((i) => ({
+            name: i.name ?? "",
+            type: i.type ?? "",
+          })),
+          conditions: p.conditionsModule?.conditions ?? [],
+        };
+      });
+    const agg = aggregatePipeline(raw, { symbol, company: sponsor.company });
+    data = agg.programCount > 0 ? agg : null;
+  } catch {
+    data = null;
+  }
+  cache.set(symbol, { exp: now + TTL, data });
+  return data;
+}

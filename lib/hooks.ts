@@ -16,6 +16,7 @@ import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types"
 import type { CapitalFlowResponse, CapitalFlowWindow } from "./biopharma/capitalFlowTypes";
 import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
 import type { ReactionProfile } from "./biopharma/reactionStats";
+import type { PipelineData } from "./biopharma/pipelineStats";
 
 type EnrichmentResponse = {
   event: BiopharmaEvent;
@@ -170,6 +171,19 @@ export function useReactionProfile(symbol: string | null) {
       ).then((d) => d.profile),
     enabled: !!symbol,
     // Daily-candle derived — changes slowly; cache for the session.
+    staleTime: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function usePipeline(symbol: string | null) {
+  return useQuery({
+    queryKey: ["biopharma", "pipeline", symbol],
+    queryFn: () =>
+      fetchJson<{ pipeline: PipelineData | null }>(
+        `/api/biopharma/pipeline?symbol=${encodeURIComponent(symbol!)}`,
+      ).then((d) => d.pipeline),
+    enabled: !!symbol,
     staleTime: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
   });

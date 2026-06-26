@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { getCatalystsForSeo, getReactionForSeo } from "@/lib/biopharma/seoData";
+import { getCatalystsForSeo, getReactionForSeo, getPipelineForSeo } from "@/lib/biopharma/seoData";
 import { bioName, slugToTicker } from "@/lib/biopharma/seo";
 import { CatalystList } from "@/components/seo/CatalystList";
 import { ReactionProfile } from "@/components/biopharma/ReactionProfile";
+import { PipelineMatrix } from "@/components/biopharma/PipelineMatrix";
 
 // On-demand ISR: pages render on first request and cache for 6h, so the build
 // never makes 50 cold CT.gov/Finnhub calls. Sitemap lists them for discovery.
@@ -28,9 +29,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TickerCatalysts({ params }: Props) {
   const { ticker } = await params;
   const symbol = slugToTicker(ticker);
-  const [data, reaction] = await Promise.all([
+  const [data, reaction, pipeline] = await Promise.all([
     getCatalystsForSeo([symbol]),
     getReactionForSeo(symbol),
+    getPipelineForSeo(symbol),
   ]);
   const name = data.rows[0]?.company ?? bioName(symbol);
 
@@ -88,6 +90,16 @@ export default async function TickerCatalysts({ params }: Props) {
             over the last year — useful context for sizing around a catalyst.
           </p>
           <ReactionProfile data={reaction} />
+        </section>
+      )}
+
+      {pipeline && (
+        <section className="mt-10">
+          <h2 className="text-sm font-semibold text-text">{name} — active clinical pipeline</h2>
+          <p className="mb-3 mt-1 text-xs text-text-faint">
+            {name}&apos;s registered Phase 1–3 programs by asset and indication, derived from ClinicalTrials.gov.
+          </p>
+          <PipelineMatrix data={pipeline} />
         </section>
       )}
 
