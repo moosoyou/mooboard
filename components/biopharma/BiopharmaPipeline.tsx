@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { usePipeline } from "@/lib/hooks";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
@@ -21,15 +20,32 @@ interface WatchlistApi {
   clear: () => void;
 }
 
-export function BiopharmaPipeline({ watchlist }: { watchlist: WatchlistApi }) {
+export function BiopharmaPipeline({
+  watchlist,
+  symbol,
+  onSelectSymbol,
+}: {
+  watchlist: WatchlistApi;
+  /** Active company, driven by the URL (/biopharma/pipeline/[symbol]). Controlled
+   * — so Back/Forward and deep links just work, with no remount. */
+  symbol?: string;
+  /** Called when the user picks a company; the parent updates the URL. */
+  onSelectSymbol?: (symbol: string) => void;
+}) {
   const symbols = watchlist.symbols;
   const hasList = symbols.length > 0;
-  // When the list is empty, suggest large-caps for browsing (view-only).
-  const tickers = hasList ? symbols : SUGGESTED;
-  const [selected, setSelected] = useState<string | null>(null);
-  // Keep the active ticker valid even after the list changes underneath us.
-  const active = (selected && tickers.includes(selected) ? selected : null) ?? tickers[0] ?? null;
+  // When the list is empty, suggest large-caps for browsing (view-only). A
+  // deep-linked / selected company always appears as a chip even if untracked.
+  const base = hasList ? symbols : SUGGESTED;
+  const active = symbol ?? base[0] ?? null;
+  const tickers = active && !base.includes(active) ? [active, ...base] : base;
   const pipeline = usePipeline(active);
+  const select = (s: string) => onSelectSymbol?.(s);
+  // Removing the active company falls back to another tracked name (or clears).
+  const removeTicker = (t: string) => {
+    watchlist.remove(t);
+    if (t === active) onSelectSymbol?.(base.find((s) => s !== t) ?? "");
+  };
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-3">
@@ -57,14 +73,11 @@ export function BiopharmaPipeline({ watchlist }: { watchlist: WatchlistApi }) {
                   active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim"
                 }`}
               >
-                <button onClick={() => setSelected(t)} title={`View ${t} pipeline`} className="num">
+                <button onClick={() => select(t)} title={`View ${t} pipeline`} className="num">
                   {t}
                 </button>
                 <button
-                  onClick={() => {
-                    watchlist.remove(t);
-                    if (selected === t) setSelected(null);
-                  }}
+                  onClick={() => removeTicker(t)}
                   title={`Remove ${t}`}
                   aria-label={`Remove ${t} from biopharma watchlist`}
                   className="text-text-faint hover:text-down"
@@ -75,7 +88,7 @@ export function BiopharmaPipeline({ watchlist }: { watchlist: WatchlistApi }) {
             ) : (
               <button
                 key={t}
-                onClick={() => setSelected(t)}
+                onClick={() => select(t)}
                 aria-pressed={active === t}
                 className={`num rounded border px-2 py-0.5 text-[11px] font-medium ${
                   active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim hover:text-text"
@@ -98,7 +111,7 @@ export function BiopharmaPipeline({ watchlist }: { watchlist: WatchlistApi }) {
               assetClass="equity"
               onSelect={(sym) => {
                 watchlist.add(sym);
-                setSelected(sym);
+                select(sym);
               }}
             />
           </div>

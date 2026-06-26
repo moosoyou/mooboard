@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useBiopharmaCapitalFlow, useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
 import type { CapitalFlowWindow } from "@/lib/biopharma/capitalFlowTypes";
@@ -34,7 +35,49 @@ function ago(ms: number): string {
   return `${Math.floor(m / 60)}h ago`;
 }
 
+const FILTER_IDS = new Set<string>(FILTERS.map((f) => f.id));
+const WINDOW_IDS = new Set<string>(["30d", "90d", "6m", "ytd", "1y", "all"]);
+
+/** Canonical URL path for a biopharma subtab. */
+function pathForTab(tab: Filter): string {
+  if (tab === "all") return "/biopharma";
+  if (tab === "pipeline") return "/biopharma/pipeline";
+  if (tab === "capital-flow") return "/biopharma/capital-flow";
+  return `/biopharma/${tab}`;
+}
+
+/** The biopharma sub-state is driven by the URL, so the subtab and pipeline
+ * company are fully shareable AND Back/Forward-navigable without a remount. */
+function parseBioRoute(pathname: string): { filter: Filter; pipelineSymbol?: string; window?: CapitalFlowWindow } {
+  const seg = pathname.split("/").filter(Boolean); // ["biopharma", a?, b?]
+  if (seg[0] !== "biopharma") return { filter: "all" };
+  const a = seg[1];
+  const b = seg[2];
+  if (!a) return { filter: "all" };
+  if (a === "pipeline") return { filter: "pipeline", pipelineSymbol: b ? decodeURIComponent(b).toUpperCase() : undefined };
+  if (a === "capital-flow") return { filter: "capital-flow", window: b && WINDOW_IDS.has(b) ? (b as CapitalFlowWindow) : undefined };
+  if (FILTER_IDS.has(a)) return { filter: a as Filter };
+  return { filter: "all" };
+}
+
+/** Update the URL in place. push = new history entry (Back-navigable, no remount
+ * — Next syncs usePathname); replace = sync URL without a history entry. */
+function navUrl(path: string, push = true) {
+  if (typeof window === "undefined") return;
+  if (push) window.history.pushState(null, "", path);
+  else window.history.replaceState(null, "", path);
+}
+
 export function BiopharmaBoard() {
+  const pathname = usePathname();
+  const route = parseBioRoute(pathname);
+  const filter = route.filter;
+  const capitalFlowWindow: CapitalFlowWindow = route.window ?? "90d";
+  // Subtab → pushState (Back-navigable). Window → replaceState (a filter
+  // refinement; avoids history spam from toggling).
+  const changeFilter = (f: Filter) => navUrl(pathForTab(f), true);
+  const changeWindow = (w: CapitalFlowWindow) => navUrl(`/biopharma/capital-flow/${w}`, false);
+
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
   // The catalyst calendar is driven by a dedicated, user-curated Biopharma
   // watchlist (add/remove/edit in the Catalyst tab) — global, not a fixed
@@ -47,8 +90,6 @@ export function BiopharmaBoard() {
     isLoading: isCatalystLoading,
     isError: isCatalystError,
   } = useBiopharmaCatalysts(watchlistSymbols);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [capitalFlowWindow, setCapitalFlowWindow] = useState<CapitalFlowWindow>("90d");
   const {
     data: capitalFlow,
     isLoading: isCapitalFlowLoading,
@@ -131,7 +172,7 @@ export function BiopharmaBoard() {
           {FILTERS.map((f) => (
             <button
               key={f.id}
-              onClick={() => setFilter(f.id)}
+              onClick={() => changeFilter(f.id)}
               aria-pressed={filter === f.id}
               className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                 filter === f.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
@@ -178,6 +219,8 @@ export function BiopharmaBoard() {
               loadPreset: bioWatch.loadPreset,
               clear: bioWatch.clear,
             }}
+            symbol={route.pipelineSymbol}
+            onSelectSymbol={(s) => navUrl(s ? `/biopharma/pipeline/${s}` : "/biopharma/pipeline", true)}
           />
         ) : filter === "capital-flow" ? (
           <CapitalFlow
@@ -185,7 +228,7 @@ export function BiopharmaBoard() {
             isLoading={isCapitalFlowLoading}
             isError={isCapitalFlowError}
             window={capitalFlowWindow}
-            onWindowChange={setCapitalFlowWindow}
+            onWindowChange={changeWindow}
           />
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
