@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { buildHeatmap, parseHeatmap, type HeatmapState } from "@/lib/heatmapRoute";
 import { useHeatmap, useMovers } from "@/lib/hooks";
 import { REGIONS } from "@/lib/regions";
 import { COMMODITY_CATEGORIES } from "@/lib/commodities";
@@ -215,12 +217,20 @@ export function MoversPanel({
   /** Report the market currently shown so the header session label can match. */
   onContextChange?: (market: MarketId) => void;
 }) {
-  const [assetClass, setAssetClass] = useState<AssetClass>("equity");
-  const [region, setRegion] = useState(EQUITY_REGIONS[0].id);
-  const [cryptoMarket, setCryptoMarket] = useState<CryptoMarket>("crypto");
-  const [metric, setMetric] = useState<CryptoMetric>("volumeUsd");
-  const [commodityCat, setCommodityCat] = useState<string>("all");
-  const [mode, setMode] = useState<Mode>("heatmap");
+  // Heatmap state is driven by the URL (/heatmap/<class>/<category>[/<mode>]) so
+  // each sheet is deep-linkable, refresh-stable and Back/Forward-navigable — no
+  // remount (Next syncs usePathname on pushState).
+  const pathname = usePathname();
+  const { assetClass, region, cryptoMarket, metric, commodityCat, mode } = parseHeatmap(
+    pathname.split("/").filter(Boolean).slice(1),
+  );
+  const go = (patch: Partial<HeatmapState>) => {
+    if (typeof window === "undefined") return;
+    // Read the LIVE URL (not the render-time closure) so back-to-back toggles
+    // before a re-render don't rebuild from stale state.
+    const current = parseHeatmap(window.location.pathname.split("/").filter(Boolean).slice(1));
+    window.history.pushState(null, "", buildHeatmap({ ...current, ...patch }));
+  };
 
   const isCrypto = assetClass === "crypto";
   const isCommodity = assetClass === "commodity";
@@ -311,10 +321,7 @@ export function MoversPanel({
         {ASSET_CLASSES.map((c) => (
           <button
             key={c.id}
-            onClick={() => {
-              setAssetClass(c.id);
-              if (c.id === "crypto" && mode === "rank") setMode("heatmap");
-            }}
+            onClick={() => go({ assetClass: c.id, ...(c.id === "crypto" && mode === "rank" ? { mode: "heatmap" } : {}) })}
             className={`rounded px-3 py-1 text-[12px] font-semibold transition-colors ${
               assetClass === c.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
             }`}
@@ -323,9 +330,9 @@ export function MoversPanel({
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
-          <ModeBtn active={mode === "heatmap"} onClick={() => setMode("heatmap")}>Heatmap</ModeBtn>
-          <ModeBtn active={mode === "movers"} onClick={() => setMode("movers")}>Movers</ModeBtn>
-          <ModeBtn active={mode === "rank"} onClick={() => setMode("rank")}>
+          <ModeBtn active={mode === "heatmap"} onClick={() => go({ mode: "heatmap" })}>Heatmap</ModeBtn>
+          <ModeBtn active={mode === "movers"} onClick={() => go({ mode: "movers" })}>Movers</ModeBtn>
+          <ModeBtn active={mode === "rank"} onClick={() => go({ mode: "rank" })}>
             {isCrypto || isCommodity ? "Ranking" : "Market Cap"}
           </ModeBtn>
         </div>
@@ -338,7 +345,7 @@ export function MoversPanel({
               ...CRYPTO_MARKETS.map((m) => (
                 <button
                   key={m.id}
-                  onClick={() => setCryptoMarket(m.id)}
+                  onClick={() => go({ cryptoMarket: m.id })}
                   className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
                     cryptoMarket === m.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                   }`}
@@ -350,7 +357,7 @@ export function MoversPanel({
               ...CRYPTO_METRICS.map((x) => (
                 <button
                   key={x.id}
-                  onClick={() => setMetric(x.id)}
+                  onClick={() => go({ metric: x.id })}
                   className={`rounded px-2.5 py-1 text-[11px] font-medium ${
                     metric === x.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                   }`}
@@ -363,7 +370,7 @@ export function MoversPanel({
           ? ["all", ...COMMODITY_CATEGORIES].map((cat) => (
               <button
                 key={cat}
-                onClick={() => setCommodityCat(cat)}
+                onClick={() => go({ commodityCat: cat })}
                 className={`rounded px-2.5 py-1 text-[11px] font-medium ${
                   commodityCat === cat ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
@@ -374,7 +381,7 @@ export function MoversPanel({
           : EQUITY_REGIONS.map((r) => (
               <button
                 key={r.id}
-                onClick={() => setRegion(r.id)}
+                onClick={() => go({ region: r.id })}
                 className={`rounded px-2.5 py-1 text-[11px] font-medium ${
                   region === r.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
