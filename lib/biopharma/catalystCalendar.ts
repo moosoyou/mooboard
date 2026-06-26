@@ -7,31 +7,42 @@ import type {
 } from "./catalystCalendarTypes";
 import { catalystStats } from "./catalystCalendarStats";
 import { seedRows, seededLanes } from "./catalystSeed";
+import { resolveCompanyProfile } from "../providers";
+import { priorityForPhase, shouldQueryCatalysts, sponsorMatches, sponsorQuery } from "./catalystResolve";
 
-interface RegistryTarget {
+interface SponsorTarget {
   symbol: string;
   company: string;
-  sponsorQueries: string[];
+  /** Hand-verified sponsor query, used as an accuracy override for majors and
+   * as the featured-fallback set. Resolution is otherwise fully dynamic. */
+  sponsorQuery: string;
 }
 
-const REGISTRY_TARGETS: RegistryTarget[] = [
-  { symbol: "LLY", company: "Eli Lilly", sponsorQueries: ["Eli Lilly and Company", "Eli Lilly"] },
-  { symbol: "NVO", company: "Novo Nordisk", sponsorQueries: ["Novo Nordisk A/S", "Novo Nordisk"] },
-  { symbol: "MRK", company: "Merck & Co.", sponsorQueries: ["Merck Sharp & Dohme LLC", "Merck Sharp & Dohme"] },
-  { symbol: "AZN", company: "AstraZeneca", sponsorQueries: ["AstraZeneca"] },
-  { symbol: "PFE", company: "Pfizer", sponsorQueries: ["Pfizer"] },
-  { symbol: "ABBV", company: "AbbVie", sponsorQueries: ["AbbVie"] },
-  { symbol: "AMGN", company: "Amgen", sponsorQueries: ["Amgen"] },
-  { symbol: "BMY", company: "Bristol Myers Squibb", sponsorQueries: ["Bristol-Myers Squibb", "Bristol Myers Squibb"] },
-  { symbol: "REGN", company: "Regeneron", sponsorQueries: ["Regeneron Pharmaceuticals"] },
-  { symbol: "VRTX", company: "Vertex", sponsorQueries: ["Vertex Pharmaceuticals"] },
+/** Featured large-caps shown when the watchlist is empty or has no biopharma
+ * names. NOT a ceiling — any resolvable ticker is covered dynamically. Doubles
+ * as a curated accuracy override (verified sponsor strings) keyed by ticker. */
+const FEATURED: SponsorTarget[] = [
+  { symbol: "LLY", company: "Eli Lilly", sponsorQuery: "Eli Lilly" },
+  { symbol: "NVO", company: "Novo Nordisk", sponsorQuery: "Novo Nordisk" },
+  { symbol: "MRK", company: "Merck Sharp & Dohme", sponsorQuery: "Merck Sharp & Dohme" },
+  { symbol: "AZN", company: "AstraZeneca", sponsorQuery: "AstraZeneca" },
+  { symbol: "PFE", company: "Pfizer", sponsorQuery: "Pfizer" },
+  { symbol: "ABBV", company: "AbbVie", sponsorQuery: "AbbVie" },
+  { symbol: "AMGN", company: "Amgen", sponsorQuery: "Amgen" },
+  { symbol: "BMY", company: "Bristol Myers Squibb", sponsorQuery: "Bristol Myers Squibb" },
+  { symbol: "REGN", company: "Regeneron", sponsorQuery: "Regeneron Pharmaceuticals" },
+  { symbol: "VRTX", company: "Vertex", sponsorQuery: "Vertex Pharmaceuticals" },
 ];
+const OVERRIDE = new Map(FEATURED.map((f) => [f.symbol, f]));
 
 const UA = "Mooboard/1.0 public catalyst calendar";
 const CACHE_TTL = 6 * 60 * 60_000;
-const MAX_ROWS = 28;
+const MAX_ROWS = 40;
+const MAX_SYMBOLS = 40; // bound fan-out for very large watchlists
+const CONCURRENCY = 5;
 
-let cache: { exp: number; data: CatalystCalendarResponse } | null = null;
+/** Per-ticker row cache so overlapping watchlists reuse work across requests. */
+const tickerCache = new Map<string, { exp: number; rows: CatalystCalendarRow[] }>();
 
 type ClinicalTrialsStudy = {
   protocolSection?: {
@@ -62,22 +73,26 @@ function timingLabel(raw: string | undefined): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: raw.length === 7 ? undefined : "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(ms));
 }
 
-function priorityFor(phase: string | null, status: string | undefined): CatalystCalendarRow["priority"] {
-  if (phase?.includes("3")) return "high";
-  if (/recruiting|active/i.test(status ?? "")) return "medium";
-  return "low";
-}
-
 function assetFrom(study: ClinicalTrialsStudy): string | null {
   const interventions = study.protocolSection?.armsInterventionsModule?.interventions ?? [];
   const drug = interventions.find((i) => /drug|biological|combination product/i.test(i.type ?? "")) ?? interventions[0];
   return drug?.name ?? null;
 }
 
-function registryRow(study: ClinicalTrialsStudy, target: RegistryTarget, verifiedAt: number): CatalystCalendarRow | null {
+function registryRow(
+  study: ClinicalTrialsStudy,
+  target: { symbol: string; company: string },
+  verifiedAt: number,
+  resolvedName: string,
+): CatalystCalendarRow | null {
   const p = study.protocolSection;
   const nctId = p?.identificationModule?.nctId;
   if (!p || !nctId) return null;
+  // Attribution guard: only keep studies whose lead sponsor actually matches
+  // the resolved company, so a fuzzy sponsor query can't credit another firm's
+  // pipeline to this ticker.
+  const leadSponsor = p.sponsorCollaboratorsModule?.leadSponsor?.name;
+  if (!sponsorMatches(resolvedName, leadSponsor)) return null;
   const title = p.identificationModule?.briefTitle ?? nctId;
   const status = p.statusModule?.overallStatus;
   const completion = p.statusModule?.primaryCompletionDateStruct;
@@ -101,7 +116,7 @@ function registryRow(study: ClinicalTrialsStudy, target: RegistryTarget, verifie
     timingLabel: timingLabel(completion?.date),
     timingStartMs: startMs,
     timingEndMs: startMs,
-    priority: priorityFor(phase, status),
+    priority: priorityForPhase(phase, status),
     sourceLane: "clinicaltrials",
     sourceStatus: "calendar-grade",
     sourceName: "ClinicalTrials.gov",
@@ -112,23 +127,75 @@ function registryRow(study: ClinicalTrialsStudy, target: RegistryTarget, verifie
   };
 }
 
-async function fetchRegistryRows(target: RegistryTarget, verifiedAt: number): Promise<CatalystCalendarRow[]> {
-  const rows: CatalystCalendarRow[] = [];
-  for (const sponsor of target.sponsorQueries.slice(0, 2)) {
-    const term = `AREA[LeadSponsorName]${sponsor} AND AREA[Phase]PHASE3`;
-    const params = new URLSearchParams({ "query.term": term, pageSize: "12", format: "json" });
-    const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
-      headers: { "User-Agent": UA },
-      next: { revalidate: 0 },
-    });
-    if (!res.ok) continue;
-    const json = (await res.json()) as { studies?: ClinicalTrialsStudy[] };
-    for (const study of json.studies ?? []) {
-      const row = registryRow(study, target, verifiedAt);
-      if (row) rows.push(row);
+/** Fetch Phase 2 + Phase 3 studies for one sponsor query from CT.gov. */
+async function fetchStudies(sponsor: string): Promise<ClinicalTrialsStudy[]> {
+  const term = `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3)`;
+  const params = new URLSearchParams({ "query.term": term, pageSize: "20", format: "json" });
+  const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
+    headers: { "User-Agent": UA },
+    next: { revalidate: 0 },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { studies?: ClinicalTrialsStudy[] };
+  return json.studies ?? [];
+}
+
+/**
+ * Resolve one watchlist ticker to its catalyst rows: ticker → company profile →
+ * (gate non-biopharma) → CT.gov sponsor query → attribution-guarded rows.
+ * Cached per ticker so repeat/overlapping requests are cheap.
+ */
+async function rowsForSymbol(symbol: string, verifiedAt: number): Promise<CatalystCalendarRow[]> {
+  const cached = tickerCache.get(symbol);
+  if (cached && cached.exp > verifiedAt) return cached.rows;
+
+  const override = OVERRIDE.get(symbol);
+  let resolvedName: string | undefined;
+  let company: string | undefined;
+  let query: string;
+
+  if (override) {
+    resolvedName = override.company;
+    company = override.company;
+    query = override.sponsorQuery;
+  } else {
+    const profile = await resolveCompanyProfile(symbol);
+    if (!profile.name || !shouldQueryCatalysts(profile.industry)) {
+      tickerCache.set(symbol, { exp: verifiedAt + CACHE_TTL, rows: [] });
+      return [];
     }
+    resolvedName = profile.name;
+    company = profile.name;
+    query = sponsorQuery(profile.name);
   }
+
+  if (!query) {
+    tickerCache.set(symbol, { exp: verifiedAt + CACHE_TTL, rows: [] });
+    return [];
+  }
+
+  let rows: CatalystCalendarRow[] = [];
+  try {
+    const studies = await fetchStudies(query);
+    rows = studies
+      .map((study) => registryRow(study, { symbol, company: company as string }, verifiedAt, resolvedName as string))
+      .filter((r): r is CatalystCalendarRow => r != null);
+  } catch {
+    rows = [];
+  }
+  tickerCache.set(symbol, { exp: verifiedAt + CACHE_TTL, rows });
   return rows;
+}
+
+/** Resolve many tickers with bounded concurrency. */
+async function rowsForSymbols(symbols: string[], verifiedAt: number): Promise<CatalystCalendarRow[]> {
+  const out: CatalystCalendarRow[] = [];
+  for (let i = 0; i < symbols.length; i += CONCURRENCY) {
+    const batch = symbols.slice(i, i + CONCURRENCY);
+    const settled = await Promise.allSettled(batch.map((s) => rowsForSymbol(s, verifiedAt)));
+    for (const r of settled) if (r.status === "fulfilled") out.push(...r.value);
+  }
+  return out;
 }
 
 function dedupeRows(rows: CatalystCalendarRow[]): CatalystCalendarRow[] {
@@ -192,27 +259,58 @@ function laneStatuses(rows: CatalystCalendarRow[]): CatalystSourceLaneStatus[] {
   ];
 }
 
-export async function getCatalystCalendar(): Promise<CatalystCalendarResponse> {
-  const now = Date.now();
-  if (cache && cache.exp > now) return cache.data;
+function normalizeSymbols(symbols: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of symbols) {
+    const s = raw.trim().toUpperCase();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+    if (out.length >= MAX_SYMBOLS) break;
+  }
+  return out;
+}
 
-  const settled = await Promise.allSettled(REGISTRY_TARGETS.map((target) => fetchRegistryRows(target, now)));
-  const registryRows = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-  // Curated, source-linked rows (AdCom / PDUFA / conference) lead, then the
-  // automated registry readout watch. Both are deduped, sorted by timing, and
-  // capped together.
-  const rows = dedupeRows([...seedRows(now), ...registryRows])
+/**
+ * Build the catalyst calendar for the user's watchlist. Resolves each ticker to
+ * CT.gov catalysts globally; when the watchlist is empty or has no biopharma
+ * names, falls back to the featured large-cap set (clearly flagged via
+ * `personalized: false`). Seed (curated AdCom/PDUFA/conference) rows are merged
+ * in, scoped to whichever symbol set is active.
+ */
+export async function getCatalystCalendar(symbols: string[] = []): Promise<CatalystCalendarResponse> {
+  const now = Date.now();
+  const requested = normalizeSymbols(symbols);
+
+  let registryRows = requested.length > 0 ? await rowsForSymbols(requested, now) : [];
+  let personalized = registryRows.length > 0;
+  let activeSymbols: Set<string>;
+
+  if (personalized) {
+    activeSymbols = new Set(requested);
+  } else {
+    // Empty/non-biopharma watchlist → featured large-caps so the tab is useful
+    // for everyone (and the 10 names are a floor, never a ceiling).
+    registryRows = await rowsForSymbols(FEATURED.map((f) => f.symbol), now);
+    activeSymbols = new Set(FEATURED.map((f) => f.symbol));
+  }
+
+  const seeded = seedRows(now).filter((r) => activeSymbols.has(r.symbol));
+  const rows = dedupeRows([...seeded, ...registryRows])
     .sort((a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER))
     .slice(0, MAX_ROWS);
 
-  const data: CatalystCalendarResponse = {
+  const coveredSymbols = new Set(rows.map((r) => r.symbol)).size;
+
+  return {
     rows,
     stats: catalystStats(rows, now),
     lanes: laneStatuses(rows),
     mode: "public-data",
+    personalized,
+    coveredSymbols,
     updatedAt: now,
     window: "forward calendar",
   };
-  cache = { exp: now + CACHE_TTL, data };
-  return data;
 }

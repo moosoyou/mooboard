@@ -1,0 +1,135 @@
+import type { CatalystCalendarPriority } from "./catalystCalendarTypes";
+
+/**
+ * Pure helpers for the watchlist-driven catalyst engine. Kept free of
+ * `server-only` and network so they can be unit-tested directly.
+ *
+ * The hard problem the catalyst engine solves is ticker → ClinicalTrials.gov
+ * lead-sponsor name. We resolve a company name from the quote provider, turn it
+ * into a sponsor query (`sponsorQuery`), then *verify* the trials we get back
+ * actually belong to that company (`sponsorMatches`) so a fuzzy name can't
+ * attribute another sponsor's pipeline to the user's ticker.
+ */
+
+// Legal-entity suffixes and corporate-form words stripped from a company name
+// before it becomes a sponsor query. Global coverage: US, UK, EU, JP, KR forms.
+const LEGAL_SUFFIX_RE =
+  /\b(incorporated|inc|corporation|corp|company|companies|co|limited|ltd|llc|lp|plc|holdings?|group|ag|a\/s|n\.?v|s\.?a|s\.?p\.?a|spa|gmbh|kabushiki|k\.?k|kk|oyj|ab|asa|bv|se|sas|pte|berhad|bhd|public|enterprises?)\b/gi;
+
+// Domain-generic descriptors that, on their own, must NOT be treated as a match
+// anchor — "Pharmaceuticals" alone shouldn't link two unrelated sponsors.
+const GENERIC_TOKENS = new Set([
+  "pharmaceuticals",
+  "pharmaceutical",
+  "pharma",
+  "pharmaceutica",
+  "therapeutics",
+  "therapeutic",
+  "biopharmaceuticals",
+  "biopharma",
+  "biosciences",
+  "bioscience",
+  "biotechnology",
+  "biotech",
+  "biologics",
+  "sciences",
+  "science",
+  "laboratories",
+  "laboratory",
+  "labs",
+  "lab",
+  "medical",
+  "medicine",
+  "medicines",
+  "health",
+  "healthcare",
+  "diagnostics",
+  "genetics",
+  "genomics",
+  "oncology",
+  "international",
+  "global",
+  "industries",
+  "industry",
+  "and",
+  "the",
+  "of",
+  "for",
+  "group",
+]);
+
+const HEALTH_INDUSTRY_RE =
+  /pharmaceutical|biotechnology|drug|health|medical|life science|diagnostic|therapeutic|genomic|hospital|clinical|medtech/i;
+
+function tokenize(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(LEGAL_SUFFIX_RE, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/**
+ * Normalize a company name into a ClinicalTrials.gov LeadSponsorName query
+ * phrase: drop legal suffixes and trailing punctuation, collapse whitespace.
+ * Returns "" when nothing meaningful remains.
+ */
+export function sponsorQuery(name: string | undefined | null): string {
+  if (!name) return "";
+  return name
+    .replace(LEGAL_SUFFIX_RE, " ")
+    .replace(/[.,]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    // Drop a connector word orphaned by suffix removal ("Eli Lilly and
+    // Company" → "Eli Lilly and" → "Eli Lilly").
+    .replace(/\s+(and|of|the|for|&)$/i, "")
+    .trim();
+}
+
+/** Significant (non-generic, length ≥ 2) tokens used as match anchors. */
+function anchorTokens(name: string): Set<string> {
+  return new Set(tokenize(name).filter((t) => t.length >= 2 && !GENERIC_TOKENS.has(t)));
+}
+
+/**
+ * Guard against fuzzy false positives: a returned study's lead sponsor must
+ * share at least one significant (brand) token with the resolved company name.
+ * "Vertex Pharmaceuticals" ↔ "Vertex Pharmaceuticals Incorporated" → match on
+ * {vertex}; "Apple" ↔ "Apple Tree Partners" would match, which is why the
+ * engine also gates on industry before ever querying.
+ */
+export function sponsorMatches(resolvedName: string | undefined | null, leadSponsorName: string | undefined | null): boolean {
+  if (!resolvedName || !leadSponsorName) return false;
+  const a = anchorTokens(resolvedName);
+  const b = anchorTokens(leadSponsorName);
+  if (a.size === 0 || b.size === 0) return false;
+  for (const t of a) if (b.has(t)) return true;
+  return false;
+}
+
+/**
+ * Whether to spend a CT.gov call on this ticker. Unknown industry → attempt
+ * (international names often lack industry data, and the match guard still
+ * protects attribution); a known non-healthcare industry → skip.
+ */
+export function shouldQueryCatalysts(industry: string | undefined | null): boolean {
+  if (!industry) return true;
+  return HEALTH_INDUSTRY_RE.test(industry);
+}
+
+/**
+ * Phase-aware priority so the agenda surfaces the highest-signal events first
+ * even as Phase 2 volume comes in: Phase 3 → high, Phase 2 → medium, otherwise
+ * fall back to recruitment status.
+ */
+export function priorityForPhase(
+  phase: string | null | undefined,
+  status?: string | null,
+): CatalystCalendarPriority {
+  if (phase?.includes("3")) return "high";
+  if (phase?.includes("2")) return "medium";
+  if (/recruiting|active/i.test(status ?? "")) return "medium";
+  return "low";
+}

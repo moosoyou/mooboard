@@ -61,6 +61,11 @@ export interface CatalystCalendarResponse {
   stats: CatalystCalendarStats;
   lanes: CatalystSourceLaneStatus[];
   mode: CatalystCalendarMode;
+  /** True when rows were resolved from the user's watchlist; false when we fell
+   * back to the featured large-cap set (empty/non-biopharma watchlist). */
+  personalized: boolean;
+  /** How many watchlist symbols resolved to at least one catalyst row. */
+  coveredSymbols: number;
   updatedAt: number;
   window: string;
 }

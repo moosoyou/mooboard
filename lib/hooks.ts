@@ -144,10 +144,15 @@ export function useBiopharmaEvents() {
   });
 }
 
-export function useBiopharmaCatalysts() {
+export function useBiopharmaCatalysts(symbols: string[] = []) {
+  // Stable key regardless of watchlist ordering/casing.
+  const key = [...new Set(symbols.map((s) => s.toUpperCase()))].sort().join(",");
   return useQuery({
-    queryKey: ["biopharma", "catalysts"],
-    queryFn: () => fetchJson<CatalystCalendarResponse>("/api/biopharma/catalysts"),
+    queryKey: ["biopharma", "catalysts", key],
+    queryFn: () =>
+      fetchJson<CatalystCalendarResponse>(
+        `/api/biopharma/catalysts${key ? `?symbols=${encodeURIComponent(key)}` : ""}`,
+      ),
     // Public registry/official calendar data changes slower than news tape.
     staleTime: 6 * 60 * 60_000,
     refetchInterval: 6 * 60 * 60_000,

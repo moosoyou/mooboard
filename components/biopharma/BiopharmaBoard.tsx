@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useBiopharmaCapitalFlow, useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
+import { useWatchlists } from "@/lib/useWatchlists";
 import type { CapitalFlowWindow } from "@/lib/biopharma/capitalFlowTypes";
 import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
@@ -33,11 +34,19 @@ function ago(ms: number): string {
 
 export function BiopharmaBoard() {
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
+  // The catalyst calendar is driven by the user's equity watchlist (union of all
+  // their equity lists) — global, not a fixed preset. Empty/non-biopharma →
+  // featured fallback handled server-side.
+  const { lists } = useWatchlists("equity");
+  const watchlistSymbols = useMemo(
+    () => [...new Set(lists.flatMap((l) => l.symbols))],
+    [lists],
+  );
   const {
     data: catalystCalendar,
     isLoading: isCatalystLoading,
     isError: isCatalystError,
-  } = useBiopharmaCatalysts();
+  } = useBiopharmaCatalysts(watchlistSymbols);
   const [filter, setFilter] = useState<Filter>("all");
   const [capitalFlowWindow, setCapitalFlowWindow] = useState<CapitalFlowWindow>("90d");
   const {

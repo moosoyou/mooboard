@@ -1,0 +1,89 @@
+import { describe, it, expect } from "vitest";
+import {
+  priorityForPhase,
+  shouldQueryCatalysts,
+  sponsorMatches,
+  sponsorQuery,
+} from "../catalystResolve";
+
+describe("sponsorQuery", () => {
+  it("strips legal suffixes and punctuation", () => {
+    expect(sponsorQuery("Eli Lilly and Company")).toBe("Eli Lilly");
+    expect(sponsorQuery("Vertex Pharmaceuticals Incorporated")).toBe("Vertex Pharmaceuticals");
+    expect(sponsorQuery("Novo Nordisk A/S")).toBe("Novo Nordisk");
+    expect(sponsorQuery("Roche Holding AG")).toBe("Roche");
+  });
+
+  it("handles international corporate forms", () => {
+    expect(sponsorQuery("Bayer AG")).toBe("Bayer");
+    expect(sponsorQuery("Sanofi S.A.")).toBe("Sanofi");
+    expect(sponsorQuery("Takeda Pharmaceutical Company Limited")).toBe("Takeda Pharmaceutical");
+  });
+
+  it("returns empty for empty/null input", () => {
+    expect(sponsorQuery("")).toBe("");
+    expect(sponsorQuery(null)).toBe("");
+    expect(sponsorQuery(undefined)).toBe("");
+  });
+});
+
+describe("sponsorMatches", () => {
+  it("matches on the brand anchor across suffix variation", () => {
+    expect(sponsorMatches("Vertex Pharmaceuticals", "Vertex Pharmaceuticals Incorporated")).toBe(true);
+    expect(sponsorMatches("Eli Lilly and Company", "Eli Lilly")).toBe(true);
+    expect(sponsorMatches("AstraZeneca", "AstraZeneca AB")).toBe(true);
+  });
+
+  it("rejects a mismatched sponsor (false-positive guard)", () => {
+    expect(sponsorMatches("Pfizer", "Moderna, Inc.")).toBe(false);
+    expect(sponsorMatches("Regeneron Pharmaceuticals", "Sanofi")).toBe(false);
+  });
+
+  it("does not match on generic domain words alone", () => {
+    // Both contain "Pharmaceuticals"/"Therapeutics" but no shared brand token.
+    expect(sponsorMatches("Acme Pharmaceuticals", "Globex Pharmaceuticals")).toBe(false);
+    expect(sponsorMatches("Arcus Biosciences", "Mirati Therapeutics")).toBe(false);
+  });
+
+  it("returns false when either side is empty or all-generic", () => {
+    expect(sponsorMatches("", "Pfizer")).toBe(false);
+    expect(sponsorMatches("Pfizer", "")).toBe(false);
+    expect(sponsorMatches("Pharmaceuticals", "Therapeutics")).toBe(false);
+  });
+});
+
+describe("shouldQueryCatalysts", () => {
+  it("queries when industry is unknown (international names often lack it)", () => {
+    expect(shouldQueryCatalysts(undefined)).toBe(true);
+    expect(shouldQueryCatalysts(null)).toBe(true);
+    expect(shouldQueryCatalysts("")).toBe(true);
+  });
+
+  it("queries healthcare industries", () => {
+    expect(shouldQueryCatalysts("Biotechnology")).toBe(true);
+    expect(shouldQueryCatalysts("Pharmaceuticals")).toBe(true);
+    expect(shouldQueryCatalysts("Drug Manufacturers—General")).toBe(true);
+    expect(shouldQueryCatalysts("Medical Devices")).toBe(true);
+  });
+
+  it("skips clearly non-healthcare industries", () => {
+    expect(shouldQueryCatalysts("Automobiles")).toBe(false);
+    expect(shouldQueryCatalysts("Banking")).toBe(false);
+    expect(shouldQueryCatalysts("Semiconductors")).toBe(false);
+  });
+});
+
+describe("priorityForPhase", () => {
+  it("maps Phase 3 to high and Phase 2 to medium", () => {
+    expect(priorityForPhase("Phase 3")).toBe("high");
+    expect(priorityForPhase("Phase 2 / Phase 3")).toBe("high"); // contains a 3
+    expect(priorityForPhase("Phase 2")).toBe("medium");
+  });
+
+  it("falls back to recruitment status, else low", () => {
+    expect(priorityForPhase(null, "RECRUITING")).toBe("medium");
+    expect(priorityForPhase(null, "ACTIVE_NOT_RECRUITING")).toBe("medium");
+    expect(priorityForPhase(null, "COMPLETED")).toBe("low");
+    expect(priorityForPhase(null)).toBe("low");
+  });
+});

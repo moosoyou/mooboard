@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useWatchlists } from "@/lib/useWatchlists";
 import {
   HORIZON_LABELS,
   groupByHorizon,
@@ -190,26 +189,14 @@ export function CatalystCalendar({
   isLoading: boolean;
   isError: boolean;
 }) {
-  const { lists } = useWatchlists("equity");
-  const [watchOnly, setWatchOnly] = useState(false);
   const [ticker, setTicker] = useState<string | null>(null);
 
   const allRows = useMemo(() => calendar?.rows ?? [], [calendar]);
-  const watchSet = useMemo(
-    () => new Set(lists.flatMap((l) => l.symbols).map((s) => s.toUpperCase())),
-    [lists],
-  );
-  const hasWatch = watchSet.size > 0;
   const tickers = useMemo(() => [...new Set(allRows.map((r) => r.symbol))].sort(), [allRows]);
 
   const filtered = useMemo(
-    () =>
-      allRows.filter(
-        (r) =>
-          (!watchOnly || watchSet.has(r.symbol.toUpperCase())) &&
-          (!ticker || r.symbol === ticker),
-      ),
-    [allRows, watchOnly, watchSet, ticker],
+    () => allRows.filter((r) => !ticker || r.symbol === ticker),
+    [allRows, ticker],
   );
 
   const groups = useMemo(() => {
@@ -242,10 +229,11 @@ export function CatalystCalendar({
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Catalyst calendar</div>
             <p className="mt-1 max-w-3xl text-[12px] leading-snug text-text-faint">
-              Forward catalyst tracker built from public/official data lanes, not the live news tape. Verified AdCom,
-              PDUFA, and conference dates enter via source-linked rows; ClinicalTrials.gov supplies registry{" "}
-              <span className="text-text-dim">primary-completion windows</span>, which can precede the investable
-              readout. Each row links to its source.
+              Forward catalyst tracker driven by <span className="text-text-dim">your watchlist</span>, built from
+              public/official data lanes — not the live news tape. ClinicalTrials.gov supplies global Phase 2/3{" "}
+              <span className="text-text-dim">primary-completion windows</span> (which can precede the investable
+              readout); verified AdCom, PDUFA, and conference dates enter via source-linked rows. Each row links to its
+              source.
             </p>
           </div>
           <div className="text-right text-[10px] uppercase tracking-wider text-text-faint">
@@ -284,23 +272,33 @@ export function CatalystCalendar({
         )}
       </div>
 
-      {/* Controls — personalization + export */}
+      {/* Scope banner — personalized vs. featured fallback */}
+      {calendar && (
+        <div
+          className={`rounded-md border px-3 py-2 text-[11px] leading-snug ${
+            calendar.personalized
+              ? "border-accent-2/30 bg-accent-2/5 text-text-dim"
+              : "border-border bg-panel-2/40 text-text-faint"
+          }`}
+        >
+          {calendar.personalized ? (
+            <>
+              <span className="font-semibold text-accent-2">★ Your watchlist</span> · tracking catalysts for{" "}
+              <span className="num text-text-dim">{calendar.coveredSymbols}</span> biopharma name
+              {calendar.coveredSymbols === 1 ? "" : "s"} you follow.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-text-dim">Featured large-caps</span> · add biopharma tickers to your
+              equity watchlist to track their catalysts here.
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Controls — ticker filter + export */}
       {calendar && allRows.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => hasWatch && setWatchOnly((v) => !v)}
-            disabled={!hasWatch}
-            aria-pressed={watchOnly}
-            title={hasWatch ? "Show only catalysts for tickers in your equity watchlist" : "Add equity tickers to your watchlist to enable"}
-            className={`rounded border px-2 py-1 text-[11px] font-medium ${
-              watchOnly
-                ? "border-accent-2 bg-accent-2/10 text-accent-2"
-                : "border-border text-text-faint hover:text-text-dim"
-            } ${!hasWatch ? "cursor-not-allowed opacity-40" : ""}`}
-          >
-            ★ My watchlist
-          </button>
-
           <div className="flex flex-wrap items-center gap-1">
             <button
               onClick={() => setTicker(null)}
@@ -357,9 +355,7 @@ export function CatalystCalendar({
       ) : groups.length === 0 ? (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
           <p className="text-sm text-text-dim">No catalysts match this filter.</p>
-          <p className="mt-1 text-xs text-text-faint">
-            {watchOnly ? "None of your watchlist tickers have an upcoming catalyst." : "Clear the ticker filter to see all rows."}
-          </p>
+          <p className="mt-1 text-xs text-text-faint">Clear the ticker filter to see all rows.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

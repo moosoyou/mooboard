@@ -183,6 +183,44 @@ async function resolveCompanyName(symbol: string): Promise<string | undefined> {
   return undefined;
 }
 
+/** Industry cache, parallel to nameCache. `undefined` is a real value here
+ * (resolved but unknown), so membership is tracked via the map key. */
+const industryCache = new Map<string, string | undefined>();
+
+/**
+ * Resolve a ticker to `{ name, industry }`. Prefers Finnhub profile2 (which
+ * carries `finnhubIndustry`); falls back to the global Yahoo name resolver with
+ * unknown industry. Cached for the process lifetime. Used by the catalyst
+ * engine to map watchlist tickers → CT.gov sponsors and to gate non-biopharma
+ * names before spending an API call. */
+export async function resolveCompanyProfile(
+  symbol: string,
+): Promise<{ name?: string; industry?: string }> {
+  const cachedName = nameCache.get(symbol);
+  if (cachedName && industryCache.has(symbol)) {
+    return { name: cachedName, industry: industryCache.get(symbol) };
+  }
+  if (hasFinnhub) {
+    try {
+      const j = await fetchJson(
+        `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
+        7 * 86400_000,
+      );
+      if (j?.name) {
+        const industry = j.finnhubIndustry || undefined;
+        nameCache.set(symbol, j.name);
+        industryCache.set(symbol, industry);
+        return { name: j.name, industry };
+      }
+    } catch {
+      // fall through to the Yahoo resolver
+    }
+  }
+  const name = await resolveCompanyName(symbol);
+  industryCache.set(symbol, undefined);
+  return { name, industry: undefined };
+}
+
 /** Quote an international symbol via Yahoo Finance (free, no key, global). */
 async function getYahooQuote(symbol: string): Promise<Quote> {
   try {
