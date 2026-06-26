@@ -1,0 +1,46 @@
+name: Refresh ChEMBL target snapshot
+
+# Daily refresh of the molecular-target overlay (ChEMBL tier). Free, deterministic,
+# and commit-on-change: the sync script only rewrites the snapshot when the
+# resolved targets actually differ, so no-op days produce no commit/redeploy.
+# The LLM disclosure tier is intentionally NOT scheduled (run `npm run
+# sync:moa:disclosures` manually).
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 06:17 UTC daily
+  workflow_dispatch: {} # allow manual runs
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The script reads the bio-50 pipeline assets from the live site, then
+      # resolves each against ChEMBL. No npm install needed (node builtins only).
+      - name: Sync ChEMBL targets
+        env:
+          MOOBOARD_URL: https://mooboard.xyz
+        run: node scripts/sync-moa-targets.mjs
+
+      - name: Commit if the snapshot changed
+        run: |
+          if [[ -n "$(git status --porcelain lib/biopharma/data/moaTargets.generated.json)" ]]; then
+            git config user.name "mooboard-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add lib/biopharma/data/moaTargets.generated.json
+            git commit -m "chore: refresh ChEMBL target snapshot [skip ci]"
+            git push
+            echo "Snapshot updated and pushed."
+          else
+            echo "No changes — nothing to commit."
+          fi
