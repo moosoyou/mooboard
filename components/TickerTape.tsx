@@ -1,44 +1,103 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useQuotes } from "@/lib/hooks";
 import { fmtPct, fmtPrice } from "@/lib/format";
 
-// Indices are real Yahoo index symbols (the index level itself, not a tracking
-// ETF), so "S&P 500" shows ~6800 rather than SPY's ~$600 share price.
-const TAPE_SYMBOLS = ["^GSPC", "^IXIC", "^DJI", "^RUT", "^VIX", "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "META", "GOOGL", "JPM"];
+// Each tape item: the Yahoo symbol, a short display label, and an optional
+// `kind`. Indices use the real index level (^GSPC ≈ 6800, not SPY's share
+// price). Yields ("^TNX" etc.) come back as the yield itself (4.38 = 4.38%), so
+// they render as a percent with a basis-point change rather than a $ price.
+type Kind = "index" | "yield" | "fx" | "stock";
+type TapeItem = { symbol: string; label: string; kind: Kind };
 
-const LABELS: Record<string, string> = {
-  "^GSPC": "S&P 500",
-  "^IXIC": "NASDAQ",
-  "^DJI": "DOW",
-  "^RUT": "RUSSELL",
-  "^VIX": "VIX",
-};
+const TAPE: TapeItem[] = [
+  { symbol: "^GSPC", label: "S&P 500", kind: "index" },
+  { symbol: "^IXIC", label: "NASDAQ", kind: "index" },
+  { symbol: "^DJI", label: "DOW", kind: "index" },
+  { symbol: "^RUT", label: "RUSSELL", kind: "index" },
+  { symbol: "^VIX", label: "VIX", kind: "index" },
+  // US Treasury yield curve — short, mid, long — plus the dollar index.
+  { symbol: "UST1Y", label: "US 1Y", kind: "yield" },
+  { symbol: "UST2Y", label: "US 2Y", kind: "yield" },
+  { symbol: "UST5Y", label: "US 5Y", kind: "yield" },
+  { symbol: "UST10Y", label: "US 10Y", kind: "yield" },
+  { symbol: "UST30Y", label: "US 30Y", kind: "yield" },
+  { symbol: "DX-Y.NYB", label: "DXY", kind: "fx" },
+  // Megacaps.
+  { symbol: "AAPL", label: "AAPL", kind: "stock" },
+  { symbol: "MSFT", label: "MSFT", kind: "stock" },
+  { symbol: "NVDA", label: "NVDA", kind: "stock" },
+  { symbol: "TSLA", label: "TSLA", kind: "stock" },
+  { symbol: "AMZN", label: "AMZN", kind: "stock" },
+  { symbol: "META", label: "META", kind: "stock" },
+  { symbol: "GOOGL", label: "GOOGL", kind: "stock" },
+  { symbol: "JPM", label: "JPM", kind: "stock" },
+];
+
+const TAPE_SYMBOLS = TAPE.map((t) => t.symbol);
+const KIND = new Map(TAPE.map((t) => [t.symbol, t.kind]));
+const LABEL = new Map(TAPE.map((t) => [t.symbol, t.label]));
+
+/** Yields show the level as a percent ("4.38%"); everything else as a price. */
+function fmtValue(symbol: string, price: number): string {
+  if (KIND.get(symbol) === "yield") return `${price.toFixed(2)}%`;
+  return fmtPrice(price);
+}
+
+/** Yield moves read most naturally in basis points (4.392→4.378 = "1.4bp"). */
+function fmtMove(symbol: string, change: number, changePct: number): string {
+  if (KIND.get(symbol) === "yield") return `${Math.abs(change * 100).toFixed(1)}bp`;
+  return fmtPct(changePct).replace(/^[+-]/, ""); // arrow carries the sign
+}
 
 export function TickerTape() {
   const { data } = useQuotes(TAPE_SYMBOLS);
   const quotes = data ?? [];
+
+  // Tick flash: highlight a pill briefly when its price changes (terminal feel).
+  const prevPrices = useRef<Record<string, number>>({});
+  const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
+  useEffect(() => {
+    const next: Record<string, "up" | "down"> = {};
+    for (const q of quotes) {
+      const prev = prevPrices.current[q.symbol];
+      if (prev != null && q.price !== 0 && prev !== q.price) {
+        next[q.symbol] = q.price > prev ? "up" : "down";
+      }
+      if (q.price !== 0) prevPrices.current[q.symbol] = q.price;
+    }
+    if (Object.keys(next).length) {
+      setFlash(next);
+      const id = setTimeout(() => setFlash({}), 600);
+      return () => clearTimeout(id);
+    }
+  }, [quotes]);
+
   if (!quotes.length) {
     return <div className="h-9 border-b border-border bg-panel" />;
   }
-  const row = [...quotes, ...quotes]; // duplicate for seamless loop
+  const row = [...quotes, ...quotes]; // duplicate for a seamless loop
 
   return (
     <div className="relative h-9 overflow-hidden border-b border-border bg-panel">
       <div className="tape-scroll flex h-full w-max items-center whitespace-nowrap">
         {row.map((q, i) => {
           const up = q.changePct >= 0;
+          const fl = flash[q.symbol];
           return (
             <span
               key={`${q.symbol}-${i}`}
-              className="flex items-center gap-2 px-4 text-xs border-r border-border/50"
+              className={`flex items-center gap-2 rounded px-4 text-xs border-r border-border/50 ${
+                fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
+              }`}
             >
               <span className="font-semibold text-text">
-                {LABELS[q.symbol] ?? q.symbol}
+                {LABEL.get(q.symbol) ?? q.symbol}
               </span>
-              <span className="num text-text-dim">{fmtPrice(q.price)}</span>
+              <span className="num text-text-dim">{fmtValue(q.symbol, q.price)}</span>
               <span className={`num ${up ? "text-up" : "text-down"}`}>
-                {up ? "▲" : "▼"} {fmtPct(q.changePct)}
+                {up ? "▲" : "▼"} {fmtMove(q.symbol, q.change, q.changePct)}
               </span>
             </span>
           );
