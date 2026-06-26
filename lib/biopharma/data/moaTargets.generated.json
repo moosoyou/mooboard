@@ -3,7 +3,7 @@
     "source": "ChEMBL (EMBL-EBI)",
     "endpoint": "https://www.ebi.ac.uk/chembl/api/data",
     "license": "CC BY-SA 3.0",
-    "syncedAt": "2026-06-26T10:17:17.941Z",
+    "syncedAt": "2026-06-26T12:05:36.943Z",
     "universe": "bio-global-50",
     "assetsScanned": 1588,
     "assetsResolved": 295
@@ -14,18 +14,18 @@
       "chemblId": "CHEMBL1201823",
       "targets": [
         {
-          "gene": "CD86",
-          "prefName": "T-lymphocyte activation antigen CD86",
-          "actionType": "INHIBITOR",
-          "mechanism": "T-lymphocyte activation antigen CD86 inhibitor",
-          "targetChemblId": "CHEMBL2364156"
-        },
-        {
           "gene": "CD80",
           "prefName": "T-lymphocyte activation antigen CD80",
           "actionType": "INHIBITOR",
           "mechanism": "T-lymphocyte activation antigen CD80 inhibitor",
           "targetChemblId": "CHEMBL2364157"
+        },
+        {
+          "gene": "CD86",
+          "prefName": "T-lymphocyte activation antigen CD86",
+          "actionType": "INHIBITOR",
+          "mechanism": "T-lymphocyte activation antigen CD86 inhibitor",
+          "targetChemblId": "CHEMBL2364156"
         }
       ]
     },
@@ -106,18 +106,18 @@
       "chemblId": "CHEMBL4650329",
       "targets": [
         {
-          "gene": "TLR8",
-          "prefName": "Toll-like receptor 8",
-          "actionType": "INHIBITOR",
-          "mechanism": "Toll-like receptor 8 inhibitor",
-          "targetChemblId": "CHEMBL5805"
-        },
-        {
           "gene": "TLR7",
           "prefName": "Toll-like receptor 7",
           "actionType": "INHIBITOR",
           "mechanism": "Toll-like receptor 7 inhibitor",
           "targetChemblId": "CHEMBL5936"
+        },
+        {
+          "gene": "TLR8",
+          "prefName": "Toll-like receptor 8",
+          "actionType": "INHIBITOR",
+          "mechanism": "Toll-like receptor 8 inhibitor",
+          "targetChemblId": "CHEMBL5805"
         }
       ]
     },
@@ -186,17 +186,17 @@
       "targets": [
         {
           "gene": null,
-          "prefName": "Rivaroxaban",
-          "actionType": "SEQUESTERING AGENT",
-          "mechanism": "Rivaroxaban sequestering agent",
-          "targetChemblId": "CHEMBL4495555"
-        },
-        {
-          "gene": null,
           "prefName": "Apixaban",
           "actionType": "SEQUESTERING AGENT",
           "mechanism": "Apixaban sequestering agent",
           "targetChemblId": "CHEMBL4495556"
+        },
+        {
+          "gene": null,
+          "prefName": "Rivaroxaban",
+          "actionType": "SEQUESTERING AGENT",
+          "mechanism": "Rivaroxaban sequestering agent",
+          "targetChemblId": "CHEMBL4495555"
         },
         {
           "gene": "TFPI",
@@ -381,20 +381,6 @@
       "chemblId": "CHEMBL1489",
       "targets": [
         {
-          "gene": "DNMT3A",
-          "prefName": "DNA (cytosine-5)-methyltransferase 3A",
-          "actionType": "INHIBITOR",
-          "mechanism": "DNA (cytosine-5)-methyltransferase 3A inhibitor",
-          "targetChemblId": "CHEMBL1992"
-        },
-        {
-          "gene": "DNMT1",
-          "prefName": "DNA (cytosine-5)-methyltransferase 1",
-          "actionType": "INHIBITOR",
-          "mechanism": "DNA (cytosine-5)-methyltransferase 1 inhibitor",
-          "targetChemblId": "CHEMBL1993"
-        },
-        {
           "gene": null,
           "prefName": "DNA",
           "actionType": "INHIBITOR",
@@ -407,6 +393,20 @@
           "actionType": "INHIBITOR",
           "mechanism": "RNA inhibitor",
           "targetChemblId": "CHEMBL2311222"
+        },
+        {
+          "gene": "DNMT1",
+          "prefName": "DNA (cytosine-5)-methyltransferase 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 1 inhibitor",
+          "targetChemblId": "CHEMBL1993"
+        },
+        {
+          "gene": "DNMT3A",
+          "prefName": "DNA (cytosine-5)-methyltransferase 3A",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 3A inhibitor",
+          "targetChemblId": "CHEMBL1992"
         }
       ]
     },
@@ -448,18 +448,18 @@
       "chemblId": "CHEMBL1742990",
       "targets": [
         {
-          "gene": "CD86",
-          "prefName": "T-lymphocyte activation antigen CD86",
-          "actionType": "INHIBITOR",
-          "mechanism": "T-lymphocyte activation antigen CD86 inhibitor",
-          "targetChemblId": "CHEMBL2364156"
-        },
-        {
           "gene": "CD80",
           "prefName": "T-lymphocyte activation antigen CD80",
           "actionType": "INHIBITOR",
           "mechanism": "T-lymphocyte activation antigen CD80 inhibitor",
           "targetChemblId": "CHEMBL2364157"
+        },
+        {
+          "gene": "CD86",
+          "prefName": "T-lymphocyte activation antigen CD86",
+          "actionType": "INHIBITOR",
+          "mechanism": "T-lymphocyte activation antigen CD86 inhibitor",
+          "targetChemblId": "CHEMBL2364156"
         }
       ]
     },
@@ -494,18 +494,18 @@
       "chemblId": "CHEMBL4802165",
       "targets": [
         {
-          "gene": "FGFR2",
-          "prefName": "Fibroblast growth factor receptor 2",
-          "actionType": "INHIBITOR",
-          "mechanism": "Fibroblast growth factor receptor 2 inhibitor",
-          "targetChemblId": "CHEMBL4142"
-        },
-        {
           "gene": "FCGR3A",
           "prefName": "Low affinity immunoglobulin gamma Fc region receptor III-A",
           "actionType": "BINDING AGENT",
           "mechanism": "Low affinity immunoglobulin gamma Fc region receptor III-A binding agent",
           "targetChemblId": "CHEMBL3856162"
+        },
+        {
+          "gene": "FGFR2",
+          "prefName": "Fibroblast growth factor receptor 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Fibroblast growth factor receptor 2 inhibitor",
+          "targetChemblId": "CHEMBL4142"
         }
       ]
     },
@@ -599,18 +599,18 @@
       "chemblId": "CHEMBL1742992",
       "targets": [
         {
-          "gene": "CD3E",
-          "prefName": "T cell surface glycoprotein CD3",
-          "actionType": "CROSS-LINKING AGENT",
-          "mechanism": "T cell surface glycoprotein CD3 cross-linking agent",
-          "targetChemblId": "CHEMBL2364168"
-        },
-        {
           "gene": "CD19",
           "prefName": "B-lymphocyte antigen CD19",
           "actionType": "CROSS-LINKING AGENT",
           "mechanism": "B-lymphocyte antigen CD19 cross-linking agent",
           "targetChemblId": "CHEMBL3390821"
+        },
+        {
+          "gene": "CD3E",
+          "prefName": "T cell surface glycoprotein CD3",
+          "actionType": "CROSS-LINKING AGENT",
+          "mechanism": "T cell surface glycoprotein CD3 cross-linking agent",
+          "targetChemblId": "CHEMBL2364168"
         }
       ]
     },
@@ -697,18 +697,18 @@
       "chemblId": "CHEMBL1742994",
       "targets": [
         {
-          "gene": "TUBB4B",
-          "prefName": "Tubulin",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tubulin inhibitor",
-          "targetChemblId": "CHEMBL2095182"
-        },
-        {
           "gene": "TNFRSF8",
           "prefName": "Tumor necrosis factor receptor superfamily member 8",
           "actionType": "BINDING AGENT",
           "mechanism": "Tumor necrosis factor receptor superfamily member 8 binding agent",
           "targetChemblId": "CHEMBL2364161"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
         }
       ]
     },
@@ -782,13 +782,6 @@
       "chemblId": "CHEMBL1773",
       "targets": [
         {
-          "gene": "TYMS",
-          "prefName": "Thymidylate synthase",
-          "actionType": "INHIBITOR",
-          "mechanism": "Thymidylate synthase inhibitor",
-          "targetChemblId": "CHEMBL1952"
-        },
-        {
           "gene": null,
           "prefName": "DNA",
           "actionType": "INHIBITOR",
@@ -801,6 +794,13 @@
           "actionType": "INHIBITOR",
           "mechanism": "RNA inhibitor",
           "targetChemblId": "CHEMBL2311222"
+        },
+        {
+          "gene": "TYMS",
+          "prefName": "Thymidylate synthase",
+          "actionType": "INHIBITOR",
+          "mechanism": "Thymidylate synthase inhibitor",
+          "targetChemblId": "CHEMBL1952"
         }
       ]
     },
@@ -835,6 +835,13 @@
       "chemblId": "CHEMBL491473",
       "targets": [
         {
+          "gene": "FLT1",
+          "prefName": "Vascular endothelial growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Vascular endothelial growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL2095227"
+        },
+        {
           "gene": "KIT",
           "prefName": "Mast/stem cell growth factor receptor Kit",
           "actionType": "INHIBITOR",
@@ -847,13 +854,6 @@
           "actionType": "INHIBITOR",
           "mechanism": "Platelet-derived growth factor receptor inhibitor",
           "targetChemblId": "CHEMBL2095189"
-        },
-        {
-          "gene": "FLT1",
-          "prefName": "Vascular endothelial growth factor receptor",
-          "actionType": "INHIBITOR",
-          "mechanism": "Vascular endothelial growth factor receptor inhibitor",
-          "targetChemblId": "CHEMBL2095227"
         }
       ]
     },
@@ -1458,6 +1458,13 @@
       "chemblId": "CHEMBL1983268",
       "targets": [
         {
+          "gene": "ALK",
+          "prefName": "ALK tyrosine kinase receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "ALK tyrosine kinase receptor inhibitor",
+          "targetChemblId": "CHEMBL4247"
+        },
+        {
           "gene": "NTRK1",
           "prefName": "Neurotrophic tyrosine kinase receptor",
           "actionType": "INHIBITOR",
@@ -1470,13 +1477,6 @@
           "actionType": "INHIBITOR",
           "mechanism": "Proto-oncogene tyrosine-protein kinase ROS inhibitor",
           "targetChemblId": "CHEMBL5568"
-        },
-        {
-          "gene": "ALK",
-          "prefName": "ALK tyrosine kinase receptor",
-          "actionType": "INHIBITOR",
-          "mechanism": "ALK tyrosine kinase receptor inhibitor",
-          "targetChemblId": "CHEMBL4247"
         }
       ]
     },
@@ -1498,18 +1498,18 @@
       "chemblId": "CHEMBL4650393",
       "targets": [
         {
-          "gene": "MS4A1",
-          "prefName": "B-lymphocyte antigen CD20",
-          "actionType": "BINDING AGENT",
-          "mechanism": "B-lymphocyte antigen CD20 binding agent",
-          "targetChemblId": "CHEMBL2058"
-        },
-        {
           "gene": "CD3E",
           "prefName": "T cell surface glycoprotein CD3",
           "actionType": "BINDING AGENT",
           "mechanism": "T cell surface glycoprotein CD3 binding agent",
           "targetChemblId": "CHEMBL2364168"
+        },
+        {
+          "gene": "MS4A1",
+          "prefName": "B-lymphocyte antigen CD20",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD20 binding agent",
+          "targetChemblId": "CHEMBL2058"
         }
       ]
     },
@@ -1721,6 +1721,13 @@
           "targetChemblId": "CHEMBL2835"
         },
         {
+          "gene": "JAK2",
+          "prefName": "Tyrosine-protein kinase JAK2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK2 inhibitor",
+          "targetChemblId": "CHEMBL2971"
+        },
+        {
           "gene": "JAK3",
           "prefName": "Tyrosine-protein kinase JAK3",
           "actionType": "INHIBITOR",
@@ -1733,13 +1740,6 @@
           "actionType": "INHIBITOR",
           "mechanism": "Tyrosine-protein kinase TYK2 inhibitor",
           "targetChemblId": "CHEMBL3553"
-        },
-        {
-          "gene": "JAK2",
-          "prefName": "Tyrosine-protein kinase JAK2",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tyrosine-protein kinase JAK2 inhibitor",
-          "targetChemblId": "CHEMBL2971"
         }
       ]
     },
@@ -1800,18 +1800,18 @@
       "chemblId": "CHEMBL3301622",
       "targets": [
         {
-          "gene": "FLT3",
-          "prefName": "Receptor-type tyrosine-protein kinase FLT3",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tyrosine-protein kinase receptor FLT3 inhibitor",
-          "targetChemblId": "CHEMBL1974"
-        },
-        {
           "gene": "AXL",
           "prefName": "Tyrosine-protein kinase receptor UFO",
           "actionType": "INHIBITOR",
           "mechanism": "Tyrosine-protein kinase receptor UFO inhibitor",
           "targetChemblId": "CHEMBL4895"
+        },
+        {
+          "gene": "FLT3",
+          "prefName": "Receptor-type tyrosine-protein kinase FLT3",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase receptor FLT3 inhibitor",
+          "targetChemblId": "CHEMBL1974"
         }
       ]
     },
@@ -1833,18 +1833,18 @@
       "chemblId": "CHEMBL4298092",
       "targets": [
         {
-          "gene": "MS4A1",
-          "prefName": "B-lymphocyte antigen CD20",
-          "actionType": "BINDING AGENT",
-          "mechanism": "B-lymphocyte antigen CD20 binding agent",
-          "targetChemblId": "CHEMBL2058"
-        },
-        {
           "gene": "CD3E",
           "prefName": "T cell surface glycoprotein CD3",
           "actionType": "BINDING AGENT",
           "mechanism": "T cell surface glycoprotein CD3 binding agent",
           "targetChemblId": "CHEMBL2364168"
+        },
+        {
+          "gene": "MS4A1",
+          "prefName": "B-lymphocyte antigen CD20",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD20 binding agent",
+          "targetChemblId": "CHEMBL2058"
         }
       ]
     },
@@ -1905,18 +1905,18 @@
       "chemblId": "CHEMBL2108427",
       "targets": [
         {
-          "gene": "LHCGR",
-          "prefName": "Lutropin-choriogonadotropic hormone receptor",
-          "actionType": "AGONIST",
-          "mechanism": "Luteinizing hormone/Choriogonadotropin receptor agonist",
-          "targetChemblId": "CHEMBL1854"
-        },
-        {
           "gene": "FSHR",
           "prefName": "Follicle-stimulating hormone receptor",
           "actionType": "AGONIST",
           "mechanism": "Follicle stimulating hormone receptor agonist",
           "targetChemblId": "CHEMBL2024"
+        },
+        {
+          "gene": "LHCGR",
+          "prefName": "Lutropin-choriogonadotropic hormone receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Luteinizing hormone/Choriogonadotropin receptor agonist",
+          "targetChemblId": "CHEMBL1854"
         }
       ]
     },
@@ -2003,18 +2003,18 @@
       "chemblId": "CHEMBL4297991",
       "targets": [
         {
-          "gene": "IL3RA",
-          "prefName": "Interleukin-3 receptor subunit alpha",
-          "actionType": "BINDING AGENT",
-          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
-          "targetChemblId": "CHEMBL3712987"
-        },
-        {
           "gene": null,
           "prefName": "DNA",
           "actionType": "DISRUPTING AGENT",
           "mechanism": "DNA disrupting agent",
           "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "IL3RA",
+          "prefName": "Interleukin-3 receptor subunit alpha",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
+          "targetChemblId": "CHEMBL3712987"
         }
       ]
     },
@@ -2677,18 +2677,18 @@
       "chemblId": "CHEMBL1094636",
       "targets": [
         {
-          "gene": "PARP2",
-          "prefName": "Poly [ADP-ribose] polymerase 2",
-          "actionType": "INHIBITOR",
-          "mechanism": "Poly [ADP-ribose] polymerase 2 inhibitor",
-          "targetChemblId": "CHEMBL5366"
-        },
-        {
           "gene": "PARP1",
           "prefName": "Poly [ADP-ribose] polymerase 1",
           "actionType": "INHIBITOR",
           "mechanism": "Poly [ADP-ribose] polymerase-1 inhibitor",
           "targetChemblId": "CHEMBL3105"
+        },
+        {
+          "gene": "PARP2",
+          "prefName": "Poly [ADP-ribose] polymerase 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Poly [ADP-ribose] polymerase 2 inhibitor",
+          "targetChemblId": "CHEMBL5366"
         }
       ]
     },
@@ -2775,18 +2775,18 @@
       "chemblId": "CHEMBL4298084",
       "targets": [
         {
-          "gene": "MS4A1",
-          "prefName": "B-lymphocyte antigen CD20",
-          "actionType": "BINDING AGENT",
-          "mechanism": "B-lymphocyte antigen CD20 binding agent",
-          "targetChemblId": "CHEMBL2058"
-        },
-        {
           "gene": "CD3E",
           "prefName": "T cell surface glycoprotein CD3",
           "actionType": "BINDING AGENT",
           "mechanism": "T cell surface glycoprotein CD3 binding agent",
           "targetChemblId": "CHEMBL2364168"
+        },
+        {
+          "gene": "MS4A1",
+          "prefName": "B-lymphocyte antigen CD20",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD20 binding agent",
+          "targetChemblId": "CHEMBL2058"
         }
       ]
     },
@@ -3037,18 +3037,18 @@
           "targetChemblId": "CHEMBL202"
         },
         {
-          "gene": "TYMS",
-          "prefName": "Thymidylate synthase",
-          "actionType": "INHIBITOR",
-          "mechanism": "Thymidylate synthase inhibitor",
-          "targetChemblId": "CHEMBL1952"
-        },
-        {
           "gene": "GART",
           "prefName": "Trifunctional purine biosynthetic protein adenosine-3",
           "actionType": "INHIBITOR",
           "mechanism": "GAR transformylase inhibitor",
           "targetChemblId": "CHEMBL3972"
+        },
+        {
+          "gene": "TYMS",
+          "prefName": "Thymidylate synthase",
+          "actionType": "INHIBITOR",
+          "mechanism": "Thymidylate synthase inhibitor",
+          "targetChemblId": "CHEMBL1952"
         }
       ]
     },
@@ -3123,18 +3123,18 @@
       "chemblId": "CHEMBL4297991",
       "targets": [
         {
-          "gene": "IL3RA",
-          "prefName": "Interleukin-3 receptor subunit alpha",
-          "actionType": "BINDING AGENT",
-          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
-          "targetChemblId": "CHEMBL3712987"
-        },
-        {
           "gene": null,
           "prefName": "DNA",
           "actionType": "DISRUPTING AGENT",
           "mechanism": "DNA disrupting agent",
           "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "IL3RA",
+          "prefName": "Interleukin-3 receptor subunit alpha",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
+          "targetChemblId": "CHEMBL3712987"
         }
       ]
     },
@@ -3301,6 +3301,13 @@
       "chemblId": "CHEMBL4298138",
       "targets": [
         {
+          "gene": "CD74",
+          "prefName": "CD74-ROS1",
+          "actionType": "INHIBITOR",
+          "mechanism": "CD74-ROS1 inhibitor",
+          "targetChemblId": "CHEMBL4680046"
+        },
+        {
           "gene": "NTRK1",
           "prefName": "High affinity nerve growth factor receptor",
           "actionType": "INHIBITOR",
@@ -3315,13 +3322,6 @@
           "targetChemblId": "CHEMBL4898"
         },
         {
-          "gene": "ROS1",
-          "prefName": "Proto-oncogene tyrosine-protein kinase ROS",
-          "actionType": "INHIBITOR",
-          "mechanism": "Proto-oncogene tyrosine-protein kinase ROS inhibitor",
-          "targetChemblId": "CHEMBL5568"
-        },
-        {
           "gene": "NTRK3",
           "prefName": "NT-3 growth factor receptor",
           "actionType": "INHIBITOR",
@@ -3329,11 +3329,11 @@
           "targetChemblId": "CHEMBL5608"
         },
         {
-          "gene": "CD74",
-          "prefName": "CD74-ROS1",
+          "gene": "ROS1",
+          "prefName": "Proto-oncogene tyrosine-protein kinase ROS",
           "actionType": "INHIBITOR",
-          "mechanism": "CD74-ROS1 inhibitor",
-          "targetChemblId": "CHEMBL4680046"
+          "mechanism": "Proto-oncogene tyrosine-protein kinase ROS inhibitor",
+          "targetChemblId": "CHEMBL5568"
         }
       ]
     },
@@ -3349,18 +3349,18 @@
           "targetChemblId": "CHEMBL1985"
         },
         {
-          "gene": "GLP1R",
-          "prefName": "Glucagon-like peptide 1 receptor",
-          "actionType": "AGONIST",
-          "mechanism": "Glucagon-like peptide 1 receptor agonist",
-          "targetChemblId": "CHEMBL1784"
-        },
-        {
           "gene": "GIPR",
           "prefName": "Gastric inhibitory polypeptide receptor",
           "actionType": "AGONIST",
           "mechanism": "Gastric inhibitory polypeptide receptor agonist",
           "targetChemblId": "CHEMBL4383"
+        },
+        {
+          "gene": "GLP1R",
+          "prefName": "Glucagon-like peptide 1 receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Glucagon-like peptide 1 receptor agonist",
+          "targetChemblId": "CHEMBL1784"
         }
       ]
     },
@@ -3480,18 +3480,18 @@
       "chemblId": "CHEMBL4085457",
       "targets": [
         {
-          "gene": "JAK3",
-          "prefName": "Tyrosine-protein kinase JAK3",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tyrosine-protein kinase JAK3 inhibitor",
-          "targetChemblId": "CHEMBL2148"
-        },
-        {
           "gene": "ITK",
           "prefName": "TEC family kinase",
           "actionType": "INHIBITOR",
           "mechanism": "TEC family kinase inhibitor",
           "targetChemblId": "CHEMBL4296642"
+        },
+        {
+          "gene": "JAK3",
+          "prefName": "Tyrosine-protein kinase JAK3",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK3 inhibitor",
+          "targetChemblId": "CHEMBL2148"
         }
       ]
     },
@@ -3998,18 +3998,18 @@
       "chemblId": "CHEMBL3990032",
       "targets": [
         {
-          "gene": "TUBB4B",
-          "prefName": "Tubulin",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tubulin inhibitor",
-          "targetChemblId": "CHEMBL2095182"
-        },
-        {
           "gene": "MET",
           "prefName": "Hepatocyte growth factor receptor",
           "actionType": "BINDING AGENT",
           "mechanism": "Hepatocyte growth factor receptor binding agent",
           "targetChemblId": "CHEMBL3717"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
         }
       ]
     },

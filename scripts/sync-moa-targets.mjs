@@ -110,6 +110,13 @@ async function targetsForMolecule(chemblId) {
       targetChemblId: m.target_chembl_id ?? null,
     });
   }
+  // Deterministic order so unchanged data serializes byte-identically across runs.
+  targets.sort(
+    (a, b) =>
+      (a.gene ?? "~").localeCompare(b.gene ?? "~") ||
+      (a.prefName ?? "").localeCompare(b.prefName ?? "") ||
+      (a.targetChemblId ?? "").localeCompare(b.targetChemblId ?? ""),
+  );
   return targets;
 }
 
@@ -144,7 +151,19 @@ async function main() {
     resolved++;
   });
 
-  // 3. Write the generated database snapshot with provenance.
+  // 3. Write the snapshot — but only if the resolved targets actually changed,
+  // so scheduled (daily) runs don't produce no-op commits/redeploys.
+  const targets = Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b)));
+  let prev = null;
+  try {
+    prev = JSON.parse(fs.readFileSync(OUT, "utf8")).targets;
+  } catch {
+    /* first run */
+  }
+  if (prev && JSON.stringify(prev) === JSON.stringify(targets)) {
+    console.log(`\nNo changes (${Object.keys(targets).length} assets) — snapshot left untouched.`);
+    return;
+  }
   const payload = {
     _meta: {
       source: "ChEMBL (EMBL-EBI)",
@@ -155,11 +174,11 @@ async function main() {
       assetsScanned: uniqueAssets.length,
       assetsResolved: resolved,
     },
-    targets: Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b))),
+    targets,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(payload, null, 2) + "\n");
-  console.log(`\nResolved ${resolved}/${uniqueAssets.length} assets → ${path.relative(process.cwd(), OUT)}`);
+  console.log(`\nResolved ${resolved}/${uniqueAssets.length} assets → updated ${path.relative(process.cwd(), OUT)}`);
 }
 
 main().catch((e) => {
