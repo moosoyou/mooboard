@@ -49,7 +49,11 @@ const SPONSOR_ALIASES: SponsorTarget[] = [
   { symbol: "UCB.BR", company: "UCB", sponsorQuery: "UCB Biopharma" },
   { symbol: "4519.T", company: "Chugai", sponsorQuery: "Chugai" },
   { symbol: "4523.T", company: "Eisai", sponsorQuery: "Eisai" },
-  { symbol: "600276.SS", company: "Hengrui", sponsorQuery: "Jiangsu HengRui" },
+  // Hengrui files trials under several group entities (Jiangsu HengRui Medicine,
+  // Shanghai/Guangdong Hengrui Pharmaceutical). Query the group anchor so the
+  // consolidated pipeline is complete and consistent across its A- and H-share
+  // listings (600276.SS / 1276.HK); sponsorMatches still guards attribution.
+  { symbol: "600276.SS", company: "Hengrui", sponsorQuery: "Hengrui" },
   { symbol: "1093.HK", company: "CSPC Pharmaceutical", sponsorQuery: "CSPC" },
   { symbol: "1177.HK", company: "Sino Biopharm", sponsorQuery: "Chia Tai Tianqing" },
   { symbol: "TEVA", company: "Teva", sponsorQuery: "Teva" },

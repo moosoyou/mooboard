@@ -58,6 +58,20 @@ const GENERIC_TOKENS = new Set([
   "group",
 ]);
 
+// Geographic prefixes (Chinese provinces + major pharma-hub cities). Many Chinese
+// sponsors are "<Place> <Brand> Pharmaceutical", so a place name must NOT act as
+// a brand anchor — otherwise "Jiangsu Hengrui" would falsely match "Jiangsu
+// Simcere"/"Jiangsu Hansoh". Used to keep matching/anchoring brand-specific.
+const GEO_TOKENS = new Set<string>([
+  "jiangsu", "zhejiang", "guangdong", "shandong", "sichuan", "jiangxi", "hubei", "hunan",
+  "fujian", "anhui", "liaoning", "hebei", "henan", "shaanxi", "shanxi", "yunnan", "guangxi",
+  "gansu", "jilin", "heilongjiang", "hainan", "qinghai", "guizhou", "ningxia", "xinjiang",
+  "shanghai", "beijing", "tianjin", "chongqing", "shenzhen", "guangzhou", "suzhou", "hangzhou",
+  "nanjing", "chengdu", "wuhan", "qingdao", "dalian", "xiamen", "ningbo", "wuxi", "taizhou",
+  "lianyungang", "china", "chinese",
+]);
+const isGeo = (t: string) => GEO_TOKENS.has(t);
+
 const HEALTH_INDUSTRY_RE =
   /pharmaceutical|biotechnology|drug|health|medical|life science|diagnostic|therapeutic|genomic|hospital|clinical|medtech/i;
 
@@ -125,7 +139,10 @@ function anchorTokens(name: string): Set<string> {
 export function distinctiveAnchor(name: string | undefined | null): string {
   if (!name) return "";
   const toks = tokenize(name).filter((t) => t.length >= 4 && !GENERIC_TOKENS.has(t));
-  return toks.sort((a, b) => b.length - a.length)[0] ?? "";
+  // Prefer a brand token over a geographic one ("Jiangsu Hengrui" → "hengrui",
+  // not the province "jiangsu" which would over-fetch same-region companies).
+  toks.sort((a, b) => (isGeo(a) ? 1 : 0) - (isGeo(b) ? 1 : 0) || b.length - a.length);
+  return toks[0] ?? "";
 }
 
 /**
@@ -140,8 +157,16 @@ export function sponsorMatches(resolvedName: string | undefined | null, leadSpon
   const a = anchorTokens(resolvedName);
   const b = anchorTokens(leadSponsorName);
   if (a.size === 0 || b.size === 0) return false;
-  for (const t of a) if (b.has(t)) return true;
-  return false;
+  const shared = [...a].filter((t) => b.has(t));
+  if (shared.length === 0) return false;
+  // A shared brand (non-geographic) token is a real match.
+  if (shared.some((t) => !isGeo(t))) return true;
+  // Only a geographic token is shared (e.g. "Jiangsu") → accept ONLY if both
+  // names are place-only (no brand token at all); otherwise it's a same-region
+  // false positive between different companies.
+  const aHasBrand = [...a].some((t) => !isGeo(t));
+  const bHasBrand = [...b].some((t) => !isGeo(t));
+  return !aHasBrand && !bHasBrand;
 }
 
 /**

@@ -47,6 +47,23 @@ describe("distinctiveAnchor (fallback query)", () => {
     expect(distinctiveAnchor("Pharmaceuticals Inc")).toBe("");
     expect(distinctiveAnchor("")).toBe("");
   });
+
+  it("prefers the brand token over a geographic prefix", () => {
+    // "Jiangsu" (province) must not become the fallback anchor over the brand.
+    expect(distinctiveAnchor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.")).toBe("hengrui");
+    expect(distinctiveAnchor("Shanghai Junshi Biosciences")).toBe("junshi");
+  });
+});
+
+describe("sponsorMatches — geography is not a brand anchor", () => {
+  it("does NOT match different companies that share only a province", () => {
+    expect(sponsorMatches("Jiangsu Hengrui Pharmaceuticals Co.,Ltd", "Jiangsu Simcere Pharmaceutical Co., Ltd.")).toBe(false);
+    expect(sponsorMatches("Jiangsu Hengrui", "Jiangsu Hansoh Pharmaceutical Co., Ltd.")).toBe(false);
+  });
+  it("still matches the same brand across different group entities/regions", () => {
+    expect(sponsorMatches("Jiangsu Hengrui", "Shanghai Hengrui Pharmaceutical Co., Ltd.")).toBe(true);
+    expect(sponsorMatches("Hengrui", "Jiangsu HengRui Medicine Co., Ltd.")).toBe(true);
+  });
 });
 
 describe("sponsorMatches", () => {
