@@ -37,7 +37,7 @@ const OVERRIDE = new Map(FEATURED.map((f) => [f.symbol, f]));
 
 const UA = "Mooboard/1.0 public catalyst calendar";
 const CACHE_TTL = 6 * 60 * 60_000;
-const MAX_ROWS = 40;
+const MAX_ROWS = 120; // generous so a large preset (e.g. "Global 50") isn't truncated
 const MAX_SYMBOLS = 60; // bound fan-out; fits the curated "Global 50" preset + headroom
 const CONCURRENCY = 8;
 
@@ -302,11 +302,13 @@ export async function getCatalystCalendar(symbols: string[] = []): Promise<Catal
   }
 
   const seeded = seedRows(now).filter((r) => activeSymbols.has(r.symbol));
-  const rows = dedupeRows([...seeded, ...registryRows])
-    .sort((a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER))
-    .slice(0, MAX_ROWS);
-
-  const coveredSymbols = new Set(rows.map((r) => r.symbol)).size;
+  const ranked = dedupeRows([...seeded, ...registryRows]).sort(
+    (a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER),
+  );
+  // Coverage is computed from the full ranked set (before the display cap) so
+  // the banner count and per-chip "has catalyst" markers never under-report.
+  const covered = [...new Set(ranked.map((r) => r.symbol))];
+  const rows = ranked.slice(0, MAX_ROWS);
 
   return {
     rows,
@@ -314,7 +316,8 @@ export async function getCatalystCalendar(symbols: string[] = []): Promise<Catal
     lanes: laneStatuses(rows),
     mode: "public-data",
     personalized,
-    coveredSymbols,
+    coveredSymbols: covered.length,
+    covered,
     updatedAt: now,
     window: "forward calendar",
   };

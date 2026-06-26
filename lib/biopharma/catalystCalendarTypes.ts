@@ -64,8 +64,12 @@ export interface CatalystCalendarResponse {
   /** True when rows were resolved from the user's watchlist; false when we fell
    * back to the featured large-cap set (empty/non-biopharma watchlist). */
   personalized: boolean;
-  /** How many watchlist symbols resolved to at least one catalyst row. */
+  /** How many watchlist symbols resolved to at least one catalyst (pre display
+   * cap, so it never under-counts). */
   coveredSymbols: number;
+  /** The symbols that resolved to at least one catalyst — lets the UI mark
+   * tracked names with/without catalysts independent of the row display cap. */
+  covered: string[];
   updatedAt: number;
   window: string;
 }

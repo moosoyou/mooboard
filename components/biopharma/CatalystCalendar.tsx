@@ -299,18 +299,22 @@ export function CatalystCalendar({
           }`}
         >
           {calendar.personalized ? (
-            calendar.coveredSymbols > 0 ? (
-              <>
-                <span className="font-semibold text-accent-2">★ Your watchlist</span> ·{" "}
-                <span className="num text-text-dim">{calendar.coveredSymbols}</span> name
-                {calendar.coveredSymbols === 1 ? "" : "s"} with upcoming catalysts.
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-accent-2">★ Your watchlist</span> · no upcoming catalysts for your
-                tracked names yet — they&apos;ll appear here as dates enter the public lanes.
-              </>
-            )
+            <>
+              <span className="font-semibold text-accent-2">★ Your watchlist</span>
+              {watchlist ? (
+                <>
+                  {" "}· <span className="num text-text-dim">{watchlist.symbols.length}</span> tracked
+                </>
+              ) : null}
+              {calendar.coveredSymbols > 0 ? (
+                <>
+                  {" "}· <span className="num text-text-dim">{calendar.coveredSymbols}</span> with upcoming catalysts
+                  {" "}<span className="text-text-faint">(the rest have none in view yet)</span>.
+                </>
+              ) : (
+                <> · no upcoming catalysts for your tracked names yet — they&apos;ll appear as dates enter the public lanes.</>
+              )}
+            </>
           ) : (
             <>
               <span className="font-semibold text-text-dim">Featured large-caps</span> · add biopharma names below to
@@ -338,7 +342,7 @@ export function CatalystCalendar({
                 All
               </button>
               {watchlist.symbols.map((s) => {
-                const hasRows = tickers.includes(s);
+                const hasRows = (calendar.covered ?? []).includes(s);
                 return (
                   <span
                     key={s}
