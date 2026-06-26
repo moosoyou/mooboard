@@ -7,6 +7,7 @@ import {
   type PipelineProgram,
 } from "@/lib/biopharma/pipelineStats";
 import { therapeuticArea, type TherapeuticArea } from "@/lib/biopharma/therapeuticArea";
+import { moaTarget, MOA_SOURCE, type MoaResult } from "@/lib/biopharma/moaTargets";
 
 const AREA_COLOR: Record<TherapeuticArea, string> = {
   Oncology: "#ec4899",
@@ -76,13 +77,53 @@ function PhaseCell({ programs, phase }: { programs: PipelineProgram[]; phase: Pi
   );
 }
 
+/** The molecular-target line under an asset. ChEMBL-verified targets render
+ * plainly; disclosure-tier targets get a dotted underline + a linked "disclosed"
+ * marker carrying the source citation, so the two tiers are never conflated. */
+function TargetLabel({ moa }: { moa: MoaResult | null }) {
+  if (!moa) return null;
+  if (moa.source === "chembl") return <span className="text-text-dim"> · {moa.label}</span>;
+  return (
+    <span className="text-text-dim">
+      {" · "}
+      <span
+        className="border-b border-dotted border-text-faint"
+        title={moa.citation ? `Disclosed target (not yet in ChEMBL): "${moa.citation.quote}"` : undefined}
+      >
+        {moa.label}
+      </span>
+      {moa.citation && (
+        <a
+          href={moa.citation.url}
+          target="_blank"
+          rel="nofollow noopener noreferrer"
+          className="ml-0.5 align-super text-[8px] uppercase tracking-wider text-accent-2 hover:underline"
+          title="View source disclosure"
+        >
+          disclosed↗
+        </a>
+      )}
+    </span>
+  );
+}
+
 /**
  * Server-safe (pure) clinical-pipeline matrix: assets as rows, Phase 1/2/3 as
  * columns, indication chips colored by therapeutic area and linking to the
  * trial. Desktop = aligned grid; mobile = stacked per-asset cards with phase
  * labels. `maxAssets` caps the rows (in-app dense view); omit to show all (SSR).
  */
-export function PipelineMatrix({ data, maxAssets }: { data: PipelineData; maxAssets?: number }) {
+export function PipelineMatrix({
+  data,
+  maxAssets,
+  stickyLegend = false,
+}: {
+  data: PipelineData;
+  maxAssets?: number;
+  /** Pin the therapeutic-area legend to the top while scrolling (in-app deep
+   * pipelines). SSR pages read top-down, so they leave it inline. */
+  stickyLegend?: boolean;
+}) {
   const devAssets: DevAsset[] = data.assets
     .map((a) => {
       const devPrograms = a.programs.filter((p) => MATRIX_PHASES.includes(p.phase));
@@ -98,6 +139,27 @@ export function PipelineMatrix({ data, maxAssets }: { data: PipelineData; maxAss
   const hidden = devAssets.length - shown.length;
   const ph4 = data.phaseCounts["Phase 4"];
 
+  // Only the areas actually present in this pipeline, in canonical order — so
+  // the legend stays a quick key, not an exhaustive taxonomy.
+  const presentAreas = (Object.keys(AREA_COLOR) as TherapeuticArea[]).filter((area) =>
+    shown.some((a) => a.devPrograms.some((p) => therapeuticArea(p.indication) === area)),
+  );
+
+  // Resolve each asset's target once; flag if any came from the disclosure tier
+  // (so the footnote only appears when relevant).
+  const moaByKey = new Map(shown.map((a) => [a.assetKey, moaTarget(a.asset)]));
+  const hasDisclosed = [...moaByKey.values()].some((m) => m?.source === "disclosure");
+
+  // In the in-app dense view (stickyLegend), each asset's header pins on mobile
+  // beneath the legend bar, so the asset name/target stays visible while
+  // scrolling its (possibly long) indication list. SSR pages read top-down →
+  // plain stacked header.
+  const assetHeadClass =
+    "flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-col sm:items-start" +
+    (stickyLegend
+      ? " sticky top-8 z-10 -mx-3 border-b border-border/40 bg-panel px-3 py-1.5 sm:static sm:top-auto sm:z-auto sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0"
+      : "");
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-faint">
@@ -109,24 +171,45 @@ export function PipelineMatrix({ data, maxAssets }: { data: PipelineData; maxAss
         {ph4 > 0 && <span className="text-text-faint">· {ph4} post-marketing (Ph4)</span>}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border">
-        {/* Desktop column headers */}
-        <div className="hidden grid-cols-[170px_1fr_1fr_1fr] gap-2 border-b border-border bg-panel-2/50 px-3 py-2 text-[9px] font-semibold uppercase tracking-wider text-text-faint sm:grid">
-          <span>Asset</span>
-          <span>Phase 1</span>
-          <span>Phase 2</span>
-          <span>Phase 3</span>
+      <div className="rounded-lg border border-border">
+        {/* Pinned header: therapeutic-area legend + column labels. overflow-hidden
+            lives here (not on the box) so the corners clip while position:sticky
+            still resolves to the scroll container. */}
+        <div
+          className={`overflow-hidden rounded-t-lg ${stickyLegend ? "sticky top-0 z-20 bg-panel shadow-sm" : ""}`}
+        >
+          {presentAreas.length > 0 && (
+            // Mobile: a single fixed-height row (h-8, horizontally scrollable) so
+            // per-asset headers can pin at a known offset beneath it. Desktop: wraps.
+            <div className="flex h-8 items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-border bg-panel-2/60 px-3 text-[10px] sm:h-auto sm:flex-wrap sm:gap-y-1 sm:overflow-visible sm:whitespace-normal sm:py-1.5">
+              <span className="shrink-0 uppercase tracking-wider text-text-faint">Areas</span>
+              {presentAreas.map((area) => (
+                <span key={area} className="flex shrink-0 items-center gap-1 text-text-dim">
+                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: AREA_COLOR[area] }} />
+                  {area}
+                </span>
+              ))}
+            </div>
+          )}
+          {/* Desktop column headers */}
+          <div className="hidden grid-cols-[170px_1fr_1fr_1fr] gap-2 border-b border-border bg-panel-2/50 px-3 py-2 text-[9px] font-semibold uppercase tracking-wider text-text-faint sm:grid">
+            <span>Asset</span>
+            <span>Phase 1</span>
+            <span>Phase 2</span>
+            <span>Phase 3</span>
+          </div>
         </div>
         {shown.map((a) => (
           <div
             key={a.assetKey}
             className="grid grid-cols-1 gap-x-2 border-b border-border/50 px-3 py-2 last:border-b-0 sm:grid-cols-[170px_1fr_1fr_1fr] sm:items-start"
           >
-            <div className="flex items-center gap-2 sm:flex-col sm:items-start sm:gap-0.5">
+            <div className={assetHeadClass}>
               <span className="text-[13px] font-semibold leading-tight text-text">{a.asset}</span>
               <span className="flex items-center gap-1 text-[10px] text-text-faint">
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: AREA_COLOR[a.area] }} />
                 {a.area}
+                <TargetLabel moa={moaByKey.get(a.assetKey) ?? null} />
               </span>
             </div>
             <PhaseCell programs={a.devPrograms} phase="Phase 1" />
@@ -144,8 +227,15 @@ export function PipelineMatrix({ data, maxAssets }: { data: PipelineData; maxAss
       <p className="text-[10px] leading-snug text-text-faint">
         Active registered Phase 1–3 trials from ClinicalTrials.gov — not the company&apos;s official IR pipeline (no
         preclinical or undisclosed assets). Grouped by trial intervention name; therapeutic area is auto-categorized.
-        Each indication links to its trial.
+        Each indication links to its trial. Molecular targets sourced from {MOA_SOURCE}.
       </p>
+      {hasDisclosed && (
+        <p className="text-[10px] leading-snug text-text-faint">
+          <span className="border-b border-dotted border-text-faint">Dotted</span> targets marked{" "}
+          <span className="uppercase tracking-wider text-accent-2">disclosed↗</span> aren&apos;t yet in ChEMBL — they&apos;re
+          taken from a company/regulatory disclosure; click the marker for the source.
+        </p>
+      )}
     </div>
   );
 }

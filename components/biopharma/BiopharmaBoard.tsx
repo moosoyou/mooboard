@@ -170,7 +170,15 @@ export function BiopharmaBoard() {
             }}
           />
         ) : filter === "pipeline" ? (
-          <BiopharmaPipeline symbols={bioWatch.symbols} />
+          <BiopharmaPipeline
+            watchlist={{
+              symbols: bioWatch.symbols,
+              add: bioWatch.add,
+              remove: bioWatch.remove,
+              loadPreset: bioWatch.loadPreset,
+              clear: bioWatch.clear,
+            }}
+          />
         ) : filter === "capital-flow" ? (
           <CapitalFlow
             data={capitalFlow}

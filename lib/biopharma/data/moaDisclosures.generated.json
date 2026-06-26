@@ -1,0 +1,26 @@
+{
+  "_meta": {
+    "source": "Public disclosure (web-extraction)",
+    "model": null,
+    "syncedAt": "2026-06-26T00:00:00.000Z",
+    "note": "Citation-gated: every entry carries a source URL + verbatim quote. Separate tier from ChEMBL. Populate/expand via `npm run sync:moa:disclosures`.",
+    "assetsScanned": 0,
+    "assetsFound": 2
+  },
+  "targets": {
+    "brenipatide": {
+      "asset": "Brenipatide",
+      "target": "GIP/GLP-1",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Brenipatide",
+      "quote": "Brenipatide is a dual agonist of glucagon-like peptide-1 (GLP-1) receptors and gastric inhibitory polypeptide (GIP) receptors.",
+      "model": "manual (verified)"
+    },
+    "ly3537031": {
+      "asset": "LY3537031",
+      "target": "GIP/GLP-1",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Brenipatide",
+      "quote": "Brenipatide is a dual agonist of glucagon-like peptide-1 (GLP-1) receptors and gastric inhibitory polypeptide (GIP) receptors.",
+      "model": "manual (verified)"
+    }
+  }
+}

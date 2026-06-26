@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sync:moa": "node scripts/sync-moa-targets.mjs",
+    "sync:moa:disclosures": "node scripts/sync-moa-disclosures.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.0",

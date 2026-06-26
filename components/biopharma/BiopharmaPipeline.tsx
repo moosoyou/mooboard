@@ -2,16 +2,33 @@
 
 import { useState } from "react";
 import { usePipeline } from "@/lib/hooks";
+import { SymbolSearch } from "@/components/SymbolSearch";
+import { PresetMenu } from "@/components/PresetMenu";
+import { PRESETS } from "@/lib/presets";
 import { PipelineMatrix } from "./PipelineMatrix";
 
 // Quick-pick large-caps when the biopharma watchlist is empty, so the tab is
-// useful immediately (viewing only — doesn't touch the watchlist).
+// useful immediately (viewing only — these aren't added to the watchlist).
 const SUGGESTED = ["LLY", "MRK", "PFE", "NVO", "ABBV", "JNJ"];
 
-export function BiopharmaPipeline({ symbols }: { symbols: string[] }) {
-  const tickers = symbols.length ? symbols : SUGGESTED;
+const BIO_PRESETS = PRESETS.filter((p) => p.class === "biopharma");
+
+interface WatchlistApi {
+  symbols: string[];
+  add: (s: string) => void;
+  remove: (s: string) => void;
+  loadPreset: (name: string, symbols: string[]) => void;
+  clear: () => void;
+}
+
+export function BiopharmaPipeline({ watchlist }: { watchlist: WatchlistApi }) {
+  const symbols = watchlist.symbols;
+  const hasList = symbols.length > 0;
+  // When the list is empty, suggest large-caps for browsing (view-only).
+  const tickers = hasList ? symbols : SUGGESTED;
   const [selected, setSelected] = useState<string | null>(null);
-  const active = selected ?? tickers[0] ?? null;
+  // Keep the active ticker valid even after the list changes underneath us.
+  const active = (selected && tickers.includes(selected) ? selected : null) ?? tickers[0] ?? null;
   const pipeline = usePipeline(active);
 
   return (
@@ -25,35 +42,79 @@ export function BiopharmaPipeline({ symbols }: { symbols: string[] }) {
         </p>
       </div>
 
-      {/* Company picker */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {symbols.length === 0 && (
-          <span className="mr-1 text-[10px] uppercase tracking-wider text-text-faint">Suggested ·</span>
-        )}
-        {tickers.map((t) => (
-          <button
-            key={t}
-            onClick={() => setSelected(t)}
-            aria-pressed={active === t}
-            className={`num rounded border px-2 py-0.5 text-[11px] font-medium ${
-              active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim hover:text-text"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
+      {/* Watchlist manager — same list that drives the Catalyst tab. Add/remove
+          here too, then pick a name to view its pipeline. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <span className="text-[10px] uppercase tracking-wider text-text-faint">
+          {hasList ? "Tracking" : "Suggested ·"}
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          {tickers.map((t) =>
+            hasList ? (
+              <span
+                key={t}
+                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                  active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim"
+                }`}
+              >
+                <button onClick={() => setSelected(t)} title={`View ${t} pipeline`} className="num">
+                  {t}
+                </button>
+                <button
+                  onClick={() => {
+                    watchlist.remove(t);
+                    if (selected === t) setSelected(null);
+                  }}
+                  title={`Remove ${t}`}
+                  aria-label={`Remove ${t} from biopharma watchlist`}
+                  className="text-text-faint hover:text-down"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : (
+              <button
+                key={t}
+                onClick={() => setSelected(t)}
+                aria-pressed={active === t}
+                className={`num rounded border px-2 py-0.5 text-[11px] font-medium ${
+                  active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim hover:text-text"
+                }`}
+              >
+                {t}
+              </button>
+            ),
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          <PresetMenu
+            presets={BIO_PRESETS}
+            onLoad={(p) => watchlist.loadPreset(p.label, p.symbols)}
+            onClear={watchlist.clear}
+          />
+          <div className="w-52">
+            <SymbolSearch
+              assetClass="equity"
+              onSelect={(sym) => {
+                watchlist.add(sym);
+                setSelected(sym);
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {!active ? (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center text-sm text-text-faint">
-          Add biopharma names in the Catalyst tab to see their pipelines.
+          Add a biopharma name above to see its pipeline.
         </div>
       ) : pipeline.isLoading ? (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center text-sm text-text-dim">
           Loading {active} pipeline…
         </div>
       ) : pipeline.data ? (
-        <PipelineMatrix data={pipeline.data} />
+        <PipelineMatrix data={pipeline.data} stickyLegend />
       ) : (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
           <p className="text-sm text-text-dim">No registered Phase 1–3 programs for {active}.</p>
