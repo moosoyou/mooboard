@@ -573,7 +573,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           </button>
         </div>
       </div>
-      <div className="relative min-w-0 flex-1 overflow-hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-text-faint">
             Loading chart…
@@ -586,7 +586,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           </div>
         )}
         {legend && (
-          <div className="pointer-events-none absolute left-2 top-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden rounded bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm">
+          <div className="pointer-events-none z-20 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden border-b border-border bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm sm:absolute sm:left-2 sm:top-2 sm:max-w-[calc(100%-1rem)] sm:shrink sm:rounded sm:border-0">
             <span className="font-semibold text-text">{fmtPair(symbol)}</span>
             {(() => {
               const up = legend.close >= legend.open;
@@ -626,7 +626,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
             })()}
           </div>
         )}
-        <div ref={containerRef} className="absolute inset-0" />
+        <div ref={containerRef} className="relative w-full flex-1 sm:absolute sm:inset-0" />
       </div>
     </div>
   );
