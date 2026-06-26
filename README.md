@@ -25,12 +25,23 @@ free data infrastructure.
 
 ## Capabilities
 
-- **Five workspaces** — Equity · Crypto · Heatmap · Calendar · Portfolio.
+- **Six workspaces** — Equity · Crypto · Heatmap · Biopharma · Calendar · Portfolio.
 - **Asset-class-aware navigation** — scoped search and independent watchlists per
   class; selecting any instrument anywhere opens its chart in context.
-- **In-house charting engine** (lightweight-charts) — EMA ribbon plus Stochastic
-  RSI, RSI, MACD, Bollinger Bands and volume; a crosshair OHLC legend; timeframes
-  from **1-minute to monthly** (including 4H / 6H / 12H); one-tap view reset.
+- **In-house charting engine** (lightweight-charts) — a collapsible EMA ribbon
+  (one-tap show/hide plus per-period toggles) alongside Stochastic RSI, RSI,
+  MACD, Bollinger Bands and volume; a crosshair OHLC legend; oscillator panes
+  that shrink on mobile so the price pane keeps the majority of the view;
+  timeframes from **1-minute to monthly** (including 4H / 6H / 12H); one-tap
+  view reset.
+- **Biopharma specialist lens** — an event feed (catalyst / clinical / deal /
+  regulatory / commercial) with a structured "So What" read-through plus
+  source-quality and confidence labels; a **watchlist-driven, globally-scoped
+  catalyst calendar** that resolves any biopharma ticker you follow (US, ADR or
+  foreign-listed) to its ClinicalTrials.gov Phase 2/3 readout windows, alongside
+  a source-linked AdCom / PDUFA / conference lane — grouped by time horizon with
+  one-click `.ics` export; and a capital-flow view. Optional, **off-by-default**
+  source-grounded LLM enrichment (OpenAI *or* Anthropic).
 - **Finviz-style heatmaps** — market-cap-weighted treemaps grouped by GICS
   sector, covering the top ~100 constituents of the S&P 500, Nasdaq 100, Russell
   2000, HKEX, Shanghai, KOSPI, KOSDAQ and Japan, alongside a live crypto and
@@ -57,6 +68,7 @@ reach the client. Timezone is **KST**.
 | [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding & open interest, crypto heatmap | free, keyless |
 | Yahoo Finance | charts (ex-crypto), international/FX quotes, market caps, and the per-sector **screener** powering the US + APAC equity heatmaps | free, keyless |
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
+| [ClinicalTrials.gov](https://clinicaltrials.gov) | global Phase 2/3 trial primary-completion windows for the biopharma catalyst calendar | free, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 - **Instrument routing:** crypto (`BTC-USD`) and tradfi perps (`AAPL-XYZ`) →
@@ -64,6 +76,13 @@ reach the client. Timezone is **KST**.
   international (`2269.HK`) and FX (`EURUSD=X`) → Yahoo.
 - A single free **Finnhub** key activates live US quotes/news; all other coverage
   (charts, international, crypto, FX, heatmaps) operates with **no key**.
+- The **biopharma catalyst calendar** resolves each watchlist ticker to its
+  ClinicalTrials.gov lead sponsor via the quote provider's company profile, with
+  an attribution guard before any trial is shown; an empty or non-biopharma
+  watchlist falls back to a featured large-cap set.
+- Optional biopharma **LLM enrichment** uses OpenAI *or* Anthropic when
+  `BIOPHARMA_LLM_PROVIDER` and the matching key are configured; it is **off by
+  default**, source-grounded, and degrades silently to the deterministic layer.
 - Heatmap providers degrade gracefully to a curated basket when unreachable.
 - Quotes are polled (≈15-minute delay for non-US instruments); live WebSocket
   streaming is US-equity only and falls back to polling on serverless hosts.
@@ -95,47 +114,52 @@ never committed). Every push to `main` triggers an automatic redeploy.
 ```
 app/
   api/{quote,candles,news,search,status,movers,marketcap,heatmap,calendar,stream}/route.ts
+  api/biopharma/{events,catalysts,capital-flow,enrich}/route.ts
   page.tsx               workspaces, navigation, theme toggle, layout, footer
   layout.tsx             metadata + social cards, no-flash theme bootstrap
   opengraph-image.tsx    branded share card · apple-icon.tsx · icon.svg
   globals.css            light/dark design tokens
 components/   Watchlist, WatchlistSelector, PresetMenu, PriceChart, LightweightChart,
               NewsFeed, SymbolSearch, MoversPanel, PortfolioPanel, CalendarPanel,
-              TickerTape, Clock, StatusBanner, ThemeToggle
+              TickerTape, Clock, StatusBanner, ThemeToggle, EquitySignalPanel
+  biopharma/  BiopharmaBoard, EventCard, EventDrawer, CatalystCalendar,
+              CapitalFlow, BiopharmaPMLens, SoWhatBlock, badges
 lib/
   providers.ts     server data layer (Finnhub, Yahoo crumb/FX, Yahoo screener)
   hyperliquid.ts   crypto + tradfi perps (quotes / candles / market)
   naver.ts         full-depth KOSPI/KOSDAQ heatmap + sectors
+  biopharma/       specialist lens — event engine, classification, source/relevance
+                   scoring, catalyst calendar (ClinicalTrials.gov + seed), optional
+                   provider-agnostic LLM enrichment (llm/)
   hooks.ts · useWatchlists.ts · usePortfolio.ts · useChartPrefs.ts · useTheme.ts
   useTradeStream.ts · regions.ts · presets.ts · sectors.ts · format.ts
 ```
 
 ## Roadmap
 
-The near-term focus is to evolve Mooboard from a broad-market dashboard into a
-**biopharma / biotech research cockpit** — surfacing the catalysts that actually
-move the sector.
+Mooboard is evolving from a broad-market dashboard into a **biopharma / biotech
+research cockpit** — surfacing the catalysts that actually move the sector.
 
-**Catalyst intelligence**
+**Delivered**
 
-- **R&D catalyst calendar** — PDUFA action dates, FDA advisory-committee
-  meetings, and clinical readout windows, mapped to watchlist names.
-- **Clinical data readouts** — pipeline tracking by phase and indication, with
-  primary-endpoint readout timing and historical outcome context.
+- **Watchlist-driven catalyst calendar** — global ClinicalTrials.gov Phase 2/3
+  readout windows for any biopharma ticker you follow, plus a source-linked
+  AdCom / PDUFA / conference lane, grouped by time horizon with `.ics` export.
+- **Clinical readout tracking** — by phase and indication, sourced from the
+  trial registry rather than the news tape.
+- **Sector-specific newsflow** — a biopharma event feed (catalyst / clinical /
+  deal / regulatory / commercial) with entity tagging, a structured "So What"
+  read-through, source-quality / confidence labels, and optional source-grounded
+  LLM enrichment.
+- **Capital-flow view** — deal and financing activity across the lens.
+
+**Planned**
+
 - **Regulatory tracker** — FDA/EMA decisions and designations (Breakthrough,
-  Fast Track, Orphan Drug, Priority Review).
-
-**Flow & positioning**
-
-- **Deal flow & volume** — M&A, in/out-licensing and financings (follow-ons,
-  PIPEs), plus unusual-volume detection around catalyst dates.
-- **Catalyst-weighted watchlists** — group holdings by therapeutic area,
-  modality, and clinical stage.
-
-**Coverage & alerts**
-
-- **Sector-specific news** — curated biotech/pharma newsflow (approvals, CRLs,
-  trial results) with entity tagging and catalyst linkage.
+  Fast Track, Orphan Drug, Priority Review), promoting verified rows into the
+  official-source calendar lanes.
+- **Unusual-volume detection** around catalyst dates; **catalyst-weighted
+  watchlists** grouped by therapeutic area, modality, and clinical stage.
 - **Biotech heatmaps** — XBI-style sector breadth across US, HK/China A-H, and
   global biopharma.
 - **Price / catalyst alerts** and **saved workspaces** (layout, symbol,
