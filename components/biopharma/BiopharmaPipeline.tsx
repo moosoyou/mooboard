@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { usePipeline } from "@/lib/hooks";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
 import { PRESETS } from "@/lib/presets";
+import type { PipelineProgram } from "@/lib/biopharma/pipelineStats";
 import { PipelineMatrix } from "./PipelineMatrix";
+import { TrialDrawer } from "./TrialDrawer";
 
 // Quick-pick large-caps when the biopharma watchlist is empty, so the tab is
 // useful immediately (viewing only — these aren't added to the watchlist).
@@ -40,6 +43,7 @@ export function BiopharmaPipeline({
   const active = symbol ?? base[0] ?? null;
   const tickers = active && !base.includes(active) ? [active, ...base] : base;
   const pipeline = usePipeline(active);
+  const [openProgram, setOpenProgram] = useState<PipelineProgram | null>(null);
   const select = (s: string) => onSelectSymbol?.(s);
   // Removing the active company falls back to another tracked name (or clears).
   const removeTicker = (t: string) => {
@@ -48,7 +52,7 @@ export function BiopharmaPipeline({
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-3">
+    <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pb-16 pt-3">
       <div className="rounded-lg border border-border bg-panel-2/40 p-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Clinical pipeline</div>
         <p className="mt-1 max-w-3xl text-[12px] leading-snug text-text-faint">
@@ -127,7 +131,7 @@ export function BiopharmaPipeline({
           Loading {active} pipeline…
         </div>
       ) : pipeline.data ? (
-        <PipelineMatrix data={pipeline.data} stickyLegend />
+        <PipelineMatrix data={pipeline.data} stickyLegend onOpenTrial={setOpenProgram} />
       ) : (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
           <p className="text-sm text-text-dim">No registered Phase 1–3 programs for {active}.</p>
@@ -136,6 +140,15 @@ export function BiopharmaPipeline({
           </p>
         </div>
       )}
+
+      <TrialDrawer
+        program={openProgram}
+        company={pipeline.data?.company ?? active ?? ""}
+        symbol={active ?? ""}
+        onClose={() => setOpenProgram(null)}
+        onAddToWatch={watchlist.add}
+        watched={active ? watchlist.symbols.includes(active) : false}
+      />
     </div>
   );
 }

@@ -219,7 +219,7 @@ export function CapitalFlow({
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
+    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-16 pt-3 sm:px-4">
       <section className="rounded-xl border border-border bg-panel-2/40 p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

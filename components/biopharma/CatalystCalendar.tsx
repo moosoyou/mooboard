@@ -244,7 +244,7 @@ export function CatalystCalendar({
   const datedCount = filtered.filter((r) => r.timingStartMs != null).length;
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-3">
+    <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pb-16 pt-3">
       <div className="rounded-lg border border-border bg-panel-2/40 p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

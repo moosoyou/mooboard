@@ -189,6 +189,19 @@ export function usePipeline(symbol: string | null) {
   });
 }
 
+export function useTrialDetail(nct: string | null) {
+  return useQuery({
+    queryKey: ["biopharma", "trial", nct],
+    queryFn: () =>
+      fetchJson<{ trial: import("@/lib/biopharma/trialDetail").TrialDetail | null }>(
+        `/api/biopharma/trial?nct=${encodeURIComponent(nct!)}`,
+      ).then((d) => d.trial),
+    enabled: !!nct,
+    staleTime: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useBiopharmaCapitalFlow(window: CapitalFlowWindow) {
   return useQuery({
     queryKey: ["biopharma", "capital-flow", window],

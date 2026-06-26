@@ -167,6 +167,25 @@ export function BiopharmaBoard() {
               </>
             )}
           </span>
+          {/* Scope — makes clear when a count is watchlist-driven vs the curated
+              universe, so changing counts don't feel arbitrary. */}
+          {(() => {
+            const watchlistScoped = filter === "catalyst" || filter === "pipeline";
+            const trackedN = bioWatch.symbols.length;
+            const label = watchlistScoped ? (trackedN > 0 ? `Watchlist · ${trackedN}` : "Featured") : "Global";
+            return (
+              <span
+                title={
+                  watchlistScoped
+                    ? "Catalyst & Pipeline follow your Biopharma watchlist (manage it in the Catalyst tab). Empty list → featured large-caps."
+                    : "The event feed and Capital Flow cover the curated large-cap biopharma universe."
+                }
+                className="rounded border border-border px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-text-faint"
+              >
+                Scope · {label}
+              </span>
+            );
+          })()}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {FILTERS.map((f) => (
@@ -251,7 +270,7 @@ export function BiopharmaBoard() {
         ) : (
           <>
           {filter === "all" && <BiopharmaPMLens events={events} calendarRows={catalystCalendar?.rows ?? []} onOpen={setSelected} />}
-          <div className="mx-auto flex max-w-3xl flex-col gap-2.5 px-4 py-3">
+          <div className="mx-auto flex max-w-3xl flex-col gap-2.5 px-4 pb-16 pt-3">
             {fresh.map((e) => (
               <EventCard key={e.id} event={e} onOpen={setSelected} />
             ))}

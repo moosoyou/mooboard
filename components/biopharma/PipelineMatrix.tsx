@@ -26,19 +26,29 @@ type DevAsset = PipelineAsset & { devPrograms: PipelineProgram[] };
 
 const devTopRank = (a: DevAsset) => Math.max(...a.devPrograms.map((p) => PHASE_RANK[p.phase]));
 
-function Chip({ program }: { program: PipelineProgram }) {
+function Chip({ program, onOpenTrial }: { program: PipelineProgram; onOpenTrial?: (p: PipelineProgram) => void }) {
   const color = AREA_COLOR[program.area];
   const nct = program.trials[0]?.nctId;
   const count = program.trials.length;
   const label = `${program.indication}${count > 1 ? ` (${count})` : ""}`;
   const style = { color, background: `${color}1f`, border: `0.5px solid ${color}55` };
   const cls = "inline-block rounded-full px-2 py-0.5 text-[11px] leading-tight";
+  const title = `${program.indication} · ${program.phase} · ${count} trial${count > 1 ? "s" : ""}`;
+  // In-app: open the Mooboard trial drawer (stay in the dashboard). SSR pages
+  // (no onOpenTrial) keep a crawlable external link.
+  if (onOpenTrial) {
+    return (
+      <button type="button" onClick={() => onOpenTrial(program)} title={`${title} — view trial detail`} className={`${cls} text-left hover:brightness-125`} style={style}>
+        {label}
+      </button>
+    );
+  }
   return nct ? (
     <a
       href={`https://clinicaltrials.gov/study/${nct}`}
       target="_blank"
       rel="nofollow noopener noreferrer"
-      title={`${program.indication} · ${program.phase} · ${count} trial${count > 1 ? "s" : ""}`}
+      title={title}
       className={`${cls} hover:brightness-125`}
       style={style}
     >
@@ -51,7 +61,15 @@ function Chip({ program }: { program: PipelineProgram }) {
   );
 }
 
-function PhaseCell({ programs, phase }: { programs: PipelineProgram[]; phase: PipelinePhase }) {
+function PhaseCell({
+  programs,
+  phase,
+  onOpenTrial,
+}: {
+  programs: PipelineProgram[];
+  phase: PipelinePhase;
+  onOpenTrial?: (p: PipelineProgram) => void;
+}) {
   const items = programs.filter((p) => p.phase === phase);
   if (items.length === 0) return <div className="hidden sm:block" />;
   return (
@@ -59,7 +77,7 @@ function PhaseCell({ programs, phase }: { programs: PipelineProgram[]; phase: Pi
       <span className="text-[8px] font-semibold uppercase tracking-wider text-text-faint sm:hidden">{phase}</span>
       <div className="flex flex-wrap gap-1">
         {items.map((p) => (
-          <Chip key={`${p.indication}-${p.phase}`} program={p} />
+          <Chip key={`${p.indication}-${p.phase}`} program={p} onOpenTrial={onOpenTrial} />
         ))}
       </div>
     </div>
@@ -106,12 +124,16 @@ export function PipelineMatrix({
   data,
   maxAssets,
   stickyLegend = false,
+  onOpenTrial,
 }: {
   data: PipelineData;
   maxAssets?: number;
   /** Pin the therapeutic-area legend to the top while scrolling (in-app deep
    * pipelines). SSR pages read top-down, so they leave it inline. */
   stickyLegend?: boolean;
+  /** In-app: open the Mooboard trial drawer instead of an external link. When
+   * omitted (SSR pages), chips stay crawlable ClinicalTrials.gov links. */
+  onOpenTrial?: (program: PipelineProgram) => void;
 }) {
   const devAssets: DevAsset[] = data.assets
     .map((a) => {
@@ -201,9 +223,9 @@ export function PipelineMatrix({
                 <TargetLabel moa={a.target ?? null} />
               </span>
             </div>
-            <PhaseCell programs={a.devPrograms} phase="Phase 1" />
-            <PhaseCell programs={a.devPrograms} phase="Phase 2" />
-            <PhaseCell programs={a.devPrograms} phase="Phase 3" />
+            <PhaseCell programs={a.devPrograms} phase="Phase 1" onOpenTrial={onOpenTrial} />
+            <PhaseCell programs={a.devPrograms} phase="Phase 2" onOpenTrial={onOpenTrial} />
+            <PhaseCell programs={a.devPrograms} phase="Phase 3" onOpenTrial={onOpenTrial} />
           </div>
         ))}
       </div>

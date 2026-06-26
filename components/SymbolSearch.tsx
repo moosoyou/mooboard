@@ -108,14 +108,14 @@ export function SymbolSearch({
             onFocus={() => setOpen(true)}
             placeholder={
               assetClass === "crypto"
-                ? "Search crypto / TradFi perp"
+                ? "Search crypto / perp"
                 : assetClass === "commodity"
-                  ? "Search commodity — Gold, Crude, Wheat…"
-                  : "Search ticker or company name"
+                  ? "Search commodity"
+                  : "Search ticker/company"
             }
             aria-label="Search symbols"
             aria-invalid={!!error}
-            className="num w-full bg-transparent text-sm text-text placeholder:text-text-faint outline-none"
+            className="num w-full min-w-0 truncate bg-transparent text-sm text-text placeholder:text-text-faint outline-none"
           />
         </div>
       </form>
