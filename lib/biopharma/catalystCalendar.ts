@@ -8,7 +8,7 @@ import type {
 import { catalystStats } from "./catalystCalendarStats";
 import { seedRows, seededLanes } from "./catalystSeed";
 import { resolveCompanyProfile } from "../providers";
-import { priorityForPhase, shouldQueryCatalysts, sponsorMatches, sponsorQuery } from "./catalystResolve";
+import { distinctiveAnchor, priorityForPhase, shouldQueryCatalysts, sponsorMatches, sponsorQuery } from "./catalystResolve";
 
 interface SponsorTarget {
   symbol: string;
@@ -152,28 +152,33 @@ function registryRow(
  * Restricting to active statuses (and sorting by soonest primary completion)
  * surfaces upcoming readouts — without it, high-volume sponsors (Roche, Eisai)
  * return mostly completed trials that the forward window then discards. */
-async function fetchStudies(sponsor: string): Promise<ClinicalTrialsStudy[]> {
+async function fetchStudies(queries: string[]): Promise<ClinicalTrialsStudy[]> {
   // Only trials whose primary completion is within ~30d-past..future, soonest
   // first, so the 25 we fetch are the imminent readouts (not the far-future or
-  // already-completed bulk of a high-volume sponsor).
+  // already-completed bulk of a high-volume sponsor). Try each sponsor query
+  // candidate (full name, then distinctive-anchor fallback) until one returns.
   const floor = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  const term =
-    `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3) ` +
-    `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION) ` +
-    `AND AREA[PrimaryCompletionDate]RANGE[${floor},MAX]`;
-  const params = new URLSearchParams({
-    "query.term": term,
-    pageSize: "25",
-    sort: "PrimaryCompletionDate:asc",
-    format: "json",
-  });
-  const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
-    headers: { "User-Agent": UA },
-    next: { revalidate: 0 },
-  });
-  if (!res.ok) return [];
-  const json = (await res.json()) as { studies?: ClinicalTrialsStudy[] };
-  return json.studies ?? [];
+  for (const sponsor of queries) {
+    const term =
+      `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3) ` +
+      `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION) ` +
+      `AND AREA[PrimaryCompletionDate]RANGE[${floor},MAX]`;
+    const params = new URLSearchParams({
+      "query.term": term,
+      pageSize: "25",
+      sort: "PrimaryCompletionDate:asc",
+      format: "json",
+    });
+    const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
+      headers: { "User-Agent": UA },
+      next: { revalidate: 0 },
+    });
+    if (!res.ok) continue;
+    const json = (await res.json()) as { studies?: ClinicalTrialsStudy[] };
+    const studies = json.studies ?? [];
+    if (studies.length) return studies;
+  }
+  return [];
 }
 
 /**
@@ -191,18 +196,23 @@ async function fetchStudies(sponsor: string): Promise<ClinicalTrialsStudy[]> {
  */
 export async function sponsorForSymbol(
   symbol: string,
-): Promise<{ company: string; query: string; matchName: string } | null> {
+): Promise<{ company: string; queries: string[]; matchName: string } | null> {
   const override = OVERRIDE.get(symbol);
   if (override) {
     // Match against the (verified) sponsor query, not the display company, so
     // aliases like JNJ→"Janssen" / MRNA→"ModernaTX" pass the attribution guard.
-    return { company: override.company, query: override.sponsorQuery, matchName: override.sponsorQuery };
+    return { company: override.company, queries: [override.sponsorQuery], matchName: override.sponsorQuery };
   }
   const profile = await resolveCompanyProfile(symbol);
   if (!profile.name || !shouldQueryCatalysts(profile.industry)) return null;
   const q = sponsorQuery(profile.name);
   if (!q) return null;
-  return { company: profile.name, query: q, matchName: profile.name };
+  // Primary = full (abbreviation-expanded) name; fallback = the distinctive
+  // anchor token, tried only if the full name returns nothing. sponsorMatches
+  // guards attribution for whichever query resolves.
+  const anchor = distinctiveAnchor(profile.name);
+  const queries = anchor && anchor.toLowerCase() !== q.toLowerCase() ? [q, anchor] : [q];
+  return { company: profile.name, queries, matchName: profile.name };
 }
 
 async function rowsForSymbol(symbol: string, verifiedAt: number): Promise<CatalystCalendarRow[]> {
@@ -217,7 +227,7 @@ async function rowsForSymbol(symbol: string, verifiedAt: number): Promise<Cataly
 
   let rows: CatalystCalendarRow[] = [];
   try {
-    const studies = await fetchStudies(sponsor.query);
+    const studies = await fetchStudies(sponsor.queries);
     rows = studies
       .map((study) => registryRow(study, { symbol, company: sponsor.company }, verifiedAt, sponsor.matchName))
       .filter((r): r is CatalystCalendarRow => r != null);

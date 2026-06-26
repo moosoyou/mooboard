@@ -21,18 +21,24 @@ type CtStudy = {
 
 /** All ongoing interventional trials for a sponsor (every phase), up to 200 —
  * the raw material for the pipeline matrix. */
-async function fetchPipelineStudies(sponsor: string): Promise<CtStudy[]> {
-  const term =
-    `AREA[LeadSponsorName]"${sponsor}" ` +
-    `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION)`;
-  const params = new URLSearchParams({ "query.term": term, pageSize: "200", format: "json" });
-  const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
-    headers: { "User-Agent": UA },
-    next: { revalidate: 0 },
-  });
-  if (!res.ok) return [];
-  const json = (await res.json()) as { studies?: CtStudy[] };
-  return json.studies ?? [];
+async function fetchPipelineStudies(queries: string[]): Promise<CtStudy[]> {
+  // Try each sponsor-query candidate (full name, then distinctive-anchor
+  // fallback) until one returns studies; sponsorMatches then guards attribution.
+  for (const sponsor of queries) {
+    const term =
+      `AREA[LeadSponsorName]"${sponsor}" ` +
+      `AND AREA[OverallStatus](RECRUITING OR ACTIVE_NOT_RECRUITING OR NOT_YET_RECRUITING OR ENROLLING_BY_INVITATION)`;
+    const params = new URLSearchParams({ "query.term": term, pageSize: "200", format: "json" });
+    const res = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, {
+      headers: { "User-Agent": UA },
+      next: { revalidate: 0 },
+    });
+    if (!res.ok) continue;
+    const json = (await res.json()) as { studies?: CtStudy[] };
+    const studies = json.studies ?? [];
+    if (studies.length) return studies;
+  }
+  return [];
 }
 
 /**
@@ -55,7 +61,7 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
 
   let data: PipelineData | null = null;
   try {
-    const studies = await fetchPipelineStudies(sponsor.query);
+    const studies = await fetchPipelineStudies(sponsor.queries);
     const raw: RawStudy[] = studies
       .filter((s) => sponsorMatches(sponsor.matchName, s.protocolSection?.sponsorCollaboratorsModule?.leadSponsor?.name))
       .map((s) => {

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  distinctiveAnchor,
+  expandAbbreviations,
   priorityForPhase,
   shouldQueryCatalysts,
   sponsorMatches,
@@ -20,10 +22,30 @@ describe("sponsorQuery", () => {
     expect(sponsorQuery("Takeda Pharmaceutical Company Limited")).toBe("Takeda Pharmaceutical");
   });
 
+  it("expands abbreviations CT.gov indexes in full (fixes the Hanmi 'Pharm.' miss)", () => {
+    // Yahoo renders these abbreviated; CT.gov files the full word.
+    expect(sponsorQuery("Hanmi Pharm. Co., Ltd.")).toBe("Hanmi Pharmaceutical");
+    expect(sponsorQuery("Chong Kun Dang Pharm. Co., Ltd.")).toBe("Chong Kun Dang Pharmaceutical");
+    // Whole-word only — never alters "Pharma" / "Pharmaceuticals".
+    expect(sponsorQuery("Vertex Pharmaceuticals Incorporated")).toBe("Vertex Pharmaceuticals");
+    expect(expandAbbreviations("Genmab Pharma")).toBe("Genmab Pharma");
+  });
+
   it("returns empty for empty/null input", () => {
     expect(sponsorQuery("")).toBe("");
     expect(sponsorQuery(null)).toBe("");
     expect(sponsorQuery(undefined)).toBe("");
+  });
+});
+
+describe("distinctiveAnchor (fallback query)", () => {
+  it("returns the most distinctive ≥4-char non-generic token", () => {
+    expect(distinctiveAnchor("Hanmi Pharm. Co., Ltd.")).toBe("hanmi");
+    expect(distinctiveAnchor("Eli Lilly and Company")).toBe("lilly");
+  });
+  it("returns empty when nothing is distinctive enough", () => {
+    expect(distinctiveAnchor("Pharmaceuticals Inc")).toBe("");
+    expect(distinctiveAnchor("")).toBe("");
   });
 });
 
@@ -37,6 +59,12 @@ describe("sponsorMatches", () => {
   it("rejects a mismatched sponsor (false-positive guard)", () => {
     expect(sponsorMatches("Pfizer", "Moderna, Inc.")).toBe(false);
     expect(sponsorMatches("Regeneron Pharmaceuticals", "Sanofi")).toBe(false);
+  });
+
+  it("matches an abbreviated Yahoo name to the full CT.gov lead sponsor (Hanmi)", () => {
+    expect(sponsorMatches("Hanmi Pharm. Co., Ltd.", "Hanmi Pharmaceutical Company Limited")).toBe(true);
+    // and does NOT bleed across two different "… Pharm" sponsors (pharm is generic once expanded)
+    expect(sponsorMatches("Hanmi Pharm", "Yuhan Pharmaceutical")).toBe(false);
   });
 
   it("matches verified sponsor aliases against their CT.gov lead-sponsor names", () => {

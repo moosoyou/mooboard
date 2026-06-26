@@ -61,8 +61,30 @@ const GENERIC_TOKENS = new Set([
 const HEALTH_INDUSTRY_RE =
   /pharmaceutical|biotechnology|drug|health|medical|life science|diagnostic|therapeutic|genomic|hospital|clinical|medtech/i;
 
+// Common company-name abbreviations expanded to the full form ClinicalTrials.gov
+// indexes, so a Yahoo name like "Hanmi Pharm. Co., Ltd." resolves against the
+// registry's "Hanmi Pharmaceutical Company Limited". Whole-word only — never
+// matches inside "Pharmaceutical"/"Pharma".
+const ABBREVIATIONS: Record<string, string> = {
+  pharm: "pharmaceutical",
+  pharms: "pharmaceuticals",
+  labs: "laboratories",
+  lab: "laboratory",
+  mfg: "manufacturing",
+  intl: "international",
+  natl: "national",
+};
+const ABBREV_RE = /\b(pharms|pharm|labs|lab|mfg|intl|natl)\b/gi;
+export function expandAbbreviations(name: string): string {
+  return name.replace(ABBREV_RE, (m) => {
+    const full = ABBREVIATIONS[m.toLowerCase()];
+    if (!full) return m;
+    return /^[A-Z]/.test(m) ? full[0].toUpperCase() + full.slice(1) : full; // preserve case
+  });
+}
+
 function tokenize(name: string): string[] {
-  return name
+  return expandAbbreviations(name)
     .toLowerCase()
     .replace(LEGAL_SUFFIX_RE, " ")
     .replace(/[^a-z0-9\s]/g, " ")
@@ -77,7 +99,7 @@ function tokenize(name: string): string[] {
  */
 export function sponsorQuery(name: string | undefined | null): string {
   if (!name) return "";
-  return name
+  return expandAbbreviations(name)
     .replace(LEGAL_SUFFIX_RE, " ")
     .replace(/[.,]/g, " ")
     .replace(/\s+/g, " ")
@@ -91,6 +113,19 @@ export function sponsorQuery(name: string | undefined | null): string {
 /** Significant (non-generic, length ≥ 2) tokens used as match anchors. */
 function anchorTokens(name: string): Set<string> {
   return new Set(tokenize(name).filter((t) => t.length >= 2 && !GENERIC_TOKENS.has(t)));
+}
+
+/**
+ * The single most distinctive (longest, ≥4-char, non-generic) token of a company
+ * name — a fallback CT.gov LeadSponsorName query used only when the full-name
+ * query returns nothing (e.g. unforeseen name-format mismatches). Returns "" when
+ * no token is distinctive enough to query safely. The `sponsorMatches` guard
+ * still verifies every returned study, so a broad anchor can't misattribute.
+ */
+export function distinctiveAnchor(name: string | undefined | null): string {
+  if (!name) return "";
+  const toks = tokenize(name).filter((t) => t.length >= 4 && !GENERIC_TOKENS.has(t));
+  return toks.sort((a, b) => b.length - a.length)[0] ?? "";
 }
 
 /**
