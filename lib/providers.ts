@@ -28,7 +28,6 @@ import {
   isHlTradfi,
 } from "./hyperliquid";
 import { getNaverHeatmap } from "./naver";
-import { getTreasuryCurve, isTreasuryYield } from "./treasury";
 import { annotateCompanyNews, isLowQualityNewsItem, isTrustedNewsSource } from "./news/companyRelevance";
 import { getOfficialCompanyNews } from "./news/officialCompanyNews";
 import { searchCompanyDisclosures, searchCompanyNews } from "./news/searchFallback";
@@ -258,11 +257,6 @@ async function getYahooQuote(symbol: string): Promise<Quote> {
 }
 
 export async function getQuote(symbol: string): Promise<Quote> {
-  // US Treasury yields come from the official par-yield curve (one source for
-  // 1Y/2Y/5Y/10Y/30Y on a consistent basis), not Yahoo's partial ^ set.
-  if (isTreasuryYield(symbol)) {
-    return (await getTreasuryCurve()).get(symbol) ?? emptyQuote(symbol);
-  }
   // Crypto + tradfi perps → Hyperliquid. Crypto falls back to Yahoo if the coin
   // isn't listed; tradfi perps are HL-only.
   if (isHlPerp(symbol)) {

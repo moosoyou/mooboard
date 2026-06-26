@@ -17,12 +17,12 @@ const TAPE: TapeItem[] = [
   { symbol: "^DJI", label: "DOW", kind: "index" },
   { symbol: "^RUT", label: "RUSSELL", kind: "index" },
   { symbol: "^VIX", label: "VIX", kind: "index" },
-  // US Treasury yield curve — short, mid, long — plus the dollar index.
-  { symbol: "UST1Y", label: "US 1Y", kind: "yield" },
-  { symbol: "UST2Y", label: "US 2Y", kind: "yield" },
-  { symbol: "UST5Y", label: "US 5Y", kind: "yield" },
-  { symbol: "UST10Y", label: "US 10Y", kind: "yield" },
-  { symbol: "UST30Y", label: "US 30Y", kind: "yield" },
+  // US Treasury yield curve (Yahoo's live CBOE rate indices: 3M/5Y/10Y/30Y are
+  // the tenors Yahoo quotes intraday) plus the dollar index.
+  { symbol: "^IRX", label: "US 3M", kind: "yield" },
+  { symbol: "^FVX", label: "US 5Y", kind: "yield" },
+  { symbol: "^TNX", label: "US 10Y", kind: "yield" },
+  { symbol: "^TYX", label: "US 30Y", kind: "yield" },
   { symbol: "DX-Y.NYB", label: "DXY", kind: "fx" },
   // Megacaps.
   { symbol: "AAPL", label: "AAPL", kind: "stock" },
