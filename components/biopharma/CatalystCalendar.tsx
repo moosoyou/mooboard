@@ -8,6 +8,8 @@ import {
 } from "@/lib/biopharma/catalystGrouping";
 import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
 import { SymbolSearch } from "@/components/SymbolSearch";
+import { PresetMenu } from "@/components/PresetMenu";
+import { PRESETS } from "@/lib/presets";
 import type {
   CatalystCalendarResponse,
   CatalystCalendarRow,
@@ -185,7 +187,11 @@ interface WatchlistApi {
   symbols: string[];
   add: (s: string) => void;
   remove: (s: string) => void;
+  loadPreset: (name: string, symbols: string[]) => void;
+  clear: () => void;
 }
+
+const BIO_PRESETS = PRESETS.filter((p) => p.class === "biopharma");
 
 export function CatalystCalendar({
   calendar,
@@ -365,6 +371,11 @@ export function CatalystCalendar({
           )}
 
           <div className="ml-auto flex items-center gap-2">
+            <PresetMenu
+              presets={BIO_PRESETS}
+              onLoad={(p) => watchlist.loadPreset(p.label, p.symbols)}
+              onClear={watchlist.clear}
+            />
             <div className="w-52">
               <SymbolSearch assetClass="equity" onSelect={(sym) => watchlist.add(sym)} />
             </div>

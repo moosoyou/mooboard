@@ -159,7 +159,13 @@ export function BiopharmaBoard() {
             calendar={catalystCalendar}
             isLoading={isCatalystLoading}
             isError={isCatalystError}
-            watchlist={{ symbols: bioWatch.symbols, add: bioWatch.add, remove: bioWatch.remove }}
+            watchlist={{
+              symbols: bioWatch.symbols,
+              add: bioWatch.add,
+              remove: bioWatch.remove,
+              loadPreset: bioWatch.loadPreset,
+              clear: bioWatch.clear,
+            }}
           />
         ) : filter === "capital-flow" ? (
           <CapitalFlow

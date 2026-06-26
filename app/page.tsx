@@ -38,7 +38,9 @@ const VIEWS: { id: View; label: string }[] = [
 
 const CRYPTO_PRESETS = PRESETS.filter((p) => p.class === "crypto");
 const COMMODITY_PRESETS = PRESETS.filter((p) => p.class === "commodity");
-const EQUITY_PRESETS = PRESETS.filter((p) => p.class !== "crypto" && p.class !== "commodity");
+const EQUITY_PRESETS = PRESETS.filter(
+  (p) => p.class !== "crypto" && p.class !== "commodity" && p.class !== "biopharma",
+);
 
 export default function Home() {
   const eq = useWatchlists("equity");

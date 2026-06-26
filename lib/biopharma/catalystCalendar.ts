@@ -38,8 +38,8 @@ const OVERRIDE = new Map(FEATURED.map((f) => [f.symbol, f]));
 const UA = "Mooboard/1.0 public catalyst calendar";
 const CACHE_TTL = 6 * 60 * 60_000;
 const MAX_ROWS = 40;
-const MAX_SYMBOLS = 40; // bound fan-out for very large watchlists
-const CONCURRENCY = 5;
+const MAX_SYMBOLS = 60; // bound fan-out; fits the curated "Global 50" preset + headroom
+const CONCURRENCY = 8;
 
 /** Per-ticker row cache so overlapping watchlists reuse work across requests. */
 const tickerCache = new Map<string, { exp: number; rows: CatalystCalendarRow[] }>();

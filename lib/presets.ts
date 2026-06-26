@@ -5,7 +5,7 @@ export interface Preset {
   id: string;
   label: string;
   symbols: string[];
-  class?: "equity" | "crypto" | "commodity";
+  class?: "equity" | "crypto" | "commodity" | "biopharma";
 }
 
 export const PRESETS: Preset[] = [
@@ -136,5 +136,50 @@ export const PRESETS: Preset[] = [
     label: "Softs",
     class: "commodity",
     symbols: ["KC=F", "CT=F", "SB=F", "CC=F", "OJ=F"],
+  },
+  // Biopharma catalyst presets — curated, quotable tickers (US + ADRs + major
+  // foreign listings), roughly market-cap ordered. Loaded into the dedicated
+  // biopharma watchlist that drives the catalyst calendar.
+  {
+    id: "bio-global-50",
+    label: "Global Pharma/Biotech 50",
+    class: "biopharma",
+    symbols: [
+      "LLY", "NVO", "JNJ", "ABBV", "RO.SW", "MRK", "AZN", "NVS", "PFE", "AMGN",
+      "SNY", "BMY", "GSK", "TAK", "BAYN.DE", "VRTX", "GILD", "ZTS", "4519.T", "REGN",
+      "MRNA", "BIIB", "4503.T", "4568.T", "4578.T", "ARGX", "ALNY", "BNTX", "CSL.AX", "MRK.DE",
+      "4523.T", "207940.KS", "GMAB", "UCB.BR", "600276.SS", "INCY", "068270.KS", "TEVA", "BMRN", "NBIX",
+      "EXEL", "JAZZ", "RPRX", "UTHR", "HALO", "ZLAB", "1801.HK", "2269.HK", "1093.HK", "1177.HK",
+    ],
+  },
+  {
+    id: "bio-us-bigpharma",
+    label: "US Big Pharma",
+    class: "biopharma",
+    symbols: ["LLY", "JNJ", "ABBV", "MRK", "PFE", "AMGN", "BMY", "GILD"],
+  },
+  {
+    id: "bio-large-biotech",
+    label: "Large-cap Biotech",
+    class: "biopharma",
+    symbols: ["VRTX", "REGN", "AMGN", "GILD", "BIIB", "MRNA", "ARGX", "ALNY", "BNTX", "INCY", "BMRN", "NBIX", "EXEL"],
+  },
+  {
+    id: "bio-europe",
+    label: "Europe Pharma",
+    class: "biopharma",
+    symbols: ["RO.SW", "NVS", "AZN", "GSK", "SNY", "BAYN.DE", "MRK.DE", "UCB.BR"],
+  },
+  {
+    id: "bio-japan",
+    label: "Japan Pharma",
+    class: "biopharma",
+    symbols: ["4519.T", "4503.T", "4568.T", "4578.T", "4523.T"],
+  },
+  {
+    id: "bio-china",
+    label: "China Biopharma",
+    class: "biopharma",
+    symbols: ["1801.HK", "2269.HK", "600276.SS", "1093.HK", "1177.HK"],
   },
 ];
