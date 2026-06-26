@@ -304,7 +304,7 @@ export function Watchlist({
               aria-label={`${fmtPair(q.symbol)}${q.name ? `, ${q.name}` : ""}${
                 q.price ? `, ${fmtPrice(q.price)}, ${fmtPct(q.changePct)}` : ""
               }`}
-              className={`group grid cursor-pointer grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
+              className={`group relative grid cursor-pointer grid-cols-[1fr_auto_auto_auto_20px] items-center gap-2 border-b border-border/40 px-3 py-2 text-sm transition-colors ${
                 compact ? "!grid-cols-1 !gap-1 !px-1.5 !py-1.5 text-center" : ""
               } ${isActive ? "bg-panel-2" : "hover:bg-panel-2/60"} ${
                 overIdx === idx && dragIdx !== idx ? "border-t-2 border-t-accent" : ""
@@ -312,6 +312,19 @@ export function Watchlist({
                 fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
               }`}
             >
+              {compact && draggable && (
+                <button
+                  type="button"
+                  aria-label={`Reorder ${fmtPair(q.symbol)} — drag, or use arrow keys`}
+                  title="Drag to reorder"
+                  onPointerDown={(e) => beginDrag(idx, e)}
+                  onKeyDown={(e) => onHandleKey(idx, e)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute left-0 top-1/2 z-10 -translate-y-1/2 cursor-grab touch-none select-none px-1 text-[10px] leading-none text-text-faint opacity-0 transition-opacity hover:text-text-dim focus:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+                >
+                  ⠿
+                </button>
+              )}
               <div className={compact ? "flex min-w-0 flex-col items-center gap-1" : "flex min-w-0 items-center gap-2"}>
                 {!compact && draggable && (
                   <button
