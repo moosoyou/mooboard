@@ -57,8 +57,14 @@ export default async function TickerCatalysts({ params }: Props) {
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb).replace(/</g, "\\u003c") }}
+      />
 
       <nav className="mb-6 text-xs text-text-faint">
         <a href="/" className="hover:text-text-dim">Mooboard</a> <span>/</span>{" "}

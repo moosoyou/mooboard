@@ -9,14 +9,16 @@ import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
 import { BiopharmaPMLens } from "./BiopharmaPMLens";
 import { CapitalFlow } from "./CapitalFlow";
 import { CatalystCalendar } from "./CatalystCalendar";
+import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 
-type Filter = "all" | EventType | "capital-flow";
+type Filter = "all" | EventType | "capital-flow" | "pipeline";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "catalyst", label: "Catalyst" },
+  { id: "pipeline", label: "Pipeline" },
   { id: "clinical", label: "Clinical" },
   { id: "deal", label: "Deal" },
   { id: "capital-flow", label: "Capital Flow" },
@@ -167,6 +169,8 @@ export function BiopharmaBoard() {
               clear: bioWatch.clear,
             }}
           />
+        ) : filter === "pipeline" ? (
+          <BiopharmaPipeline symbols={bioWatch.symbols} />
         ) : filter === "capital-flow" ? (
           <CapitalFlow
             data={capitalFlow}

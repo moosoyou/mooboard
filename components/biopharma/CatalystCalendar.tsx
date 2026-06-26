@@ -10,8 +10,7 @@ import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
 import { ReactionProfile } from "./ReactionProfile";
-import { PipelineMatrix } from "./PipelineMatrix";
-import { useReactionProfile, usePipeline } from "@/lib/hooks";
+import { useReactionProfile } from "@/lib/hooks";
 import { PRESETS } from "@/lib/presets";
 import type {
   CatalystCalendarResponse,
@@ -210,9 +209,8 @@ export function CatalystCalendar({
   watchlist?: WatchlistApi;
 }) {
   const [ticker, setTicker] = useState<string | null>(null);
-  // When a single ticker is focused, fetch its price-reaction profile + pipeline.
+  // When a single ticker is focused, fetch its price-reaction profile.
   const reaction = useReactionProfile(ticker);
-  const pipeline = usePipeline(ticker);
 
   const allRows = useMemo(() => calendar?.rows ?? [], [calendar]);
   const tickers = useMemo(() => [...new Set(allRows.map((r) => r.symbol))].sort(), [allRows]);
@@ -459,23 +457,6 @@ export function CatalystCalendar({
           ) : (
             <div className="text-xs text-text-faint">No price-reaction data for {ticker}.</div>
           )}
-        </div>
-      )}
-
-      {/* Clinical pipeline for the focused ticker (capped; full matrix on the SEO page). */}
-      {ticker && (pipeline.isLoading || pipeline.data) && (
-        <div className="rounded-lg border border-border bg-panel-2/40 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
-              {ticker} · clinical pipeline
-            </span>
-            <span className="text-[9px] uppercase tracking-wider text-text-faint">ClinicalTrials.gov</span>
-          </div>
-          {pipeline.isLoading ? (
-            <div className="text-xs text-text-faint">Loading pipeline…</div>
-          ) : pipeline.data ? (
-            <PipelineMatrix data={pipeline.data} maxAssets={10} />
-          ) : null}
         </div>
       )}
 
