@@ -148,9 +148,14 @@ export interface CapitalFlowSourceLane {
 
 export interface CapitalFlowDealBrief {
   dealId: string;
+  /** Hard facts taken straight from the tracker/source (parties, type, disclosed
+   * economics, date, named asset/indication when source-extracted). Never
+   * includes inferred modality/therapeutic-area. */
+  knownFromSource: string[];
+  /** Interpretation (clearly separated from facts in the UI). */
   specificRationaleImplication: string;
   keyRisk: string;
-  pmReadThrough: string;
+  /** Open diligence questions / next evidence — framed as questions, not claims. */
   watchNext: string;
   confidence: "deterministic" | "llm";
   sourceUrl: string;

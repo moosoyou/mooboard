@@ -5,25 +5,23 @@ import type { CapitalFlowDealBrief, HealthcareDeal } from "./capitalFlowTypes";
 const DEAL_BRIEF_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["specificRationaleImplication", "keyRisk", "pmReadThrough", "watchNext"],
+  required: ["specificRationaleImplication", "keyRisk", "watchNext"],
   properties: {
     specificRationaleImplication: { type: "string" },
     keyRisk: { type: "string" },
-    pmReadThrough: { type: "string" },
     watchNext: { type: "string" },
   },
 };
 
 const SYSTEM = [
-  "You are a healthcare equity PM assistant writing a concise, source-grounded M&A deal brief.",
-  "Use ONLY the provided BioPharma Dive tracker row and SOURCE ARTICLE EXCERPT. Do not use outside knowledge or invent product names, mechanisms, indications, or financial terms.",
-  "Quality bar: write like a sharp healthcare PM, not a generic summarizer. The user already knows buyer paid target for a category; add the specific asset/franchise/mechanism/indication implication if the source supports it.",
-  "If the excerpt names assets, technology, indication, premium, development stage, or buyer strategic quote, use those specifics. If it does not, state the exact source limitation instead of padding.",
-  "Return strict JSON only. Keep each field one crisp sentence, useful for mobile display.",
-  "specificRationaleImplication: combine why this transaction matters and the read-through in one event-specific sentence; avoid separate buyer/seller rationale.",
-  "keyRisk: name the most source-supported diligence risk, not generic integration risk, unless the source only supports integration/terms risk.",
-  "pmReadThrough: make it investor-useful: what changes in category scarcity, buyer pattern, modality appetite, franchise defense, or competitive intensity because of THIS deal.",
-  "watchNext: state the next evidence item that would change interpretation; avoid generic 'watch for disclosures' unless the source truly lacks asset detail.",
+  "You write a concise, source-grounded biopharma deal brief for an institutional reader.",
+  "Use ONLY the provided tracker row and SOURCE ARTICLE EXCERPT. Do not use outside knowledge.",
+  "HARD RULE — no fabrication: do NOT state a target class, mechanism of action, modality, or asset name unless it appears verbatim in the SOURCE ARTICLE EXCERPT. The tracker's modality and therapeutic-area are INFERRED classifications, not source facts — never restate them as fact.",
+  "Separate facts from interpretation: the facts ('Known from source') are shown to the reader separately and are NOT your job. Your three fields are interpretation/diligence, and any claim beyond the disclosed facts must be phrased as a hypothesis or question, not an assertion.",
+  "Return strict JSON only. Keep each field one crisp sentence.",
+  "specificRationaleImplication: why this specific transaction matters and the read-through, grounded in the source. If the source gives no asset/mechanism specifics, say plainly that the rationale can't be specified beyond the disclosed terms — do not invent a mechanism.",
+  "keyRisk: the most source-supported diligence risk; if the source only supports terms/integration risk, say exactly that.",
+  "watchNext: phrase as the open diligence QUESTION(S) / next evidence that would confirm or change the read — e.g. 'Does the official release name the lead asset and stage?'. Never assert un-sourced specifics here.",
   "Forbidden boilerplate: 'bolsters deal appetite', 'signals capital allocation', 'watch for disclosures next', 'strengthens portfolio', 'strategic fit', 'asset-level diligence', 'not enough for standalone valuation work'.",
 ].join("\n");
 
@@ -48,6 +46,38 @@ function targetHint(deal: HealthcareDeal): string {
   if (deal.modality !== "unknown") hints.push(deal.modality.replace(/-/g, " "));
   if (deal.indication && deal.indication.toLowerCase() !== displayCategory(deal)) hints.push(deal.indication);
   return hints.length ? hints.join(" / ") : displayCategory(deal);
+}
+
+const DEAL_TYPE_LABELS: Record<string, string> = {
+  "m&a": "M&A / acquisition",
+  licensing: "Licensing",
+  collaboration: "Collaboration",
+  option: "Option",
+  royalty: "Royalty",
+  equity: "Equity",
+  "regional-rights": "Regional rights",
+  other: "Deal",
+};
+
+/** Hard facts straight from the tracker/source — NOT inferred modality/area. */
+function knownFromSource(deal: HealthcareDeal): string[] {
+  const facts: string[] = [];
+  facts.push(`${deal.buyer} → ${deal.seller} · ${DEAL_TYPE_LABELS[deal.dealType] ?? "Deal"}`);
+  if (deal.totalValueUsd) {
+    facts.push(
+      deal.upfrontUsd && deal.upfrontUsd !== deal.totalValueUsd
+        ? `Disclosed value: ${money(deal.totalValueUsd)} total · ${money(deal.upfrontUsd)} upfront`
+        : `Disclosed value: ${money(deal.totalValueUsd)}`,
+    );
+  } else {
+    facts.push("Value: undisclosed");
+  }
+  facts.push(`Announced: ${new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}`);
+  // Named asset is extracted from the source text; indication/therapeutic-area are
+  // keyword-inferred classifications, so they are deliberately NOT listed as facts.
+  if (deal.asset) facts.push(`Named asset: ${deal.asset}`);
+  facts.push(`Source: ${deal.sourceName}`);
+  return facts;
 }
 
 function sentences(context: DealSourceContext | null): string[] {
@@ -78,9 +108,8 @@ function assetToken(value: string | null): string | null {
 
 function deterministicBrief(deal: HealthcareDeal, context: DealSourceContext | null): CapitalFlowDealBrief {
   const value = money(deal.totalValueUsd);
-  const focus = targetHint(deal);
-  const sparse = deal.sourceUrl.includes("biotech-pharma-deals-merger-acquisitions-tracker");
   const lines = sentences(context);
+  // Cues are pulled from the SOURCE excerpt only (never the inferred classifiers).
   const assetCue = trimSentence(
     pickSentence(lines, [
       /\b[A-Z]{2,}\d{2,}\b/,
@@ -95,42 +124,33 @@ function deterministicBrief(deal: HealthcareDeal, context: DealSourceContext | n
     ]),
   );
   const termsCue = trimSentence(pickSentence(lines, [/up front|milestone|eligible|premium|close|slated|sales goal/i]), 180);
-  const asset = assetToken(assetCue);
+  const asset = assetToken(assetCue) ?? deal.asset;
+  const base = {
+    dealId: deal.id,
+    knownFromSource: knownFromSource(deal),
+    confidence: "deterministic" as const,
+    sourceUrl: deal.sourceUrl,
+  };
+
   if (assetCue || buyerNeed) {
     return {
-      dealId: deal.id,
+      ...base,
       specificRationaleImplication: assetCue
-        ? `${deal.buyer} is buying ${deal.seller} for ${value} around ${asset ? `${asset}: ` : "this source-stated hook: "}${assetCue}`
-        : `${deal.buyer} is buying ${deal.seller} for ${value}; source-stated rationale cue: ${buyerNeed}`,
+        ? `Source hook${asset ? ` (${asset})` : ""}: ${assetCue}`
+        : `Source-stated rationale cue: ${buyerNeed}`,
       keyRisk: termsCue
-        ? `Risk is whether the ${value} upfront/contingent economics can be justified by the asset path, not just by deal scarcity: ${termsCue}`
-        : `Risk is that the article does not provide enough economics or development detail to separate scarcity value from headline M&A excitement.`,
-      pmReadThrough: buyerNeed && buyerNeed !== assetCue
-        ? `Read-through is buyer-specific, not generic sector appetite: ${buyerNeed}`
-        : `Read-through is asset-specific: the deal only matters if the acquired program can shift ${deal.buyer}'s growth mix, not because another large buyer wrote a check.`,
+        ? `Whether the ${value} economics are justified by the asset path rather than deal scarcity — source terms cue: ${termsCue}`
+        : `The excerpt lacks the economics/development detail needed to separate scarcity value from headline M&A interest.`,
       watchNext: asset
-        ? `Verify ${asset}'s trial design, endpoint timing, and competitive profile against current treatment burden before treating this as durable growth replacement.`
-        : assetCue
-          ? `Verify the official release/filing for the named asset, clinical stage, remaining endpoints, and whether management frames it as growth, defense, or modality entry.`
-        : `Find official transaction materials that name the assets, stage, and buyer rationale before assigning portfolio-level significance.`,
-      confidence: "deterministic",
-      sourceUrl: deal.sourceUrl,
+        ? `Do ${asset}'s trial design, endpoint timing and competitive profile support the price — and how does management frame the deal (growth, defense, modality entry)?`
+        : `Does the official release/filing name the lead asset, clinical stage and remaining endpoints?`,
     };
   }
   return {
-    dealId: deal.id,
-    specificRationaleImplication: sparse
-      ? `${deal.buyer} → ${deal.seller} is a ${value} ${focus} M&A row, but the tracker alone does not disclose the asset logic needed for a high-conviction read-through.`
-      : `${deal.buyer} is using ${value} M&A to buy ${deal.seller}'s ${focus} exposure; the source excerpt did not yield a named asset or mechanism in this run.`,
-    keyRisk: sparse
-      ? `The tracker row lacks named assets, stage, and mechanism, so the main risk is over-reading capital-flow direction from a source-light transaction row.`
-      : `The linked source needs official follow-up for named assets, stage, mechanism, and premium detail before drawing a thesis-level conclusion.`,
-    pmReadThrough: `${displayCategory(deal)} deal flow is only investable if clustered with comparable asset buys; this row is a prompt for source work, not a conclusion.`,
-    watchNext: sparse
-      ? `Find the buyer or target transaction release and extract named assets, development stage, premium, and management's stated rationale.`
-      : `Re-open the BioPharma Dive source or official release and extract the named assets, stage, and management rationale.` ,
-    confidence: "deterministic",
-    sourceUrl: deal.sourceUrl,
+    ...base,
+    specificRationaleImplication: `Beyond the disclosed terms, the linked source does not specify the asset-level rationale for this ${value} deal — treat the read-through as unconfirmed.`,
+    keyRisk: `Over-reading capital-flow direction from a source-light row: named assets, stage, mechanism and premium are not disclosed here.`,
+    watchNext: `What do the buyer/target transaction materials name as the lead assets, development stage, premium and management's stated rationale?`,
   };
 }
 
@@ -198,20 +218,21 @@ function buildUser(deal: HealthcareDeal, context: DealSourceContext | null): str
     `Date: ${new Date(deal.announcedAt).toISOString().slice(0, 10)}`,
     `Buyer: ${deal.buyer}`,
     `Target: ${deal.seller}`,
-    `Therapeutic category: ${displayCategory(deal)}`,
-    `Inferred modality/focus: ${targetHint(deal)}`,
     `Deal type: ${deal.dealType}`,
     `Disclosed consideration: ${deal.totalValueUsd ?? "null"} USD`,
     `Tracker evidence: ${deal.evidence}`,
     `Source: ${deal.sourceName}`,
     `URL: ${deal.sourceUrl}`,
     "",
+    "INFERRED CLASSIFICATION (keyword-derived, NOT a source claim — do not restate as fact):",
+    `  therapeutic-area=${displayCategory(deal)}; modality/focus=${targetHint(deal)}`,
+    "",
     "SOURCE ARTICLE EXCERPT (use only if present; do not infer beyond it):",
     `Title: ${context?.title ?? "null"}`,
     `Description: ${context?.description ?? "null"}`,
     `Excerpt: ${context?.excerpt ?? "null"}`,
     "",
-    "Write a PM-style deal brief with one combined specific rationale & implication, key risk, PM read-through, and watch-next. If all you can say is generic, explicitly say what source detail is missing and what specific evidence would be needed.",
+    "Write three fields: specificRationaleImplication, keyRisk, watchNext (open diligence questions). Do not state any mechanism/target/asset/modality that isn't verbatim in the excerpt. If the source is thin, say exactly what is missing and what evidence would resolve it.",
   ].join("\n");
 }
 
@@ -243,16 +264,14 @@ export async function buildCapitalFlowDealBrief(deal: HealthcareDeal): Promise<C
     const o = raw as Record<string, unknown>;
     const specificRationaleImplication = clean(o.specificRationaleImplication);
     const keyRisk = clean(o.keyRisk);
-    const pmReadThrough = clean(o.pmReadThrough);
     const watchNext = clean(o.watchNext);
-    if (!specificRationaleImplication || !keyRisk || !pmReadThrough || !watchNext) return fallback;
-    const fields = [specificRationaleImplication, keyRisk, pmReadThrough, watchNext];
-    if (fields.some(isGeneric)) return fallback;
+    if (!specificRationaleImplication || !keyRisk || !watchNext) return fallback;
+    if ([specificRationaleImplication, keyRisk, watchNext].some(isGeneric)) return fallback;
     return {
       dealId: deal.id,
+      knownFromSource: knownFromSource(deal), // facts always deterministic
       specificRationaleImplication,
       keyRisk,
-      pmReadThrough,
       watchNext,
       confidence: "llm",
       sourceUrl: deal.sourceUrl,

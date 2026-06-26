@@ -146,21 +146,33 @@ function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDe
       <div className="max-h-[88vh] w-full overflow-y-auto rounded-2xl border border-border bg-bg p-4 shadow-2xl sm:max-w-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">PM deal brief</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">Deal brief · source-grounded</div>
             <h3 className="mt-1 text-base font-semibold text-text">{deal.buyer} → {deal.seller}</h3>
-            <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {prettyLabel(deal.therapeuticArea)} · {money(deal.totalValueUsd)}</div>
+            <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {money(deal.totalValueUsd)}</div>
           </div>
           <button onClick={onClose} className="rounded border border-border px-2 py-1 text-xs text-text-faint">Close</button>
         </div>
         {loading ? (
-          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-text-dim">Generating source-grounded rationale & implication…</div>
+          <div className="mt-4 rounded-lg border border-border bg-panel p-4 text-sm text-text-dim">Loading source facts & interpretation…</div>
         ) : brief ? (
           <div className="mt-4 grid gap-2 text-[12px] leading-snug">
+            {/* Facts — straight from the source, kept separate from interpretation. */}
+            <div className="rounded-lg border border-accent-2/30 bg-accent-2/5 p-3">
+              <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-accent-2">Known from source</div>
+              <ul className="list-disc space-y-0.5 pl-4 text-text-dim">
+                {brief.knownFromSource.map((f, i) => (
+                  <li key={i}>{f}</li>
+                ))}
+              </ul>
+            </div>
+            {/* Interpretation — explicitly not source fact; hypotheses are questions. */}
+            <div className="px-0.5 text-[9px] uppercase tracking-wider text-text-faint">
+              Interpretation — not source fact
+            </div>
             {[
               ["Specific rationale & implication", brief.specificRationaleImplication],
               ["Key risk", brief.keyRisk],
-              ["PM read-through", brief.pmReadThrough],
-              ["Watch next", brief.watchNext],
+              ["Watch next / diligence questions", brief.watchNext],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border border-border bg-panel p-3">
                 <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-text-faint">{label}</div>
@@ -168,7 +180,7 @@ function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDe
               </div>
             ))}
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
-              <span>{brief.confidence === "llm" ? "LLM generated · source constrained" : "Deterministic fallback · source constrained"}</span>
+              <span>{brief.confidence === "llm" ? "LLM-generated interpretation · source-constrained" : "Deterministic interpretation · source-constrained"}</span>
               <a href={brief.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-accent-2 hover:underline">Source ↗</a>
             </div>
           </div>
