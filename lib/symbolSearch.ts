@@ -25,8 +25,23 @@ type YahooQuote = {
   longname?: string;
   quoteType?: string;
   typeDisp?: string;
+  exchange?: string;
   exchDisp?: string;
 };
+
+/** Yahoo exchange codes for OTC / pink-sheet venues. These surface foreign
+ * companies as redundant US "foreign ordinary"/ADR lines (e.g. WXIBF, TCEHY,
+ * NSRGY) that duplicate the real exchange listing we already cover
+ * (2269.HK, 0700.HK, NESN.SW), so we drop them from search. */
+const OTC_EXCHANGES = new Set([
+  "PNK", "PNQ", "OID", "OTC", "OTCBB", "OQB", "OQX", "OOTC", "GREY", "EXPM", "YHD",
+]);
+
+function isOtcListing(q: YahooQuote): boolean {
+  const code = String(q.exchange ?? "").toUpperCase();
+  const disp = String(q.exchDisp ?? "").toLowerCase();
+  return OTC_EXCHANGES.has(code) || /\botc\b|pink|grey|gray|expert market/.test(disp);
+}
 
 function yahooType(q: YahooQuote): string {
   const quoteType = String(q.quoteType ?? "").toUpperCase();
@@ -52,6 +67,12 @@ export function mapYahooSearchQuotes(
     if (!isYahooEquityLike(q)) continue;
     const key = symbol.toUpperCase();
     if (seen.has(key)) continue;
+    // Suppress OTC/pink-sheet duplicates — and record them in `seen` so the
+    // downstream Finnhub merge skips the same ticker on an exact-symbol query.
+    if (isOtcListing(q)) {
+      seen.add(key);
+      continue;
+    }
     seen.add(key);
     out.push({
       symbol,

@@ -40,6 +40,29 @@ describe("Yahoo-backed equity symbol search helpers", () => {
     });
   });
 
+  it("drops OTC/pink-sheet foreign-ordinary duplicates but keeps the real listing", () => {
+    const quotes = [
+      // The HKEX listing we want to keep.
+      { symbol: "2269.HK", longname: "WuXi Biologics (Cayman) Inc.", quoteType: "EQUITY", exchange: "HKG", exchDisp: "Hong Kong" },
+      // OTC duplicate (WXIBF) — drop.
+      { symbol: "WXIBF", longname: "WuXi Biologics (Cayman) Inc.", quoteType: "EQUITY", exchange: "PNK", exchDisp: "OTC Markets" },
+      // Unsponsored ADR via the "OID" other-OTC venue (e.g. NSRGY) — drop.
+      { symbol: "NSRGY", longname: "Nestlé S.A.", quoteType: "EQUITY", exchange: "OID", exchDisp: "OID" },
+      // A genuine NYSE-listed ADR — keep.
+      { symbol: "BABA", longname: "Alibaba Group Holding Limited", quoteType: "EQUITY", exchange: "NYQ", exchDisp: "NYSE" },
+    ];
+    expect(mapYahooSearchQuotes(quotes).map((r) => r.symbol)).toEqual(["2269.HK", "BABA"]);
+  });
+
+  it("records dropped OTC tickers in `seen` so a later source skips them too", () => {
+    const seen = new Set<string>();
+    mapYahooSearchQuotes(
+      [{ symbol: "WXIBF", longname: "WuXi Biologics (Cayman) Inc.", quoteType: "EQUITY", exchange: "PNK", exchDisp: "OTC Markets" }],
+      seen,
+    );
+    expect(seen.has("WXIBF")).toBe(true);
+  });
+
   it("does not turn company-name misses into fake demo tickers", () => {
     expect(isTickerLikeQuery("AAPL")).toBe(true);
     expect(isTickerLikeQuery("0460.HK")).toBe(true);
