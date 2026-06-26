@@ -34,6 +34,9 @@ export const metadata: Metadata = {
     title: "Mooboard — one board for every market",
     description: DESCRIPTION,
   },
+  verification: {
+    google: "5vn0INy9RaX0Lh2GcJzJRzjYdYtR6O8086kfkeTSNis",
+  },
 };
 
 export default function RootLayout({
