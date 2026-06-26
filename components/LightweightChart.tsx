@@ -218,9 +218,16 @@ function macd(candles: Candle[]) {
   return { macdPts, sigPts, hist };
 }
 
+/** Oscillator pane heights, smaller on mobile so the candle pane keeps the
+ * majority of the chart. RSI is intentionally the most compact. */
+function paneHeights(): { stoch: number; rsi: number; macd: number } {
+  const mobile = typeof window !== "undefined" && window.innerWidth < 640;
+  return mobile ? { stoch: 70, rsi: 60, macd: 78 } : { stoch: 96, rsi: 84, macd: 108 };
+}
+
 export function LightweightChart({ symbol }: { symbol: string }) {
-  const { prefs, setResolution, toggleEma, toggle } = useChartPrefs();
-  const { resolution, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd } = prefs;
+  const { prefs, setResolution, toggleEma, toggleEmaVisible, toggle } = useChartPrefs();
+  const { resolution, emaVisible, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd } = prefs;
   const { data: candles, isLoading } = useCandles(symbol, resolution);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -367,30 +374,42 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     let pane = 1;
     const line = (color: string, p: number) =>
       chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, p);
+    // Remember which pane index holds which oscillator so heights can be
+    // re-applied responsively on resize (mobile ⇄ desktop).
+    const layout: { pane: number; kind: "stoch" | "rsi" | "macd" }[] = [];
 
     if (showStoch) {
       const k = line("#4c9aff", pane);
       const d = line("#f0b90b", pane);
       k.createPriceLine({ price: 80, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "80" });
       k.createPriceLine({ price: 20, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "20" });
-      chart.panes()[pane]?.setHeight(110);
+      layout.push({ pane, kind: "stoch" });
       stochK.current = k; stochD.current = d; oscList.current.push(k, d); pane++;
     }
     if (showRsi) {
       const r = line("#a855f7", pane);
       r.createPriceLine({ price: 70, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "70" });
       r.createPriceLine({ price: 30, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "30" });
-      chart.panes()[pane]?.setHeight(110);
+      layout.push({ pane, kind: "rsi" });
       rsiRef.current = r; oscList.current.push(r); pane++;
     }
     if (showMacd) {
       const h = chart.addSeries(HistogramSeries, { priceFormat: { type: "price", precision: 4, minMove: 0.0001 }, priceLineVisible: false, lastValueVisible: false }, pane);
       const m = line("#4c9aff", pane);
       const sg = line("#f0b90b", pane);
-      chart.panes()[pane]?.setHeight(120);
+      layout.push({ pane, kind: "macd" });
       macdHist.current = h; macdLine.current = m; macdSig.current = sg;
       oscList.current.push(h, m, sg); pane++;
     }
+
+    const applyHeights = () => {
+      const h = paneHeights();
+      const panes = chart.panes();
+      for (const { pane: idx, kind } of layout) panes[idx]?.setHeight(h[kind]);
+    };
+    applyHeights();
+    window.addEventListener("resize", applyHeights);
+    return () => window.removeEventListener("resize", applyHeights);
   }, [showStoch, showRsi, showMacd]);
 
   // Push data on candle / indicator changes.
@@ -405,7 +424,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         : [],
     );
     for (const { period } of EMAS) {
-      emaRefs.current.get(period)?.setData(emaOn[period] ? emaPts(candles, period) : []);
+      emaRefs.current.get(period)?.setData(emaVisible && emaOn[period] ? emaPts(candles, period) : []);
     }
     if (bollRef.current) {
       const b = showBoll ? bollinger(candles) : { upper: [], mid: [], lower: [] };
@@ -428,7 +447,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     if (last) {
       const emas: Legend["emas"] = [];
       for (const { period, color } of EMAS) {
-        if (!emaOn[period]) continue;
+        if (!emaVisible || !emaOn[period]) continue;
         const pts = emaPts(candles, period);
         if (pts.length) emas.push({ period, color, value: pts[pts.length - 1].value });
       }
@@ -442,7 +461,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
       };
       setLegend(defaultLegend.current);
     }
-  }, [candles, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd]);
+  }, [candles, emaVisible, emaOn, showVolume, showBoll, showStoch, showRsi, showMacd]);
 
   const INDICATORS: { key: "showVolume" | "showBoll" | "showStoch" | "showRsi" | "showMacd"; label: string }[] = [
     { key: "showVolume", label: "Volume" },
@@ -455,27 +474,38 @@ export function LightweightChart({ symbol }: { symbol: string }) {
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden border-b border-border px-4 py-1.5">
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">EMA</span>
-        <div className="flex items-center gap-1">
-          {EMAS.map((e) => (
-            <button
-              key={e.period}
-              onClick={() => toggleEma(e.period)}
-              aria-pressed={emaOn[e.period]}
-              aria-label={`EMA ${e.period}`}
-              className="num rounded px-1.5 py-0.5 text-[11px] font-semibold"
-              style={{
-                color: emaOn[e.period] ? "#07090d" : e.color,
-                background: emaOn[e.period] ? e.color : "transparent",
-                opacity: emaOn[e.period] ? 1 : 0.5,
-                border: `1px solid ${e.color}`,
-              }}
-              title={`EMA ${e.period}`}
-            >
-              {e.period}
-            </button>
-          ))}
-        </div>
+        <button
+          onClick={toggleEmaVisible}
+          aria-pressed={emaVisible}
+          title={emaVisible ? "Hide EMA overlays" : "Show EMA overlays"}
+          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+            emaVisible ? "text-text-dim hover:text-text" : "text-text-faint hover:text-text-dim"
+          }`}
+        >
+          EMA {emaVisible ? "▾" : "▸"}
+        </button>
+        {emaVisible && (
+          <div className="flex items-center gap-1">
+            {EMAS.map((e) => (
+              <button
+                key={e.period}
+                onClick={() => toggleEma(e.period)}
+                aria-pressed={emaOn[e.period]}
+                aria-label={`EMA ${e.period}`}
+                className="num rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                style={{
+                  color: emaOn[e.period] ? "#07090d" : e.color,
+                  background: emaOn[e.period] ? e.color : "transparent",
+                  opacity: emaOn[e.period] ? 1 : 0.5,
+                  border: `1px solid ${e.color}`,
+                }}
+                title={`EMA ${e.period}`}
+              >
+                {e.period}
+              </button>
+            ))}
+          </div>
+        )}
 
         <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
 

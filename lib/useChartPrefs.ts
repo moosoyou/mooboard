@@ -5,6 +5,9 @@ import type { Resolution } from "./types";
 
 export interface ChartPrefs {
   resolution: Resolution;
+  /** Master EMA overlay visibility — collapses the whole EMA group (lines +
+   * buttons + legend values) without losing per-period selections. */
+  emaVisible: boolean;
   emaOn: Record<number, boolean>;
   showVolume: boolean;
   showBoll: boolean;
@@ -17,6 +20,7 @@ const KEY = "mooboard.chartprefs.v2";
 
 const DEFAULT: ChartPrefs = {
   resolution: "1day",
+  emaVisible: true,
   emaOn: { 5: true, 10: true, 20: true, 50: true, 100: true, 150: true, 200: true },
   showVolume: true,
   showBoll: false,
@@ -63,11 +67,15 @@ export function useChartPrefs() {
       })),
     [],
   );
+  const toggleEmaVisible = useCallback(
+    () => setPrefs((p) => ({ ...p, emaVisible: !p.emaVisible })),
+    [],
+  );
   const toggle = useCallback(
     (key: "showVolume" | "showBoll" | "showStoch" | "showRsi" | "showMacd") =>
       setPrefs((p) => ({ ...p, [key]: !p[key] })),
     [],
   );
 
-  return { prefs, setResolution, toggleEma, toggle };
+  return { prefs, setResolution, toggleEma, toggleEmaVisible, toggle };
 }
