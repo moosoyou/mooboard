@@ -20,28 +20,33 @@ import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
 import { fmtPair, isCryptoTabSymbol } from "@/lib/format";
+import { isCommoditySymbol } from "@/lib/commodities";
 import { PRESETS } from "@/lib/presets";
 import type { BoardContext, MarketId } from "@/lib/marketSession";
 
-type View = "equity" | "crypto" | "heatmap" | "calendar" | "portfolio" | "biopharma";
+type View = "equity" | "crypto" | "commodity" | "heatmap" | "calendar" | "portfolio" | "biopharma";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "equity", label: "Equity" },
   { id: "crypto", label: "Crypto" },
+  { id: "commodity", label: "Commodities" },
   { id: "heatmap", label: "Heatmap" },
   { id: "biopharma", label: "Biopharma" },
   { id: "calendar", label: "Calendar" },
   { id: "portfolio", label: "Portfolio" },
 ];
 
-const EQUITY_PRESETS = PRESETS.filter((p) => p.class !== "crypto");
 const CRYPTO_PRESETS = PRESETS.filter((p) => p.class === "crypto");
+const COMMODITY_PRESETS = PRESETS.filter((p) => p.class === "commodity");
+const EQUITY_PRESETS = PRESETS.filter((p) => p.class !== "crypto" && p.class !== "commodity");
 
 export default function Home() {
   const eq = useWatchlists("equity");
   const cx = useWatchlists("crypto");
+  const cm = useWatchlists("commodity");
   const [activeEquity, setActiveEquity] = useState("AAPL");
   const [activeCrypto, setActiveCrypto] = useState("BTC-USD");
+  const [activeCommodity, setActiveCommodity] = useState("GC=F");
   const [view, setView] = useState<View>("equity");
   const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   // Market the Heatmap is currently showing (reported up by MoversPanel) so the
@@ -80,6 +85,10 @@ export default function Home() {
       cx.add(symbol);
       setActiveCrypto(symbol);
       setView("crypto");
+    } else if (isCommoditySymbol(symbol)) {
+      cm.add(symbol);
+      setActiveCommodity(symbol);
+      setView("commodity");
     } else {
       eq.add(symbol);
       setActiveEquity(symbol);
@@ -90,6 +99,9 @@ export default function Home() {
     if (isCryptoTabSymbol(symbol)) {
       setActiveCrypto(symbol);
       setView("crypto");
+    } else if (isCommoditySymbol(symbol)) {
+      setActiveCommodity(symbol);
+      setView("commodity");
     } else {
       setActiveEquity(symbol);
       setView("equity");
@@ -109,10 +121,11 @@ export default function Home() {
     wl: Wl,
     active: string,
     setActive: (s: string) => void,
-    assetClass: "equity" | "crypto",
+    assetClass: "equity" | "crypto" | "commodity",
     layoutId: string,
   ) {
-    const presets = assetClass === "crypto" ? CRYPTO_PRESETS : EQUITY_PRESETS;
+    const presets =
+      assetClass === "crypto" ? CRYPTO_PRESETS : assetClass === "commodity" ? COMMODITY_PRESETS : EQUITY_PRESETS;
     const live = assetClass === "equity" ? livePrices : {};
     function onRemove(symbol: string) {
       wl.remove(symbol);
@@ -284,14 +297,16 @@ export default function Home() {
     );
   }
 
-  const searchClass = view === "crypto" ? "crypto" : "equity";
+  const searchClass = view === "crypto" ? "crypto" : view === "commodity" ? "commodity" : "equity";
 
   const context: BoardContext =
     view === "equity"
       ? { board: "equity", symbol: activeEquity }
       : view === "crypto"
         ? { board: "crypto", symbol: activeCrypto }
-        : view === "heatmap"
+        : view === "commodity"
+          ? { board: "commodity", symbol: activeCommodity }
+          : view === "heatmap"
           ? { board: "heatmap", market: heatmapMarket }
           : view === "portfolio"
             ? { board: "portfolio" }
@@ -362,6 +377,8 @@ export default function Home() {
         marketsView(eq, activeEquity, setActiveEquity, "equity", "mooboard.equity.layout")}
       {view === "crypto" &&
         marketsView(cx, activeCrypto, setActiveCrypto, "crypto", "mooboard.crypto.layout")}
+      {view === "commodity" &&
+        marketsView(cm, activeCommodity, setActiveCommodity, "commodity", "mooboard.commodity.layout")}
 
       {view === "heatmap" && (
         <main className="flex-1 overflow-hidden bg-panel">

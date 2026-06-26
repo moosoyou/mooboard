@@ -25,7 +25,7 @@ free data infrastructure.
 
 ## Capabilities
 
-- **Six workspaces** — Equity · Crypto · Heatmap · Biopharma · Calendar · Portfolio.
+- **Seven workspaces** — Equity · Crypto · Commodities · Heatmap · Biopharma · Calendar · Portfolio.
 - **Asset-class-aware navigation** — scoped search and independent watchlists per
   class; selecting any instrument anywhere opens its chart in context.
 - **In-house charting engine** (lightweight-charts) — a collapsible EMA ribbon
@@ -49,6 +49,9 @@ free data infrastructure.
 - **Crypto via Hyperliquid** — the full perpetuals universe (USDC-quoted) with
   funding, open interest and 24h volume, plus Hyperliquid's tradfi perps (single
   stocks, indices, commodities, FX) that trade around the clock.
+- **Commodities** — a curated universe of liquid futures (energy, metals,
+  agriculture, softs) quoted via Yahoo, with a scoped watchlist/search and a
+  category-grouped heatmap in the same visual language as the equity/crypto maps.
 - **Curated watchlist library** — one-tap preset groups (US MAG7, GICS sector
   baskets, China Healthcare, China Internet, FX, crypto majors/DeFi) that can be
   forked into personal, editable lists.
@@ -66,14 +69,14 @@ reach the client. Timezone is **KST**.
 | --- | --- | --- |
 | [Finnhub](https://finnhub.io/register) | US quotes, news (incl. crypto), symbol search, earnings/IPO calendar | free, 60 req/min |
 | [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding & open interest, crypto heatmap | free, keyless |
-| Yahoo Finance | charts (ex-crypto), international/FX quotes, market caps, and the per-sector **screener** powering the US + APAC equity heatmaps | free, keyless |
+| Yahoo Finance | charts (ex-crypto), international/FX quotes, **commodity futures** (`GC=F`…), market caps, and the per-sector **screener** powering the US + APAC equity heatmaps | free, keyless |
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global Phase 2/3 trial primary-completion windows for the biopharma catalyst calendar | free, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 - **Instrument routing:** crypto (`BTC-USD`) and tradfi perps (`AAPL-XYZ`) →
   Hyperliquid (Yahoo backstops unlisted coins); US tickers → Finnhub; suffixed
-  international (`2269.HK`) and FX (`EURUSD=X`) → Yahoo.
+  international (`2269.HK`), FX (`EURUSD=X`) and commodity futures (`GC=F`) → Yahoo.
 - A single free **Finnhub** key activates live US quotes/news; all other coverage
   (charts, international, crypto, FX, heatmaps) operates with **no key**.
 - The **biopharma catalyst calendar** resolves each watchlist ticker to its
@@ -132,7 +135,7 @@ lib/
                    scoring, catalyst calendar (ClinicalTrials.gov + seed), optional
                    provider-agnostic LLM enrichment (llm/)
   hooks.ts · useWatchlists.ts · usePortfolio.ts · useChartPrefs.ts · useTheme.ts
-  useTradeStream.ts · regions.ts · presets.ts · sectors.ts · format.ts
+  useTradeStream.ts · regions.ts · commodities.ts · presets.ts · sectors.ts · format.ts
 ```
 
 ## Roadmap

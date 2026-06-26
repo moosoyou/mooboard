@@ -5,7 +5,7 @@
  * heatmap region), with neutral wording when the market can't be determined.
  */
 
-export type MarketId = "us" | "hk" | "cn" | "kr" | "jp" | "fx" | "crypto";
+export type MarketId = "us" | "hk" | "cn" | "kr" | "jp" | "fx" | "crypto" | "commodity";
 
 export interface SessionInfo {
   /** Human label, e.g. "US equities: Open" or "Crypto: Open 24/7". */
@@ -65,6 +65,12 @@ function fxSession(now: Date): SessionInfo {
 export function sessionForMarket(id: MarketId, now: Date = new Date()): SessionInfo {
   if (id === "crypto") return { label: "Crypto: Open 24/7", state: "open" };
   if (id === "fx") return fxSession(now);
+  // Commodity futures (CME Globex et al.) trade ~24/5, like FX — use the same
+  // Sunday-open / Friday-close window for a close-enough session label.
+  if (id === "commodity") {
+    const s = fxSession(now);
+    return { label: `Commodities: ${s.state === "open" ? "Open" : "Closed"}`, state: s.state };
+  }
   return equitySession(EQUITY[id], now);
 }
 
@@ -72,6 +78,7 @@ export function sessionForMarket(id: MarketId, now: Date = new Date()): SessionI
 export function marketForSymbol(symbol: string): MarketId {
   if (/-USD$/i.test(symbol)) return "crypto";
   if (/-XYZ$/i.test(symbol)) return "crypto"; // Hyperliquid tradfi perps trade 24/7
+  if (/=F$/i.test(symbol)) return "commodity";
   if (/=X$/i.test(symbol)) return "fx";
   const dot = symbol.lastIndexOf(".");
   if (dot !== -1) {
@@ -100,6 +107,8 @@ export function marketForRegion(regionId: string): MarketId {
       return "fx";
     case "crypto":
       return "crypto";
+    case "commodities":
+      return "commodity";
     default:
       return "us"; // sp / nasdaq / russell
   }
@@ -108,6 +117,7 @@ export function marketForRegion(regionId: string): MarketId {
 export type BoardContext =
   | { board: "equity"; symbol: string }
   | { board: "crypto"; symbol: string }
+  | { board: "commodity"; symbol: string }
   | { board: "heatmap"; market: MarketId }
   | { board: "portfolio" }
   | { board: "calendar" }
@@ -120,6 +130,8 @@ export function marketOfContext(ctx: BoardContext): MarketId | null {
       return marketForSymbol(ctx.symbol);
     case "crypto":
       return "crypto";
+    case "commodity":
+      return "commodity";
     case "heatmap":
       return ctx.market;
     case "biopharma":

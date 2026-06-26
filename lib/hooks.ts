@@ -199,7 +199,7 @@ export function useEventEnrichment(event: BiopharmaEvent | null) {
   });
 }
 
-export function useSearch(q: string, assetClass?: "equity" | "crypto") {
+export function useSearch(q: string, assetClass?: "equity" | "crypto" | "commodity") {
   return useQuery({
     queryKey: ["search", q, assetClass ?? "all"],
     queryFn: () =>

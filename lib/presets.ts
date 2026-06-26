@@ -5,7 +5,7 @@ export interface Preset {
   id: string;
   label: string;
   symbols: string[];
-  class?: "equity" | "crypto";
+  class?: "equity" | "crypto" | "commodity";
 }
 
 export const PRESETS: Preset[] = [
@@ -112,5 +112,29 @@ export const PRESETS: Preset[] = [
       "UNI-USD", "AAVE-USD", "LINK-USD", "MKR-USD", "CRV-USD",
       "LDO-USD", "SNX-USD", "COMP-USD",
     ],
+  },
+  {
+    id: "metals",
+    label: "Metals",
+    class: "commodity",
+    symbols: ["GC=F", "SI=F", "PL=F", "PA=F", "HG=F"],
+  },
+  {
+    id: "energy",
+    label: "Energy",
+    class: "commodity",
+    symbols: ["CL=F", "BZ=F", "NG=F", "RB=F", "HO=F"],
+  },
+  {
+    id: "agriculture",
+    label: "Agriculture",
+    class: "commodity",
+    symbols: ["ZC=F", "ZW=F", "ZS=F", "ZL=F", "ZM=F", "LE=F", "HE=F"],
+  },
+  {
+    id: "softs",
+    label: "Softs",
+    class: "commodity",
+    symbols: ["KC=F", "CT=F", "SB=F", "CC=F", "OJ=F"],
   },
 ];

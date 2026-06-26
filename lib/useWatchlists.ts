@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeSymbol, prependNewSymbols, prependSymbol } from "./watchlistOrder";
+import { COMMODITY_SEED } from "./commodities";
 
 export interface Watchlist {
   id: string;
@@ -20,8 +21,9 @@ const CRYPTO_SEED = ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"];
 const SEEDS: Record<string, string[]> = {
   equity: [],
   crypto: CRYPTO_SEED,
+  commodity: COMMODITY_SEED,
 };
-const SEED_NAME: Record<string, string> = { crypto: "Crypto majors" };
+const SEED_NAME: Record<string, string> = { crypto: "Crypto majors", commodity: "Commodities" };
 
 function newId() {
   return Math.random().toString(36).slice(2, 9);

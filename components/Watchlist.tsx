@@ -38,20 +38,21 @@ export function Watchlist({
   onSelect: (s: string) => void;
   onRemove: (s: string) => void;
   onReorder: (from: number, to: number) => void;
-  assetClass?: "equity" | "crypto";
+  assetClass?: "equity" | "crypto" | "commodity";
   presets?: { id: string; label: string; symbols: string[] }[];
   onLoadPreset?: (p: { id: string; label: string; symbols: string[] }) => void;
   onAdd?: (symbol: string) => void;
   compact?: boolean;
 }) {
   const isCrypto = assetClass === "crypto";
+  const isCommodity = assetClass === "commodity";
   const { data, isLoading, isError } = useQuotes(symbols);
-  // Crypto has no market cap — the 4th column shows Hyperliquid 24h volume from
-  // the quote instead, so skip the (equity-only) Yahoo market-cap fetch.
-  const { data: caps } = useMarketCaps(isCrypto ? [] : symbols);
+  // Crypto shows Hyperliquid 24h volume; commodities (futures) have neither
+  // market cap nor a clean USD volume — both skip the (equity-only) cap fetch.
+  const { data: caps } = useMarketCaps(isCrypto || isCommodity ? [] : symbols);
   const capMap = caps ?? {};
   const metricOf = (q: Quote) =>
-    isCrypto ? q.volumeUsd ?? 0 : capMap[q.symbol] ?? 0;
+    isCrypto ? q.volumeUsd ?? 0 : isCommodity ? 0 : capMap[q.symbol] ?? 0;
   const [sortKey, setSortKey] = useState<SortKey>("manual");
   const [asc, setAsc] = useState(false);
   const prevPrices = useRef<Record<string, number>>({});
@@ -230,10 +231,10 @@ export function Watchlist({
             <button
               className="text-right hover:text-text-dim"
               onClick={() => toggleSort("marketCap")}
-              title={isCrypto ? "24h volume (USD)" : "Market cap (USD)"}
+              title={isCrypto ? "24h volume (USD)" : isCommodity ? "" : "Market cap (USD)"}
             >
-              {isCrypto ? "Vol" : "Cap"}
-              {arrow("marketCap")}
+              {isCrypto ? "Vol" : isCommodity ? "" : "Cap"}
+              {isCommodity ? "" : arrow("marketCap")}
             </button>
             <span />
           </>

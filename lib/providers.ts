@@ -20,6 +20,7 @@ import {
 import { UNIVERSE } from "./universe";
 import { REGIONS, DEFAULT_REGION } from "./regions";
 import { SECTORS } from "./sectors";
+import { COMMODITIES, COMMODITY_SYMBOLS } from "./commodities";
 import {
   getHyperliquidQuote,
   getHyperliquidCandles,
@@ -566,6 +567,23 @@ export async function getMovers(regionId?: string): Promise<Mover[]> {
       openInterestUsd: m.openInterestUsd,
     }));
   }
+  // Commodities — curated futures universe quoted via Yahoo, carrying the
+  // category as the "sector" for category-grouped heatmap tiles.
+  if (regionId === "commodities") {
+    const quotes = await getQuotes(COMMODITY_SYMBOLS);
+    const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
+    return COMMODITIES.map((c) => {
+      const q = bySymbol.get(c.symbol);
+      return {
+        symbol: c.symbol,
+        name: c.name,
+        sector: c.category,
+        price: q?.price ?? 0,
+        change: q?.change ?? 0,
+        changePct: q?.changePct ?? 0,
+      };
+    });
+  }
   const region =
     REGIONS.find((r) => r.id === regionId) ??
     REGIONS.find((r) => r.id === DEFAULT_REGION) ??
@@ -953,7 +971,7 @@ export async function getEquityHeatmap(regionId?: string): Promise<HeatmapCell[]
   return cells;
 }
 
-export type AssetClass = "equity" | "crypto";
+export type AssetClass = "equity" | "crypto" | "commodity";
 
 // FX (xxx=X) pairs Finnhub search doesn't surface well — kept under "equity"
 // (tradfi) since FX lives in the equity heatmap subcategories.
@@ -975,6 +993,27 @@ function matchFx(q: string): SearchResult[] {
 
 /** Crypto search against Hyperliquid's live universe — native crypto coins plus
  * tradfi perps (stocks/indices/commodities/FX on the "xyz" dex). */
+/** Commodity search over the curated futures universe (name/symbol/category). */
+function searchCommodity(q: string): SearchResult[] {
+  const ql = q.trim().toLowerCase();
+  if (!ql) return COMMODITIES.map((c) => ({ symbol: c.symbol, description: `${c.name} · ${c.category}`, type: "Commodity" }));
+  const base = ql.replace(/=f$/i, "");
+  const scored = COMMODITIES
+    .map((c) => {
+      const name = c.name.toLowerCase();
+      const sym = c.symbol.toLowerCase();
+      const root = sym.replace(/=f$/i, "");
+      let score = -1;
+      if (name === ql || root === base) score = 0;
+      else if (name.startsWith(ql) || root.startsWith(base)) score = 1;
+      else if (name.includes(ql) || sym.includes(ql) || c.category.toLowerCase().includes(ql)) score = 2;
+      return { c, score };
+    })
+    .filter((x) => x.score >= 0)
+    .sort((a, b) => a.score - b.score);
+  return scored.map(({ c }) => ({ symbol: c.symbol, description: `${c.name} · ${c.category}`, type: "Commodity" }));
+}
+
 async function searchCrypto(q: string): Promise<SearchResult[]> {
   const ql = q.toLowerCase();
   const qBase = ql.replace(/[-/](usd|usdc|xyz)$/i, "");
@@ -1027,6 +1066,7 @@ export async function searchSymbols(
   assetClass?: AssetClass,
 ): Promise<SearchResult[]> {
   if (assetClass === "crypto") return searchCrypto(q);
+  if (assetClass === "commodity") return searchCommodity(q);
 
   // Equity (default): Yahoo Finance search is the broad coverage backbone for
   // HKEX/Shanghai and other non-US company-name lookups; Finnhub is merged when

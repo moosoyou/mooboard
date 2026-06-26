@@ -1,3 +1,5 @@
+import { commodityName } from "./commodities";
+
 export function fmtPrice(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   const abs = Math.abs(n);
@@ -75,9 +77,12 @@ export function isCryptoTabSymbol(symbol: string): boolean {
   return isCryptoSymbol(symbol) || isHlTradfiSymbol(symbol);
 }
 
-/** Display label: crypto → "BTC/USDC", tradfi perp → "AAPL", else unchanged. */
+/** Display label: crypto → "BTC/USDC", tradfi perp → "AAPL", commodity future
+ * → friendly name ("Gold"), else unchanged. */
 export function fmtPair(symbol: string): string {
   if (isCryptoSymbol(symbol)) return `${symbol.replace(/-USD$/i, "")}/USDC`;
   if (isHlTradfiSymbol(symbol)) return symbol.replace(/-XYZ$/i, "");
+  const commodity = commodityName(symbol);
+  if (commodity) return commodity;
   return symbol;
 }

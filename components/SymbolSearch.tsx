@@ -10,7 +10,7 @@ export function SymbolSearch({
   assetClass = "equity",
 }: {
   onSelect: (symbol: string) => void;
-  assetClass?: "equity" | "crypto";
+  assetClass?: "equity" | "crypto" | "commodity";
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -109,7 +109,9 @@ export function SymbolSearch({
             placeholder={
               assetClass === "crypto"
                 ? "Search crypto / TradFi perp"
-                : "Search ticker or company name"
+                : assetClass === "commodity"
+                  ? "Search commodity — Gold, Crude, Wheat…"
+                  : "Search ticker or company name"
             }
             aria-label="Search symbols"
             aria-invalid={!!error}
@@ -166,6 +168,7 @@ function assetType(r: { symbol: string; type: string }): string {
   const dot = r.symbol.lastIndexOf(".");
   if (dot !== -1) return r.symbol.slice(dot + 1).toUpperCase(); // exchange, e.g. HK
   if (r.symbol.endsWith("=X")) return "FX";
+  if (r.symbol.endsWith("=F")) return "Future";
   if (/-USD$/i.test(r.symbol)) return "Crypto";
   if (/-XYZ$/i.test(r.symbol)) return "Perp";
   const t = r.type || "";

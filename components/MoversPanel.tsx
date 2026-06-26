@@ -3,11 +3,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHeatmap, useMovers } from "@/lib/hooks";
 import { REGIONS } from "@/lib/regions";
+import { COMMODITY_CATEGORIES } from "@/lib/commodities";
 import { colorClass, fmtMktCap, fmtPair, fmtPct, fmtPrice } from "@/lib/format";
 import { marketForRegion, type MarketId } from "@/lib/marketSession";
 
-type AssetClass = "equity" | "crypto";
+type AssetClass = "equity" | "crypto" | "commodity";
 type Mode = "heatmap" | "movers" | "rank";
+
+const ASSET_CLASSES: { id: AssetClass; label: string }[] = [
+  { id: "equity", label: "Equity" },
+  { id: "crypto", label: "Crypto" },
+  { id: "commodity", label: "Commodities" },
+];
 type CryptoMetric = "volumeUsd" | "openInterestUsd" | "changePct";
 type CryptoMarket = "crypto" | "tradfi";
 
@@ -52,6 +59,7 @@ function venueOf(sym: string): string {
   if (dot !== -1) return sym.slice(dot + 1).toUpperCase();
   if (/-USD$/i.test(sym)) return "Crypto";
   if (/-XYZ$/i.test(sym)) return "HL Perp";
+  if (/=F$/i.test(sym)) return "Future";
   return "US";
 }
 
@@ -69,7 +77,7 @@ function tileTooltip(t: Tile): string {
 /** Tile label: US tickers/crypto are recognizable as-is, but Asian numeric
  * codes (0005.HK, 005930.KS) aren't — show the company name for those. */
 const tileLabel = (t: { symbol: string; name: string }) =>
-  /\.[A-Za-z]+$/.test(t.symbol) ? t.name : short(t.symbol);
+  /\.[A-Za-z]+$/.test(t.symbol) || t.symbol.endsWith("=F") ? t.name : short(t.symbol);
 
 // ---- squarified treemap ----
 interface Rect { x: number; y: number; w: number; h: number }
@@ -211,17 +219,20 @@ export function MoversPanel({
   const [region, setRegion] = useState(EQUITY_REGIONS[0].id);
   const [cryptoMarket, setCryptoMarket] = useState<CryptoMarket>("crypto");
   const [metric, setMetric] = useState<CryptoMetric>("volumeUsd");
+  const [commodityCat, setCommodityCat] = useState<string>("all");
   const [mode, setMode] = useState<Mode>("heatmap");
 
   const isCrypto = assetClass === "crypto";
+  const isCommodity = assetClass === "commodity";
 
   // Keep the parent informed of the active market (for the header session).
   useEffect(() => {
-    onContextChange?.(isCrypto ? "crypto" : marketForRegion(region));
-  }, [isCrypto, region, onContextChange]);
-  const eqHeat = useHeatmap(region, !isCrypto);
+    onContextChange?.(isCrypto ? "crypto" : isCommodity ? "commodity" : marketForRegion(region));
+  }, [isCrypto, isCommodity, region, onContextChange]);
+  const eqHeat = useHeatmap(region, !isCrypto && !isCommodity);
   const cryptoMov = useMovers(cryptoMarket, isCrypto);
-  const isLoading = isCrypto ? cryptoMov.isLoading : eqHeat.isLoading;
+  const commodityMov = useMovers("commodities", isCommodity);
+  const isLoading = isCrypto ? cryptoMov.isLoading : isCommodity ? commodityMov.isLoading : eqHeat.isLoading;
 
   const tiles = useMemo<Tile[]>(() => {
     if (isCrypto) {
@@ -241,6 +252,21 @@ export function MoversPanel({
           };
         });
     }
+    if (isCommodity) {
+      // No market cap / clean USD volume → equal-area tiles grouped by category,
+      // colored by % move (same visual language as the crypto % heatmap).
+      return (commodityMov.data ?? [])
+        .filter((m) => m.price > 0 && (commodityCat === "all" || m.sector === commodityCat))
+        .map((m) => ({
+          symbol: m.symbol,
+          name: m.name,
+          sector: m.sector,
+          price: m.price,
+          changePct: m.changePct,
+          area: 1,
+          metricVal: m.changePct,
+        }));
+    }
     return (eqHeat.data ?? [])
       .filter((c) => c.price > 0)
       .map((c) => ({
@@ -252,7 +278,7 @@ export function MoversPanel({
         area: c.marketCap,
         metricVal: c.marketCap,
       }));
-  }, [isCrypto, cryptoMov.data, eqHeat.data, metric]);
+  }, [isCrypto, isCommodity, cryptoMov.data, commodityMov.data, eqHeat.data, metric, commodityCat]);
 
   const ranked = useMemo(() => [...tiles].sort((a, b) => b.changePct - a.changePct), [tiles]);
   const gainers = ranked.slice(0, 10);
@@ -270,33 +296,37 @@ export function MoversPanel({
   );
   const groupBySector = !isCrypto && sectorCount >= 2;
 
-  const metricLabel = isCrypto ? CRYPTO_METRICS.find((x) => x.id === metric)!.label : "Mkt Cap";
+  const metricLabel = isCrypto
+    ? CRYPTO_METRICS.find((x) => x.id === metric)!.label
+    : isCommodity
+      ? "Chg%"
+      : "Mkt Cap";
   const fmtMetric = (t: Tile) =>
-    isCrypto && metric === "changePct" ? fmtPct(t.changePct) : fmtMktCap(t.metricVal || null);
+    (isCrypto && metric === "changePct") || isCommodity ? fmtPct(t.changePct) : fmtMktCap(t.metricVal || null);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Asset class + mode */}
       <div className="flex items-center gap-1 border-b border-border px-4 py-2">
-        {(["equity", "crypto"] as AssetClass[]).map((c) => (
+        {ASSET_CLASSES.map((c) => (
           <button
-            key={c}
+            key={c.id}
             onClick={() => {
-              setAssetClass(c);
-              if (c === "crypto" && mode === "rank") setMode("heatmap");
+              setAssetClass(c.id);
+              if (c.id === "crypto" && mode === "rank") setMode("heatmap");
             }}
-            className={`rounded px-3 py-1 text-[12px] font-semibold capitalize transition-colors ${
-              assetClass === c ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+            className={`rounded px-3 py-1 text-[12px] font-semibold transition-colors ${
+              assetClass === c.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
             }`}
           >
-            {c}
+            {c.label}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
           <ModeBtn active={mode === "heatmap"} onClick={() => setMode("heatmap")}>Heatmap</ModeBtn>
           <ModeBtn active={mode === "movers"} onClick={() => setMode("movers")}>Movers</ModeBtn>
           <ModeBtn active={mode === "rank"} onClick={() => setMode("rank")}>
-            {isCrypto ? "Ranking" : "Market Cap"}
+            {isCrypto || isCommodity ? "Ranking" : "Market Cap"}
           </ModeBtn>
         </div>
       </div>
@@ -329,6 +359,18 @@ export function MoversPanel({
                 </button>
               )),
             ]
+          : isCommodity
+          ? ["all", ...COMMODITY_CATEGORIES].map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setCommodityCat(cat)}
+                className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                  commodityCat === cat ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+                }`}
+              >
+                {cat === "all" ? "All" : cat}
+              </button>
+            ))
           : EQUITY_REGIONS.map((r) => (
               <button
                 key={r.id}
