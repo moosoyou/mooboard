@@ -2,6 +2,7 @@ import "server-only";
 import { sponsorForSymbol } from "./catalystCalendar";
 import { sponsorMatches } from "./catalystResolve";
 import { aggregatePipeline, type PipelineData, type RawStudy } from "./pipelineStats";
+import { resolveTargets } from "./moaResolve";
 
 const UA = "Mooboard/1.0 clinical pipeline";
 const TTL = 6 * 60 * 60_000;
@@ -71,7 +72,20 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
         };
       });
     const agg = aggregatePipeline(raw, { symbol, company: sponsor.company });
-    data = agg.programCount > 0 ? agg : null;
+    if (agg.programCount > 0) {
+      // Resolve a molecular target per asset (global, on-demand): generated files
+      // first, then live ChEMBL for anything novel. Cached with the pipeline, so
+      // it runs once per ticker per 6h window. Never fails the pipeline.
+      try {
+        const targets = await resolveTargets(agg.assets.map((a) => a.asset));
+        for (const a of agg.assets) a.target = targets.get(a.asset) ?? null;
+      } catch {
+        /* leave targets unset — matrix shows area only */
+      }
+      data = agg;
+    } else {
+      data = null;
+    }
   } catch {
     data = null;
   }

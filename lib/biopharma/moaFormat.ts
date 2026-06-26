@@ -16,6 +16,14 @@ export interface MoaTargetFact {
   targetChemblId?: string | null;
 }
 
+/** A resolved molecular target for display: the label plus its provenance tier
+ * ("chembl" = database-verified; "disclosure" = company-disclosed, citation-gated). */
+export interface MoaResult {
+  label: string;
+  source: "chembl" | "disclosure";
+  citation?: { url: string; quote: string };
+}
+
 /** One display token per target: gene shorthand, else protein-name shorthand,
  * else the gene symbol, else the protein name. */
 function tokenOf(t: MoaTargetFact): string | null {

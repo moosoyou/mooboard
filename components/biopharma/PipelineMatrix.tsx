@@ -7,7 +7,7 @@ import {
   type PipelineProgram,
 } from "@/lib/biopharma/pipelineStats";
 import { therapeuticArea, type TherapeuticArea } from "@/lib/biopharma/therapeuticArea";
-import { moaTarget, MOA_SOURCE, type MoaResult } from "@/lib/biopharma/moaTargets";
+import type { MoaResult } from "@/lib/biopharma/moaFormat";
 
 const AREA_COLOR: Record<TherapeuticArea, string> = {
   Oncology: "#ec4899",
@@ -147,8 +147,8 @@ export function PipelineMatrix({
 
   // Resolve each asset's target once; flag if any came from the disclosure tier
   // (so the footnote only appears when relevant).
-  const moaByKey = new Map(shown.map((a) => [a.assetKey, moaTarget(a.asset)]));
-  const hasDisclosed = [...moaByKey.values()].some((m) => m?.source === "disclosure");
+  // Targets are resolved server-side and attached to each asset (global scope).
+  const hasDisclosed = shown.some((a) => a.target?.source === "disclosure");
 
   // In the in-app dense view (stickyLegend), each asset's header pins on mobile
   // beneath the legend bar, so the asset name/target stays visible while
@@ -209,7 +209,7 @@ export function PipelineMatrix({
               <span className="flex items-center gap-1 text-[10px] text-text-faint">
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: AREA_COLOR[a.area] }} />
                 {a.area}
-                <TargetLabel moa={moaByKey.get(a.assetKey) ?? null} />
+                <TargetLabel moa={a.target ?? null} />
               </span>
             </div>
             <PhaseCell programs={a.devPrograms} phase="Phase 1" />
@@ -227,7 +227,7 @@ export function PipelineMatrix({
       <p className="text-[10px] leading-snug text-text-faint">
         Active registered Phase 1–3 trials from ClinicalTrials.gov — not the company&apos;s official IR pipeline (no
         preclinical or undisclosed assets). Grouped by trial intervention name; therapeutic area is auto-categorized.
-        Each indication links to its trial. Molecular targets sourced from {MOA_SOURCE}.
+        Each indication links to its trial. Molecular targets sourced from ChEMBL (EMBL-EBI).
       </p>
       {hasDisclosed && (
         <p className="text-[10px] leading-snug text-text-faint">

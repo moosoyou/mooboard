@@ -14,7 +14,9 @@
  */
 import chembl from "./data/moaTargets.generated.json";
 import disclosures from "./data/moaDisclosures.generated.json";
-import { formatTargets, type MoaTargetFact } from "./moaFormat";
+import { formatTargets, type MoaTargetFact, type MoaResult } from "./moaFormat";
+
+export type { MoaResult };
 
 interface ChemblData {
   _meta: { source: string };
@@ -30,13 +32,6 @@ const DISCLOSURES = disclosures as unknown as DisclosureData;
 
 /** Provenance label for the authoritative (ChEMBL) tier, shown as attribution. */
 export const MOA_SOURCE = CHEMBL._meta.source;
-
-export interface MoaResult {
-  label: string;
-  /** "chembl" = database-verified; "disclosure" = company-disclosed, citation-gated. */
-  source: "chembl" | "disclosure";
-  citation?: { url: string; quote: string };
-}
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 

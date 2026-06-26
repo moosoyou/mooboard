@@ -49,6 +49,9 @@ export interface PipelineAsset {
   /** Furthest-along phase across this asset's programs. */
   topPhase: PipelinePhase;
   programs: PipelineProgram[];
+  /** Resolved molecular target (attached server-side by the pipeline engine);
+   * null/undefined when no tier resolved it. */
+  target?: import("./moaFormat").MoaResult | null;
 }
 
 export interface PipelineData {
