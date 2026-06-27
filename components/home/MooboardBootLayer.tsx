@@ -1,0 +1,115 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { HelixCore, WaveformDivider } from "./CockpitMotifs";
+
+const BOOT_SEEN_KEY = "mooboard.bootSeen.v1";
+const VITAL_LABELS = ["S&P", "NASDAQ", "NBI", "VIX", "10Y", "DXY", "BTC", "GOLD"];
+
+type BootState = "hidden" | "active" | "exiting";
+type BootAct = "core" | "orbit" | "handoff";
+
+/**
+ * First-session Home intro: a short Helix Core initialization layer that reuses
+ * the Mooboard cockpit motif without implying any real data scan or fabricated
+ * source check. It is visual-only, sessionStorage-gated, and reduced-motion safe.
+ */
+export function MooboardBootLayer() {
+  const [state, setState] = useState<BootState>("hidden");
+  const [act, setAct] = useState<BootAct>("core");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const seen = window.sessionStorage.getItem(BOOT_SEEN_KEY);
+    if (seen === "1") return;
+
+    window.sessionStorage.setItem(BOOT_SEEN_KEY, "1");
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      setState("active");
+      const done = window.setTimeout(() => setState("hidden"), 180);
+      return () => window.clearTimeout(done);
+    }
+
+    setState("active");
+    setAct("core");
+
+    const orbit = window.setTimeout(() => setAct("orbit"), 820);
+    const handoff = window.setTimeout(() => setAct("handoff"), 1850);
+    const exit = window.setTimeout(() => setState("exiting"), 2580);
+    const done = window.setTimeout(() => setState("hidden"), 2920);
+
+    return () => {
+      window.clearTimeout(orbit);
+      window.clearTimeout(handoff);
+      window.clearTimeout(exit);
+      window.clearTimeout(done);
+    };
+  }, []);
+
+  if (state === "hidden") return null;
+
+  const status =
+    act === "core"
+      ? "Initializing Mooboard Lens…"
+      : act === "orbit"
+        ? "Aligning market vitals"
+        : "Preparing PM Lens cockpit";
+
+  return (
+    <div
+      aria-label="Initializing Mooboard Lens"
+      aria-live="polite"
+      className={`mooboard-boot fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-bg ${state === "exiting" ? "mooboard-boot-exit" : ""}`}
+      data-act={act}
+    >
+      <div aria-hidden className="absolute inset-0 cockpit-grid opacity-70" />
+      <div aria-hidden className="mooboard-boot-field absolute inset-0" />
+      <div aria-hidden className="mooboard-boot-helix absolute inset-x-[-12%] top-1/2 h-40 -translate-y-1/2" />
+      <div aria-hidden className="mooboard-boot-ring mooboard-boot-ring-outer absolute left-1/2 top-1/2 h-[620px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/12" />
+      <div aria-hidden className="mooboard-boot-ring mooboard-boot-ring-mid absolute left-1/2 top-1/2 h-[430px] w-[430px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent-3/14" />
+      <div aria-hidden className="mooboard-boot-ring mooboard-boot-ring-inner absolute left-1/2 top-1/2 h-[292px] w-[292px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/18" />
+
+      <section className="relative z-[1] flex w-[min(92vw,560px)] flex-col items-center px-6 text-center">
+        <div
+          className="mooboard-boot-core relative mb-6 aspect-square w-[min(68vw,292px)] rounded-full border border-accent/20 bg-panel/30 backdrop-blur-md"
+          style={{
+            boxShadow: "0 0 92px -24px color-mix(in srgb, var(--accent) 72%, transparent)",
+          }}
+        >
+          <span aria-hidden className="absolute inset-3 rounded-full border border-accent/10" />
+          <span aria-hidden className="absolute inset-8 rounded-full border border-accent-3/14" />
+          <span aria-hidden className="absolute inset-[31%] rounded-full bg-accent/5 blur-xl" />
+          <HelixCore className="absolute inset-[11%] text-accent" />
+          <span aria-hidden className="mooboard-boot-sweep absolute left-[8%] right-[8%] top-1/2 h-px -translate-y-1/2 bg-gradient-to-r from-transparent via-accent to-transparent" />
+          {VITAL_LABELS.map((label, index) => {
+            const deg = index * 45;
+            return (
+              <span
+                key={label}
+                className="mooboard-boot-node absolute left-1/2 top-1/2 flex h-5 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-bg/75 font-mono text-[8px] uppercase tracking-wider text-text-faint shadow-[0_0_18px_-10px_var(--accent)] backdrop-blur-sm"
+                style={{
+                  transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-150px) rotate(${-deg}deg)`,
+                  animationDelay: `${720 + index * 82}ms`,
+                }}
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+
+        <p className="mooboard-boot-kicker text-[10px] uppercase tracking-[0.26em] text-text-faint">
+          Local-first · Source-backed
+        </p>
+        <h2 className="mooboard-boot-title mt-2 min-h-[1.35em] text-xl font-semibold tracking-tight text-text sm:text-2xl">
+          {status}
+        </h2>
+        <p className="mt-2 text-sm text-text-dim">PM Lens Command Deck</p>
+        <WaveformDivider className="mooboard-boot-wave mt-5 max-w-xs" />
+      </section>
+    </div>
+  );
+}

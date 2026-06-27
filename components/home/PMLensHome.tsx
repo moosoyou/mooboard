@@ -12,6 +12,7 @@ import { buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
+import { MooboardBootLayer } from "./MooboardBootLayer";
 import {
   HelixCore,
   MoleculeMotif,
@@ -121,7 +122,9 @@ export function PMLensHome() {
     eq.symbols.length + cx.symbols.length + cm.symbols.length + bio.symbols.length;
 
   return (
-    <div className="relative mx-auto w-full max-w-screen-2xl px-4 pb-14 pt-4 sm:px-6 sm:pb-12 lg:pt-7">
+    <>
+      <MooboardBootLayer />
+      <div className="relative mx-auto w-full max-w-screen-2xl px-4 pb-14 pt-4 sm:px-6 sm:pb-12 lg:pt-7">
       {/* Soft radial stage light — scene depth behind the floating modules. */}
       <span aria-hidden className="cockpit-stage-glow pointer-events-none absolute inset-x-0 top-0 z-0 h-[460px]" />
       {/* Hero */}
@@ -366,7 +369,8 @@ export function PMLensHome() {
           </div>
         </MonitorCard>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
