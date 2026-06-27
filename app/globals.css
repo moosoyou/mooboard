@@ -275,7 +275,7 @@ body {
 }
 
 /* ── Mooboard Helix Core boot layer ─────────────────────────────────────────
- * First-session identity intro. Decorative-only: no fake source scan/counts.
+ * Home identity intro. Decorative-only: no fake source scan/counts.
  * Three-act sequence: core ignition → vitals orbit → Command Deck handoff. */
 @keyframes mooboard-boot-in {
   from { opacity: 0; transform: scale(1.018); }
@@ -299,12 +299,23 @@ body {
   }
 }
 @keyframes mooboard-node-arrive {
-  0% { opacity: 0; filter: blur(2px); }
-  100% { opacity: 1; filter: blur(0); }
+  0% { opacity: 0; filter: blur(3px); scale: 0.92; }
+  68% { opacity: 1; filter: blur(0); scale: 1.06; }
+  100% { opacity: 0.86; filter: blur(0); scale: 1; }
+}
+@keyframes mooboard-chip-land {
+  0% { opacity: 0; filter: blur(3px); transform: translateY(10px) scale(0.94); }
+  72% { opacity: 0.9; filter: blur(0); transform: translateY(-2px) scale(1.02); }
+  100% { opacity: 0.76; filter: blur(0); transform: translateY(0) scale(1); }
 }
 @keyframes mooboard-field-drift {
   from { transform: translate3d(-1.2%, -1.2%, 0) scale(1.02); }
   to { transform: translate3d(1.2%, 1.2%, 0) scale(1.04); }
+}
+@keyframes mooboard-warmth-focus {
+  0% { opacity: 0.24; transform: scale(1.08); }
+  48% { opacity: 0.58; transform: scale(1.01); }
+  100% { opacity: 0.36; transform: scale(1.04); }
 }
 @keyframes mooboard-ring-turn {
   from { transform: translate(-50%, -50%) rotate(0deg); }
@@ -333,6 +344,15 @@ body {
     linear-gradient(115deg, transparent 0 38%, color-mix(in srgb, var(--accent) 12%, transparent) 48%, transparent 58%);
   animation: mooboard-field-drift 5.2s ease-in-out infinite alternate;
 }
+.mooboard-boot-warmth {
+  background:
+    radial-gradient(ellipse at 50% 52%, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 36%),
+    radial-gradient(ellipse at 50% 70%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 52%);
+  filter: blur(0.2px);
+  mix-blend-mode: screen;
+  opacity: 0.4;
+  animation: mooboard-warmth-focus 2.8s ease-in-out both;
+}
 .mooboard-boot-helix {
   background:
     linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 10%, transparent), transparent),
@@ -349,13 +369,27 @@ body {
 .mooboard-boot-core {
   animation: mooboard-core-breathe 2.8s ease-in-out infinite;
 }
+.mooboard-boot-stage {
+  perspective: 900px;
+}
 .mooboard-boot-node {
   opacity: 0;
   animation: mooboard-node-arrive 460ms ease-out both;
 }
+.mooboard-boot-deck-chip {
+  opacity: 0;
+  animation: mooboard-chip-land 420ms ease-out both;
+}
+.mooboard-boot-deck-chip:nth-of-type(1) { left: -7%; top: 22%; }
+.mooboard-boot-deck-chip:nth-of-type(2) { right: -5%; top: 25%; }
+.mooboard-boot-deck-chip:nth-of-type(3) { left: -9%; bottom: 20%; }
+.mooboard-boot-deck-chip:nth-of-type(4) { right: -8%; bottom: 18%; }
 .mooboard-boot[data-act="handoff"] .mooboard-boot-node {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
   color: var(--text-dim);
+}
+.mooboard-boot[data-act="handoff"] .mooboard-boot-core {
+  transform: rotateX(7deg) scale(0.99);
 }
 .mooboard-boot-sweep {
   opacity: 0;
@@ -378,8 +412,21 @@ body {
   .mooboard-boot-ring,
   .mooboard-boot-core,
   .mooboard-boot-node,
+  .mooboard-boot-deck-chip,
+  .mooboard-boot-warmth,
   .mooboard-boot-sweep,
   .mooboard-boot-kicker {
     animation: none !important;
   }
+}
+
+@media (max-width: 520px) {
+  .mooboard-boot-deck-chip {
+    padding-inline: 0.55rem;
+    font-size: 7px;
+  }
+  .mooboard-boot-deck-chip:nth-of-type(1) { left: -1%; top: 12%; }
+  .mooboard-boot-deck-chip:nth-of-type(2) { right: -1%; top: 17%; }
+  .mooboard-boot-deck-chip:nth-of-type(3) { left: -2%; bottom: 13%; }
+  .mooboard-boot-deck-chip:nth-of-type(4) { right: -2%; bottom: 10%; }
 }
