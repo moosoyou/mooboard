@@ -10,6 +10,7 @@ import {
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
+import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
@@ -138,6 +139,10 @@ export function PMLensHome() {
     () => (cat ? buildCatalystDeckSummary(cat.rows, Date.now()) : null),
     [cat],
   );
+  const forwardCatalystRows = useMemo(
+    () => (cat ? filterForwardCalendarRows(cat.rows, Date.now()) : []),
+    [cat],
+  );
   const bioToday = bioTape?.newToday ?? 0;
   const latestEvents = useMemo(
     () =>
@@ -151,9 +156,8 @@ export function PMLensHome() {
     if (!cat) return null;
     return (
       [...cat.rows]
-        .filter((r) => r.timingStartMs != null)
+        .filter((r) => isForwardDatedCalendarRow(r, Date.now()))
         .sort((a, b) => (a.timingStartMs ?? Infinity) - (b.timingStartMs ?? Infinity))[0] ??
-      cat.rows[0] ??
       null
     );
   }, [cat]);
@@ -240,7 +244,7 @@ export function PMLensHome() {
               <span className="text-text-faint">{vitals.data ? "Source · Yahoo" : "Loading"}</span>
               <span>Tracked assets <b className="num font-semibold text-text">{trackedTotal || "—"}</b></span>
               <span>Biopharma <b className="num font-semibold text-text">{bioToday}</b> new today</span>
-              <span>Catalysts <b className="num font-semibold text-text">{cat ? cat.stats.next30 : "—"}</b> next 30d</span>
+              <span>Catalysts <b className="num font-semibold text-text">{cat ? catalystDeck?.next30 ?? 0 : "—"}</b> next 30d</span>
             </div>
           </div>
         </MonitorCard>
@@ -352,7 +356,7 @@ export function PMLensHome() {
         >
           {!cat ? (
             <MonitorEmpty>Loading catalyst calendar…</MonitorEmpty>
-          ) : cat.rows.length === 0 ? (
+          ) : forwardCatalystRows.length === 0 ? (
             <MonitorEmpty>No upcoming catalysts resolved yet.</MonitorEmpty>
           ) : (
             <div className="flex h-full flex-col gap-2">

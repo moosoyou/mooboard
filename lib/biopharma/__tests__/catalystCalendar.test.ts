@@ -49,4 +49,21 @@ describe("catalystCalendar", () => {
       officialVerify: 1,
     });
   });
+
+  it("excludes past-dated rows from forward-window counts", () => {
+    const stats = catalystStats(
+      [
+        row({ id: "past-amgen", timingStartMs: Date.UTC(2026, 4, 30), sourceStatus: "calendar-grade" }),
+        row({ id: "future-regn", timingStartMs: NOW + 20 * 86400_000, sourceStatus: "calendar-grade" }),
+      ],
+      NOW,
+    );
+
+    expect(stats).toMatchObject({
+      total: 1,
+      next30: 1,
+      next90: 1,
+      calendarGrade: 1,
+    });
+  });
 });

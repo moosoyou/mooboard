@@ -5,7 +5,7 @@ import type {
   CatalystCalendarSourceLane,
   CatalystSourceLaneStatus,
 } from "./catalystCalendarTypes";
-import { catalystStats } from "./catalystCalendarStats";
+import { catalystStats, filterForwardCalendarRows, startOfUtcDayMs } from "./catalystCalendarStats";
 import { seedRows, seededLanes } from "./catalystSeed";
 import { resolveCompanyProfile } from "../providers";
 import { distinctiveAnchor, priorityForPhase, shouldQueryCatalysts, sponsorMatches, sponsorQuery } from "./catalystResolve";
@@ -122,8 +122,7 @@ function registryRow(
   const status = p.statusModule?.overallStatus;
   const completion = p.statusModule?.primaryCompletionDateStruct;
   const startMs = parseDateMs(completion?.date);
-  const now = Date.now();
-  if (startMs == null || startMs < now - 30 * 86400_000) return null;
+  if (startMs == null || startMs < startOfUtcDayMs(verifiedAt)) return null;
   const phases = p.designModule?.phases ?? [];
   const phase = phases.map((x) => x.replace("PHASE", "Phase ")).join(" / ") || null;
   const indication = p.conditionsModule?.conditions?.slice(0, 2).join("; ") ?? null;
@@ -157,11 +156,11 @@ function registryRow(
  * surfaces upcoming readouts — without it, high-volume sponsors (Roche, Eisai)
  * return mostly completed trials that the forward window then discards. */
 async function fetchStudies(queries: string[]): Promise<ClinicalTrialsStudy[]> {
-  // Only trials whose primary completion is within ~30d-past..future, soonest
+  // Only trials whose primary completion is today-or-future, soonest
   // first, so the 25 we fetch are the imminent readouts (not the far-future or
   // already-completed bulk of a high-volume sponsor). Try each sponsor query
   // candidate (full name, then distinctive-anchor fallback) until one returns.
-  const floor = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
+  const floor = new Date(startOfUtcDayMs()).toISOString().slice(0, 10);
   for (const sponsor of queries) {
     const term =
       `AREA[LeadSponsorName]"${sponsor}" AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3) ` +
@@ -357,7 +356,7 @@ export async function getCatalystCalendar(symbols: string[] = []): Promise<Catal
   }
 
   const seeded = seedRows(now).filter((r) => activeSymbols.has(r.symbol));
-  const ranked = dedupeRows([...seeded, ...registryRows]).sort(
+  const ranked = filterForwardCalendarRows(dedupeRows([...seeded, ...registryRows]), now).sort(
     (a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER),
   );
   // Coverage is computed from the full ranked set (before the display cap) so

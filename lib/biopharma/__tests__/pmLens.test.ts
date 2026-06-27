@@ -258,4 +258,58 @@ describe("pmLens", () => {
     });
     expect(summary.chips).toEqual(["1 calendar-grade", "1 official check", "1 timing verify"]);
   });
+
+  it("does not classify past-dated calendar rows as next catalysts", () => {
+    const summary = buildCatalystDeckSummary([
+      calendarRow({
+        id: "past-amgen",
+        symbol: "AMGN",
+        company: "Amgen",
+        timingLabel: "May 30, 2026",
+        timingStartMs: Date.UTC(2026, 4, 30),
+        sourceStatus: "calendar-grade",
+      }),
+      calendarRow({
+        id: "future-regn",
+        symbol: "REGN",
+        company: "Regeneron",
+        timingLabel: "Jul 10, 2026",
+        timingStartMs: Date.UTC(2026, 6, 10),
+        sourceStatus: "calendar-grade",
+      }),
+    ], NOW);
+
+    expect(summary).toMatchObject({
+      total: 1,
+      next30: 1,
+      calendarGrade: 1,
+      primaryLine: "1 source-anchored catalyst in the next 30 days",
+    });
+  });
+
+  it("selects the binary-window row from future calendar rows only", () => {
+    const snapshot = buildPMLensSnapshot([], NOW, [
+      calendarRow({
+        id: "past-amgen",
+        symbol: "AMGN",
+        company: "Amgen",
+        timingLabel: "May 30, 2026",
+        timingStartMs: Date.UTC(2026, 4, 30),
+        sourceStatus: "calendar-grade",
+      }),
+      calendarRow({
+        id: "future-regn",
+        symbol: "REGN",
+        company: "Regeneron",
+        timingLabel: "Jul 10, 2026",
+        timingStartMs: Date.UTC(2026, 6, 10),
+        sourceStatus: "calendar-grade",
+      }),
+    ]);
+
+    expect(snapshot.focusCards[0]).toMatchObject({
+      kicker: "Jul 10, 2026 · high priority",
+      takeaway: expect.stringContaining("Regeneron"),
+    });
+  });
 });

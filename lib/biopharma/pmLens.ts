@@ -1,5 +1,6 @@
 import { deriveCatalystItems, type CatalystItem } from "./catalysts";
 import type { CatalystCalendarRow } from "./catalystCalendarTypes";
+import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "./catalystCalendarStats";
 import type { BiopharmaEvent, EventType, SourceTier } from "./types";
 
 export type PMLensTone = "constructive" | "caution" | "watch";
@@ -150,11 +151,10 @@ function upcomingCatalyst(catalysts: CatalystItem[]): CatalystItem | undefined {
   return catalysts.find((c) => c.urgency === "next-30d" || c.urgency === "next-90d") ?? catalysts[0];
 }
 
-function upcomingCalendarRow(rows: CatalystCalendarRow[]): CatalystCalendarRow | undefined {
+function upcomingCalendarRow(rows: CatalystCalendarRow[], nowMs = Date.now()): CatalystCalendarRow | undefined {
   return [...rows]
-    .filter((row) => row.timingStartMs != null)
+    .filter((row) => isForwardDatedCalendarRow(row, nowMs))
     .sort((a, b) => (a.timingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.timingStartMs ?? Number.MAX_SAFE_INTEGER))[0]
-    ?? rows[0];
 }
 
 function calendarRowTakeaway(row: CatalystCalendarRow): string {
@@ -285,13 +285,14 @@ export function officialSourceLanes(events: BiopharmaEvent[], catalysts = derive
 }
 
 export function buildCatalystDeckSummary(rows: CatalystCalendarRow[], nowMs = Date.now()): CatalystDeckSummary {
-  const total = rows.length;
-  const next30 = rows.filter(
-    (row) => row.timingStartMs != null && row.timingStartMs - nowMs <= 30 * 86400_000 && row.timingStartMs >= nowMs - 86400_000,
+  const forwardRows = filterForwardCalendarRows(rows, nowMs);
+  const total = forwardRows.length;
+  const next30 = forwardRows.filter(
+    (row) => row.timingStartMs != null && row.timingStartMs - nowMs <= 30 * 86400_000,
   ).length;
-  const calendarGrade = rows.filter((row) => row.sourceStatus === "calendar-grade").length;
-  const officialVerify = rows.filter((row) => row.sourceStatus === "official-verify").length;
-  const timingToVerify = rows.filter((row) => row.sourceStatus === "timing-to-verify" || row.timingStartMs == null).length;
+  const calendarGrade = forwardRows.filter((row) => row.sourceStatus === "calendar-grade").length;
+  const officialVerify = forwardRows.filter((row) => row.sourceStatus === "official-verify").length;
+  const timingToVerify = forwardRows.filter((row) => row.sourceStatus === "timing-to-verify" || row.timingStartMs == null).length;
 
   const chips: string[] = [];
   if (calendarGrade > 0) chips.push(`${calendarGrade} calendar-grade`);
@@ -377,8 +378,9 @@ export function buildBiopharmaTapeSummary(
 
 export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now(), calendarRows: CatalystCalendarRow[] = []): PMLensSnapshot {
   const catalysts = deriveCatalystItems(events, nowMs);
+  const forwardCalendarRows = filterForwardCalendarRows(calendarRows, nowMs);
   const nextCatalyst = upcomingCatalyst(catalysts);
-  const nextCalendarRow = upcomingCalendarRow(calendarRows);
+  const nextCalendarRow = upcomingCalendarRow(forwardCalendarRows, nowMs);
   const clinicalOrReg = pickTop(events, (e) => e.type === "clinical" || e.type === "regulatory");
   const deal = pickTop(events, (e) => e.type === "deal");
   const official = pickTop(events, isOfficialAnchor);
@@ -429,17 +431,17 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
     },
   ];
 
-  const stats = calendarGradeStats(catalysts, calendarRows);
+  const stats = calendarGradeStats(catalysts, forwardCalendarRows);
   const queue = verificationQueue(catalysts);
 
   return {
     totalEvents: events.length,
-    officialAnchors: events.filter(isOfficialAnchor).length + calendarRows.filter((row) => row.sourceStatus === "calendar-grade" || row.sourceStatus === "official-verify").length,
-    highConfidence: events.filter((e) => e.factualConfidence === "high" || e.confidence === "high").length + calendarRows.filter((row) => row.sourceStatus === "calendar-grade").length,
+    officialAnchors: events.filter(isOfficialAnchor).length + forwardCalendarRows.filter((row) => row.sourceStatus === "calendar-grade" || row.sourceStatus === "official-verify").length,
+    highConfidence: events.filter((e) => e.factualConfidence === "high" || e.confidence === "high").length + forwardCalendarRows.filter((row) => row.sourceStatus === "calendar-grade").length,
     highImpactEvents: events.filter((e) => ["clinical", "regulatory", "deal"].includes(e.type) && e.impact !== "unclear").length,
     sourceMix: sourceMix(events),
     focusCards: cards,
-    officialSourceLanes: officialSourceLanes(events, catalysts, calendarRows),
+    officialSourceLanes: officialSourceLanes(events, catalysts, forwardCalendarRows),
     calendarGradeStats: stats,
     verificationQueue: queue,
   };
