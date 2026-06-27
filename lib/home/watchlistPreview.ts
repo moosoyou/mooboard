@@ -99,10 +99,17 @@ export function summarizeWatchlistPreview(
     ? "Average move unavailable"
     : `Average watchlist move ${signedPct(averageChangePct)}`;
 
+  const missingQuotes = Math.max(0, symbols.length - liveRows.length);
+  const venues = [...new Set(rows.map((row) => row.venue).filter(Boolean))] as string[];
+  const sourceChip = venues.length
+    ? `${venues.length === 1 ? "Source" : "Sources"} ${venues.slice(0, 2).join(" + ")}${venues.length > 2 ? " + more" : ""}`
+    : null;
+
   const chips: string[] = [];
   if (liveRows.length > 0) chips.push(`${liveRows.length}/${symbols.length} live`);
+  if (missingQuotes > 0) chips.push(`${missingQuotes} pending`);
   if (averageChangePct != null) chips.push(`Avg ${signedPct(averageChangePct)}`);
-  if (options.assetClass === "crypto" && rows.some((row) => row.venue)) chips.push("Venue-aware");
+  if (sourceChip) chips.push(sourceChip);
   if (chips.length === 0 && symbols.length > 0) chips.push("Quotes pending");
 
   return {
@@ -117,6 +124,6 @@ export function summarizeWatchlistPreview(
     focusLine,
     breadthLine,
     rows: rowsForDisplay,
-    chips: chips.slice(0, 3),
+    chips: chips.slice(0, 4),
   };
 }

@@ -42,7 +42,7 @@ describe("watchlistPreview", () => {
       primaryLine: "2 up / 1 down across 3 live names",
       focusLine: "Lead Eli Lilly +2.50%; lag Novo Nordisk -1.20%",
     });
-    expect(summary.chips).toEqual(["3/4 live", "Avg +0.57%"]);
+    expect(summary.chips).toEqual(["3/4 live", "1 pending", "Avg +0.57%"]);
     expect(summary.rows.map((row) => row.symbol)).toEqual(["LLY", "NVO", "MRK"]);
     expect(summary.rows.map((row) => [row.symbol, row.roleLabel])).toEqual([
       ["LLY", "Lead"],
@@ -51,7 +51,7 @@ describe("watchlistPreview", () => {
     ]);
   });
 
-  it("marks crypto summaries as venue-aware when quote venue data exists", () => {
+  it("marks crypto summaries with provider source chips when quote venue data exists", () => {
     const summary = summarizeWatchlistPreview(
       ["BTC-USD", "HYPE-USD"],
       [
@@ -62,7 +62,7 @@ describe("watchlistPreview", () => {
     );
 
     expect(summary.primaryLine).toBe("2 up / 0 down across 2 live coins");
-    expect(summary.chips).toContain("Venue-aware");
+    expect(summary.chips).toContain("Source Hyperliquid");
     expect(summary.rows.map((row) => [row.symbol, row.roleLabel])).toEqual([
       ["HYPE-USD", "Lead"],
       ["BTC-USD", "Watch"],
