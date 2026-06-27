@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   useBiopharmaCatalysts,
@@ -20,6 +21,23 @@ import {
   TimelineMotif,
   WaveformDivider,
 } from "./CockpitMotifs";
+import type { HomeHelixVital } from "./HomeHelixScene";
+
+const HomeHelixScene = dynamic(() => import("./HomeHelixScene"), {
+  ssr: false,
+  loading: () => (
+    <div className="pointer-events-none relative mx-auto aspect-square w-full max-w-[390px] flex-1">
+      <span
+        aria-hidden
+        className="absolute left-1/2 top-1/2 h-[84%] w-[84%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%)" }}
+      />
+      <span aria-hidden className="absolute left-1/2 top-1/2 h-[64%] w-[64%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/15" />
+      <span aria-hidden className="absolute left-1/2 top-1/2 h-[42%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent-3/15 bg-bg/30 shadow-[inset_0_0_24px_rgba(0,0,0,0.5)] backdrop-blur-[1px]" />
+      <HelixCore className="absolute left-1/2 top-1/2 h-[48%] w-[48%] -translate-x-1/2 -translate-y-1/2" />
+    </div>
+  ),
+});
 
 // The 8 market-vitals instruments — equities, biotech, vol, rates, USD, crypto,
 // gold. All real symbols quoted live (no placeholders); a tile reads "—" if its
@@ -87,6 +105,21 @@ export function PMLensHome() {
     for (const q of vitals.data ?? []) m.set(q.symbol, q);
     return m;
   }, [vitals.data]);
+  const helixVitals = useMemo<HomeHelixVital[]>(
+    () =>
+      VITALS.map((v) => {
+        const q = vitalsBySymbol.get(v.symbol);
+        const pct = q?.changePct;
+        return {
+          symbol: v.symbol,
+          label: v.label,
+          value: q && q.price ? vitalValue(v.kind, q.price) : "—",
+          change: pctLabel(pct),
+          color: dirColor(pct),
+        };
+      }),
+    [vitalsBySymbol],
+  );
   const bioSnap = useMemo(
     () => (events.data ? buildPMLensSnapshot(events.data.events, Date.now()) : null),
     [events.data],
@@ -168,41 +201,9 @@ export function PMLensHome() {
           className="order-1 min-h-[460px] xl:order-none xl:col-start-2 xl:row-start-1 xl:row-span-2"
         >
           <div className="flex h-full flex-col">
-            {/* Helix Core + 8-node market-vitals orbit, on layered depth rings. */}
-            <div className="relative mx-auto aspect-square w-full max-w-[380px] flex-1">
-              {/* Layered depth: radial glow → outer ring → inner glass disc. */}
-              <span
-                aria-hidden
-                className="absolute left-1/2 top-1/2 h-[80%] w-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full"
-                style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%)" }}
-              />
-              <span aria-hidden className="absolute left-1/2 top-1/2 h-[60%] w-[60%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/15" />
-              <span aria-hidden className="absolute left-1/2 top-1/2 h-[40%] w-[40%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent-3/15 bg-bg/30 shadow-[inset_0_0_24px_rgba(0,0,0,0.5)] backdrop-blur-[1px]" />
-              <HelixCore className="absolute left-1/2 top-1/2 h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2" />
-              {VITALS.map((v, i) => {
-                const q = vitalsBySymbol.get(v.symbol);
-                const pct = q?.changePct;
-                const rad = (i * 45 * Math.PI) / 180;
-                // Elliptical orbit: narrower horizontally so the E/W nodes (and
-                // long values like BTC) never clip the module edges.
-                const x = 50 + 37 * Math.sin(rad);
-                const y = 50 - 46 * Math.cos(rad);
-                return (
-                  <div
-                    key={v.symbol}
-                    className="absolute w-[72px] -translate-x-1/2 -translate-y-1/2 text-center"
-                    style={{ left: `${x}%`, top: `${y}%` }}
-                  >
-                    <div className="flex items-center justify-center gap-1">
-                      <span aria-hidden className="size-1 shrink-0 rounded-full" style={{ background: dirColor(pct) }} />
-                      <span className="text-[8px] uppercase tracking-wide text-text-faint">{v.label}</span>
-                    </div>
-                    <div className="num text-[11px] leading-tight text-text">{q && q.price ? vitalValue(v.kind, q.price) : "—"}</div>
-                    <div className={`num text-[9px] leading-tight ${pctClass(pct)}`}>{pctLabel(pct)}</div>
-                  </div>
-                );
-              })}
-            </div>
+            {/* Progressive-enhancement 3D Helix Core. Data fetching stays in Home;
+                the WebGL scene only receives small source-backed visual props. */}
+            <HomeHelixScene vitals={helixVitals} />
             <WaveformDivider className="cockpit-glow-pulse mt-1" />
             {/* PM Lens summary, integrated into the core. */}
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] text-text-faint">
