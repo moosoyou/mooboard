@@ -199,6 +199,49 @@ describe("pmLens", () => {
     });
   });
 
+  it("includes public calendar rows that still need verification in the PM Lens queue", () => {
+    const snapshot = buildPMLensSnapshot([], NOW, [
+      calendarRow({
+        id: "ctgov:official-check",
+        symbol: "REGN",
+        company: "Regeneron",
+        sourceLane: "clinicaltrials",
+        sourceStatus: "official-verify",
+        timingLabel: "Jul 14, 2026",
+        timingStartMs: Date.UTC(2026, 6, 14),
+      }),
+      calendarRow({
+        id: "media:tba",
+        symbol: "VRTX",
+        company: "Vertex",
+        eventLabel: "Phase 2 readout watch",
+        sourceLane: "company-ir",
+        sourceStatus: "timing-to-verify",
+        timingLabel: "Timing TBA",
+        timingStartMs: null,
+      }),
+    ]);
+
+    expect(snapshot.verificationQueue).toEqual([
+      expect.objectContaining({
+        id: "ctgov:official-check",
+        symbol: "REGN",
+        lane: "clinicaltrials",
+        timing: "Jul 14, 2026",
+        reason: "official/public row needs final source verification before calendar-grade use",
+      }),
+      expect.objectContaining({
+        id: "media:tba",
+        symbol: "VRTX",
+        lane: "company-ir",
+        timing: "Timing TBA",
+        reason: "timing still not pinned to a source-stated date/window",
+      }),
+    ]);
+    expect(snapshot.officialSourceLanes.find((l) => l.id === "clinicaltrials")?.verificationQueue).toBe(1);
+    expect(snapshot.officialSourceLanes.find((l) => l.id === "company-ir")?.verificationQueue).toBe(1);
+  });
+
   it("builds a Home tape freshness summary from official, regulatory, and verification signals", () => {
     const recent = NOW / 1000 - 60 * 60;
     const old = NOW / 1000 - 60 * 60 * 49;

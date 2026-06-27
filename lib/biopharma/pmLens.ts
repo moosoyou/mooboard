@@ -169,6 +169,13 @@ function laneIdForCatalyst(catalyst: CatalystItem): string {
   return catalyst.event.source.tier === "regulatory-filing" ? "regulatory" : "company-ir";
 }
 
+function laneIdForCalendarRow(row: CatalystCalendarRow): string {
+  if (row.sourceLane === "clinicaltrials") return "clinicaltrials";
+  if (row.sourceLane === "fda-ema-sec") return "regulatory";
+  if (row.sourceLane === "congress") return "conferences";
+  return "company-ir";
+}
+
 function verificationReason(catalyst: CatalystItem): string | null {
   const needsOfficial = !isOfficialAnchor(catalyst.event);
   const needsTiming = catalyst.timing.kind === "tba";
@@ -176,6 +183,17 @@ function verificationReason(catalyst: CatalystItem): string | null {
   if (needsOfficial) return "media-discovered; verify against official/public source";
   if (needsTiming) return "official anchor present; timing still not pinned";
   return null;
+}
+
+function calendarRowVerificationReason(row: CatalystCalendarRow): string | null {
+  if (row.sourceStatus === "calendar-grade") return null;
+  if (row.sourceStatus === "timing-to-verify" || row.timingStartMs == null) {
+    return "timing still not pinned to a source-stated date/window";
+  }
+  if (row.sourceStatus === "official-verify") {
+    return "official/public row needs final source verification before calendar-grade use";
+  }
+  return "row needs official/public verification before calendar-grade use";
 }
 
 function isCalendarGradeReady(catalyst: CatalystItem): boolean {
@@ -195,8 +213,8 @@ function calendarGradeStats(catalysts: CatalystItem[], calendarRows: CatalystCal
   };
 }
 
-function verificationQueue(catalysts: CatalystItem[]): VerificationQueueItem[] {
-  return catalysts
+function verificationQueue(catalysts: CatalystItem[], calendarRows: CatalystCalendarRow[] = []): VerificationQueueItem[] {
+  const catalystItems = catalysts
     .map((catalyst) => {
       const reason = verificationReason(catalyst);
       if (!reason) return null;
@@ -209,8 +227,24 @@ function verificationQueue(catalysts: CatalystItem[]): VerificationQueueItem[] {
         reason,
       } satisfies VerificationQueueItem;
     })
-    .filter((item): item is VerificationQueueItem => !!item)
-    .slice(0, 4);
+    .filter((item): item is VerificationQueueItem => !!item);
+
+  const calendarItems = calendarRows
+    .map((row) => {
+      const reason = calendarRowVerificationReason(row);
+      if (!reason) return null;
+      return {
+        id: row.id,
+        label: row.eventLabel,
+        symbol: row.symbol,
+        timing: row.timingLabel,
+        lane: laneIdForCalendarRow(row),
+        reason,
+      } satisfies VerificationQueueItem;
+    })
+    .filter((item): item is VerificationQueueItem => !!item);
+
+  return [...catalystItems, ...calendarItems];
 }
 
 export function sourceMix(events: BiopharmaEvent[]): SourceMixItem[] {
@@ -231,18 +265,12 @@ export function officialSourceLanes(events: BiopharmaEvent[], catalysts = derive
   const conferenceAnchors = officialEvents.filter((e) => e.source.tier === "conference" || /conference|asco|esmo|ash|aacr|aha|ada|easl/i.test(e.headline)).length;
   const irAnchors = officialEvents.filter((e) => e.source.tier === "official-pr" || e.relevance === "official_or_wire").length;
 
-  const rowLaneId = (row: CatalystCalendarRow): string => {
-    if (row.sourceLane === "clinicaltrials") return "clinicaltrials";
-    if (row.sourceLane === "fda-ema-sec") return "regulatory";
-    if (row.sourceLane === "congress") return "conferences";
-    return "company-ir";
-  };
   const laneCalendarAnchors = (laneId: string) =>
     catalysts.filter((c) => laneIdForCatalyst(c) === laneId && isOfficialAnchor(c.event)).length +
-    calendarRows.filter((row) => rowLaneId(row) === laneId && row.sourceStatus === "calendar-grade").length;
+    calendarRows.filter((row) => laneIdForCalendarRow(row) === laneId && row.sourceStatus === "calendar-grade").length;
   const laneQueue = (laneId: string) =>
     catalysts.filter((c) => laneIdForCatalyst(c) === laneId && !!verificationReason(c)).length +
-    calendarRows.filter((row) => rowLaneId(row) === laneId && row.sourceStatus !== "calendar-grade").length;
+    calendarRows.filter((row) => laneIdForCalendarRow(row) === laneId && row.sourceStatus !== "calendar-grade").length;
 
   return [
     {
@@ -432,7 +460,7 @@ export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now()
   ];
 
   const stats = calendarGradeStats(catalysts, forwardCalendarRows);
-  const queue = verificationQueue(catalysts);
+  const queue = verificationQueue(catalysts, forwardCalendarRows);
 
   return {
     totalEvents: events.length,

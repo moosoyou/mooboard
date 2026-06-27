@@ -83,6 +83,8 @@ export function BiopharmaPMLens({
   const snapshot = buildPMLensSnapshot(events, Date.now(), calendarRows);
   const officialDenominator = snapshot.totalEvents + calendarRows.length;
   const officialShare = officialDenominator === 0 ? 0 : Math.round((snapshot.officialAnchors / officialDenominator) * 100);
+  const visibleVerificationQueue = snapshot.verificationQueue.slice(0, 4);
+  const hiddenVerificationCount = Math.max(0, snapshot.verificationQueue.length - visibleVerificationQueue.length);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-3">
@@ -147,7 +149,7 @@ export function BiopharmaPMLens({
               <div className="mt-3 border-t border-border/70 pt-3">
                 <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">Official verification queue</div>
                 <div className="space-y-1.5">
-                  {snapshot.verificationQueue.map((item) => (
+                  {visibleVerificationQueue.map((item) => (
                     <div key={item.id} className="rounded border border-accent/20 bg-accent/5 px-2 py-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-semibold text-text-dim">{item.symbol} · {item.label}</span>
@@ -157,6 +159,11 @@ export function BiopharmaPMLens({
                       <div className="mt-0.5 text-[10px] leading-snug text-text-faint">{item.reason}</div>
                     </div>
                   ))}
+                  {hiddenVerificationCount > 0 && (
+                    <div className="rounded border border-border/70 bg-panel/40 px-2 py-1.5 text-[10px] text-text-faint">
+                      +{hiddenVerificationCount} more verification row{hiddenVerificationCount === 1 ? "" : "s"} in the queue
+                    </div>
+                  )}
                 </div>
               </div>
             )}
