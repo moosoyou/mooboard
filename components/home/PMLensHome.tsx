@@ -605,6 +605,11 @@ function WatchlistMonitor({
               >
                 <span className="flex min-w-0 items-baseline gap-1 truncate">
                   <span aria-hidden className="text-[var(--card-accent)] opacity-70">▸</span>
+                  {r.roleLabel && (
+                    <span className="rounded border border-border/60 px-1 py-px text-[8px] uppercase tracking-wider text-text-faint">
+                      {r.roleLabel}
+                    </span>
+                  )}
                   <span className="truncate text-text">{r.label}</span>
                 </span>
                 <span className="flex shrink-0 items-baseline gap-2">

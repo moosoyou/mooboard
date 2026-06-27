@@ -6,6 +6,8 @@ export interface WatchlistPreviewRow {
   label: string;
   price: number | null;
   changePct: number | null;
+  /** Non-directive row context for the Home monitor wall; not a click target or recommendation. */
+  roleLabel?: "Lead" | "Drag" | "Watch" | "Mover";
   venue?: string;
   volumeUsd?: number;
   openInterestUsd?: number;
@@ -69,7 +71,13 @@ export function summarizeWatchlistPreview(
   const sortedByMagnitude = [...liveRows].sort((a, b) => Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0));
   const leader = [...liveRows].sort((a, b) => (b.changePct ?? 0) - (a.changePct ?? 0))[0];
   const laggard = [...liveRows].sort((a, b) => (a.changePct ?? 0) - (b.changePct ?? 0))[0];
-  const rowsForDisplay = sortedByMagnitude.slice(0, 4);
+  const roleFor = (row: WatchlistPreviewRow): WatchlistPreviewRow["roleLabel"] => {
+    if (liveRows.length <= 1) return "Mover";
+    if (leader && row.symbol === leader.symbol && (row.changePct ?? 0) > 0) return "Lead";
+    if (laggard && row.symbol === laggard.symbol && (row.changePct ?? 0) < 0) return "Drag";
+    return "Watch";
+  };
+  const rowsForDisplay = sortedByMagnitude.slice(0, 4).map((row) => ({ ...row, roleLabel: roleFor(row) }));
 
   const assetNoun = options.assetClass === "crypto" ? "coins" : "names";
   const statusLabel = liveRows.length === 0

@@ -44,6 +44,11 @@ describe("watchlistPreview", () => {
     });
     expect(summary.chips).toEqual(["3/4 live", "Avg +0.57%"]);
     expect(summary.rows.map((row) => row.symbol)).toEqual(["LLY", "NVO", "MRK"]);
+    expect(summary.rows.map((row) => [row.symbol, row.roleLabel])).toEqual([
+      ["LLY", "Lead"],
+      ["NVO", "Drag"],
+      ["MRK", "Watch"],
+    ]);
   });
 
   it("marks crypto summaries as venue-aware when quote venue data exists", () => {
@@ -58,5 +63,9 @@ describe("watchlistPreview", () => {
 
     expect(summary.primaryLine).toBe("2 up / 0 down across 2 live coins");
     expect(summary.chips).toContain("Venue-aware");
+    expect(summary.rows.map((row) => [row.symbol, row.roleLabel])).toEqual([
+      ["HYPE-USD", "Lead"],
+      ["BTC-USD", "Watch"],
+    ]);
   });
 });
