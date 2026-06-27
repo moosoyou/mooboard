@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalystCalendarRow } from "../catalystCalendarTypes";
 import type { BiopharmaEvent } from "../types";
-import { buildBiopharmaTapeSummary, buildPMLensSnapshot, officialSourceLanes, sourceMix } from "../pmLens";
+import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot, officialSourceLanes, sourceMix } from "../pmLens";
 
 const NOW = Date.UTC(2026, 5, 24);
 
@@ -238,5 +238,24 @@ describe("pmLens", () => {
       primaryLine: "2 new high-materiality events today",
     });
     expect(summary.chips).toEqual(["Official PR detected", "Regulatory update", "Timing to verify"]);
+  });
+
+  it("builds a Home catalyst deck summary without implying unverified rows are calendar-grade", () => {
+    const summary = buildCatalystDeckSummary([
+      calendarRow({ id: "grade", sourceStatus: "calendar-grade", timingStartMs: NOW + 5 * 86400_000 }),
+      calendarRow({ id: "official", sourceStatus: "official-verify", timingStartMs: NOW + 20 * 86400_000 }),
+      calendarRow({ id: "tba", sourceStatus: "timing-to-verify", timingStartMs: null, timingLabel: "Timing TBA" }),
+    ], NOW);
+
+    expect(summary).toMatchObject({
+      total: 3,
+      next30: 2,
+      calendarGrade: 1,
+      officialVerify: 1,
+      timingToVerify: 1,
+      statusLabel: "Verification queue",
+      primaryLine: "1 timing row needs verification before calendar-grade use",
+    });
+    expect(summary.chips).toEqual(["1 calendar-grade", "1 official check", "1 timing verify"]);
   });
 });

@@ -76,6 +76,17 @@ export interface BiopharmaTapeSummary {
   chips: string[];
 }
 
+export interface CatalystDeckSummary {
+  total: number;
+  next30: number;
+  calendarGrade: number;
+  officialVerify: number;
+  timingToVerify: number;
+  statusLabel: string;
+  primaryLine: string;
+  chips: string[];
+}
+
 const OFFICIAL_TIERS: SourceTier[] = ["official-pr", "regulatory-filing", "conference"];
 const SOURCE_ORDER: SourceTier[] = [
   "official-pr",
@@ -271,6 +282,52 @@ export function officialSourceLanes(events: BiopharmaEvent[], catalysts = derive
       verificationQueue: laneQueue("conferences"),
     },
   ];
+}
+
+export function buildCatalystDeckSummary(rows: CatalystCalendarRow[], nowMs = Date.now()): CatalystDeckSummary {
+  const total = rows.length;
+  const next30 = rows.filter(
+    (row) => row.timingStartMs != null && row.timingStartMs - nowMs <= 30 * 86400_000 && row.timingStartMs >= nowMs - 86400_000,
+  ).length;
+  const calendarGrade = rows.filter((row) => row.sourceStatus === "calendar-grade").length;
+  const officialVerify = rows.filter((row) => row.sourceStatus === "official-verify").length;
+  const timingToVerify = rows.filter((row) => row.sourceStatus === "timing-to-verify" || row.timingStartMs == null).length;
+
+  const chips: string[] = [];
+  if (calendarGrade > 0) chips.push(`${calendarGrade} calendar-grade`);
+  if (officialVerify > 0) chips.push(`${officialVerify} official check`);
+  if (timingToVerify > 0) chips.push(`${timingToVerify} timing verify`);
+  if (chips.length === 0 && total > 0) chips.push("Public-source calendar");
+  if (chips.length === 0) chips.push("Source pending");
+
+  const statusLabel =
+    timingToVerify > 0
+      ? "Verification queue"
+      : officialVerify > 0
+        ? "Official check"
+        : calendarGrade > 0
+          ? "Calendar-grade"
+          : "Calendar pending";
+
+  const primaryLine =
+    timingToVerify > 0
+      ? `${timingToVerify} timing row${timingToVerify === 1 ? "" : "s"} need${timingToVerify === 1 ? "s" : ""} verification before calendar-grade use`
+      : next30 > 0
+        ? `${next30} source-anchored catalyst${next30 === 1 ? "" : "s"} in the next 30 days`
+        : total > 0
+          ? `${total} public-source catalyst row${total === 1 ? "" : "s"} tracked`
+          : "No upcoming catalysts resolved yet";
+
+  return {
+    total,
+    next30,
+    calendarGrade,
+    officialVerify,
+    timingToVerify,
+    statusLabel,
+    primaryLine,
+    chips: chips.slice(0, 3),
+  };
 }
 
 export function buildBiopharmaTapeSummary(

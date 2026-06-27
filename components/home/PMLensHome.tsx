@@ -9,7 +9,7 @@ import {
   useQuotes,
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
-import { buildBiopharmaTapeSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
+import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
@@ -128,6 +128,10 @@ export function PMLensHome() {
   const bioTape = useMemo(
     () => (events.data ? buildBiopharmaTapeSummary(events.data.events, Date.now(), cat?.rows ?? []) : null),
     [events.data, cat],
+  );
+  const catalystDeck = useMemo(
+    () => (cat ? buildCatalystDeckSummary(cat.rows, Date.now()) : null),
+    [cat],
   );
   const bioToday = bioTape?.newToday ?? 0;
   const latestEvents = useMemo(
@@ -326,10 +330,26 @@ export function PMLensHome() {
             <MonitorEmpty>No upcoming catalysts resolved yet.</MonitorEmpty>
           ) : (
             <div className="flex h-full flex-col gap-2">
+              <div className="rounded-xl border border-accent-2/15 bg-accent-2/[0.04] px-2.5 py-2">
+                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent-2/90">
+                  <span aria-hidden className="size-1.5 rounded-full bg-accent-2" />
+                  {catalystDeck?.statusLabel ?? "Calendar check"}
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-text">
+                  {catalystDeck?.primaryLine ?? "Checking public-source catalyst rows…"}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {(catalystDeck?.chips ?? ["Source pending"]).map((chip) => (
+                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                <LabeledStat label="Next 30d" n={cat.stats.next30} />
-                <LabeledStat label="High-priority tracked" n={cat.stats.highPriority} />
-                <LabeledStat label="Timing to verify" n={cat.stats.timingToVerify} />
+                <LabeledStat label="Next 30d" n={catalystDeck?.next30 ?? cat.stats.next30} />
+                <LabeledStat label="Calendar-grade" n={catalystDeck?.calendarGrade ?? cat.stats.calendarGrade} />
+                <LabeledStat label="Timing verify" n={catalystDeck?.timingToVerify ?? cat.stats.timingToVerify} />
               </div>
               {nextCatalyst && (
                 <div className="mt-0.5 min-w-0 border-l-2 border-accent-2/50 pl-2">
