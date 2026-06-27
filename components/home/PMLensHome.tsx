@@ -9,7 +9,7 @@ import {
   useQuotes,
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
-import { buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
+import { buildBiopharmaTapeSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
@@ -120,15 +120,16 @@ export function PMLensHome() {
       }),
     [vitalsBySymbol],
   );
+  const cat = catalysts.data;
   const bioSnap = useMemo(
-    () => (events.data ? buildPMLensSnapshot(events.data.events, Date.now()) : null),
-    [events.data],
+    () => (events.data ? buildPMLensSnapshot(events.data.events, Date.now(), cat?.rows ?? []) : null),
+    [events.data, cat],
   );
-  const bioToday = useMemo(() => {
-    if (!events.data) return 0;
-    const cut = Date.now() / 1000 - 86400;
-    return events.data.events.filter((e) => e.source.datetime >= cut).length;
-  }, [events.data]);
+  const bioTape = useMemo(
+    () => (events.data ? buildBiopharmaTapeSummary(events.data.events, Date.now(), cat?.rows ?? []) : null),
+    [events.data, cat],
+  );
+  const bioToday = bioTape?.newToday ?? 0;
   const latestEvents = useMemo(
     () =>
       [...(events.data?.events ?? [])]
@@ -137,7 +138,6 @@ export function PMLensHome() {
     [events.data],
   );
 
-  const cat = catalysts.data;
   const nextCatalyst = useMemo(() => {
     if (!cat) return null;
     return (
@@ -261,10 +261,27 @@ export function PMLensHome() {
             <MonitorEmpty>No biopharma events in the current window.</MonitorEmpty>
           ) : (
             <div className="flex h-full flex-col gap-2">
+              <div className="rounded-xl border border-accent-3/15 bg-accent-3/[0.04] px-2.5 py-2">
+                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent-3/90">
+                  <span aria-hidden className="size-1.5 rounded-full bg-accent-3" />
+                  {bioTape?.statusLabel ?? "Tape check"}
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-text">
+                  {bioTape?.primaryLine ?? "Checking source-backed biopharma updates…"}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {(bioTape?.chips ?? ["Source pending"]).map((chip) => (
+                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                <Stat n={bioToday} label="new today" />
-                <Stat n={bioSnap?.officialAnchors ?? 0} label="official" />
-                <Stat n={events.data.events.length} label={`in ${events.data.window}`} />
+                <Stat n={bioTape?.newToday ?? 0} label="new today" />
+                <Stat n={bioTape?.officialPrToday ?? 0} label="official PR" />
+                <Stat n={bioTape?.regulatoryToday ?? 0} label="reg/filing" />
+                <Stat n={bioTape?.timingToVerify ?? bioSnap?.calendarGradeStats.timingToVerify ?? 0} label="timing verify" />
               </div>
               {/* Event/source log — each row leads with its source-tier badge. */}
               <ul className="mt-0.5 space-y-1.5">

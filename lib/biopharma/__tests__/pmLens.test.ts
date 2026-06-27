@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalystCalendarRow } from "../catalystCalendarTypes";
 import type { BiopharmaEvent } from "../types";
-import { buildPMLensSnapshot, officialSourceLanes, sourceMix } from "../pmLens";
+import { buildBiopharmaTapeSummary, buildPMLensSnapshot, officialSourceLanes, sourceMix } from "../pmLens";
 
 const NOW = Date.UTC(2026, 5, 24);
 
@@ -197,5 +197,46 @@ describe("pmLens", () => {
       kicker: "Jul 14, 2026 · high priority",
       sourceLabel: "ClinicalTrials.gov · calendar-grade",
     });
+  });
+
+  it("builds a Home tape freshness summary from official, regulatory, and verification signals", () => {
+    const recent = NOW / 1000 - 60 * 60;
+    const old = NOW / 1000 - 60 * 60 * 49;
+    const summary = buildBiopharmaTapeSummary(
+      [
+        event({
+          id: "official-pr-today",
+          type: "clinical",
+          headline: "ABC Bio announces positive Phase 3 topline data",
+          source: { name: "GlobeNewswire", url: "#", tier: "official-pr", datetime: recent },
+        }),
+        event({
+          id: "reg-today",
+          type: "regulatory",
+          headline: "FDA accepts XYZ Pharma BLA for priority review",
+          source: { name: "FDA", url: "#", tier: "regulatory-filing", datetime: recent },
+        }),
+        event({
+          id: "old-media",
+          type: "deal",
+          headline: "Old acquisition recap should not count as fresh",
+          source: { name: "Reuters", url: "#", tier: "reputable-media", datetime: old },
+          relevance: "reputable_media",
+        }),
+      ],
+      NOW,
+      [calendarRow({ id: "verify-row", sourceStatus: "timing-to-verify", timingStartMs: null, timingLabel: "Timing TBA" })],
+    );
+
+    expect(summary).toMatchObject({
+      newToday: 2,
+      highMaterialToday: 2,
+      officialPrToday: 1,
+      regulatoryToday: 1,
+      timingToVerify: 1,
+      statusLabel: "Active tape",
+      primaryLine: "2 new high-materiality events today",
+    });
+    expect(summary.chips).toEqual(["Official PR detected", "Regulatory update", "Timing to verify"]);
   });
 });

@@ -63,6 +63,19 @@ export interface PMLensSnapshot {
   verificationQueue: VerificationQueueItem[];
 }
 
+export interface BiopharmaTapeSummary {
+  newToday: number;
+  highMaterialToday: number;
+  officialPrToday: number;
+  regulatoryToday: number;
+  clinicalToday: number;
+  dealToday: number;
+  timingToVerify: number;
+  statusLabel: string;
+  primaryLine: string;
+  chips: string[];
+}
+
 const OFFICIAL_TIERS: SourceTier[] = ["official-pr", "regulatory-filing", "conference"];
 const SOURCE_ORDER: SourceTier[] = [
   "official-pr",
@@ -74,6 +87,15 @@ const SOURCE_ORDER: SourceTier[] = [
 
 function isOfficialAnchor(event: BiopharmaEvent): boolean {
   return OFFICIAL_TIERS.includes(event.source.tier);
+}
+
+function isFresh(event: BiopharmaEvent, nowMs: number): boolean {
+  const eventMs = event.source.datetime * 1000;
+  return eventMs <= nowMs && nowMs - eventMs <= 24 * 60 * 60 * 1000;
+}
+
+function isHighMaterial(event: BiopharmaEvent): boolean {
+  return ["clinical", "regulatory", "deal"].includes(event.type) && event.impact !== "unclear";
 }
 
 function sourceLabel(event: BiopharmaEvent | null): string {
@@ -249,6 +271,51 @@ export function officialSourceLanes(events: BiopharmaEvent[], catalysts = derive
       verificationQueue: laneQueue("conferences"),
     },
   ];
+}
+
+export function buildBiopharmaTapeSummary(
+  events: BiopharmaEvent[],
+  nowMs = Date.now(),
+  calendarRows: CatalystCalendarRow[] = [],
+): BiopharmaTapeSummary {
+  const freshEvents = events.filter((event) => isFresh(event, nowMs));
+  const highMaterialToday = freshEvents.filter(isHighMaterial).length;
+  const officialPrToday = freshEvents.filter((event) => event.source.tier === "official-pr").length;
+  const regulatoryToday = freshEvents.filter((event) => event.type === "regulatory" || event.source.tier === "regulatory-filing").length;
+  const clinicalToday = freshEvents.filter((event) => event.type === "clinical").length;
+  const dealToday = freshEvents.filter((event) => event.type === "deal").length;
+  const timingToVerify = calendarGradeStats(deriveCatalystItems(events, nowMs), calendarRows).timingToVerify;
+
+  const chips: string[] = [];
+  if (officialPrToday > 0) chips.push("Official PR detected");
+  if (regulatoryToday > 0) chips.push("Regulatory update");
+  if (clinicalToday > 0 && officialPrToday === 0) chips.push("Clinical signal");
+  if (dealToday > 0) chips.push("BD / M&A signal");
+  if (timingToVerify > 0) chips.push("Timing to verify");
+  if (chips.length === 0 && freshEvents.length > 0) chips.push("Updated intraday");
+  if (chips.length === 0 && events.length > 0) chips.push("No high-materiality updates since last refresh");
+  if (chips.length === 0) chips.push("Source pending");
+
+  const primaryLine = highMaterialToday > 0
+    ? `${highMaterialToday} new high-materiality event${highMaterialToday === 1 ? "" : "s"} today`
+    : freshEvents.length > 0
+      ? `${freshEvents.length} new source-backed item${freshEvents.length === 1 ? "" : "s"} today`
+      : events.length > 0
+        ? "No high-materiality updates since last refresh"
+        : "No biopharma events in the current window";
+
+  return {
+    newToday: freshEvents.length,
+    highMaterialToday,
+    officialPrToday,
+    regulatoryToday,
+    clinicalToday,
+    dealToday,
+    timingToVerify,
+    statusLabel: highMaterialToday > 0 ? "Active tape" : freshEvents.length > 0 ? "Updated intraday" : "Quiet tape",
+    primaryLine,
+    chips: chips.slice(0, 3),
+  };
 }
 
 export function buildPMLensSnapshot(events: BiopharmaEvent[], nowMs = Date.now(), calendarRows: CatalystCalendarRow[] = []): PMLensSnapshot {
