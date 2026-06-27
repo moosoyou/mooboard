@@ -12,12 +12,7 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
-import {
-  homeBiopharmaTapeCtaLabel,
-  homeBiopharmaTapeRoute,
-  homeMarketCtaLabel,
-  homeMarketRoute,
-} from "@/lib/home/navigation";
+import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
 import { fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
@@ -284,7 +279,8 @@ export function PMLensHome() {
           title="Equity"
           accent="up"
           assetClass="equity"
-          onOpen={(symbol) => go(homeMarketRoute("equity", symbol))}
+          cta="Equity"
+          onOpen={() => go(homeMarketRoute("equity", null))}
           loaded={eq.loaded}
           symbols={eqPreviewSymbols}
           freshnessLabel={eq.symbols.length ? `${eq.symbols.length} tracked` : "Featured preview"}
@@ -299,7 +295,8 @@ export function PMLensHome() {
           title="Crypto"
           accent="accent"
           assetClass="crypto"
-          onOpen={(symbol) => go(homeMarketRoute("crypto", symbol))}
+          cta="Crypto"
+          onOpen={() => go(homeMarketRoute("crypto", null))}
           loaded={cx.loaded}
           symbols={cxPreviewSymbols}
           freshnessLabel={cx.symbols.length ? `${cx.symbols.length} tracked` : "Featured preview"}
@@ -313,9 +310,9 @@ export function PMLensHome() {
         <MonitorCard
           title="Biopharma Tape"
           accent="accent-3"
-          cta={homeBiopharmaTapeCtaLabel(latestEvents[0]?.type)}
+          cta="Biopharma"
           ctaVerb="Enter"
-          onOpen={() => go(homeBiopharmaTapeRoute(latestEvents[0]?.type))}
+          onOpen={() => go(homeBiopharmaTapeRoute(null))}
           motif={<MoleculeMotif />}
           className="order-2 xl:order-none xl:col-start-3 xl:row-start-1"
           badge={
@@ -533,6 +530,7 @@ function WatchlistMonitor({
   title,
   accent,
   assetClass,
+  cta,
   onOpen,
   loaded,
   symbols,
@@ -545,6 +543,7 @@ function WatchlistMonitor({
   title: string;
   accent: MonitorAccent;
   assetClass: "equity" | "crypto";
+  cta: string;
   onOpen: (symbol?: string) => void;
   loaded: boolean;
   symbols: string[];
@@ -559,16 +558,13 @@ function WatchlistMonitor({
     [assetClass, symbols, quotes],
   );
 
-  const primarySymbol = preview.rows[0]?.symbol ?? symbols[0];
-  const ctaLabel = homeMarketCtaLabel(assetClass, primarySymbol);
-
   return (
     <MonitorCard
       title={title}
       accent={accent}
-      cta={ctaLabel}
-      ctaVerb={preview.rows.length > 0 ? "Open top mover" : "Open"}
-      onOpen={() => onOpen(primarySymbol)}
+      cta={cta}
+      ctaVerb="Open"
+      onOpen={() => onOpen()}
       className={className}
       badge={demo ? <MonitorBadge tone="demo">Demo</MonitorBadge> : undefined}
       freshness={loaded && symbols.length ? freshnessLabel ?? `${symbols.length} tracked` : undefined}
