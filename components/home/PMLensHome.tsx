@@ -101,13 +101,10 @@ export function PMLensHome() {
     );
   }, [cat]);
 
-  const composition = [
-    { label: "Equity", n: eq.symbols.length, accent: "var(--up)" },
-    { label: "Crypto", n: cx.symbols.length, accent: "var(--accent-3)" },
-    { label: "Commodities", n: cm.symbols.length, accent: "var(--accent-2)" },
-    { label: "Biopharma", n: bio.symbols.length, accent: "var(--accent)" },
-  ];
-  const trackedTotal = composition.reduce((s, c) => s + c.n, 0);
+  // Count of names the user is tracking across local watchlists — used only for
+  // the factual summary strip, never presented as portfolio exposure.
+  const trackedTotal =
+    eq.symbols.length + cx.symbols.length + cm.symbols.length + bio.symbols.length;
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:py-7">
@@ -280,47 +277,29 @@ export function PMLensHome() {
           )}
         </MonitorCard>
 
-        {/* Exposure Lens — honest placeholder (Phase 3 factor engine pending) */}
+        {/* Exposure Lens — portfolio-intent monitor. No holdings/weights exist
+            yet, so this stays an honest disconnected state; we never derive
+            "exposure" from the watchlist or fabricate factor weights. */}
         <MonitorCard
           title="Exposure Lens"
           accent="accent-3"
           cta="Portfolio"
           onOpen={() => go("/portfolio")}
-          badge={<MonitorBadge tone="muted">Watchlist-based</MonitorBadge>}
-          freshness="Not position-weighted"
+          badge={<MonitorBadge tone="muted">Portfolio</MonitorBadge>}
+          freshness="Not connected"
           className="sm:col-span-2 xl:col-span-3"
         >
-          {trackedTotal === 0 ? (
-            <MonitorEmpty>
-              No watchlists yet — add names and your exposure composition will appear here.
-            </MonitorEmpty>
-          ) : (
-            <div className="flex h-full flex-col gap-3">
-              <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
-                {composition.map((c) => (
-                  <div key={c.label} className="min-w-0">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[11px] text-text-dim">{c.label}</span>
-                      <span className="num text-xs text-text">{c.n}</span>
-                    </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-border/60">
-                      <span
-                        className="block h-full rounded-full"
-                        style={{
-                          width: `${trackedTotal ? Math.round((c.n / trackedTotal) * 100) : 0}%`,
-                          background: c.accent,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-auto text-[10px] leading-relaxed text-text-faint">
-                Composition is watchlist-count based. Factor, geography, and modality exposure are a
-                later pass — shown only when source-backed, never estimated.
-              </p>
+          <div className="flex h-full flex-col gap-2">
+            <div>
+              <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
+              <p className="text-[12px] text-text-dim">No portfolio weights connected yet</p>
             </div>
-          )}
+            <p className="mt-auto max-w-2xl text-[11px] leading-relaxed text-text-faint">
+              Designed for portfolio factor, theme, geography, and catalyst exposure. Connect or
+              enter positions later for weighted exposure — weights are never estimated from a
+              watchlist.
+            </p>
+          </div>
         </MonitorCard>
       </div>
     </div>
