@@ -79,7 +79,7 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
           </div>
         ) : (
           <div className="space-y-3">
-            <section className={`rounded-xl border px-3 py-2 ${toneClass(summary.trend.tone)}`}>
+            <section className={`rounded-xl border px-3 py-2 ${toneClass(summary.statusTone)}`}>
               <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider opacity-75">
                 <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
                 {summary.statusLabel}

@@ -16,6 +16,7 @@ export interface EquitySignalSummary {
   volume: EquitySignalMetric;
   volatility: EquitySignalMetric;
   statusLabel: string;
+  statusTone: SignalTone;
   primaryLine: string;
   confirmationLine: string;
   levels: {
@@ -240,6 +241,8 @@ export function buildEquitySignalSummary(
       : trendTone === "down" || cautionSignals.length >= 2
         ? "Risk setup"
         : "Watch setup";
+  const statusTone: SignalTone =
+    statusLabel === "Constructive setup" ? "up" : statusLabel === "Risk setup" ? "down" : "neutral";
   const primaryLine =
     statusLabel === "Risk setup" && cautionSignals.length > 0
       ? `${joinLabels(cautionSignals.map((signal) => signal.label))} caution`
@@ -257,6 +260,7 @@ export function buildEquitySignalSummary(
     volume: metric("Volume", volumeValue, volumeTone, volumeDetail),
     volatility: metric("ATR14", volatilityValue, volatilityTone, volatilityDetail),
     statusLabel,
+    statusTone,
     primaryLine,
     confirmationLine,
     levels: {

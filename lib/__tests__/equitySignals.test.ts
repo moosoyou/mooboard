@@ -92,8 +92,53 @@ describe("buildEquitySignalSummary", () => {
     const summary = buildEquitySignalSummary(candlesFrom(closes));
 
     expect(summary?.statusLabel).toBe("Risk setup");
+    expect(summary?.statusTone).toBe("down");
     expect(summary?.primaryLine).toBe("trend, momentum, and range caution");
     expect(summary?.confirmationLine).toBe("1 supportive · 1 neutral · 3 caution");
+  });
+
+  it("keeps the verdict header tone aligned to the setup verdict, not just trend", () => {
+    const closes = [
+      ...Array.from({ length: 200 }, (_, i) => 80 + i * 0.25),
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      128,
+      129,
+      130,
+      131,
+      132,
+      133,
+      134,
+      135,
+      160,
+      155,
+      150,
+      145,
+      142,
+      140,
+    ];
+    const volumes = Array.from({ length: closes.length }, () => 1_000);
+    volumes[closes.length - 1] = 450;
+    const summary = buildEquitySignalSummary(candlesFrom(closes, volumes), {
+      symbol: "TEST",
+      price: 140,
+      change: -4,
+      changePct: -2.78,
+      high: 160,
+      low: 135,
+      open: 145,
+      prevClose: 144,
+      t: 1_700_000_000,
+    });
+
+    expect(summary?.trend.tone).toBe("up");
+    expect(summary?.statusLabel).toBe("Risk setup");
+    expect(summary?.statusTone).toBe("down");
+    expect(summary?.primaryLine).toBe("momentum and volume caution");
   });
 
   it("uses live quote price when available", () => {
