@@ -107,7 +107,7 @@ export function PMLensHome() {
     eq.symbols.length + cx.symbols.length + cm.symbols.length + bio.symbols.length;
 
   return (
-    <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:py-7">
+    <div className="mx-auto w-full max-w-screen-2xl px-4 pb-12 pt-5 sm:px-6 lg:pt-7">
       {/* Hero */}
       <section className="mb-5">
         <h1 className="text-2xl font-bold tracking-tight text-text sm:text-[28px]">
@@ -128,14 +128,14 @@ export function PMLensHome() {
         className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-panel/60 px-4 py-3 backdrop-blur"
       >
         <SummaryStat label="S&P 500" value={pctLabel(spx?.changePct)} valueClass={pctClass(spx?.changePct)} />
-        <SummaryStat label="Tracked" value={trackedTotal ? `${trackedTotal} names` : "—"} />
+        <SummaryStat label="Tracked assets" value={trackedTotal ? `${trackedTotal}` : "—"} />
         <SummaryStat
           label="Biopharma"
           value={events.data ? `${bioToday} new today · ${events.data.events.length} in ${events.data.window}` : "—"}
         />
-        <SummaryStat label="Catalysts" value={cat ? `${cat.stats.next30} in 30d` : "—"} />
+        <SummaryStat label="Catalysts" value={cat ? `${cat.stats.next30} next 30d` : "—"} />
         <span className="ml-auto text-[10px] uppercase tracking-wider text-text-faint">
-          Source-backed · honest empty states
+          Local-first · source-backed
         </span>
       </section>
 
@@ -145,9 +145,9 @@ export function PMLensHome() {
         <MonitorCard
           title="Market Vitals"
           accent="accent"
-          cta="Heatmap"
+          cta="Market Heatmap"
           onOpen={() => go("/heatmap")}
-          freshness={vitals.data ? "Live · Yahoo" : "Loading"}
+          freshness={vitals.data ? "Source · Yahoo" : "Loading"}
           className="sm:col-span-2 xl:col-span-2"
         >
           {vitals.data ? (
@@ -201,13 +201,9 @@ export function PMLensHome() {
           cta="Biopharma"
           onOpen={() => go("/biopharma")}
           badge={
-            events.data ? (
-              <MonitorBadge tone={events.data.mode === "demo" ? "demo" : "live"}>
-                {events.data.mode === "demo" ? "Demo" : "Live"}
-              </MonitorBadge>
-            ) : undefined
+            events.data?.mode === "demo" ? <MonitorBadge tone="demo">Demo</MonitorBadge> : undefined
           }
-          freshness={events.data ? `Updated ${agoLabel(events.data.updatedAt)}` : "Loading"}
+          freshness={events.data ? `Latest check · ${agoLabel(events.data.updatedAt)}` : "Loading"}
         >
           {!events.data ? (
             <MonitorEmpty>Loading biopharma tape…</MonitorEmpty>
@@ -249,7 +245,7 @@ export function PMLensHome() {
               )
             ) : undefined
           }
-          freshness={cat ? `Updated ${agoLabel(cat.updatedAt)}` : "Loading"}
+          freshness={cat ? `Latest check · ${agoLabel(cat.updatedAt)}` : "Loading"}
         >
           {!cat ? (
             <MonitorEmpty>Loading catalyst calendar…</MonitorEmpty>
@@ -258,9 +254,9 @@ export function PMLensHome() {
           ) : (
             <div className="flex h-full flex-col gap-2">
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                <Stat n={cat.stats.next30} label="in 30d" />
-                <Stat n={cat.stats.highPriority} label="high priority" />
-                <Stat n={cat.stats.timingToVerify} label="to verify" />
+                <LabeledStat label="Next 30d" n={cat.stats.next30} />
+                <LabeledStat label="High-priority tracked" n={cat.stats.highPriority} />
+                <LabeledStat label="Timing to verify" n={cat.stats.timingToVerify} />
               </div>
               {nextCatalyst && (
                 <div className="mt-0.5 min-w-0">
@@ -320,6 +316,17 @@ function Stat({ n, label }: { n: number; label: string }) {
     <span className="flex items-baseline gap-1">
       <span className="num text-sm font-semibold text-text">{n}</span>
       <span className="text-text-faint">{label}</span>
+    </span>
+  );
+}
+
+/** Label-first metric (e.g. "Next 30d 21") for cards where the basis of the
+ * number needs to read clearly before the value. */
+function LabeledStat({ label, n }: { label: string; n: number }) {
+  return (
+    <span className="flex items-baseline gap-1">
+      <span className="text-text-faint">{label}</span>
+      <span className="num text-sm font-semibold text-text">{n}</span>
     </span>
   );
 }

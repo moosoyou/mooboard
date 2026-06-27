@@ -413,7 +413,10 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       <StatusBanner />
 
       {view === "home" && (
-        <main className="cockpit-grid flex-1 overflow-y-auto">
+        // min-h-0 lets this flex child shrink below its content so its own
+        // overflow-y-auto scrolls (otherwise the wall grows past the viewport
+        // and slides under the footer).
+        <main className="cockpit-grid min-h-0 flex-1 overflow-y-auto">
           <PMLensHome />
         </main>
       )}
