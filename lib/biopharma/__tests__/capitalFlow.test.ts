@@ -4,7 +4,7 @@ import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
 import { buildBuyerMap, buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
-import { filterDealsByBuyer } from "../capitalFlowView";
+import { buildBuyerFocusSummary, filterDealsByBuyer } from "../capitalFlowView";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
   const base = {
@@ -108,6 +108,23 @@ describe("capitalFlow", () => {
 
     expect(filterDealsByBuyer(deals, "Eli Lilly").map((d) => d.id)).toEqual(["lly-1", "lly-2"]);
     expect(filterDealsByBuyer(deals, null)).toHaveLength(4);
+  });
+
+  it("builds a focused acquirer summary from the filtered deal tape", () => {
+    const deals = [
+      deal({ id: "lly-1", buyer: "Eli Lilly", announcedAt: Date.UTC(2026, 3, 1), totalValueUsd: 4_000_000_000, therapeuticArea: "oncology" }),
+      deal({ id: "lly-2", buyer: "Eli Lilly", announcedAt: Date.UTC(2026, 4, 1), totalValueUsd: 5_500_000_000, therapeuticArea: "oncology" }),
+      deal({ id: "ucb", buyer: "UCB", announcedAt: Date.UTC(2026, 4, 3), totalValueUsd: 2_000_000_000, therapeuticArea: "immunology" }),
+    ];
+
+    expect(buildBuyerFocusSummary(deals, "Eli Lilly")).toEqual(expect.objectContaining({
+      buyer: "Eli Lilly",
+      dealCount: 2,
+      totalValueUsd: 9_500_000_000,
+      latestDealAt: Date.UTC(2026, 4, 1),
+      topTherapeuticArea: "oncology",
+    }));
+    expect(buildBuyerFocusSummary(deals, null)).toBeNull();
   });
 
   it("builds a YTD progress frame against comparable prior-year tape", () => {

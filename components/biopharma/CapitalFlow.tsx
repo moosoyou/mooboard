@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { filterDealsByBuyer } from "@/lib/biopharma/capitalFlowView";
+import { buildBuyerFocusSummary, filterDealsByBuyer } from "@/lib/biopharma/capitalFlowView";
 import type { BuyerActivity, CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
 
 const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
@@ -251,6 +251,7 @@ export function CapitalFlow({
   const categoryMix = data?.categoryMix ?? [];
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const focusedDeals = filterDealsByBuyer(deals, selectedBuyer);
+  const buyerFocusSummary = buildBuyerFocusSummary(deals, selectedBuyer);
   const dealTapeRef = useRef<HTMLElement | null>(null);
   const [selectedDeal, setSelectedDeal] = useState<HealthcareDeal | null>(null);
   const [brief, setBrief] = useState<CapitalFlowDealBrief | null>(null);
@@ -442,6 +443,14 @@ export function CapitalFlow({
                 </button>
               )}
             </div>
+            {buyerFocusSummary && (
+              <div className="mb-2 grid gap-2 rounded-lg border border-accent-2/20 bg-accent-2/5 p-2 text-[10px] text-text-faint sm:grid-cols-4">
+                <div><span className="num text-sm font-semibold text-text">{buyerFocusSummary.dealCount}</span><br />focused deals</div>
+                <div><span className="num text-sm font-semibold text-text">{money(buyerFocusSummary.totalValueUsd)}</span><br />focused value</div>
+                <div><span className="text-sm font-semibold text-text">{prettyLabel(buyerFocusSummary.topTherapeuticArea)}</span><br />top category</div>
+                <div><span className="text-sm font-semibold text-text">{buyerFocusSummary.latestDealAt ? new Date(buyerFocusSummary.latestDealAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" }) : "—"}</span><br />latest deal</div>
+              </div>
+            )}
             <div className="grid gap-2">
               {focusedDeals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} onSelect={openDealBrief} />)}
             </div>
