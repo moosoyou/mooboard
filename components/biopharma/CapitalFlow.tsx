@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { filterDealsByBuyer } from "@/lib/biopharma/capitalFlowView";
 import type { BuyerActivity, CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
 
@@ -251,9 +251,22 @@ export function CapitalFlow({
   const categoryMix = data?.categoryMix ?? [];
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const focusedDeals = filterDealsByBuyer(deals, selectedBuyer);
+  const dealTapeRef = useRef<HTMLElement | null>(null);
   const [selectedDeal, setSelectedDeal] = useState<HealthcareDeal | null>(null);
   const [brief, setBrief] = useState<CapitalFlowDealBrief | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
+
+  function focusBuyer(nextBuyer: string) {
+    setSelectedBuyer((current) => {
+      const next = current === nextBuyer ? null : nextBuyer;
+      if (next) {
+        requestAnimationFrame(() => {
+          dealTapeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+      return next;
+    });
+  }
 
   async function openDealBrief(deal: HealthcareDeal) {
     setSelectedDeal(deal);
@@ -365,7 +378,7 @@ export function CapitalFlow({
                   key={buyer.buyer}
                   buyer={buyer}
                   selected={selectedBuyer === buyer.buyer}
-                  onSelect={(nextBuyer) => setSelectedBuyer((current) => current === nextBuyer ? null : nextBuyer)}
+                  onSelect={focusBuyer}
                 />
               ))}
             </div>
@@ -409,12 +422,12 @@ export function CapitalFlow({
             </div>
           </section>
 
-          <section className="rounded-xl border border-border bg-bg/35 p-3">
+          <section ref={dealTapeRef} className="scroll-mt-20 rounded-xl border border-border bg-bg/35 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Deal tape</div>
                 {selectedBuyer ? (
-                  <div className="mt-0.5 text-[10px] text-text-faint">Focused on {selectedBuyer}: {focusedDeals.length} deal{focusedDeals.length === 1 ? "" : "s"} in this window.</div>
+                  <div aria-live="polite" className="mt-0.5 text-[10px] text-text-faint">Focused on {selectedBuyer}: {focusedDeals.length} deal{focusedDeals.length === 1 ? "" : "s"} in this window.</div>
                 ) : (
                   <div className="mt-0.5 text-[10px] text-text-faint">Showing tracker rows in the selected window.</div>
                 )}
