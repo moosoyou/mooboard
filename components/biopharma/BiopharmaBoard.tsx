@@ -248,6 +248,8 @@ export function BiopharmaBoard() {
             isError={isCapitalFlowError}
             window={capitalFlowWindow}
             onWindowChange={changeWindow}
+            biopharmaEvents={events}
+            catalystRows={catalystCalendar?.rows ?? []}
           />
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>

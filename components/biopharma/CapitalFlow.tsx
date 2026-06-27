@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { buildBuyerFocusSummary, filterDealsByBuyer } from "@/lib/biopharma/capitalFlowView";
+import { buildBuyerFocusSummary, buildDealCrossLinks, filterDealsByBuyer, type CapitalFlowCrossLink } from "@/lib/biopharma/capitalFlowView";
 import type { BuyerActivity, CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
+import type { CatalystCalendarRow } from "@/lib/biopharma/catalystCalendarTypes";
+import type { BiopharmaEvent } from "@/lib/biopharma/types";
 
 const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
 
@@ -125,7 +127,27 @@ function BuyerActivityCard({
   );
 }
 
-function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: HealthcareDeal) => void }) {
+function CrossLinkChips({ links }: { links: CapitalFlowCrossLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1 text-[9px] uppercase tracking-wider">
+      {links.slice(0, 4).map((link) => (
+        <a
+          key={`${link.kind}-${link.side}-${link.matchKey}-${link.label}`}
+          href={link.href}
+          onClick={(event) => event.stopPropagation()}
+          className="rounded border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-accent hover:border-accent/45 hover:bg-accent/15"
+          title={`${link.label} · ${link.sourceStatus}`}
+        >
+          {link.kind === "catalyst" ? "Catalyst linked" : "Tape linked"}
+          <span className="ml-1 text-accent/70">{link.side}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function DealCard({ deal, links, onSelect }: { deal: HealthcareDeal; links: CapitalFlowCrossLink[]; onSelect: (deal: HealthcareDeal) => void }) {
   return (
     <div
       role="button"
@@ -158,6 +180,7 @@ function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: H
         <div><span className="num text-text">{deal.scores.economicCommitment}</span><br />conviction</div>
       </div>
       <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-text-dim">{deal.pmReadThrough}</p>
+      <CrossLinkChips links={links} />
       <div className="mt-2 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
         <a
           href={deal.sourceUrl}
@@ -182,7 +205,7 @@ function DealCard({ deal, onSelect }: { deal: HealthcareDeal; onSelect: (deal: H
   );
 }
 
-function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDeal; brief: CapitalFlowDealBrief | null; loading: boolean; onClose: () => void }) {
+function DealBriefDrawer({ deal, links, brief, loading, onClose }: { deal: HealthcareDeal; links: CapitalFlowCrossLink[]; brief: CapitalFlowDealBrief | null; loading: boolean; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/50 p-2 sm:items-center sm:justify-center" onClick={onClose}>
       <div className="max-h-[88vh] w-full overflow-y-auto rounded-2xl border border-border bg-bg p-4 shadow-2xl sm:max-w-xl" onClick={(e) => e.stopPropagation()}>
@@ -191,6 +214,7 @@ function DealBriefDrawer({ deal, brief, loading, onClose }: { deal: HealthcareDe
             <div className="text-[10px] font-semibold uppercase tracking-wider text-accent-2">Deal brief · source-grounded</div>
             <h3 className="mt-1 text-base font-semibold text-text">{deal.buyer} → {deal.seller}</h3>
             <div className="mt-1 text-[10px] uppercase tracking-wider text-text-faint">{new Date(deal.announcedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })} · {money(deal.totalValueUsd)}</div>
+            <CrossLinkChips links={links} />
           </div>
           <button onClick={onClose} className="rounded border border-border px-2 py-1 text-xs text-text-faint">Close</button>
         </div>
@@ -240,18 +264,23 @@ export function CapitalFlow({
   isError,
   window,
   onWindowChange,
+  biopharmaEvents = [],
+  catalystRows = [],
 }: {
   data: CapitalFlowResponse | undefined;
   isLoading: boolean;
   isError: boolean;
   window: CapitalFlowWindow;
   onWindowChange: (window: CapitalFlowWindow) => void;
+  biopharmaEvents?: BiopharmaEvent[];
+  catalystRows?: CatalystCalendarRow[];
 }) {
   const deals = data?.deals ?? [];
   const categoryMix = data?.categoryMix ?? [];
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const focusedDeals = filterDealsByBuyer(deals, selectedBuyer);
   const buyerFocusSummary = buildBuyerFocusSummary(deals, selectedBuyer);
+  const crossLinksByDeal = new Map(deals.map((deal) => [deal.id, buildDealCrossLinks(deal, biopharmaEvents, catalystRows)]));
   const dealTapeRef = useRef<HTMLElement | null>(null);
   const [selectedDeal, setSelectedDeal] = useState<HealthcareDeal | null>(null);
   const [brief, setBrief] = useState<CapitalFlowDealBrief | null>(null);
@@ -452,12 +481,12 @@ export function CapitalFlow({
               </div>
             )}
             <div className="grid gap-2">
-              {focusedDeals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} onSelect={openDealBrief} />)}
+              {focusedDeals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} links={crossLinksByDeal.get(deal.id) ?? []} onSelect={openDealBrief} />)}
             </div>
           </section>
         </>
       )}
-      {selectedDeal && <DealBriefDrawer deal={selectedDeal} brief={brief} loading={briefLoading} onClose={() => setSelectedDeal(null)} />}
+      {selectedDeal && <DealBriefDrawer deal={selectedDeal} links={crossLinksByDeal.get(selectedDeal.id) ?? []} brief={brief} loading={briefLoading} onClose={() => setSelectedDeal(null)} />}
     </div>
   );
 }

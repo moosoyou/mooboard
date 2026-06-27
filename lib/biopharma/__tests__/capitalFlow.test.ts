@@ -4,7 +4,7 @@ import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
 import { buildBuyerMap, buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
-import { buildBuyerFocusSummary, filterDealsByBuyer } from "../capitalFlowView";
+import { buildBuyerFocusSummary, buildDealCrossLinks, filterDealsByBuyer } from "../capitalFlowView";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
   const base = {
@@ -125,6 +125,53 @@ describe("capitalFlow", () => {
       topTherapeuticArea: "oncology",
     }));
     expect(buildBuyerFocusSummary(deals, null)).toBeNull();
+  });
+
+
+
+  it("links deal rows to exact biopharma tape and catalyst company matches", () => {
+    const targetDeal = deal({
+      id: "az-fusion",
+      buyer: "AstraZeneca",
+      buyerTicker: "AZN",
+      seller: "Fusion Pharmaceuticals",
+      sellerTicker: "FUSN",
+    });
+    const links = buildDealCrossLinks(
+      targetDeal,
+      [
+        {
+          id: "event-fusion",
+          company: "Fusion Pharmaceuticals Inc.",
+          symbol: "FUSN",
+          type: "deal",
+          source: { tier: "official-pr" },
+        } as any,
+        {
+          id: "event-fuzzy",
+          company: "Fusion Energy Corp",
+          symbol: "FUSE",
+          type: "clinical",
+          source: { tier: "reputable-media" },
+        } as any,
+      ],
+      [
+        {
+          id: "cal-azn",
+          company: "AstraZeneca PLC",
+          symbol: "AZN",
+          sourceStatus: "calendar-grade",
+        } as any,
+      ],
+    );
+
+    expect(links).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "tape", side: "target", href: "/biopharma/deal" }),
+      expect.objectContaining({ kind: "catalyst", side: "buyer", href: "/biopharma/catalyst" }),
+    ]));
+    expect(links).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ matchKey: "FUSE" }),
+    ]));
   });
 
   it("builds a YTD progress frame against comparable prior-year tape", () => {
