@@ -35,6 +35,20 @@ const TAPE: TapeItem[] = [
   { symbol: "JPM", label: "JPM", kind: "stock" },
 ];
 
+// Mobile only shows a narrow slice of the marquee at any moment. Keep the
+// macro additions near the front there so yields/DXY are visible immediately
+// instead of waiting ~15–20s for the desktop ordering to scroll into view.
+const MOBILE_TAPE: TapeItem[] = [
+  { symbol: "^GSPC", label: "S&P 500", kind: "index" },
+  { symbol: "^TNX", label: "US 10Y", kind: "yield" },
+  { symbol: "DX-Y.NYB", label: "DXY", kind: "fx" },
+  { symbol: "^IXIC", label: "NASDAQ", kind: "index" },
+  { symbol: "^IRX", label: "US 3M", kind: "yield" },
+  { symbol: "^FVX", label: "US 5Y", kind: "yield" },
+  { symbol: "^TYX", label: "US 30Y", kind: "yield" },
+  ...TAPE.filter((t) => !new Set(["^GSPC", "^TNX", "DX-Y.NYB", "^IXIC", "^IRX", "^FVX", "^TYX"]).has(t.symbol)),
+];
+
 const TAPE_SYMBOLS = TAPE.map((t) => t.symbol);
 const KIND = new Map(TAPE.map((t) => [t.symbol, t.kind]));
 const LABEL = new Map(TAPE.map((t) => [t.symbol, t.label]));
@@ -49,6 +63,49 @@ function fmtValue(symbol: string, price: number): string {
 function fmtMove(symbol: string, change: number, changePct: number): string {
   if (KIND.get(symbol) === "yield") return `${Math.abs(change * 100).toFixed(1)}bp`;
   return fmtPct(changePct).replace(/^[+-]/, ""); // arrow carries the sign
+}
+
+function orderedQuotes(items: TapeItem[], quotes: ReturnType<typeof useQuotes>["data"]) {
+  const quoteMap = new Map((quotes ?? []).map((q) => [q.symbol, q]));
+  return items.map((item) => quoteMap.get(item.symbol)).filter((q): q is NonNullable<typeof q> => Boolean(q));
+}
+
+function TapeRow({
+  items,
+  quotes,
+  flash,
+  className = "",
+}: {
+  items: TapeItem[];
+  quotes: ReturnType<typeof useQuotes>["data"];
+  flash: Record<string, "up" | "down">;
+  className?: string;
+}) {
+  const row = [...orderedQuotes(items, quotes), ...orderedQuotes(items, quotes)];
+  return (
+    <div className={`tape-scroll h-full w-max items-center whitespace-nowrap ${className}`}>
+      {row.map((q, i) => {
+        const up = q.changePct >= 0;
+        const fl = flash[q.symbol];
+        return (
+          <span
+            key={`${q.symbol}-${i}`}
+            className={`flex items-center gap-2 rounded px-4 text-xs border-r border-border/50 ${
+              fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
+            }`}
+          >
+            <span className="font-semibold text-text">
+              {LABEL.get(q.symbol) ?? q.symbol}
+            </span>
+            <span className="num text-text-dim">{fmtValue(q.symbol, q.price)}</span>
+            <span className={`num ${up ? "text-up" : "text-down"}`}>
+              {up ? "▲" : "▼"} {fmtMove(q.symbol, q.change, q.changePct)}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 export function TickerTape() {
@@ -77,32 +134,11 @@ export function TickerTape() {
   if (!quotes.length) {
     return <div className="h-9 border-b border-border bg-panel" />;
   }
-  const row = [...quotes, ...quotes]; // duplicate for a seamless loop
 
   return (
     <div className="relative h-9 overflow-hidden border-b border-border bg-panel">
-      <div className="tape-scroll flex h-full w-max items-center whitespace-nowrap">
-        {row.map((q, i) => {
-          const up = q.changePct >= 0;
-          const fl = flash[q.symbol];
-          return (
-            <span
-              key={`${q.symbol}-${i}`}
-              className={`flex items-center gap-2 rounded px-4 text-xs border-r border-border/50 ${
-                fl === "up" ? "flash-up" : fl === "down" ? "flash-down" : ""
-              }`}
-            >
-              <span className="font-semibold text-text">
-                {LABEL.get(q.symbol) ?? q.symbol}
-              </span>
-              <span className="num text-text-dim">{fmtValue(q.symbol, q.price)}</span>
-              <span className={`num ${up ? "text-up" : "text-down"}`}>
-                {up ? "▲" : "▼"} {fmtMove(q.symbol, q.change, q.changePct)}
-              </span>
-            </span>
-          );
-        })}
-      </div>
+      <TapeRow items={MOBILE_TAPE} quotes={quotes} flash={flash} className="flex lg:hidden" />
+      <TapeRow items={TAPE} quotes={quotes} flash={flash} className="hidden lg:flex" />
     </div>
   );
 }
