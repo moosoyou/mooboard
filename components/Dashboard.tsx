@@ -18,6 +18,7 @@ import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
+import { PMLensHome } from "@/components/home/PMLensHome";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
 import { fmtPair, isCryptoTabSymbol } from "@/lib/format";
@@ -25,7 +26,7 @@ import { isCommoditySymbol } from "@/lib/commodities";
 import { PRESETS } from "@/lib/presets";
 import type { BoardContext, MarketId } from "@/lib/marketSession";
 
-export type View = "equity" | "crypto" | "commodity" | "heatmap" | "calendar" | "portfolio" | "biopharma";
+export type View = "home" | "equity" | "crypto" | "commodity" | "heatmap" | "calendar" | "portfolio" | "biopharma";
 
 /** Initial dashboard state derived from the URL by the route-wrapper pages, so a
  * deep link / refresh lands on the right view. Live navigation then keeps the
@@ -41,6 +42,7 @@ export interface DashboardInitial {
 }
 
 const VIEWS: { id: View; label: string }[] = [
+  { id: "home", label: "Home" },
   { id: "equity", label: "Equity" },
   { id: "crypto", label: "Crypto" },
   { id: "commodity", label: "Commodities" },
@@ -56,9 +58,11 @@ const EQUITY_PRESETS = PRESETS.filter(
   (p) => p.class !== "crypto" && p.class !== "commodity" && p.class !== "biopharma",
 );
 
-/** Canonical path for a main view (used for back-navigable tab changes). */
+/** Canonical path for a main view (used for back-navigable tab changes). The
+ * PM Lens home is the root "/"; every other view (equity included) is its own
+ * route so the home wall and the equity board are independently deep-linkable. */
 function pathForView(view: View): string {
-  return view === "equity" ? "/" : `/${view}`;
+  return view === "home" ? "/" : `/${view}`;
 }
 /** Path for an asset-class symbol (deep-linkable; updated via replaceState). */
 function symbolPath(assetClass: "equity" | "crypto" | "commodity", sym: string): string {
@@ -73,7 +77,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
   // View is derived from the route (a real navigation remounts with the right
   // initial). Symbols stay local state so selecting one is instant (no remount);
   // the URL is kept in sync with history.replaceState.
-  const view: View = initial?.view ?? "equity";
+  const view: View = initial?.view ?? "home";
   const [activeEquity, setActiveEquity] = useState(
     initial?.view === "equity" && initial?.symbol ? initial.symbol : "AAPL",
   );
@@ -335,7 +339,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
   const searchClass = view === "crypto" ? "crypto" : view === "commodity" ? "commodity" : "equity";
 
   const context: BoardContext =
-    view === "equity"
+    view === "equity" || view === "home"
       ? { board: "equity", symbol: activeEquity }
       : view === "crypto"
         ? { board: "crypto", symbol: activeCrypto }
@@ -407,6 +411,12 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
 
       <TickerTape />
       <StatusBanner />
+
+      {view === "home" && (
+        <main className="cockpit-grid flex-1 overflow-y-auto">
+          <PMLensHome />
+        </main>
+      )}
 
       {view === "equity" &&
         marketsView(eq, activeEquity, setActiveEquity, "equity", "mooboard.equity.layout")}

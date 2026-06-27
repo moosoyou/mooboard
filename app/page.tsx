@@ -1,8 +1,8 @@
 import { Dashboard } from "@/components/Dashboard";
 
-// Root "/" is the default (equity) dashboard. Other views are deep-linkable via
-// the route-wrapper pages (e.g. /heatmap, /biopharma/pipeline/[symbol]) which
-// render this same shell with initial state — one source of truth.
+// Root "/" is the PM Lens monitor-wall home. Every board (equity, crypto,
+// heatmap, biopharma, …) is a deep-linkable route-wrapper page rendering this
+// same shell with initial state — one source of truth, no duplication.
 export default function Home() {
-  return <Dashboard />;
+  return <Dashboard initial={{ view: "home" }} />;
 }
