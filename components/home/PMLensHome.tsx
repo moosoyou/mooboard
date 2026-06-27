@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -26,9 +26,8 @@ import {
 } from "./CockpitMotifs";
 import type { HomeHelixVital } from "./HomeHelixScene";
 
-const HomeHelixScene = dynamic(() => import("./HomeHelixScene"), {
-  ssr: false,
-  loading: () => (
+function HomeHelixFallback() {
+  return (
     <div className="pointer-events-none relative mx-auto aspect-square w-full max-w-[390px] flex-1">
       <span
         aria-hidden
@@ -39,7 +38,12 @@ const HomeHelixScene = dynamic(() => import("./HomeHelixScene"), {
       <span aria-hidden className="absolute left-1/2 top-1/2 h-[42%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent-3/15 bg-bg/30 shadow-[inset_0_0_24px_rgba(0,0,0,0.5)] backdrop-blur-[1px]" />
       <HelixCore className="absolute left-1/2 top-1/2 h-[48%] w-[48%] -translate-x-1/2 -translate-y-1/2" />
     </div>
-  ),
+  );
+}
+
+const HomeHelixScene = dynamic(() => import("./HomeHelixScene"), {
+  ssr: false,
+  loading: () => <HomeHelixFallback />,
 });
 
 // The 8 market-vitals instruments — equities, biotech, vol, rates, USD, crypto,
@@ -105,6 +109,12 @@ export function PMLensHome() {
   const cxQuotes = useQuotes(cxPreviewSymbols);
   const events = useBiopharmaEvents();
   const catalysts = useBiopharmaCatalysts(bio.symbols);
+  const [loadHelixScene, setLoadHelixScene] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLoadHelixScene(true), 1400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const go = (path: string) => router.push(path);
 
@@ -230,7 +240,7 @@ export function PMLensHome() {
           <div className="flex h-full flex-col">
             {/* Progressive-enhancement 3D Helix Core. Data fetching stays in Home;
                 the WebGL scene only receives small source-backed visual props. */}
-            <HomeHelixScene vitals={helixVitals} />
+            {loadHelixScene ? <HomeHelixScene vitals={helixVitals} /> : <HomeHelixFallback />}
             <WaveformDivider className="cockpit-glow-pulse mt-1" />
             <div className="mx-auto mt-2 w-full max-w-md rounded-xl border border-accent/15 bg-accent/[0.035] px-3 py-2 text-center">
               <p className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent/90">
