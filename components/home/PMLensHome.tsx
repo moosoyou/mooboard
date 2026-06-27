@@ -12,7 +12,12 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
-import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
+import {
+  homeBiopharmaTapeCtaLabel,
+  homeBiopharmaTapeRoute,
+  homeMarketCtaLabel,
+  homeMarketRoute,
+} from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
 import { fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
@@ -279,7 +284,6 @@ export function PMLensHome() {
           title="Equity"
           accent="up"
           assetClass="equity"
-          cta="Equity"
           onOpen={(symbol) => go(homeMarketRoute("equity", symbol))}
           loaded={eq.loaded}
           symbols={eqPreviewSymbols}
@@ -295,7 +299,6 @@ export function PMLensHome() {
           title="Crypto"
           accent="accent"
           assetClass="crypto"
-          cta="Crypto"
           onOpen={(symbol) => go(homeMarketRoute("crypto", symbol))}
           loaded={cx.loaded}
           symbols={cxPreviewSymbols}
@@ -310,7 +313,7 @@ export function PMLensHome() {
         <MonitorCard
           title="Biopharma Tape"
           accent="accent-3"
-          cta="Biopharma"
+          cta={homeBiopharmaTapeCtaLabel(latestEvents[0]?.type)}
           ctaVerb="Enter"
           onOpen={() => go(homeBiopharmaTapeRoute(latestEvents[0]?.type))}
           motif={<MoleculeMotif />}
@@ -530,7 +533,6 @@ function WatchlistMonitor({
   title,
   accent,
   assetClass,
-  cta,
   onOpen,
   loaded,
   symbols,
@@ -543,7 +545,6 @@ function WatchlistMonitor({
   title: string;
   accent: MonitorAccent;
   assetClass: "equity" | "crypto";
-  cta: string;
   onOpen: (symbol?: string) => void;
   loaded: boolean;
   symbols: string[];
@@ -559,12 +560,13 @@ function WatchlistMonitor({
   );
 
   const primarySymbol = preview.rows[0]?.symbol ?? symbols[0];
+  const ctaLabel = homeMarketCtaLabel(assetClass, primarySymbol);
 
   return (
     <MonitorCard
       title={title}
       accent={accent}
-      cta={cta}
+      cta={ctaLabel}
       ctaVerb={preview.rows.length > 0 ? "Open top mover" : "Open"}
       onOpen={() => onOpen(primarySymbol)}
       className={className}
