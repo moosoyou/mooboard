@@ -10,6 +10,7 @@ import {
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
+import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
@@ -120,6 +121,10 @@ export function PMLensHome() {
       }),
     [vitalsBySymbol],
   );
+  const marketVitalsSummary = useMemo(
+    () => buildMarketVitalsSummary(vitals.data),
+    [vitals.data],
+  );
   const cat = catalysts.data;
   const bioSnap = useMemo(
     () => (events.data ? buildPMLensSnapshot(events.data.events, Date.now(), cat?.rows ?? []) : null),
@@ -209,6 +214,22 @@ export function PMLensHome() {
                 the WebGL scene only receives small source-backed visual props. */}
             <HomeHelixScene vitals={helixVitals} />
             <WaveformDivider className="cockpit-glow-pulse mt-1" />
+            <div className="mx-auto mt-2 w-full max-w-md rounded-xl border border-accent/15 bg-accent/[0.035] px-3 py-2 text-center">
+              <p className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent/90">
+                <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+                {vitals.data ? marketVitalsSummary.statusLabel : "Market vitals"}
+              </p>
+              <p className="mt-1 text-[12px] leading-snug text-text">
+                {vitals.data ? marketVitalsSummary.primaryLine : "Loading source-backed market vitals…"}
+              </p>
+              <div className="mt-1.5 flex flex-wrap justify-center gap-1">
+                {(vitals.data ? marketVitalsSummary.chips : ["Source pending"]).map((chip) => (
+                  <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            </div>
             {/* PM Lens summary, integrated into the core. */}
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] text-text-faint">
               <span className="text-text-faint">{vitals.data ? "Source · Yahoo" : "Loading"}</span>
