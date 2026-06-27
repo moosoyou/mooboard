@@ -28,6 +28,9 @@ describe("buildEquitySignalSummary", () => {
     expect(summary?.movingAverages.ema20).toBeGreaterThan(summary?.movingAverages.ema50 ?? 0);
     expect(summary?.movingAverages.ema50).toBeGreaterThan(summary?.movingAverages.ema200 ?? 0);
     expect(summary?.dataPoints).toBe(220);
+    expect(summary?.statusLabel).toBe("Constructive setup");
+    expect(summary?.primaryLine).toBe("Constructive trend with 2 supportive deterministic signals");
+    expect(summary?.confirmationLine).toContain("Momentum");
   });
 
   it("detects a deteriorating EMA stack", () => {

@@ -15,6 +15,9 @@ export interface EquitySignalSummary {
   range: EquitySignalMetric;
   volume: EquitySignalMetric;
   volatility: EquitySignalMetric;
+  statusLabel: string;
+  primaryLine: string;
+  confirmationLine: string;
   levels: {
     support?: number;
     resistance?: number;
@@ -214,12 +217,31 @@ export function buildEquitySignalSummary(
   }
   if (checklist.length === 0) checklist.push("No strong deterministic setup flag from available candles.");
 
+  const positiveSignals = [trendTone, momentumTone, rangeTone, volumeTone].filter((tone) => tone === "up").length;
+  const cautionSignals = [trendTone, momentumTone, rangeTone, volumeTone, volatilityTone].filter((tone) => tone === "down").length;
+  const statusLabel =
+    trendTone === "up" && positiveSignals >= 2 && cautionSignals === 0
+      ? "Constructive setup"
+      : trendTone === "down" || cautionSignals >= 2
+        ? "Risk setup"
+        : "Watch setup";
+  const primaryLine =
+    trendTone === "up"
+      ? `${trendValue} trend with ${positiveSignals} supportive deterministic signal${positiveSignals === 1 ? "" : "s"}`
+      : trendTone === "down"
+        ? `${trendValue} trend with ${cautionSignals} caution flag${cautionSignals === 1 ? "" : "s"}`
+        : `${trendValue}; wait for cleaner trend or range confirmation`;
+  const confirmationLine = `Momentum ${momentumValue}; range ${rangeValue}; volume ${volumeValue}; ATR14 ${volatilityValue}`;
+
   return {
     trend: metric("Trend", trendValue, trendTone, trendDetail),
     momentum: metric("Momentum", momentumValue, momentumTone, momentumDetail),
     range: metric("Range", rangeValue, rangeTone, rangeDetail),
     volume: metric("Volume", volumeValue, volumeTone, volumeDetail),
     volatility: metric("ATR14", volatilityValue, volatilityTone, volatilityDetail),
+    statusLabel,
+    primaryLine,
+    confirmationLine,
     levels: {
       support,
       resistance,
