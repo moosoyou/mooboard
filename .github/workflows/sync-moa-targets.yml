@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   sync:
@@ -32,15 +33,19 @@ jobs:
           MOOBOARD_URL: https://mooboard.xyz
         run: node scripts/sync-moa-targets.mjs
 
-      - name: Commit if the snapshot changed
-        run: |
-          if [[ -n "$(git status --porcelain lib/biopharma/data/moaTargets.generated.json)" ]]; then
-            git config user.name "mooboard-bot"
-            git config user.email "actions@users.noreply.github.com"
-            git add lib/biopharma/data/moaTargets.generated.json
-            git commit -m "chore: refresh ChEMBL target snapshot [skip ci]"
-            git push
-            echo "Snapshot updated and pushed."
-          else
-            echo "No changes — nothing to commit."
-          fi
+      - name: Create pull request if the snapshot changed
+        uses: peter-evans/create-pull-request@v6
+        with:
+          add-paths: lib/biopharma/data/moaTargets.generated.json
+          branch: automation/refresh-chembl-target-snapshot
+          delete-branch: true
+          commit-message: "chore: refresh ChEMBL target snapshot [skip ci]"
+          title: "chore: refresh ChEMBL target snapshot"
+          body: |
+            Automated ChEMBL target snapshot refresh.
+
+            This PR is created only when `scripts/sync-moa-targets.mjs` changes
+            `lib/biopharma/data/moaTargets.generated.json`.
+
+            Merge manually after reviewing the generated data diff so production
+            deploys from a human-reviewed main commit instead of a direct bot push.
