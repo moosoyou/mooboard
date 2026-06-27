@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/lib/usePortfolio";
 import { useQuotes, useSearch } from "@/lib/hooks";
+import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
 import { colorClass, fmtMoney, fmtPct, fmtPrice } from "@/lib/format";
 
 const CURRENCY_SYMBOL: Record<string, string> = {
@@ -105,6 +106,16 @@ export function PortfolioPanel({
   const totalPLPct = totals.cost ? (totalPL / totals.cost) * 100 : 0;
   const dayPct =
     totals.mkt - totals.day ? (totals.day / (totals.mkt - totals.day)) * 100 : 0;
+  const exposure = buildPortfolioExposureSummary(rows.map((r) => ({
+    id: r.id,
+    symbol: r.symbol,
+    ccy: r.ccy,
+    mktValue: r.mktValue,
+    costValue: r.costValue,
+    dayPL: r.dayPL,
+    totalPL: r.totalPL,
+    totalPLPct: r.totalPLPct,
+  })));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -161,6 +172,56 @@ export function PortfolioPanel({
           sub={fmtPct(dayPct)}
           tone={totals.day}
         />
+      </div>
+
+      {/* Exposure Lens — real portfolio weights only; never derived from watchlists. */}
+      <div className="border-b border-border px-4 py-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-text-faint">Exposure Lens</div>
+            <div className="mt-0.5 text-[11px] text-text-dim">
+              {exposure.connected
+                ? "Computed from entered holdings, live quotes, and selected base-currency FX."
+                : "No portfolio weights connected yet — watchlists are not treated as exposure."}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {exposure.chips.map((chip) => (
+              <span key={chip} className="rounded-full border border-border bg-panel-2 px-2 py-0.5 text-[9px] uppercase tracking-wider text-text-faint">
+                {chip}
+              </span>
+            ))}
+          </div>
+        </div>
+        {exposure.connected ? (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <ExposureCard
+              label="Concentration"
+              value={exposure.concentrationLabel.replace("-", " ")}
+              sub={exposure.topPosition ? `Top ${exposure.topPosition.symbol} · ${fmtPct(exposure.topPosition.weight * 100)}` : "—"}
+            />
+            <ExposureCard
+              label="Top 3 weight"
+              value={fmtPct(exposure.topThreeWeight * 100)}
+              sub={`${exposure.pricedCount}/${exposure.holdingCount} priced holdings`}
+            />
+            <ExposureCard
+              label="Day driver"
+              value={exposure.largestDayDriver?.symbol ?? "—"}
+              sub={exposure.largestDayDriver ? `${exposure.largestDayDriver.dayPL >= 0 ? "+" : ""}${cur(exposure.largestDayDriver.dayPL, base)}` : "Source pending"}
+              tone={exposure.largestDayDriver?.dayPL}
+            />
+            <ExposureCard
+              label="Currency lead"
+              value={exposure.currencyExposure[0]?.currency ?? "—"}
+              sub={exposure.currencyExposure[0] ? `${fmtPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
+            />
+          </div>
+        ) : (
+          <div className="rounded-lg border border-border bg-panel px-3 py-3 text-xs text-text-faint">
+            Enter shares and average cost above to unlock weighted concentration, currency, and P&L-driver exposure. Empty quotes stay unpriced rather than estimated.
+          </div>
+        )}
       </div>
 
       {/* Allocation — categorical colors (deliberately NOT the red/green used
@@ -307,6 +368,28 @@ export function PortfolioPanel({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function ExposureCard({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  tone?: number;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-panel px-3 py-2">
+      <div className="text-[9px] uppercase tracking-wider text-text-faint">{label}</div>
+      <div className={`num mt-1 text-sm font-semibold capitalize ${tone != null ? colorClass(tone) : "text-text"}`}>
+        {value}
+      </div>
+      {sub && <div className={`mt-0.5 text-[10px] ${tone != null ? colorClass(tone) : "text-text-faint"}`}>{sub}</div>}
     </div>
   );
 }

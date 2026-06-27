@@ -9,12 +9,14 @@ import {
   useQuotes,
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
+import { usePortfolio } from "@/lib/usePortfolio";
+import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
 import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
-import { fmtPrice } from "@/lib/format";
+import { fmtPct, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { MooboardBootLayer } from "./MooboardBootLayer";
@@ -102,12 +104,18 @@ export function PMLensHome() {
   const cx = useWatchlists("crypto");
   const cm = useWatchlists("commodity");
   const bio = useWatchlists("biopharma");
+  const portfolio = usePortfolio();
 
   const vitals = useQuotes(VITAL_SYMBOLS);
   const eqPreviewSymbols = eq.symbols.length ? eq.symbols : HOME_EQUITY_PREVIEW_SYMBOLS;
   const cxPreviewSymbols = cx.symbols.length ? cx.symbols : HOME_CRYPTO_PREVIEW_SYMBOLS;
   const eqQuotes = useQuotes(eqPreviewSymbols);
   const cxQuotes = useQuotes(cxPreviewSymbols);
+  const portfolioSymbols = useMemo(
+    () => [...new Set(portfolio.holdings.map((h) => h.symbol))],
+    [portfolio.holdings],
+  );
+  const portfolioQuotes = useQuotes(portfolioSymbols);
   const events = useBiopharmaEvents();
   const catalysts = useBiopharmaCatalysts(bio.symbols);
   const [loadHelixScene, setLoadHelixScene] = useState(false);
@@ -191,6 +199,28 @@ export function PMLensHome() {
   // the factual summary strip, never presented as portfolio exposure.
   const trackedTotal =
     eq.symbols.length + cx.symbols.length + cm.symbols.length + bio.symbols.length;
+  const portfolioExposure = useMemo(() => {
+    const quotes = new Map((portfolioQuotes.data ?? []).map((q) => [q.symbol, q]));
+    return buildPortfolioExposureSummary(portfolio.holdings.map((holding) => {
+      const quote = quotes.get(holding.symbol);
+      const price = quote && quote.price > 0 ? quote.price : 0;
+      const prevClose = quote?.prevClose ?? 0;
+      const marketValue = price * holding.shares;
+      const costValue = holding.costBasis * holding.shares;
+      return {
+        id: holding.id,
+        symbol: holding.symbol,
+        ccy: quote?.currency ?? "Unknown",
+        mktValue: marketValue,
+        costValue,
+        dayPL: prevClose ? (price - prevClose) * holding.shares : 0,
+        totalPL: marketValue - costValue,
+        totalPLPct: costValue ? ((marketValue - costValue) / costValue) * 100 : 0,
+      };
+    }));
+  }, [portfolio.holdings, portfolioQuotes.data]);
+  const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
+  const homePortfolioNeedsFx = portfolioCurrencies.length > 1;
 
   return (
     <>
@@ -444,38 +474,61 @@ export function PMLensHome() {
           )}
         </MonitorCard>
 
-        {/* Exposure Lens — portfolio-intent monitor. No holdings/weights exist
-            yet, so this stays an honest disconnected state; we never derive
-            "exposure" from the watchlist or fabricate factor weights. */}
+        {/* Exposure Lens — real holdings only; never derive portfolio exposure from watchlists. */}
         <MonitorCard
           title="Exposure Lens"
           accent="accent-3"
           cta="Portfolio"
           onOpen={() => go("/portfolio")}
           badge={<MonitorBadge tone="muted">Portfolio</MonitorBadge>}
-          freshness="Not connected"
+          freshness={portfolioExposure.connected ? `${portfolioExposure.holdingCount} holding${portfolioExposure.holdingCount === 1 ? "" : "s"}` : "Not connected"}
           className="order-6 xl:order-none xl:col-start-1 xl:col-span-3 xl:row-start-3"
         >
           <div className="flex h-full flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex h-full flex-col gap-2 sm:max-w-md">
+            <div className="flex h-full flex-col gap-2 sm:max-w-lg">
               <div>
                 <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
-                <p className="text-[12px] text-text-dim">No portfolio weights connected yet</p>
+                <p className="text-[12px] text-text-dim">
+                  {portfolioExposure.connected
+                    ? homePortfolioNeedsFx
+                      ? "Holdings connected · open Portfolio for FX-weighted exposure"
+                      : `${portfolioExposure.concentrationLabel.replace("-", " ")} concentration from live quotes`
+                    : "No portfolio weights connected yet"}
+                </p>
               </div>
-              <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
-                Designed for portfolio factor, theme, geography, and catalyst exposure. Connect or
-                enter positions later for weighted exposure — weights are never estimated from a
-                watchlist.
-              </p>
+              {portfolioExposure.connected ? (
+                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-3">
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                    <span className="block uppercase tracking-wider">Top holding</span>
+                    <span className="mt-0.5 block text-[11px] text-text">
+                      {portfolioExposure.topPosition ? `${portfolioExposure.topPosition.symbol} · ${fmtPct(portfolioExposure.topPosition.weight * 100)}` : "Source pending"}
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                    <span className="block uppercase tracking-wider">Day driver</span>
+                    <span className="mt-0.5 block text-[11px] text-text">
+                      {portfolioExposure.largestDayDriver ? portfolioExposure.largestDayDriver.symbol : "—"}
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                    <span className="block uppercase tracking-wider">Currency</span>
+                    <span className="mt-0.5 block text-[11px] text-text">
+                      {portfolioCurrencies.length ? portfolioCurrencies.slice(0, 2).join(" + ") : "Pending"}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
+                  Designed for portfolio factor, theme, geography, and catalyst exposure. Enter positions for weighted exposure — weights are never estimated from a watchlist.
+                </p>
+              )}
             </div>
-            {/* Exposure radar shell — empty rings/axes only, NO plotted exposure.
-                The centre reads as a disconnected instrument. */}
             <div className="relative shrink-0">
               <RadarShell className="h-[168px] w-[212px]" />
               <span className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-0.5">
                 <span className="text-[8px] uppercase tracking-[0.18em] text-text-faint">Portfolio</span>
                 <span className="rounded-full border border-accent-3/40 bg-bg/70 px-1.5 py-px text-[8px] font-semibold uppercase tracking-wider text-accent-3/90">
-                  Not connected
+                  {portfolioExposure.connected ? "Connected" : "Not connected"}
                 </span>
               </span>
             </div>
