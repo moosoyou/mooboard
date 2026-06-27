@@ -3,16 +3,16 @@
 import { useEffect, useState } from "react";
 import { HelixCore, WaveformDivider } from "./CockpitMotifs";
 
-const BOOT_SEEN_KEY = "mooboard.bootSeen.v1";
 const VITAL_LABELS = ["S&P", "NASDAQ", "NBI", "VIX", "10Y", "DXY", "BTC", "GOLD"];
 
 type BootState = "hidden" | "active" | "exiting";
 type BootAct = "core" | "orbit" | "handoff";
 
 /**
- * First-session Home intro: a short Helix Core initialization layer that reuses
- * the Mooboard cockpit motif without implying any real data scan or fabricated
- * source check. It is visual-only, sessionStorage-gated, and reduced-motion safe.
+ * Home intro: a short Helix Core initialization layer that replays whenever the
+ * user enters the Home command deck. It reuses the Mooboard cockpit motif
+ * without implying any real data scan or fabricated source check. It is
+ * visual-only and reduced-motion safe.
  */
 export function MooboardBootLayer() {
   const [state, setState] = useState<BootState>("hidden");
@@ -20,11 +20,6 @@ export function MooboardBootLayer() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    const seen = window.sessionStorage.getItem(BOOT_SEEN_KEY);
-    if (seen === "1") return;
-
-    window.sessionStorage.setItem(BOOT_SEEN_KEY, "1");
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) {
