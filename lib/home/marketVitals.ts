@@ -1,6 +1,16 @@
 import type { Quote } from "../types";
 
 export const MARKET_VITAL_SYMBOLS = ["^GSPC", "^IXIC", "^NBI", "^VIX", "^TNX", "DX-Y.NYB", "BTC-USD", "GC=F"] as const;
+const VITAL_LABELS: Record<string, string> = {
+  "^GSPC": "S&P 500",
+  "^IXIC": "NASDAQ",
+  "^NBI": "NBI",
+  "^VIX": "VIX",
+  "^TNX": "US 10Y",
+  "DX-Y.NYB": "DXY",
+  "BTC-USD": "BTC",
+  "GC=F": "GOLD",
+};
 const RISK_ASSET_SYMBOLS = new Set(["^GSPC", "^IXIC", "^NBI", "BTC-USD"]);
 const DEFENSIVE_SYMBOLS = new Set(["^VIX", "^TNX", "DX-Y.NYB", "GC=F"]);
 
@@ -13,6 +23,8 @@ export interface MarketVitalsSummary {
   defensivePressure: number;
   statusLabel: string;
   primaryLine: string;
+  driverLine: string;
+  defensiveLine: string;
   chips: string[];
 }
 
@@ -22,6 +34,20 @@ function hasValidQuote(q: Quote | undefined): q is Quote {
 
 function plural(n: number, singular: string, pluralLabel = `${singular}s`): string {
   return `${n} ${n === 1 ? singular : pluralLabel}`;
+}
+
+function pctLabel(n: number): string {
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+}
+
+function strongestMove(symbols: string[], bySymbol: Map<string, Quote>, direction: "positive" | "negative"): string | null {
+  const candidates = symbols
+    .map((symbol) => bySymbol.get(symbol))
+    .filter((q): q is Quote => hasValidQuote(q))
+    .filter((q) => direction === "positive" ? q.changePct > 0 : q.changePct < 0)
+    .sort((a, b) => direction === "positive" ? b.changePct - a.changePct : a.changePct - b.changePct);
+  const top = candidates[0];
+  return top ? `${VITAL_LABELS[top.symbol] ?? top.symbol} ${pctLabel(top.changePct)}` : null;
 }
 
 /**
@@ -67,6 +93,18 @@ export function buildMarketVitalsSummary(quotes: Quote[] | undefined): MarketVit
   if (missing > 0) chips.push(`${missing} missing`);
   else chips.push(`${valid.length}/${MARKET_VITAL_SYMBOLS.length} live`);
 
+  const lead = strongestMove(riskSymbols, bySymbol, "positive");
+  const drag = strongestMove(riskSymbols, bySymbol, "negative");
+  const driverLine = lead && drag
+    ? `Lead ${lead}; drag ${drag}`
+    : lead
+      ? `Lead ${lead}`
+      : drag
+        ? `Drag ${drag}`
+        : "Risk drivers unavailable";
+  const defensiveLead = strongestMove(valid.filter((symbol) => DEFENSIVE_SYMBOLS.has(symbol)), bySymbol, "positive");
+  const defensiveLine = defensiveLead ? `Defensive watch: ${defensiveLead}` : "No defensive instrument higher";
+
   return {
     total: MARKET_VITAL_SYMBOLS.length,
     loaded: valid.length,
@@ -76,6 +114,8 @@ export function buildMarketVitalsSummary(quotes: Quote[] | undefined): MarketVit
     defensivePressure,
     statusLabel,
     primaryLine,
+    driverLine,
+    defensiveLine,
     chips: chips.slice(0, 3),
   };
 }

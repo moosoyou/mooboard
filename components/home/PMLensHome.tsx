@@ -222,6 +222,11 @@ export function PMLensHome() {
               <p className="mt-1 text-[12px] leading-snug text-text">
                 {vitals.data ? marketVitalsSummary.primaryLine : "Loading source-backed market vitals…"}
               </p>
+              {vitals.data && (
+                <p className="mt-1 text-[10px] leading-snug text-text-faint">
+                  {marketVitalsSummary.driverLine} · {marketVitalsSummary.defensiveLine}
+                </p>
+              )}
               <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                 {(vitals.data ? marketVitalsSummary.chips : ["Source pending"]).map((chip) => (
                   <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">

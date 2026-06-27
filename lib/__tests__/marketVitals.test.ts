@@ -34,6 +34,8 @@ describe("buildMarketVitalsSummary", () => {
     expect(summary.defensivePressure).toBe(1);
     expect(summary.statusLabel).toBe("Risk-on breadth");
     expect(summary.primaryLine).toBe("3 of 4 risk assets higher; 2 vitals unavailable");
+    expect(summary.driverLine).toBe("Lead BTC +2.40%; drag NBI -0.40%");
+    expect(summary.defensiveLine).toBe("Defensive watch: US 10Y +1.50%");
     expect(summary.chips).toEqual(["Risk assets 3↑ / 1↓", "Defensive pressure 1", "2 missing"]);
   });
 
@@ -51,6 +53,8 @@ describe("buildMarketVitalsSummary", () => {
 
     expect(summary.statusLabel).toBe("Mixed tape");
     expect(summary.primaryLine).toBe("1 of 4 risk assets higher; 3 defensive/rate instruments firm");
+    expect(summary.driverLine).toBe("Lead S&P 500 +0.20%; drag BTC -0.30%");
+    expect(summary.defensiveLine).toBe("Defensive watch: VIX +4.20%");
     expect(summary.chips).toContain("Defensive pressure 3");
   });
 });
