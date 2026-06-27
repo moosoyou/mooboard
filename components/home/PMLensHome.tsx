@@ -12,7 +12,8 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
-import { fmtPair, fmtPrice } from "@/lib/format";
+import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
+import { fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { MooboardBootLayer } from "./MooboardBootLayer";
@@ -56,6 +57,7 @@ const VITALS: { symbol: string; label: string; kind: VitalKind }[] = [
   { symbol: "GC=F", label: "GOLD", kind: "commodity" },
 ];
 const VITAL_SYMBOLS = VITALS.map((v) => v.symbol);
+const HOME_EQUITY_PREVIEW_SYMBOLS = ["AAPL", "MSFT", "NVDA", "LLY", "NVO", "AMZN"];
 
 function pctClass(n: number | undefined): string {
   if (n == null || n === 0) return "text-text-dim";
@@ -82,10 +84,6 @@ function agoLabel(ms: number | undefined): string {
   return `${hrs}h ago`;
 }
 
-function quoteName(q: Quote | undefined, symbol: string): string {
-  return q?.name?.trim() || fmtPair(symbol);
-}
-
 export function PMLensHome() {
   const router = useRouter();
   const eq = useWatchlists("equity");
@@ -94,7 +92,8 @@ export function PMLensHome() {
   const bio = useWatchlists("biopharma");
 
   const vitals = useQuotes(VITAL_SYMBOLS);
-  const eqQuotes = useQuotes(eq.symbols);
+  const eqPreviewSymbols = eq.symbols.length ? eq.symbols : HOME_EQUITY_PREVIEW_SYMBOLS;
+  const eqQuotes = useQuotes(eqPreviewSymbols);
   const cxQuotes = useQuotes(cx.symbols);
   const events = useBiopharmaEvents();
   const catalysts = useBiopharmaCatalysts(bio.symbols);
@@ -149,6 +148,13 @@ export function PMLensHome() {
       [...(events.data?.events ?? [])]
         .sort((a, b) => b.source.datetime - a.source.datetime)
         .slice(0, 2),
+    [events.data],
+  );
+  const officialTapeEvents = useMemo(
+    () =>
+      (events.data?.events ?? []).filter((e) =>
+        ["official-pr", "regulatory-filing", "conference"].includes(e.source.tier),
+      ).length,
     [events.data],
   );
 
@@ -253,10 +259,12 @@ export function PMLensHome() {
         <WatchlistMonitor
           title="Equity"
           accent="up"
+          assetClass="equity"
           cta="Equity"
           onOpen={() => go("/equity")}
           loaded={eq.loaded}
-          symbols={eq.symbols}
+          symbols={eqPreviewSymbols}
+          freshnessLabel={eq.symbols.length ? `${eq.symbols.length} tracked` : "Featured preview"}
           quotes={eqQuotes.data}
           emptyHint="No equity names yet. Search a ticker to build your local setup."
           className="order-3 xl:order-none xl:col-start-1 xl:row-start-1"
@@ -266,10 +274,12 @@ export function PMLensHome() {
         <WatchlistMonitor
           title="Crypto"
           accent="accent"
+          assetClass="crypto"
           cta="Crypto"
           onOpen={() => go("/crypto")}
           loaded={cx.loaded}
           symbols={cx.symbols}
+          freshnessLabel={cx.symbols.length ? `${cx.symbols.length} tracked` : undefined}
           quotes={cxQuotes.data}
           emptyHint="No crypto names yet. Search a coin to track it."
           className="order-4 xl:order-none xl:col-start-1 xl:row-start-2"
@@ -316,6 +326,20 @@ export function PMLensHome() {
                 <Stat n={bioTape?.officialPrToday ?? 0} label="official PR" />
                 <Stat n={bioTape?.regulatoryToday ?? 0} label="reg/filing" />
                 <Stat n={bioTape?.timingToVerify ?? bioSnap?.calendarGradeStats.timingToVerify ?? 0} label="timing verify" />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[10px] text-text-faint">
+                <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                  <span className="block uppercase tracking-wider">Focus</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-text">
+                    {latestEvents[0]?.type ? `${latestEvents[0].type} · ${latestEvents[0].symbol}` : "No active event"}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                  <span className="block uppercase tracking-wider">Source mix</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-text">
+                    {officialTapeEvents ? `${officialTapeEvents} official item${officialTapeEvents === 1 ? "" : "s"}` : "Media-led / pending"}
+                  </span>
+                </div>
               </div>
               {/* Event/source log — each row leads with its source-tier badge. */}
               <ul className="mt-0.5 space-y-1.5">
@@ -484,32 +508,32 @@ function LabeledStat({ label, n }: { label: string; n: number }) {
 function WatchlistMonitor({
   title,
   accent,
+  assetClass,
   cta,
   onOpen,
   loaded,
   symbols,
+  freshnessLabel,
   quotes,
   emptyHint,
   className,
 }: {
   title: string;
   accent: MonitorAccent;
+  assetClass: "equity" | "crypto";
   cta: string;
   onOpen: () => void;
   loaded: boolean;
   symbols: string[];
+  freshnessLabel?: string;
   quotes: Quote[] | undefined;
   emptyHint: string;
   className?: string;
 }) {
-  const rows = useMemo(() => {
-    const m = new Map((quotes ?? []).map((q) => [q.symbol, q]));
-    return symbols.map((s) => ({ symbol: s, q: m.get(s) }));
-  }, [symbols, quotes]);
-  const withPct = rows.filter((r) => r.q && Number.isFinite(r.q.changePct));
-  const adv = withPct.filter((r) => (r.q!.changePct ?? 0) > 0).length;
-  const dec = withPct.filter((r) => (r.q!.changePct ?? 0) < 0).length;
-  const leaders = [...withPct].sort((a, b) => Math.abs(b.q!.changePct) - Math.abs(a.q!.changePct)).slice(0, 3);
+  const preview = useMemo(
+    () => summarizeWatchlistPreview(symbols, quotes, { assetClass }),
+    [assetClass, symbols, quotes],
+  );
 
   return (
     <MonitorCard
@@ -518,7 +542,7 @@ function WatchlistMonitor({
       cta={cta}
       onOpen={onOpen}
       className={className}
-      freshness={loaded && symbols.length ? `${symbols.length} tracked` : undefined}
+      freshness={loaded && symbols.length ? freshnessLabel ?? `${symbols.length} tracked` : undefined}
     >
       {!loaded ? (
         <MonitorEmpty>Loading…</MonitorEmpty>
@@ -526,26 +550,41 @@ function WatchlistMonitor({
         <MonitorEmpty>{emptyHint}</MonitorEmpty>
       ) : (
         <div className="flex h-full flex-col gap-2">
+          <div className="rounded-xl border border-[color-mix(in_srgb,var(--card-accent)_22%,transparent)] bg-[color-mix(in_srgb,var(--card-accent)_6%,transparent)] px-2.5 py-2">
+            <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-[var(--card-accent)]">
+              <span aria-hidden className="size-1.5 rounded-full bg-[var(--card-accent)]" />
+              {preview.statusLabel}
+            </p>
+            <p className="mt-1 text-[12px] leading-snug text-text">{preview.primaryLine}</p>
+            <p className="mt-0.5 truncate text-[10px] text-text-faint">{preview.focusLine}</p>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {preview.chips.map((chip) => (
+                <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                  {chip}
+                </span>
+              ))}
+            </div>
+          </div>
           {/* Up/down counters as status chips. */}
           <div className="flex items-center gap-1.5 text-[10px]">
-            <span className="rounded border border-up/30 px-1.5 py-px font-semibold text-up">▲ {adv}</span>
-            <span className="rounded border border-down/30 px-1.5 py-px font-semibold text-down">▼ {dec}</span>
-            <span className="text-text-faint">{symbols.length} names</span>
+            <span className="rounded border border-up/30 px-1.5 py-px font-semibold text-up">▲ {preview.advancers}</span>
+            <span className="rounded border border-down/30 px-1.5 py-px font-semibold text-down">▼ {preview.decliners}</span>
+            <span className="text-text-faint">{preview.tracked} names</span>
           </div>
           {/* Compact ticker-terminal rows. */}
           <ul className="space-y-0.5 font-mono">
-            {leaders.map((r) => (
+            {preview.rows.map((r) => (
               <li
                 key={r.symbol}
                 className="flex items-baseline justify-between gap-2 border-b border-border/30 py-0.5 text-[11px] last:border-b-0"
               >
                 <span className="flex min-w-0 items-baseline gap-1 truncate">
                   <span aria-hidden className="text-[var(--card-accent)] opacity-70">▸</span>
-                  <span className="truncate text-text">{quoteName(r.q, r.symbol)}</span>
+                  <span className="truncate text-text">{r.label}</span>
                 </span>
                 <span className="flex shrink-0 items-baseline gap-2">
-                  <span className="num text-text-dim">{r.q ? fmtPrice(r.q.price) : "—"}</span>
-                  <span className={`num ${pctClass(r.q?.changePct)}`}>{pctLabel(r.q?.changePct)}</span>
+                  <span className="num text-text-dim">{r.price != null ? fmtPrice(r.price) : "—"}</span>
+                  <span className={`num ${pctClass(r.changePct ?? undefined)}`}>{pctLabel(r.changePct ?? undefined)}</span>
                 </span>
               </li>
             ))}
