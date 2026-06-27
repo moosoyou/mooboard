@@ -91,6 +91,8 @@ export interface TherapeuticCategoryCell {
 export interface BuyerActivity {
   buyer: string;
   dealCount: number;
+  shareOfDeals: number;
+  latestDealAt: number;
   totalValueUsd: number;
   upfrontUsd: number;
   preferredModality: DealModality;

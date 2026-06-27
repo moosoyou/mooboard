@@ -97,10 +97,13 @@ export function buildTherapeuticCategoryMix(deals: HealthcareDeal[]): Therapeuti
 export function buildBuyerMap(deals: HealthcareDeal[]): BuyerActivity[] {
   const groups = new Map<string, HealthcareDeal[]>();
   for (const deal of deals) groups.set(deal.buyer, [...(groups.get(deal.buyer) ?? []), deal]);
+  const totalDeals = deals.length;
   return [...groups.entries()]
     .map(([buyer, group]) => ({
       buyer,
       dealCount: group.length,
+      shareOfDeals: totalDeals ? group.length / totalDeals : 0,
+      latestDealAt: Math.max(...group.map((deal) => deal.announcedAt)),
       totalValueUsd: sum(group.map((deal) => deal.totalValueUsd)),
       upfrontUsd: sum(group.map((deal) => deal.upfrontUsd)),
       preferredModality: topByCount(group, (deal) => deal.modality) ?? "unknown",

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeBioPharmaDiveRows } from "../capitalFlowBioPharmaDive";
 import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
-import { buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
+import { buildBuyerMap, buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
@@ -78,6 +78,23 @@ describe("capitalFlow", () => {
     expect(stats.maShare).toBe(0.5);
     expect(stats.disclosedEconomicsShare).toBe(0.5);
     expect(stats.hottestModality).toBeTruthy();
+  });
+
+  it("builds an acquirer activity map with share and latest deal freshness", () => {
+    const buyers = buildBuyerMap([
+      deal({ id: "a-older", buyer: "Active Pharma", announcedAt: Date.UTC(2026, 0, 12), totalValueUsd: 800_000_000, therapeuticArea: "oncology" }),
+      deal({ id: "a-newer", buyer: "Active Pharma", announcedAt: Date.UTC(2026, 4, 2), totalValueUsd: 1_200_000_000, therapeuticArea: "oncology" }),
+      deal({ id: "b", buyer: "Single Buyer", announcedAt: Date.UTC(2026, 3, 5), totalValueUsd: 5_000_000_000, therapeuticArea: "rare-disease" }),
+    ]);
+
+    expect(buyers[0]).toEqual(expect.objectContaining({
+      buyer: "Active Pharma",
+      dealCount: 2,
+      shareOfDeals: 2 / 3,
+      latestDealAt: Date.UTC(2026, 4, 2),
+      preferredTherapeuticArea: "oncology",
+    }));
+    expect(buyers[1]).toEqual(expect.objectContaining({ buyer: "Single Buyer", dealCount: 1, shareOfDeals: 1 / 3 }));
   });
 
   it("builds a YTD progress frame against comparable prior-year tape", () => {

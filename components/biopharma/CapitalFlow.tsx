@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
+import type { BuyerActivity, CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
 
 const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
 
@@ -79,6 +79,29 @@ function CategoryCell({ cell }: { cell: TherapeuticCategoryCell }) {
         <div><span className="text-text">{cell.topBuyer ?? "—"}</span><br />top buyer</div>
       </div>
       <div className="mt-2 text-[9px] uppercase tracking-wider text-accent-2/80">{cell.signal} · avg score {cell.avgQualityScore}</div>
+    </div>
+  );
+}
+
+function BuyerActivityCard({ buyer }: { buyer: BuyerActivity }) {
+  return (
+    <div className="rounded-lg border border-border bg-panel p-2">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Strategic acquirer</div>
+          <div className="mt-0.5 text-sm font-semibold text-text">{buyer.buyer}</div>
+        </div>
+        <div className="num rounded bg-panel-2 px-2 py-0.5 text-xs font-semibold text-text-dim">{pct(buyer.shareOfDeals)}</div>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] text-text-faint">
+        <div><span className="num text-text">{buyer.dealCount}</span><br />deals</div>
+        <div><span className="num text-text">{money(buyer.totalValueUsd)}</span><br />value</div>
+        <div><span className="text-text">{prettyLabel(buyer.preferredTherapeuticArea)}</span><br />focus</div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-text-faint">
+        <span>{prettyLabel(buyer.riskLabel)} · {prettyLabel(buyer.preferredModality)}</span>
+        <span>Latest {new Date(buyer.latestDealAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}</span>
+      </div>
     </div>
   );
 }
@@ -304,6 +327,19 @@ export function CapitalFlow({
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {categoryMix.slice(0, 9).map((cell) => <CategoryCell key={cell.therapeuticArea} cell={cell} />)}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-bg/35 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Strategic acquirer map</div>
+                <div className="mt-0.5 text-[10px] text-text-faint">Buyer concentration from the same tracker rows: share of window, latest deal, preferred category, and risk posture.</div>
+              </div>
+              <div className="text-[9px] uppercase tracking-wider text-text-faint">no headline padding</div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {(data.buyerMap ?? []).slice(0, 8).map((buyer) => <BuyerActivityCard key={buyer.buyer} buyer={buyer} />)}
             </div>
           </section>
 
