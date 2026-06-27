@@ -29,8 +29,8 @@ describe("buildEquitySignalSummary", () => {
     expect(summary?.movingAverages.ema50).toBeGreaterThan(summary?.movingAverages.ema200 ?? 0);
     expect(summary?.dataPoints).toBe(220);
     expect(summary?.statusLabel).toBe("Constructive setup");
-    expect(summary?.primaryLine).toBe("Constructive trend with 2 supportive deterministic signals");
-    expect(summary?.confirmationLine).toContain("Momentum");
+    expect(summary?.primaryLine).toBe("trend and range supportive");
+    expect(summary?.confirmationLine).toBe("2 supportive · 3 neutral · 0 caution");
   });
 
   it("detects a deteriorating EMA stack", () => {
@@ -77,6 +77,14 @@ describe("buildEquitySignalSummary", () => {
     expect(summary?.levels.resistance).toBe(161);
     expect(summary?.levels.downsideToSupportPct).toBeLessThan(0);
     expect(summary?.levels.upsideToResistancePct).toBeGreaterThan(0);
+  });
+
+  it("summarizes the verdict count from all visible signal cards", () => {
+    const closes = Array.from({ length: 60 }, (_, i) => 100 + i);
+    const summary = buildEquitySignalSummary(candlesFrom(closes));
+
+    expect(summary?.primaryLine).toBe("trend, momentum, range, and ATR14 supportive");
+    expect(summary?.confirmationLine).toBe("4 supportive · 1 neutral · 0 caution");
   });
 
   it("uses live quote price when available", () => {

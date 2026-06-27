@@ -101,6 +101,13 @@ function metric(label: string, value: string, tone: SignalTone, detail?: string)
   return { label, value, tone, detail };
 }
 
+function joinLabels(labels: string[]): string {
+  if (labels.length === 0) return "none";
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
 export function buildEquitySignalSummary(
   candles: Candle[],
   quote?: Quote,
@@ -217,21 +224,29 @@ export function buildEquitySignalSummary(
   }
   if (checklist.length === 0) checklist.push("No strong deterministic setup flag from available candles.");
 
-  const positiveSignals = [trendTone, momentumTone, rangeTone, volumeTone].filter((tone) => tone === "up").length;
-  const cautionSignals = [trendTone, momentumTone, rangeTone, volumeTone, volatilityTone].filter((tone) => tone === "down").length;
+  const signalTones = [
+    { label: "trend", tone: trendTone },
+    { label: "momentum", tone: momentumTone },
+    { label: "range", tone: rangeTone },
+    { label: "volume", tone: volumeTone },
+    { label: "ATR14", tone: volatilityTone },
+  ];
+  const positiveSignals = signalTones.filter((signal) => signal.tone === "up");
+  const cautionSignals = signalTones.filter((signal) => signal.tone === "down");
+  const neutralSignals = signalTones.filter((signal) => signal.tone === "neutral");
   const statusLabel =
-    trendTone === "up" && positiveSignals >= 2 && cautionSignals === 0
+    trendTone === "up" && positiveSignals.length >= 2 && cautionSignals.length === 0
       ? "Constructive setup"
-      : trendTone === "down" || cautionSignals >= 2
+      : trendTone === "down" || cautionSignals.length >= 2
         ? "Risk setup"
         : "Watch setup";
   const primaryLine =
-    trendTone === "up"
-      ? `${trendValue} trend with ${positiveSignals} supportive deterministic signal${positiveSignals === 1 ? "" : "s"}`
-      : trendTone === "down"
-        ? `${trendValue} trend with ${cautionSignals} caution flag${cautionSignals === 1 ? "" : "s"}`
-        : `${trendValue}; wait for cleaner trend or range confirmation`;
-  const confirmationLine = `Momentum ${momentumValue}; range ${rangeValue}; volume ${volumeValue}; ATR14 ${volatilityValue}`;
+    positiveSignals.length > 0
+      ? `${joinLabels(positiveSignals.map((signal) => signal.label))} supportive`
+      : cautionSignals.length > 0
+        ? `${joinLabels(cautionSignals.map((signal) => signal.label))} caution`
+        : "No strong deterministic setup flag";
+  const confirmationLine = `${positiveSignals.length} supportive · ${neutralSignals.length} neutral · ${cautionSignals.length} caution`;
 
   return {
     trend: metric("Trend", trendValue, trendTone, trendDetail),
