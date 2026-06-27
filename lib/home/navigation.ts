@@ -1,0 +1,21 @@
+import type { EventType } from "../biopharma/types";
+
+export type HomeMarketAssetClass = "equity" | "crypto";
+
+const BIOPHARMA_EVENT_TABS = new Set<EventType>([
+  "catalyst",
+  "clinical",
+  "deal",
+  "regulatory",
+  "commercial",
+]);
+
+export function homeMarketRoute(assetClass: HomeMarketAssetClass, symbol: string | undefined | null): string {
+  const base = assetClass === "crypto" ? "/crypto" : "/equity";
+  const trimmed = symbol?.trim();
+  return trimmed ? `${base}/${encodeURIComponent(trimmed)}` : base;
+}
+
+export function homeBiopharmaTapeRoute(eventType: EventType | undefined | null): string {
+  return eventType && BIOPHARMA_EVENT_TABS.has(eventType) ? `/biopharma/${eventType}` : "/biopharma";
+}

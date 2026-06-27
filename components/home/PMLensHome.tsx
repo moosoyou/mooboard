@@ -12,6 +12,7 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { buildBiopharmaTapeSummary, buildCatalystDeckSummary, buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biopharma/catalystCalendarStats";
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
+import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
 import { fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
@@ -279,7 +280,7 @@ export function PMLensHome() {
           accent="up"
           assetClass="equity"
           cta="Equity"
-          onOpen={() => go("/equity")}
+          onOpen={(symbol) => go(homeMarketRoute("equity", symbol))}
           loaded={eq.loaded}
           symbols={eqPreviewSymbols}
           freshnessLabel={eq.symbols.length ? `${eq.symbols.length} tracked` : "Featured preview"}
@@ -295,7 +296,7 @@ export function PMLensHome() {
           accent="accent"
           assetClass="crypto"
           cta="Crypto"
-          onOpen={() => go("/crypto")}
+          onOpen={(symbol) => go(homeMarketRoute("crypto", symbol))}
           loaded={cx.loaded}
           symbols={cxPreviewSymbols}
           freshnessLabel={cx.symbols.length ? `${cx.symbols.length} tracked` : "Featured preview"}
@@ -311,7 +312,7 @@ export function PMLensHome() {
           accent="accent-3"
           cta="Biopharma"
           ctaVerb="Enter"
-          onOpen={() => go("/biopharma")}
+          onOpen={() => go(homeBiopharmaTapeRoute(latestEvents[0]?.type))}
           motif={<MoleculeMotif />}
           className="order-2 xl:order-none xl:col-start-3 xl:row-start-1"
           badge={
@@ -543,7 +544,7 @@ function WatchlistMonitor({
   accent: MonitorAccent;
   assetClass: "equity" | "crypto";
   cta: string;
-  onOpen: () => void;
+  onOpen: (symbol?: string) => void;
   loaded: boolean;
   symbols: string[];
   freshnessLabel?: string;
@@ -557,12 +558,15 @@ function WatchlistMonitor({
     [assetClass, symbols, quotes],
   );
 
+  const primarySymbol = preview.rows[0]?.symbol ?? symbols[0];
+
   return (
     <MonitorCard
       title={title}
       accent={accent}
       cta={cta}
-      onOpen={onOpen}
+      ctaVerb={preview.rows.length > 0 ? "Open top mover" : "Open"}
+      onOpen={() => onOpen(primarySymbol)}
       className={className}
       badge={demo ? <MonitorBadge tone="demo">Demo</MonitorBadge> : undefined}
       freshness={loaded && symbols.length ? freshnessLabel ?? `${symbols.length} tracked` : undefined}
