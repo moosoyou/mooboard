@@ -87,6 +87,15 @@ describe("buildEquitySignalSummary", () => {
     expect(summary?.confirmationLine).toBe("4 supportive · 1 neutral · 0 caution");
   });
 
+  it("leads risk setups with dominant caution signals, not a lone supportive metric", () => {
+    const closes = Array.from({ length: 220 }, (_, i) => 320 - i);
+    const summary = buildEquitySignalSummary(candlesFrom(closes));
+
+    expect(summary?.statusLabel).toBe("Risk setup");
+    expect(summary?.primaryLine).toBe("trend, momentum, and range caution");
+    expect(summary?.confirmationLine).toBe("1 supportive · 1 neutral · 3 caution");
+  });
+
   it("uses live quote price when available", () => {
     const closes = Array.from({ length: 60 }, () => 100);
     const summary = buildEquitySignalSummary(candlesFrom(closes), {

@@ -241,11 +241,13 @@ export function buildEquitySignalSummary(
         ? "Risk setup"
         : "Watch setup";
   const primaryLine =
-    positiveSignals.length > 0
-      ? `${joinLabels(positiveSignals.map((signal) => signal.label))} supportive`
-      : cautionSignals.length > 0
-        ? `${joinLabels(cautionSignals.map((signal) => signal.label))} caution`
-        : "No strong deterministic setup flag";
+    statusLabel === "Risk setup" && cautionSignals.length > 0
+      ? `${joinLabels(cautionSignals.map((signal) => signal.label))} caution`
+      : positiveSignals.length > 0
+        ? `${joinLabels(positiveSignals.map((signal) => signal.label))} supportive`
+        : cautionSignals.length > 0
+          ? `${joinLabels(cautionSignals.map((signal) => signal.label))} caution`
+          : "No strong deterministic setup flag";
   const confirmationLine = `${positiveSignals.length} supportive · ${neutralSignals.length} neutral · ${cautionSignals.length} caution`;
 
   return {
