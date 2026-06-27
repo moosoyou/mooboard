@@ -9,11 +9,12 @@ const DECK_LABELS = ["Equity", "Crypto", "Biopharma", "Catalysts"];
 type BootState = "hidden" | "active" | "exiting";
 type BootAct = "core" | "orbit" | "handoff";
 
+const BOOT_SESSION_KEY = "mooboard.homeBoot.seen.v1";
+
 /**
- * Home intro: a short Helix Core initialization layer that replays whenever the
- * user enters the Home command deck. It reuses the Mooboard cockpit motif
- * without implying any real data scan or fabricated source check. It is
- * visual-only and reduced-motion safe.
+ * Home intro: a short first-session Helix Core identity layer. It reuses the
+ * Mooboard cockpit motif without implying any real data scan or fabricated
+ * source check. It is visual-only, dismissible, and reduced-motion safe.
  */
 export function MooboardBootLayer() {
   const [state, setState] = useState<BootState>("hidden");
@@ -21,6 +22,9 @@ export function MooboardBootLayer() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    if (window.sessionStorage.getItem(BOOT_SESSION_KEY) === "1") return;
+    window.sessionStorage.setItem(BOOT_SESSION_KEY, "1");
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) {
@@ -32,10 +36,10 @@ export function MooboardBootLayer() {
     setState("active");
     setAct("core");
 
-    const orbit = window.setTimeout(() => setAct("orbit"), 820);
-    const handoff = window.setTimeout(() => setAct("handoff"), 1850);
-    const exit = window.setTimeout(() => setState("exiting"), 2580);
-    const done = window.setTimeout(() => setState("hidden"), 2920);
+    const orbit = window.setTimeout(() => setAct("orbit"), 360);
+    const handoff = window.setTimeout(() => setAct("handoff"), 760);
+    const exit = window.setTimeout(() => setState("exiting"), 1120);
+    const done = window.setTimeout(() => setState("hidden"), 1280);
 
     return () => {
       window.clearTimeout(orbit);
@@ -47,6 +51,8 @@ export function MooboardBootLayer() {
 
   if (state === "hidden") return null;
 
+  const dismiss = () => setState("hidden");
+
   const status =
     act === "core"
       ? "Initializing Mooboard Lens…"
@@ -56,10 +62,10 @@ export function MooboardBootLayer() {
 
   return (
     <div
-      aria-label="Initializing Mooboard Lens"
-      aria-live="polite"
+      aria-label="Mooboard intro. Click or press Skip to dismiss."
       className={`mooboard-boot fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-bg ${state === "exiting" ? "mooboard-boot-exit" : ""}`}
       data-act={act}
+      onClick={dismiss}
     >
       <div aria-hidden className="absolute inset-0 cockpit-grid opacity-70" />
       <div aria-hidden className="mooboard-boot-field absolute inset-0" />
@@ -70,6 +76,16 @@ export function MooboardBootLayer() {
       <div aria-hidden className="mooboard-boot-ring mooboard-boot-ring-inner absolute left-1/2 top-1/2 h-[292px] w-[292px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/18" />
 
       <section className="relative z-[1] flex w-[min(92vw,560px)] flex-col items-center px-6 text-center">
+        <button
+          type="button"
+          className="absolute right-2 top-0 rounded-full border border-border bg-panel/70 px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint backdrop-blur transition hover:border-accent/40 hover:text-text"
+          onClick={(event) => {
+            event.stopPropagation();
+            dismiss();
+          }}
+        >
+          Skip
+        </button>
         <div className="mooboard-boot-stage relative mb-6 aspect-square w-[min(72vw,318px)]">
           <div
             className="mooboard-boot-core absolute inset-3 rounded-full border border-accent/20 bg-panel/30 backdrop-blur-md"
@@ -90,7 +106,7 @@ export function MooboardBootLayer() {
                   className="mooboard-boot-node absolute left-1/2 top-1/2 flex h-5 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-bg/75 font-mono text-[8px] uppercase tracking-wider text-text-faint shadow-[0_0_18px_-10px_var(--accent)] backdrop-blur-sm"
                   style={{
                     transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-150px) rotate(${-deg}deg)`,
-                    animationDelay: `${720 + index * 82}ms`,
+                    animationDelay: `${280 + index * 42}ms`,
                   }}
                 >
                   {label}
@@ -104,7 +120,7 @@ export function MooboardBootLayer() {
               key={label}
               aria-hidden
               className="mooboard-boot-deck-chip absolute rounded-2xl border border-accent/16 bg-panel/55 px-3 py-1.5 text-[9px] uppercase tracking-[0.18em] text-text-faint shadow-[0_18px_42px_-30px_var(--accent)] backdrop-blur-md"
-              style={{ animationDelay: `${1780 + index * 90}ms` }}
+              style={{ animationDelay: `${760 + index * 52}ms` }}
             >
               {label}
             </span>

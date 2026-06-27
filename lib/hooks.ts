@@ -40,7 +40,9 @@ export function useQuotes(symbols: string[]) {
         `/api/quote?symbols=${encodeURIComponent(key)}`,
       ).then((d) => d.quotes),
     enabled: symbols.length > 0,
-    refetchInterval: 15_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 }
 

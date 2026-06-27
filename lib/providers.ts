@@ -42,13 +42,22 @@ export const hasFinnhub = !!FINNHUB_KEY;
 export const hasTwelve = !!TWELVE_KEY;
 
 /** Simple in-memory TTL cache to respect free-tier rate limits. */
+const MAX_CACHE_ENTRIES = 500;
 const cache = new Map<string, { exp: number; data: unknown }>();
 function getCache<T>(key: string): T | null {
   const hit = cache.get(key);
   if (hit && hit.exp > Date.now()) return hit.data as T;
+  if (hit) cache.delete(key);
   return null;
 }
 function setCache(key: string, data: unknown, ttlMs: number) {
+  const now = Date.now();
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    for (const [k, v] of cache) {
+      if (v.exp <= now || cache.size >= MAX_CACHE_ENTRIES) cache.delete(k);
+      if (cache.size < MAX_CACHE_ENTRIES) break;
+    }
+  }
   cache.set(key, { exp: Date.now() + ttlMs, data });
 }
 
@@ -248,6 +257,7 @@ async function getYahooQuote(symbol: string): Promise<Quote> {
       t: m.regularMarketTime ?? Math.floor(Date.now() / 1000),
       currency: m.currency ?? undefined,
       name: m.shortName || m.longName || undefined,
+      venue: "Yahoo",
     };
     lastGoodQuote.set(symbol, q);
     return q;
@@ -300,6 +310,7 @@ export async function getQuote(symbol: string): Promise<Quote> {
       t: j.t ?? Math.floor(Date.now() / 1000),
       currency: "USD",
       name: nameCache.get(symbol) || undefined,
+      venue: "Finnhub",
     };
     if (!nameCache.has(symbol)) void warmName(symbol);
     lastGoodQuote.set(symbol, q);
@@ -675,7 +686,7 @@ async function getYahooCrumb(): Promise<{ cookie: string; crumb: string } | null
 }
 
 /** Market cap in USD for each symbol (native market cap from Yahoo v7,
- * converted via live FX). Cached ~10 min. */
+ * converted via live FX). Cached briefly to match near-live heatmap refresh. */
 export async function getMarketCapsUsd(
   symbols: string[],
 ): Promise<Record<string, number>> {

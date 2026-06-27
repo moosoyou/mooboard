@@ -13,7 +13,7 @@ export interface Quote {
   currency?: string;
   /** Company display name, e.g. "WuXi Biologics". */
   name?: string;
-  /** Data source, e.g. "Hyperliquid" — set for venue-specific quotes. */
+  /** Data source/venue, e.g. "Yahoo", "Finnhub", "Hyperliquid", or "Demo". */
   venue?: string;
   /** Crypto perp extras (Hyperliquid): hourly funding rate (decimal). */
   funding?: number;

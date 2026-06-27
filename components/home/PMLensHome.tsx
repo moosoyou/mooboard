@@ -58,6 +58,7 @@ const VITALS: { symbol: string; label: string; kind: VitalKind }[] = [
 ];
 const VITAL_SYMBOLS = VITALS.map((v) => v.symbol);
 const HOME_EQUITY_PREVIEW_SYMBOLS = ["AAPL", "MSFT", "NVDA", "LLY", "NVO", "AMZN"];
+const HOME_CRYPTO_PREVIEW_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"];
 
 function pctClass(n: number | undefined): string {
   if (n == null || n === 0) return "text-text-dim";
@@ -84,6 +85,12 @@ function agoLabel(ms: number | undefined): string {
   return `${hrs}h ago`;
 }
 
+function sourceLabel(quotes: Quote[] | undefined): string {
+  const venues = [...new Set((quotes ?? []).map((q) => q.venue).filter(Boolean))] as string[];
+  if (venues.length === 0) return quotes ? "Source-backed" : "Loading";
+  return `Source · ${venues.slice(0, 3).join(" + ")}${venues.length > 3 ? " + more" : ""}`;
+}
+
 export function PMLensHome() {
   const router = useRouter();
   const eq = useWatchlists("equity");
@@ -93,8 +100,9 @@ export function PMLensHome() {
 
   const vitals = useQuotes(VITAL_SYMBOLS);
   const eqPreviewSymbols = eq.symbols.length ? eq.symbols : HOME_EQUITY_PREVIEW_SYMBOLS;
+  const cxPreviewSymbols = cx.symbols.length ? cx.symbols : HOME_CRYPTO_PREVIEW_SYMBOLS;
   const eqQuotes = useQuotes(eqPreviewSymbols);
-  const cxQuotes = useQuotes(cx.symbols);
+  const cxQuotes = useQuotes(cxPreviewSymbols);
   const events = useBiopharmaEvents();
   const catalysts = useBiopharmaCatalysts(bio.symbols);
 
@@ -247,7 +255,7 @@ export function PMLensHome() {
             </div>
             {/* PM Lens summary, integrated into the core. */}
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] text-text-faint">
-              <span className="text-text-faint">{vitals.data ? "Source · Yahoo" : "Loading"}</span>
+              <span className="text-text-faint">{sourceLabel(vitals.data)}</span>
               <span>Tracked assets <b className="num font-semibold text-text">{trackedTotal || "—"}</b></span>
               <span>Biopharma <b className="num font-semibold text-text">{bioToday}</b> new today</span>
               <span>Catalysts <b className="num font-semibold text-text">{cat ? catalystDeck?.next30 ?? 0 : "—"}</b> next 30d</span>
@@ -266,6 +274,7 @@ export function PMLensHome() {
           symbols={eqPreviewSymbols}
           freshnessLabel={eq.symbols.length ? `${eq.symbols.length} tracked` : "Featured preview"}
           quotes={eqQuotes.data}
+          demo={eqQuotes.data?.some((q) => q.venue === "Demo")}
           emptyHint="No equity names yet. Search a ticker to build your local setup."
           className="order-3 xl:order-none xl:col-start-1 xl:row-start-1"
         />
@@ -278,9 +287,10 @@ export function PMLensHome() {
           cta="Crypto"
           onOpen={() => go("/crypto")}
           loaded={cx.loaded}
-          symbols={cx.symbols}
-          freshnessLabel={cx.symbols.length ? `${cx.symbols.length} tracked` : undefined}
+          symbols={cxPreviewSymbols}
+          freshnessLabel={cx.symbols.length ? `${cx.symbols.length} tracked` : "Featured preview"}
           quotes={cxQuotes.data}
+          demo={cxQuotes.data?.some((q) => q.venue === "Demo")}
           emptyHint="No crypto names yet. Search a coin to track it."
           className="order-4 xl:order-none xl:col-start-1 xl:row-start-2"
         />
@@ -515,6 +525,7 @@ function WatchlistMonitor({
   symbols,
   freshnessLabel,
   quotes,
+  demo,
   emptyHint,
   className,
 }: {
@@ -527,6 +538,7 @@ function WatchlistMonitor({
   symbols: string[];
   freshnessLabel?: string;
   quotes: Quote[] | undefined;
+  demo?: boolean;
   emptyHint: string;
   className?: string;
 }) {
@@ -542,6 +554,7 @@ function WatchlistMonitor({
       cta={cta}
       onOpen={onOpen}
       className={className}
+      badge={demo ? <MonitorBadge tone="demo">Demo</MonitorBadge> : undefined}
       freshness={loaded && symbols.length ? freshnessLabel ?? `${symbols.length} tracked` : undefined}
     >
       {!loaded ? (

@@ -64,6 +64,7 @@ export function mockQuote(symbol: string): Quote {
     open: last.open,
     prevClose,
     t: Math.floor(Date.now() / 1000),
+    venue: "Demo",
   };
 }
 
