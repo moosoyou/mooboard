@@ -4,6 +4,7 @@ import type { HealthcareDeal } from "../capitalFlowTypes";
 import { scoreDeal } from "../capitalFlowScoring";
 import { buildBuyerMap, buildHeatmap, buildTherapeuticCategoryMix, buildYtdFrame, capitalFlowStats } from "../capitalFlowStats";
 import { parseUsdAmount } from "../capitalFlowExtract";
+import { filterDealsByBuyer } from "../capitalFlowView";
 
 function deal(partial: Partial<HealthcareDeal>): HealthcareDeal {
   const base = {
@@ -95,6 +96,18 @@ describe("capitalFlow", () => {
       preferredTherapeuticArea: "oncology",
     }));
     expect(buyers[1]).toEqual(expect.objectContaining({ buyer: "Single Buyer", dealCount: 1, shareOfDeals: 1 / 3 }));
+  });
+
+  it("filters the deal tape by selected strategic acquirer without fuzzy cross-buyer matches", () => {
+    const deals = [
+      deal({ id: "lly-1", buyer: "Eli Lilly", seller: "Target A" }),
+      deal({ id: "lly-2", buyer: " Eli Lilly ", seller: "Target B" }),
+      deal({ id: "ucb", buyer: "UCB", seller: "Target C" }),
+      deal({ id: "lilly-asia", buyer: "Lilly Asia Ventures", seller: "Target D" }),
+    ];
+
+    expect(filterDealsByBuyer(deals, "Eli Lilly").map((d) => d.id)).toEqual(["lly-1", "lly-2"]);
+    expect(filterDealsByBuyer(deals, null)).toHaveLength(4);
   });
 
   it("builds a YTD progress frame against comparable prior-year tape", () => {

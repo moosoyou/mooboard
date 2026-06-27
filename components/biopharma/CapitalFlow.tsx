@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { filterDealsByBuyer } from "@/lib/biopharma/capitalFlowView";
 import type { BuyerActivity, CapitalFlowDealBrief, CapitalFlowResponse, CapitalFlowWindow, HealthcareDeal, TherapeuticCategoryCell } from "@/lib/biopharma/capitalFlowTypes";
 
 const WINDOWS: CapitalFlowWindow[] = ["30d", "90d", "6m", "ytd", "1y", "all"];
@@ -83,9 +84,24 @@ function CategoryCell({ cell }: { cell: TherapeuticCategoryCell }) {
   );
 }
 
-function BuyerActivityCard({ buyer }: { buyer: BuyerActivity }) {
+function BuyerActivityCard({
+  buyer,
+  selected,
+  onSelect,
+}: {
+  buyer: BuyerActivity;
+  selected: boolean;
+  onSelect: (buyer: string) => void;
+}) {
   return (
-    <div className="rounded-lg border border-border bg-panel p-2">
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onSelect(buyer.buyer)}
+      className={`flex h-full w-full appearance-none flex-col justify-start rounded-lg border p-2 text-left transition ${
+        selected ? "border-accent-2/50 bg-accent-2/10" : "border-border bg-panel hover:border-accent-2/35 hover:bg-panel-2/40"
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Strategic acquirer</div>
@@ -102,7 +118,10 @@ function BuyerActivityCard({ buyer }: { buyer: BuyerActivity }) {
         <span>{prettyLabel(buyer.riskLabel)} · {prettyLabel(buyer.preferredModality)}</span>
         <span>Latest {new Date(buyer.latestDealAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}</span>
       </div>
-    </div>
+      <div className="mt-2 text-[9px] uppercase tracking-wider text-accent-2/80">
+        {selected ? "Filtering deal tape" : "Tap to focus deal tape"}
+      </div>
+    </button>
   );
 }
 
@@ -230,6 +249,8 @@ export function CapitalFlow({
 }) {
   const deals = data?.deals ?? [];
   const categoryMix = data?.categoryMix ?? [];
+  const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
+  const focusedDeals = filterDealsByBuyer(deals, selectedBuyer);
   const [selectedDeal, setSelectedDeal] = useState<HealthcareDeal | null>(null);
   const [brief, setBrief] = useState<CapitalFlowDealBrief | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
@@ -339,7 +360,14 @@ export function CapitalFlow({
               <div className="text-[9px] uppercase tracking-wider text-text-faint">no headline padding</div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {(data.buyerMap ?? []).slice(0, 8).map((buyer) => <BuyerActivityCard key={buyer.buyer} buyer={buyer} />)}
+              {(data.buyerMap ?? []).slice(0, 8).map((buyer) => (
+                <BuyerActivityCard
+                  key={buyer.buyer}
+                  buyer={buyer}
+                  selected={selectedBuyer === buyer.buyer}
+                  onSelect={(nextBuyer) => setSelectedBuyer((current) => current === nextBuyer ? null : nextBuyer)}
+                />
+              ))}
             </div>
           </section>
 
@@ -382,9 +410,27 @@ export function CapitalFlow({
           </section>
 
           <section className="rounded-xl border border-border bg-bg/35 p-3">
-            <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">Deal tape</div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Deal tape</div>
+                {selectedBuyer ? (
+                  <div className="mt-0.5 text-[10px] text-text-faint">Focused on {selectedBuyer}: {focusedDeals.length} deal{focusedDeals.length === 1 ? "" : "s"} in this window.</div>
+                ) : (
+                  <div className="mt-0.5 text-[10px] text-text-faint">Showing tracker rows in the selected window.</div>
+                )}
+              </div>
+              {selectedBuyer && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedBuyer(null)}
+                  className="rounded border border-border px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint hover:border-accent-2/40 hover:text-text"
+                >
+                  Clear buyer focus
+                </button>
+              )}
+            </div>
             <div className="grid gap-2">
-              {deals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} onSelect={openDealBrief} />)}
+              {focusedDeals.slice(0, 24).map((deal) => <DealCard key={deal.id} deal={deal} onSelect={openDealBrief} />)}
             </div>
           </section>
         </>
