@@ -11,16 +11,28 @@ import { useWatchlists } from "@/lib/useWatchlists";
 import { buildPMLensSnapshot } from "@/lib/biopharma/pmLens";
 import { fmtPair, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/types";
-import { MonitorBadge, MonitorCard, MonitorEmpty } from "./MonitorCard";
+import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
+import {
+  HelixCore,
+  MoleculeMotif,
+  RadarShell,
+  TimelineMotif,
+  WaveformDivider,
+} from "./CockpitMotifs";
 
-// Macro vitals — same live Yahoo set as the tape, the index level / yield / DXY.
-const VITALS: { symbol: string; label: string; kind: "index" | "yield" | "fx" }[] = [
+// The 8 market-vitals instruments — equities, biotech, vol, rates, USD, crypto,
+// gold. All real symbols quoted live (no placeholders); a tile reads "—" if its
+// source has no value rather than fabricating one.
+type VitalKind = "index" | "yield" | "fx" | "crypto" | "commodity";
+const VITALS: { symbol: string; label: string; kind: VitalKind }[] = [
   { symbol: "^GSPC", label: "S&P 500", kind: "index" },
   { symbol: "^IXIC", label: "NASDAQ", kind: "index" },
-  { symbol: "^DJI", label: "DOW", kind: "index" },
+  { symbol: "^NBI", label: "NBI", kind: "index" },
   { symbol: "^VIX", label: "VIX", kind: "index" },
   { symbol: "^TNX", label: "US 10Y", kind: "yield" },
   { symbol: "DX-Y.NYB", label: "DXY", kind: "fx" },
+  { symbol: "BTC-USD", label: "BTC", kind: "crypto" },
+  { symbol: "GC=F", label: "GOLD", kind: "commodity" },
 ];
 const VITAL_SYMBOLS = VITALS.map((v) => v.symbol);
 
@@ -31,6 +43,10 @@ function pctClass(n: number | undefined): string {
 function pctLabel(n: number | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+}
+function dirColor(n: number | undefined): string {
+  if (n == null || n === 0) return "var(--text-faint)";
+  return n > 0 ? "var(--up)" : "var(--down)";
 }
 function vitalValue(kind: string, price: number): string {
   if (kind === "yield") return `${price.toFixed(2)}%`;
@@ -70,8 +86,6 @@ export function PMLensHome() {
     for (const q of vitals.data ?? []) m.set(q.symbol, q);
     return m;
   }, [vitals.data]);
-  const spx = vitalsBySymbol.get("^GSPC");
-
   const bioSnap = useMemo(
     () => (events.data ? buildPMLensSnapshot(events.data.events, Date.now()) : null),
     [events.data],
@@ -107,70 +121,97 @@ export function PMLensHome() {
     eq.symbols.length + cx.symbols.length + cm.symbols.length + bio.symbols.length;
 
   return (
-    <div className="mx-auto w-full max-w-screen-2xl px-4 pb-12 pt-5 sm:px-6 lg:pt-7">
+    <div className="relative mx-auto w-full max-w-screen-2xl px-4 pb-14 pt-4 sm:px-6 sm:pb-12 lg:pt-7">
+      {/* Soft radial stage light — scene depth behind the floating modules. */}
+      <span aria-hidden className="cockpit-stage-glow pointer-events-none absolute inset-x-0 top-0 z-0 h-[460px]" />
       {/* Hero */}
-      <section className="mb-5">
-        <h1 className="text-2xl font-bold tracking-tight text-text sm:text-[28px]">
-          Private by default. Personal by design.
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-text-dim">
-          A local-first market cockpit for macro, equities, crypto, and biopharma signals.
-        </p>
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-panel/60 px-2.5 py-1 text-[11px] text-text-faint">
-          <span aria-hidden className="size-1.5 rounded-full bg-accent" />
-          Watchlists, layouts, and preferences are stored locally in this browser.
-        </p>
+      <section className="relative z-[1] mb-4 sm:mb-5">
+        <div className="relative">
+          <span className="mb-2 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-text-faint">
+            <span aria-hidden className="cockpit-dot size-1.5 rounded-full bg-accent" />
+            Mooboard · PM Lens cockpit
+          </span>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
+            Private by default.
+            {/* Break onto its own line on mobile; one line on sm+. */}
+            <span className="block sm:inline"> Personal by design.</span>
+          </h1>
+          <span aria-hidden className="mt-2 block h-px w-24 bg-gradient-to-r from-accent to-transparent" />
+          <p className="mt-2.5 max-w-2xl text-pretty text-sm text-text-dim">
+            A local-first market cockpit for macro, equities, crypto, and biopharma signals.
+          </p>
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-panel/60 px-2.5 py-1 text-[11px] text-text-faint">
+            <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+            <span className="sm:hidden">Stored locally in this browser.</span>
+            <span className="hidden sm:inline">Watchlists, layouts, and preferences are stored locally in this browser.</span>
+          </p>
+        </div>
       </section>
 
-      {/* PM Lens Summary — factual status strip, derived only from live data */}
-      <section
-        aria-label="PM Lens summary"
-        className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-panel/60 px-4 py-3 backdrop-blur"
-      >
-        <SummaryStat label="S&P 500" value={pctLabel(spx?.changePct)} valueClass={pctClass(spx?.changePct)} />
-        <SummaryStat label="Tracked assets" value={trackedTotal ? `${trackedTotal}` : "—"} />
-        <SummaryStat
-          label="Biopharma"
-          value={events.data ? `${bioToday} new today · ${events.data.events.length} in ${events.data.window}` : "—"}
-        />
-        <SummaryStat label="Catalysts" value={cat ? `${cat.stats.next30} next 30d` : "—"} />
-        <span className="ml-auto text-[10px] uppercase tracking-wider text-text-faint">
-          Local-first · source-backed
-        </span>
-      </section>
-
-      {/* Monitor wall */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {/* Market Vitals — wide hero monitor */}
+      {/* ── Mooboard Command Deck ────────────────────────────────────────────
+          Central Helix Core anchor (col 2, two rows tall), Equity/Crypto on the
+          left rail, Biopharma/Catalysts on the right rail, Exposure dock across
+          the bottom. DOM order is the mobile stack order (Core → Biopharma →
+          Equity → Crypto → Catalysts → Exposure); `order-*` + explicit
+          col/row-start re-form the deck at xl. */}
+      <div className="relative z-[1] grid grid-cols-1 gap-3 xl:grid-cols-3 xl:items-stretch">
+        {/* Central — Helix Core / Market Vitals HUD (the visual anchor). */}
         <MonitorCard
-          title="Market Vitals"
+          title="PM Lens"
           accent="accent"
           cta="Market Heatmap"
           onOpen={() => go("/heatmap")}
-          freshness={vitals.data ? "Source · Yahoo" : "Loading"}
-          className="sm:col-span-2 xl:col-span-2"
+          badge={<MonitorBadge tone="muted">Local-first · Source-backed</MonitorBadge>}
+          className="order-1 min-h-[460px] xl:order-none xl:col-start-2 xl:row-start-1 xl:row-span-2"
         >
-          {vitals.data ? (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
-              {VITALS.map((v) => {
+          <div className="flex h-full flex-col">
+            {/* Helix Core + 8-node market-vitals orbit, on layered depth rings. */}
+            <div className="relative mx-auto aspect-square w-full max-w-[380px] flex-1">
+              {/* Layered depth: radial glow → outer ring → inner glass disc. */}
+              <span
+                aria-hidden
+                className="absolute left-1/2 top-1/2 h-[80%] w-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+                style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%)" }}
+              />
+              <span aria-hidden className="absolute left-1/2 top-1/2 h-[60%] w-[60%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/15" />
+              <span aria-hidden className="absolute left-1/2 top-1/2 h-[40%] w-[40%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent-3/15 bg-bg/30 shadow-[inset_0_0_24px_rgba(0,0,0,0.5)] backdrop-blur-[1px]" />
+              <HelixCore className="absolute left-1/2 top-1/2 h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2" />
+              {VITALS.map((v, i) => {
                 const q = vitalsBySymbol.get(v.symbol);
+                const pct = q?.changePct;
+                const rad = (i * 45 * Math.PI) / 180;
+                // Elliptical orbit: narrower horizontally so the E/W nodes (and
+                // long values like BTC) never clip the module edges.
+                const x = 50 + 37 * Math.sin(rad);
+                const y = 50 - 46 * Math.cos(rad);
                 return (
-                  <div key={v.symbol} className="flex items-baseline justify-between gap-2 border-b border-border/40 py-0.5">
-                    <span className="text-[11px] text-text-dim">{v.label}</span>
-                    <span className="flex items-baseline gap-1.5">
-                      <span className="num text-xs text-text">{q ? vitalValue(v.kind, q.price) : "—"}</span>
-                      <span className={`num text-[11px] ${pctClass(q?.changePct)}`}>{pctLabel(q?.changePct)}</span>
-                    </span>
+                  <div
+                    key={v.symbol}
+                    className="absolute w-[72px] -translate-x-1/2 -translate-y-1/2 text-center"
+                    style={{ left: `${x}%`, top: `${y}%` }}
+                  >
+                    <div className="flex items-center justify-center gap-1">
+                      <span aria-hidden className="size-1 shrink-0 rounded-full" style={{ background: dirColor(pct) }} />
+                      <span className="text-[8px] uppercase tracking-wide text-text-faint">{v.label}</span>
+                    </div>
+                    <div className="num text-[11px] leading-tight text-text">{q && q.price ? vitalValue(v.kind, q.price) : "—"}</div>
+                    <div className={`num text-[9px] leading-tight ${pctClass(pct)}`}>{pctLabel(pct)}</div>
                   </div>
                 );
               })}
             </div>
-          ) : (
-            <MonitorEmpty>Loading market vitals…</MonitorEmpty>
-          )}
+            <WaveformDivider className="cockpit-glow-pulse mt-1" />
+            {/* PM Lens summary, integrated into the core. */}
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] text-text-faint">
+              <span className="text-text-faint">{vitals.data ? "Source · Yahoo" : "Loading"}</span>
+              <span>Tracked assets <b className="num font-semibold text-text">{trackedTotal || "—"}</b></span>
+              <span>Biopharma <b className="num font-semibold text-text">{bioToday}</b> new today</span>
+              <span>Catalysts <b className="num font-semibold text-text">{cat ? cat.stats.next30 : "—"}</b> next 30d</span>
+            </div>
+          </div>
         </MonitorCard>
 
-        {/* Equity */}
+        {/* Equity — left rail (top) */}
         <WatchlistMonitor
           title="Equity"
           accent="up"
@@ -179,27 +220,32 @@ export function PMLensHome() {
           loaded={eq.loaded}
           symbols={eq.symbols}
           quotes={eqQuotes.data}
-          emptyHint="No equity names yet. Search a ticker to build your watchlist."
+          emptyHint="No equity names yet. Search a ticker to build your local setup."
+          className="order-3 xl:order-none xl:col-start-1 xl:row-start-1"
         />
 
-        {/* Crypto */}
+        {/* Crypto — left rail (bottom) */}
         <WatchlistMonitor
           title="Crypto"
-          accent="accent-3"
+          accent="accent"
           cta="Crypto"
           onOpen={() => go("/crypto")}
           loaded={cx.loaded}
           symbols={cx.symbols}
           quotes={cxQuotes.data}
           emptyHint="No crypto names yet. Search a coin to track it."
+          className="order-4 xl:order-none xl:col-start-1 xl:row-start-2"
         />
 
-        {/* Timely Biopharma Tape */}
+        {/* Biopharma Tape — right rail (top) */}
         <MonitorCard
           title="Biopharma Tape"
-          accent="accent-2"
+          accent="accent-3"
           cta="Biopharma"
+          ctaVerb="Enter"
           onOpen={() => go("/biopharma")}
+          motif={<MoleculeMotif />}
+          className="order-2 xl:order-none xl:col-start-3 xl:row-start-1"
           badge={
             events.data?.mode === "demo" ? <MonitorBadge tone="demo">Demo</MonitorBadge> : undefined
           }
@@ -216,13 +262,17 @@ export function PMLensHome() {
                 <Stat n={bioSnap?.officialAnchors ?? 0} label="official" />
                 <Stat n={events.data.events.length} label={`in ${events.data.window}`} />
               </div>
+              {/* Event/source log — each row leads with its source-tier badge. */}
               <ul className="mt-0.5 space-y-1.5">
                 {latestEvents.map((e) => (
-                  <li key={e.id} className="min-w-0">
-                    <p className="truncate text-[12px] leading-snug text-text">{e.headline}</p>
-                    <p className="truncate text-[10px] text-text-faint">
-                      {e.symbol} · {e.source.name}
-                    </p>
+                  <li key={e.id} className="flex items-start gap-2 border-l border-border/50 pl-2">
+                    <SourceBadge tier={e.source.tier} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] leading-snug text-text">{e.headline}</p>
+                      <p className="truncate font-mono text-[10px] text-text-faint">
+                        {e.symbol} · {e.source.name}
+                      </p>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -233,9 +283,11 @@ export function PMLensHome() {
         {/* Calendar / Catalyst */}
         <MonitorCard
           title="Catalysts"
-          accent="accent"
+          accent="accent-2"
           cta="Catalysts"
           onOpen={() => go("/biopharma/catalyst")}
+          motif={<TimelineMotif />}
+          className="order-5 xl:order-none xl:col-start-3 xl:row-start-2"
           badge={
             cat ? (
               cat.mode === "demo" ? (
@@ -259,12 +311,15 @@ export function PMLensHome() {
                 <LabeledStat label="Timing to verify" n={cat.stats.timingToVerify} />
               </div>
               {nextCatalyst && (
-                <div className="mt-0.5 min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-text-faint">Next</p>
+                <div className="mt-0.5 min-w-0 border-l-2 border-accent-2/50 pl-2">
+                  <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-text-faint">
+                    <span aria-hidden className="size-1.5 rounded-full bg-accent-2" />
+                    Next
+                  </p>
                   <p className="truncate text-[12px] leading-snug text-text">
                     {nextCatalyst.company} · {nextCatalyst.eventLabel}
                   </p>
-                  <p className="truncate text-[10px] text-text-faint">
+                  <p className="truncate font-mono text-[10px] text-text-faint">
                     {nextCatalyst.timingLabel} · {nextCatalyst.sourceStatus}
                   </p>
                 </div>
@@ -283,30 +338,34 @@ export function PMLensHome() {
           onOpen={() => go("/portfolio")}
           badge={<MonitorBadge tone="muted">Portfolio</MonitorBadge>}
           freshness="Not connected"
-          className="sm:col-span-2 xl:col-span-3"
+          className="order-6 xl:order-none xl:col-start-1 xl:col-span-3 xl:row-start-3"
         >
-          <div className="flex h-full flex-col gap-2">
-            <div>
-              <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
-              <p className="text-[12px] text-text-dim">No portfolio weights connected yet</p>
+          <div className="flex h-full flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex h-full flex-col gap-2 sm:max-w-md">
+              <div>
+                <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
+                <p className="text-[12px] text-text-dim">No portfolio weights connected yet</p>
+              </div>
+              <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
+                Designed for portfolio factor, theme, geography, and catalyst exposure. Connect or
+                enter positions later for weighted exposure — weights are never estimated from a
+                watchlist.
+              </p>
             </div>
-            <p className="mt-auto max-w-2xl text-[11px] leading-relaxed text-text-faint">
-              Designed for portfolio factor, theme, geography, and catalyst exposure. Connect or
-              enter positions later for weighted exposure — weights are never estimated from a
-              watchlist.
-            </p>
+            {/* Exposure radar shell — empty rings/axes only, NO plotted exposure.
+                The centre reads as a disconnected instrument. */}
+            <div className="relative shrink-0">
+              <RadarShell className="h-[168px] w-[212px]" />
+              <span className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-0.5">
+                <span className="text-[8px] uppercase tracking-[0.18em] text-text-faint">Portfolio</span>
+                <span className="rounded-full border border-accent-3/40 bg-bg/70 px-1.5 py-px text-[8px] font-semibold uppercase tracking-wider text-accent-3/90">
+                  Not connected
+                </span>
+              </span>
+            </div>
           </div>
         </MonitorCard>
       </div>
-    </div>
-  );
-}
-
-function SummaryStat({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <span className="text-[10px] uppercase tracking-wider text-text-faint">{label}</span>
-      <span className={`num text-xs font-medium ${valueClass ?? "text-text"}`}>{value}</span>
     </div>
   );
 }
@@ -316,6 +375,24 @@ function Stat({ n, label }: { n: number; label: string }) {
     <span className="flex items-baseline gap-1">
       <span className="num text-sm font-semibold text-text">{n}</span>
       <span className="text-text-faint">{label}</span>
+    </span>
+  );
+}
+
+/** Source-tier badge for the biopharma event log — short label + tier colour so
+ * official/regulatory sources stand out from media. Reads the real source tier. */
+function SourceBadge({ tier }: { tier: string }) {
+  const map: Record<string, { label: string; cls: string }> = {
+    "official-pr": { label: "PR", cls: "border-up/40 text-up" },
+    "regulatory-filing": { label: "REG", cls: "border-accent-2/50 text-accent-2" },
+    conference: { label: "CONF", cls: "border-accent/40 text-accent" },
+    "reputable-media": { label: "MEDIA", cls: "border-border text-text-faint" },
+    unverified: { label: "UNV", cls: "border-border text-text-faint" },
+  };
+  const m = map[tier] ?? { label: "SRC", cls: "border-border text-text-faint" };
+  return (
+    <span className={`mt-0.5 shrink-0 rounded border px-1 py-px font-mono text-[8px] font-semibold uppercase tracking-wider ${m.cls}`}>
+      {m.label}
     </span>
   );
 }
@@ -341,15 +418,17 @@ function WatchlistMonitor({
   symbols,
   quotes,
   emptyHint,
+  className,
 }: {
   title: string;
-  accent: "up" | "accent-3";
+  accent: MonitorAccent;
   cta: string;
   onOpen: () => void;
   loaded: boolean;
   symbols: string[];
   quotes: Quote[] | undefined;
   emptyHint: string;
+  className?: string;
 }) {
   const rows = useMemo(() => {
     const m = new Map((quotes ?? []).map((q) => [q.symbol, q]));
@@ -366,6 +445,7 @@ function WatchlistMonitor({
       accent={accent}
       cta={cta}
       onOpen={onOpen}
+      className={className}
       freshness={loaded && symbols.length ? `${symbols.length} tracked` : undefined}
     >
       {!loaded ? (
@@ -374,18 +454,26 @@ function WatchlistMonitor({
         <MonitorEmpty>{emptyHint}</MonitorEmpty>
       ) : (
         <div className="flex h-full flex-col gap-2">
-          <div className="flex gap-3 text-[11px]">
-            <span className="text-up">▲ {adv}</span>
-            <span className="text-down">▼ {dec}</span>
+          {/* Up/down counters as status chips. */}
+          <div className="flex items-center gap-1.5 text-[10px]">
+            <span className="rounded border border-up/30 px-1.5 py-px font-semibold text-up">▲ {adv}</span>
+            <span className="rounded border border-down/30 px-1.5 py-px font-semibold text-down">▼ {dec}</span>
             <span className="text-text-faint">{symbols.length} names</span>
           </div>
-          <ul className="space-y-1">
+          {/* Compact ticker-terminal rows. */}
+          <ul className="space-y-0.5 font-mono">
             {leaders.map((r) => (
-              <li key={r.symbol} className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-[12px] text-text">{quoteName(r.q, r.symbol)}</span>
-                <span className="flex shrink-0 items-baseline gap-1.5">
-                  <span className="num text-[11px] text-text-dim">{r.q ? fmtPrice(r.q.price) : "—"}</span>
-                  <span className={`num text-[11px] ${pctClass(r.q?.changePct)}`}>{pctLabel(r.q?.changePct)}</span>
+              <li
+                key={r.symbol}
+                className="flex items-baseline justify-between gap-2 border-b border-border/30 py-0.5 text-[11px] last:border-b-0"
+              >
+                <span className="flex min-w-0 items-baseline gap-1 truncate">
+                  <span aria-hidden className="text-[var(--card-accent)] opacity-70">▸</span>
+                  <span className="truncate text-text">{quoteName(r.q, r.symbol)}</span>
+                </span>
+                <span className="flex shrink-0 items-baseline gap-2">
+                  <span className="num text-text-dim">{r.q ? fmtPrice(r.q.price) : "—"}</span>
+                  <span className={`num ${pctClass(r.q?.changePct)}`}>{pctLabel(r.q?.changePct)}</span>
                 </span>
               </li>
             ))}

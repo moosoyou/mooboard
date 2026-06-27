@@ -132,11 +132,11 @@ export function TickerTape() {
   }, [quotes]);
 
   if (!quotes.length) {
-    return <div className="h-9 border-b border-border bg-panel" />;
+    return <div className="h-8 border-b border-border bg-panel lg:h-9" />;
   }
 
   return (
-    <div className="relative h-9 overflow-hidden border-b border-border bg-panel">
+    <div className="relative h-8 overflow-hidden border-b border-border bg-panel lg:h-9">
       <TapeRow items={MOBILE_TAPE} quotes={quotes} flash={flash} className="flex lg:hidden" />
       <TapeRow items={TAPE} quotes={quotes} flash={flash} className="hidden lg:flex" />
     </div>

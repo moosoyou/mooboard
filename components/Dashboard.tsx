@@ -355,7 +355,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border-strong bg-panel px-3 py-2 lg:flex-nowrap lg:px-4">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-strong bg-panel px-3 py-1.5 lg:flex-nowrap lg:px-4 lg:py-2">
         <button
           onClick={goHome}
           title="Home"
@@ -416,7 +416,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
         // min-h-0 lets this flex child shrink below its content so its own
         // overflow-y-auto scrolls (otherwise the wall grows past the viewport
         // and slides under the footer).
-        <main className="cockpit-grid min-h-0 flex-1 overflow-y-auto">
+        <main className="cockpit-grid cockpit-drift min-h-0 flex-1 overflow-y-auto">
           <PMLensHome />
         </main>
       )}

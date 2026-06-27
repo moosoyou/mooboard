@@ -153,3 +153,123 @@ body {
   background-size: 34px 34px;
   background-position: center top;
 }
+
+/* ── Mooboard cockpit skin — Home monitor wall ──────────────────────────────
+ * Decorative chrome for the PM Lens modules: corner brackets, faint scanlines,
+ * a hover sheen, and instrument-status pulses. Restrained by default; ALL
+ * motion is disabled under prefers-reduced-motion. Colors come from the active
+ * card accent (--card-accent, set per MonitorCard) so it stays theme-aware. */
+
+/* Faint horizontal scanlines — reads as a CRT/instrument surface. */
+.scanline-overlay {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 3px,
+    color-mix(in srgb, var(--text) 4%, transparent) 3px 4px
+  );
+}
+
+/* Corner brackets — thin monitor-frame ticks at each corner. */
+.corner-bracket {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: var(--card-accent, var(--border-strong));
+  opacity: 0.3;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.group:hover .corner-bracket,
+.group:focus-visible .corner-bracket {
+  opacity: 0.75;
+}
+
+@keyframes cockpit-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+@keyframes cockpit-sheen {
+  0% { transform: translateY(-130%); }
+  100% { transform: translateY(430%); }
+}
+@keyframes cockpit-drift {
+  from { background-position: center top; }
+  to { background-position: center 34px; }
+}
+
+/* Pulsing instrument status dot. */
+.cockpit-dot {
+  animation: cockpit-pulse 2.6s ease-in-out infinite;
+}
+/* A thin highlight that sweeps the panel — paused until hover so the wall
+ * stays calm at rest. */
+.cockpit-sheen {
+  animation: cockpit-sheen 5.5s linear infinite;
+  animation-play-state: paused;
+}
+.group:hover .cockpit-sheen {
+  animation-play-state: running;
+}
+.cockpit-drift {
+  animation: cockpit-drift 90s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-dot,
+  .cockpit-sheen,
+  .cockpit-drift {
+    animation: none !important;
+  }
+}
+
+/* Floating-module depth: an inset top bevel + a soft drop shadow lift it off the
+ * background; hover adds an accent ring + glow so panels read as 3D widgets. */
+.cockpit-module {
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--text) 7%, transparent) inset,
+    0 12px 30px -14px rgba(0, 0, 0, 0.6);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.15s ease;
+}
+.cockpit-module:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--text) 12%, transparent) inset,
+    0 0 0 1px color-mix(in srgb, var(--card-accent) 35%, transparent),
+    0 20px 44px -16px rgba(0, 0, 0, 0.65),
+    0 0 26px -8px color-mix(in srgb, var(--card-accent) 30%, transparent);
+}
+
+/* Shallow inset bevel for instrument tiles. */
+.cockpit-tile {
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--text) 5%, transparent) inset,
+    0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Soft radial stage light behind the monitor wall — adds scene depth. */
+.cockpit-stage-glow {
+  background: radial-gradient(
+    60% 42% at 50% 0%,
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    transparent 70%
+  );
+}
+
+@keyframes cockpit-glow {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.7; }
+}
+.cockpit-glow-pulse {
+  animation: cockpit-glow 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-module,
+  .cockpit-module:hover {
+    transform: none;
+    transition: none;
+  }
+  .cockpit-glow-pulse {
+    animation: none !important;
+  }
+}
