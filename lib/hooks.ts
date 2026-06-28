@@ -79,6 +79,7 @@ export function useNews(symbol?: string, assetClass?: "equity" | "crypto") {
 export interface CompanyProfile {
   sector?: string;
   industry?: string;
+  name?: string;
 }
 
 /** Sector/industry classification per symbol (portfolio composition). Static

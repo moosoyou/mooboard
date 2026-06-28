@@ -236,6 +236,8 @@ export interface CompanyProfile {
   sector?: string;
   /** Finer industry label when available (e.g. "Biotechnology"). */
   industry?: string;
+  /** Company display name (e.g. "AeroVironment, Inc."). */
+  name?: string;
 }
 
 /** Sector/industry classification per symbol. Static within a process run, so
@@ -258,8 +260,9 @@ async function resolveYahooSectorProfile(symbol: string): Promise<CompanyProfile
     if (!m) return null;
     const sector = m.sector || m.sectorDisp || undefined;
     const industry = m.industry || m.industryDisp || undefined;
-    if (!sector && !industry) return null;
-    return { sector, industry };
+    const name = m.longname || m.shortname || undefined;
+    if (!sector && !industry && !name) return null;
+    return { sector, industry, name };
   } catch {
     return null;
   }
@@ -285,7 +288,7 @@ export async function getCompanyProfiles(symbols: string[]): Promise<Record<stri
       }
       const seeded = SECTORS[symbol];
       if (seeded) {
-        const p: CompanyProfile = { sector: seeded };
+        const p: CompanyProfile = { sector: seeded, name: nameCache.get(symbol) || undefined };
         profileCache.set(symbol, p);
         out[symbol] = p;
         return;

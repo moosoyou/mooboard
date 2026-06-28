@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useEarningsCalendar, useIpoCalendar } from "@/lib/hooks";
+import { useEarningsCalendar, useIpoCalendar, useProfiles } from "@/lib/hooks";
+import { shortCompanyName } from "@/lib/format";
 import type { EarningsEvent, IpoEvent } from "@/lib/types";
 
 function iso(d: Date) {
@@ -39,21 +40,28 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
   const ipos = useIpoCalendar(grid.from, grid.to);
   const loading = tab === "earnings" ? earnings.isLoading : ipos.isLoading;
 
+  // `meta` is the per-row detail WITHOUT the leading ticker (the ticker is shown
+  // separately). Earnings carries timing/EPS only — the company name is resolved
+  // lazily per open day (Finnhub's earnings feed has no name); IPOs already carry
+  // a name in `meta`.
   const byDate = useMemo(() => {
-    const map = new Map<string, { symbol: string; title: string }[]>();
-    const push = (date: string, symbol: string, title: string) => {
+    const map = new Map<string, { symbol: string; meta: string }[]>();
+    const seen = new Set<string>(); // dedupe Finnhub's occasional repeat rows
+    const push = (date: string, symbol: string, meta: string) => {
       if (!date || !symbol) return;
+      const dedupeKey = `${date}|${symbol}`;
+      if (seen.has(dedupeKey)) return;
+      seen.add(dedupeKey);
       if (!map.has(date)) map.set(date, []);
-      map.get(date)!.push({ symbol, title });
+      map.get(date)!.push({ symbol, meta });
     };
     if (tab === "earnings") {
-      (earnings.data ?? []).forEach((e: EarningsEvent) =>
-        push(
-          e.date,
-          e.symbol,
-          `${e.symbol} · ${HOUR_LABEL[e.hour] ?? "—"}${e.epsEstimate != null ? ` · EPS est ${e.epsEstimate.toFixed(2)}` : ""}`,
-        ),
-      );
+      (earnings.data ?? []).forEach((e: EarningsEvent) => {
+        const parts: string[] = [];
+        if (HOUR_LABEL[e.hour]) parts.push(HOUR_LABEL[e.hour]);
+        if (e.epsEstimate != null) parts.push(`EPS est ${e.epsEstimate.toFixed(2)}`);
+        push(e.date, e.symbol, parts.join(" · "));
+      });
     } else {
       (ipos.data ?? []).forEach((e: IpoEvent) =>
         push(e.date, e.symbol || e.name.slice(0, 6), `${e.name} · ${e.exchange}${e.priceRange ? ` · $${e.priceRange}` : ""}`),
@@ -61,6 +69,13 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
     }
     return map;
   }, [tab, earnings.data, ipos.data]);
+
+  // Resolve company names only for the open day's earnings tickers (cached).
+  const daySymbols = useMemo(
+    () => (selectedDate && tab === "earnings" ? (byDate.get(selectedDate) ?? []).map((ev) => ev.symbol) : []),
+    [selectedDate, tab, byDate],
+  );
+  const dayProfiles = useProfiles(daySymbols);
 
   const todayIso = iso(new Date());
 
@@ -154,8 +169,8 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                       e.stopPropagation();
                       onSelect(ev.symbol);
                     }}
-                    title={ev.title}
-                    aria-label={ev.title}
+                    title={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
+                    aria-label={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
                     className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-[10px] font-semibold hover:brightness-110 ${
                       tab === "ipo"
                         ? "border-accent bg-accent/15 text-accent"
@@ -212,21 +227,36 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              {(byDate.get(selectedDate) ?? []).map((ev, i) => (
-                <button
-                  key={`${ev.symbol}-${i}`}
-                  onClick={() => {
-                    onSelect(ev.symbol);
-                    setSelectedDate(null);
-                  }}
-                  className="flex w-full items-baseline gap-3 border-b border-border/40 px-4 py-2 text-left hover:bg-panel-2/60"
-                >
-                  <span className="num shrink-0 font-semibold text-accent-2">
-                    {ev.symbol}
-                  </span>
-                  <span className="truncate text-xs text-text-dim">{ev.title}</span>
-                </button>
-              ))}
+              {(byDate.get(selectedDate) ?? []).map((ev, i) => {
+                // Earnings: concise company name (truncates) + the estimate in a
+                // protected span so timing/EPS is never cut off. IPOs already
+                // carry their detail in `meta`.
+                const name = tab === "earnings" ? shortCompanyName(dayProfiles.data?.[ev.symbol]?.name) : "";
+                return (
+                  <button
+                    key={`${ev.symbol}-${i}`}
+                    onClick={() => {
+                      onSelect(ev.symbol);
+                      setSelectedDate(null);
+                    }}
+                    className="flex w-full items-baseline gap-3 border-b border-border/40 px-4 py-2 text-left hover:bg-panel-2/60"
+                  >
+                    <span className="num shrink-0 font-semibold text-accent-2">
+                      {ev.symbol}
+                    </span>
+                    {tab === "earnings" ? (
+                      <>
+                        <span className="min-w-0 flex-1 truncate text-xs text-text-dim">
+                          {name || (ev.meta ? "" : "—")}
+                        </span>
+                        {ev.meta && <span className="shrink-0 text-xs text-text-faint">{ev.meta}</span>}
+                      </>
+                    ) : (
+                      <span className="truncate text-xs text-text-dim">{ev.meta}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

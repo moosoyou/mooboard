@@ -38,6 +38,18 @@ export function fmtWeightPct(n: number | null | undefined): string {
   return `${n.toFixed(1)}%`;
 }
 
+/** Concise company name for tight single-line rows — drops the trailing legal
+ * designator (Inc/Corp/Ltd/…) and caps length so adjacent detail (e.g. EPS est)
+ * stays visible. Returns "" for empty input. */
+export function shortCompanyName(name: string | null | undefined, maxLen = 26): string {
+  if (!name) return "";
+  let s = name.trim();
+  s = s.replace(/[,]?\s+(?:Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|Limited|PLC|LLC|LP|L\.P\.|N\.V\.|S\.A\.|AG|SE)\.?$/i, "").trim();
+  s = s.replace(/[.,]+$/, "").trim();
+  if (s.length > maxLen) s = `${s.slice(0, maxLen - 1).trimEnd()}…`;
+  return s || name.trim();
+}
+
 export function fmtVolume(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n) || n === 0) return "—";
   if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
