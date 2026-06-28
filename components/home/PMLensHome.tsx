@@ -18,6 +18,7 @@ import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
 import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
 import { fmtPrice, fmtWeightPct } from "@/lib/format";
+import { CATEGORICAL_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { MooboardBootLayer } from "./MooboardBootLayer";
@@ -66,11 +67,6 @@ const VITALS: { symbol: string; label: string; kind: VitalKind }[] = [
 const VITAL_SYMBOLS = VITALS.map((v) => v.symbol);
 const HOME_EQUITY_PREVIEW_SYMBOLS = ["AAPL", "MSFT", "NVDA", "LLY", "NVO", "AMZN"];
 const HOME_CRYPTO_PREVIEW_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"];
-// Compact sector-mix palette for the Home Exposure dock (cockpit accents first,
-// then neutral hues). Residual/Unclassified buckets render grey separately.
-const HOME_SECTOR_COLORS = [
-  "var(--accent)", "var(--accent-3)", "var(--accent-2)", "#5b8def", "#e0a23c", "#4f9d8f", "#c77dba", "#7e8aa0",
-];
 
 function pctClass(n: number | undefined): string {
   if (n == null || n === 0) return "text-text-dim";
@@ -525,8 +521,8 @@ export function PMLensHome() {
           freshness={portfolioExposure.connected ? `${portfolioExposure.holdingCount} holding${portfolioExposure.holdingCount === 1 ? "" : "s"}` : "Not connected"}
           className="order-6 xl:order-none xl:col-start-1 xl:col-span-3 xl:row-start-3"
         >
-          <div className="flex h-full flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex h-full flex-col gap-2 sm:max-w-lg">
+          <div className="mx-auto flex h-full w-full max-w-6xl flex-col items-stretch gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex h-full flex-1 flex-col gap-2">
               <div>
                 <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
                 <p className="text-[12px] text-text-dim">{portfolioExposure.homeBriefLine}</p>
@@ -620,28 +616,28 @@ export function PMLensHome() {
             </div>
             {/* Slim sector-mix panel — replaces the empty radar with a real,
                 source-backed breakdown when weights are trustworthy. */}
-            <div className="w-full shrink-0 sm:w-[244px]">
+            <div className="w-full lg:w-[320px] lg:shrink-0">
               {showHomeSector ? (
-                <div className="rounded-xl border border-border/60 bg-bg/30 p-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[9px] uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
+                <div className="rounded-xl border border-border/60 bg-bg/30 p-3.5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
                     {homeSector.buckets.some((b) => b.key === "Unclassified") && (
-                      <span className="text-[8px] text-text-faint">{Math.round(homeSector.classifiedWeight * 100)}% classified</span>
+                      <span className="text-[9px] text-text-faint">{Math.round(homeSector.classifiedWeight * 100)}% classified</span>
                     )}
                   </div>
-                  <div className="flex h-2.5 w-full overflow-hidden rounded">
+                  <div className="flex h-3 w-full overflow-hidden rounded-full">
                     {homeSector.buckets.map((b, i) => (
                       <div
                         key={b.key}
                         title={`${b.label} ${(b.weight * 100).toFixed(1)}%`}
-                        style={{ width: `${b.weight * 100}%`, background: b.residual ? "#3a3f4b" : HOME_SECTOR_COLORS[i % HOME_SECTOR_COLORS.length] }}
+                        style={{ width: `${b.weight * 100}%`, background: b.residual ? RESIDUAL_COLOR : CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] }}
                       />
                     ))}
                   </div>
-                  <ul className="mt-2 space-y-0.5">
-                    {homeSector.buckets.slice(0, 4).map((b, i) => (
-                      <li key={b.key} className="flex items-center gap-1.5 text-[10px]">
-                        <span aria-hidden className="inline-block size-2 shrink-0 rounded-sm" style={{ background: b.residual ? "#3a3f4b" : HOME_SECTOR_COLORS[i % HOME_SECTOR_COLORS.length] }} />
+                  <ul className="mt-3 space-y-1.5">
+                    {homeSector.buckets.slice(0, 5).map((b, i) => (
+                      <li key={b.key} className="flex items-center gap-2 text-[11px]">
+                        <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: b.residual ? RESIDUAL_COLOR : CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] }} />
                         <span className={`min-w-0 flex-1 truncate ${b.residual ? "text-text-faint" : "text-text-dim"}`}>{b.label}</span>
                         <span className="num text-text-dim">{fmtWeightPct(b.weight * 100)}</span>
                       </li>

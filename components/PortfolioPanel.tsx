@@ -6,19 +6,13 @@ import { useBiopharmaCatalysts, useBiopharmaEvents, useMarketCaps, useProfiles, 
 import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
 import type { CompositionAxis } from "@/lib/portfolioComposition";
 import { colorClass, fmtMoney, fmtPct, fmtPrice, fmtWeightPct } from "@/lib/format";
+import { CATEGORICAL_COLORS as ALLOC_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
 
 const CURRENCY_SYMBOL: Record<string, string> = {
   USD: "$", KRW: "₩", HKD: "HK$", JPY: "¥", CNY: "¥", TWD: "NT$",
   EUR: "€", GBP: "£", SGD: "S$", AUD: "A$",
 };
 const BASES = ["USD", "KRW", "HKD", "JPY"];
-
-// Categorical allocation palette — distinct hues that avoid the up/down
-// red & green used for P&L (so weight is never mistaken for gain/loss).
-const ALLOC_COLORS = [
-  "#5b8def", "#9b6dde", "#3fb6c0", "#e0a23c", "#7e8aa0",
-  "#c77dba", "#4f9d8f", "#d98050", "#6f74c9", "#8aa44a",
-];
 
 function cur(value: number, code: string): string {
   const sym = CURRENCY_SYMBOL[code] ?? "";
@@ -452,7 +446,7 @@ export function PortfolioPanel({
  * buckets render grey and de-emphasized. */
 function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
   const colorFor = (residual: boolean, i: number) =>
-    residual ? "#3a3f4b" : ALLOC_COLORS[i % ALLOC_COLORS.length];
+    residual ? RESIDUAL_COLOR : ALLOC_COLORS[i % ALLOC_COLORS.length];
 
   if (axis.buckets.length === 0) {
     return (
