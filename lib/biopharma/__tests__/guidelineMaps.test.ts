@@ -25,8 +25,9 @@ describe("guideline maps", () => {
 
   it("requires regimen-level source and citation metadata for every pathway node", () => {
     expect(GUIDELINE_PATHWAYS.length).toBeGreaterThan(0);
+    const diseases = new Set(GUIDELINE_PATHWAYS.map((path) => path.disease));
+    expect(diseases).toEqual(new Set(["nsclc", "breast"]));
     for (const path of GUIDELINE_PATHWAYS) {
-      expect(path.disease).toBe("nsclc");
       expect(path.nodes.length).toBeGreaterThan(0);
       const lines = new Set(path.nodes.map((node) => node.line));
       expect(lines.has("testing")).toBe(true);
@@ -46,9 +47,12 @@ describe("guideline maps", () => {
     expect(text).toContain("transformed into Mooboard pathway nodes");
   });
 
-  it("starts with NSCLC and breast cancer benchmark indications while expanding NSCLC first", () => {
+  it("starts with NSCLC and breast cancer benchmark indications and expands both regimen-level maps", () => {
     expect(GUIDELINE_MAPS.map((m) => m.id)).toEqual(["nsclc", "breast"]);
-    expect(GUIDELINE_PATHWAYS.every((p) => p.disease === "nsclc")).toBe(true);
+    const nsclcPaths = GUIDELINE_PATHWAYS.filter((p) => p.disease === "nsclc");
+    const breastPaths = GUIDELINE_PATHWAYS.filter((p) => p.disease === "breast");
+    expect(nsclcPaths.length).toBeGreaterThanOrEqual(4);
+    expect(breastPaths.map((p) => p.id)).toEqual(["breast-hr-her2-negative", "breast-her2-positive", "breast-tnbc"]);
   });
 
   it("keeps ASCO professional records as audit context when article text is not accessible", () => {
