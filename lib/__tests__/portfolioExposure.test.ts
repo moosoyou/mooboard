@@ -351,7 +351,10 @@ describe("portfolioExposure", () => {
       const single = summary.riskFlags.find((f) => f.id === "risk:single-name");
       expect(single).toEqual(expect.objectContaining({
         severity: "elevated",
+        category: "concentration",
+        priority: 100,
         metric: "LLY 70%",
+        threshold: "Watch ≥35% · Elevated ≥60% of priced portfolio value",
         basis: "Market value / total priced portfolio value",
       }));
       expect(single?.implication.toLowerCase()).not.toContain("buy");
@@ -369,7 +372,9 @@ describe("portfolioExposure", () => {
 
       const flag = summary.riskFlags.find((f) => f.id === "risk:sector-coverage");
       expect(flag).toEqual(expect.objectContaining({
+        category: "classification",
         metric: "50% classified",
+        threshold: "Shown when exact sector profile coverage is <70% of priced value",
         basis: "Exact Yahoo profile match only",
       }));
     });

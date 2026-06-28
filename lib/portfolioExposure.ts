@@ -100,11 +100,16 @@ export interface PortfolioClassificationCoverage {
   sizeUnclassifiedSymbols: string[];
 }
 
+export type PortfolioRiskCategory = "concentration" | "data" | "fx" | "classification" | "biopharma";
+
 export interface PortfolioRiskFlag {
   id: string;
   severity: "info" | "watch" | "elevated";
+  category: PortfolioRiskCategory;
+  priority: number;
   label: string;
   metric: string;
+  threshold: string;
   rationale: string;
   implication: string;
   basis: string;
@@ -505,8 +510,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:data-unpriced",
       severity: "watch",
+      category: "data",
+      priority: 10,
       label: "Quote coverage pending",
       metric: `${holdingCount}/${holdingCount} unpriced`,
+      threshold: "Shown when no holding has a positive live market value",
       rationale: "No priced holdings are available yet, so portfolio weights and attribution are not shown.",
       implication: "Exposure read-through stays incomplete until live quotes resolve.",
       basis: "Entered holdings + quote availability",
@@ -518,8 +526,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:partial-unpriced",
       severity: "info",
+      category: "data",
+      priority: 20,
       label: "Partial quote coverage",
       metric: `${holdingCount - pricedCount} unpriced`,
+      threshold: "Shown when at least one holding lacks a positive live quote",
       rationale: `${pricedCount}/${holdingCount} holdings have priced market value.`,
       implication: "Weights exclude unpriced rows rather than estimating missing values.",
       basis: "Entered holdings + quote availability",
@@ -530,8 +541,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:fx-weighting",
       severity: "info",
+      category: "fx",
+      priority: 30,
       label: "FX weighting pending",
       metric: "Native values mixed",
+      threshold: "Shown when multi-currency values are not base-currency normalized",
       rationale: "Multiple listing currencies are present without base-currency normalization.",
       implication: "Weight percentages are suppressed until the Portfolio view converts values with FX.",
       basis: "Holding currencies + FX normalization status",
@@ -543,8 +557,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:single-name",
       severity: topWeight >= 0.6 ? "elevated" : "watch",
+      category: "concentration",
+      priority: topWeight >= 0.6 ? 100 : 90,
       label: "Single-name concentration",
       metric: `${topPosition.symbol} ${pctRound(topWeight)}%`,
+      threshold: "Watch ≥35% · Elevated ≥60% of priced portfolio value",
       rationale: `${topPosition.symbol} is ${pctRound(topWeight)}% of priced portfolio value.`,
       implication: "Portfolio-level moves may be dominated by this holding rather than broad book behavior.",
       basis: "Market value / total priced portfolio value",
@@ -555,8 +572,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:top-three",
       severity: topThreeWeight >= 0.9 ? "elevated" : "watch",
+      category: "concentration",
+      priority: topThreeWeight >= 0.9 ? 95 : 80,
       label: "Top-heavy book",
       metric: `Top 3 ${pctRound(topThreeWeight)}%`,
+      threshold: "Watch ≥75% · Elevated ≥90% in the three largest priced holdings",
       rationale: `The three largest priced positions account for ${pctRound(topThreeWeight)}% of portfolio value.`,
       implication: "Diversification read-through depends heavily on the largest few holdings.",
       basis: "Ranked market-value weights",
@@ -569,8 +589,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:currency-mix",
       severity: nonLeadCurrencyWeight >= 0.45 ? "watch" : "info",
+      category: "fx",
+      priority: nonLeadCurrencyWeight >= 0.45 ? 70 : 45,
       label: "Currency mix",
       metric: mix,
+      threshold: "Shown when non-lead listing currency weight is ≥25%",
       rationale: `${pctRound(nonLeadCurrencyWeight)}% of priced value is outside the largest listing currency bucket.`,
       implication: "Base-currency P&L can move differently from local share-price moves when FX shifts.",
       basis: "Holding listing currency + selected base-currency FX",
@@ -581,8 +604,11 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:sector-coverage",
       severity: "info",
+      category: "classification",
+      priority: 55,
       label: "Sector read-through incomplete",
       metric: `${pctRound(classificationCoverage.sectorClassifiedWeight)}% classified`,
+      threshold: "Shown when exact sector profile coverage is <70% of priced value",
       rationale: `${classificationCoverage.sectorClassifiedCount}/${pricedCount} priced holdings have exact sector profiles.`,
       implication: "Sector concentration may be understated until pending symbols classify.",
       basis: "Exact Yahoo profile match only",
@@ -593,15 +619,18 @@ function buildRiskFlags(params: {
     flags.push({
       id: "risk:bio-linked",
       severity: biopharmaLinks.linkedWeight >= 0.6 ? "watch" : "info",
+      category: "biopharma",
+      priority: biopharmaLinks.linkedWeight >= 0.6 ? 75 : 50,
       label: "Biopharma signal overlap",
       metric: `${pctRound(biopharmaLinks.linkedWeight)}% linked`,
+      threshold: "Shown when exact held-symbol bio signal overlap is ≥35% of priced value",
       rationale: `${biopharmaLinks.linkedHoldingCount} held symbol${biopharmaLinks.linkedHoldingCount === 1 ? "" : "s"} link to ${plural(biopharmaLinks.catalystCount, "catalyst row")}/${plural(biopharmaLinks.tapeEventCount, "tape event")}.`,
       implication: "Clinical, regulatory, or catalyst tape may matter more for portfolio monitoring.",
       basis: "Exact held-symbol links only",
     });
   }
 
-  return flags.slice(0, 5);
+  return flags.sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)).slice(0, 5);
 }
 
 export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[], context: PortfolioExposureContext = {}): PortfolioExposureSummary {

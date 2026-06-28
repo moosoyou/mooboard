@@ -155,6 +155,12 @@ export function PortfolioPanel({
     marketCapBySymbol: marketCaps,
   });
   const bioLinkBySymbol = new Map(exposure.biopharmaLinks.holdings.map((item) => [item.symbol, item]));
+  const rankById = new Map(rows.slice().sort((a, b) => b.mktValue - a.mktValue).map((row, index) => [row.id, index + 1]));
+  const sectorWeightByName = new Map(
+    exposure.composition.sector.buckets.map((bucket) => [bucket.label, bucket.weight]),
+  );
+  const pricedStatus = (row: (typeof rows)[number]) => (row.price > 0 && row.mktValue > 0 ? "Priced" : "Quote pending");
+  const profileStatus = (row: (typeof rows)[number]) => (row.sector !== "Unclassified" ? "Exact profile" : "Profile pending");
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -293,6 +299,10 @@ export function PortfolioPanel({
               </a>
             </div>
             <RiskLens flags={exposure.riskFlags} />
+            <div className="rounded-lg border border-border/60 bg-panel px-3 py-2 text-[10px] leading-relaxed text-text-faint">
+              <span className="font-semibold uppercase tracking-wider text-text-dim">How to read this:</span>{" "}
+              Weight is each holding&apos;s share of priced portfolio value; day contribution is the holding&apos;s signed impact on today&apos;s portfolio move in basis points; sector/size labels use exact profile or market-cap data only.
+            </div>
             {/* Composition — value-weighted breakdown with day-P&L attribution
                 across sourced axes. Unclassifiable holdings stay in an explicit
                 bucket; nothing is guessed. */}
@@ -593,17 +603,22 @@ export function PortfolioPanel({
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
+                  <DetailMetric label="Rank" value={`#${rankById.get(r.id) ?? "—"} by value`} />
                   <DetailMetric label="Weight" value={weightLabel(r.mktValue, totals.mkt)} />
                   <DetailMetric label="Market value" value={cur(r.mktValue, base)} />
                   <DetailMetric label="Last" value={`${fmtPrice(r.price)} ${r.ccy}`} />
                   <DetailMetric label="Total P&L" value={`${r.totalPL >= 0 ? "+" : ""}${cur(r.totalPL, base)}`} tone={r.totalPL} />
+                  <DetailMetric label="Total P&L share" value={totalPL !== 0 ? fmtWeightPct(Math.abs(r.totalPL / totalPL) * 100) : "—"} tone={r.totalPL} />
                   <DetailMetric label="Day P&L" value={`${r.dayPL >= 0 ? "+" : ""}${cur(r.dayPL, base)}`} tone={r.dayPL} />
                   <DetailMetric label="Day contribution" value={formatBps(priorPortfolioValue > 0 ? (r.dayPL / priorPortfolioValue) * 10000 : 0)} tone={r.dayPL} />
                   <DetailMetric label="Cost basis" value={`${fmtPrice(r.costBasis)} ${r.ccy}`} />
                   <DetailMetric label="Total cost" value={cur(r.costValue, base)} />
                   <DetailMetric label="Sector" value={r.sector} muted={r.sector === "Unclassified"} />
+                  <DetailMetric label="Sector bucket" value={r.sector !== "Unclassified" ? weightLabel((sectorWeightByName.get(r.sector) ?? 0) * totals.mkt, totals.mkt) : "—"} muted={r.sector === "Unclassified"} />
                   <DetailMetric label="Size" value={r.size} muted={r.size === "Unclassified"} />
                   <DetailMetric label="Currency" value={r.ccy} />
+                  <DetailMetric label="Quote status" value={pricedStatus(r)} muted={pricedStatus(r) !== "Priced"} />
+                  <DetailMetric label="Profile status" value={profileStatus(r)} muted={profileStatus(r) !== "Exact profile"} />
                   <DetailMetric
                     label="Bio links"
                     value={
@@ -649,6 +664,13 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
   }
 
   const shown = expanded ? flags : flags.slice(0, 3);
+  const groups = shown.reduce((acc, flag) => {
+    const label = riskCategoryLabel(flag.category);
+    const current = acc.get(label) ?? [];
+    current.push(flag);
+    acc.set(label, current);
+    return acc;
+  }, new Map<string, PortfolioRiskFlag[]>());
   return (
     <div className="rounded-lg border border-border bg-panel p-2.5">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -664,23 +686,31 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
           {expanded ? "Compact" : "Details"}
         </button>
       </div>
-      <div className="grid gap-2 lg:grid-cols-3">
-        {shown.map((flag) => (
-          <div key={flag.id} className="rounded-lg border border-border bg-panel-2/45 p-2">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="truncate text-[10px] font-semibold text-text">{flag.label}</span>
-              <span className={`rounded-full border px-1.5 py-0.5 text-[8px] uppercase tracking-wider ${riskSeverityClass(flag.severity)}`}>
-                {flag.severity}
-              </span>
+      <div className="space-y-2">
+        {[...groups.entries()].map(([group, groupFlags]) => (
+          <div key={group}>
+            <div className="mb-1 text-[9px] uppercase tracking-wider text-text-faint">{group}</div>
+            <div className="grid gap-2 lg:grid-cols-3">
+              {groupFlags.map((flag) => (
+                <div key={flag.id} className="rounded-lg border border-border bg-panel-2/45 p-2">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="truncate text-[10px] font-semibold text-text">{flag.label}</span>
+                    <span className={`rounded-full border px-1.5 py-0.5 text-[8px] uppercase tracking-wider ${riskSeverityClass(flag.severity)}`}>
+                      {flag.severity}
+                    </span>
+                  </div>
+                  <div className="num text-sm font-semibold text-text">{flag.metric}</div>
+                  <div className="mt-1 text-[10px] text-text-faint">{flag.rationale}</div>
+                  {expanded && (
+                    <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[10px] text-text-faint">
+                      <div><span className="text-text-dim">Threshold:</span> {flag.threshold}</div>
+                      <div><span className="text-text-dim">Monitoring implication:</span> {flag.implication}</div>
+                      <div><span className="text-text-dim">Basis:</span> {flag.basis}</div>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-            <div className="num text-sm font-semibold text-text">{flag.metric}</div>
-            <div className="mt-1 text-[10px] text-text-faint">{flag.rationale}</div>
-            {expanded && (
-              <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[10px] text-text-faint">
-                <div><span className="text-text-dim">Implication:</span> {flag.implication}</div>
-                <div><span className="text-text-dim">Basis:</span> {flag.basis}</div>
-              </div>
-            )}
           </div>
         ))}
       </div>
@@ -695,6 +725,17 @@ function riskSeverityClass(severity: PortfolioRiskFlag["severity"]): string {
   if (severity === "elevated") return "border-down/40 text-down";
   if (severity === "watch") return "border-accent-2/40 text-accent-2";
   return "border-border text-text-faint";
+}
+
+function riskCategoryLabel(category: PortfolioRiskFlag["category"]): string {
+  const labels: Record<PortfolioRiskFlag["category"], string> = {
+    concentration: "Concentration",
+    data: "Data quality",
+    fx: "FX / currency",
+    classification: "Classification",
+    biopharma: "Biopharma overlap",
+  };
+  return labels[category];
 }
 
 /** One composition axis: a value-weighted stacked bar + legend with each

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useEarningsCalendar, useIpoCalendar, useProfiles } from "@/lib/hooks";
+import { useEarningsCalendar, useIpoCalendar, useProfiles, useQuotes } from "@/lib/hooks";
+import { usePortfolio } from "@/lib/usePortfolio";
 import { buildEarningsDisplayMeta } from "@/lib/calendarDisplay";
 import { shortCompanyName } from "@/lib/format";
 import type { EarningsEvent, IpoEvent } from "@/lib/types";
@@ -88,6 +89,22 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
     [selectedDate, tab, byDate],
   );
   const dayProfiles = useProfiles(daySymbols);
+  const portfolio = usePortfolio();
+  const portfolioSymbols = useMemo(
+    () => [...new Set(portfolio.holdings.map((h) => h.symbol))],
+    [portfolio.holdings],
+  );
+  const portfolioQuotes = useQuotes(portfolioSymbols);
+  const heldWeightBySymbol = useMemo(() => {
+    const quotes = new Map((portfolioQuotes.data ?? []).map((q) => [q.symbol, q]));
+    const rows = portfolio.holdings.map((holding) => {
+      const q = quotes.get(holding.symbol);
+      const price = q && q.price > 0 ? q.price : 0;
+      return { symbol: holding.symbol, value: price * holding.shares };
+    });
+    const total = rows.reduce((sum, row) => sum + row.value, 0);
+    return new Map(rows.map((row) => [row.symbol, total > 0 && row.value > 0 ? row.value / total : 0]));
+  }, [portfolio.holdings, portfolioQuotes.data]);
 
   const todayIso = iso(new Date());
 
@@ -244,6 +261,8 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                 // protected span so timing/EPS is never cut off. IPOs already
                 // carry their detail in `meta`.
                 const name = tab === "earnings" ? shortCompanyName(dayProfiles.data?.[ev.symbol]?.name) : "";
+                const heldWeight = heldWeightBySymbol.get(ev.symbol) ?? 0;
+                const heldLabel = heldWeight > 0 ? `${Math.round(heldWeight * 100)}% held weight` : "";
                 return (
                   <button
                     key={`${ev.symbol}-${i}`}
@@ -262,6 +281,11 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                           {name || "Name to verify"}
                         </span>
                         <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-[10px] text-text-faint">
+                          {heldLabel && (
+                            <span className="rounded border border-accent-3/30 bg-accent-3/10 px-1.5 py-0.5 text-accent-3">
+                              {heldLabel}
+                            </span>
+                          )}
                           {ev.timingLabel && (
                             <span className="rounded border border-border bg-panel-2/70 px-1.5 py-0.5 text-text-dim">
                               {ev.timingLabel}
@@ -288,7 +312,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
       )}
 
       <p className="border-t border-border px-4 py-1.5 text-[10px] text-text-faint">
-        Earnings/IPO data via Finnhub; company names resolve via exact symbol profiles. Unknown timing or estimates stay marked TBA.
+        Earnings/IPO data via Finnhub; company names resolve via exact symbol profiles. Held-weight chips appear only for exact portfolio symbol matches and use live quote-derived local holdings. Unknown timing or estimates stay marked TBA.
         Economic-calendar events require a Finnhub paid tier.
       </p>
     </div>

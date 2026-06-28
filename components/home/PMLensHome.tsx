@@ -581,6 +581,18 @@ export function PMLensHome() {
                         : "No exact links"}
                     </span>
                   </div>
+                  {portfolioExposure.riskFlags.length > 0 && (
+                    <div className="sm:col-span-5 rounded-lg border border-accent-2/20 bg-accent-2/[0.035] px-2 py-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                        <span className="uppercase tracking-wider text-accent-2/90">Risk snapshot</span>
+                        {portfolioExposure.riskFlags.slice(0, 3).map((flag) => (
+                          <span key={flag.id} className="font-mono text-text-faint">
+                            {flag.label}: <span className="text-text-dim">{flag.metric}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {portfolioExposure.biopharmaLinks.linkedHoldingCount > 0 && (
                     <div className="sm:col-span-5 rounded-lg border border-accent-3/20 bg-accent-3/[0.04] px-2 py-1.5">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
