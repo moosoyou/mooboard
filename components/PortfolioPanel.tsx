@@ -36,6 +36,7 @@ export function PortfolioPanel({
   const { holdings, add, update, remove, loaded } = usePortfolio();
   const [base, setBase] = useState("USD");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   const symbols = useMemo(
     () => [...new Set(holdings.map((h) => h.symbol))],
@@ -524,6 +525,18 @@ export function PortfolioPanel({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
+                  setDetailId((id) => (id === r.id ? null : r.id));
+                }}
+                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent sm:hidden"
+                title="Toggle position details"
+                aria-expanded={detailId === r.id}
+                aria-label={`${detailId === r.id ? "Hide" : "Show"} ${r.symbol} position details`}
+              >
+                Details
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
                   startEdit(r);
                 }}
                 className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent"
@@ -545,6 +558,28 @@ export function PortfolioPanel({
                 ✕
               </button>
             </div>
+            {detailId === r.id && (
+              <div className="col-span-2 rounded-lg border border-border/60 bg-panel-2/40 px-2.5 py-2 text-[10px] text-text-faint sm:hidden">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-wider">Position detail</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect(r.symbol);
+                    }}
+                    className="rounded border border-border px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-accent hover:border-accent/50"
+                  >
+                    Open chart
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                  <DetailMetric label="Last" value={`${fmtPrice(r.price)} ${r.ccy}`} />
+                  <DetailMetric label="Day P&L" value={`${r.dayPL >= 0 ? "+" : ""}${cur(r.dayPL, base)}`} tone={r.dayPL} />
+                  <DetailMetric label="Cost basis" value={`${fmtPrice(r.costBasis)} ${r.ccy}`} />
+                  <DetailMetric label="Total cost" value={cur(r.costValue, base)} />
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -655,6 +690,17 @@ function ExposureCard({
         {value}
       </div>
       {sub && <div className={`mt-0.5 text-[10px] ${tone != null ? colorClass(tone) : "text-text-faint"}`}>{sub}</div>}
+    </div>
+  );
+}
+
+function DetailMetric({ label, value, tone }: { label: string; value: string; tone?: number }) {
+  return (
+    <div className="min-w-0">
+      <div className="uppercase tracking-wider text-text-faint">{label}</div>
+      <div className={`num mt-0.5 truncate text-[11px] ${tone != null ? colorClass(tone) : "text-text-dim"}`}>
+        {value}
+      </div>
     </div>
   );
 }
