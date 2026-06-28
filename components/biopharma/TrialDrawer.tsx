@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTrialDetail } from "@/lib/hooks";
 import type { PipelineProgram } from "@/lib/biopharma/pipelineStats";
+import { TrialChangeBadge } from "./trialChange/TrialChangeBadge";
 
 const PINS_KEY = "mooboard.biopharma.pinnedTrials.v1";
 
@@ -224,6 +225,7 @@ export function TrialDrawer({
           >
             {pinned ? "★ Pinned" : "☆ Pin trial"}
           </button>
+          {pinned && nct && <TrialChangeBadge nctId={nct} />}
           {onAddToWatch && (
             <button
               onClick={() => onAddToWatch(symbol)}
