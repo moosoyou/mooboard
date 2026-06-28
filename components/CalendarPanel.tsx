@@ -251,14 +251,14 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                       onSelect(ev.symbol);
                       setSelectedDate(null);
                     }}
-                    className="flex w-full items-baseline gap-3 border-b border-border/40 px-4 py-2 text-left hover:bg-panel-2/60"
+                    className="flex w-full flex-col gap-1 border-b border-border/40 px-4 py-2.5 text-left hover:bg-panel-2/60 sm:flex-row sm:items-baseline sm:gap-3 sm:py-2"
                   >
                     <span className="num shrink-0 font-semibold text-accent-2">
                       {ev.symbol}
                     </span>
                     {tab === "earnings" ? (
                       <>
-                        <span className="min-w-0 flex-1 truncate text-xs text-text-dim">
+                        <span className="min-w-0 text-xs text-text-dim sm:flex-1 sm:truncate">
                           {name || "Name to verify"}
                         </span>
                         <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-[10px] text-text-faint">

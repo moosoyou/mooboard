@@ -400,9 +400,9 @@ export function PortfolioPanel({
       <form
         onSubmit={submit}
         noValidate
-        className="flex flex-wrap items-start gap-2 border-b border-border px-4 py-3"
+        className="grid grid-cols-2 items-start gap-2 border-b border-border px-4 py-3 sm:flex sm:flex-wrap"
       >
-        <div className="flex basis-full items-center justify-between gap-2">
+        <div className="col-span-2 flex items-center justify-between gap-2 sm:basis-full">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-text-faint">
               {editingId ? "Edit holding" : "Add holding"}
@@ -439,7 +439,7 @@ export function PortfolioPanel({
             if (errors.shares) setErrors((e) => ({ ...e, shares: undefined }));
           }}
           placeholder="100"
-          width="w-24"
+          width="sm:w-24"
           error={errors.shares}
         />
         <Field
@@ -450,13 +450,13 @@ export function PortfolioPanel({
             if (errors.cost) setErrors((e) => ({ ...e, cost: undefined }));
           }}
           placeholder="150.00"
-          width="w-32"
+          width="sm:w-32"
           error={errors.cost}
         />
         <button
           type="submit"
           aria-disabled={!formValid}
-          className={`mt-[18px] rounded px-3 py-1.5 text-xs font-semibold text-black transition-opacity ${
+          className={`col-span-2 mt-1 rounded px-3 py-2 text-xs font-semibold text-black transition-opacity sm:col-auto sm:mt-[18px] sm:py-1.5 ${
             formValid ? "bg-accent hover:bg-accent/90" : "bg-accent/40"
           }`}
         >
@@ -492,6 +492,9 @@ export function PortfolioPanel({
               <div className="sm:hidden">
                 <div className="truncate text-base font-semibold text-text">{r.displayName}</div>
                 <div className="num truncate text-[10px] text-text-faint">{r.symbol}</div>
+                <div className="num mt-0.5 truncate text-[10px] text-text-faint">
+                  {r.shares} sh · avg {fmtPrice(r.costBasis)} {r.ccy}
+                </div>
               </div>
               <div className="hidden sm:block">
                 <div className="truncate font-semibold text-text">{r.displayName}</div>
@@ -715,7 +718,7 @@ function SymbolField({
   }, []);
 
   return (
-    <div ref={wrapRef} className="relative flex flex-col gap-1">
+    <div ref={wrapRef} className="relative col-span-2 flex min-w-0 flex-col gap-1 sm:col-auto">
       <span className="text-[10px] uppercase tracking-wider text-text-faint">
         Symbol
       </span>
@@ -728,7 +731,7 @@ function SymbolField({
         onFocus={() => setOpen(true)}
         placeholder="AAPL / 2269.HK"
         aria-invalid={!!error}
-        className={`num w-40 rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none ${
+        className={`num w-full rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none sm:w-40 ${
           error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
         }`}
       />
@@ -775,7 +778,7 @@ function Field({
   error?: string;
 }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className="flex min-w-0 flex-col gap-1">
       <span className="text-[10px] uppercase tracking-wider text-text-faint">
         {label}
       </span>
@@ -786,7 +789,7 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-invalid={!!error}
-        className={`num ${width} rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none ${
+        className={`num w-full ${width} rounded border bg-input-bg px-2 py-1.5 text-sm text-text placeholder:text-text-faint outline-none ${
           error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
         }`}
       />

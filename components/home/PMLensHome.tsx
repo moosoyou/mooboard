@@ -533,7 +533,7 @@ export function PMLensHome() {
           <div className="mx-auto flex h-full w-full max-w-6xl flex-col items-stretch gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex h-full flex-1 flex-col gap-2">
               <div>
-                <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
+                <p className="text-[13px] font-medium text-text">Your book at a glance</p>
                 <p className="text-[12px] text-text-dim">{portfolioExposure.homeBriefLine}</p>
               </div>
               {portfolioExposure.connected ? (
