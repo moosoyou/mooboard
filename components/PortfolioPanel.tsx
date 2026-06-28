@@ -376,11 +376,17 @@ export function PortfolioPanel({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                   {alloc.map((r) => (
-                    <span key={r.id} className="flex items-center gap-1.5 text-[10px] text-text-dim">
-                      <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />
-                      <span className="max-w-[140px] truncate font-semibold text-text">{r.displayName}</span>
-                      <span className="num text-text-faint">{r.symbol}</span>
-                      <span className="num">{r.pct.toFixed(1)}%</span>
+                    <span key={r.id} className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-dim">
+                      <span className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: r.color }} />
+                      <span className="hidden min-w-0 items-center gap-1.5 sm:flex">
+                        <span className="max-w-[140px] truncate font-semibold text-text">{r.displayName}</span>
+                        <span className="num text-text-faint">{r.symbol}</span>
+                      </span>
+                      <span className="flex min-w-0 items-baseline gap-1 sm:hidden">
+                        <span className="num shrink-0 font-semibold text-text">{r.symbol}</span>
+                        <span className="max-w-[96px] truncate text-[9px] text-text-faint">{r.displayName}</span>
+                      </span>
+                      <span className="num shrink-0">{r.pct.toFixed(1)}%</span>
                     </span>
                   ))}
                 </div>
@@ -483,12 +489,18 @@ export function PortfolioPanel({
             }`}
           >
             <div className="min-w-0">
-              <div className="truncate font-semibold text-text">{r.displayName}</div>
-              <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-faint">
-                <span className="num shrink-0 rounded border border-border bg-panel-2 px-1 py-0.5 text-text-dim">{r.symbol}</span>
-                <span className="num truncate">
-                  {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
-                </span>
+              <div className="sm:hidden">
+                <div className="num truncate font-semibold text-text">{r.symbol}</div>
+                <div className="truncate text-[10px] text-text-faint">{r.displayName}</div>
+              </div>
+              <div className="hidden sm:block">
+                <div className="truncate font-semibold text-text">{r.displayName}</div>
+                <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-faint">
+                  <span className="num shrink-0 rounded border border-border bg-panel-2 px-1 py-0.5 text-text-dim">{r.symbol}</span>
+                  <span className="num truncate">
+                    {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
+                  </span>
+                </div>
               </div>
             </div>
             <span className="num text-right text-text-dim">{r.shares}</span>
