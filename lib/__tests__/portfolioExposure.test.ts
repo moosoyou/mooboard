@@ -39,4 +39,34 @@ describe("portfolioExposure", () => {
     expect(summary.chips).toContain("1 unpriced");
     expect(summary.topPosition).toEqual(expect.objectContaining({ symbol: "B", weight: 1 }));
   });
+
+  it("links held symbols to exact biopharma tape and catalyst rows", () => {
+    const summary = buildPortfolioExposureSummary(
+      [
+        { id: "lly", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 2, totalPL: 10, totalPLPct: 20 },
+        { id: "azn", symbol: "AZN", ccy: "GBP", mktValue: 40, costValue: 35, dayPL: -1, totalPL: 5, totalPLPct: 14.3 },
+      ],
+      {
+        events: [
+          { id: "event-lly", symbol: "LLY", type: "clinical", company: "Eli Lilly", source: { tier: "official-pr" } },
+          { id: "event-lilly-asia", symbol: "LILLY-ASIA", type: "deal", company: "Lilly Asia Ventures", source: { tier: "reputable-media" } },
+        ] as any,
+        calendarRows: [
+          { id: "cal-azn", symbol: "AZN", sourceStatus: "calendar-grade" },
+          { id: "cal-lly", symbol: "LLY", sourceStatus: "timing-to-verify" },
+        ] as any,
+      },
+    );
+
+    expect(summary.biopharmaLinks).toEqual(expect.objectContaining({
+      linkedHoldingCount: 2,
+      tapeEventCount: 1,
+      catalystCount: 2,
+      calendarGradeCount: 1,
+      timingToVerifyCount: 1,
+    }));
+    expect(summary.biopharmaLinks.holdings.map((h) => h.symbol)).toEqual(["LLY", "AZN"]);
+    expect(summary.biopharmaLinks.chips).toContain("2 bio-linked holdings");
+    expect(summary.biopharmaLinks.holdings.find((h) => h.symbol === "LLY")?.tapeEvents).toHaveLength(1);
+  });
 });

@@ -1,3 +1,6 @@
+import type { CatalystCalendarRow } from "./biopharma/catalystCalendarTypes";
+import type { BiopharmaEvent } from "./biopharma/types";
+
 export interface PortfolioExposureInputRow {
   id: string;
   symbol: string;
@@ -25,6 +28,28 @@ export interface PortfolioCurrencyExposure {
   count: number;
 }
 
+export interface PortfolioBiopharmaHoldingLink {
+  symbol: string;
+  tapeEvents: BiopharmaEvent[];
+  catalystRows: CatalystCalendarRow[];
+}
+
+export interface PortfolioBiopharmaLinkSummary {
+  linkedHoldingCount: number;
+  tapeEventCount: number;
+  catalystCount: number;
+  calendarGradeCount: number;
+  timingToVerifyCount: number;
+  officialVerifyCount: number;
+  holdings: PortfolioBiopharmaHoldingLink[];
+  chips: string[];
+}
+
+export interface PortfolioExposureContext {
+  events?: BiopharmaEvent[];
+  calendarRows?: CatalystCalendarRow[];
+}
+
 export interface PortfolioExposureSummary {
   connected: boolean;
   holdingCount: number;
@@ -36,6 +61,7 @@ export interface PortfolioExposureSummary {
   largestDayDriver: PortfolioExposurePosition | null;
   largestTotalPLDriver: PortfolioExposurePosition | null;
   currencyExposure: PortfolioCurrencyExposure[];
+  biopharmaLinks: PortfolioBiopharmaLinkSummary;
   chips: string[];
 }
 
@@ -50,7 +76,67 @@ function concentrationLabel(topWeight: number, topThreeWeight: number, holdingCo
   return "balanced";
 }
 
-export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[]): PortfolioExposureSummary {
+function normalizeTicker(value: string | null | undefined): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+function buildBiopharmaLinkSummary(
+  rows: PortfolioExposureInputRow[],
+  context: PortfolioExposureContext,
+): PortfolioBiopharmaLinkSummary {
+  const eventsBySymbol = new Map<string, BiopharmaEvent[]>();
+  for (const event of context.events ?? []) {
+    const symbol = normalizeTicker(event.symbol);
+    if (!symbol) continue;
+    const current = eventsBySymbol.get(symbol) ?? [];
+    current.push(event);
+    eventsBySymbol.set(symbol, current);
+  }
+
+  const catalystsBySymbol = new Map<string, CatalystCalendarRow[]>();
+  for (const row of context.calendarRows ?? []) {
+    const symbol = normalizeTicker(row.symbol);
+    if (!symbol) continue;
+    const current = catalystsBySymbol.get(symbol) ?? [];
+    current.push(row);
+    catalystsBySymbol.set(symbol, current);
+  }
+
+  const uniqueHoldingSymbols = [...new Set(rows.map((row) => normalizeTicker(row.symbol)).filter(Boolean))];
+  const holdings = uniqueHoldingSymbols
+    .map((symbol) => ({
+      symbol,
+      tapeEvents: eventsBySymbol.get(symbol) ?? [],
+      catalystRows: catalystsBySymbol.get(symbol) ?? [],
+    }))
+    .filter((item) => item.tapeEvents.length > 0 || item.catalystRows.length > 0);
+
+  const tapeEventCount = holdings.reduce((acc, item) => acc + item.tapeEvents.length, 0);
+  const catalystCount = holdings.reduce((acc, item) => acc + item.catalystRows.length, 0);
+  const allCatalysts = holdings.flatMap((item) => item.catalystRows);
+  const calendarGradeCount = allCatalysts.filter((row) => row.sourceStatus === "calendar-grade").length;
+  const timingToVerifyCount = allCatalysts.filter((row) => row.sourceStatus === "timing-to-verify").length;
+  const officialVerifyCount = allCatalysts.filter((row) => row.sourceStatus === "official-verify").length;
+
+  const chips: string[] = [];
+  if (holdings.length > 0) chips.push(`${holdings.length} bio-linked holding${holdings.length === 1 ? "" : "s"}`);
+  if (tapeEventCount > 0) chips.push(`${tapeEventCount} tape event${tapeEventCount === 1 ? "" : "s"}`);
+  if (catalystCount > 0) chips.push(`${catalystCount} catalyst${catalystCount === 1 ? "" : "s"}`);
+  if (timingToVerifyCount > 0) chips.push(`${timingToVerifyCount} timing verify`);
+
+  return {
+    linkedHoldingCount: holdings.length,
+    tapeEventCount,
+    catalystCount,
+    calendarGradeCount,
+    timingToVerifyCount,
+    officialVerifyCount,
+    holdings,
+    chips,
+  };
+}
+
+export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[], context: PortfolioExposureContext = {}): PortfolioExposureSummary {
   const priced = rows.filter((row) => Number.isFinite(row.mktValue) && row.mktValue > 0);
   const totalValue = priced.reduce((acc, row) => acc + row.mktValue, 0);
   const positions = priced
@@ -88,6 +174,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[])
   const label = concentrationLabel(topPosition?.weight ?? 0, topThreeWeight, rows.length);
 
   const chips: string[] = [];
+  const biopharmaLinks = buildBiopharmaLinkSummary(rows, context);
   if (rows.length === 0) chips.push("No portfolio weights connected");
   else {
     chips.push(`${rows.length} holding${rows.length === 1 ? "" : "s"}`);
@@ -107,6 +194,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[])
     largestDayDriver,
     largestTotalPLDriver,
     currencyExposure,
+    biopharmaLinks,
     chips,
   };
 }

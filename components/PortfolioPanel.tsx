@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/lib/usePortfolio";
-import { useQuotes, useSearch } from "@/lib/hooks";
+import { useBiopharmaCatalysts, useBiopharmaEvents, useQuotes, useSearch } from "@/lib/hooks";
 import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
 import { colorClass, fmtMoney, fmtPct, fmtPrice } from "@/lib/format";
 
@@ -55,6 +55,8 @@ export function PortfolioPanel({
     [currencies, base],
   );
   const { data: fxData } = useQuotes(fxSymbols);
+  const { data: biopharmaEventsData } = useBiopharmaEvents();
+  const { data: catalystData } = useBiopharmaCatalysts(symbols);
   const fxMap = useMemo(
     () => new Map((fxData ?? []).map((q) => [q.symbol, q.price])),
     [fxData],
@@ -115,7 +117,10 @@ export function PortfolioPanel({
     dayPL: r.dayPL,
     totalPL: r.totalPL,
     totalPLPct: r.totalPLPct,
-  })));
+  })), {
+    events: biopharmaEventsData?.events ?? [],
+    calendarRows: catalystData?.rows ?? [],
+  });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -194,7 +199,7 @@ export function PortfolioPanel({
           </div>
         </div>
         {exposure.connected ? (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <ExposureCard
               label="Concentration"
               value={exposure.concentrationLabel.replace("-", " ")}
@@ -216,6 +221,20 @@ export function PortfolioPanel({
               value={exposure.currencyExposure[0]?.currency ?? "—"}
               sub={exposure.currencyExposure[0] ? `${fmtPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
             />
+            <a
+              href="/biopharma/catalyst"
+              className="block rounded-lg border border-border bg-panel p-2.5 transition hover:border-accent/35 hover:bg-panel-2/40"
+            >
+              <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma links</div>
+              <div className="num mt-1 text-sm font-semibold text-text">
+                {exposure.biopharmaLinks.linkedHoldingCount || "—"}
+              </div>
+              <div className="mt-0.5 line-clamp-2 text-[10px] text-text-faint">
+                {exposure.biopharmaLinks.linkedHoldingCount
+                  ? `${exposure.biopharmaLinks.tapeEventCount} tape · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
+                  : "No exact held-symbol tape/calendar links"}
+              </div>
+            </a>
           </div>
         ) : (
           <div className="rounded-lg border border-border bg-panel px-3 py-3 text-xs text-text-faint">
