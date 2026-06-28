@@ -31,6 +31,13 @@ export function fmtPct(n: number | null | undefined): string {
   return `${sign}${n.toFixed(2)}%`;
 }
 
+/** Unsigned percentage for composition weights / portfolio shares (e.g. "70.2%").
+ * Signs are reserved for P&L, returns, and day-move metrics (see fmtPct). */
+export function fmtWeightPct(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  return `${n.toFixed(1)}%`;
+}
+
 export function fmtVolume(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n) || n === 0) return "—";
   if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";

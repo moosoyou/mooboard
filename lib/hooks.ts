@@ -76,6 +76,27 @@ export function useNews(symbol?: string, assetClass?: "equity" | "crypto") {
   });
 }
 
+export interface CompanyProfile {
+  sector?: string;
+  industry?: string;
+}
+
+/** Sector/industry classification per symbol (portfolio composition). Static
+ * data — cache long; symbols only, no weights. */
+export function useProfiles(symbols: string[]) {
+  const key = [...new Set(symbols.map((s) => s.toUpperCase()))].sort().join(",");
+  return useQuery({
+    queryKey: ["profiles", key],
+    queryFn: () =>
+      fetchJson<{ profiles: Record<string, CompanyProfile> }>(
+        `/api/profile?symbols=${encodeURIComponent(key)}`,
+      ).then((d) => d.profiles),
+    enabled: symbols.length > 0,
+    staleTime: 24 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useMarketCaps(symbols: string[]) {
   const key = symbols.join(",");
   return useQuery({

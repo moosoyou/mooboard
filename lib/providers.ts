@@ -231,6 +231,77 @@ export async function resolveCompanyProfile(
   return { name, industry: undefined };
 }
 
+export interface CompanyProfile {
+  /** GICS-style sector (e.g. "Healthcare", "Technology"). */
+  sector?: string;
+  /** Finer industry label when available (e.g. "Biotechnology"). */
+  industry?: string;
+}
+
+/** Sector/industry classification per symbol. Static within a process run, so
+ * cached for its lifetime. Bounded by the held/searched symbol universe. */
+const profileCache = new Map<string, CompanyProfile>();
+
+/** Resolve sector/industry from Yahoo's crumb-free v1 search endpoint — the same
+ * GICS-style taxonomy as the curated SECTORS map, with international coverage.
+ * Returns null when nothing classifies (caller buckets as "Unclassified"). */
+async function resolveYahooSectorProfile(symbol: string): Promise<CompanyProfile | null> {
+  try {
+    const j = await fetchJson(
+      `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}`,
+      7 * 86400_000,
+    );
+    const quotes: any[] = Array.isArray(j?.quotes) ? j.quotes : [];
+    // Symbol-only classification must be an EXACT Yahoo symbol match — never fall
+    // back to the first search hit (that would misclassify on a fuzzy result).
+    const m = quotes.find((q) => String(q?.symbol ?? "").toUpperCase() === symbol.toUpperCase());
+    if (!m) return null;
+    const sector = m.sector || m.sectorDisp || undefined;
+    const industry = m.industry || m.industryDisp || undefined;
+    if (!sector && !industry) return null;
+    return { sector, industry };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Batched sector/industry lookup for portfolio composition. Seeds from the
+ * curated GICS map (instant, no network), then resolves the rest via the
+ * crumb-free Yahoo search endpoint. Crypto/commodity symbols are skipped (no
+ * equity sector — the caller buckets them by asset class). Symbols that don't
+ * classify are simply absent from the result; nothing is ever fabricated.
+ */
+export async function getCompanyProfiles(symbols: string[]): Promise<Record<string, CompanyProfile>> {
+  const out: Record<string, CompanyProfile> = {};
+  await Promise.all(
+    symbols.map(async (raw) => {
+      const symbol = raw.trim().toUpperCase();
+      if (!symbol) return;
+      const cached = profileCache.get(symbol);
+      if (cached) {
+        out[symbol] = cached;
+        return;
+      }
+      const seeded = SECTORS[symbol];
+      if (seeded) {
+        const p: CompanyProfile = { sector: seeded };
+        profileCache.set(symbol, p);
+        out[symbol] = p;
+        return;
+      }
+      // Non-equity holdings have no GICS sector — let the caller bucket them.
+      if (isCrypto(symbol) || isHlTradfi(symbol) || COMMODITY_SYMBOLS.includes(symbol)) return;
+      const resolved = await resolveYahooSectorProfile(symbol);
+      if (resolved) {
+        profileCache.set(symbol, resolved);
+        out[symbol] = resolved;
+      }
+    }),
+  );
+  return out;
+}
+
 /** Quote an international symbol via Yahoo Finance (free, no key, global). */
 async function getYahooQuote(symbol: string): Promise<Quote> {
   try {

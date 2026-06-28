@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/lib/usePortfolio";
-import { useBiopharmaCatalysts, useBiopharmaEvents, useQuotes, useSearch } from "@/lib/hooks";
+import { useBiopharmaCatalysts, useBiopharmaEvents, useMarketCaps, useProfiles, useQuotes, useSearch } from "@/lib/hooks";
 import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
-import { colorClass, fmtMoney, fmtPct, fmtPrice } from "@/lib/format";
+import type { CompositionAxis } from "@/lib/portfolioComposition";
+import { colorClass, fmtMoney, fmtPct, fmtPrice, fmtWeightPct } from "@/lib/format";
 
 const CURRENCY_SYMBOL: Record<string, string> = {
   USD: "$", KRW: "₩", HKD: "HK$", JPY: "¥", CNY: "¥", TWD: "NT$",
@@ -57,6 +58,14 @@ export function PortfolioPanel({
   const { data: fxData } = useQuotes(fxSymbols);
   const { data: biopharmaEventsData } = useBiopharmaEvents();
   const { data: catalystData } = useBiopharmaCatalysts(symbols);
+  // Sourced classification for the composition engine (symbols only — weights
+  // never leave the browser). Sector via /api/profile, size via market cap.
+  const { data: profiles } = useProfiles(symbols);
+  const { data: marketCaps } = useMarketCaps(symbols);
+  const sectorBySymbol = useMemo(
+    () => Object.fromEntries(Object.entries(profiles ?? {}).map(([k, v]) => [k, v.sector])),
+    [profiles],
+  );
   const fxMap = useMemo(
     () => new Map((fxData ?? []).map((q) => [q.symbol, q.price])),
     [fxData],
@@ -121,6 +130,8 @@ export function PortfolioPanel({
     events: biopharmaEventsData?.events ?? [],
     calendarRows: catalystData?.rows ?? [],
     fxConverted: true,
+    sectorBySymbol,
+    marketCapBySymbol: marketCaps,
   });
 
   function submit(e: React.FormEvent) {
@@ -205,11 +216,11 @@ export function PortfolioPanel({
               <ExposureCard
                 label="Concentration"
                 value={exposure.concentrationLabel.replace("-", " ")}
-                sub={exposure.topPosition ? `Top ${exposure.topPosition.symbol} · ${fmtPct(exposure.topPosition.weight * 100)}` : "—"}
+                sub={exposure.topPosition ? `Top ${exposure.topPosition.symbol} · ${fmtWeightPct(exposure.topPosition.weight * 100)}` : "—"}
               />
               <ExposureCard
                 label="Top 3 weight"
-                value={fmtPct(exposure.topThreeWeight * 100)}
+                value={fmtWeightPct(exposure.topThreeWeight * 100)}
                 sub={`${exposure.pricedCount}/${exposure.holdingCount} priced holdings`}
               />
               <ExposureCard
@@ -221,7 +232,7 @@ export function PortfolioPanel({
               <ExposureCard
                 label="Currency lead"
                 value={exposure.currencyExposure[0]?.currency ?? "—"}
-                sub={exposure.currencyExposure[0] ? `${fmtPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
+                sub={exposure.currencyExposure[0] ? `${fmtWeightPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
               />
               <a
                 href="/biopharma/catalyst"
@@ -233,10 +244,25 @@ export function PortfolioPanel({
                 </div>
                 <div className="mt-0.5 line-clamp-2 text-[10px] text-text-faint">
                   {exposure.biopharmaLinks.linkedHoldingCount
-                    ? `${fmtPct(exposure.biopharmaLinks.linkedWeight * 100)} weight · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
+                    ? `${fmtWeightPct(exposure.biopharmaLinks.linkedWeight * 100)} weight · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
                     : "No exact held-symbol tape/calendar links"}
                 </div>
               </a>
+            </div>
+            {/* Composition — value-weighted breakdown with day-P&L attribution
+                across sourced axes. Unclassifiable holdings stay in an explicit
+                bucket; nothing is guessed. */}
+            <div className="rounded-lg border border-border bg-panel p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[9px] uppercase tracking-wider text-text-faint">Composition · by value</div>
+                <div className="text-[9px] text-text-faint">{base}-weighted · today&apos;s move per bucket</div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <CompositionAxisView axis={exposure.composition.sector} />
+                <CompositionAxisView axis={exposure.composition.size} />
+                <CompositionAxisView axis={exposure.composition.geography} />
+                <CompositionAxisView axis={exposure.composition.catalyst} />
+              </div>
             </div>
             {exposure.biopharmaLinks.linkedHoldingCount > 0 && (
               <div className="rounded-lg border border-border bg-panel p-2.5">
@@ -254,7 +280,7 @@ export function PortfolioPanel({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="num text-xs font-semibold text-text">{item.symbol}</span>
-                        <span className="num text-[10px] text-text-faint">{fmtPct(item.weight * 100)}</span>
+                        <span className="num text-[10px] text-text-faint">{fmtWeightPct(item.weight * 100)}</span>
                       </div>
                       <div className="mt-1 text-[10px] text-text-faint">
                         {item.tapeEvents.length} tape · {item.catalystRows.length} catalyst
@@ -414,6 +440,57 @@ export function PortfolioPanel({
             >
               ✕
             </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One composition axis: a value-weighted stacked bar + legend with each
+ * bucket's weight and its own day move (attribution). Residual/Unclassified
+ * buckets render grey and de-emphasized. */
+function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
+  const colorFor = (residual: boolean, i: number) =>
+    residual ? "#3a3f4b" : ALLOC_COLORS[i % ALLOC_COLORS.length];
+
+  if (axis.buckets.length === 0) {
+    return (
+      <div className="rounded-lg border border-border bg-panel-2/40 p-2">
+        <div className="text-[9px] uppercase tracking-wider text-text-faint">{axis.label}</div>
+        <div className="mt-2 text-[10px] text-text-faint">Source pending</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-panel-2/40 p-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="text-[9px] uppercase tracking-wider text-text-faint">{axis.label}</div>
+        {axis.buckets.some((b) => b.key === "Unclassified") && (
+          <div className="text-[9px] text-text-faint">{Math.round(axis.classifiedWeight * 100)}% classified</div>
+        )}
+      </div>
+      <div className="flex h-2.5 w-full overflow-hidden rounded">
+        {axis.buckets.map((b, i) => (
+          <div
+            key={b.key}
+            style={{ width: `${b.weight * 100}%`, background: colorFor(b.residual, i) }}
+            title={`${b.label} ${(b.weight * 100).toFixed(1)}%`}
+          />
+        ))}
+      </div>
+      <div className="mt-1.5 space-y-0.5">
+        {axis.buckets.slice(0, 5).map((b, i) => (
+          <div key={b.key} className="flex items-center gap-2 text-[10px]">
+            <span className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: colorFor(b.residual, i) }} />
+            <span className={`min-w-0 flex-1 truncate ${b.residual ? "text-text-faint" : "text-text-dim"}`}>{b.label}</span>
+            <span className="num text-text-dim">{fmtWeightPct(b.weight * 100)}</span>
+            {b.dayPLPct != null && (
+              <span className={`num w-12 shrink-0 text-right ${colorClass(b.dayPL)}`}>
+                {b.dayPL >= 0 ? "+" : ""}{b.dayPLPct.toFixed(1)}%
+              </span>
+            )}
           </div>
         ))}
       </div>

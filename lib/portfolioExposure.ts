@@ -1,5 +1,8 @@
 import type { CatalystCalendarRow } from "./biopharma/catalystCalendarTypes";
 import type { BiopharmaEvent } from "./biopharma/types";
+import { buildPortfolioComposition, type CompositionAxis, type PortfolioComposition } from "./portfolioComposition";
+
+export type { CompositionAxis, CompositionBucket, PortfolioComposition } from "./portfolioComposition";
 
 export interface PortfolioExposureInputRow {
   id: string;
@@ -78,6 +81,10 @@ export interface PortfolioExposureContext {
    * derived brief line / concentration cue suppress any % claim in that case.
    */
   fxConverted?: boolean;
+  /** Symbol → sourced GICS sector (Yahoo). Missing → bucketed by asset class. */
+  sectorBySymbol?: Record<string, string | undefined>;
+  /** Symbol → USD market cap (sourced). Missing → size "Unclassified". */
+  marketCapBySymbol?: Record<string, number | undefined>;
 }
 
 export interface PortfolioExposureSummary {
@@ -106,6 +113,12 @@ export interface PortfolioExposureSummary {
    * Empty when no holdings are connected. Never derived from watchlists.
    */
   attentionQueue: PortfolioAttentionItem[];
+  /**
+   * Value-weighted composition with day-P&L attribution across sourced axes
+   * (sector / listing geography / size / catalyst). Honest "Unclassified"
+   * buckets for anything we can't source. Only meaningful when `weightsReliable`.
+   */
+  composition: PortfolioComposition;
   chips: string[];
 }
 
@@ -235,6 +248,13 @@ function buildBiopharmaLinkSummary(
 
 /** Top holding weight at/above which concentration is escalated to "high". */
 const CONCENTRATION_HIGH_WEIGHT = 0.65;
+/** Top-sector weights for the sector-concentration cue (mirrors holding cue). */
+const SECTOR_CONCENTRATION_WATCH = 0.4;
+const SECTOR_CONCENTRATION_HIGH = 0.6;
+/** Minimum classified coverage before a sector-concentration cue is trustworthy
+ * — suppress it when too much of the book is Unclassified (avoids overstating a
+ * sector tilt computed over a thinly-classified book). */
+const SECTOR_COVERAGE_MIN = 0.7;
 /** Most cues a single book should surface before it becomes noise. */
 const MAX_ATTENTION_ITEMS = 5;
 
@@ -256,8 +276,9 @@ function buildAttentionQueue(params: {
   largestDayDriver: PortfolioExposurePosition | null;
   biopharmaLinks: PortfolioBiopharmaLinkSummary;
   knownCurrencies: PortfolioCurrencyExposure[];
+  sectorAxis: CompositionAxis;
 }): PortfolioAttentionItem[] {
-  const { holdingCount, pricedCount, weightsReliable, topPosition, largestDayDriver, biopharmaLinks, knownCurrencies } = params;
+  const { holdingCount, pricedCount, weightsReliable, topPosition, largestDayDriver, biopharmaLinks, knownCurrencies, sectorAxis } = params;
   if (holdingCount === 0) return [];
 
   const items: PortfolioAttentionItem[] = [];
@@ -304,6 +325,25 @@ function buildAttentionQueue(params: {
       symbol: topPosition.symbol,
       title: `${topPosition.symbol} concentration`,
       detail: `${pctRound(topPosition.weight)}% of priced portfolio value`,
+      route: "/portfolio",
+    });
+  }
+
+  // 2b) Sector concentration — sourced classification, same concentration kind.
+  // Suppressed unless classification coverage is high enough to be trustworthy.
+  const topSector = sectorAxis.topBucket;
+  if (
+    weightsReliable &&
+    topSector &&
+    sectorAxis.classifiedWeight >= SECTOR_COVERAGE_MIN &&
+    topSector.weight >= SECTOR_CONCENTRATION_WATCH
+  ) {
+    items.push({
+      id: "sector-concentration",
+      kind: "concentration",
+      severity: topSector.weight >= SECTOR_CONCENTRATION_HIGH ? "high" : "watch",
+      title: `${topSector.label} concentration`,
+      detail: `${pctRound(topSector.weight)}% of book in ${topSector.label}`,
       route: "/portfolio",
     });
   }
@@ -398,6 +438,14 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
   const knownCurrencies = currencyExposure.filter((c) => c.currency !== "Unknown");
   const multiCurrency = knownCurrencies.length > 1;
   const weightsReliable = !multiCurrency || context.fxConverted === true;
+
+  const bioLinkedSymbols = new Set(biopharmaLinks.holdings.map((h) => h.symbol));
+  const composition = buildPortfolioComposition(rows, {
+    sectorBySymbol: context.sectorBySymbol,
+    marketCapBySymbol: context.marketCapBySymbol,
+    bioLinkedSymbols,
+  });
+
   const homeBriefLine = buildHomeBriefLine({
     connected: rows.length > 0,
     pricedCount: priced.length,
@@ -414,6 +462,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     largestDayDriver,
     biopharmaLinks,
     knownCurrencies,
+    sectorAxis: composition.sector,
   });
 
   if (rows.length === 0) chips.push("No portfolio weights connected");
@@ -439,6 +488,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     weightsReliable,
     homeBriefLine,
     attentionQueue,
+    composition,
     chips,
   };
 }

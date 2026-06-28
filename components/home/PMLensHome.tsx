@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   useBiopharmaCatalysts,
   useBiopharmaEvents,
+  useProfiles,
   useQuotes,
 } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
@@ -16,14 +17,13 @@ import { filterForwardCalendarRows, isForwardDatedCalendarRow } from "@/lib/biop
 import { buildMarketVitalsSummary } from "@/lib/home/marketVitals";
 import { homeBiopharmaTapeRoute, homeMarketRoute } from "@/lib/home/navigation";
 import { summarizeWatchlistPreview } from "@/lib/home/watchlistPreview";
-import { fmtPct, fmtPrice } from "@/lib/format";
+import { fmtPrice, fmtWeightPct } from "@/lib/format";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { MooboardBootLayer } from "./MooboardBootLayer";
 import {
   HelixCore,
   MoleculeMotif,
-  RadarShell,
   TimelineMotif,
   WaveformDivider,
 } from "./CockpitMotifs";
@@ -66,6 +66,11 @@ const VITALS: { symbol: string; label: string; kind: VitalKind }[] = [
 const VITAL_SYMBOLS = VITALS.map((v) => v.symbol);
 const HOME_EQUITY_PREVIEW_SYMBOLS = ["AAPL", "MSFT", "NVDA", "LLY", "NVO", "AMZN"];
 const HOME_CRYPTO_PREVIEW_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "HYPE-USD"];
+// Compact sector-mix palette for the Home Exposure dock (cockpit accents first,
+// then neutral hues). Residual/Unclassified buckets render grey separately.
+const HOME_SECTOR_COLORS = [
+  "var(--accent)", "var(--accent-3)", "var(--accent-2)", "#5b8def", "#e0a23c", "#4f9d8f", "#c77dba", "#7e8aa0",
+];
 
 function pctClass(n: number | undefined): string {
   if (n == null || n === 0) return "text-text-dim";
@@ -116,6 +121,7 @@ export function PMLensHome() {
     [portfolio.holdings],
   );
   const portfolioQuotes = useQuotes(portfolioSymbols);
+  const portfolioProfiles = useProfiles(portfolioSymbols);
   const events = useBiopharmaEvents();
   const catalystSymbols = useMemo(
     () => [...new Set([...bio.symbols, ...portfolioSymbols])],
@@ -224,9 +230,14 @@ export function PMLensHome() {
     }), {
       events: events.data?.events ?? [],
       calendarRows: cat?.rows ?? [],
+      sectorBySymbol: Object.fromEntries(
+        Object.entries(portfolioProfiles.data ?? {}).map(([k, v]) => [k, v.sector]),
+      ),
     });
-  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data]);
+  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data, portfolioProfiles.data]);
   const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
+  const homeSector = portfolioExposure.composition.sector;
+  const showHomeSector = portfolioExposure.connected && portfolioExposure.weightsReliable && !!homeSector.topBucket;
 
   return (
     <>
@@ -498,11 +509,19 @@ export function PMLensHome() {
               </div>
               {portfolioExposure.connected ? (
                 <>
-                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-4">
+                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-5">
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                    <span className="block uppercase tracking-wider">Top sector</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-text">
+                      {showHomeSector && homeSector.topBucket
+                        ? `${homeSector.topBucket.label} · ${fmtWeightPct(homeSector.topBucket.weight * 100)}`
+                        : portfolioExposure.weightsReliable ? "Pending" : "FX in Portfolio"}
+                    </span>
+                  </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top holding</span>
                     <span className="mt-0.5 block text-[11px] text-text">
-                      {portfolioExposure.topPosition ? `${portfolioExposure.topPosition.symbol} · ${fmtPct(portfolioExposure.topPosition.weight * 100)}` : "Source pending"}
+                      {portfolioExposure.topPosition ? `${portfolioExposure.topPosition.symbol} · ${fmtWeightPct(portfolioExposure.topPosition.weight * 100)}` : "Source pending"}
                     </span>
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
@@ -521,17 +540,17 @@ export function PMLensHome() {
                     <span className="block uppercase tracking-wider">Bio signals</span>
                     <span className="mt-0.5 block text-[11px] text-text">
                       {portfolioExposure.biopharmaLinks.linkedHoldingCount
-                        ? `${fmtPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
+                        ? `${fmtWeightPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
                         : "No exact links"}
                     </span>
                   </div>
                   {portfolioExposure.biopharmaLinks.linkedHoldingCount > 0 && (
-                    <div className="sm:col-span-4 rounded-lg border border-accent-3/20 bg-accent-3/[0.04] px-2 py-1.5">
+                    <div className="sm:col-span-5 rounded-lg border border-accent-3/20 bg-accent-3/[0.04] px-2 py-1.5">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
                         <span className="uppercase tracking-wider text-accent-3/90">Portfolio bio overlay</span>
                         {portfolioExposure.biopharmaLinks.holdings.slice(0, 3).map((item) => (
                           <span key={item.symbol} className="font-mono text-text-faint">
-                            {item.symbol} {fmtPct(item.weight * 100)} · {item.tapeEvents.length} tape/{item.catalystRows.length} cal
+                            {item.symbol} {fmtWeightPct(item.weight * 100)} · {item.tapeEvents.length} tape/{item.catalystRows.length} cal
                           </span>
                         ))}
                       </div>
@@ -567,14 +586,48 @@ export function PMLensHome() {
                 </p>
               )}
             </div>
-            <div className="relative shrink-0">
-              <RadarShell className="h-[168px] w-[212px]" />
-              <span className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-0.5">
-                <span className="text-[8px] uppercase tracking-[0.18em] text-text-faint">Portfolio</span>
-                <span className="rounded-full border border-accent-3/40 bg-bg/70 px-1.5 py-px text-[8px] font-semibold uppercase tracking-wider text-accent-3/90">
-                  {portfolioExposure.connected ? "Connected" : "Not connected"}
-                </span>
-              </span>
+            {/* Slim sector-mix panel — replaces the empty radar with a real,
+                source-backed breakdown when weights are trustworthy. */}
+            <div className="w-full shrink-0 sm:w-[244px]">
+              {showHomeSector ? (
+                <div className="rounded-xl border border-border/60 bg-bg/30 p-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[9px] uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
+                    {homeSector.buckets.some((b) => b.key === "Unclassified") && (
+                      <span className="text-[8px] text-text-faint">{Math.round(homeSector.classifiedWeight * 100)}% classified</span>
+                    )}
+                  </div>
+                  <div className="flex h-2.5 w-full overflow-hidden rounded">
+                    {homeSector.buckets.map((b, i) => (
+                      <div
+                        key={b.key}
+                        title={`${b.label} ${(b.weight * 100).toFixed(1)}%`}
+                        style={{ width: `${b.weight * 100}%`, background: b.residual ? "#3a3f4b" : HOME_SECTOR_COLORS[i % HOME_SECTOR_COLORS.length] }}
+                      />
+                    ))}
+                  </div>
+                  <ul className="mt-2 space-y-0.5">
+                    {homeSector.buckets.slice(0, 4).map((b, i) => (
+                      <li key={b.key} className="flex items-center gap-1.5 text-[10px]">
+                        <span aria-hidden className="inline-block size-2 shrink-0 rounded-sm" style={{ background: b.residual ? "#3a3f4b" : HOME_SECTOR_COLORS[i % HOME_SECTOR_COLORS.length] }} />
+                        <span className={`min-w-0 flex-1 truncate ${b.residual ? "text-text-faint" : "text-text-dim"}`}>{b.label}</span>
+                        <span className="num text-text-dim">{fmtWeightPct(b.weight * 100)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/60 bg-bg/20 px-3 py-4 text-center">
+                  <span className="text-[8px] uppercase tracking-[0.18em] text-text-faint">Sector mix</span>
+                  <span className="text-[10px] leading-relaxed text-text-faint">
+                    {!portfolioExposure.connected
+                      ? "Connect holdings to see sector composition"
+                      : portfolioExposure.weightsReliable
+                        ? "Sector classification pending"
+                        : "Open Portfolio for FX-weighted sectors"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </MonitorCard>

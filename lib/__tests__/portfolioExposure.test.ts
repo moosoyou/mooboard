@@ -250,5 +250,58 @@ describe("portfolioExposure", () => {
         if (item.symbol) expect(held.has(item.symbol)).toBe(true);
       }
     });
+
+    it("raises a sector-concentration cue from sourced classification", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "NVDA", ccy: "USD", mktValue: 35, costValue: 30, dayPL: 0, totalPL: 5, totalPLPct: 16 },
+          { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 30, costValue: 25, dayPL: 0, totalPL: 5, totalPLPct: 20 },
+          { id: "c", symbol: "LLY", ccy: "USD", mktValue: 35, costValue: 30, dayPL: 0, totalPL: 5, totalPLPct: 16 },
+        ],
+        { sectorBySymbol: { NVDA: "Technology", AAPL: "Technology", LLY: "Healthcare" } },
+      );
+      // No single holding >= 50%, so the only concentration cue is sector-level.
+      const cue = summary.attentionQueue.find((i) => i.id === "sector-concentration");
+      expect(cue).toEqual(expect.objectContaining({
+        kind: "concentration",
+        severity: "high",
+        title: "Technology concentration",
+        detail: "65% of book in Technology",
+      }));
+    });
+
+    it("suppresses the sector cue when classification coverage is low", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "NVDA", ccy: "USD", mktValue: 30, costValue: 25, dayPL: 0, totalPL: 5, totalPLPct: 20 },
+          { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 25, costValue: 20, dayPL: 0, totalPL: 5, totalPLPct: 25 },
+          // Unclassified (no sourced sector) → drags coverage below the 70% gate.
+          { id: "c", symbol: "ZZZZ", ccy: "USD", mktValue: 45, costValue: 40, dayPL: 0, totalPL: 5, totalPLPct: 12 },
+        ],
+        { sectorBySymbol: { NVDA: "Technology", AAPL: "Technology" } },
+      );
+      // Technology is 55% of the book (≥ watch), but only 55% is classified.
+      expect(summary.composition.sector.classifiedWeight).toBeCloseTo(0.55, 5);
+      expect(summary.attentionQueue.find((i) => i.id === "sector-concentration")).toBeUndefined();
+    });
+  });
+
+  describe("composition", () => {
+    it("exposes a sourced 4-axis composition on the summary", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 2, totalPL: 10, totalPLPct: 20 },
+          { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 40, costValue: 35, dayPL: -1, totalPL: 5, totalPLPct: 14 },
+        ],
+        {
+          sectorBySymbol: { LLY: "Healthcare", AAPL: "Technology" },
+          calendarRows: [{ id: "cal-lly", symbol: "LLY", sourceStatus: "calendar-grade" }] as any,
+        },
+      );
+      expect(summary.composition.sector.topBucket?.key).toBe("Healthcare");
+      expect(summary.composition.geography.buckets.map((b) => b.key)).toEqual(["USD"]);
+      expect(summary.composition.catalyst.buckets.map((b) => b.key)).toEqual(["Bio-linked", "No signal"]);
+      expect(summary.composition.catalyst.topBucket?.weight).toBeCloseTo(0.6, 5);
+    });
   });
 });
