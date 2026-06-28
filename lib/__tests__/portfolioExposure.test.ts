@@ -338,6 +338,43 @@ describe("portfolioExposure", () => {
     });
   });
 
+  describe("riskFlags", () => {
+    it("surfaces quantified concentration and top-heavy flags without advice", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 70, costValue: 60, dayPL: 1, totalPL: 10, totalPLPct: 16 },
+        { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 20, costValue: 18, dayPL: 0, totalPL: 2, totalPLPct: 11 },
+        { id: "c", symbol: "MSFT", ccy: "USD", mktValue: 10, costValue: 9, dayPL: 0, totalPL: 1, totalPLPct: 11 },
+      ]);
+
+      expect(summary.riskFlags.map((f) => f.id)).toContain("risk:single-name");
+      expect(summary.riskFlags.map((f) => f.id)).toContain("risk:top-three");
+      const single = summary.riskFlags.find((f) => f.id === "risk:single-name");
+      expect(single).toEqual(expect.objectContaining({
+        severity: "elevated",
+        metric: "LLY 70%",
+        basis: "Market value / total priced portfolio value",
+      }));
+      expect(single?.implication.toLowerCase()).not.toContain("buy");
+      expect(single?.implication.toLowerCase()).not.toContain("sell");
+    });
+
+    it("surfaces classification coverage as an incomplete read-through, not guessed exposure", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 50, costValue: 45, dayPL: 1, totalPL: 5, totalPLPct: 11 },
+          { id: "b", symbol: "ZZZZ", ccy: "USD", mktValue: 50, costValue: 45, dayPL: 0, totalPL: 5, totalPLPct: 11 },
+        ],
+        { sectorBySymbol: { LLY: "Healthcare" } },
+      );
+
+      const flag = summary.riskFlags.find((f) => f.id === "risk:sector-coverage");
+      expect(flag).toEqual(expect.objectContaining({
+        metric: "50% classified",
+        basis: "Exact Yahoo profile match only",
+      }));
+    });
+  });
+
   describe("composition", () => {
     it("exposes a sourced 4-axis composition on the summary", () => {
       const summary = buildPortfolioExposureSummary(

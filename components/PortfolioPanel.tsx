@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/lib/usePortfolio";
 import { useBiopharmaCatalysts, useBiopharmaEvents, useMarketCaps, useProfiles, useQuotes, useSearch } from "@/lib/hooks";
-import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
+import { buildPortfolioExposureSummary, type PortfolioRiskFlag } from "@/lib/portfolioExposure";
 import type { CompositionAxis } from "@/lib/portfolioComposition";
 import { colorClass, fmtMoney, fmtPct, fmtPrice, fmtWeightPct, shortCompanyName } from "@/lib/format";
 import { CATEGORICAL_COLORS as ALLOC_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
@@ -24,6 +24,18 @@ function formatBps(value: number): string {
   if (!Number.isFinite(value) || value === 0) return "0 bps";
   const sign = value > 0 ? "+" : "−";
   return `${sign}${Math.abs(value).toFixed(0)} bps`;
+}
+
+function sizeBucket(capUsd: number | undefined): string {
+  if (capUsd == null || !Number.isFinite(capUsd) || capUsd <= 0) return "Unclassified";
+  if (capUsd >= 200e9) return "Mega";
+  if (capUsd >= 10e9) return "Large";
+  if (capUsd >= 2e9) return "Mid";
+  return "Small";
+}
+
+function weightLabel(value: number, total: number): string {
+  return total > 0 ? fmtWeightPct((value / total) * 100) : "—";
 }
 
 export function PortfolioPanel({
@@ -107,7 +119,9 @@ export function PortfolioPanel({
     const totalPLPct = costValue ? (totalPL / costValue) * 100 : 0;
     const dayPL = prevClose ? (price - prevClose) * h.shares * rate : 0;
     const displayName = shortCompanyName(profileBySymbol[h.symbol]?.name || q?.name) || h.symbol;
-    return { ...h, ccy, price, mktValue, costValue, totalPL, totalPLPct, dayPL, displayName };
+    const sector = profileBySymbol[h.symbol]?.sector ?? "Unclassified";
+    const size = sizeBucket(marketCaps?.[h.symbol]);
+    return { ...h, ccy, price, mktValue, costValue, totalPL, totalPLPct, dayPL, displayName, sector, size };
   });
 
   const totals = rows.reduce(
@@ -123,6 +137,7 @@ export function PortfolioPanel({
   const totalPLPct = totals.cost ? (totalPL / totals.cost) * 100 : 0;
   const dayPct =
     totals.mkt - totals.day ? (totals.day / (totals.mkt - totals.day)) * 100 : 0;
+  const priorPortfolioValue = totals.mkt - totals.day;
   const exposure = buildPortfolioExposureSummary(rows.map((r) => ({
     id: r.id,
     symbol: r.symbol,
@@ -139,6 +154,7 @@ export function PortfolioPanel({
     sectorBySymbol,
     marketCapBySymbol: marketCaps,
   });
+  const bioLinkBySymbol = new Map(exposure.biopharmaLinks.holdings.map((item) => [item.symbol, item]));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -276,6 +292,7 @@ export function PortfolioPanel({
                 </div>
               </a>
             </div>
+            <RiskLens flags={exposure.riskFlags} />
             {/* Composition — value-weighted breakdown with day-P&L attribution
                 across sourced axes. Unclassifiable holdings stay in an explicit
                 bucket; nothing is guessed. */}
@@ -467,13 +484,13 @@ export function PortfolioPanel({
 
       {/* Holdings */}
       <div className="min-w-0">
-        <div className="hidden grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint sm:grid">
+        <div className="hidden grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_120px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint sm:grid">
           <span>Company</span>
           <span className="text-right">Shares</span>
           <span className="text-right">Last</span>
           <span className="text-right">Value ({base})</span>
           <span className="text-right">P&L ({base})</span>
-          <span className="text-right">Edit</span>
+          <span className="text-right">Actions</span>
         </div>
         {rows.length === 0 && (
           <div className="px-4 py-8 text-center text-xs text-text-faint">
@@ -485,7 +502,7 @@ export function PortfolioPanel({
           <div
             key={r.id}
             onClick={() => onSelect(r.symbol)}
-            className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border/40 px-4 py-3 text-sm hover:bg-panel-2/60 sm:grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] sm:gap-2 sm:py-2.5 ${
+            className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border/40 px-4 py-3 text-sm hover:bg-panel-2/60 sm:grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_120px] sm:gap-2 sm:py-2.5 ${
               editingId === r.id ? "bg-accent/10 ring-1 ring-inset ring-accent/40" : ""
             }`}
           >
@@ -527,7 +544,7 @@ export function PortfolioPanel({
                   e.stopPropagation();
                   setDetailId((id) => (id === r.id ? null : r.id));
                 }}
-                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent sm:hidden"
+                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent"
                 title="Toggle position details"
                 aria-expanded={detailId === r.id}
                 aria-label={`${detailId === r.id ? "Hide" : "Show"} ${r.symbol} position details`}
@@ -559,9 +576,12 @@ export function PortfolioPanel({
               </button>
             </div>
             {detailId === r.id && (
-              <div className="col-span-2 rounded-lg border border-border/60 bg-panel-2/40 px-2.5 py-2 text-[10px] text-text-faint sm:hidden">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="uppercase tracking-wider">Position detail</span>
+              <div className="col-span-2 rounded-lg border border-border/60 bg-panel-2/40 px-2.5 py-2 text-[10px] text-text-faint sm:col-span-6 sm:px-3 sm:py-2.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="block uppercase tracking-wider">Position detail</span>
+                    <span className="mt-0.5 block text-[9px] text-text-faint">Holdings + live quote + FX + exact profile data</span>
+                  </div>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -572,12 +592,37 @@ export function PortfolioPanel({
                     Open chart
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
+                  <DetailMetric label="Weight" value={weightLabel(r.mktValue, totals.mkt)} />
+                  <DetailMetric label="Market value" value={cur(r.mktValue, base)} />
                   <DetailMetric label="Last" value={`${fmtPrice(r.price)} ${r.ccy}`} />
+                  <DetailMetric label="Total P&L" value={`${r.totalPL >= 0 ? "+" : ""}${cur(r.totalPL, base)}`} tone={r.totalPL} />
                   <DetailMetric label="Day P&L" value={`${r.dayPL >= 0 ? "+" : ""}${cur(r.dayPL, base)}`} tone={r.dayPL} />
+                  <DetailMetric label="Day contribution" value={formatBps(priorPortfolioValue > 0 ? (r.dayPL / priorPortfolioValue) * 10000 : 0)} tone={r.dayPL} />
                   <DetailMetric label="Cost basis" value={`${fmtPrice(r.costBasis)} ${r.ccy}`} />
                   <DetailMetric label="Total cost" value={cur(r.costValue, base)} />
+                  <DetailMetric label="Sector" value={r.sector} muted={r.sector === "Unclassified"} />
+                  <DetailMetric label="Size" value={r.size} muted={r.size === "Unclassified"} />
+                  <DetailMetric label="Currency" value={r.ccy} />
+                  <DetailMetric
+                    label="Bio links"
+                    value={
+                      bioLinkBySymbol.get(r.symbol)
+                        ? `${bioLinkBySymbol.get(r.symbol)?.tapeEvents.length ?? 0} tape · ${bioLinkBySymbol.get(r.symbol)?.catalystRows.length ?? 0} cal`
+                        : "No exact link"
+                    }
+                    muted={!bioLinkBySymbol.get(r.symbol)}
+                  />
                 </div>
+                {bioLinkBySymbol.get(r.symbol) && (
+                  <a
+                    href={`/biopharma/catalyst?symbol=${encodeURIComponent(r.symbol)}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="mt-2 inline-flex rounded border border-accent-3/30 px-2 py-1 text-[9px] uppercase tracking-wider text-accent-3 hover:bg-accent-3/10"
+                  >
+                    Open exact catalyst links
+                  </a>
+                )}
               </div>
             )}
           </div>
@@ -585,6 +630,71 @@ export function PortfolioPanel({
       </div>
     </div>
   );
+}
+
+function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (flags.length === 0) {
+    return (
+      <div className="rounded-lg border border-border bg-panel p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-text-faint">Risk lens</div>
+            <div className="mt-0.5 text-[10px] text-text-faint">No major quantified watch flags from priced holdings.</div>
+          </div>
+          <span className="rounded-full border border-border px-2 py-0.5 text-[9px] uppercase tracking-wider text-text-faint">NFA</span>
+        </div>
+      </div>
+    );
+  }
+
+  const shown = expanded ? flags : flags.slice(0, 3);
+  return (
+    <div className="rounded-lg border border-border bg-panel p-2.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div>
+          <div className="text-[9px] uppercase tracking-wider text-text-faint">Risk lens</div>
+          <div className="mt-0.5 text-[10px] text-text-faint">Quantified diagnostics only · not financial advice</div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="rounded border border-border px-2 py-1 text-[9px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text"
+        >
+          {expanded ? "Compact" : "Details"}
+        </button>
+      </div>
+      <div className="grid gap-2 lg:grid-cols-3">
+        {shown.map((flag) => (
+          <div key={flag.id} className="rounded-lg border border-border bg-panel-2/45 p-2">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="truncate text-[10px] font-semibold text-text">{flag.label}</span>
+              <span className={`rounded-full border px-1.5 py-0.5 text-[8px] uppercase tracking-wider ${riskSeverityClass(flag.severity)}`}>
+                {flag.severity}
+              </span>
+            </div>
+            <div className="num text-sm font-semibold text-text">{flag.metric}</div>
+            <div className="mt-1 text-[10px] text-text-faint">{flag.rationale}</div>
+            {expanded && (
+              <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[10px] text-text-faint">
+                <div><span className="text-text-dim">Implication:</span> {flag.implication}</div>
+                <div><span className="text-text-dim">Basis:</span> {flag.basis}</div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {!expanded && flags.length > 3 && (
+        <div className="mt-2 text-[10px] text-text-faint">+{flags.length - 3} more quantified flag{flags.length - 3 === 1 ? "" : "s"}</div>
+      )}
+    </div>
+  );
+}
+
+function riskSeverityClass(severity: PortfolioRiskFlag["severity"]): string {
+  if (severity === "elevated") return "border-down/40 text-down";
+  if (severity === "watch") return "border-accent-2/40 text-accent-2";
+  return "border-border text-text-faint";
 }
 
 /** One composition axis: a value-weighted stacked bar + legend with each
@@ -694,11 +804,11 @@ function ExposureCard({
   );
 }
 
-function DetailMetric({ label, value, tone }: { label: string; value: string; tone?: number }) {
+function DetailMetric({ label, value, tone, muted }: { label: string; value: string; tone?: number; muted?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="uppercase tracking-wider text-text-faint">{label}</div>
-      <div className={`num mt-0.5 truncate text-[11px] ${tone != null ? colorClass(tone) : "text-text-dim"}`}>
+      <div className={`num mt-0.5 truncate text-[11px] ${tone != null ? colorClass(tone) : muted ? "text-text-faint" : "text-text-dim"}`}>
         {value}
       </div>
     </div>

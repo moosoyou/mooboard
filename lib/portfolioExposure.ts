@@ -100,6 +100,16 @@ export interface PortfolioClassificationCoverage {
   sizeUnclassifiedSymbols: string[];
 }
 
+export interface PortfolioRiskFlag {
+  id: string;
+  severity: "info" | "watch" | "elevated";
+  label: string;
+  metric: string;
+  rationale: string;
+  implication: string;
+  basis: string;
+}
+
 export interface PortfolioExposureSummary {
   connected: boolean;
   holdingCount: number;
@@ -127,6 +137,8 @@ export interface PortfolioExposureSummary {
    * Empty when no holdings are connected. Never derived from watchlists.
    */
   attentionQueue: PortfolioAttentionItem[];
+  /** Quantified, NFA-safe portfolio risk diagnostics. */
+  riskFlags: PortfolioRiskFlag[];
   /**
    * Value-weighted composition with day-P&L attribution across sourced axes
    * (sector / listing geography / size / catalyst). Honest "Unclassified"
@@ -464,6 +476,134 @@ function buildAttentionQueue(params: {
   return items.slice(0, MAX_ATTENTION_ITEMS);
 }
 
+function buildRiskFlags(params: {
+  holdingCount: number;
+  pricedCount: number;
+  weightsReliable: boolean;
+  topPosition: PortfolioExposurePosition | null;
+  topThreeWeight: number;
+  currencyExposure: PortfolioCurrencyExposure[];
+  classificationCoverage: PortfolioClassificationCoverage;
+  biopharmaLinks: PortfolioBiopharmaLinkSummary;
+}): PortfolioRiskFlag[] {
+  const {
+    holdingCount,
+    pricedCount,
+    weightsReliable,
+    topPosition,
+    topThreeWeight,
+    currencyExposure,
+    classificationCoverage,
+    biopharmaLinks,
+  } = params;
+  if (holdingCount === 0) return [];
+
+  const flags: PortfolioRiskFlag[] = [];
+  const topWeight = topPosition?.weight ?? 0;
+
+  if (pricedCount === 0) {
+    flags.push({
+      id: "risk:data-unpriced",
+      severity: "watch",
+      label: "Quote coverage pending",
+      metric: `${holdingCount}/${holdingCount} unpriced`,
+      rationale: "No priced holdings are available yet, so portfolio weights and attribution are not shown.",
+      implication: "Exposure read-through stays incomplete until live quotes resolve.",
+      basis: "Entered holdings + quote availability",
+    });
+    return flags;
+  }
+
+  if (pricedCount < holdingCount) {
+    flags.push({
+      id: "risk:partial-unpriced",
+      severity: "info",
+      label: "Partial quote coverage",
+      metric: `${holdingCount - pricedCount} unpriced`,
+      rationale: `${pricedCount}/${holdingCount} holdings have priced market value.`,
+      implication: "Weights exclude unpriced rows rather than estimating missing values.",
+      basis: "Entered holdings + quote availability",
+    });
+  }
+
+  if (!weightsReliable) {
+    flags.push({
+      id: "risk:fx-weighting",
+      severity: "info",
+      label: "FX weighting pending",
+      metric: "Native values mixed",
+      rationale: "Multiple listing currencies are present without base-currency normalization.",
+      implication: "Weight percentages are suppressed until the Portfolio view converts values with FX.",
+      basis: "Holding currencies + FX normalization status",
+    });
+    return flags;
+  }
+
+  if (topPosition && topWeight >= 0.35) {
+    flags.push({
+      id: "risk:single-name",
+      severity: topWeight >= 0.6 ? "elevated" : "watch",
+      label: "Single-name concentration",
+      metric: `${topPosition.symbol} ${pctRound(topWeight)}%`,
+      rationale: `${topPosition.symbol} is ${pctRound(topWeight)}% of priced portfolio value.`,
+      implication: "Portfolio-level moves may be dominated by this holding rather than broad book behavior.",
+      basis: "Market value / total priced portfolio value",
+    });
+  }
+
+  if (holdingCount >= 3 && topThreeWeight >= 0.75) {
+    flags.push({
+      id: "risk:top-three",
+      severity: topThreeWeight >= 0.9 ? "elevated" : "watch",
+      label: "Top-heavy book",
+      metric: `Top 3 ${pctRound(topThreeWeight)}%`,
+      rationale: `The three largest priced positions account for ${pctRound(topThreeWeight)}% of portfolio value.`,
+      implication: "Diversification read-through depends heavily on the largest few holdings.",
+      basis: "Ranked market-value weights",
+    });
+  }
+
+  const nonLeadCurrencyWeight = 1 - (currencyExposure[0]?.weight ?? 1);
+  if (currencyExposure.length > 1 && nonLeadCurrencyWeight >= 0.25) {
+    const mix = currencyExposure.slice(0, 3).map((c) => `${c.currency} ${pctRound(c.weight)}%`).join(" · ");
+    flags.push({
+      id: "risk:currency-mix",
+      severity: nonLeadCurrencyWeight >= 0.45 ? "watch" : "info",
+      label: "Currency mix",
+      metric: mix,
+      rationale: `${pctRound(nonLeadCurrencyWeight)}% of priced value is outside the largest listing currency bucket.`,
+      implication: "Base-currency P&L can move differently from local share-price moves when FX shifts.",
+      basis: "Holding listing currency + selected base-currency FX",
+    });
+  }
+
+  if (classificationCoverage.sectorClassifiedWeight < 0.7 && pricedCount > 0) {
+    flags.push({
+      id: "risk:sector-coverage",
+      severity: "info",
+      label: "Sector read-through incomplete",
+      metric: `${pctRound(classificationCoverage.sectorClassifiedWeight)}% classified`,
+      rationale: `${classificationCoverage.sectorClassifiedCount}/${pricedCount} priced holdings have exact sector profiles.`,
+      implication: "Sector concentration may be understated until pending symbols classify.",
+      basis: "Exact Yahoo profile match only",
+    });
+  }
+
+  if (biopharmaLinks.linkedWeight >= 0.35) {
+    flags.push({
+      id: "risk:bio-linked",
+      severity: biopharmaLinks.linkedWeight >= 0.6 ? "watch" : "info",
+      label: "Biopharma signal overlap",
+      metric: `${pctRound(biopharmaLinks.linkedWeight)}% linked`,
+      rationale: `${biopharmaLinks.linkedHoldingCount} held symbol${biopharmaLinks.linkedHoldingCount === 1 ? "" : "s"} link to ${plural(biopharmaLinks.catalystCount, "catalyst row")}/${plural(biopharmaLinks.tapeEventCount, "tape event")}.`,
+      implication: "Clinical, regulatory, or catalyst tape may matter more for portfolio monitoring.",
+      basis: "Exact held-symbol links only",
+    });
+  }
+
+  return flags.slice(0, 5);
+}
+
 export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[], context: PortfolioExposureContext = {}): PortfolioExposureSummary {
   const priced = rows.filter((row) => Number.isFinite(row.mktValue) && row.mktValue > 0);
   const totalValue = priced.reduce((acc, row) => acc + row.mktValue, 0);
@@ -536,6 +676,16 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     knownCurrencies,
     sectorAxis: composition.sector,
   });
+  const riskFlags = buildRiskFlags({
+    holdingCount: rows.length,
+    pricedCount: priced.length,
+    weightsReliable,
+    topPosition,
+    topThreeWeight,
+    currencyExposure,
+    classificationCoverage,
+    biopharmaLinks,
+  });
 
   if (rows.length === 0) chips.push("No portfolio weights connected");
   else {
@@ -561,6 +711,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     weightsReliable,
     homeBriefLine,
     attentionQueue,
+    riskFlags,
     composition,
     chips,
   };
