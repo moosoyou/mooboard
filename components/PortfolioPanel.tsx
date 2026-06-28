@@ -20,6 +20,12 @@ function cur(value: number, code: string): string {
   return `${sign}${sym}${fmtMoney(Math.abs(value))}${sym ? "" : " " + code}`;
 }
 
+function formatBps(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return "0 bps";
+  const sign = value > 0 ? "+" : "−";
+  return `${sign}${Math.abs(value).toFixed(0)} bps`;
+}
+
 export function PortfolioPanel({
   livePrices,
   onSelect,
@@ -56,10 +62,10 @@ export function PortfolioPanel({
   // never leave the browser). Sector via /api/profile, size via market cap.
   const { data: profiles } = useProfiles(symbols);
   const { data: marketCaps } = useMarketCaps(symbols);
-  const sectorBySymbol = useMemo(
-    () => Object.fromEntries(Object.entries(profiles ?? {}).map(([k, v]) => [k, v.sector])),
-    [profiles],
-  );
+  const sectorBySymbol = useMemo(() => {
+    const profileMap: Record<string, { sector?: string }> = profiles ?? {};
+    return Object.fromEntries(Object.entries(profileMap).map(([k, v]) => [k, v.sector]));
+  }, [profiles]);
   const fxMap = useMemo(
     () => new Map((fxData ?? []).map((q) => [q.symbol, q.price])),
     [fxData],
@@ -220,7 +226,7 @@ export function PortfolioPanel({
               <ExposureCard
                 label="Day driver"
                 value={exposure.largestDayDriver?.symbol ?? "—"}
-                sub={exposure.largestDayDriver ? `${exposure.largestDayDriver.dayPL >= 0 ? "+" : ""}${cur(exposure.largestDayDriver.dayPL, base)}` : "Source pending"}
+                sub={exposure.largestDayDriver ? `${exposure.largestDayDriver.dayPL >= 0 ? "+" : ""}${cur(exposure.largestDayDriver.dayPL, base)} · ${formatBps(exposure.largestDayDriver.dayContributionBps)}` : "Source pending"}
                 tone={exposure.largestDayDriver?.dayPL}
               />
               <ExposureCard
@@ -256,6 +262,28 @@ export function PortfolioPanel({
                 <CompositionAxisView axis={exposure.composition.size} />
                 <CompositionAxisView axis={exposure.composition.geography} />
                 <CompositionAxisView axis={exposure.composition.catalyst} />
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-panel p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[9px] uppercase tracking-wider text-text-faint">Classification coverage</div>
+                <div className="text-[9px] text-text-faint">Exact profiles only · no fallback matches</div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <CoverageView
+                  label="Sector"
+                  classified={exposure.classificationCoverage.sectorClassifiedCount}
+                  total={exposure.pricedCount}
+                  weight={exposure.classificationCoverage.sectorClassifiedWeight}
+                  symbols={exposure.classificationCoverage.sectorUnclassifiedSymbols}
+                />
+                <CoverageView
+                  label="Size"
+                  classified={exposure.classificationCoverage.sizeClassifiedCount}
+                  total={exposure.pricedCount}
+                  weight={exposure.classificationCoverage.sizeClassifiedWeight}
+                  symbols={exposure.classificationCoverage.sizeUnclassifiedSymbols}
+                />
               </div>
             </div>
             {exposure.biopharmaLinks.linkedHoldingCount > 0 && (
@@ -487,6 +515,40 @@ function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
             )}
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function CoverageView({
+  label,
+  classified,
+  total,
+  weight,
+  symbols,
+}: {
+  label: string;
+  classified: number;
+  total: number;
+  weight: number;
+  symbols: string[];
+}) {
+  const shown = symbols.slice(0, 4).join(", ");
+  const extra = symbols.length > 4 ? ` +${symbols.length - 4} more` : "";
+  return (
+    <div className="rounded-lg border border-border bg-panel-2/40 p-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[9px] uppercase tracking-wider text-text-faint">{label}</span>
+        <span className="num text-[10px] text-text-dim">{classified}/{total} matched</span>
+      </div>
+      <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-border/60">
+        <span className="block h-full rounded-full bg-accent-3/80" style={{ width: `${Math.max(0, Math.min(100, weight * 100))}%` }} />
+      </div>
+      <div className="mt-1 text-[10px] text-text-faint">
+        <span className="num text-text-dim">{fmtWeightPct(weight * 100)}</span> value classified
+      </div>
+      <div className="mt-0.5 truncate text-[10px] text-text-faint">
+        {symbols.length ? `Pending: ${shown}${extra}` : "All priced holdings classified"}
       </div>
     </div>
   );

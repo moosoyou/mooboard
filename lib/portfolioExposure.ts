@@ -20,6 +20,8 @@ export interface PortfolioExposurePosition {
   value: number;
   weight: number;
   dayPL: number;
+  /** Single-name contribution to total portfolio day move, in basis points. */
+  dayContributionBps: number;
   totalPL: number;
   totalPLPct: number;
 }
@@ -87,6 +89,17 @@ export interface PortfolioExposureContext {
   marketCapBySymbol?: Record<string, number | undefined>;
 }
 
+export interface PortfolioClassificationCoverage {
+  sectorClassifiedCount: number;
+  sectorUnclassifiedCount: number;
+  sectorClassifiedWeight: number;
+  sectorUnclassifiedSymbols: string[];
+  sizeClassifiedCount: number;
+  sizeUnclassifiedCount: number;
+  sizeClassifiedWeight: number;
+  sizeUnclassifiedSymbols: string[];
+}
+
 export interface PortfolioExposureSummary {
   connected: boolean;
   holdingCount: number;
@@ -99,6 +112,7 @@ export interface PortfolioExposureSummary {
   largestTotalPLDriver: PortfolioExposurePosition | null;
   currencyExposure: PortfolioCurrencyExposure[];
   biopharmaLinks: PortfolioBiopharmaLinkSummary;
+  classificationCoverage: PortfolioClassificationCoverage;
   /**
    * True when computed weights can be trusted as portfolio shares. False only
    * for a multi-currency book whose values were not FX-normalized (Home native
@@ -139,6 +153,56 @@ function normalizeTicker(value: string | null | undefined): string {
 
 function pctRound(weight: number): number {
   return Math.round(weight * 100);
+}
+
+function dayContributionBps(dayPL: number, totalValue: number, totalDayPL: number): number {
+  const priorTotal = totalValue - totalDayPL;
+  return priorTotal > 0 ? (dayPL / priorTotal) * 10000 : 0;
+}
+
+function buildClassificationCoverage(
+  priced: PortfolioExposureInputRow[],
+  totalValue: number,
+  context: PortfolioExposureContext,
+): PortfolioClassificationCoverage {
+  const sectorBySymbol = context.sectorBySymbol ?? {};
+  const capBySymbol = context.marketCapBySymbol ?? {};
+  let sectorClassifiedCount = 0;
+  let sectorClassifiedValue = 0;
+  let sizeClassifiedCount = 0;
+  let sizeClassifiedValue = 0;
+  const sectorUnclassifiedSymbols: string[] = [];
+  const sizeUnclassifiedSymbols: string[] = [];
+
+  for (const row of priced) {
+    const symbol = normalizeTicker(row.symbol);
+    const sector = sectorBySymbol[symbol];
+    if (sector) {
+      sectorClassifiedCount += 1;
+      sectorClassifiedValue += row.mktValue;
+    } else {
+      sectorUnclassifiedSymbols.push(symbol);
+    }
+
+    const cap = capBySymbol[symbol];
+    if (cap != null && Number.isFinite(cap) && cap > 0) {
+      sizeClassifiedCount += 1;
+      sizeClassifiedValue += row.mktValue;
+    } else {
+      sizeUnclassifiedSymbols.push(symbol);
+    }
+  }
+
+  return {
+    sectorClassifiedCount,
+    sectorUnclassifiedCount: sectorUnclassifiedSymbols.length,
+    sectorClassifiedWeight: safeWeight(sectorClassifiedValue, totalValue),
+    sectorUnclassifiedSymbols,
+    sizeClassifiedCount,
+    sizeUnclassifiedCount: sizeUnclassifiedSymbols.length,
+    sizeClassifiedWeight: safeWeight(sizeClassifiedValue, totalValue),
+    sizeUnclassifiedSymbols,
+  };
 }
 
 /**
@@ -403,12 +467,14 @@ function buildAttentionQueue(params: {
 export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[], context: PortfolioExposureContext = {}): PortfolioExposureSummary {
   const priced = rows.filter((row) => Number.isFinite(row.mktValue) && row.mktValue > 0);
   const totalValue = priced.reduce((acc, row) => acc + row.mktValue, 0);
+  const totalDayPL = priced.reduce((acc, row) => acc + (Number.isFinite(row.dayPL) ? row.dayPL : 0), 0);
   const positions = priced
     .map((row) => ({
       symbol: row.symbol,
       value: row.mktValue,
       weight: safeWeight(row.mktValue, totalValue),
       dayPL: row.dayPL,
+      dayContributionBps: dayContributionBps(row.dayPL, totalValue, totalDayPL),
       totalPL: row.totalPL,
       totalPLPct: row.totalPLPct,
     }))
@@ -450,6 +516,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     marketCapBySymbol: context.marketCapBySymbol,
     bioLinkedSymbols,
   });
+  const classificationCoverage = buildClassificationCoverage(priced, totalValue, context);
 
   const homeBriefLine = buildHomeBriefLine({
     connected: rows.length > 0,
@@ -490,6 +557,7 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     largestTotalPLDriver,
     currencyExposure,
     biopharmaLinks,
+    classificationCoverage,
     weightsReliable,
     homeBriefLine,
     attentionQueue,

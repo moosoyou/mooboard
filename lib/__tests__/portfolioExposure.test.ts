@@ -301,6 +301,41 @@ describe("portfolioExposure", () => {
       expect(summary.composition.sector.classifiedWeight).toBeCloseTo(0.55, 5);
       expect(summary.attentionQueue.find((i) => i.id === "sector-concentration")).toBeUndefined();
     });
+    it("tracks classification coverage and pending symbols without guessing", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 50, costValue: 45, dayPL: 1, totalPL: 5, totalPLPct: 11 },
+          { id: "b", symbol: "ZZZZ", ccy: "USD", mktValue: 30, costValue: 25, dayPL: 0, totalPL: 5, totalPLPct: 20 },
+          { id: "c", symbol: "AAPL", ccy: "USD", mktValue: 20, costValue: 18, dayPL: -1, totalPL: 2, totalPLPct: 11 },
+        ],
+        {
+          sectorBySymbol: { LLY: "Healthcare", AAPL: "Technology" },
+          marketCapBySymbol: { LLY: 700e9 },
+        },
+      );
+
+      expect(summary.classificationCoverage).toEqual(expect.objectContaining({
+        sectorClassifiedCount: 2,
+        sectorUnclassifiedCount: 1,
+        sectorUnclassifiedSymbols: ["ZZZZ"],
+        sizeClassifiedCount: 1,
+        sizeUnclassifiedCount: 2,
+        sizeUnclassifiedSymbols: ["ZZZZ", "AAPL"],
+      }));
+      expect(summary.classificationCoverage.sectorClassifiedWeight).toBeCloseTo(0.7, 5);
+      expect(summary.classificationCoverage.sizeClassifiedWeight).toBeCloseTo(0.5, 5);
+    });
+
+    it("computes single-name day contribution in basis points from priced portfolio value", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 102, costValue: 90, dayPL: 2, totalPL: 12, totalPLPct: 13 },
+        { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 98, costValue: 100, dayPL: -2, totalPL: -2, totalPLPct: -2 },
+      ]);
+
+      expect(summary.totalValue).toBe(200);
+      expect(summary.largestDayDriver?.symbol).toBe("LLY");
+      expect(summary.largestDayDriver?.dayContributionBps).toBeCloseTo(100, 5);
+    });
   });
 
   describe("composition", () => {

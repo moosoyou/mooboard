@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   useBiopharmaCatalysts,
   useBiopharmaEvents,
+  useMarketCaps,
   useProfiles,
   useQuotes,
 } from "@/lib/hooks";
@@ -99,6 +100,11 @@ function sourceLabel(quotes: Quote[] | undefined): string {
   return `Source · ${venues.slice(0, 3).join(" + ")}${venues.length > 3 ? " + more" : ""}`;
 }
 
+function bpsLabel(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return "0 bps";
+  return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(0)} bps`;
+}
+
 export function PMLensHome() {
   const router = useRouter();
   const eq = useWatchlists("equity");
@@ -118,6 +124,7 @@ export function PMLensHome() {
   );
   const portfolioQuotes = useQuotes(portfolioSymbols);
   const portfolioProfiles = useProfiles(portfolioSymbols);
+  const portfolioMarketCaps = useMarketCaps(portfolioSymbols);
   // FX rates so Home weights/sector mix are base-currency (USD) normalized, like
   // the Portfolio page — never native-value mixed. A currency without a live rate
   // leaves that holding unpriced (mktValue 0) rather than fabricating a weight.
@@ -246,11 +253,13 @@ export function PMLensHome() {
       calendarRows: cat?.rows ?? [],
       // Home now FX-normalizes to USD, so weights/sector mix are trustworthy.
       fxConverted: true,
-      sectorBySymbol: Object.fromEntries(
-        Object.entries(portfolioProfiles.data ?? {}).map(([k, v]) => [k, v.sector]),
-      ),
+      sectorBySymbol: (() => {
+        const profileMap = (portfolioProfiles.data ?? {}) as Record<string, { sector?: string }>;
+        return Object.fromEntries(Object.entries(profileMap).map(([k, v]) => [k, v.sector]));
+      })(),
+      marketCapBySymbol: portfolioMarketCaps.data,
     });
-  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data, portfolioProfiles.data, fxRateToUsd]);
+  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data, portfolioProfiles.data, portfolioMarketCaps.data, fxRateToUsd]);
   const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
   const homeSector = portfolioExposure.composition.sector;
   // Home FX-normalizes to USD, so weights are reliable; a holding whose FX rate
@@ -552,7 +561,7 @@ export function PMLensHome() {
                     <span className="block uppercase tracking-wider">Day driver</span>
                     <span className="mt-0.5 block text-[11px] text-text">
                       {portfolioExposure.largestDayDriver
-                        ? homeWeightsReliable ? portfolioExposure.largestDayDriver.symbol : "FX in Portfolio"
+                        ? homeWeightsReliable ? `${portfolioExposure.largestDayDriver.symbol} · ${bpsLabel(portfolioExposure.largestDayDriver.dayContributionBps)}` : "FX in Portfolio"
                         : "—"}
                     </span>
                   </div>
@@ -622,7 +631,9 @@ export function PMLensHome() {
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="text-[10px] uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
                     {homeSector.buckets.some((b) => b.key === "Unclassified") && (
-                      <span className="text-[9px] text-text-faint">{Math.round(homeSector.classifiedWeight * 100)}% classified</span>
+                      <span className="text-[9px] text-text-faint">
+                        {portfolioExposure.classificationCoverage.sectorClassifiedCount}/{portfolioExposure.pricedCount} matched · {fmtWeightPct(homeSector.classifiedWeight * 100)} classified
+                      </span>
                     )}
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-full">
