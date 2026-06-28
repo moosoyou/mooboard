@@ -383,8 +383,8 @@ export function PortfolioPanel({
                         <span className="num text-text-faint">{r.symbol}</span>
                       </span>
                       <span className="flex min-w-0 items-baseline gap-1 sm:hidden">
-                        <span className="num shrink-0 font-semibold text-text">{r.symbol}</span>
-                        <span className="max-w-[96px] truncate text-[9px] text-text-faint">{r.displayName}</span>
+                        <span className="max-w-[112px] truncate font-semibold text-text">{r.displayName}</span>
+                        <span className="num shrink-0 text-[9px] text-text-faint">{r.symbol}</span>
                       </span>
                       <span className="num shrink-0">{r.pct.toFixed(1)}%</span>
                     </span>
@@ -490,8 +490,8 @@ export function PortfolioPanel({
           >
             <div className="min-w-0">
               <div className="sm:hidden">
-                <div className="num truncate font-semibold text-text">{r.symbol}</div>
-                <div className="truncate text-[10px] text-text-faint">{r.displayName}</div>
+                <div className="truncate text-base font-semibold text-text">{r.displayName}</div>
+                <div className="num truncate text-[10px] text-text-faint">{r.symbol}</div>
               </div>
               <div className="hidden sm:block">
                 <div className="truncate font-semibold text-text">{r.displayName}</div>
