@@ -10,11 +10,12 @@ import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
 import { BiopharmaPMLens } from "./BiopharmaPMLens";
 import { CapitalFlow } from "./CapitalFlow";
 import { CatalystCalendar } from "./CatalystCalendar";
+import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 
-type Filter = "all" | EventType | "capital-flow" | "pipeline";
+type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
@@ -23,6 +24,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "clinical", label: "Clinical" },
   { id: "deal", label: "Deal" },
   { id: "capital-flow", label: "Capital Flow" },
+  { id: "guidelines", label: "Guidelines" },
   { id: "regulatory", label: "Regulatory" },
   { id: "commercial", label: "Commercial" },
 ];
@@ -43,6 +45,7 @@ function pathForTab(tab: Filter): string {
   if (tab === "all") return "/biopharma";
   if (tab === "pipeline") return "/biopharma/pipeline";
   if (tab === "capital-flow") return "/biopharma/capital-flow";
+  if (tab === "guidelines") return "/biopharma/guidelines";
   return `/biopharma/${tab}`;
 }
 
@@ -271,6 +274,8 @@ export function BiopharmaBoard() {
             biopharmaEvents={events}
             catalystRows={catalystCalendar?.rows ?? []}
           />
+        ) : filter === "guidelines" ? (
+          <GuidelineMaps />
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
         ) : isError && events.length === 0 ? (
