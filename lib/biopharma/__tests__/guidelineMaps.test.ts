@@ -3,6 +3,7 @@ import {
   GUIDELINE_AUDIT_SOURCES,
   GUIDELINE_MAPS,
   GUIDELINE_PATHWAYS,
+  GUIDELINE_REFERENCE_SOURCES,
   guidelineRegimenIsComplete,
   guidelineSourceIsComplete,
 } from "../guidelineMaps";
@@ -12,10 +13,17 @@ const allowedStatuses = new Set(["Preferred", "Other recommended", "Used in cert
 const expectedDiseases = ["nsclc", "breast", "colorectal", "melanoma", "prostate", "rcc", "myeloma"];
 const expectedNewIndicationPaths = [
   "crc-metastatic-biomarker",
+  "crc-left-ras-wild-type",
+  "crc-braf-v600e",
   "melanoma-metastatic-systemic",
+  "melanoma-brain-metastases",
   "prostate-metastatic-hormone-sensitive",
+  "prostate-mcrpc-hrd-psma",
   "rcc-clear-cell-systemic",
+  "rcc-non-clear-cell",
   "myeloma-ndmm-relapse",
+  "myeloma-transplant-ineligible",
+  "myeloma-triple-class-exposed",
 ];
 
 describe("guideline maps", () => {
@@ -39,11 +47,11 @@ describe("guideline maps", () => {
       expect(path.nodes.length).toBeGreaterThan(0);
       const lines = new Set(path.nodes.map((node) => node.line));
       expect(lines.has("testing")).toBe(true);
-      expect(lines.has("first-line")).toBe(true);
+      expect(lines.has("first-line") || lines.has("second-line-plus")).toBe(true);
       for (const node of path.nodes) {
         expect(guidelineRegimenIsComplete(node)).toBe(true);
         expect(allowedStatuses.has(node.status)).toBe(true);
-        expect(node.citationLocator).toMatch(/Guide \d+|Chapter \d+|metastatic|Metastatic|FDA label|PubMed|ASCO\/CAP|JBCS|Maintenance therapy|Treatment for metastatic cancer|Biomarker testing/);
+        expect(node.citationLocator).toMatch(/Guide \d+|Chapter \d+|chapter|metastatic|Metastatic|FDA label|PubMed|ASCO\/CAP|JBCS|Maintenance therapy|Treatment for metastatic cancer|Biomarker testing/);
         expect(node.source.url).toMatch(/^https:\/\//);
         expect(node.source.body).toMatch(/NCCN|ASCO\/CAP|FDA|JBCS/);
       }
@@ -67,6 +75,16 @@ describe("guideline maps", () => {
       expect(path, pathId).toBeTruthy();
       expect(path?.sourceFrame).toMatch(/NCCN/);
       expect(path?.nodes.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("keeps official reference sources available for dynamic freshness probing", () => {
+    expect(GUIDELINE_REFERENCE_SOURCES.length).toBeGreaterThanOrEqual(10);
+    const urls = new Set(GUIDELINE_REFERENCE_SOURCES.map((source) => source.url));
+    expect(urls.size).toBe(GUIDELINE_REFERENCE_SOURCES.length);
+    for (const source of GUIDELINE_REFERENCE_SOURCES) {
+      expect(guidelineSourceIsComplete(source)).toBe(true);
+      expect(source.url).toMatch(/^https:\/\//);
     }
   });
 

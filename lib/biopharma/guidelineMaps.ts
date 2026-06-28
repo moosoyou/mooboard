@@ -432,6 +432,112 @@ export const GUIDELINE_PATHWAYS: GuidelineSegmentPathway[] = [
     ],
   },
 
+  {
+    id: "crc-left-ras-wild-type",
+    disease: "colorectal",
+    label: "CRC · left-sided RAS/BRAF WT",
+    setting: "Metastatic colon cancer",
+    eligibility: "Left-sided metastatic colon cancer with RAS/BRAF wild-type context",
+    plainLanguage: "This branch expands CRC beyond the generic backbone: sidedness and RAS/BRAF status can shift the biologic partner attached to chemotherapy.",
+    sourceFrame: "NCCN colon patient guideline v2025 biomarker and metastatic-treatment chapters; original Mooboard synthesis",
+    nodes: [
+      node("crc-left-test", "crc-left-ras-wild-type", "testing", "Confirm left-sided primary + RAS/BRAF wild-type", "Context / sequencing", "Metastatic colon cancer before biologic selection", "Before selecting VEGF- vs EGFR-antibody partner", ["primary tumor sidedness", "KRAS/NRAS", "BRAF", "MMR/MSI"], "biomarker", "Sidedness and RAS/BRAF status help explain why two patients with metastatic CRC can receive different biologic partners.", "If RAS/BRAF wild-type and left-sided, EGFR-antibody context becomes commercially and clinically relevant; if not, route to broader chemo/VEGF or biomarker-selected branches.", "Guide 1 testing; metastatic treatment chapter: targeted therapy and biomarker context", [], nccnColon),
+      node("crc-left-egfr-chemo", "crc-left-ras-wild-type", "first-line", "Chemotherapy + EGFR-antibody context", "Used in certain cases", "Left-sided RAS/BRAF wild-type metastatic colon cancer", "Initial systemic treatment family when EGFR-antibody route is suitable", ["FOLFOX/FOLFIRI-family chemotherapy", "cetuximab or panitumumab context"], "targeted", "Shows the left-sided EGFR-antibody branch rather than hiding it under generic chemotherapy.", "Subsequent treatment depends on response, prior biologic, toxicity, and emergence of targeted biomarker options.", "Metastatic treatment chapter: EGFR inhibitors and biomarker context", [{ name: "Erbitux / Vectibix", company: "Eli Lilly / Amgen", status: "approved" }], nccnColon),
+      node("crc-left-vegf-chemo", "crc-left-ras-wild-type", "first-line", "Chemotherapy + VEGF-antibody context", "Other recommended", "Metastatic colon cancer where VEGF route is selected", "Initial systemic treatment family", ["FOLFOX/FOLFIRI/CAPEOX-family chemotherapy", "bevacizumab-family VEGF antibody"], "chemo", "Keeps the VEGF-biologic route visible as the broad metastatic CRC comparator.", "Later-line decisions reassess RAS/BRAF/HER2/NTRK/MSI status and prior biologic exposure.", "Treatment for metastatic cancer; systemic therapy and targeted therapy sections", [{ name: "Avastin", company: "Roche", status: "approved" }], nccnColon),
+      node("crc-left-rechallenge-targeted", "crc-left-ras-wild-type", "second-line-plus", "Later-line EGFR/VEGF or biomarker-directed sequencing", "Used in certain cases", "Metastatic colon cancer after prior biologic/chemotherapy exposure", "Subsequent treatment context", ["EGFR inhibitor context", "VEGF inhibitor context", "HER2/BRAF/NTRK if present"], "conditional", "This node teaches users to read later CRC care as prior-exposure and biomarker constrained, not a simple drug ladder.", "Use the branch only after prior therapy and biomarker context are known.", "Metastatic treatment chapter: subsequent therapy and targeted therapy context", [], nccnColon),
+    ],
+  },
+  {
+    id: "crc-braf-v600e",
+    disease: "colorectal",
+    label: "CRC · BRAF V600E",
+    setting: "Metastatic colon cancer",
+    eligibility: "Metastatic colon cancer with BRAF V600E mutation",
+    plainLanguage: "This branch isolates the BRAF V600E CRC pathway because it behaves differently from ordinary RAS/BRAF-wild-type CRC.",
+    sourceFrame: "NCCN colon patient guideline v2025 biomarker and metastatic-targeted therapy sections",
+    nodes: [
+      node("crc-braf-test", "crc-braf-v600e", "testing", "BRAF V600E identified on molecular testing", "Context / sequencing", "Metastatic colon cancer before targeted sequencing", "Before selecting BRAF-directed later-line route", ["BRAF V600E", "RAS status", "MMR/MSI"], "biomarker", "BRAF V600E creates a distinct CRC targeted-therapy branch and expectation set.", "First-line may still use systemic therapy families; later-line BRAF-directed combinations become relevant when source context supports them.", "Guide 1 testing; metastatic biomarker section: BRAF mutations", [], nccnColon),
+      node("crc-braf-initial", "crc-braf-v600e", "first-line", "Initial systemic therapy with biomarker awareness", "Other recommended", "BRAF V600E metastatic colon cancer", "Initial treatment family", ["chemotherapy backbone", "VEGF/EGFR context per eligibility", "clinical trial context"], "chemo", "Avoids pretending BRAF status alone means immediate BRAF-targeted first-line treatment for every patient.", "On progression or selected context, move to BRAF-directed combination node.", "Treatment for metastatic cancer; BRAF biomarker context", [], nccnColon),
+      node("crc-braf-targeted", "crc-braf-v600e", "second-line-plus", "BRAF-targeted combination context", "Used in certain cases", "BRAF V600E metastatic colon cancer after prior systemic therapy context", "Later-line biomarker-directed route", ["encorafenib-family BRAF inhibition", "EGFR-antibody partner context"], "targeted", "Makes the BRAF commercial branch visible without extrapolating beyond source line context.", "Confirm BRAF V600E and prior-treatment context before reading this as applicable.", "Metastatic biomarker/targeted therapy section: BRAF mutations", [{ name: "Braftovi / Erbitux", company: "Pfizer / Eli Lilly", status: "approved" }], nccnColon),
+      node("crc-braf-msih-exception", "crc-braf-v600e", "second-line-plus", "If dMMR/MSI-H, immunotherapy branch can override", "Context / sequencing", "BRAF V600E with dMMR/MSI-H context", "Cross-branch biomarker override", ["dMMR/MSI-H", "checkpoint inhibitor context"], "io", "Shows that CRC biomarkers interact; BRAF does not erase MSI/MMR logic.", "Route to immunotherapy context when dMMR/MSI-H criteria apply.", "Metastatic treatment chapter: immunotherapy preferred for dMMR/MSI-H cancers", [{ name: "Keytruda / Opdivo ± Yervoy", company: "Merck / BMS", status: "approved" }], nccnColon),
+    ],
+  },
+  {
+    id: "melanoma-brain-metastases",
+    disease: "melanoma",
+    label: "Melanoma · brain metastasis context",
+    setting: "Stage 4 / metastatic melanoma",
+    eligibility: "Metastatic melanoma with brain metastasis or CNS-risk context",
+    plainLanguage: "This branch keeps CNS disease visible because brain metastases can change how clinicians think about systemic IO, targeted therapy, radiation, and surgery sequencing.",
+    sourceFrame: "NCCN melanoma patient guideline v2026 brain metastasis and stage 4 treatment sections",
+    nodes: [
+      node("mel-brain-test", "melanoma-brain-metastases", "testing", "Brain imaging + BRAF status + symptom/steroid context", "Context / sequencing", "Stage 4 melanoma with CNS evaluation", "Before local vs systemic sequencing", ["brain MRI/imaging", "BRAF V600", "symptoms", "steroid need", "number/size of lesions"], "biomarker", "CNS burden can alter the risk/benefit of systemic treatment versus local therapy.", "If small/asymptomatic and systemic candidate, IO or targeted options remain visible; symptomatic/large lesions may need local therapy context.", "Stage 4 melanoma chapter; brain metastasis/local treatment context", [], nccnMelanoma),
+      node("mel-brain-io", "melanoma-brain-metastases", "first-line", "Checkpoint immunotherapy with CNS context", "Used in certain cases", "Metastatic melanoma with brain metastasis where systemic IO is suitable", "Initial systemic treatment family", ["nivolumab/ipilimumab-family", "anti-PD-1 context"], "io", "Connects the CNS setting to the same IO franchise while flagging that symptoms/local therapy matter.", "Local therapy may be used before, after, or with systemic strategy depending on lesion and symptom context.", "Stage 4 metastatic melanoma treatment chapter: systemic therapy and brain metastasis context", [{ name: "Opdivo / Yervoy / Keytruda", company: "BMS / Merck", status: "approved" }], nccnMelanoma),
+      node("mel-brain-braf", "melanoma-brain-metastases", "first-line", "BRAF/MEK targeted therapy when BRAF-mutant", "Used in certain cases", "BRAF V600-mutant melanoma with CNS context", "Initial or urgent-response systemic context", ["BRAF inhibitor", "MEK inhibitor"], "targeted", "BRAF/MEK remains a distinct rapid-response option for BRAF-mutant disease.", "Sequencing versus IO depends on urgency, symptoms, and prior therapy; Mooboard does not turn this into patient advice.", "Biomarker testing and stage 4 systemic therapy sections", [{ name: "Tafinlar/Mekinist; Braftovi/Mektovi", company: "Novartis / Pfizer", status: "approved" }], nccnMelanoma),
+      node("mel-brain-local", "melanoma-brain-metastases", "progression", "Surgery / stereotactic radiation / whole-brain radiation context", "Used in certain cases", "Selected melanoma brain metastasis scenarios", "Local-control context", ["surgery", "stereotactic radiosurgery", "radiation therapy"], "conditional", "Keeps the CNS-local decision visible without implying every brain metastasis needs the same approach.", "After local therapy, reassess systemic IO/targeted strategy and clinical trial context.", "Stage 4 melanoma chapter: local treatment and brain metastasis context", [], nccnMelanoma),
+    ],
+  },
+  {
+    id: "prostate-mcrpc-hrd-psma",
+    disease: "prostate",
+    label: "mCRPC · HRR / PSMA gated",
+    setting: "Metastatic castration-resistant prostate cancer",
+    eligibility: "mCRPC with genomic testing and/or PSMA imaging context",
+    plainLanguage: "This branch separates the mCRPC market into biomarker-gated PARP, imaging-gated PSMA radioligand, taxane, and bone-directed radiopharmaceutical contexts.",
+    sourceFrame: "NCCN advanced-stage prostate patient guideline v2026 mCRPC targeted, imaging, and radiopharmaceutical sections",
+    nodes: [
+      node("pc-mcrpc-test", "prostate-mcrpc-hrd-psma", "testing", "Confirm mCRPC + HRR mutation testing + PSMA imaging context", "Context / sequencing", "Metastatic castration-resistant prostate cancer", "Before selecting targeted, radioligand, or chemotherapy route", ["castrate testosterone", "progression", "HRR/BRCA testing", "PSMA PET/imaging", "bone-only/symptomatic context"], "biomarker", "mCRPC treatment is increasingly biomarker and imaging gated.", "PARP and PSMA routes require different gates; taxane and radiopharmaceutical choices depend on prior exposure and disease distribution.", "Guide 1 common tests; metastatic prostate cancer treatment chapter", [], nccnProstateAdvanced),
+      node("pc-mcrpc-parp", "prostate-mcrpc-hrd-psma", "second-line-plus", "PARP inhibitor context for HRR/BRCA-altered mCRPC", "Used in certain cases", "mCRPC with eligible homologous recombination repair alteration context", "Biomarker-selected later-line or combination context", ["PARP inhibitor", "HRR gene alteration", "BRCA1/2 context"], "targeted", "Makes the HRR/BRCA gate explicit for prostate oncology investors.", "Requires product-specific mutation/prior-therapy context; source-level landscape only.", "Metastatic prostate cancer chapter: targeted therapy and genomic testing context", [{ name: "Lynparza / Talzenna / Akeega", company: "AstraZeneca-Merck / Pfizer / J&J", status: "approved" }], nccnProstateAdvanced),
+      node("pc-mcrpc-psma", "prostate-mcrpc-hrd-psma", "second-line-plus", "PSMA radioligand therapy context", "Used in certain cases", "mCRPC with PSMA-positive imaging and prior-therapy context", "Imaging-gated later-line route", ["PSMA PET/imaging", "lutetium Lu 177 vipivotide tetraxetan context"], "targeted", "PSMA is an imaging gate, not just a drug class; the UI should teach that distinction.", "Confirm PSMA imaging, prior ARPI/taxane context, marrow reserve, and label/source criteria before applicability.", "Metastatic prostate cancer chapter: radiopharmaceuticals and PSMA imaging context", [{ name: "Pluvicto", company: "Novartis", status: "approved" }], nccnProstateAdvanced),
+      node("pc-mcrpc-taxane-radium", "prostate-mcrpc-hrd-psma", "second-line-plus", "Taxane or bone-directed radiopharmaceutical context", "Used in certain cases", "mCRPC after prior androgen-axis therapy with chemo/bone-metastasis context", "Later-line non-biomarker selected route", ["docetaxel/cabazitaxel context", "radium-223 bone-metastasis context"], "chemo", "Keeps older but still important mCRPC markets visible next to precision-oncology routes.", "Choice depends on prior exposure, symptoms, visceral disease, marrow reserve, and bone-metastasis pattern.", "Metastatic prostate cancer treatment chapter: chemotherapy and radiopharmaceuticals", [{ name: "Jevtana / Xofigo", company: "Sanofi / Bayer", status: "approved" }], nccnProstateAdvanced),
+    ],
+  },
+  {
+    id: "rcc-non-clear-cell",
+    disease: "rcc",
+    label: "RCC · non-clear-cell / variant",
+    setting: "Advanced / metastatic kidney cancer",
+    eligibility: "Advanced kidney cancer where histology is non-clear-cell or variant context",
+    plainLanguage: "This branch prevents the IO/TKI clear-cell default from swallowing variant RCC, where evidence and regimen logic can differ.",
+    sourceFrame: "NCCN kidney cancer patient guideline v2026 histology and systemic therapy examples",
+    nodes: [
+      node("rcc-ncc-test", "rcc-non-clear-cell", "testing", "Confirm histology subtype and hereditary/syndrome context", "Context / sequencing", "Advanced kidney cancer before systemic therapy", "Before applying clear-cell pathway assumptions", ["papillary/chromophobe/collecting duct context", "sarcomatoid features", "hereditary syndrome", "clinical trial context"], "biomarker", "Variant RCC is a source of false precision if the UI only shows clear-cell IO/TKI defaults.", "If non-clear-cell is confirmed, use histology-aware systemic therapy and clinical-trial context.", "Guide 1 tests; kidney cancer type/histology and systemic therapy sections", [], nccnKidney),
+      node("rcc-ncc-systemic", "rcc-non-clear-cell", "first-line", "Histology-aware systemic therapy / clinical trial context", "Used in certain cases", "Advanced non-clear-cell RCC", "Initial systemic strategy family", ["cabozantinib-family TKI context", "checkpoint inhibitor context", "clinical trial"], "targeted", "Shows variant RCC as a separate pathway with less one-size-fits-all confidence.", "Later treatment depends on histology, response, prior IO/TKI exposure, and trial availability.", "Guide 3 systemic therapy examples and clinical trial context", [{ name: "Cabometyx / Keytruda", company: "Exelixis / Merck", status: "approved" }], nccnKidney),
+      node("rcc-ncc-local", "rcc-non-clear-cell", "progression", "Local therapy / metastasis-directed context", "Used in certain cases", "Selected advanced RCC patients with lesion-specific decision points", "Local-control context", ["surgery", "radiation", "ablation context"], "conditional", "Keeps lesion-directed care visible in a disease where nephrectomy/local therapy can still matter.", "Reassess systemic sequencing after local-control decision.", "Kidney cancer treatment chapters: surgery/radiation/local treatment context", [], nccnKidney),
+      node("rcc-ncc-later", "rcc-non-clear-cell", "second-line-plus", "Later-line VEGF/MET/TKI or HIF-2α context", "Used in certain cases", "Variant or non-clear-cell RCC after prior systemic therapy", "Subsequent therapy family", ["VEGF/MET/TKI context", "belzutifan context", "trial context"], "targeted", "Keeps follow-on targeted markets visible while preserving histology caveats.", "Applicability requires prior therapy, histology, toxicity, and source-specific context.", "Guide 3 systemic therapy examples: targeted therapy examples", [{ name: "Cabometyx / Welireg", company: "Exelixis / Merck", status: "approved" }], nccnKidney),
+    ],
+  },
+  {
+    id: "myeloma-transplant-ineligible",
+    disease: "myeloma",
+    label: "Myeloma · transplant-ineligible",
+    setting: "Newly diagnosed multiple myeloma",
+    eligibility: "Active newly diagnosed myeloma where transplant is not planned upfront or patient is transplant-ineligible",
+    plainLanguage: "This branch separates transplant-ineligible care from transplant-eligible induction/collection, which is essential for understanding duration, maintenance, and market exposure.",
+    sourceFrame: "NCCN multiple myeloma patient guideline v2026 transplant eligibility and treatment overview sections",
+    nodes: [
+      node("mm-ti-test", "myeloma-transplant-ineligible", "testing", "Assess frailty, transplant eligibility, renal/bone disease, cytogenetic risk", "Context / sequencing", "Newly diagnosed active multiple myeloma", "Before initial regimen and duration planning", ["transplant eligibility", "frailty", "renal function", "cytogenetic risk", "bone disease"], "biomarker", "Transplant eligibility changes the journey architecture more than one drug choice.", "If transplant-ineligible or deferring transplant, continuous or fixed-duration multi-drug regimens and maintenance logic become the central path.", "Guide 1 tests; treatment overview; transplant eligibility context", [], nccnMyeloma),
+      node("mm-ti-initial", "myeloma-transplant-ineligible", "first-line", "Initial multi-drug non-transplant regimen", "Preferred", "Transplant-ineligible or non-transplant-frontline myeloma", "Initial systemic therapy family", ["anti-CD38 antibody context", "proteasome inhibitor", "immunomodulatory drug", "steroid"], "targeted", "Shows that first-line myeloma is class-combination architecture, not a single product line.", "After response, continue planned therapy/maintenance or adjust for toxicity and frailty.", "Guide 3 medications; treatment overview preference-tier language", [{ name: "Darzalex / Revlimid / Velcade / Sarclisa", company: "J&J / BMS / Takeda / Sanofi", status: "approved" }], nccnMyeloma),
+      node("mm-ti-maintenance", "myeloma-transplant-ineligible", "maintenance", "Continuation or maintenance-style therapy", "Continuation maintenance", "Myeloma after initial response without upfront transplant", "Maintenance / continuation phase", ["lenalidomide-family", "risk-adapted continuation context"], "conditional", "This turns duration into a visible commercial and patient-journey node.", "If progression occurs, use relapse map based on prior exposure and refractoriness.", "Maintenance therapy section; treatment overview duration context", [{ name: "Revlimid", company: "BMS", status: "approved" }], nccnMyeloma),
+      node("mm-ti-relapse", "myeloma-transplant-ineligible", "second-line-plus", "Relapse therapy based on prior exposure / refractoriness", "Used in certain cases", "Relapsed myeloma after non-transplant frontline therapy", "First relapse or later relapse family", ["CD38 switch/reuse context", "PI/IMiD/steroid combinations", "BCMA/GPRC5D later context"], "targeted", "Shows how relapse choices depend on what the patient already saw upfront.", "Escalate to BCMA/GPRC5D/CAR-T/bispecific context only when line and eligibility support it.", "Chapter 6 treatment for progression and relapse; medication table", [{ name: "Carvykti / Tecvayli / Talvey / Elrexfio", company: "J&J-Legend / J&J / Pfizer", status: "approved" }], nccnMyeloma),
+    ],
+  },
+  {
+    id: "myeloma-triple-class-exposed",
+    disease: "myeloma",
+    label: "Myeloma · triple-class exposed",
+    setting: "Relapsed/refractory multiple myeloma",
+    eligibility: "Relapsed/refractory myeloma after exposure to PI, IMiD, and anti-CD38 therapy context",
+    plainLanguage: "This branch isolates the high-innovation late-line myeloma setting where BCMA, GPRC5D, CAR-T, and bispecific products compete.",
+    sourceFrame: "NCCN multiple myeloma patient guideline v2026 progression/relapse and medication table sections",
+    nodes: [
+      node("mm-tce-test", "myeloma-triple-class-exposed", "testing", "Confirm prior PI/IMiD/CD38 exposure, fitness, access, and disease tempo", "Context / sequencing", "Relapsed/refractory myeloma after multiple prior therapies", "Before selecting cellular or bispecific route", ["proteasome inhibitor exposure", "IMiD exposure", "anti-CD38 exposure", "BCMA prior exposure", "infection/cytopenia risk"], "biomarker", "Triple-class exposure is the gateway to the most competitive late-line myeloma innovation zone.", "Product choice depends on prior BCMA, logistics, disease tempo, organ function, cytopenias, infection risk, and access.", "Chapter 6 progression/relapse; medication table", [], nccnMyeloma),
+      node("mm-tce-bcma-car-t", "myeloma-triple-class-exposed", "second-line-plus", "BCMA CAR-T context", "Used in certain cases", "Relapsed/refractory myeloma with CAR-T eligibility/access", "Cell therapy route", ["BCMA CAR-T", "apheresis/manufacturing", "bridging therapy context"], "targeted", "CAR-T has a different operating model from off-the-shelf bispecifics; users should see it as a distinct branch.", "Requires eligibility, logistics, prior exposure, infection/cytopenia assessment, and product-specific criteria.", "Chapter 6 progression/relapse; medication table: CAR-T / BCMA context", [{ name: "Carvykti / Abecma", company: "J&J-Legend / BMS-2seventy", status: "approved" }], nccnMyeloma),
+      node("mm-tce-bispecific", "myeloma-triple-class-exposed", "second-line-plus", "BCMA or GPRC5D bispecific antibody context", "Used in certain cases", "Relapsed/refractory myeloma where bispecific therapy is selected", "Off-the-shelf immune therapy route", ["BCMA bispecific", "GPRC5D bispecific", "infection monitoring", "CRS/ICANS context"], "io", "Bispecifics create a separate commercial and clinical branch from CAR-T despite overlapping targets.", "Prior BCMA exposure, infection risk, step-up dosing logistics, and target choice matter.", "Chapter 6 progression/relapse; medication table: bispecific antibody context", [{ name: "Tecvayli / Talvey / Elrexfio", company: "J&J / Pfizer", status: "approved" }], nccnMyeloma),
+      node("mm-tce-noncellular", "myeloma-triple-class-exposed", "second-line-plus", "Non-cellular salvage combinations / clinical trial context", "Used in certain cases", "Relapsed/refractory myeloma not routed to CAR-T/bispecific or after prior targeted immunotherapy", "Fallback / trial context", ["selinexor context", "alkylator/steroid combinations", "clinical trial"], "conditional", "Prevents the UI from pretending every late-line myeloma patient can receive the newest immunotherapy.", "Use when eligibility, prior exposure, access, or disease factors make other strategies more appropriate.", "Chapter 6 progression/relapse; medication table and clinical trial context", [{ name: "Xpovio", company: "Karyopharm", status: "approved" }], nccnMyeloma),
+    ],
+  },
+
 ];
 
 export const GUIDELINE_MAPS: GuidelineMap[] = [
@@ -511,6 +617,20 @@ export const GUIDELINE_MAPS: GuidelineMap[] = [
 ];
 
 export const GUIDELINE_AUDIT_SOURCES = [ascoNsclcDa, ascoNsclcNonDa];
+
+export const GUIDELINE_REFERENCE_SOURCES: GuidelineSource[] = [
+  nccnNsclc,
+  nccnBreast,
+  fdaEnhertu,
+  jbcsHer2Low,
+  ascoCapHer2Testing,
+  nccnColon,
+  nccnMelanoma,
+  nccnProstateAdvanced,
+  nccnKidney,
+  nccnMyeloma,
+  ...GUIDELINE_AUDIT_SOURCES,
+];
 
 export const GUIDELINE_SCOPE_ROADMAP = [
   { indication: "Colorectal cancer", sourcePlan: "NCCN/ESMO/ASCO + FDA labels", reason: "Clear biomarker forks: MSI-H/dMMR, RAS/RAF, HER2, NTRK, sidedness, later-line targeted options" },

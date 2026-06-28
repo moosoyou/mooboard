@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   GUIDELINE_MAPS,
   getGuidelineMap,
@@ -77,6 +77,40 @@ function DetailPanel({ node, path }: { node: GuidelineRegimenNode; path: Guideli
   );
 }
 
+type SourceWatchSummary = {
+  checkedAt: string;
+  sourceCount: number;
+  unreachable: number;
+  reviewNeeded: boolean;
+  policy: string;
+  sources: { body: string; title: string; url: string; ok: boolean; status: number | null; lastModified: string | null; etag: string | null; baselineVersion: string; baselineVerified: string }[];
+};
+
+function SourceFreshnessStrip({ data }: { data: SourceWatchSummary | null }) {
+  if (!data) {
+    return <div className="rounded-2xl border border-border bg-panel-2/55 px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint">Source watch · checking official references…</div>;
+  }
+  const flagged = data.sources.filter((source) => !source.ok);
+  const sampled = data.sources.slice(0, 4);
+  return (
+    <section className={`rounded-2xl border px-3 py-2 ${data.reviewNeeded ? "border-down/35 bg-down/[0.06]" : "border-accent/25 bg-accent/[0.055]"}`}>
+      <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-wider">
+        <span className={data.reviewNeeded ? "text-down" : "text-accent"}>Source watch</span>
+        <span className="text-text-faint">{data.sourceCount} official references probed</span>
+        <span className="text-text-faint">· {data.unreachable === 0 ? "all reachable" : `${data.unreachable} needs review`}</span>
+        <span className="text-text-faint">· treatment copy is not auto-mutated</span>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {(flagged.length ? flagged : sampled).map((source) => (
+          <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className={`rounded-full border px-2 py-0.5 text-[10px] ${source.ok ? "border-border bg-panel text-text-faint" : "border-down/30 bg-down/[0.08] text-down"}`}>
+            {source.body} {source.status ?? "ERR"}{source.lastModified ? " · updated header" : ""}
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function PathwayBoard({ path, selectedId, onSelect }: { path: GuidelineSegmentPathway; selectedId: string; onSelect: (id: string) => void }) {
   const selected = path.nodes.find((n) => n.id === selectedId) ?? path.nodes[0];
   return <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"><div className="min-w-0 rounded-3xl border border-border bg-panel p-3 sm:p-4"><div className="mb-4 border-b border-border pb-3"><div className="text-[10px] uppercase tracking-wider text-text-faint">{path.sourceFrame}</div><h3 className="mt-1 text-lg font-semibold text-text">{path.label}</h3><p className="mt-1 max-w-3xl text-xs leading-relaxed text-text-dim">{path.plainLanguage}</p></div><div className="grid gap-3 xl:grid-cols-5">{LINE_ORDER.map((line) => { const nodes = path.nodes.filter((n) => n.line === line); return <div key={line} className="rounded-2xl border border-border bg-panel-2/35 p-3"><div className="mb-3 text-center text-[10px] font-semibold uppercase tracking-wider text-text-faint">{LINE_LABELS[line]}</div><div className="space-y-2">{nodes.length === 0 ? <div className="rounded-xl border border-dashed border-border px-2 py-6 text-center text-[10px] text-text-faint">No node in this line</div> : nodes.map((node) => <RegimenCard key={node.id} node={node} selected={selected?.id === node.id} onSelect={() => onSelect(node.id)} />)}</div></div>; })}</div></div>{selected && <DetailPanel node={selected} path={path} />}</section>;
@@ -89,6 +123,16 @@ export function GuidelineMaps() {
   const [segmentId, setSegmentId] = useState(pathways[0]?.id ?? "");
   const selectedPath = useMemo(() => pathways.find((p) => p.id === segmentId) ?? pathways[0], [pathways, segmentId]);
   const [selectedNodeId, setSelectedNodeId] = useState(selectedPath?.nodes[0]?.id ?? "");
+  const [sourceWatch, setSourceWatch] = useState<SourceWatchSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/biopharma/guideline-sources")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => { if (!cancelled && payload) setSourceWatch(payload); })
+      .catch(() => { if (!cancelled) setSourceWatch(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   function changeDisease(next: GuidelineDiseaseId) {
     const nextPathways = getPathwaysForDisease(next);
@@ -96,5 +140,5 @@ export function GuidelineMaps() {
   }
   function changeSegment(id: string) { const next = pathways.find((p) => p.id === id); setSegmentId(id); setSelectedNodeId(next?.nodes[0]?.id ?? ""); }
 
-  return <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pb-16 pt-4"><section className="relative overflow-hidden rounded-3xl border border-border bg-panel p-4 shadow-[0_24px_80px_rgba(0,0,0,0.18)] sm:p-5"><div className="pointer-events-none absolute inset-0 opacity-70 [background:radial-gradient(circle_at_20%_10%,rgba(219,170,121,0.18),transparent_32%),radial-gradient(circle_at_88%_20%,rgba(255,116,159,0.11),transparent_28%),linear-gradient(135deg,rgba(255,255,255,0.03),transparent)]" /><div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full border border-accent/30 bg-accent/[0.08] px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent">Pathway engine v2</span><span className="rounded-full border border-border bg-panel-2 px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint">Educational landscape only · not medical advice</span></div><h2 className="mt-3 text-2xl font-semibold tracking-tight text-text sm:text-3xl">Guideline Maps</h2><p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-dim">Press a disease, then a patient segment. The map walks left-to-right from testing to first line, progression, maintenance, and later-line options — with source status and asset overlay attached to each node.</p></div><div className="flex flex-wrap gap-2">{GUIDELINE_MAPS.map((m) => <button key={m.id} onClick={() => changeDisease(m.id)} aria-pressed={disease === m.id} className={`rounded-xl border px-3 py-2 text-left transition ${disease === m.id ? "border-accent bg-accent/[0.10] text-accent" : "border-border bg-panel-2/70 text-text-dim hover:text-text"}`}><div className="text-xs font-semibold">{m.disease}</div><div className="text-[10px] text-text-faint">{m.setting}</div></button>)}</div></div></section>{pathways.length > 0 ? <><SegmentSelector pathways={pathways} selectedId={selectedPath?.id ?? ""} onSelect={changeSegment} />{selectedPath && <PathwayBoard path={selectedPath} selectedId={selectedNodeId} onSelect={setSelectedNodeId} />}</> : <section className="rounded-3xl border border-border bg-panel p-5"><h3 className="text-lg font-semibold text-text">{map.disease} regimen-level pathway audit pending</h3><p className="mt-2 max-w-3xl text-sm leading-relaxed text-text-dim">{map.subtitle} This disease is intentionally not expanded to full line-of-therapy regimens until each node is audited against an official guideline source with visible citation locator.</p><div className="mt-4 rounded-xl border border-border bg-panel-2/50 p-3 text-xs leading-relaxed text-text-faint">Source frame: {map.sourceFrame}</div></section>}<section className="rounded-2xl border border-border bg-panel px-4 py-3 text-[11px] leading-relaxed text-text-faint"><span className="font-semibold uppercase tracking-wider text-text-dim">Guardrails:</span> official guideline sources only; regimen status displayed only when sourced; ASCO professional article records are linked as audit context when article text is not automatically accessible; no patient-level advice; no copied tables.</section></div>;
+  return <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pb-16 pt-4"><section className="relative overflow-hidden rounded-3xl border border-border bg-panel p-4 shadow-[0_24px_80px_rgba(0,0,0,0.18)] sm:p-5"><div className="pointer-events-none absolute inset-0 opacity-70 [background:radial-gradient(circle_at_20%_10%,rgba(219,170,121,0.18),transparent_32%),radial-gradient(circle_at_88%_20%,rgba(255,116,159,0.11),transparent_28%),linear-gradient(135deg,rgba(255,255,255,0.03),transparent)]" /><div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full border border-accent/30 bg-accent/[0.08] px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent">Pathway engine v2</span><span className="rounded-full border border-border bg-panel-2 px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint">Educational landscape only · not medical advice</span></div><h2 className="mt-3 text-2xl font-semibold tracking-tight text-text sm:text-3xl">Guideline Maps</h2><p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-dim">Press a disease, then a patient segment. The map walks left-to-right from testing to first line, progression, maintenance, and later-line options — with source status and asset overlay attached to each node.</p></div><div className="flex flex-wrap gap-2">{GUIDELINE_MAPS.map((m) => <button key={m.id} onClick={() => changeDisease(m.id)} aria-pressed={disease === m.id} className={`rounded-xl border px-3 py-2 text-left transition ${disease === m.id ? "border-accent bg-accent/[0.10] text-accent" : "border-border bg-panel-2/70 text-text-dim hover:text-text"}`}><div className="text-xs font-semibold">{m.disease}</div><div className="text-[10px] text-text-faint">{m.setting}</div></button>)}</div></div></section><SourceFreshnessStrip data={sourceWatch} />{pathways.length > 0 ? <><SegmentSelector pathways={pathways} selectedId={selectedPath?.id ?? ""} onSelect={changeSegment} />{selectedPath && <PathwayBoard path={selectedPath} selectedId={selectedNodeId} onSelect={setSelectedNodeId} />}</> : <section className="rounded-3xl border border-border bg-panel p-5"><h3 className="text-lg font-semibold text-text">{map.disease} regimen-level pathway audit pending</h3><p className="mt-2 max-w-3xl text-sm leading-relaxed text-text-dim">{map.subtitle} This disease is intentionally not expanded to full line-of-therapy regimens until each node is audited against an official guideline source with visible citation locator.</p><div className="mt-4 rounded-xl border border-border bg-panel-2/50 p-3 text-xs leading-relaxed text-text-faint">Source frame: {map.sourceFrame}</div></section>}<section className="rounded-2xl border border-border bg-panel px-4 py-3 text-[11px] leading-relaxed text-text-faint"><span className="font-semibold uppercase tracking-wider text-text-dim">Guardrails:</span> official guideline sources only; regimen status displayed only when sourced; ASCO professional article records are linked as audit context when article text is not automatically accessible; no patient-level advice; no copied tables.</section></div>;
 }
