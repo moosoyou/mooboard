@@ -117,7 +117,11 @@ export function PMLensHome() {
   );
   const portfolioQuotes = useQuotes(portfolioSymbols);
   const events = useBiopharmaEvents();
-  const catalysts = useBiopharmaCatalysts(bio.symbols);
+  const catalystSymbols = useMemo(
+    () => [...new Set([...bio.symbols, ...portfolioSymbols])],
+    [bio.symbols, portfolioSymbols],
+  );
+  const catalysts = useBiopharmaCatalysts(catalystSymbols);
   const [loadHelixScene, setLoadHelixScene] = useState(false);
 
   useEffect(() => {
@@ -217,8 +221,11 @@ export function PMLensHome() {
         totalPL: marketValue - costValue,
         totalPLPct: costValue ? ((marketValue - costValue) / costValue) * 100 : 0,
       };
-    }));
-  }, [portfolio.holdings, portfolioQuotes.data]);
+    }), {
+      events: events.data?.events ?? [],
+      calendarRows: cat?.rows ?? [],
+    });
+  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data]);
   const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
   const homePortfolioNeedsFx = portfolioCurrencies.length > 1;
 
@@ -497,7 +504,7 @@ export function PMLensHome() {
                 </p>
               </div>
               {portfolioExposure.connected ? (
-                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-3">
+                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-4">
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top holding</span>
                     <span className="mt-0.5 block text-[11px] text-text">
@@ -516,6 +523,26 @@ export function PMLensHome() {
                       {portfolioCurrencies.length ? portfolioCurrencies.slice(0, 2).join(" + ") : "Pending"}
                     </span>
                   </div>
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
+                    <span className="block uppercase tracking-wider">Bio signals</span>
+                    <span className="mt-0.5 block text-[11px] text-text">
+                      {portfolioExposure.biopharmaLinks.linkedHoldingCount
+                        ? `${fmtPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
+                        : "No exact links"}
+                    </span>
+                  </div>
+                  {portfolioExposure.biopharmaLinks.linkedHoldingCount > 0 && (
+                    <div className="sm:col-span-4 rounded-lg border border-accent-3/20 bg-accent-3/[0.04] px-2 py-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                        <span className="uppercase tracking-wider text-accent-3/90">Portfolio bio overlay</span>
+                        {portfolioExposure.biopharmaLinks.holdings.slice(0, 3).map((item) => (
+                          <span key={item.symbol} className="font-mono text-text-faint">
+                            {item.symbol} {fmtPct(item.weight * 100)} · {item.tapeEvents.length} tape/{item.catalystRows.length} cal
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
