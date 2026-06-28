@@ -1,0 +1,109 @@
+import type { SnapshotStore } from "./snapshotStore";
+import type { TrialSnapshot } from "./trialSnapshot";
+import type { MaterialChange } from "./trialDiff";
+
+/**
+ * IndexedDB implementation of SnapshotStore — a new, separate client store
+ * (`mooboard.trialChanges`), independent of the existing `mooboard.*.v1`
+ * localStorage config. This is the ONLY concrete storage impl; everything else
+ * goes through the `SnapshotStore` interface, so it can be replaced wholesale.
+ */
+const DB_NAME = "mooboard.trialChanges";
+const DB_VERSION = 1;
+const SNAPSHOTS = "snapshots";
+const CHANGES = "changes";
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SNAPSHOTS)) {
+        db.createObjectStore(SNAPSHOTS, { keyPath: "nctId" });
+      }
+      if (!db.objectStoreNames.contains(CHANGES)) {
+        const changes = db.createObjectStore(CHANGES, { keyPath: "id", autoIncrement: true });
+        changes.createIndex("nctId", "nctId", { unique: false });
+        changes.createIndex("detectedAt", "detectedAt", { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export function createIndexedDbSnapshotStore(): SnapshotStore {
+  // A single lazily-opened connection, reused across calls.
+  let dbPromise: Promise<IDBDatabase> | null = null;
+  const db = () => (dbPromise ??= openDb());
+
+  return {
+    async getSnapshot(nctId) {
+      try {
+        const conn = await db();
+        const tx = conn.transaction(SNAPSHOTS, "readonly");
+        const value = await reqToPromise<TrialSnapshot | undefined>(tx.objectStore(SNAPSHOTS).get(nctId));
+        return value ?? null;
+      } catch {
+        return null; // store unavailable (e.g. SSR / private mode) — degrade quietly
+      }
+    },
+
+    async putSnapshot(s) {
+      try {
+        const conn = await db();
+        const tx = conn.transaction(SNAPSHOTS, "readwrite");
+        tx.objectStore(SNAPSHOTS).put(s);
+        await txDone(tx);
+      } catch {
+        /* no-op when the store is unavailable */
+      }
+    },
+
+    async appendChanges(changes) {
+      if (!changes.length) return;
+      try {
+        const conn = await db();
+        const tx = conn.transaction(CHANGES, "readwrite");
+        const store = tx.objectStore(CHANGES);
+        for (const c of changes) store.add(c);
+        await txDone(tx);
+      } catch {
+        /* no-op */
+      }
+    },
+
+    async listChanges(filter) {
+      try {
+        const conn = await db();
+        const tx = conn.transaction(CHANGES, "readonly");
+        const all = (await reqToPromise<MaterialChange[]>(tx.objectStore(CHANGES).getAll())) ?? [];
+        const idSet = filter.nctIds?.length ? new Set(filter.nctIds) : null;
+        return all
+          .filter((c) => (!idSet || idSet.has(c.nctId)) && (!filter.since || c.detectedAt >= filter.since))
+          .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : a.detectedAt > b.detectedAt ? -1 : 0));
+      } catch {
+        return [];
+      }
+    },
+  };
+}
