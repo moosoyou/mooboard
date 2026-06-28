@@ -466,7 +466,7 @@ export function PortfolioPanel({
 
       {/* Holdings */}
       <div className="min-w-0">
-        <div className="grid grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+        <div className="hidden grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint sm:grid">
           <span>Company</span>
           <span className="text-right">Shares</span>
           <span className="text-right">Last</span>
@@ -484,7 +484,7 @@ export function PortfolioPanel({
           <div
             key={r.id}
             onClick={() => onSelect(r.symbol)}
-            className={`grid cursor-pointer grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] items-center gap-2 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60 ${
+            className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border/40 px-4 py-3 text-sm hover:bg-panel-2/60 sm:grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] sm:gap-2 sm:py-2.5 ${
               editingId === r.id ? "bg-accent/10 ring-1 ring-inset ring-accent/40" : ""
             }`}
           >
@@ -503,13 +503,13 @@ export function PortfolioPanel({
                 </div>
               </div>
             </div>
-            <span className="num text-right text-text-dim">{r.shares}</span>
-            <span className="num text-right text-text-dim">
+            <span className="num hidden text-right text-text-dim sm:block">{r.shares}</span>
+            <span className="num hidden text-right text-text-dim sm:block">
               {fmtPrice(r.price)}
               <span className="ml-1 text-[9px] text-text-faint">{r.ccy}</span>
             </span>
-            <span className="num text-right text-text">{cur(r.mktValue, base)}</span>
-            <div className="text-right">
+            <span className="num col-start-1 row-start-2 text-left text-xs text-text sm:col-auto sm:row-auto sm:text-right sm:text-sm">{cur(r.mktValue, base)}</span>
+            <div className="col-start-2 row-start-2 text-right sm:col-auto sm:row-auto">
               <div className={`num ${colorClass(r.totalPL)}`}>
                 {(r.totalPL >= 0 ? "+" : "") + cur(r.totalPL, base)}
               </div>
@@ -517,7 +517,7 @@ export function PortfolioPanel({
                 {fmtPct(r.totalPLPct)}
               </div>
             </div>
-            <div className="flex items-center justify-end gap-1">
+            <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 self-start sm:col-auto sm:row-auto sm:self-center">
               <button
                 onClick={(e) => {
                   e.stopPropagation();
