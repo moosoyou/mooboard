@@ -3,6 +3,7 @@ import {
   GUIDELINE_AUDIT_SOURCES,
   GUIDELINE_MAPS,
   GUIDELINE_PATHWAYS,
+  GUIDELINE_SCOPE_ROADMAP,
   guidelineRegimenIsComplete,
   guidelineSourceIsComplete,
 } from "../guidelineMaps";
@@ -18,7 +19,7 @@ describe("guideline maps", () => {
         expect(node.label).toBeTruthy();
         expect(guidelineSourceIsComplete(node.source)).toBe(true);
         expect(node.source.url).toMatch(/^https:\/\//);
-        expect(node.source.body).toMatch(/NCCN|ASCO|ESMO|EHA|ESC|AHA|ADA|ACR|GOLD|GINA|IDSA|CDC|WHO/);
+        expect(node.source.body).toMatch(/NCCN|ASCO|ASCO\/CAP|ESMO|EHA|ESC|AHA|ADA|ACR|GOLD|GINA|IDSA|CDC|WHO|FDA|JBCS/);
       }
     }
   });
@@ -35,7 +36,7 @@ describe("guideline maps", () => {
       for (const node of path.nodes) {
         expect(guidelineRegimenIsComplete(node)).toBe(true);
         expect(allowedStatuses.has(node.status)).toBe(true);
-        expect(node.citationLocator).toMatch(/Guide \d+/);
+        expect(node.citationLocator).toMatch(/Guide \d+|FDA label|PubMed|ASCO\/CAP|JBCS/);
         expect(node.source.url).toMatch(/^https:\/\//);
       }
     }
@@ -52,7 +53,7 @@ describe("guideline maps", () => {
     const nsclcPaths = GUIDELINE_PATHWAYS.filter((p) => p.disease === "nsclc");
     const breastPaths = GUIDELINE_PATHWAYS.filter((p) => p.disease === "breast");
     expect(nsclcPaths.length).toBeGreaterThanOrEqual(4);
-    expect(breastPaths.map((p) => p.id)).toEqual(["breast-hr-her2-negative", "breast-her2-positive", "breast-tnbc"]);
+    expect(breastPaths.map((p) => p.id)).toEqual(["breast-hr-her2-negative", "breast-her2-positive", "breast-tnbc", "breast-her2-low-ultralow"]);
   });
 
   it("keeps ASCO professional records as audit context when article text is not accessible", () => {
@@ -61,6 +62,21 @@ describe("guideline maps", () => {
       expect(source.body).toBe("ASCO");
       expect(source.status).toBe("needs-professional-audit");
       expect(source.url).toContain("pubmed.ncbi.nlm.nih.gov");
+    }
+  });
+
+  it("keeps the next guideline scope queue explicit without rendering unsupported treatment claims", () => {
+    expect(GUIDELINE_SCOPE_ROADMAP.length).toBeGreaterThanOrEqual(5);
+    expect(GUIDELINE_SCOPE_ROADMAP.map((item) => item.indication)).toEqual([
+      "Colorectal cancer",
+      "Melanoma",
+      "Prostate cancer",
+      "Renal cell carcinoma",
+      "Multiple myeloma",
+    ]);
+    for (const item of GUIDELINE_SCOPE_ROADMAP) {
+      expect(item.sourcePlan).toMatch(/NCCN|ESMO|ASCO|FDA|EAU|IMWG/);
+      expect(item.reason).toBeTruthy();
     }
   });
 });

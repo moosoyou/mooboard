@@ -95,6 +95,36 @@ const nccnBreast: GuidelineSource = {
   note: "Open NCCN patient guideline in Spanish; regimen/status labels are transformed into English Mooboard pathway nodes without reproducing source tables.",
 };
 
+const fdaEnhertu: GuidelineSource = {
+  body: "FDA",
+  title: "ENHERTU Prescribing Information",
+  url: "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761139s041s043lbl.pdf",
+  versionOrYear: "FDA label, 2026; HER2-low and HER2-ultralow metastatic breast cancer indication in section 1.3",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Official US label used only for eligibility/line-context facts; Mooboard does not infer broader guideline preference from the label.",
+};
+
+const jbcsHer2Low: GuidelineSource = {
+  body: "JBCS",
+  title: "Trastuzumab deruxtecan for HER2-low advanced or metastatic breast cancer: Japanese Breast Cancer Society Clinical Practice Guidelines",
+  url: "https://pubmed.ncbi.nlm.nih.gov/38433181/",
+  versionOrYear: "Breast Cancer, 2024; recommendation strength 1, evidence moderate for post-chemotherapy HER2-low unresectable/metastatic population",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Peer-reviewed official society guideline abstract verifies recommendation context; full-text table text is not reproduced.",
+};
+
+const ascoCapHer2Testing: GuidelineSource = {
+  body: "ASCO/CAP",
+  title: "Standardized pathology report for HER2 testing in compliance with 2023 ASCO/CAP updates and 2023 ESMO consensus statements on HER2-low breast cancer",
+  url: "https://pubmed.ncbi.nlm.nih.gov/37770765/",
+  versionOrYear: "Virchows Archiv, 2024; pathology standardization aligned to 2023 ASCO/CAP update and ESMO HER2-low consensus statements",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Used to support HER2-low testing/interpretation context, not treatment sequencing.",
+};
+
 const ascoNsclcDa: GuidelineSource = {
   body: "ASCO",
   title: "Therapy for Stage IV Non-Small Cell Lung Cancer With Driver Alterations: ASCO Living Guideline, Version 2024.3",
@@ -259,6 +289,22 @@ export const GUIDELINE_PATHWAYS: GuidelineSegmentPathway[] = [
       node("breast-tnbc-later", "breast-tnbc", "second-line-plus", "Third-line+ systemic chemotherapy or biomarker-directed therapy", "Other recommended", "Metastatic TNBC after earlier lines", "Third-line and later options", ["systemic chemotherapy", "targeted therapy for biomarker-positive tumors", "T-DXd in listed other-recommendation context"], "conditional", "This card keeps later-line TNBC from looking like one regimen; it is a decision bucket driven by prior exposure and biomarkers.", "Useful-in-some-cases options include NTRK, MSI-H/dMMR, TMB-H, RET, and selected PIK3CA contexts.", "Guide 6 third-line and later; other recommendations; useful in some cases", [{ name: "Enhertu", company: "AstraZeneca / Daiichi Sankyo", status: "approved" }, { name: "Keytruda", company: "Merck", status: "approved" }], nccnBreast),
     ],
   },
+  {
+    id: "breast-her2-low-ultralow",
+    disease: "breast",
+    label: "HER2-low / ultralow ADC context",
+    setting: "Metastatic breast cancer",
+    eligibility: "HER2-low IHC 1+ or IHC 2+/ISH-; HER2-ultralow IHC 0 with membrane staining where label-supported",
+    plainLanguage: "This is a cross-cutting ADC eligibility branch, not a separate breast cancer subtype. It helps users see when T-DXd becomes relevant after endocrine therapy or chemotherapy context.",
+    sourceFrame: "FDA label section 1.3 + JBCS HER2-low guideline abstract + ASCO/CAP/ESMO testing context",
+    nodes: [
+      node("breast-her2low-test", "breast-her2-low-ultralow", "testing", "Confirm HER2-low or HER2-ultralow expression with appropriate testing", "Context / sequencing", "Metastatic breast cancer being evaluated for HER2-expression-directed ADC eligibility", "Before applying HER2-low/ultralow ADC label context", ["HER2 IHC 1+", "HER2 IHC 2+/ISH-", "HER2-ultralow IHC 0 with membrane staining", "FDA-authorized test context"], "biomarker", "HER2-low is an eligibility signal for a specific ADC strategy rather than a standalone disease subtype.", "After testing, apply the line/context node that matches HR status and prior endocrine or chemotherapy exposure.", "ASCO/CAP 2023 update and ESMO HER2-low consensus context; FDA label section 1.3 selection language", [], ascoCapHer2Testing),
+      node("breast-her2low-anchor", "breast-her2-low-ultralow", "first-line", "Start from the underlying HR+/HER2- or TNBC pathway", "Context / sequencing", "HER2-low/ultralow metastatic breast cancer before ADC eligibility is met", "Initial treatment remains subtype- and biomarker-directed", ["HR+/HER2- endocrine-based pathway", "TNBC chemo/IO/PARP pathway", "HER2-expression testing"], "conditional", "This guardrail keeps HER2-low from being presented as the default first-line treatment branch for every patient.", "Move to T-DXd only when the official label or society-guideline prior-therapy context is met.", "FDA label section 1.3; JBCS CQ34 context", [], fdaEnhertu),
+      node("breast-her2low-hr-tdxd", "breast-her2-low-ultralow", "second-line-plus", "Trastuzumab deruxtecan for HR+ HER2-low/ultralow after endocrine progression", "Other recommended", "Unresectable or metastatic HR-positive HER2-low or HER2-ultralow breast cancer", "After progression on one or more endocrine therapies in the metastatic setting", ["trastuzumab deruxtecan"], "adc", "This is the label-supported HR+ HER2-low/ultralow ADC route after endocrine therapy progression.", "If chemotherapy exposure, HR status, or HER2 score differs, use the separate HER2-low post-chemotherapy node or the underlying subtype pathway.", "FDA label section 1.3 HER2-low and HER2-ultralow metastatic breast cancer", [{ name: "Enhertu", company: "AstraZeneca / Daiichi Sankyo", status: "approved" }], fdaEnhertu),
+      node("breast-her2low-chemo-tdxd", "breast-her2-low-ultralow", "second-line-plus", "Trastuzumab deruxtecan for HER2-low after prior chemotherapy", "Other recommended", "Unresectable or metastatic HER2-low breast cancer", "After prior chemotherapy in the metastatic setting, or recurrence during/within 6 months of adjuvant chemotherapy", ["trastuzumab deruxtecan"], "adc", "This is the broader HER2-low post-chemotherapy ADC route, distinct from the HR+ endocrine-progression label language.", "The JBCS guideline abstract also supports this as a recommended option in unresectable/metastatic HER2-low disease after chemotherapy.", "FDA label section 1.3; JBCS CQ34 recommendation context", [{ name: "Enhertu", company: "AstraZeneca / Daiichi Sankyo", status: "approved" }], fdaEnhertu),
+      node("breast-her2low-jbcs", "breast-her2-low-ultralow", "second-line-plus", "JBCS guideline: T-DXd recommended after chemotherapy for HER2-low metastatic disease", "Other recommended", "Unresectable or metastatic HER2-low breast cancer previously treated with chemotherapy for metastatic disease", "Official academic society recommendation context", ["trastuzumab deruxtecan", "HER2-low companion diagnostic context"], "adc", "Adds an academic guideline anchor separate from the FDA label, with recommendation strength and evidence grade visible in the source audit.", "Use this as supporting landscape context rather than as a different drug option from the FDA-label T-DXd nodes.", "JBCS CQ34 systemic treatment recommendation; PubMed PMID 38433181", [{ name: "Enhertu", company: "AstraZeneca / Daiichi Sankyo", status: "approved" }], jbcsHer2Low),
+    ],
+  },
 ];
 
 export const GUIDELINE_MAPS: GuidelineMap[] = [
@@ -297,6 +343,14 @@ export const GUIDELINE_MAPS: GuidelineMap[] = [
 ];
 
 export const GUIDELINE_AUDIT_SOURCES = [ascoNsclcDa, ascoNsclcNonDa];
+
+export const GUIDELINE_SCOPE_ROADMAP = [
+  { indication: "Colorectal cancer", sourcePlan: "NCCN/ESMO/ASCO + FDA labels", reason: "Clear biomarker forks: MSI-H/dMMR, RAS/RAF, HER2, NTRK, sidedness, later-line targeted options" },
+  { indication: "Melanoma", sourcePlan: "NCCN/ESMO/ASCO + FDA labels", reason: "Clean adjuvant/metastatic split with BRAF/MEK, IO-combo, relatlimab/nivolumab, TIL context" },
+  { indication: "Prostate cancer", sourcePlan: "NCCN/ESMO/EAU/ASCO + FDA labels", reason: "High user value across mHSPC, mCRPC, ARPI, PARP, PSMA radioligand, chemo sequencing" },
+  { indication: "Renal cell carcinoma", sourcePlan: "NCCN/ESMO/ASCO + FDA labels", reason: "Line-of-therapy map is readable: IO/TKI, IO/IO, risk group, post-IO/TKI sequencing" },
+  { indication: "Multiple myeloma", sourcePlan: "NCCN/ESMO/IMWG + FDA labels", reason: "Rich but useful pathway: transplant eligibility, maintenance, relapse, BCMA/GPRC5D/FcRH5 immunotherapies" },
+] as const;
 
 export function getGuidelineMap(id: GuidelineDiseaseId): GuidelineMap {
   return GUIDELINE_MAPS.find((m) => m.id === id) ?? GUIDELINE_MAPS[0];
