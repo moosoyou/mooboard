@@ -60,13 +60,16 @@ describe("portfolioExposure", () => {
 
     expect(summary.biopharmaLinks).toEqual(expect.objectContaining({
       linkedHoldingCount: 2,
+      linkedWeight: 1,
       tapeEventCount: 1,
       catalystCount: 2,
       calendarGradeCount: 1,
       timingToVerifyCount: 1,
     }));
     expect(summary.biopharmaLinks.holdings.map((h) => h.symbol)).toEqual(["LLY", "AZN"]);
+    expect(summary.biopharmaLinks.holdings[0]).toEqual(expect.objectContaining({ symbol: "LLY", weight: 0.6, value: 60 }));
     expect(summary.biopharmaLinks.chips).toContain("2 bio-linked holdings");
+    expect(summary.biopharmaLinks.chips).toContain("100% bio signal weight");
     expect(summary.biopharmaLinks.holdings.find((h) => h.symbol === "LLY")?.tapeEvents).toHaveLength(1);
   });
 });

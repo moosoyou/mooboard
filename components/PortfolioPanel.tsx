@@ -199,42 +199,66 @@ export function PortfolioPanel({
           </div>
         </div>
         {exposure.connected ? (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            <ExposureCard
-              label="Concentration"
-              value={exposure.concentrationLabel.replace("-", " ")}
-              sub={exposure.topPosition ? `Top ${exposure.topPosition.symbol} · ${fmtPct(exposure.topPosition.weight * 100)}` : "—"}
-            />
-            <ExposureCard
-              label="Top 3 weight"
-              value={fmtPct(exposure.topThreeWeight * 100)}
-              sub={`${exposure.pricedCount}/${exposure.holdingCount} priced holdings`}
-            />
-            <ExposureCard
-              label="Day driver"
-              value={exposure.largestDayDriver?.symbol ?? "—"}
-              sub={exposure.largestDayDriver ? `${exposure.largestDayDriver.dayPL >= 0 ? "+" : ""}${cur(exposure.largestDayDriver.dayPL, base)}` : "Source pending"}
-              tone={exposure.largestDayDriver?.dayPL}
-            />
-            <ExposureCard
-              label="Currency lead"
-              value={exposure.currencyExposure[0]?.currency ?? "—"}
-              sub={exposure.currencyExposure[0] ? `${fmtPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
-            />
-            <a
-              href="/biopharma/catalyst"
-              className="block rounded-lg border border-border bg-panel p-2.5 transition hover:border-accent/35 hover:bg-panel-2/40"
-            >
-              <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma links</div>
-              <div className="num mt-1 text-sm font-semibold text-text">
-                {exposure.biopharmaLinks.linkedHoldingCount || "—"}
+          <div className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <ExposureCard
+                label="Concentration"
+                value={exposure.concentrationLabel.replace("-", " ")}
+                sub={exposure.topPosition ? `Top ${exposure.topPosition.symbol} · ${fmtPct(exposure.topPosition.weight * 100)}` : "—"}
+              />
+              <ExposureCard
+                label="Top 3 weight"
+                value={fmtPct(exposure.topThreeWeight * 100)}
+                sub={`${exposure.pricedCount}/${exposure.holdingCount} priced holdings`}
+              />
+              <ExposureCard
+                label="Day driver"
+                value={exposure.largestDayDriver?.symbol ?? "—"}
+                sub={exposure.largestDayDriver ? `${exposure.largestDayDriver.dayPL >= 0 ? "+" : ""}${cur(exposure.largestDayDriver.dayPL, base)}` : "Source pending"}
+                tone={exposure.largestDayDriver?.dayPL}
+              />
+              <ExposureCard
+                label="Currency lead"
+                value={exposure.currencyExposure[0]?.currency ?? "—"}
+                sub={exposure.currencyExposure[0] ? `${fmtPct(exposure.currencyExposure[0].weight * 100)} · ${exposure.currencyExposure[0].count} holding${exposure.currencyExposure[0].count === 1 ? "" : "s"}` : "—"}
+              />
+              <a
+                href="/biopharma/catalyst"
+                className="block rounded-lg border border-border bg-panel p-2.5 transition hover:border-accent/35 hover:bg-panel-2/40"
+              >
+                <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma links</div>
+                <div className="num mt-1 text-sm font-semibold text-text">
+                  {exposure.biopharmaLinks.linkedHoldingCount || "—"}
+                </div>
+                <div className="mt-0.5 line-clamp-2 text-[10px] text-text-faint">
+                  {exposure.biopharmaLinks.linkedHoldingCount
+                    ? `${fmtPct(exposure.biopharmaLinks.linkedWeight * 100)} weight · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
+                    : "No exact held-symbol tape/calendar links"}
+                </div>
+              </a>
+            </div>
+            {exposure.biopharmaLinks.linkedHoldingCount > 0 && (
+              <div className="rounded-lg border border-border bg-panel p-2.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma overlay detail</div>
+                  <a href="/biopharma" className="text-[9px] uppercase tracking-wider text-accent hover:underline">Open Biopharma</a>
+                </div>
+                <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {exposure.biopharmaLinks.holdings.slice(0, 6).map((item) => (
+                    <div key={item.symbol} className="rounded border border-border bg-panel-2/60 px-2 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="num text-xs font-semibold text-text">{item.symbol}</span>
+                        <span className="num text-[10px] text-text-faint">{fmtPct(item.weight * 100)}</span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-text-faint">
+                        {item.tapeEvents.length} tape · {item.catalystRows.length} catalyst
+                        {item.catalystRows.some((row) => row.sourceStatus === "timing-to-verify") ? " · timing verify" : ""}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="mt-0.5 line-clamp-2 text-[10px] text-text-faint">
-                {exposure.biopharmaLinks.linkedHoldingCount
-                  ? `${exposure.biopharmaLinks.tapeEventCount} tape · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
-                  : "No exact held-symbol tape/calendar links"}
-              </div>
-            </a>
+            )}
           </div>
         ) : (
           <div className="rounded-lg border border-border bg-panel px-3 py-3 text-xs text-text-faint">
