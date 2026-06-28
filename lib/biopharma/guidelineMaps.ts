@@ -1,4 +1,4 @@
-export type GuidelineDiseaseId = "nsclc" | "breast";
+export type GuidelineDiseaseId = "nsclc" | "breast" | "colorectal" | "melanoma" | "prostate" | "rcc" | "myeloma";
 export type GuidelineTone = "biomarker" | "targeted" | "io" | "chemo" | "endocrine" | "adc" | "conditional";
 export type GuidelineSourceStatus = "source-backed" | "needs-professional-audit";
 export type GuidelineLine = "testing" | "first-line" | "progression" | "maintenance" | "second-line-plus";
@@ -123,6 +123,57 @@ const ascoCapHer2Testing: GuidelineSource = {
   lastVerified: verifiedDate,
   status: "source-backed",
   note: "Used to support HER2-low testing/interpretation context, not treatment sequencing.",
+};
+
+
+const nccnColon: GuidelineSource = {
+  body: "NCCN",
+  title: "NCCN Guidelines for Patients: Colon Cancer",
+  url: "https://www.nccn.org/patients/guidelines/content/PDF/colon-patient.pdf",
+  versionOrYear: "Version 4.2025 — June 27, 2025",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Open NCCN patient guideline; Mooboard converts metastatic/biomarker pathway concepts into original landscape nodes without reproducing source tables.",
+};
+
+const nccnMelanoma: GuidelineSource = {
+  body: "NCCN",
+  title: "NCCN Guidelines for Patients: Melanoma",
+  url: "https://www.nccn.org/patients/guidelines/content/PDF/melanoma-patient.pdf",
+  versionOrYear: "Version 1.2026 — February 17, 2026",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Open NCCN patient guideline; systemic metastatic melanoma branches are summarized into Mooboard pathway nodes.",
+};
+
+const nccnKidney: GuidelineSource = {
+  body: "NCCN",
+  title: "NCCN Guidelines for Patients: Kidney Cancer",
+  url: "https://www.nccn.org/patients/guidelines/content/PDF/kidney-patient.pdf",
+  versionOrYear: "Version 1.2026 — July 24, 2025",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Open NCCN patient guideline; systemic therapy preference tiers are transformed into Mooboard pathway nodes.",
+};
+
+const nccnMyeloma: GuidelineSource = {
+  body: "NCCN",
+  title: "NCCN Guidelines for Patients: Multiple Myeloma",
+  url: "https://www.nccn.org/patients/guidelines/content/PDF/myeloma-patient.pdf",
+  versionOrYear: "Version 4.2026 — November 26, 2025",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Open NCCN patient guideline; transplant/maintenance/relapse treatment families are summarized into original Mooboard nodes.",
+};
+
+const nccnProstateAdvanced: GuidelineSource = {
+  body: "NCCN",
+  title: "NCCN Guidelines for Patients: Advanced-Stage Prostate Cancer",
+  url: "https://www.nccn.org/patients/guidelines/content/PDF/prostate-advanced-patient.pdf",
+  versionOrYear: "Version 5.2026 — January 23, 2026",
+  lastVerified: verifiedDate,
+  status: "source-backed",
+  note: "Open NCCN patient guideline; advanced/metastatic prostate systemic treatment concepts are represented as landscape nodes.",
 };
 
 const ascoNsclcDa: GuidelineSource = {
@@ -305,6 +356,82 @@ export const GUIDELINE_PATHWAYS: GuidelineSegmentPathway[] = [
       node("breast-her2low-jbcs", "breast-her2-low-ultralow", "second-line-plus", "JBCS guideline: T-DXd recommended after chemotherapy for HER2-low metastatic disease", "Other recommended", "Unresectable or metastatic HER2-low breast cancer previously treated with chemotherapy for metastatic disease", "Official academic society recommendation context", ["trastuzumab deruxtecan", "HER2-low companion diagnostic context"], "adc", "Adds an academic guideline anchor separate from the FDA label, with recommendation strength and evidence grade visible in the source audit.", "Use this as supporting landscape context rather than as a different drug option from the FDA-label T-DXd nodes.", "JBCS CQ34 systemic treatment recommendation; PubMed PMID 38433181", [{ name: "Enhertu", company: "AstraZeneca / Daiichi Sankyo", status: "approved" }], jbcsHer2Low),
     ],
   },
+  {
+    id: "crc-metastatic-biomarker",
+    disease: "colorectal",
+    label: "Metastatic colon · biomarker first",
+    setting: "Metastatic colon cancer",
+    eligibility: "Stage 4/metastatic colon cancer where systemic therapy is being selected",
+    plainLanguage: "This branch makes metastatic colon cancer start with molecular testing before chemotherapy, immunotherapy, or targeted treatment selection.",
+    sourceFrame: "NCCN colon patient guideline v2025 Guide 1 and metastatic-treatment chapter; source-backed landscape nodes",
+    nodes: [
+      node("crc-test", "crc-metastatic-biomarker", "testing", "MMR/MSI + RAS/RAF + HER2/NTRK biomarker workup", "Context / sequencing", "Metastatic colon cancer before systemic therapy", "Before first-line or later-line treatment selection", ["dMMR/MSI-H", "KRAS/NRAS", "BRAF V600E", "HER2 amplification", "NTRK fusion", "NGS"], "biomarker", "Colon cancer has multiple treatment-defining biomarkers; the map should not present chemotherapy as the only default.", "dMMR/MSI-H can route toward immunotherapy; RAS/RAF/HER2/NTRK results route targeted options and EGFR-antibody eligibility.", "Guide 1 testing; metastatic cancer biomarker section", [], nccnColon),
+      node("crc-msih-io", "crc-metastatic-biomarker", "first-line", "Immunotherapy for dMMR/MSI-H metastatic disease", "Preferred", "dMMR/MSI-H metastatic colon cancer", "First systemic treatment when dMMR/MSI-H applies", ["checkpoint inhibitor immunotherapy"], "io", "The source notes immunotherapy is preferred for dMMR/MSI-H cancers, creating a distinct non-chemo first branch.", "If not dMMR/MSI-H, move to chemotherapy backbone plus targeted choices based on RAS/BRAF/HER2/NTRK.", "Metastatic treatment chapter: immunotherapy preferred for dMMR/MSI-H cancers", [{ name: "Keytruda / Opdivo ± Yervoy", company: "Merck / BMS", status: "approved" }], nccnColon),
+      node("crc-chemo-backbone", "crc-metastatic-biomarker", "first-line", "Chemotherapy backbone ± targeted therapy", "Other recommended", "Metastatic colon cancer without dMMR/MSI-H-first route", "Initial systemic treatment family", ["FOLFOX/FOLFIRI/CAPEOX-family chemotherapy", "bevacizumab or EGFR-antibody context when eligible"], "chemo", "Keeps the common cytotoxic backbone visible while reminding users that biologic selection depends on biomarkers and sidedness.", "Later-line choices include BRAF-, HER2-, NTRK-, VEGF-, EGFR-, or immunotherapy-directed nodes when the biomarker context applies.", "Treatment for metastatic cancer; systemic therapy and targeted therapy sections", [{ name: "Avastin / Erbitux / Vectibix", company: "Roche / Eli Lilly / Amgen", status: "approved" }], nccnColon),
+      node("crc-braf-her2-ntrk", "crc-metastatic-biomarker", "second-line-plus", "Selected targeted routes: BRAF, HER2, NTRK", "Used in certain cases", "Metastatic colon cancer with actionable BRAF V600E, HER2 amplification, or NTRK fusion", "Later-line or selected biomarker-directed context", ["BRAF-targeted combination", "HER2-directed therapy", "NTRK inhibitor"], "targeted", "This is the Mooboard moat: users can see rare but commercially important biomarker branches without mistaking them for everyone.", "Use only after the corresponding biomarker is present and line/prior-therapy context supports targeted treatment.", "Metastatic biomarker section: BRAF mutations, HER2 amplification, rare actionable biomarkers", [{ name: "Braftovi / Tukysa / Vitrakvi", company: "Pfizer / Pfizer-Seagen / Bayer", status: "approved" }], nccnColon),
+    ],
+  },
+  {
+    id: "melanoma-metastatic-systemic",
+    disease: "melanoma",
+    label: "Metastatic melanoma · IO/BRAF map",
+    setting: "Stage 4 / metastatic melanoma",
+    eligibility: "Unresectable or metastatic cutaneous melanoma systemic therapy context",
+    plainLanguage: "This branch separates immune-checkpoint combinations from BRAF/MEK targeted therapy and keeps TIL/T-VEC/local options as context rather than universal defaults.",
+    sourceFrame: "NCCN melanoma patient guideline v2026 metastatic melanoma/systemic therapy chapters",
+    nodes: [
+      node("mel-test", "melanoma-metastatic-systemic", "testing", "BRAF and broad biomarker / disease-burden assessment", "Context / sequencing", "Metastatic melanoma before systemic treatment", "Before IO vs targeted pathway selection", ["BRAF V600", "PD-L1 context", "brain metastases", "disease tempo"], "biomarker", "BRAF status is the key fork for targeted therapy, while most patients also require IO suitability assessment.", "If BRAF-mutant, both IO and BRAF/MEK targeted routes are visible; if BRAF wild-type, IO routes dominate systemic therapy.", "Guide 1 common tests; biomarker testing section; metastatic melanoma chapter", [], nccnMelanoma),
+      node("mel-io-combo", "melanoma-metastatic-systemic", "first-line", "Immune checkpoint inhibitor regimen", "Preferred", "Metastatic melanoma systemic therapy candidate", "Initial systemic treatment family", ["nivolumab/ipilimumab-family", "nivolumab/relatlimab-family", "anti-PD-1 monotherapy context"], "io", "Checkpoint therapy is the central metastatic melanoma branch and should read as a franchise-level pathway, not as one drug ticker.", "On progression, subsequent immunotherapy, targeted therapy if BRAF-mutant, TIL therapy, clinical trial, radiation/local treatment, or supportive care may apply.", "Stage 4/metastatic melanoma treatment chapter; systemic therapy examples", [{ name: "Opdivo / Yervoy / Opdualag / Keytruda", company: "BMS / Merck", status: "approved" }], nccnMelanoma),
+      node("mel-braf-mek", "melanoma-metastatic-systemic", "first-line", "BRAF + MEK targeted therapy for BRAF-mutant disease", "Other recommended", "BRAF V600-mutant metastatic melanoma", "Initial or subsequent targeted therapy route", ["BRAF inhibitor", "MEK inhibitor"], "targeted", "This branch captures the rapid-response targeted therapy option for BRAF-mutant melanoma.", "Sequencing against IO depends on disease tempo, symptoms, prior therapy, and clinical judgment; Mooboard only shows landscape context.", "Biomarker testing and stage 4 systemic therapy sections", [{ name: "Tafinlar/Mekinist; Braftovi/Mektovi; Zelboraf/Cotellic", company: "Novartis / Pfizer / Roche", status: "approved" }], nccnMelanoma),
+      node("mel-later-til", "melanoma-metastatic-systemic", "second-line-plus", "Later-line cellular/local/clinical-trial context", "Used in certain cases", "Metastatic melanoma after prior systemic treatment or with selected lesion context", "Subsequent treatment context", ["TIL therapy context", "intralesional T-VEC", "radiation/surgery for selected sites", "clinical trial"], "conditional", "Keeps advanced melanoma options visible without implying each applies to every patient.", "Use after confirming prior IO/targeted exposure, lesion accessibility, performance status, and source-specific eligibility.", "Stage 4 metastatic melanoma chapter: systemic treatment, intralesional T-VEC, radiation, surgery, clinical trials", [{ name: "Amtagvi / Imlygic", company: "Iovance / Amgen", status: "approved" }], nccnMelanoma),
+    ],
+  },
+  {
+    id: "prostate-metastatic-hormone-sensitive",
+    disease: "prostate",
+    label: "mHSPC / mCRPC sequencing",
+    setting: "Advanced-stage / metastatic prostate cancer",
+    eligibility: "Regional or metastatic prostate cancer requiring systemic therapy",
+    plainLanguage: "This branch shows prostate cancer as an androgen-axis map first, then layers chemo, PARP, radiopharmaceutical, and PSMA-directed treatment by disease state and biomarkers.",
+    sourceFrame: "NCCN advanced-stage prostate cancer patient guideline v2026 systemic treatment chapters",
+    nodes: [
+      node("pc-test", "prostate-metastatic-hormone-sensitive", "testing", "Stage, castration status, symptoms, and genomic testing", "Context / sequencing", "Advanced-stage prostate cancer before systemic intensification", "Before choosing ADT-only, doublet, triplet, targeted, or radiopharmaceutical route", ["metastatic vs regional", "castration-sensitive vs castration-resistant", "HRR genes", "BRCA1/2", "PSMA expression"], "biomarker", "Prostate treatment only makes sense after disease state and biomarker context are known.", "Hormone-sensitive disease starts with ADT-based intensification; castration-resistant disease opens PARP, chemo, radiopharmaceutical, and PSMA routes.", "Guide 1 common tests; systemic therapy chapter; metastatic prostate cancer treatment chapter", [], nccnProstateAdvanced),
+      node("pc-adt-arpi", "prostate-metastatic-hormone-sensitive", "first-line", "ADT + androgen receptor pathway inhibitor", "Preferred", "Metastatic hormone-sensitive prostate cancer", "Initial systemic intensification family", ["ADT", "abiraterone/enzalutamide/apalutamide/darolutamide-family ARPI"], "endocrine", "The map should show modern prostate first-line care as intensified androgen-axis therapy, not just legacy ADT.", "High-volume or selected patients may also route toward docetaxel-containing intensification.", "Metastatic prostate cancer treatment chapter: hormone therapy and systemic therapy options", [{ name: "Xtandi / Erleada / Nubeqa / Zytiga", company: "Astellas-Pfizer / J&J / Bayer / J&J", status: "approved" }], nccnProstateAdvanced),
+      node("pc-docetaxel-triplet", "prostate-metastatic-hormone-sensitive", "first-line", "ADT + docetaxel ± ARPI intensification", "Other recommended", "Metastatic hormone-sensitive prostate cancer selected for chemotherapy intensification", "Initial systemic intensification context", ["ADT", "docetaxel", "ARPI context"], "chemo", "This keeps triplet/doublet chemo intensification visible without making it universal.", "After progression to castration-resistant disease, reassess prior exposure and biomarkers before PARP, PSMA, or radiopharmaceutical routes.", "Metastatic prostate cancer treatment chapter: chemotherapy and hormone therapy combinations", [{ name: "Taxotere / Nubeqa", company: "Sanofi / Bayer", status: "approved" }], nccnProstateAdvanced),
+      node("pc-mcrpc-targeted", "prostate-metastatic-hormone-sensitive", "second-line-plus", "mCRPC targeted / radiopharmaceutical routes", "Used in certain cases", "Metastatic castration-resistant prostate cancer with biomarker or imaging context", "Later-line selected-treatment family", ["PARP inhibitor for HRR/BRCA context", "PSMA radioligand therapy", "radium-223 bone-metastasis context", "cabazitaxel/docetaxel context"], "targeted", "Commercially important prostate later-line markets are biomarker/imaging-gated; the UI should teach that gate.", "Requires disease state, prior ARPI/taxane exposure, marrow/bone context, HRR mutation, and/or PSMA imaging depending on option.", "Metastatic prostate cancer treatment chapter: targeted therapy, chemotherapy, radiopharmaceuticals", [{ name: "Lynparza / Pluvicto / Xofigo / Jevtana", company: "AstraZeneca-Merck / Novartis / Bayer / Sanofi", status: "approved" }], nccnProstateAdvanced),
+    ],
+  },
+  {
+    id: "rcc-clear-cell-systemic",
+    disease: "rcc",
+    label: "Advanced RCC · IO/TKI map",
+    setting: "Advanced / metastatic kidney cancer",
+    eligibility: "Advanced or metastatic kidney cancer systemic therapy context",
+    plainLanguage: "This branch frames kidney cancer around IO/TKI, IO/IO, VEGF/MET/TKI sequencing, and HIF-2α context.",
+    sourceFrame: "NCCN kidney cancer patient guideline v2026 systemic therapy examples and preference-tier language",
+    nodes: [
+      node("rcc-test", "rcc-clear-cell-systemic", "testing", "Histology, risk group, hereditary context, and treatment fitness", "Context / sequencing", "Advanced kidney cancer before systemic therapy", "Before IO/TKI vs IO/IO or later-line targeted choices", ["clear cell vs non-clear cell", "risk group", "prior nephrectomy", "hereditary/VHL context", "brain/bone disease context"], "biomarker", "RCC treatment differs by histology/risk and is not a single TKI ladder anymore.", "Most first-line source concepts move into IO/TKI or IO/IO families; subsequent treatment depends on prior checkpoint/TKI exposure.", "Guide 1 testing; Guide 3 systemic therapy examples", [], nccnKidney),
+      node("rcc-io-tki", "rcc-clear-cell-systemic", "first-line", "IO + VEGF-TKI combination", "Preferred", "Advanced/metastatic clear cell RCC systemic therapy candidate", "Initial systemic therapy family", ["pembrolizumab/axitinib-family", "pembrolizumab/lenvatinib-family", "nivolumab/cabozantinib-family"], "io", "This is the dominant modern RCC first-line commercial battleground.", "After progression, route depends on the TKI/checkpoint already used and patient-specific toxicity/response context.", "Guide 3 systemic therapy examples and preference-tier explanation", [{ name: "Keytruda/Inlyta; Keytruda/Lenvima; Opdivo/Cabometyx", company: "Merck-Pfizer / Merck-Eisai / BMS-Exelixis", status: "approved" }], nccnKidney),
+      node("rcc-io-io", "rcc-clear-cell-systemic", "first-line", "Nivolumab + ipilimumab IO/IO route", "Other recommended", "Advanced/metastatic RCC selected for IO/IO strategy", "Initial systemic therapy family", ["nivolumab", "ipilimumab"], "io", "Shows that RCC first line can be IO/IO rather than IO/TKI, especially in selected risk contexts.", "Later-line therapy often shifts to VEGF/MET/TKI or HIF-2α options depending on prior treatment.", "Guide 3 systemic therapy examples", [{ name: "Opdivo / Yervoy", company: "BMS", status: "approved" }], nccnKidney),
+      node("rcc-later-targeted", "rcc-clear-cell-systemic", "second-line-plus", "Later-line VEGF/MET/TKI or HIF-2α options", "Used in certain cases", "Advanced/metastatic RCC after prior systemic therapy", "Subsequent systemic therapy family", ["cabozantinib", "lenvatinib + everolimus", "tivozanib", "belzutifan"], "targeted", "Keeps RCC follow-on markets visible and tied to prior IO/TKI exposure.", "HIF-2α and VEGF/MET choices require line/prior-therapy context; do not present as universal first-line choices.", "Guide 3 systemic therapy examples: targeted therapy examples", [{ name: "Cabometyx / Fotivda / Welireg", company: "Exelixis / AVEO-Kyowa Kirin / Merck", status: "approved" }], nccnKidney),
+    ],
+  },
+  {
+    id: "myeloma-ndmm-relapse",
+    disease: "myeloma",
+    label: "Myeloma · induction to relapse",
+    setting: "Newly diagnosed and relapsed/refractory multiple myeloma",
+    eligibility: "Active multiple myeloma requiring systemic therapy",
+    plainLanguage: "This branch turns myeloma into a treatment-journey map: induction, transplant/maintenance, then relapse with CD38, BCMA, GPRC5D, and other novel classes.",
+    sourceFrame: "NCCN multiple myeloma patient guideline v2026 treatment overview, medication table, maintenance, progression/relapse chapters",
+    nodes: [
+      node("mm-test", "myeloma-ndmm-relapse", "testing", "Disease-defining events, cytogenetic risk, transplant eligibility", "Context / sequencing", "Multiple myeloma before initial therapy", "Before induction regimen and maintenance planning", ["CRAB/myeloma-defining events", "FISH/cytogenetic risk", "renal/bone disease", "transplant eligibility"], "biomarker", "Myeloma treatment is a longitudinal journey; transplant eligibility and risk status shape the first map split.", "Induction moves into multi-drug combinations, followed by transplant/maintenance or non-transplant continuous therapy.", "Guide 1 tests; treatment overview; transplant eligibility context", [], nccnMyeloma),
+      node("mm-induction", "myeloma-ndmm-relapse", "first-line", "Initial multi-drug induction therapy", "Preferred", "Newly diagnosed active multiple myeloma", "Initial systemic therapy family", ["proteasome inhibitor", "immunomodulatory drug", "dexamethasone", "anti-CD38 antibody context"], "targeted", "Shows the backbone classes rather than pretending one universal regimen fits every patient.", "Next decision is transplant-eligible collection/transplant vs non-transplant continuation and maintenance.", "Guide 3 medications; treatment overview preference-tier language", [{ name: "Velcade / Revlimid / Darzalex / Sarclisa", company: "Takeda / BMS / J&J / Sanofi", status: "approved" }], nccnMyeloma),
+      node("mm-maintenance", "myeloma-ndmm-relapse", "maintenance", "Maintenance therapy after response / transplant context", "Continuation maintenance", "Multiple myeloma after initial response", "Maintenance phase", ["lenalidomide-family maintenance", "risk-adapted maintenance context"], "conditional", "Maintenance is a key economic and patient-journey layer; it should be visible as a separate column, not hidden inside induction.", "If myeloma progresses or relapses, move to prior-exposure-based relapse therapy.", "Maintenance therapy section", [{ name: "Revlimid", company: "BMS", status: "approved" }], nccnMyeloma),
+      node("mm-relapse-novel", "myeloma-ndmm-relapse", "second-line-plus", "Relapse therapy: CD38, BCMA, GPRC5D, CAR-T/bispecific context", "Used in certain cases", "Relapsed/refractory multiple myeloma after prior therapy", "Progression/relapse treatment family", ["CD38 antibody combinations", "BCMA CAR-T or bispecific", "GPRC5D bispecific", "proteasome inhibitor / IMiD / steroid combinations"], "targeted", "This captures the deep myeloma innovation stack and keeps BCMA/GPRC5D from looking like first-line defaults.", "Requires prior exposure, line number, fitness, disease tempo, access, and product-specific eligibility.", "Chapter 6 treatment for progression and relapse; medication table", [{ name: "Carvykti / Abecma / Tecvayli / Talvey / Elrexfio", company: "J&J-Legend / BMS-2seventy / J&J / Pfizer", status: "approved" }], nccnMyeloma),
+    ],
+  },
+
 ];
 
 export const GUIDELINE_MAPS: GuidelineMap[] = [
@@ -339,6 +466,47 @@ export const GUIDELINE_MAPS: GuidelineMap[] = [
         source: nccnBreast,
       },
     ],
+  },
+
+  {
+    id: "colorectal",
+    disease: "Colorectal cancer",
+    setting: "Metastatic / biomarker-selected",
+    subtitle: "Biomarker-first metastatic colon pathway benchmark across MSI/MMR, RAS/RAF, HER2, NTRK, chemo, IO, and targeted routes.",
+    sourceFrame: "NCCN colon patient guideline v2025 source-backed",
+    nodes: [],
+  },
+  {
+    id: "melanoma",
+    disease: "Melanoma",
+    setting: "Stage 4 / metastatic",
+    subtitle: "Metastatic melanoma landscape across checkpoint immunotherapy, BRAF/MEK, and selected later-line local/cellular options.",
+    sourceFrame: "NCCN melanoma patient guideline v2026 source-backed",
+    nodes: [],
+  },
+  {
+    id: "prostate",
+    disease: "Prostate cancer",
+    setting: "Advanced / metastatic",
+    subtitle: "Advanced prostate map from ADT-based intensification into mCRPC targeted, PSMA, radiopharmaceutical, and chemo contexts.",
+    sourceFrame: "NCCN advanced-stage prostate patient guideline v2026 source-backed",
+    nodes: [],
+  },
+  {
+    id: "rcc",
+    disease: "Renal cell carcinoma",
+    setting: "Advanced / metastatic",
+    subtitle: "Kidney cancer systemic map across IO/TKI, IO/IO, VEGF/MET/TKI, and HIF-2α later-line contexts.",
+    sourceFrame: "NCCN kidney cancer patient guideline v2026 source-backed",
+    nodes: [],
+  },
+  {
+    id: "myeloma",
+    disease: "Multiple myeloma",
+    setting: "Newly diagnosed → relapsed/refractory",
+    subtitle: "Myeloma journey map across induction, transplant/maintenance context, and relapse immunotherapy/cell-therapy classes.",
+    sourceFrame: "NCCN multiple myeloma patient guideline v2026 source-backed",
+    nodes: [],
   },
 ];
 
