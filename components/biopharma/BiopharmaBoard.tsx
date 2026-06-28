@@ -14,6 +14,8 @@ import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
+import { SnapshotStoreProvider } from "./trialChange/SnapshotStoreProvider";
+import { TrialChangePanel } from "./trialChange/TrialChangePanel";
 
 type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines";
 
@@ -161,6 +163,7 @@ export function BiopharmaBoard() {
   }, [visible]);
 
   return (
+    <SnapshotStoreProvider>
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
@@ -227,6 +230,9 @@ export function BiopharmaBoard() {
           ))}
         </div>
       </div>
+
+      {/* Pinned-trial change detector (detect-on-view) */}
+      <TrialChangePanel />
 
       {/* Demo banner — honest about non-live data */}
       {mode === "demo" && (
@@ -326,5 +332,6 @@ export function BiopharmaBoard() {
 
       <EventDrawer event={selected} onClose={() => setSelected(null)} />
     </div>
+    </SnapshotStoreProvider>
   );
 }
