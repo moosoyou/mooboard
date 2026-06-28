@@ -5,7 +5,7 @@ import { usePortfolio } from "@/lib/usePortfolio";
 import { useBiopharmaCatalysts, useBiopharmaEvents, useMarketCaps, useProfiles, useQuotes, useSearch } from "@/lib/hooks";
 import { buildPortfolioExposureSummary } from "@/lib/portfolioExposure";
 import type { CompositionAxis } from "@/lib/portfolioComposition";
-import { colorClass, fmtMoney, fmtPct, fmtPrice, fmtWeightPct } from "@/lib/format";
+import { colorClass, fmtMoney, fmtPct, fmtPrice, fmtWeightPct, shortCompanyName } from "@/lib/format";
 import { CATEGORICAL_COLORS as ALLOC_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
 
 const CURRENCY_SYMBOL: Record<string, string> = {
@@ -33,8 +33,9 @@ export function PortfolioPanel({
   livePrices: Record<string, number>;
   onSelect: (s: string) => void;
 }) {
-  const { holdings, add, remove, loaded } = usePortfolio();
+  const { holdings, add, update, remove, loaded } = usePortfolio();
   const [base, setBase] = useState("USD");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const symbols = useMemo(
     () => [...new Set(holdings.map((h) => h.symbol))],
@@ -62,10 +63,13 @@ export function PortfolioPanel({
   // never leave the browser). Sector via /api/profile, size via market cap.
   const { data: profiles } = useProfiles(symbols);
   const { data: marketCaps } = useMarketCaps(symbols);
+  const profileBySymbol = useMemo<Record<string, { sector?: string; name?: string }>>(
+    () => profiles ?? {},
+    [profiles],
+  );
   const sectorBySymbol = useMemo(() => {
-    const profileMap: Record<string, { sector?: string }> = profiles ?? {};
-    return Object.fromEntries(Object.entries(profileMap).map(([k, v]) => [k, v.sector]));
-  }, [profiles]);
+    return Object.fromEntries(Object.entries(profileBySymbol).map(([k, v]) => [k, v.sector]));
+  }, [profileBySymbol]);
   const fxMap = useMemo(
     () => new Map((fxData ?? []).map((q) => [q.symbol, q.price])),
     [fxData],
@@ -101,7 +105,8 @@ export function PortfolioPanel({
     const totalPL = mktValue - costValue;
     const totalPLPct = costValue ? (totalPL / costValue) * 100 : 0;
     const dayPL = prevClose ? (price - prevClose) * h.shares * rate : 0;
-    return { ...h, ccy, price, mktValue, costValue, totalPL, totalPLPct, dayPL };
+    const displayName = shortCompanyName(profileBySymbol[h.symbol]?.name || q?.name) || h.symbol;
+    return { ...h, ccy, price, mktValue, costValue, totalPL, totalPLPct, dayPL, displayName };
   });
 
   const totals = rows.reduce(
@@ -141,7 +146,28 @@ export function PortfolioPanel({
       setErrors(errs); // surface inline messages instead of silently no-op'ing
       return;
     }
-    add(sym, Number(shares), Number(cost));
+    if (editingId) {
+      update(editingId, sym, Number(shares), Number(cost));
+      setEditingId(null);
+    } else {
+      add(sym, Number(shares), Number(cost));
+    }
+    setSym("");
+    setShares("");
+    setCost("");
+    setErrors({});
+  }
+
+  function startEdit(row: (typeof rows)[number]) {
+    setEditingId(row.id);
+    setSym(row.symbol);
+    setShares(String(row.shares));
+    setCost(String(row.costBasis));
+    setErrors({});
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
     setSym("");
     setShares("");
     setCost("");
@@ -344,7 +370,7 @@ export function PortfolioPanel({
                     <div
                       key={r.id}
                       style={{ width: `${r.pct}%`, background: r.color }}
-                      title={`${r.symbol} ${r.pct.toFixed(1)}%`}
+                      title={`${r.displayName} (${r.symbol}) ${r.pct.toFixed(1)}%`}
                     />
                   ))}
                 </div>
@@ -352,7 +378,8 @@ export function PortfolioPanel({
                   {alloc.map((r) => (
                     <span key={r.id} className="flex items-center gap-1.5 text-[10px] text-text-dim">
                       <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />
-                      <span className="num font-semibold text-text">{r.symbol}</span>
+                      <span className="max-w-[140px] truncate font-semibold text-text">{r.displayName}</span>
+                      <span className="num text-text-faint">{r.symbol}</span>
                       <span className="num">{r.pct.toFixed(1)}%</span>
                     </span>
                   ))}
@@ -363,12 +390,33 @@ export function PortfolioPanel({
         </div>
       )}
 
-      {/* Add holding (with symbol search) */}
+      {/* Add/edit holding (with symbol search) */}
       <form
         onSubmit={submit}
         noValidate
         className="flex flex-wrap items-start gap-2 border-b border-border px-4 py-3"
       >
+        <div className="flex basis-full items-center justify-between gap-2">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-text-faint">
+              {editingId ? "Edit holding" : "Add holding"}
+            </div>
+            <div className="text-[10px] text-text-faint">
+              {editingId
+                ? "Update shares, average cost, or symbol without deleting the row."
+                : "Search by ticker/company, then enter shares and average cost."}
+            </div>
+          </div>
+          {editingId && (
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="rounded border border-border px-2 py-1 text-[10px] text-text-dim hover:border-border-strong hover:text-text"
+            >
+              Cancel edit
+            </button>
+          )}
+        </div>
         <SymbolField
           value={sym}
           onChange={(v) => {
@@ -406,19 +454,19 @@ export function PortfolioPanel({
             formValid ? "bg-accent hover:bg-accent/90" : "bg-accent/40"
           }`}
         >
-          + Add
+          {editingId ? "Save" : "+ Add"}
         </button>
       </form>
 
       {/* Holdings */}
       <div className="min-w-0">
-        <div className="grid grid-cols-[1.5fr_0.7fr_1fr_1.1fr_1.2fr_24px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
-          <span>Symbol</span>
+        <div className="grid grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+          <span>Company</span>
           <span className="text-right">Shares</span>
           <span className="text-right">Last</span>
           <span className="text-right">Value ({base})</span>
           <span className="text-right">P&L ({base})</span>
-          <span />
+          <span className="text-right">Edit</span>
         </div>
         {rows.length === 0 && (
           <div className="px-4 py-8 text-center text-xs text-text-faint">
@@ -430,12 +478,17 @@ export function PortfolioPanel({
           <div
             key={r.id}
             onClick={() => onSelect(r.symbol)}
-            className="grid cursor-pointer grid-cols-[1.5fr_0.7fr_1fr_1.1fr_1.2fr_24px] items-center gap-2 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60"
+            className={`grid cursor-pointer grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_56px] items-center gap-2 border-b border-border/40 px-4 py-2.5 text-sm hover:bg-panel-2/60 ${
+              editingId === r.id ? "bg-accent/10 ring-1 ring-inset ring-accent/40" : ""
+            }`}
           >
             <div className="min-w-0">
-              <div className="num font-semibold text-text">{r.symbol}</div>
-              <div className="num text-[10px] text-text-faint">
-                {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
+              <div className="truncate font-semibold text-text">{r.displayName}</div>
+              <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-faint">
+                <span className="num shrink-0 rounded border border-border bg-panel-2 px-1 py-0.5 text-text-dim">{r.symbol}</span>
+                <span className="num truncate">
+                  {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
+                </span>
               </div>
             </div>
             <span className="num text-right text-text-dim">{r.shares}</span>
@@ -452,16 +505,31 @@ export function PortfolioPanel({
                 {fmtPct(r.totalPLPct)}
               </div>
             </div>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                remove(r.id);
-              }}
-              className="text-text-faint hover:text-down"
-              title="Remove"
-            >
-              ✕
-            </button>
+            <div className="flex items-center justify-end gap-1">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  startEdit(r);
+                }}
+                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent"
+                title="Edit holding"
+                aria-label={`Edit ${r.symbol} holding`}
+              >
+                Edit
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  remove(r.id);
+                  if (editingId === r.id) cancelEdit();
+                }}
+                className="rounded px-1.5 py-1 text-text-faint hover:bg-panel-2 hover:text-down"
+                title="Remove"
+                aria-label={`Remove ${r.symbol} holding`}
+              >
+                ✕
+              </button>
+            </div>
           </div>
         ))}
       </div>

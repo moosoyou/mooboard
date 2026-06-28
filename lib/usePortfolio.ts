@@ -63,9 +63,21 @@ export function usePortfolio() {
     [],
   );
 
+  const update = useCallback((id: string, symbol: string, shares: number, costBasis: number) => {
+    const sym = symbol.trim().toUpperCase();
+    if (!id || !sym || shares <= 0 || costBasis < 0) return;
+    setHoldings((prev) =>
+      prev.map((h) =>
+        h.id === id
+          ? { ...h, symbol: sym, shares, costBasis }
+          : h,
+      ),
+    );
+  }, []);
+
   const remove = useCallback((id: string) => {
     setHoldings((prev) => prev.filter((h) => h.id !== id));
   }, []);
 
-  return { holdings, add, remove, loaded };
+  return { holdings, add, update, remove, loaded };
 }
