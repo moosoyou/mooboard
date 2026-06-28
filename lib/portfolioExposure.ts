@@ -354,13 +354,18 @@ function buildAttentionQueue(params: {
     const coverage = biopharmaLinks.catalystCount > 0
       ? plural(biopharmaLinks.catalystCount, "catalyst row")
       : plural(biopharmaLinks.tapeEventCount, "tape event");
+    // Weight % is only trustworthy on an FX-normalized book; otherwise state the
+    // count (currency-agnostic) so we never imply an unreliable share.
+    const linkLabel = weightsReliable
+      ? `${pctRound(biopharmaLinks.linkedWeight)}% linked`
+      : `${plural(biopharmaLinks.linkedHoldingCount, "holding")} linked`;
     items.push({
       id: "bio-signal",
       kind: "bio-signal",
       severity: "info",
       symbol: topLinked?.symbol,
       title: "Bio signal overlap",
-      detail: `${pctRound(biopharmaLinks.linkedWeight)}% linked · ${coverage}`,
+      detail: `${linkLabel} · ${coverage}`,
       route: "/biopharma/catalyst",
     });
   }

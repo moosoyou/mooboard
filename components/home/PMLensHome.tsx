@@ -122,6 +122,22 @@ export function PMLensHome() {
   );
   const portfolioQuotes = useQuotes(portfolioSymbols);
   const portfolioProfiles = useProfiles(portfolioSymbols);
+  // FX rates so Home weights/sector mix are base-currency (USD) normalized, like
+  // the Portfolio page — never native-value mixed. A currency without a live rate
+  // leaves that holding unpriced (mktValue 0) rather than fabricating a weight.
+  const portfolioFxSymbols = useMemo(() => {
+    const ccys = new Set((portfolioQuotes.data ?? []).map((q) => q.currency).filter(Boolean) as string[]);
+    return [...ccys].filter((c) => c !== "USD").map((c) => `${c}USD=X`);
+  }, [portfolioQuotes.data]);
+  const portfolioFx = useQuotes(portfolioFxSymbols);
+  const fxRateToUsd = useMemo(() => {
+    const m = new Map((portfolioFx.data ?? []).map((q) => [q.symbol, q.price]));
+    return (ccy: string | undefined): number => {
+      if (!ccy || ccy === "USD") return 1;
+      const r = m.get(`${ccy}USD=X`);
+      return r && r > 0 ? r : 0; // 0 → holding stays unpriced (no fabricated FX)
+    };
+  }, [portfolioFx.data]);
   const events = useBiopharmaEvents();
   const catalystSymbols = useMemo(
     () => [...new Set([...bio.symbols, ...portfolioSymbols])],
@@ -215,29 +231,37 @@ export function PMLensHome() {
       const quote = quotes.get(holding.symbol);
       const price = quote && quote.price > 0 ? quote.price : 0;
       const prevClose = quote?.prevClose ?? 0;
-      const marketValue = price * holding.shares;
-      const costValue = holding.costBasis * holding.shares;
+      const ccy = quote?.currency ?? "Unknown";
+      const rate = fxRateToUsd(quote?.currency); // → USD base; 0 if FX unavailable
+      const marketValue = price * holding.shares * rate;
+      const costValue = holding.costBasis * holding.shares * rate;
       return {
         id: holding.id,
         symbol: holding.symbol,
-        ccy: quote?.currency ?? "Unknown",
+        ccy,
         mktValue: marketValue,
         costValue,
-        dayPL: prevClose ? (price - prevClose) * holding.shares : 0,
+        dayPL: prevClose ? (price - prevClose) * holding.shares * rate : 0,
         totalPL: marketValue - costValue,
         totalPLPct: costValue ? ((marketValue - costValue) / costValue) * 100 : 0,
       };
     }), {
       events: events.data?.events ?? [],
       calendarRows: cat?.rows ?? [],
+      // Home now FX-normalizes to USD, so weights/sector mix are trustworthy.
+      fxConverted: true,
       sectorBySymbol: Object.fromEntries(
         Object.entries(portfolioProfiles.data ?? {}).map(([k, v]) => [k, v.sector]),
       ),
     });
-  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data, portfolioProfiles.data]);
+  }, [cat, events.data, portfolio.holdings, portfolioQuotes.data, portfolioProfiles.data, fxRateToUsd]);
   const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
   const homeSector = portfolioExposure.composition.sector;
-  const showHomeSector = portfolioExposure.connected && portfolioExposure.weightsReliable && !!homeSector.topBucket;
+  // Home FX-normalizes to USD, so weights are reliable; a holding whose FX rate
+  // hasn't loaded simply stays unpriced (handled via priced-count states). The
+  // value-derived fallbacks below remain as a defensive guard.
+  const homeWeightsReliable = portfolioExposure.weightsReliable;
+  const showHomeSector = portfolioExposure.connected && homeWeightsReliable && !!homeSector.topBucket;
 
   return (
     <>
@@ -521,13 +545,19 @@ export function PMLensHome() {
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top holding</span>
                     <span className="mt-0.5 block text-[11px] text-text">
-                      {portfolioExposure.topPosition ? `${portfolioExposure.topPosition.symbol} · ${fmtWeightPct(portfolioExposure.topPosition.weight * 100)}` : "Source pending"}
+                      {!portfolioExposure.topPosition
+                        ? "Source pending"
+                        : homeWeightsReliable
+                          ? `${portfolioExposure.topPosition.symbol} · ${fmtWeightPct(portfolioExposure.topPosition.weight * 100)}`
+                          : "FX in Portfolio"}
                     </span>
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Day driver</span>
                     <span className="mt-0.5 block text-[11px] text-text">
-                      {portfolioExposure.largestDayDriver ? portfolioExposure.largestDayDriver.symbol : "—"}
+                      {portfolioExposure.largestDayDriver
+                        ? homeWeightsReliable ? portfolioExposure.largestDayDriver.symbol : "FX in Portfolio"
+                        : "—"}
                     </span>
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
@@ -540,7 +570,9 @@ export function PMLensHome() {
                     <span className="block uppercase tracking-wider">Bio signals</span>
                     <span className="mt-0.5 block text-[11px] text-text">
                       {portfolioExposure.biopharmaLinks.linkedHoldingCount
-                        ? `${fmtWeightPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
+                        ? homeWeightsReliable
+                          ? `${fmtWeightPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
+                          : `${portfolioExposure.biopharmaLinks.linkedHoldingCount} linked · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
                         : "No exact links"}
                     </span>
                   </div>
@@ -550,7 +582,7 @@ export function PMLensHome() {
                         <span className="uppercase tracking-wider text-accent-3/90">Portfolio bio overlay</span>
                         {portfolioExposure.biopharmaLinks.holdings.slice(0, 3).map((item) => (
                           <span key={item.symbol} className="font-mono text-text-faint">
-                            {item.symbol} {fmtWeightPct(item.weight * 100)} · {item.tapeEvents.length} tape/{item.catalystRows.length} cal
+                            {item.symbol}{homeWeightsReliable ? ` ${fmtWeightPct(item.weight * 100)}` : ""} · {item.tapeEvents.length} tape/{item.catalystRows.length} cal
                           </span>
                         ))}
                       </div>

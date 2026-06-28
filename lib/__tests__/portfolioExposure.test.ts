@@ -213,6 +213,23 @@ describe("portfolioExposure", () => {
       }));
     });
 
+    it("states the bio-signal cue by count (not weight) when weights are unreliable", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 0, totalPL: 10, totalPLPct: 20 },
+          { id: "b", symbol: "NVO", ccy: "DKK", mktValue: 40, costValue: 35, dayPL: 0, totalPL: 5, totalPLPct: 14 },
+        ],
+        {
+          // Multi-currency, NOT FX-normalized → weights cannot be trusted.
+          calendarRows: [{ id: "cal-lly", symbol: "LLY", sourceStatus: "calendar-grade" }] as any,
+        },
+      );
+      expect(summary.weightsReliable).toBe(false);
+      const bio = summary.attentionQueue.find((i) => i.kind === "bio-signal");
+      expect(bio?.detail).toBe("1 holding linked · 1 catalyst row");
+      expect(bio?.detail).not.toContain("%");
+    });
+
     it("emits a currency cue stating the mix (FX-normalized book)", () => {
       const summary = buildPortfolioExposureSummary(
         [
