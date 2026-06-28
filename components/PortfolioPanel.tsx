@@ -120,6 +120,7 @@ export function PortfolioPanel({
   })), {
     events: biopharmaEventsData?.events ?? [],
     calendarRows: catalystData?.rows ?? [],
+    fxConverted: true,
   });
 
   function submit(e: React.FormEvent) {
@@ -245,7 +246,12 @@ export function PortfolioPanel({
                 </div>
                 <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                   {exposure.biopharmaLinks.holdings.slice(0, 6).map((item) => (
-                    <div key={item.symbol} className="rounded border border-border bg-panel-2/60 px-2 py-1.5">
+                    <a
+                      key={item.symbol}
+                      href={`/biopharma/catalyst?symbol=${encodeURIComponent(item.symbol)}`}
+                      title={`Open ${item.symbol} catalysts`}
+                      className="block rounded border border-border bg-panel-2/60 px-2 py-1.5 transition hover:border-accent-3/40 hover:bg-panel-2"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <span className="num text-xs font-semibold text-text">{item.symbol}</span>
                         <span className="num text-[10px] text-text-faint">{fmtPct(item.weight * 100)}</span>
@@ -254,7 +260,7 @@ export function PortfolioPanel({
                         {item.tapeEvents.length} tape · {item.catalystRows.length} catalyst
                         {item.catalystRows.some((row) => row.sourceStatus === "timing-to-verify") ? " · timing verify" : ""}
                       </div>
-                    </div>
+                    </a>
                   ))}
                 </div>
               </div>

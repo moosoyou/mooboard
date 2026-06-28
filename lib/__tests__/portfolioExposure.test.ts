@@ -72,4 +72,183 @@ describe("portfolioExposure", () => {
     expect(summary.biopharmaLinks.chips).toContain("100% bio signal weight");
     expect(summary.biopharmaLinks.holdings.find((h) => h.symbol === "LLY")?.tapeEvents).toHaveLength(1);
   });
+
+  describe("homeBriefLine", () => {
+    it("reports an honest disconnected state with no holdings", () => {
+      const summary = buildPortfolioExposureSummary([]);
+      expect(summary.homeBriefLine).toBe("No portfolio weights connected yet");
+    });
+
+    it("waits on quotes when holdings exist but none are priced", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 0, costValue: 100, dayPL: 0, totalPL: 0, totalPLPct: 0 },
+        { id: "b", symbol: "AZN", ccy: "USD", mktValue: 0, costValue: 50, dayPL: 0, totalPL: 0, totalPLPct: 0 },
+      ]);
+      expect(summary.pricedCount).toBe(0);
+      expect(summary.homeBriefLine).toBe("Holdings connected · quotes pending for weighted exposure");
+    });
+
+    it("leads with the dominant holding when concentrated and no bio link", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 80, costValue: 60, dayPL: 1, totalPL: 20, totalPLPct: 33.3 },
+        { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 20, costValue: 15, dayPL: 0.5, totalPL: 5, totalPLPct: 33.3 },
+      ]);
+      expect(summary.weightsReliable).toBe(true);
+      expect(summary.homeBriefLine).toBe("LLY drives 80% of portfolio exposure");
+    });
+
+    it("combines concentration and exact bio-linked exposure", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 80, costValue: 60, dayPL: 1, totalPL: 20, totalPLPct: 33.3 },
+          { id: "b", symbol: "AZN", ccy: "USD", mktValue: 20, costValue: 15, dayPL: 0.5, totalPL: 5, totalPLPct: 33.3 },
+        ],
+        {
+          events: [
+            { id: "e-lly", symbol: "LLY", type: "clinical", company: "Eli Lilly", source: { tier: "official-pr" } },
+            { id: "e-azn", symbol: "AZN", type: "regulatory", company: "AstraZeneca", source: { tier: "regulatory-filing" } },
+          ] as any,
+        },
+      );
+      expect(summary.biopharmaLinks.linkedWeight).toBe(1);
+      expect(summary.homeBriefLine).toBe("LLY drives 80% · bio-linked exposure 100%");
+    });
+
+    it("reports bio-linked share when present but not concentrated", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 42, costValue: 40, dayPL: 1, totalPL: 2, totalPLPct: 5 },
+          { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 30, costValue: 25, dayPL: 0.5, totalPL: 5, totalPLPct: 20 },
+          { id: "c", symbol: "MSFT", ccy: "USD", mktValue: 28, costValue: 25, dayPL: 0.2, totalPL: 3, totalPLPct: 12 },
+        ],
+        {
+          events: [
+            { id: "e-lly", symbol: "LLY", type: "clinical", company: "Eli Lilly", source: { tier: "official-pr" } },
+          ] as any,
+        },
+      );
+      expect(summary.topPosition?.weight).toBeLessThan(0.5);
+      expect(summary.homeBriefLine).toBe("Bio-linked holdings represent 42% of portfolio");
+    });
+
+    it("states a connected portfolio with no exact bio links", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "AAPL", ccy: "USD", mktValue: 40, costValue: 35, dayPL: 1, totalPL: 5, totalPLPct: 14 },
+        { id: "b", symbol: "MSFT", ccy: "USD", mktValue: 35, costValue: 30, dayPL: 0.5, totalPL: 5, totalPLPct: 16 },
+        { id: "c", symbol: "GOOGL", ccy: "USD", mktValue: 25, costValue: 20, dayPL: 0.2, totalPL: 5, totalPLPct: 25 },
+      ]);
+      expect(summary.biopharmaLinks.linkedHoldingCount).toBe(0);
+      expect(summary.homeBriefLine).toBe("Portfolio connected · no exact bio signal links");
+    });
+
+    it("suppresses a concentration % for an un-normalized multi-currency book", () => {
+      const rows = [
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 2, totalPL: 10, totalPLPct: 20 },
+        { id: "b", symbol: "NVO", ccy: "DKK", mktValue: 40, costValue: 35, dayPL: -1, totalPL: 5, totalPLPct: 14 },
+      ];
+      const native = buildPortfolioExposureSummary(rows);
+      expect(native.weightsReliable).toBe(false);
+      expect(native.homeBriefLine).toBe("Holdings connected · open Portfolio for FX-weighted exposure");
+
+      // Same book, but declared FX-normalized (Portfolio page) → weights trusted.
+      const converted = buildPortfolioExposureSummary(rows, { fxConverted: true });
+      expect(converted.weightsReliable).toBe(true);
+      expect(converted.homeBriefLine).toBe("LLY drives 60% of portfolio exposure");
+    });
+  });
+
+  describe("attentionQueue", () => {
+    it("emits no queue when no holdings are connected", () => {
+      const summary = buildPortfolioExposureSummary([]);
+      expect(summary.attentionQueue).toEqual([]);
+    });
+
+    it("emits an honest data-quality cue when holdings are unpriced", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 0, costValue: 100, dayPL: 0, totalPL: 0, totalPLPct: 0 },
+        { id: "b", symbol: "AZN", ccy: "USD", mktValue: 0, costValue: 50, dayPL: 0, totalPL: 0, totalPLPct: 0 },
+      ]);
+      const kinds = summary.attentionQueue.map((i) => i.kind);
+      expect(kinds).toEqual(["data-quality"]);
+      expect(summary.attentionQueue[0]).toEqual(expect.objectContaining({
+        kind: "data-quality",
+        detail: "Quotes pending for weighted exposure",
+      }));
+    });
+
+    it("emits a concentration cue for a dominant priced holding", () => {
+      const summary = buildPortfolioExposureSummary([
+        { id: "a", symbol: "LLY", ccy: "USD", mktValue: 80, costValue: 60, dayPL: 0, totalPL: 20, totalPLPct: 33 },
+        { id: "b", symbol: "AAPL", ccy: "USD", mktValue: 20, costValue: 15, dayPL: 0, totalPL: 5, totalPLPct: 33 },
+      ]);
+      const concentration = summary.attentionQueue.find((i) => i.kind === "concentration");
+      expect(concentration).toEqual(expect.objectContaining({
+        kind: "concentration",
+        severity: "high",
+        symbol: "LLY",
+        detail: "80% of priced portfolio value",
+        route: "/portfolio",
+      }));
+    });
+
+    it("emits a bio-signal cue from exact held-symbol links only", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 80, costValue: 60, dayPL: 0, totalPL: 20, totalPLPct: 33 },
+          { id: "b", symbol: "AZN", ccy: "USD", mktValue: 20, costValue: 15, dayPL: 0, totalPL: 5, totalPLPct: 33 },
+        ],
+        {
+          calendarRows: [
+            { id: "cal-lly", symbol: "LLY", sourceStatus: "calendar-grade" },
+            { id: "cal-azn", symbol: "AZN", sourceStatus: "timing-to-verify" },
+          ] as any,
+        },
+      );
+      const bio = summary.attentionQueue.find((i) => i.kind === "bio-signal");
+      expect(bio).toEqual(expect.objectContaining({
+        kind: "bio-signal",
+        symbol: "LLY",
+        detail: "100% linked · 2 catalyst rows",
+        route: "/biopharma/catalyst",
+      }));
+    });
+
+    it("emits a currency cue stating the mix (FX-normalized book)", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 0, totalPL: 10, totalPLPct: 20 },
+          { id: "b", symbol: "NVO", ccy: "DKK", mktValue: 40, costValue: 35, dayPL: 0, totalPL: 5, totalPLPct: 14 },
+        ],
+        { fxConverted: true },
+      );
+      const currency = summary.attentionQueue.find((i) => i.kind === "currency");
+      expect(currency).toEqual(expect.objectContaining({ kind: "currency", detail: "USD + DKK" }));
+    });
+
+    it("orders cues deterministically and never references a non-held symbol", () => {
+      const summary = buildPortfolioExposureSummary(
+        [
+          { id: "a", symbol: "LLY", ccy: "USD", mktValue: 60, costValue: 50, dayPL: 3, totalPL: 10, totalPLPct: 20 },
+          { id: "b", symbol: "NVO", ccy: "DKK", mktValue: 40, costValue: 35, dayPL: -1, totalPL: 5, totalPLPct: 14 },
+        ],
+        {
+          fxConverted: true,
+          calendarRows: [
+            { id: "cal-lly", symbol: "LLY", sourceStatus: "calendar-grade" },
+            { id: "cal-nvo", symbol: "NVO", sourceStatus: "calendar-grade" },
+          ] as any,
+        },
+      );
+      expect(summary.attentionQueue.map((i) => i.kind)).toEqual([
+        "concentration",
+        "bio-signal",
+        "day-driver",
+        "currency",
+      ]);
+      const held = new Set(["LLY", "NVO"]);
+      for (const item of summary.attentionQueue) {
+        if (item.symbol) expect(held.has(item.symbol)).toBe(true);
+      }
+    });
+  });
 });

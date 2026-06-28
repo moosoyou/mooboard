@@ -227,7 +227,6 @@ export function PMLensHome() {
     });
   }, [cat, events.data, portfolio.holdings, portfolioQuotes.data]);
   const portfolioCurrencies = portfolioExposure.currencyExposure.map((c) => c.currency).filter((c) => c !== "Unknown");
-  const homePortfolioNeedsFx = portfolioCurrencies.length > 1;
 
   return (
     <>
@@ -495,15 +494,10 @@ export function PMLensHome() {
             <div className="flex h-full flex-col gap-2 sm:max-w-lg">
               <div>
                 <p className="text-[13px] font-medium text-text">Portfolio-level factor view</p>
-                <p className="text-[12px] text-text-dim">
-                  {portfolioExposure.connected
-                    ? homePortfolioNeedsFx
-                      ? "Holdings connected · open Portfolio for FX-weighted exposure"
-                      : `${portfolioExposure.concentrationLabel.replace("-", " ")} concentration from live quotes`
-                    : "No portfolio weights connected yet"}
-                </p>
+                <p className="text-[12px] text-text-dim">{portfolioExposure.homeBriefLine}</p>
               </div>
               {portfolioExposure.connected ? (
+                <>
                 <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-4">
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top holding</span>
@@ -544,6 +538,29 @@ export function PMLensHome() {
                     </div>
                   )}
                 </div>
+                {portfolioExposure.attentionQueue.length > 0 && (
+                  <div className="rounded-lg border border-border/50 bg-bg/25 px-2.5 py-1.5">
+                    <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-text-faint">
+                      <span aria-hidden className="size-1.5 rounded-full bg-accent-3" />
+                      Attention
+                    </p>
+                    <ul className="mt-1 space-y-0.5">
+                      {portfolioExposure.attentionQueue.slice(0, 2).map((item) => (
+                        <li key={item.id} className="flex items-baseline gap-1.5 text-[11px]">
+                          <span
+                            aria-hidden
+                            className={`mt-1 size-1 shrink-0 rounded-full ${item.severity === "high" ? "bg-accent-3" : item.severity === "watch" ? "bg-accent-2" : "bg-text-faint"}`}
+                          />
+                          <span className="min-w-0 truncate">
+                            <span className="font-medium text-text">{item.title}</span>
+                            <span className="text-text-faint"> · {item.detail}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                </>
               ) : (
                 <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
                   Designed for portfolio factor, theme, geography, and catalyst exposure. Enter positions for weighted exposure — weights are never estimated from a watchlist.

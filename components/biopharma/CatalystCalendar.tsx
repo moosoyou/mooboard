@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   HORIZON_LABELS,
   groupByHorizon,
@@ -200,6 +200,7 @@ export function CatalystCalendar({
   isLoading,
   isError,
   watchlist,
+  focusSymbol,
 }: {
   calendar: CatalystCalendarResponse | undefined;
   isLoading: boolean;
@@ -207,8 +208,15 @@ export function CatalystCalendar({
   /** When provided, renders the inline biopharma-watchlist manager (add/remove)
    * that drives which names the calendar fetches. */
   watchlist?: WatchlistApi;
+  /** Exact ticker to focus on arrival (from `?symbol=` drilldown). Normalized
+   * upstream; matched exactly — no fuzzy/company-name matching. */
+  focusSymbol?: string | null;
 }) {
-  const [ticker, setTicker] = useState<string | null>(null);
+  const [ticker, setTicker] = useState<string | null>(focusSymbol ?? null);
+  // Sync the filter when a new drilldown symbol arrives (exact match only).
+  useEffect(() => {
+    if (focusSymbol) setTicker(focusSymbol);
+  }, [focusSymbol]);
   // When a single ticker is focused, fetch its price-reaction profile.
   const reaction = useReactionProfile(ticker);
 
@@ -437,6 +445,22 @@ export function CatalystCalendar({
             }`}
           >
             ↓ Add to calendar (.ics)
+          </button>
+        </div>
+      )}
+
+      {/* Drilldown focus banner — the per-ticker filter buttons are hidden in
+          watchlist mode, so this gives an explicit "show all" clear affordance. */}
+      {ticker && watchlist && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-3/30 bg-accent-3/[0.05] px-3 py-1.5">
+          <span className="text-[11px] text-text-dim">
+            Focused on <span className="num font-semibold text-text">{ticker}</span> · exact ticker match
+          </span>
+          <button
+            onClick={() => setTicker(null)}
+            className="rounded border border-border px-2 py-0.5 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text"
+          >
+            Show all
           </button>
         </div>
       )}

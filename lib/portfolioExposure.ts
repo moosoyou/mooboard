@@ -49,9 +49,35 @@ export interface PortfolioBiopharmaLinkSummary {
   chips: string[];
 }
 
+export type PortfolioAttentionKind =
+  | "concentration"
+  | "day-driver"
+  | "bio-signal"
+  | "data-quality"
+  | "currency";
+
+export type PortfolioAttentionSeverity = "info" | "watch" | "high";
+
+export interface PortfolioAttentionItem {
+  id: string;
+  kind: PortfolioAttentionKind;
+  severity: PortfolioAttentionSeverity;
+  symbol?: string;
+  title: string;
+  detail: string;
+  route?: string;
+}
+
 export interface PortfolioExposureContext {
   events?: BiopharmaEvent[];
   calendarRows?: CatalystCalendarRow[];
+  /**
+   * True when the input `mktValue`s are already normalized to a single base
+   * currency (Portfolio page FX-converts). Home passes native, un-converted
+   * values, so for a multi-currency book the weights are NOT comparable — the
+   * derived brief line / concentration cue suppress any % claim in that case.
+   */
+  fxConverted?: boolean;
 }
 
 export interface PortfolioExposureSummary {
@@ -66,6 +92,20 @@ export interface PortfolioExposureSummary {
   largestTotalPLDriver: PortfolioExposurePosition | null;
   currencyExposure: PortfolioCurrencyExposure[];
   biopharmaLinks: PortfolioBiopharmaLinkSummary;
+  /**
+   * True when computed weights can be trusted as portfolio shares. False only
+   * for a multi-currency book whose values were not FX-normalized (Home native
+   * values) — consumers must not present a concentration % in that case.
+   */
+  weightsReliable: boolean;
+  /** One concise, deterministic PM sentence for the Home Exposure Lens. */
+  homeBriefLine: string;
+  /**
+   * Deterministic, source-backed "what to look at" cues for the book, ordered by
+   * kind (data-quality → concentration → bio-signal → day-driver → currency).
+   * Empty when no holdings are connected. Never derived from watchlists.
+   */
+  attentionQueue: PortfolioAttentionItem[];
   chips: string[];
 }
 
@@ -82,6 +122,43 @@ function concentrationLabel(topWeight: number, topThreeWeight: number, holdingCo
 
 function normalizeTicker(value: string | null | undefined): string {
   return (value ?? "").trim().toUpperCase();
+}
+
+function pctRound(weight: number): number {
+  return Math.round(weight * 100);
+}
+
+/**
+ * Concentration weight at/above which the brief leads with the top holding.
+ * Aligned with the concentration attention cue so the two surfaces agree.
+ */
+const CONCENTRATION_BRIEF_WEIGHT = 0.5;
+
+/**
+ * Deterministic one-line PM brief for the Home Exposure Lens. Derived only from
+ * already-computed, source-backed summary fields — no AI wording, no sector/theme
+ * inference, no watchlist input. Never asserts a % when weights are unreliable.
+ */
+function buildHomeBriefLine(params: {
+  connected: boolean;
+  pricedCount: number;
+  weightsReliable: boolean;
+  topPosition: PortfolioExposurePosition | null;
+  linkedHoldingCount: number;
+  linkedWeight: number;
+}): string {
+  const { connected, pricedCount, weightsReliable, topPosition, linkedHoldingCount, linkedWeight } = params;
+  if (!connected) return "No portfolio weights connected yet";
+  if (pricedCount === 0 || !topPosition) return "Holdings connected · quotes pending for weighted exposure";
+  if (!weightsReliable) return "Holdings connected · open Portfolio for FX-weighted exposure";
+
+  const hasBioLink = linkedHoldingCount > 0 && linkedWeight > 0;
+  if (topPosition.weight >= CONCENTRATION_BRIEF_WEIGHT) {
+    const lead = `${topPosition.symbol} drives ${pctRound(topPosition.weight)}%`;
+    return hasBioLink ? `${lead} · bio-linked exposure ${pctRound(linkedWeight)}%` : `${lead} of portfolio exposure`;
+  }
+  if (hasBioLink) return `Bio-linked holdings represent ${pctRound(linkedWeight)}% of portfolio`;
+  return "Portfolio connected · no exact bio signal links";
 }
 
 function buildBiopharmaLinkSummary(
@@ -156,6 +233,128 @@ function buildBiopharmaLinkSummary(
   };
 }
 
+/** Top holding weight at/above which concentration is escalated to "high". */
+const CONCENTRATION_HIGH_WEIGHT = 0.65;
+/** Most cues a single book should surface before it becomes noise. */
+const MAX_ATTENTION_ITEMS = 5;
+
+function plural(n: number, singular: string, pluralLabel = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : pluralLabel}`;
+}
+
+/**
+ * Deterministic, source-backed attention queue for a book. Items are pushed in a
+ * fixed kind order (data-quality → concentration → bio-signal → day-driver →
+ * currency) so the output is stable. No AI scoring, no sector/theme inference,
+ * no watchlist input, and no fabricated currency/amount on the day-driver cue.
+ */
+function buildAttentionQueue(params: {
+  holdingCount: number;
+  pricedCount: number;
+  weightsReliable: boolean;
+  topPosition: PortfolioExposurePosition | null;
+  largestDayDriver: PortfolioExposurePosition | null;
+  biopharmaLinks: PortfolioBiopharmaLinkSummary;
+  knownCurrencies: PortfolioCurrencyExposure[];
+}): PortfolioAttentionItem[] {
+  const { holdingCount, pricedCount, weightsReliable, topPosition, largestDayDriver, biopharmaLinks, knownCurrencies } = params;
+  if (holdingCount === 0) return [];
+
+  const items: PortfolioAttentionItem[] = [];
+
+  // 1) Data-quality blockers / caveats.
+  if (pricedCount === 0) {
+    items.push({
+      id: "data-quality:unpriced",
+      kind: "data-quality",
+      severity: "watch",
+      title: "Quotes pending",
+      detail: "Quotes pending for weighted exposure",
+      route: "/portfolio",
+    });
+  } else {
+    if (pricedCount < holdingCount) {
+      items.push({
+        id: "data-quality:partial-unpriced",
+        kind: "data-quality",
+        severity: "info",
+        title: "Quotes pending",
+        detail: `${plural(holdingCount - pricedCount, "holding")} unpriced`,
+        route: "/portfolio",
+      });
+    }
+    if (!weightsReliable) {
+      items.push({
+        id: "data-quality:fx",
+        kind: "data-quality",
+        severity: "info",
+        title: "FX weighting",
+        detail: "Open Portfolio for base-currency weighting",
+        route: "/portfolio",
+      });
+    }
+  }
+
+  // 2) Concentration — only when weights can be trusted.
+  if (weightsReliable && topPosition && topPosition.weight >= CONCENTRATION_BRIEF_WEIGHT) {
+    items.push({
+      id: "concentration",
+      kind: "concentration",
+      severity: topPosition.weight >= CONCENTRATION_HIGH_WEIGHT ? "high" : "watch",
+      symbol: topPosition.symbol,
+      title: `${topPosition.symbol} concentration`,
+      detail: `${pctRound(topPosition.weight)}% of priced portfolio value`,
+      route: "/portfolio",
+    });
+  }
+
+  // 3) Bio-signal overlap — exact held-symbol links only.
+  if (biopharmaLinks.linkedHoldingCount > 0) {
+    const topLinked = [...biopharmaLinks.holdings].sort((a, b) => b.weight - a.weight)[0];
+    const coverage = biopharmaLinks.catalystCount > 0
+      ? plural(biopharmaLinks.catalystCount, "catalyst row")
+      : plural(biopharmaLinks.tapeEventCount, "tape event");
+    items.push({
+      id: "bio-signal",
+      kind: "bio-signal",
+      severity: "info",
+      symbol: topLinked?.symbol,
+      title: "Bio signal overlap",
+      detail: `${pctRound(biopharmaLinks.linkedWeight)}% linked · ${coverage}`,
+      route: "/biopharma/catalyst",
+    });
+  }
+
+  // 4) Day driver — direction is source-backed; no fabricated currency/amount.
+  if (largestDayDriver && Number.isFinite(largestDayDriver.dayPL) && largestDayDriver.dayPL !== 0) {
+    items.push({
+      id: "day-driver",
+      kind: "day-driver",
+      severity: "info",
+      symbol: largestDayDriver.symbol,
+      title: `${largestDayDriver.symbol} day driver`,
+      detail: `Largest single-name day move (${largestDayDriver.dayPL > 0 ? "gain" : "loss"})`,
+      route: "/portfolio",
+    });
+  }
+
+  // 5) Currency mix — state the mix, do not overstate FX risk.
+  if (knownCurrencies.length > 1) {
+    const codes = knownCurrencies.map((c) => c.currency);
+    const shown = codes.slice(0, 3).join(" + ");
+    items.push({
+      id: "currency",
+      kind: "currency",
+      severity: "info",
+      title: "Currency mix",
+      detail: codes.length > 3 ? `${shown} + ${codes.length - 3} more` : shown,
+      route: "/portfolio",
+    });
+  }
+
+  return items.slice(0, MAX_ATTENTION_ITEMS);
+}
+
 export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[], context: PortfolioExposureContext = {}): PortfolioExposureSummary {
   const priced = rows.filter((row) => Number.isFinite(row.mktValue) && row.mktValue > 0);
   const totalValue = priced.reduce((acc, row) => acc + row.mktValue, 0);
@@ -195,6 +394,28 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
 
   const chips: string[] = [];
   const biopharmaLinks = buildBiopharmaLinkSummary(rows, context, totalValue);
+
+  const knownCurrencies = currencyExposure.filter((c) => c.currency !== "Unknown");
+  const multiCurrency = knownCurrencies.length > 1;
+  const weightsReliable = !multiCurrency || context.fxConverted === true;
+  const homeBriefLine = buildHomeBriefLine({
+    connected: rows.length > 0,
+    pricedCount: priced.length,
+    weightsReliable,
+    topPosition,
+    linkedHoldingCount: biopharmaLinks.linkedHoldingCount,
+    linkedWeight: biopharmaLinks.linkedWeight,
+  });
+  const attentionQueue = buildAttentionQueue({
+    holdingCount: rows.length,
+    pricedCount: priced.length,
+    weightsReliable,
+    topPosition,
+    largestDayDriver,
+    biopharmaLinks,
+    knownCurrencies,
+  });
+
   if (rows.length === 0) chips.push("No portfolio weights connected");
   else {
     chips.push(`${rows.length} holding${rows.length === 1 ? "" : "s"}`);
@@ -215,6 +436,9 @@ export function buildPortfolioExposureSummary(rows: PortfolioExposureInputRow[],
     largestTotalPLDriver,
     currencyExposure,
     biopharmaLinks,
+    weightsReliable,
+    homeBriefLine,
+    attentionQueue,
     chips,
   };
 }

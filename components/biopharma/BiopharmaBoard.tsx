@@ -85,11 +85,30 @@ export function BiopharmaBoard() {
   // the list re-keys the query below, so clinical data auto-refetches.
   const bioWatch = useWatchlists("biopharma");
   const watchlistSymbols = bioWatch.symbols;
+  // `?symbol=` drilldown (e.g. from a portfolio bio-linked holding). Read from
+  // the URL post-mount to avoid any static-prerender/Suspense coupling; exact,
+  // normalized ticker only — never fuzzy/company-name matched. Re-read when the
+  // subtab path changes so leaving the catalyst tab clears the focus.
+  const [focusSymbol, setFocusSymbol] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || route.filter !== "catalyst") {
+      setFocusSymbol(null);
+      return;
+    }
+    const raw = new URLSearchParams(window.location.search).get("symbol");
+    setFocusSymbol(raw ? raw.trim().toUpperCase() : null);
+  }, [pathname, route.filter]);
+  // Append the focused symbol to the fetch so its rows resolve even when it is
+  // not in the biopharma watchlist (non-destructive — not added to the list).
+  const catalystFetchSymbols = useMemo(
+    () => (focusSymbol ? [...new Set([...watchlistSymbols, focusSymbol])] : watchlistSymbols),
+    [watchlistSymbols, focusSymbol],
+  );
   const {
     data: catalystCalendar,
     isLoading: isCatalystLoading,
     isError: isCatalystError,
-  } = useBiopharmaCatalysts(watchlistSymbols);
+  } = useBiopharmaCatalysts(catalystFetchSymbols);
   const {
     data: capitalFlow,
     isLoading: isCapitalFlowLoading,
@@ -228,6 +247,7 @@ export function BiopharmaBoard() {
               loadPreset: bioWatch.loadPreset,
               clear: bioWatch.clear,
             }}
+            focusSymbol={focusSymbol}
           />
         ) : filter === "pipeline" ? (
           <BiopharmaPipeline
