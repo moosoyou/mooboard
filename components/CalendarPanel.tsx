@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useEarningsCalendar, useIpoCalendar, useProfiles } from "@/lib/hooks";
+import { buildEarningsDisplayMeta } from "@/lib/calendarDisplay";
 import { shortCompanyName } from "@/lib/format";
 import type { EarningsEvent, IpoEvent } from "@/lib/types";
 
@@ -9,10 +10,13 @@ function iso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const HOUR_LABEL: Record<string, string> = {
-  bmo: "Before open",
-  amc: "After close",
-  dmh: "Mid-day",
+type CalendarDayEvent = {
+  symbol: string;
+  meta: string;
+  timingLabel?: string;
+  estimateLabel?: string;
+  sourceLabel?: string;
+  confidenceLabel?: string;
 };
 
 export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
@@ -45,26 +49,34 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
   // lazily per open day (Finnhub's earnings feed has no name); IPOs already carry
   // a name in `meta`.
   const byDate = useMemo(() => {
-    const map = new Map<string, { symbol: string; meta: string }[]>();
+    const map = new Map<string, CalendarDayEvent[]>();
     const seen = new Set<string>(); // dedupe Finnhub's occasional repeat rows
-    const push = (date: string, symbol: string, meta: string) => {
-      if (!date || !symbol) return;
-      const dedupeKey = `${date}|${symbol}`;
+    const push = (date: string, event: CalendarDayEvent) => {
+      if (!date || !event.symbol) return;
+      const dedupeKey = `${date}|${event.symbol}`;
       if (seen.has(dedupeKey)) return;
       seen.add(dedupeKey);
       if (!map.has(date)) map.set(date, []);
-      map.get(date)!.push({ symbol, meta });
+      map.get(date)!.push(event);
     };
     if (tab === "earnings") {
       (earnings.data ?? []).forEach((e: EarningsEvent) => {
-        const parts: string[] = [];
-        if (HOUR_LABEL[e.hour]) parts.push(HOUR_LABEL[e.hour]);
-        if (e.epsEstimate != null) parts.push(`EPS est ${e.epsEstimate.toFixed(2)}`);
-        push(e.date, e.symbol, parts.join(" · "));
+        const meta = buildEarningsDisplayMeta(e);
+        push(e.date, {
+          symbol: e.symbol,
+          meta: meta.summary,
+          timingLabel: meta.timingLabel,
+          estimateLabel: meta.estimateLabel,
+          sourceLabel: meta.sourceLabel,
+          confidenceLabel: meta.confidenceLabel,
+        });
       });
     } else {
       (ipos.data ?? []).forEach((e: IpoEvent) =>
-        push(e.date, e.symbol || e.name.slice(0, 6), `${e.name} · ${e.exchange}${e.priceRange ? ` · $${e.priceRange}` : ""}`),
+        push(e.date, {
+          symbol: e.symbol || e.name.slice(0, 6),
+          meta: `${e.name} · ${e.exchange}${e.priceRange ? ` · $${e.priceRange}` : ""}`,
+        }),
       );
     }
     return map;
@@ -247,9 +259,22 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                     {tab === "earnings" ? (
                       <>
                         <span className="min-w-0 flex-1 truncate text-xs text-text-dim">
-                          {name || (ev.meta ? "" : "—")}
+                          {name || "Name to verify"}
                         </span>
-                        {ev.meta && <span className="shrink-0 text-xs text-text-faint">{ev.meta}</span>}
+                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-[10px] text-text-faint">
+                          {ev.timingLabel && (
+                            <span className="rounded border border-border bg-panel-2/70 px-1.5 py-0.5 text-text-dim">
+                              {ev.timingLabel}
+                            </span>
+                          )}
+                          {ev.estimateLabel && (
+                            <span className="rounded border border-border bg-panel-2/70 px-1.5 py-0.5 text-text-dim">
+                              {ev.estimateLabel}
+                            </span>
+                          )}
+                          {ev.confidenceLabel && <span className="hidden sm:inline">{ev.confidenceLabel}</span>}
+                          {ev.sourceLabel && <span className="hidden lg:inline text-text-faint">{ev.sourceLabel}</span>}
+                        </span>
                       </>
                     ) : (
                       <span className="truncate text-xs text-text-dim">{ev.meta}</span>
@@ -263,7 +288,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
       )}
 
       <p className="border-t border-border px-4 py-1.5 text-[10px] text-text-faint">
-        Earnings &amp; IPO data via Finnhub. Click a ticker to open its chart.
+        Earnings/IPO data via Finnhub; company names resolve via exact symbol profiles. Unknown timing or estimates stay marked TBA.
         Economic-calendar events require a Finnhub paid tier.
       </p>
     </div>
