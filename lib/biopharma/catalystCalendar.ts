@@ -60,6 +60,15 @@ const SPONSOR_ALIASES: SponsorTarget[] = [
 ];
 const OVERRIDE = new Map([...FEATURED, ...SPONSOR_ALIASES].map((t) => [t.symbol, t]));
 
+/**
+ * The covered-sponsor ticker universe: featured large-caps + verified sponsor
+ * aliases. This is the default scope the headless snapshot cron banks trial
+ * history for, so it reuses the same curated set the catalyst/pipeline engines
+ * resolve against rather than re-deriving one. A floor, not a ceiling — a
+ * user-facing request can still pass any resolvable ticker.
+ */
+export const COVERED_SPONSOR_TICKERS: string[] = [...FEATURED, ...SPONSOR_ALIASES].map((t) => t.symbol);
+
 const UA = "Mooboard/1.0 public catalyst calendar";
 const CACHE_TTL = 6 * 60 * 60_000;
 const MAX_ROWS = 120; // generous so a large preset (e.g. "Global 50") isn't truncated
