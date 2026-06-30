@@ -19,6 +19,7 @@ import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
 import { PMLensHome } from "@/components/home/PMLensHome";
+import { SnapshotStoreProvider } from "@/components/biopharma/trialChange/SnapshotStoreProvider";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { useTradeStream } from "@/lib/useTradeStream";
 import { fmtPair, isCryptoTabSymbol } from "@/lib/format";
@@ -354,6 +355,13 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
               : { board: "calendar" };
 
   return (
+    // The trial-change store provider is hoisted here (above both Home and the
+    // Biopharma board) so the home cockpit can READ already-banked changes.
+    // Mounting it is cheap — it instantiates the IndexedDB store + runs a one-off
+    // availability probe; it does NOT run detection. Detection still only fires
+    // where useTrialChangeDetection({auto:true}) is mounted (the Biopharma panel)
+    // or via an explicit user recheck.
+    <SnapshotStoreProvider>
     <div className="flex h-screen flex-col overflow-hidden">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-strong bg-panel px-3 py-1.5 lg:flex-nowrap lg:px-4 lg:py-2">
         <button
@@ -467,5 +475,6 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
         </div>
       )}
     </div>
+    </SnapshotStoreProvider>
   );
 }

@@ -22,6 +22,7 @@ import { fmtPrice, fmtWeightPct } from "@/lib/format";
 import { CATEGORICAL_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
+import { HomeTrialChangeTile } from "./HomeTrialChangeTile";
 import { MooboardBootLayer } from "./MooboardBootLayer";
 import {
   HelixCore,
@@ -297,6 +298,14 @@ export function PMLensHome() {
           </p>
         </div>
       </section>
+
+      {/* Trial changes — passive glance signal, promoted ABOVE the command deck
+          so it's visible on home load without scrolling (the whole point of the
+          feature). READ-ONLY on home: shows already-banked changes, never
+          triggers a detection pass on mount; "Check now" is user-driven. Honest
+          states: no-pins / changes / all-clear / stale / couldn't-check (never a
+          false all-clear). */}
+      <HomeTrialChangeTile onOpen={() => go("/biopharma?changes=open")} className="relative z-[1] mb-3" />
 
       {/* ── Mooboard Command Deck ────────────────────────────────────────────
           Central Helix Core anchor (col 2, two rows tall), Equity/Crypto on the
