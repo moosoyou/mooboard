@@ -17,6 +17,7 @@ import { MarketStatus } from "@/components/MarketStatus";
 import { PortfolioPanel } from "@/components/PortfolioPanel";
 import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
+import { RegimeStrip } from "@/components/RegimeStrip";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
 import { PMLensHome } from "@/components/home/PMLensHome";
 import { SnapshotStoreProvider } from "@/components/biopharma/trialChange/SnapshotStoreProvider";
@@ -309,7 +310,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       </div>
     );
 
-    return wide ? (
+    const boardBody = wide ? (
       <PanelGroup
         direction="horizontal"
         key={`${layoutId}.${watchlistExpanded ? "expanded" : "compact"}`}
@@ -334,6 +335,13 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
           <div className="min-h-[320px]">{watchlistPane}</div>
         </details>
       </main>
+    );
+    // Macro regime band framing the board, above the watchlist/chart/insight area.
+    return (
+      <>
+        <RegimeStrip className="shrink-0" />
+        {boardBody}
+      </>
     );
   }
 

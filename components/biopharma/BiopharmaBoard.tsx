@@ -14,6 +14,7 @@ import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
+import { RegimeStrip } from "@/components/RegimeStrip";
 import { TrialChangePanel } from "./trialChange/TrialChangePanel";
 
 type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines";
@@ -230,6 +231,11 @@ export function BiopharmaBoard() {
           ))}
         </div>
       </div>
+
+      {/* Macro regime context — quiet framing band. Intentionally lighter than
+          the change panel below it (fainter bg, thinner, no interactive chrome):
+          the pinned-trial change feed is the primary signal; this is just context. */}
+      <RegimeStrip />
 
       {/* Pinned-trial change detector (detect-on-view) */}
       <TrialChangePanel />

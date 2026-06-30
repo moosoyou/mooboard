@@ -49,7 +49,12 @@ const MOBILE_TAPE: TapeItem[] = [
   ...TAPE.filter((t) => !new Set(["^GSPC", "^TNX", "DX-Y.NYB", "^IXIC", "^IRX", "^FVX", "^TYX"]).has(t.symbol)),
 ];
 
-const TAPE_SYMBOLS = TAPE.map((t) => t.symbol);
+// Symbols fetched by the tape. `^NBI` (Nasdaq Biotech) is appended so it stays
+// globally warm for the RegimeStrip, but is intentionally NOT in TAPE/MOBILE_TAPE
+// — the marquee renders from those display lists, so NBI is fetched, never shown.
+// Exported so RegimeStrip subscribes to this EXACT array → identical useQuotes
+// key → it shares this cache entry and adds zero incremental fetches.
+export const TAPE_SYMBOLS = [...TAPE.map((t) => t.symbol), "^NBI"];
 const KIND = new Map(TAPE.map((t) => [t.symbol, t.kind]));
 const LABEL = new Map(TAPE.map((t) => [t.symbol, t.label]));
 
