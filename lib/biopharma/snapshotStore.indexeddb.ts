@@ -36,6 +36,24 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+/**
+ * One-shot availability probe for the IndexedDB-backed store. Resolves true when
+ * the DB opens (reusing the canonical opener, so it never creates a store-less
+ * version), false on SSR / private-mode / blocked storage. Never throws. The
+ * client provider uses this so surfaces can distinguish a genuine "all clear"
+ * from "couldn't check because storage is unavailable". Read-only health signal
+ * — it does not touch the SnapshotStore interface or any other impl.
+ */
+export async function isIndexedDbAvailable(): Promise<boolean> {
+  try {
+    const db = await openDb();
+    db.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);

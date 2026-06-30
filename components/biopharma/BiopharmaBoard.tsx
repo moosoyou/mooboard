@@ -14,7 +14,6 @@ import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
-import { SnapshotStoreProvider } from "./trialChange/SnapshotStoreProvider";
 import { TrialChangePanel } from "./trialChange/TrialChangePanel";
 
 type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines";
@@ -163,7 +162,8 @@ export function BiopharmaBoard() {
   }, [visible]);
 
   return (
-    <SnapshotStoreProvider>
+    // SnapshotStoreProvider is now hoisted to Dashboard so the home cockpit can
+    // read banked changes too; the panel below consumes it from that ancestor.
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
@@ -332,6 +332,5 @@ export function BiopharmaBoard() {
 
       <EventDrawer event={selected} onClose={() => setSelected(null)} />
     </div>
-    </SnapshotStoreProvider>
   );
 }
