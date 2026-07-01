@@ -468,7 +468,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
-        <span>© {new Date().getFullYear()} Mooboard. All rights reserved by 무소유.</span>
+        <span>© {new Date().getFullYear()} Mooboard. Built by Moo.</span>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 uppercase tracking-wider">Solana community</span>
           <span
