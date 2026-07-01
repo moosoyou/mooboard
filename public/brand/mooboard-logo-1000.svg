@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="40%" r="62%">
+      <stop offset="0%" stop-color="#d8a08b" stop-opacity="0.20"/>
+      <stop offset="55%" stop-color="#d8a08b" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#d8a08b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="#100d0f"/>
+  <rect width="1000" height="1000" fill="url(#glow)"/>
+  <g fill="none" stroke="#d8a08b">
+    <circle cx="500" cy="400" r="384" stroke-opacity="0.10" stroke-width="1.5"/>
+    <circle cx="500" cy="400" r="312" stroke-opacity="0.08" stroke-width="1.5"/>
+    <circle cx="500" cy="400" r="240" stroke-opacity="0.06" stroke-width="1.5"/>
+  </g>
+  <g fill="#f0c18f"><circle cx="884" cy="400" r="4" opacity="0.7"/></g>
+  <g fill="#bf8ab2"><circle cx="116" cy="400" r="4" opacity="0.6"/></g>
+  <g fill="#46c08a"><circle cx="500" cy="16" r="4" opacity="0.6"/></g>
+  <g transform="translate(320,215) scale(9)">
+    <g fill="none" stroke="#d8a08b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M12 12 C8 7 11 4 15 9"/><path d="M28 12 C32 7 29 4 25 9"/>
+      <rect x="8" y="10" width="24" height="22" rx="12"/>
+      <path d="M18 9 q2 -3 4 0"/><path d="M16 26 q4 3.5 8 0"/>
+    </g>
+    <g fill="#d8a08b"><circle cx="16" cy="19.5" r="2.7"/><circle cx="24" cy="19.5" r="2.7"/></g>
+    <g fill="#d8a08b" opacity="0.4"><circle cx="12.5" cy="24" r="1.9"/><circle cx="27.5" cy="24" r="1.9"/></g>
+  </g>
+  <text x="500" y="805" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="122" font-weight="700" letter-spacing="-3">
+    <tspan fill="#d8a08b">moo</tspan><tspan fill="#f2ece8">board</tspan>
+  </text>
+  <text x="500" y="862" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="27" font-weight="600" letter-spacing="6" fill="#7f6d69">PRIVATE · LOCAL-FIRST · SOURCE-BACKED</text>
+</svg>
