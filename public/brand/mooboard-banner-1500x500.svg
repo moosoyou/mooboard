@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500" viewBox="0 0 1500 500">
+  <defs>
+    <radialGradient id="bglow" cx="16%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#d8a08b" stop-opacity="0.20"/>
+      <stop offset="55%" stop-color="#d8a08b" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#d8a08b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1500" height="500" fill="#100d0f"/>
+  <rect width="1500" height="500" fill="url(#bglow)"/>
+  <polyline points="0,380 79,362 158,372 237,366 316,388 395,358 474,372 553,380 632,360 711,386 790,376 869,394 948,370 1027,382 1106,412 1185,398 1264,404 1343,396 1422,416 1501,412" fill="none" stroke="#f0c18f" stroke-width="2" stroke-opacity="0.10"/>
+  <g transform="translate(90,185) scale(3.75)">
+    <g fill="none" stroke="#d8a08b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M12 12 C8 7 11 4 15 9"/><path d="M28 12 C32 7 29 4 25 9"/>
+      <rect x="8" y="10" width="24" height="22" rx="12"/>
+      <path d="M18 9 q2 -3 4 0"/><path d="M16 26 q4 3.5 8 0"/>
+    </g>
+    <g fill="#d8a08b"><circle cx="16" cy="19.5" r="2.7"/><circle cx="24" cy="19.5" r="2.7"/></g>
+    <g fill="#d8a08b" opacity="0.4"><circle cx="12.5" cy="24" r="1.9"/><circle cx="27.5" cy="24" r="1.9"/></g>
+  </g>
+  <text x="266" y="303" font-family="Helvetica, Arial, sans-serif" font-size="82" font-weight="700" letter-spacing="-2">
+    <tspan fill="#d8a08b">moo</tspan><tspan fill="#f2ece8">board</tspan>
+  </text>
+  <line x1="660" y1="150" x2="660" y2="350" stroke="#35292b" stroke-width="2"/>
+  <text x="712" y="232" font-family="Helvetica, Arial, sans-serif" font-size="68" font-weight="700" letter-spacing="-1" fill="#f2ece8">Private by default.</text>
+  <text x="712" y="308" font-family="Helvetica, Arial, sans-serif" font-size="68" font-weight="700" letter-spacing="-1" fill="#f2ece8">Personal by design.</text>
+  <text x="714" y="362" font-family="Helvetica, Arial, sans-serif" font-size="29" fill="#b8aaa4">Macro · equities · crypto · biopharma — all local-first.</text>
+  <text x="714" y="404" font-family="Helvetica, Arial, sans-serif" font-size="26" letter-spacing="1" fill="#7f6d69">mooboard.xyz</text>
+</svg>

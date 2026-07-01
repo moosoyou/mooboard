@@ -14,16 +14,19 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const TITLE = "Mooboard — a private market cockpit";
 const DESCRIPTION =
-  "One playful board for every market — live quotes, charts, Finviz-style heatmaps, news and a multi-currency portfolio across US, Asia, crypto and FX.";
+  "A private, local-first market cockpit — live quotes, charts, sector heatmaps, a multi-currency portfolio, and a biopharma catalyst lens across US, Asia, crypto and FX. Your watchlists and layout stay in your browser.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mooboard.xyz"),
-  title: "Mooboard — one board for every market",
+  title: TITLE,
   description: DESCRIPTION,
   applicationName: "Mooboard",
+  authors: [{ name: "무소유" }],
+  creator: "무소유",
   openGraph: {
-    title: "Mooboard — one board for every market",
+    title: TITLE,
     description: DESCRIPTION,
     url: "https://mooboard.xyz",
     siteName: "Mooboard",
@@ -31,7 +34,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Mooboard — one board for every market",
+    title: TITLE,
     description: DESCRIPTION,
   },
   verification: {

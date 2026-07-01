@@ -467,8 +467,17 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
         </main>
       )}
 
-      <footer className="flex items-center justify-between gap-2 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
+      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
         <span>© {new Date().getFullYear()} Mooboard. All rights reserved by 무소유.</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 uppercase tracking-wider">Solana community</span>
+          <span
+            className="select-all break-all font-mono text-text-dim"
+            title="Token mint address — click to select, then copy"
+          >
+            7ifgnNpSKmfNPsjHwe3EXvVgbiAw4hUXNLRVLy2Jpump
+          </span>
+        </span>
         <span className="hidden truncate sm:inline">
           Market data may be delayed · For informational purposes only, not investment advice.
         </span>
