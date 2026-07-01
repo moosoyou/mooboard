@@ -23,8 +23,8 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   applicationName: "Mooboard",
-  authors: [{ name: "무소유" }],
-  creator: "무소유",
+  authors: [{ name: "Moo" }],
+  creator: "Moo",
   openGraph: {
     title: TITLE,
     description: DESCRIPTION,
