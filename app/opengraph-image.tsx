@@ -64,7 +64,7 @@ export default function Image() {
 
         <div style={{ display: "flex", alignItems: "center", gap: "14px", marginTop: "56px" }}>
           <span style={{ display: "flex", width: "26px", height: "3px", backgroundColor: ACCENT }} />
-          <span style={{ display: "flex", fontSize: 24, color: FAINT, letterSpacing: "1px" }}>mooboard.xyz</span>
+          <span style={{ display: "flex", fontSize: 24, color: FAINT, letterSpacing: "1px" }}>Built by Moo · mooboard.xyz</span>
         </div>
       </div>
     ),
