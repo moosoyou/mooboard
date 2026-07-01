@@ -208,5 +208,5 @@ real-time streaming on a persistent host.
 
 ## Credits
 
-Built by **무소유**. © Mooboard. Market data may be delayed and is provided for
+Built by **Moo**. © Mooboard. Market data may be delayed and is provided for
 informational purposes only — not investment advice.
