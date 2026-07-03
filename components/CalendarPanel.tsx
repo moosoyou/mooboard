@@ -229,7 +229,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
       {/* Day detail overlay */}
       {selectedDate && (
         <div
-          className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onClick={() => setSelectedDate(null)}
         >
           <div

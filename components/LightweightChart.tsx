@@ -58,8 +58,8 @@ const TIMEFRAMES: { label: string; value: Resolution }[] = [
 const EMAS: { period: number; color: string }[] = [
   { period: 5, color: "#f0b90b" },
   { period: 10, color: "#4c9aff" },
-  { period: 20, color: "#16c784" },
-  { period: 50, color: "#ea3943" },
+  { period: 20, color: "#3fce8f" },
+  { period: 50, color: "#f0555f" },
   { period: 100, color: "#a855f7" },
   { period: 150, color: "#ec4899" },
   { period: 200, color: "#94a3b8" },
@@ -71,11 +71,11 @@ function chartColors() {
   const s = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => s.getPropertyValue(name).trim() || fallback;
   return {
-    text: v("--text-dim", "#8b98a8"),
-    grid: v("--chart-grid", "rgba(140,140,140,0.08)"),
-    border: v("--border", "#1c2430"),
-    up: v("--up", "#16c784"),
-    down: v("--down", "#ea3943"),
+    text: v("--text-dim", "#a3a3a3"),
+    grid: v("--chart-grid", "rgba(255,255,255,0.05)"),
+    border: v("--border", "#262626"),
+    up: v("--up", "#3fce8f"),
+    down: v("--down", "#f0555f"),
   };
 }
 
@@ -212,7 +212,7 @@ function macd(candles: Candle[]) {
     if (signal[i] != null) sigPts.push({ time: t, value: signal[i] as number });
     if (line[i] != null && signal[i] != null) {
       const h = (line[i] as number) - (signal[i] as number);
-      hist.push({ time: t, value: h, color: h >= 0 ? "rgba(22,199,132,0.5)" : "rgba(234,57,67,0.5)" });
+      hist.push({ time: t, value: h, color: h >= 0 ? "rgba(63,206,143,0.5)" : "rgba(240,85,95,0.5)" });
     }
   }
   return { macdPts, sigPts, hist };
@@ -381,15 +381,15 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     if (showStoch) {
       const k = line("#4c9aff", pane);
       const d = line("#f0b90b", pane);
-      k.createPriceLine({ price: 80, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "80" });
-      k.createPriceLine({ price: 20, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "20" });
+      k.createPriceLine({ price: 80, color: "rgba(240,85,95,0.45)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "80" });
+      k.createPriceLine({ price: 20, color: "rgba(63,206,143,0.45)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "20" });
       layout.push({ pane, kind: "stoch" });
       stochK.current = k; stochD.current = d; oscList.current.push(k, d); pane++;
     }
     if (showRsi) {
       const r = line("#a855f7", pane);
-      r.createPriceLine({ price: 70, color: "rgba(234,57,67,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "70" });
-      r.createPriceLine({ price: 30, color: "rgba(22,199,132,0.4)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "30" });
+      r.createPriceLine({ price: 70, color: "rgba(240,85,95,0.45)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "70" });
+      r.createPriceLine({ price: 30, color: "rgba(63,206,143,0.45)", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "30" });
       layout.push({ pane, kind: "rsi" });
       rsiRef.current = r; oscList.current.push(r); pane++;
     }
@@ -420,7 +420,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
     );
     volRef.current?.setData(
       showVolume
-        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(70,192,138,0.45)" : "rgba(236,95,95,0.45)" }))
+        ? candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? "rgba(63,206,143,0.5)" : "rgba(240,85,95,0.5)" }))
         : [],
     );
     for (const { period } of EMAS) {

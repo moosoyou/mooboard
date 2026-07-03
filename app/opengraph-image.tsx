@@ -4,12 +4,12 @@ export const alt = "Mooboard — a private, local-first market cockpit";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Brand palette (matches the app's warm "Rose Copper" dark theme).
-const BG = "#100d0f";
-const ACCENT = "#d8a08b";
-const TEXT = "#f2ece8";
-const DIM = "#b8aaa4";
-const FAINT = "#7f6d69";
+// Brand palette (matches the app's pure-black dark theme — neutral accents).
+const BG = "#000000";
+const ACCENT = "#c9c9c9";
+const TEXT = "#f4f4f2";
+const DIM = "#a3a3a3";
+const FAINT = "#5c5c5c";
 
 // Share card for link previews (also reused for the Twitter card). Deliberately
 // carries NO contact info — just the brand, motto, and domain.
@@ -26,9 +26,9 @@ export default function Image() {
           fontFamily: "sans-serif",
           padding: "80px",
           color: TEXT,
-          // Warm near-black with a soft accent glow in the upper-left.
+          // Pure black with a soft neutral glow in the upper-left.
           backgroundColor: BG,
-          backgroundImage: `radial-gradient(1100px 620px at 18% -10%, rgba(216,160,139,0.18), transparent 60%)`,
+          backgroundImage: `radial-gradient(1100px 620px at 18% -10%, rgba(255,255,255,0.10), transparent 60%)`,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "26px" }}>

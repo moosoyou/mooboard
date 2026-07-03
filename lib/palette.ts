@@ -9,5 +9,6 @@ export const CATEGORICAL_COLORS = [
   "#c77dba", "#4f9d8f", "#d98050", "#6f74c9", "#8aa44a",
 ];
 
-/** Residual / Unclassified bucket color (de-emphasized grey-blue). */
-export const RESIDUAL_COLOR = "#3a3f4b";
+/** Residual / Unclassified bucket color (de-emphasized grey-blue — light enough
+ * to stay visible against the pure-black base). */
+export const RESIDUAL_COLOR = "#565c68";
