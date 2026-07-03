@@ -51,7 +51,7 @@ const ACCENT: Record<StateKind, string> = {
  *   clear              → pinned, recently checked, genuinely nothing material
  */
 export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void; className?: string }) {
-  const pins = usePinnedTrials();
+  const { pins } = usePinnedTrials();
   // auto:false — home reads banked changes; it must not trigger detection on mount.
   const { detecting, ranAt, recheck } = useTrialChangeDetection(pins, { auto: false });
   // Local IndexedDB feed merged with the Supabase-banked backfill for the pins.

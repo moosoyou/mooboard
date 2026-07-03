@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   HORIZON_LABELS,
   groupByHorizon,
@@ -10,6 +10,7 @@ import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
 import { ReactionProfile } from "./ReactionProfile";
+import { usePinnedTrials } from "./trialChange/usePinnedTrials";
 import { useReactionProfile } from "@/lib/hooks";
 import { PRESETS } from "@/lib/presets";
 import type {
@@ -105,7 +106,29 @@ function PriorityBadge({ priority }: { priority: CatalystCalendarPriority }) {
   );
 }
 
-function AgendaRow({ row }: { row: CatalystCalendarRow }) {
+/** The pinnable NCT for a catalyst row, or null. Only ClinicalTrials.gov rows
+ * carry a real NCT (id = "ctgov:<NCT>"); other lanes (PDUFA / AdCom / conference
+ * / deal-close) have no trial to pin. */
+function pinnableNct(row: CatalystCalendarRow): string | null {
+  if (row.sourceLane !== "clinicaltrials" || !row.id.startsWith("ctgov:")) return null;
+  const nct = row.id.slice("ctgov:".length);
+  return /^NCT\d{8}$/.test(nct) ? nct : null;
+}
+
+/** One catalyst-calendar row. Memoized and fed a `pinned` boolean + the stable
+ * `toggle` from its section, so a pin toggle re-renders ONLY the affected row
+ * (not all ~120). `nct` is the pinnable NCT — null → non-CT.gov lane → no pin. */
+const AgendaRow = memo(function AgendaRow({
+  row,
+  nct,
+  pinned,
+  toggle,
+}: {
+  row: CatalystCalendarRow;
+  nct: string | null;
+  pinned: boolean;
+  toggle: (nct: string) => void;
+}) {
   const due = countdown(row.timingStartMs);
   return (
     <div className="flex flex-col gap-2 border-b border-border/60 px-3 py-2.5 last:border-b-0 sm:flex-row sm:items-start sm:gap-3">
@@ -161,15 +184,34 @@ function AgendaRow({ row }: { row: CatalystCalendarRow }) {
         >
           {row.sourceName} ↗
         </a>
+        {nct && (
+          <div>
+            <button
+              onClick={() => toggle(nct)}
+              aria-pressed={pinned}
+              title={pinned ? "Unpin trial" : "Pin trial to track registry changes"}
+              className={`mt-1 inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                pinned
+                  ? "border-accent bg-accent/10 text-text"
+                  : "border-border text-text-faint hover:border-border-strong hover:text-text-dim"
+              }`}
+            >
+              {pinned ? "★ Pinned" : "☆ Pin"}
+            </button>
+          </div>
+        )}
         <div className="mt-0.5 text-[9px] uppercase tracking-wider text-text-faint">
           {row.timingStartMs ? `verified ${age(row.lastVerified)}` : "timing TBA"}
         </div>
       </div>
     </div>
   );
-}
+});
 
 function HorizonSection({ horizon, rows }: { horizon: CatalystHorizon; rows: CatalystCalendarRow[] }) {
+  // One pin-hook per section (not per row); each row gets a `pinned` boolean +
+  // the stable `toggle`, so a pin toggle re-renders only the toggled row.
+  const { pins, toggle } = usePinnedTrials();
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-panel">
       <div className="flex items-center justify-between border-b border-border bg-panel-2/50 px-3 py-2">
@@ -177,9 +219,18 @@ function HorizonSection({ horizon, rows }: { horizon: CatalystHorizon; rows: Cat
         <span className="num text-[10px] uppercase tracking-wider text-text-faint">{rows.length}</span>
       </div>
       <div>
-        {rows.map((row) => (
-          <AgendaRow key={row.id} row={row} />
-        ))}
+        {rows.map((row) => {
+          const nct = pinnableNct(row);
+          return (
+            <AgendaRow
+              key={row.id}
+              row={row}
+              nct={nct}
+              pinned={nct ? pins.includes(nct) : false}
+              toggle={toggle}
+            />
+          );
+        })}
       </div>
     </section>
   );
