@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePinnedTrials } from "./usePinnedTrials";
 import { useTrialChangeDetection } from "./useTrialChangeDetection";
-import { useTrialChanges } from "./useTrialChanges";
+import { useMergedPinnedChanges } from "./usePinnedTrialChanges";
 import { TrialChangeFeed } from "./TrialChangeFeed";
 
 /**
@@ -16,7 +16,8 @@ import { TrialChangeFeed } from "./TrialChangeFeed";
 export function TrialChangePanel() {
   const pins = usePinnedTrials();
   const { detecting, ranAt, recheck } = useTrialChangeDetection(pins);
-  const { changes } = useTrialChanges({ nctIds: pins }, ranAt);
+  // Count reflects the local feed merged with the Supabase-banked backfill.
+  const { changes } = useMergedPinnedChanges(pins, ranAt);
   const [open, setOpen] = useState(false);
 
   // Auto-expand when arriving from the home cockpit's "open changes" link.
