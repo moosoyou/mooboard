@@ -759,6 +759,39 @@ async function getYahooCrumb(): Promise<{ cookie: string; crumb: string } | null
   }
 }
 
+/**
+ * Yahoo `quoteSummary` for one symbol (modules comma-joined). Reuses the shared
+ * cookie+crumb — the same auth the market-cap and screener calls already use.
+ * Returns the raw `result[0]` object (module keys inside) or null on ANY failure
+ * (no crumb, non-200, empty result), so callers surface honest blanks instead of
+ * fabricated values. Cached per symbol+modules; positioning signals move slowly.
+ */
+export async function getYahooQuoteSummary(
+  symbol: string,
+  modules: string[],
+  ttlMs = 6 * 60 * 60_000,
+): Promise<Record<string, any> | null> {
+  const key = `qsummary:${symbol}:${modules.slice().sort().join(",")}`;
+  const cached = getCache<Record<string, any>>(key);
+  if (cached) return cached;
+  const c = await getYahooCrumb();
+  if (!c) return null;
+  try {
+    const url = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(
+      symbol,
+    )}?modules=${encodeURIComponent(modules.join(","))}&crumb=${encodeURIComponent(c.crumb)}`;
+    const res = await fetch(url, { headers: { "User-Agent": UA, cookie: c.cookie } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const result = j?.quoteSummary?.result?.[0];
+    if (!result || typeof result !== "object") return null;
+    setCache(key, result, ttlMs);
+    return result as Record<string, any>;
+  } catch {
+    return null;
+  }
+}
+
 /** Market cap in USD for each symbol (native market cap from Yahoo v7,
  * converted via live FX). Cached briefly to match near-live heatmap refresh. */
 export async function getMarketCapsUsd(
