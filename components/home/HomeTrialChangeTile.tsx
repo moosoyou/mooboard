@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import type { MaterialChange } from "@/lib/biopharma/trialDiff";
 import { usePinnedTrials } from "@/components/biopharma/trialChange/usePinnedTrials";
 import { useTrialChangeDetection } from "@/components/biopharma/trialChange/useTrialChangeDetection";
-import { useTrialChanges } from "@/components/biopharma/trialChange/useTrialChanges";
+import { useMergedPinnedChanges } from "@/components/biopharma/trialChange/usePinnedTrialChanges";
 import { useSnapshotStoreReady } from "@/components/biopharma/trialChange/SnapshotStoreProvider";
 import { useDetectionMeta } from "@/components/biopharma/trialChange/detectionMeta";
 import { SEVERITY_DOT, fieldLabel, deltaText, timeAgo, severityRank } from "@/components/biopharma/trialChange/changeFormat";
@@ -54,9 +54,14 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
   const pins = usePinnedTrials();
   // auto:false — home reads banked changes; it must not trigger detection on mount.
   const { detecting, ranAt, recheck } = useTrialChangeDetection(pins, { auto: false });
-  const { changes, loading } = useTrialChanges({ nctIds: pins }, ranAt);
+  // Local IndexedDB feed merged with the Supabase-banked backfill for the pins.
+  const { changes, localLoading, remoteLoading, remoteError } = useMergedPinnedChanges(pins, ranAt);
+  const loading = localLoading || remoteLoading;
   const ready = useSnapshotStoreReady();
   const meta = useDetectionMeta(ranAt);
+  // Either source failing (local detect OR the Supabase backfill) means we can't
+  // honestly claim all-clear when there are no material changes.
+  const checkFailed = meta.lastOutcome === "fetch-failed" || remoteError;
 
   // Material = high+medium (low stays quiet, as in the panel/badge). Highest
   // severity first, then most recent.
@@ -79,7 +84,7 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
         ? "store-unavailable"
         : material.length > 0
           ? "changes"
-          : meta.lastOutcome === "fetch-failed"
+          : checkFailed
             ? "check-failed"
             : loading || ready === null
               ? "initializing"
@@ -93,10 +98,10 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
   const accentVar = state === "changes" && highCount === 0 ? "--accent-2" : ACCENT[state];
 
   const freshnessNote =
-    meta.lastOutcome === "fetch-failed"
+    checkFailed
       ? meta.lastSuccessAt
-        ? `Last check failed · good check ${timeAgo(meta.lastSuccessAt)}`
-        : "Last check failed"
+        ? `Couldn’t check · good check ${timeAgo(meta.lastSuccessAt)}`
+        : "Couldn’t check"
       : meta.lastSuccessAt
         ? `Checked ${timeAgo(meta.lastSuccessAt)}${stale ? " · may be stale" : ""}`
         : "Not checked yet";
