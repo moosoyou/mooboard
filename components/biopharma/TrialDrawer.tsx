@@ -4,18 +4,7 @@ import { useEffect, useState } from "react";
 import { useTrialDetail } from "@/lib/hooks";
 import type { PipelineProgram } from "@/lib/biopharma/pipelineStats";
 import { TrialChangeBadge } from "./trialChange/TrialChangeBadge";
-
-const PINS_KEY = "mooboard.biopharma.pinnedTrials.v1";
-
-function readPins(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const v = JSON.parse(localStorage.getItem(PINS_KEY) || "[]");
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
+import { usePinnedTrials } from "./trialChange/usePinnedTrials";
 
 function prettyStatus(s: string | null): string {
   if (!s) return "—";
@@ -64,8 +53,8 @@ export function TrialDrawer({
   watched?: boolean;
 }) {
   const trials = program?.trials ?? [];
+  const { isPinned, toggle } = usePinnedTrials();
   const [nct, setNct] = useState<string | null>(null);
-  const [pins, setPins] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
   // Reset the focused NCT whenever a new program opens.
@@ -73,7 +62,6 @@ export function TrialDrawer({
     setNct(trials[0]?.nctId ?? null);
     setCopied(false);
   }, [program]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPins(readPins()), [program]);
   // Close on Escape.
   useEffect(() => {
     if (!program) return;
@@ -86,18 +74,8 @@ export function TrialDrawer({
 
   if (!program) return null;
   const d = detail.data;
-  const pinned = nct ? pins.includes(nct) : false;
+  const pinned = nct ? isPinned(nct) : false;
 
-  function togglePin() {
-    if (!nct) return;
-    const next = pins.includes(nct) ? pins.filter((p) => p !== nct) : [...pins, nct];
-    setPins(next);
-    try {
-      localStorage.setItem(PINS_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  }
   async function copyNct() {
     if (!nct) return;
     try {
@@ -216,7 +194,7 @@ export function TrialDrawer({
             {copied ? "Copied ✓" : "Copy NCT ID"}
           </button>
           <button
-            onClick={togglePin}
+            onClick={() => nct && toggle(nct)}
             disabled={!nct}
             aria-pressed={pinned}
             className={`rounded border px-2.5 py-1 text-[11px] disabled:opacity-40 ${
