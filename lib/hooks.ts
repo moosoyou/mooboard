@@ -220,11 +220,14 @@ export function usePipeline(symbol: string | null) {
   return useQuery({
     queryKey: ["biopharma", "pipeline", symbol],
     queryFn: () =>
-      fetchJson<{ pipeline: PipelineData | null }>(
+      fetchJson<{ pipeline: PipelineData | null; failed?: boolean }>(
         `/api/biopharma/pipeline?symbol=${encodeURIComponent(symbol!)}`,
-      ).then((d) => d.pipeline),
+      ),
     enabled: !!symbol,
-    staleTime: 6 * 60 * 60_000,
+    // Genuine data / genuine empty is cache-worthy for the session; a transient
+    // fetch-failure (failed:true) goes stale in 30s so it retries soon instead of
+    // being pinned as a false "no programs" for 6h.
+    staleTime: (query) => (query.state.data?.failed ? 30_000 : 6 * 60 * 60_000),
     refetchOnWindowFocus: false,
   });
 }
