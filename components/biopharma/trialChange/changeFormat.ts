@@ -61,3 +61,11 @@ export function deltaText(c: MaterialChange): string {
 export function severityRank(s: MaterialChange["severity"]): number {
   return s === "high" ? 2 : s === "medium" ? 1 : 0;
 }
+
+/**
+ * A material change enriched with the covered ticker(s) it's surfaced under
+ * (from the nct_ticker map), for the universe feed. `symbols` is empty for an
+ * NCT the cron hasn't yet mapped to a covered ticker — the UI renders "—" for
+ * that, never a fabricated symbol.
+ */
+export type UniverseChange = MaterialChange & { symbols: string[] };
