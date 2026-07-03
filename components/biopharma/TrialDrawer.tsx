@@ -5,6 +5,7 @@ import { useTrialDetail } from "@/lib/hooks";
 import type { PipelineProgram } from "@/lib/biopharma/pipelineStats";
 import { TrialChangeBadge } from "./trialChange/TrialChangeBadge";
 import { usePinnedTrials } from "./trialChange/usePinnedTrials";
+import { PositioningCard } from "./PositioningCard";
 
 function prettyStatus(s: string | null): string {
   if (!s) return "—";
@@ -174,6 +175,11 @@ export function TrialDrawer({
               Couldn&apos;t load this trial right now. Open it on ClinicalTrials.gov below.
             </div>
           )}
+
+          {/* Market positioning on the sponsor ticker — factual, side-by-side
+              with the clinical facts above. Keyed to `symbol` (always in scope
+              here), so it renders regardless of whether the CT.gov detail loaded. */}
+          {symbol && <PositioningCard symbol={symbol} />}
         </div>
 
         {/* Actions */}
