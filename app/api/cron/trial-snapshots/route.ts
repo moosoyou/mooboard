@@ -6,6 +6,7 @@ import { getTrialDetail } from "@/lib/biopharma/trialDetail";
 import { toTrialSnapshot } from "@/lib/biopharma/trialSnapshot";
 import { diffTrial } from "@/lib/biopharma/trialDiff";
 import { createSupabaseSnapshotStore } from "@/lib/biopharma/snapshotStore.supabase";
+import { flattenAssociations } from "@/lib/biopharma/nctTicker";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 
 /**
@@ -59,44 +60,64 @@ function chunk<T>(arr: T[], size: number): T[][] {
 const isNct = (s: string) => /^NCT\d{8}$/.test(s);
 
 /**
- * Resolve the covered universe's NCT id set by reusing both registry engines:
- * the catalyst calendar (forward readout-watch trials) and the clinical pipeline
- * (all ongoing registered programs per covered sponsor). Union + dedupe; no
- * sponsor logic is re-derived here.
+ * Resolve the covered universe by reusing both registry engines: the catalyst
+ * calendar (forward readout-watch trials) and the clinical pipeline (all ongoing
+ * registered programs per covered sponsor). Returns nctId → set of covered
+ * tickers it was surfaced under (many-to-many: the same NCT can be reached via
+ * more than one covered ticker — aliases, subsidiaries, co-sponsored trials), so
+ * the association isn't clobbered to a single symbol. The NCT set is the map's
+ * keys. No sponsor logic is re-derived here.
  */
-async function resolveUniverse(tickers: string[]): Promise<string[]> {
-  const ids = new Set<string>();
+async function resolveUniverse(tickers: string[]): Promise<Map<string, Set<string>>> {
+  const nctToSymbols = new Map<string, Set<string>>();
+  // Register the NCT (so it joins the universe even if the symbol is empty) and
+  // record the covered ticker it came from when present. Merge, never overwrite.
+  const add = (nctRaw: string, symbol: string) => {
+    const nct = nctRaw.toUpperCase();
+    let set = nctToSymbols.get(nct);
+    if (!set) {
+      set = new Set<string>();
+      nctToSymbols.set(nct, set);
+    }
+    const s = symbol?.trim();
+    if (s) set.add(s);
+  };
 
-  // (1) Catalyst calendar — clinicaltrials-lane rows carry `ctgov:<NCT>` ids.
+  // (1) Catalyst calendar — clinicaltrials-lane rows carry `ctgov:<NCT>` ids and
+  // a covered `row.symbol`.
   try {
     const cal = await getCatalystCalendar(tickers);
     for (const row of cal.rows) {
       if (row.sourceLane === "clinicaltrials" && row.id.startsWith("ctgov:")) {
         const id = row.id.slice("ctgov:".length).toUpperCase();
-        if (isNct(id)) ids.add(id);
+        if (isNct(id)) add(id, row.symbol);
       }
     }
   } catch {
     /* calendar unavailable — pipeline below still contributes */
   }
 
-  // (2) Pipeline — every ongoing trial NCT per covered ticker.
+  // (2) Pipeline — every ongoing trial NCT per covered ticker. Bind the ticker
+  // `t` to its result through `Promise.allSettled` so the association survives.
   for (const batch of chunk(tickers, UNIVERSE_CONCURRENCY)) {
-    const settled = await Promise.allSettled(batch.map((t) => getPipeline(t)));
+    const settled = await Promise.allSettled(
+      batch.map((t) => getPipeline(t).then((data) => ({ t, data }))),
+    );
     for (const r of settled) {
-      if (r.status !== "fulfilled" || !r.value) continue;
-      for (const asset of r.value.assets) {
+      if (r.status !== "fulfilled" || !r.value.data) continue;
+      const { t, data } = r.value;
+      for (const asset of data.assets) {
         for (const program of asset.programs) {
           for (const trial of program.trials) {
             const id = trial.nctId?.toUpperCase();
-            if (id && isNct(id)) ids.add(id);
+            if (id && isNct(id)) add(id, t);
           }
         }
       }
     }
   }
 
-  return [...ids];
+  return nctToSymbols;
 }
 
 async function runPass() {
@@ -113,12 +134,24 @@ async function runPass() {
   }
 
   const store = createSupabaseSnapshotStore();
-  const universe = await resolveUniverse(COVERED_SPONSOR_TICKERS);
+  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS);
+  const universe = [...nctToSymbols.keys()];
 
   // An empty universe means scoping failed (resolvers returned nothing), not
   // that there's nothing to do — abort loudly rather than bank zero history.
   if (universe.length === 0) {
     throw new Error("empty universe — sponsor/trial scoping resolved 0 NCT ids");
+  }
+
+  // Persist the nct→ticker associations captured above (additive, independent of
+  // the snapshot/diff pass below). A failure here must NOT abort banking — it's
+  // the ticker map, not the history — so it's recorded in the summary instead.
+  let associationsUpserted = 0;
+  let associationError: string | undefined;
+  try {
+    associationsUpserted = await store.putNctTickers(flattenAssociations(nctToSymbols));
+  } catch (e) {
+    associationError = String(e);
   }
 
   // (a) Stored stamps (what we last banked) — one batched read.
@@ -206,7 +239,31 @@ async function runPass() {
     baselinesCreated,
     changesAppended,
     deferred,
+    associationsUpserted,
+    ...(associationError ? { associationError } : {}),
   };
+}
+
+/**
+ * One-time (idempotent) backfill: resolve the covered universe once and populate
+ * `nct_ticker` for it, giving already-banked NCT-keyed history a ticker without
+ * running the heavy snapshot/diff pass. Safe to re-run — the upsert is a no-op
+ * for pairs already present. Same CRON_SECRET guard as the snapshot pass.
+ */
+async function runBackfill() {
+  if (!getSupabaseAdmin()) {
+    throw new Error(
+      "supabase unconfigured — refusing to run backfill (would persist nothing and report false success)",
+    );
+  }
+  const store = createSupabaseSnapshotStore();
+  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS);
+  const universe = [...nctToSymbols.keys()];
+  if (universe.length === 0) {
+    throw new Error("empty universe — sponsor/trial scoping resolved 0 NCT ids");
+  }
+  const associationsUpserted = await store.putNctTickers(flattenAssociations(nctToSymbols));
+  return { mode: "backfill" as const, universeSize: universe.length, associationsUpserted };
 }
 
 export async function GET(req: Request) {
@@ -217,8 +274,11 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  // `?mode=backfill` runs the one-time nct→ticker catch-up instead of a snapshot
+  // pass (same guard). Default (no/other mode) is the normal snapshot cron.
+  const mode = new URL(req.url).searchParams.get("mode");
   try {
-    const summary = await runPass();
+    const summary = mode === "backfill" ? await runBackfill() : await runPass();
     return NextResponse.json({ ok: true, ...summary });
   } catch (e) {
     return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
