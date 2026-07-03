@@ -14,7 +14,7 @@ import { TrialChangeFeed } from "./TrialChangeFeed";
  * isn't stuck on the mount-time check. Hidden entirely when nothing is pinned.
  */
 export function TrialChangePanel() {
-  const pins = usePinnedTrials();
+  const { pins } = usePinnedTrials();
   const { detecting, ranAt, recheck } = useTrialChangeDetection(pins);
   // Count reflects the local feed merged with the Supabase-banked backfill.
   const { changes } = useMergedPinnedChanges(pins, ranAt);
