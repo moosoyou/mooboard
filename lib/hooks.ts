@@ -16,6 +16,7 @@ import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types"
 import type { CapitalFlowResponse, CapitalFlowWindow } from "./biopharma/capitalFlowTypes";
 import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
 import type { ReactionProfile } from "./biopharma/reactionStats";
+import type { PositioningSignals } from "./biopharma/positioningStats";
 import type { PipelineData } from "./biopharma/pipelineStats";
 
 type EnrichmentResponse = {
@@ -195,6 +196,21 @@ export function useReactionProfile(symbol: string | null) {
       ).then((d) => d.profile),
     enabled: !!symbol,
     // Daily-candle derived — changes slowly; cache for the session.
+    staleTime: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function usePositioning(symbol: string | null) {
+  return useQuery({
+    queryKey: ["biopharma", "positioning", symbol],
+    queryFn: () =>
+      fetchJson<{ positioning: PositioningSignals }>(
+        `/api/biopharma/positioning?symbol=${encodeURIComponent(symbol!)}`,
+      ).then((d) => d.positioning),
+    enabled: !!symbol,
+    // Short interest is semi-monthly and the rest is context (not a trading
+    // signal) — cache for the session.
     staleTime: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
   });
