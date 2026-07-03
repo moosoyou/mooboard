@@ -22,15 +22,15 @@ type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines" | "
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "universe", label: "Universe" },
   { id: "catalyst", label: "Catalyst" },
   { id: "pipeline", label: "Pipeline" },
   { id: "clinical", label: "Clinical" },
-  { id: "universe", label: "Universe" },
+  { id: "regulatory", label: "Regulatory" },
+  { id: "commercial", label: "Commercial" },
   { id: "deal", label: "Deal" },
   { id: "capital-flow", label: "Capital Flow" },
   { id: "guidelines", label: "Guidelines" },
-  { id: "regulatory", label: "Regulatory" },
-  { id: "commercial", label: "Commercial" },
 ];
 
 function ago(ms: number): string {
