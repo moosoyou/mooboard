@@ -116,9 +116,16 @@ export function createIndexedDbSnapshotStore(): SnapshotStore {
         const tx = conn.transaction(CHANGES, "readonly");
         const all = (await reqToPromise<MaterialChange[]>(tx.objectStore(CHANGES).getAll())) ?? [];
         const idSet = filter.nctIds?.length ? new Set(filter.nctIds) : null;
-        return all
-          .filter((c) => (!idSet || idSet.has(c.nctId)) && (!filter.since || c.detectedAt >= filter.since))
+        const sevSet = filter.severities?.length ? new Set(filter.severities) : null;
+        const sorted = all
+          .filter(
+            (c) =>
+              (!idSet || idSet.has(c.nctId)) &&
+              (!sevSet || sevSet.has(c.severity)) &&
+              (!filter.since || c.detectedAt >= filter.since),
+          )
           .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : a.detectedAt > b.detectedAt ? -1 : 0));
+        return filter.limit != null ? sorted.slice(0, filter.limit) : sorted;
       } catch {
         return [];
       }

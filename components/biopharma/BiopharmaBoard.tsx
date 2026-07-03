@@ -16,14 +16,16 @@ import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 import { RegimeStrip } from "@/components/RegimeStrip";
 import { TrialChangePanel } from "./trialChange/TrialChangePanel";
+import { UniverseChangeFeed } from "./trialChange/UniverseChangeFeed";
 
-type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines";
+type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines" | "universe";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "catalyst", label: "Catalyst" },
   { id: "pipeline", label: "Pipeline" },
   { id: "clinical", label: "Clinical" },
+  { id: "universe", label: "Universe" },
   { id: "deal", label: "Deal" },
   { id: "capital-flow", label: "Capital Flow" },
   { id: "guidelines", label: "Guidelines" },
@@ -288,6 +290,15 @@ export function BiopharmaBoard() {
           />
         ) : filter === "guidelines" ? (
           <GuidelineMaps />
+        ) : filter === "universe" ? (
+          <div className="mx-auto max-w-3xl px-2 pb-16 pt-2">
+            <p className="px-2 pb-1 pt-1 text-[11px] leading-snug text-text-faint">
+              Material (high + medium) registry changes across the whole covered universe — not just pinned
+              trials. States the delta; each change is tagged with the covered ticker(s) once the cron has
+              mapped its NCT.
+            </p>
+            <UniverseChangeFeed />
+          </div>
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
         ) : isError && events.length === 0 ? (
