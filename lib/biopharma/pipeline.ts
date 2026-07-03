@@ -1,7 +1,7 @@
 import "server-only";
 import { sponsorForSymbol } from "./catalystCalendar";
 import { sponsorMatches } from "./catalystResolve";
-import { aggregatePipeline, type PipelineData, type RawStudy } from "./pipelineStats";
+import { aggregatePipeline, type PipelineData, type PipelineResult, type RawStudy } from "./pipelineStats";
 import { resolveTargets } from "./moaResolve";
 
 const UA = "Mooboard/1.0 clinical pipeline";
@@ -9,7 +9,7 @@ const TTL = 6 * 60 * 60_000;
 /** Short TTL for a transient CT.gov failure — a fetch error or rate-limit must
  * NOT be cached as a 6h "no programs"; it should self-heal within ~a minute. */
 const FAIL_TTL = 60_000;
-const cache = new Map<string, { exp: number; data: PipelineData | null }>();
+const cache = new Map<string, { exp: number; result: PipelineResult }>();
 
 type CtStudy = {
   protocolSection?: {
@@ -52,24 +52,27 @@ async function fetchPipelineStudies(queries: string[]): Promise<CtStudy[]> {
 }
 
 /**
- * Trial-derived clinical pipeline for a ticker: active registered programs by
- * asset × indication × phase, from ClinicalTrials.gov. Reuses the verified
- * sponsor resolution (aliases incl.) + attribution guard. Cached per ticker 6h.
- * Returns null when the ticker isn't a resolvable biopharma sponsor or has no
- * qualifying ongoing programs.
+ * Trial-derived clinical pipeline for a ticker, WITH an explicit transient-
+ * failure flag: active registered programs by asset × indication × phase, from
+ * ClinicalTrials.gov. Reuses the verified sponsor resolution (aliases incl.) +
+ * attribution guard. `{ pipeline: null, failed: false }` = genuine empty (not a
+ * resolvable sponsor, or resolved but 0 ongoing programs) — cached 6h.
+ * `{ pipeline: null, failed: true }` = a CT.gov fetch failure (network/rate
+ * limit) — cached only briefly (FAIL_TTL) so it self-heals rather than rendering
+ * a sticky false "no programs". Never throws.
  */
-export async function getPipeline(symbol: string): Promise<PipelineData | null> {
+export async function getPipelineResult(symbol: string): Promise<PipelineResult> {
   const now = Date.now();
   const cached = cache.get(symbol);
-  if (cached && cached.exp > now) return cached.data;
+  if (cached && cached.exp > now) return cached.result;
 
   const sponsor = await sponsorForSymbol(symbol);
   if (!sponsor) {
-    cache.set(symbol, { exp: now + TTL, data: null });
-    return null;
+    const result: PipelineResult = { pipeline: null, failed: false };
+    cache.set(symbol, { exp: now + TTL, result });
+    return result;
   }
 
-  let data: PipelineData | null = null;
   try {
     const studies = await fetchPipelineStudies(sponsor.queries);
     const raw: RawStudy[] = studies
@@ -89,6 +92,7 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
         };
       });
     const agg = aggregatePipeline(raw, { symbol, company: sponsor.company });
+    let pipeline: PipelineData | null = null;
     if (agg.programCount > 0) {
       // Resolve a molecular target per asset (global, on-demand): generated files
       // first, then live ChEMBL for anything novel. Cached with the pipeline, so
@@ -99,17 +103,27 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
       } catch {
         /* leave targets unset — matrix shows area only */
       }
-      data = agg;
-    } else {
-      data = null;
+      pipeline = agg;
     }
+    const result: PipelineResult = { pipeline, failed: false };
+    cache.set(symbol, { exp: now + TTL, result });
+    return result;
   } catch {
     // Transient CT.gov failure (network error or all-non-ok, e.g. rate limiting)
-    // — NOT "no programs". Cache the null only briefly so it self-heals within a
-    // minute instead of sticking for the 6h TTL and rendering a false empty.
-    cache.set(symbol, { exp: now + FAIL_TTL, data: null });
-    return null;
+    // — NOT "no programs". Flag it and cache only briefly so it self-heals within
+    // a minute instead of sticking for the 6h TTL and rendering a false empty.
+    const result: PipelineResult = { pipeline: null, failed: true };
+    cache.set(symbol, { exp: now + FAIL_TTL, result });
+    return result;
   }
-  cache.set(symbol, { exp: now + TTL, data });
-  return data;
+}
+
+/**
+ * Pipeline for a ticker (null when unresolvable, empty, or on a transient
+ * failure). Thin wrapper over getPipelineResult that drops the `failed` flag —
+ * kept stable for the cron universe resolver and the SSR/SEO path, which only
+ * need the data. UI surfaces use getPipelineResult to distinguish failure.
+ */
+export async function getPipeline(symbol: string): Promise<PipelineData | null> {
+  return (await getPipelineResult(symbol)).pipeline;
 }

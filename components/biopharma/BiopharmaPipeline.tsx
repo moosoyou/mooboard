@@ -130,8 +130,24 @@ export function BiopharmaPipeline({
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center text-sm text-text-dim">
           Loading {active} pipeline…
         </div>
-      ) : pipeline.data ? (
-        <PipelineMatrix data={pipeline.data} stickyLegend onOpenTrial={setOpenProgram} />
+      ) : pipeline.data?.pipeline ? (
+        <PipelineMatrix data={pipeline.data.pipeline} stickyLegend onOpenTrial={setOpenProgram} />
+      ) : pipeline.data?.failed || pipeline.isError ? (
+        // Couldn't load ≠ no programs — a transient CT.gov failure is stated
+        // honestly (with a retry), never rendered as a false empty.
+        <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
+          <p className="text-sm text-text-dim">Couldn&apos;t load {active}&apos;s pipeline right now.</p>
+          <p className="mt-1 text-xs text-text-faint">
+            ClinicalTrials.gov may be busy or rate-limiting — this isn&apos;t a sign the company has no trials.
+          </p>
+          <button
+            onClick={() => pipeline.refetch()}
+            disabled={pipeline.isFetching}
+            className="mt-3 rounded border border-border px-2.5 py-1 text-[11px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text disabled:opacity-50"
+          >
+            {pipeline.isFetching ? "Retrying…" : "↻ Retry"}
+          </button>
+        </div>
       ) : (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
           <p className="text-sm text-text-dim">No registered Phase 1–3 programs for {active}.</p>
@@ -143,7 +159,7 @@ export function BiopharmaPipeline({
 
       <TrialDrawer
         program={openProgram}
-        company={pipeline.data?.company ?? active ?? ""}
+        company={pipeline.data?.pipeline?.company ?? active ?? ""}
         symbol={active ?? ""}
         onClose={() => setOpenProgram(null)}
         onAddToWatch={watchlist.add}

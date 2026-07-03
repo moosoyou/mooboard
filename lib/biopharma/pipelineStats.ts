@@ -77,6 +77,18 @@ export interface PipelineData {
   updatedAt: number;
 }
 
+/**
+ * A pipeline resolution with an explicit transient-failure flag so the UI can
+ * distinguish "couldn't load" (ClinicalTrials.gov error/rate-limit) from a
+ * genuine empty. `pipeline` is null in BOTH the failed and the genuine-empty
+ * cases; `failed` is the discriminator. Kept here (not in the server-only
+ * engine) so the client hook can share the shape.
+ */
+export interface PipelineResult {
+  pipeline: PipelineData | null;
+  failed: boolean;
+}
+
 /** Highest developmental phase present in a trial's phase list. */
 export function normalizePhase(phases: string[]): PipelinePhase {
   const up = phases.map((p) => p.toUpperCase());
