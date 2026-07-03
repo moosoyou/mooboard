@@ -5,6 +5,8 @@
  * heatmap region), with neutral wording when the market can't be determined.
  */
 
+import { EXCHANGE_HOLIDAYS, APPROXIMATE_MARKETS } from "./marketHolidays.generated";
+
 export type MarketId = "us" | "hk" | "cn" | "kr" | "jp" | "fx" | "crypto" | "commodity";
 
 export interface SessionInfo {
@@ -12,6 +14,21 @@ export interface SessionInfo {
   label: string;
   /** open = trading now, closed = outside hours, na = not applicable/neutral. */
   state: "open" | "closed" | "na";
+  /** True when the holiday calendar for this market is a known approximation
+   * (CN: public holidays only, missing the yearly State-Council swaps). */
+  approx?: boolean;
+}
+
+// Exchange full-closure dates (local YYYY-MM-DD) per market, from the build-time
+// generator. A holiday closes the market even inside trading hours. Beyond the
+// generated horizon the lookup simply misses (falls back to weekend+hours).
+const HOLIDAY_SETS: Partial<Record<MarketId, Set<string>>> = Object.fromEntries(
+  Object.entries(EXCHANGE_HOLIDAYS).map(([id, dates]) => [id, new Set(dates)]),
+);
+const APPROX_MARKETS = new Set<string>(APPROXIMATE_MARKETS);
+
+function isExchangeHoliday(id: MarketId, localDate: string): boolean {
+  return HOLIDAY_SETS[id]?.has(localDate) ?? false;
 }
 
 interface MarketDef {
@@ -31,23 +48,35 @@ const EQUITY: Record<"us" | "hk" | "cn" | "kr" | "jp", MarketDef> = {
   jp: { label: "Japan equities", tz: "Asia/Tokyo", windows: [[540, 900]] }, // 9:00–15:00
 };
 
-function localParts(tz: string, now: Date): { wd: string; mins: number } {
+function localParts(tz: string, now: Date): { wd: string; mins: number; date: string } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
     weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   }).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return { wd: get("weekday"), mins: (Number(get("hour")) % 24) * 60 + Number(get("minute")) };
+  return {
+    wd: get("weekday"),
+    mins: (Number(get("hour")) % 24) * 60 + Number(get("minute")),
+    date: `${get("year")}-${get("month")}-${get("day")}`, // market-local YYYY-MM-DD
+  };
 }
 
-function equitySession(m: MarketDef, now: Date): SessionInfo {
-  const { wd, mins } = localParts(m.tz, now);
+function equitySession(id: MarketId, m: MarketDef, now: Date): SessionInfo {
+  const { wd, mins, date } = localParts(m.tz, now);
   const weekend = wd === "Sat" || wd === "Sun";
-  const open = !weekend && m.windows.some(([s, e]) => mins >= s && mins < e);
-  return { label: `${m.label}: ${open ? "Open" : "Closed"}`, state: open ? "open" : "closed" };
+  const holiday = isExchangeHoliday(id, date);
+  const open = !weekend && !holiday && m.windows.some(([s, e]) => mins >= s && mins < e);
+  const approx = APPROX_MARKETS.has(id);
+  // CN's set is public-holidays-only (no yearly makeup-weekend swaps) — say so
+  // rather than imply false precision.
+  const label = `${m.label}: ${open ? "Open" : "Closed"}${approx ? " · holidays approx" : ""}`;
+  return { label, state: open ? "open" : "closed", ...(approx ? { approx: true } : {}) };
 }
 
 /** FX trades ~24/5: Sunday 17:00 ET through Friday 17:00 ET. */
@@ -71,7 +100,7 @@ export function sessionForMarket(id: MarketId, now: Date = new Date()): SessionI
     const s = fxSession(now);
     return { label: `Commodities: ${s.state === "open" ? "Open" : "Closed"}`, state: s.state };
   }
-  return equitySession(EQUITY[id], now);
+  return equitySession(id, EQUITY[id], now);
 }
 
 /** Resolve the market a symbol trades on from its shape. */

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { EXCHANGE_HOLIDAYS } from "@/lib/marketHolidays.generated";
 
 const TZ = "Asia/Seoul";
+const KR_HOLIDAYS = new Set(EXCHANGE_HOLIDAYS.kr ?? []);
 
 export function Clock() {
   const [now, setNow] = useState<Date | null>(null);
@@ -38,10 +40,13 @@ export function Clock() {
   const mins = (hour % 24) * 60 + min;
   const day = now.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
   const weekend = day === "Sat" || day === "Sun";
+  // KRX full-closure holiday (build-generated KR set), in KST. Closes the market
+  // even inside trading hours — same gate as marketSession.ts.
+  const holiday = KR_HOLIDAYS.has(now.toLocaleDateString("en-CA", { timeZone: TZ }));
 
   let session = "CLOSED";
   let dot = "var(--down)";
-  if (!weekend) {
+  if (!weekend && !holiday) {
     if (mins >= 540 && mins < 930) {
       // 09:00–15:30
       session = "OPEN";
