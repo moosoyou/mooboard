@@ -1,0 +1,138 @@
+// Build-time generator for exchange full-closure dates per MarketId.
+//
+// Uses `date-holidays` (a devDependency only — it is NEVER imported at runtime)
+// to compute PUBLIC holidays algorithmically for a rolling current+5y horizon,
+// then applies fixed per-exchange deltas so the result approximates each
+// exchange's TRADING calendar rather than the national public-holiday list:
+//   US (NYSE): + Good Friday, − Columbus Day, − Veterans Day
+//   JP (TSE):  + Dec 31, Jan 2, Jan 3 (year-end/new-year exchange closures)
+//   KR (KRX):  + the year-end market-closing day (last weekday of December)
+//   HK (HKEX): public holidays as-is (closest match; typhoon closures are ad-hoc)
+//   CN (SSE):  public holidays as-is — flagged APPROXIMATE. The State-Council
+//              makeup-weekend swaps are announced yearly and are NOT computable,
+//              so CN is honest-approximate, never shown as false precision.
+//
+// Output: lib/marketHolidays.generated.ts — a tiny date list (NOT the ~277KB
+// library), regenerated on every build so the horizon stays fresh with zero
+// yearly maintenance.
+
+import Holidays from "date-holidays";
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const YEARS = 6; // current + 5
+const START = new Date().getUTCFullYear();
+const OUT = resolve(dirname(fileURLToPath(import.meta.url)), "../lib/marketHolidays.generated.ts");
+
+// MarketId → date-holidays ISO country code.
+const COUNTRY = { us: "US", hk: "HK", cn: "CN", kr: "KR", jp: "JP" };
+const APPROXIMATE = ["cn"]; // public-holiday-only; lacks State-Council swaps
+
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+
+/** Gregorian Easter Sunday (Meeus/Jones/Butcher). Good Friday = Easter − 2d. */
+function goodFriday(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  const easter = new Date(Date.UTC(year, month - 1, day));
+  easter.setUTCDate(easter.getUTCDate() - 2);
+  return ymd(easter.getUTCFullYear(), easter.getUTCMonth() + 1, easter.getUTCDate());
+}
+
+/** Last weekday (Mon–Fri) of December — KRX's year-end market-closing day. */
+function yearEndClose(year) {
+  const d = new Date(Date.UTC(year, 11, 31));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+}
+
+function publicHolidays(code, year) {
+  const hd = new Holidays(code);
+  const out = [];
+  for (const h of hd.getHolidays(year) ?? []) {
+    if (h.type === "public") out.push(String(h.date).slice(0, 10));
+  }
+  return out;
+}
+
+function collect(marketId) {
+  const code = COUNTRY[marketId];
+  const set = new Set();
+  for (let y = START; y < START + YEARS; y++) {
+    for (const d of publicHolidays(code, y)) set.add(d);
+
+    if (marketId === "us") {
+      set.add(goodFriday(y)); // NYSE closes Good Friday (not a US federal holiday)
+    }
+    if (marketId === "jp") {
+      set.add(ymd(y, 12, 31)); // TSE year-end / new-year closures
+      set.add(ymd(y, 1, 2));
+      set.add(ymd(y, 1, 3));
+    }
+    if (marketId === "kr") {
+      set.add(yearEndClose(y)); // KRX year-end market-closing day
+    }
+  }
+  // US: NYSE stays OPEN on Columbus Day and Veterans Day (both US public
+  // holidays) — remove them by name from the raw public list.
+  if (marketId === "us") {
+    const hd = new Holidays("US");
+    for (let y = START; y < START + YEARS; y++) {
+      for (const h of hd.getHolidays(y) ?? []) {
+        if (/columbus|veterans/i.test(h.name)) set.delete(String(h.date).slice(0, 10));
+      }
+    }
+    // NYSE observes WEEKDAY closures only. date-holidays emits both a holiday's
+    // actual date AND its federal weekend makeup; keep only weekdays (a holiday
+    // on a weekend is already closed by the weekend gate, and the observed
+    // Friday/Monday — the real NYSE closure — is retained). And drop Dec 31: when
+    // New Year's Day falls on a Saturday, NYSE does NOT observe it on Dec 31 (the
+    // one exception to the Saturday→preceding-Friday rule), so NYSE is never
+    // closed on Dec 31. This yields exactly the 10 NYSE closures per year.
+    return [...set]
+      .filter((d) => {
+        const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
+        return dow !== 0 && dow !== 6 && !d.endsWith("-12-31");
+      })
+      .sort();
+  }
+  return [...set].sort();
+}
+
+const data = {};
+for (const marketId of Object.keys(COUNTRY)) data[marketId] = collect(marketId);
+
+const body = `// AUTO-GENERATED by scripts/gen-holidays.mjs — DO NOT EDIT BY HAND.
+//
+// Exchange full-closure dates (local "YYYY-MM-DD") per MarketId, over a rolling
+// current+5y horizon. Regenerated on every build (see package.json "build"), so
+// the horizon stays fresh with zero yearly maintenance. Only this small date
+// list ships to the client — never the date-holidays library (a devDependency).
+//
+// Deltas vs national public holidays: US +Good Friday −Columbus −Veterans;
+// JP +Dec31/Jan2/Jan3; KR +year-end close. CN is public-holiday-only (no
+// State-Council makeup-weekend swaps → APPROXIMATE, surfaced honestly).
+
+export const EXCHANGE_HOLIDAYS: Record<string, string[]> = ${JSON.stringify(data, null, 2)};
+
+/** Markets whose generated set is a known approximation (CN lacks the yearly,
+ * non-computable State-Council makeup-weekend swaps). The session badge labels
+ * these honestly rather than implying false precision. */
+export const APPROXIMATE_MARKETS: readonly string[] = ${JSON.stringify(APPROXIMATE)};
+
+/** Inclusive year horizon this file covers; beyond it, the holiday gate simply
+ * no-ops (falls back to weekend+hours) until the next build regenerates. */
+export const HOLIDAY_HORIZON = { start: ${START}, end: ${START + YEARS - 1} };
+`;
+
+writeFileSync(OUT, body);
+const bytes = Buffer.byteLength(body, "utf8");
+const counts = Object.entries(data).map(([k, v]) => `${k}:${v.length}`).join(" ");
+console.log(`[gen-holidays] ${START}–${START + YEARS - 1} · ${counts} · ${OUT} · ${(bytes / 1024).toFixed(1)} KB`);
