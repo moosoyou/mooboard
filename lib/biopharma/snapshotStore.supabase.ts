@@ -2,6 +2,7 @@ import "server-only";
 import type { SnapshotStore } from "./snapshotStore";
 import type { TrialSnapshot } from "./trialSnapshot";
 import type { MaterialChange } from "./trialDiff";
+import { normalizeNctTickerPairs, type NctTickerPair } from "./nctTicker";
 import { getSupabaseAdmin } from "./supabaseClient";
 
 /**
@@ -25,8 +26,13 @@ import { getSupabaseAdmin } from "./supabaseClient";
 
 const SNAPSHOTS = "trial_snapshots";
 const CHANGES = "trial_changes";
+/** nct→ticker association table (nct_id, symbol) with a composite PK. Additive
+ * mapping layer — lets banked NCT-keyed changes resolve to covered tickers. */
+const NCT_TICKER = "nct_ticker";
 /** Bound the `in (...)` list per query so a large universe can't blow the URL. */
 const IN_CHUNK = 200;
+/** Rows per nct_ticker upsert — a full universe is a few thousand pairs. */
+const TICKER_UPSERT_CHUNK = 500;
 
 type SnapshotRow = {
   nct_id: string;
@@ -90,6 +96,14 @@ function chunk<T>(arr: T[], size: number): T[][] {
  */
 export interface SupabaseSnapshotStore extends SnapshotStore {
   getStamps(nctIds: string[]): Promise<Record<string, string>>;
+  /**
+   * Upsert nct→ticker associations into `nct_ticker`. Idempotent on the
+   * composite (nct_id, symbol) PK — a re-run (or an NCT reached via two covered
+   * tickers) writes each pair exactly once. Server-only, additive; deliberately
+   * NOT on the shared `SnapshotStore` interface (like `getStamps`). Returns the
+   * count of distinct normalized pairs ensured in the table this call.
+   */
+  putNctTickers(pairs: NctTickerPair[]): Promise<number>;
 }
 
 export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
@@ -153,6 +167,25 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
       } catch {
         return [];
       }
+    },
+
+    async putNctTickers(pairs) {
+      if (!pairs.length) return 0;
+      const db = getSupabaseAdmin();
+      if (!db) return 0;
+      const rows = normalizeNctTickerPairs(pairs);
+      if (!rows.length) return 0;
+      let written = 0;
+      for (const group of chunk(rows, TICKER_UPSERT_CHUNK)) {
+        // ON CONFLICT DO NOTHING over the composite PK — idempotent, so a re-run
+        // (or the same NCT reached via two tickers) never errors or duplicates.
+        const { error } = await db
+          .from(NCT_TICKER)
+          .upsert(group, { onConflict: "nct_id,symbol", ignoreDuplicates: true });
+        if (error) throw new Error(`putNctTickers(${group.length}): ${error.message}`);
+        written += group.length;
+      }
+      return written;
     },
 
     async getStamps(nctIds) {
