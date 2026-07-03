@@ -104,6 +104,12 @@ export interface SupabaseSnapshotStore extends SnapshotStore {
    * count of distinct normalized pairs ensured in the table this call.
    */
   putNctTickers(pairs: NctTickerPair[]): Promise<number>;
+  /**
+   * Read the covered ticker(s) for each NCT from `nct_ticker` — nctId → symbols
+   * (many-to-many). Powers the universe feed's symbol column. Server-only,
+   * additive; degrades to {} when Supabase is unconfigured or a query fails.
+   */
+  getNctTickers(nctIds: string[]): Promise<Record<string, string[]>>;
 }
 
 export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
@@ -157,13 +163,19 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
           let q = db.from(CHANGES).select("*");
           if (group) q = q.in("nct_id", group);
           if (filter.since) q = q.gte("detected_at", filter.since);
-          const { data, error } = await q.order("detected_at", { ascending: false });
+          if (filter.severities?.length) q = q.in("severity", filter.severities);
+          q = q.order("detected_at", { ascending: false });
+          if (filter.limit != null) q = q.limit(filter.limit);
+          const { data, error } = await q;
           if (error) return [];
           all.push(...((data as ChangeRow[]) ?? []));
         }
         // Re-sort across chunks (each chunk is sorted, the union may not be).
         all.sort((a, b) => (a.detected_at < b.detected_at ? 1 : a.detected_at > b.detected_at ? -1 : 0));
-        return all.map(fromChangeRow);
+        const out = all.map(fromChangeRow);
+        // A per-query limit bounds each id-chunk; re-apply after the cross-chunk
+        // merge so the caller's cap is exact (a no-op for the single-query path).
+        return filter.limit != null ? out.slice(0, filter.limit) : out;
       } catch {
         return [];
       }
@@ -186,6 +198,26 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
         written += group.length;
       }
       return written;
+    },
+
+    async getNctTickers(nctIds) {
+      const db = getSupabaseAdmin();
+      if (!db) return {};
+      const ids = [...new Set(nctIds.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+      if (!ids.length) return {};
+      try {
+        const out: Record<string, string[]> = {};
+        for (const group of chunk(ids, IN_CHUNK)) {
+          const { data, error } = await db.from(NCT_TICKER).select("nct_id,symbol").in("nct_id", group);
+          if (error) return out;
+          for (const r of (data as { nct_id: string; symbol: string }[]) ?? []) {
+            (out[r.nct_id] ??= []).push(r.symbol);
+          }
+        }
+        return out;
+      } catch {
+        return {};
+      }
     },
 
     async getStamps(nctIds) {
