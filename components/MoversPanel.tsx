@@ -45,12 +45,14 @@ interface Tile {
   metricVal: number;
 }
 
-/** Tile background — green/red, intensity scaling with |% move| (saturates ±6%). */
+/** Tile background — green/red, intensity scaling with |% move| (saturates ±6%).
+ * Alpha floor is 0.18 so small-move and neutral tiles stay visible on the
+ * pure-black base (0.1 sank into #000). */
 function tileColor(pct: number): string {
-  const a = 0.1 + Math.min(Math.abs(pct) / 6, 1) * 0.62;
-  if (pct > 0) return `rgba(70,192,138,${a})`;
-  if (pct < 0) return `rgba(236,95,95,${a})`;
-  return "rgba(120,130,145,0.18)";
+  const a = 0.18 + Math.min(Math.abs(pct) / 6, 1) * 0.54;
+  if (pct > 0) return `rgba(63,206,143,${a})`;
+  if (pct < 0) return `rgba(240,85,95,${a})`;
+  return "rgba(148,148,148,0.22)";
 }
 
 const short = (sym: string) => sym.replace(/-USD$|-XYZ$/i, "");

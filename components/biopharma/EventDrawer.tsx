@@ -212,7 +212,7 @@ export function EventDrawer({
   const hasLink = ev.source.url && ev.source.url !== "#";
 
   return (
-    <div className="fixed inset-0 z-[90] flex justify-end bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
         className="flex h-full w-full max-w-md flex-col overflow-hidden border-l border-border-strong bg-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}

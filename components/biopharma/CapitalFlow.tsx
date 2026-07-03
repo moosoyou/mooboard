@@ -207,7 +207,7 @@ function DealCard({ deal, links, onSelect }: { deal: HealthcareDeal; links: Capi
 
 function DealBriefDrawer({ deal, links, brief, loading, onClose }: { deal: HealthcareDeal; links: CapitalFlowCrossLink[]; brief: CapitalFlowDealBrief | null; loading: boolean; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/50 p-2 sm:items-center sm:justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end bg-black/60 p-2 backdrop-blur-sm sm:items-center sm:justify-center" onClick={onClose}>
       <div className="max-h-[88vh] w-full overflow-y-auto rounded-2xl border border-border bg-bg p-4 shadow-2xl sm:max-w-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>

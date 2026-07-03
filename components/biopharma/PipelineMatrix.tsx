@@ -12,10 +12,10 @@ import type { MoaResult } from "@/lib/biopharma/moaFormat";
 const AREA_COLOR: Record<TherapeuticArea, string> = {
   Oncology: "#ec4899",
   Autoimmune: "#a3e635", // lime — kept out of the green/teal/cyan band for clear contrast
-  Immunology: "#16c784",
+  Immunology: "#3fce8f",
   Metabolic: "#f0b90b",
   Neuroscience: "#a855f7",
-  Cardiovascular: "#ea3943",
+  Cardiovascular: "#f0555f",
   Infectious: "#4c9aff",
   Ophthalmology: "#06b6d4",
   "Rare / Genetic": "#f97316",

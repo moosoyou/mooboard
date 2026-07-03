@@ -1,26 +1,27 @@
 @import "tailwindcss";
 
-/* Dark = "Rose-Gold Gunmetal"; light = "Rose Copper Porcelain".
- * Dark is the default; [data-theme="light"] overrides. */
+/* Dark = pure-black cockpit: #000 base, 3-tier neutral elevation, color reserved
+ * for signal (up/down); decorative accents are neutral grey. Light =
+ * "Rose Copper Porcelain"; dark is the default, [data-theme="light"] overrides. */
 :root {
-  --bg: #100d0f;
-  --panel: #181215;
-  --panel-2: #21191b;
-  --border: #35292b;
-  --border-strong: #514044;
-  --text: #f2ece8;
-  --text-dim: #b8aaa4;
-  --text-faint: #7f6d69;
-  --up: #46c08a;
-  --up-bg: rgba(70, 192, 138, 0.14);
-  --down: #ec5f5f;
-  --down-bg: rgba(236, 95, 95, 0.14);
-  --accent: #d8a08b;
-  --accent-2: #f0c18f;
-  --accent-3: #bf8ab2;
-  --chart-grid: rgba(216, 160, 139, 0.07);
+  --bg: #000000;
+  --panel: #0c0c0c;
+  --panel-2: #161616;
+  --border: #262626;
+  --border-strong: #383838;
+  --text: #f4f4f2;
+  --text-dim: #a3a3a3;
+  --text-faint: #5c5c5c;
+  --up: #3fce8f;
+  --up-bg: rgba(63, 206, 143, 0.14);
+  --down: #f0555f;
+  --down-bg: rgba(240, 85, 95, 0.14);
+  --accent: #c9c9c9;
+  --accent-2: #d4d4d4;
+  --accent-3: #8a8a8a;
+  --chart-grid: rgba(255, 255, 255, 0.05);
   /* Neutral field background (search/forms) — distinct from tinted panels. */
-  --input-bg: #21191b;
+  --input-bg: #161616;
 }
 
 [data-theme="light"] {
@@ -222,12 +223,13 @@ body {
   }
 }
 
-/* Floating-module depth: an inset top bevel + a soft drop shadow lift it off the
- * background; hover adds an accent ring + glow so panels read as 3D widgets. */
+/* Floating-module depth on a pure-black base: black drop shadows are invisible
+ * against #000, so lift comes from an inset top bevel + a light-alpha hairline
+ * ring; hover adds an accent ring + glow so panels read as 3D widgets. */
 .cockpit-module {
   box-shadow:
     0 1px 0 0 color-mix(in srgb, var(--text) 7%, transparent) inset,
-    0 12px 30px -14px rgba(0, 0, 0, 0.6);
+    0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.15s ease;
 }
 .cockpit-module:hover {
@@ -235,15 +237,14 @@ body {
   box-shadow:
     0 1px 0 0 color-mix(in srgb, var(--text) 12%, transparent) inset,
     0 0 0 1px color-mix(in srgb, var(--card-accent) 35%, transparent),
-    0 20px 44px -16px rgba(0, 0, 0, 0.65),
     0 0 26px -8px color-mix(in srgb, var(--card-accent) 30%, transparent);
 }
 
-/* Shallow inset bevel for instrument tiles. */
+/* Shallow inset bevel + hairline ring for instrument tiles. */
 .cockpit-tile {
   box-shadow:
     0 1px 0 0 color-mix(in srgb, var(--text) 5%, transparent) inset,
-    0 1px 2px rgba(0, 0, 0, 0.3);
+    0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 /* Soft radial stage light behind the monitor wall — adds scene depth. */

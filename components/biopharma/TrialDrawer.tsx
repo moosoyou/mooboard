@@ -89,7 +89,7 @@ export function TrialDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Trial detail">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <aside className="relative flex h-full w-full max-w-md flex-col overflow-hidden border-l border-border-strong bg-panel shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
