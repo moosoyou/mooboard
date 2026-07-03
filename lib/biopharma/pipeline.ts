@@ -6,6 +6,9 @@ import { resolveTargets } from "./moaResolve";
 
 const UA = "Mooboard/1.0 clinical pipeline";
 const TTL = 6 * 60 * 60_000;
+/** Short TTL for a transient CT.gov failure — a fetch error or rate-limit must
+ * NOT be cached as a 6h "no programs"; it should self-heal within ~a minute. */
+const FAIL_TTL = 60_000;
 const cache = new Map<string, { exp: number; data: PipelineData | null }>();
 
 type CtStudy = {
@@ -24,6 +27,7 @@ type CtStudy = {
 async function fetchPipelineStudies(queries: string[]): Promise<CtStudy[]> {
   // Try each sponsor-query candidate (full name, then distinctive-anchor
   // fallback) until one returns studies; sponsorMatches then guards attribution.
+  let reached = false; // did CT.gov return at least one usable (2xx) response?
   for (const sponsor of queries) {
     const term =
       `AREA[LeadSponsorName]"${sponsor}" ` +
@@ -34,10 +38,16 @@ async function fetchPipelineStudies(queries: string[]): Promise<CtStudy[]> {
       next: { revalidate: 0 },
     });
     if (!res.ok) continue;
+    reached = true;
     const json = (await res.json()) as { studies?: CtStudy[] };
     const studies = json.studies ?? [];
     if (studies.length) return studies;
   }
+  // Distinguish a transient outage (no query returned ok — e.g. rate limiting) from
+  // a genuine empty (CT.gov responded but the sponsor has 0 ongoing trials). The
+  // former is surfaced as a failure so getPipeline caches it only briefly; the
+  // latter returns [] and is cache-worthy for the full TTL.
+  if (!reached) throw new Error("clinicaltrials.gov unavailable (no query returned ok)");
   return [];
 }
 
@@ -94,7 +104,11 @@ export async function getPipeline(symbol: string): Promise<PipelineData | null> 
       data = null;
     }
   } catch {
-    data = null;
+    // Transient CT.gov failure (network error or all-non-ok, e.g. rate limiting)
+    // — NOT "no programs". Cache the null only briefly so it self-heals within a
+    // minute instead of sticking for the 6h TTL and rendering a false empty.
+    cache.set(symbol, { exp: now + FAIL_TTL, data: null });
+    return null;
   }
   cache.set(symbol, { exp: now + TTL, data });
   return data;
