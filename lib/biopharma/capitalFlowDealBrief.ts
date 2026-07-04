@@ -1,4 +1,5 @@
 import "server-only";
+import { sourceGroundedRationaleLine, isGenericCapitalFlowBriefCopy } from "./capitalFlowBriefCopy";
 import { getProvider } from "./llm/enrich";
 import type { CapitalFlowDealBrief, HealthcareDeal } from "./capitalFlowTypes";
 
@@ -136,7 +137,7 @@ function deterministicBrief(deal: HealthcareDeal, context: DealSourceContext | n
     return {
       ...base,
       specificRationaleImplication: assetCue
-        ? `Source hook${asset ? ` (${asset})` : ""}: ${assetCue}`
+        ? sourceGroundedRationaleLine(asset, assetCue)
         : `Source-stated rationale cue: ${buyerNeed}`,
       keyRisk: termsCue
         ? `Whether the ${value} economics are justified by the asset path rather than deal scarcity — source terms cue: ${termsCue}`
@@ -240,17 +241,8 @@ function clean(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-const GENERIC_PATTERNS = [
-  /bolsters?\s+deal\s+appetite/i,
-  /watch\s+for\s+disclosures?\s+next/i,
-  /strengthens?\s+.*portfolio/i,
-  /strategic\s+fit/i,
-  /signals?\s+capital\s+allocation/i,
-  /not\s+enough\s+for\s+standalone\s+valuation/i,
-];
-
 function isGeneric(value: string): boolean {
-  return GENERIC_PATTERNS.some((re) => re.test(value));
+  return isGenericCapitalFlowBriefCopy(value);
 }
 
 export async function buildCapitalFlowDealBrief(deal: HealthcareDeal): Promise<CapitalFlowDealBrief> {

@@ -218,6 +218,8 @@ describe("capitalFlow", () => {
       sourceName: "BioPharma Dive M&A tracker",
       confidence: "high",
     }));
+    expect(rows[0].pmReadThrough).toContain("verify asset, stage, and endpoint detail");
+    expect(rows[0].pmReadThrough).not.toMatch(/asset-level diligence/i);
     expect(rows[0].scores.total).toBeGreaterThan(0);
   });
 });

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useBiopharmaCapitalFlow, useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
 import type { CapitalFlowWindow } from "@/lib/biopharma/capitalFlowTypes";
-import type { BiopharmaEvent, EventType } from "@/lib/biopharma/types";
+import type { BiopharmaEvent } from "@/lib/biopharma/types";
+import { BIOPHARMA_FILTERS as FILTERS, parseBiopharmaRoute, pathForBiopharmaTab, type BiopharmaFilter as Filter } from "@/lib/biopharma/routeState";
 import { FRESH_HOURS } from "@/lib/biopharma/sourceRelevance";
 import { BiopharmaPMLens } from "./BiopharmaPMLens";
 import { CapitalFlow } from "./CapitalFlow";
@@ -18,21 +19,6 @@ import { RegimeStrip } from "@/components/RegimeStrip";
 import { TrialChangePanel } from "./trialChange/TrialChangePanel";
 import { UniverseChangeFeed } from "./trialChange/UniverseChangeFeed";
 
-type Filter = "all" | EventType | "capital-flow" | "pipeline" | "guidelines" | "universe";
-
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "universe", label: "Universe" },
-  { id: "catalyst", label: "Catalyst" },
-  { id: "pipeline", label: "Pipeline" },
-  { id: "clinical", label: "Clinical" },
-  { id: "regulatory", label: "Regulatory" },
-  { id: "commercial", label: "Commercial" },
-  { id: "deal", label: "Deal" },
-  { id: "capital-flow", label: "Capital Flow" },
-  { id: "guidelines", label: "Guidelines" },
-];
-
 function ago(ms: number): string {
   const s = Math.floor((Date.now() - ms) / 1000);
   if (s < 60) return "just now";
@@ -41,49 +27,16 @@ function ago(ms: number): string {
   return `${Math.floor(m / 60)}h ago`;
 }
 
-const FILTER_IDS = new Set<string>(FILTERS.map((f) => f.id));
-const WINDOW_IDS = new Set<string>(["30d", "90d", "6m", "ytd", "1y", "all"]);
-
-/** Canonical URL path for a biopharma subtab. */
-function pathForTab(tab: Filter): string {
-  if (tab === "all") return "/biopharma";
-  if (tab === "pipeline") return "/biopharma/pipeline";
-  if (tab === "capital-flow") return "/biopharma/capital-flow";
-  if (tab === "guidelines") return "/biopharma/guidelines";
-  return `/biopharma/${tab}`;
-}
-
-/** The biopharma sub-state is driven by the URL, so the subtab and pipeline
- * company are fully shareable AND Back/Forward-navigable without a remount. */
-function parseBioRoute(pathname: string): { filter: Filter; pipelineSymbol?: string; window?: CapitalFlowWindow } {
-  const seg = pathname.split("/").filter(Boolean); // ["biopharma", a?, b?]
-  if (seg[0] !== "biopharma") return { filter: "all" };
-  const a = seg[1];
-  const b = seg[2];
-  if (!a) return { filter: "all" };
-  if (a === "pipeline") return { filter: "pipeline", pipelineSymbol: b ? decodeURIComponent(b).toUpperCase() : undefined };
-  if (a === "capital-flow") return { filter: "capital-flow", window: b && WINDOW_IDS.has(b) ? (b as CapitalFlowWindow) : undefined };
-  if (FILTER_IDS.has(a)) return { filter: a as Filter };
-  return { filter: "all" };
-}
-
-/** Update the URL in place. push = new history entry (Back-navigable, no remount
- * — Next syncs usePathname); replace = sync URL without a history entry. */
-function navUrl(path: string, push = true) {
-  if (typeof window === "undefined") return;
-  if (push) window.history.pushState(null, "", path);
-  else window.history.replaceState(null, "", path);
-}
-
 export function BiopharmaBoard() {
+  const router = useRouter();
   const pathname = usePathname();
-  const route = parseBioRoute(pathname);
+  const route = parseBiopharmaRoute(pathname);
   const filter = route.filter;
   const capitalFlowWindow: CapitalFlowWindow = route.window ?? "90d";
-  // Subtab → pushState (Back-navigable). Window → replaceState (a filter
-  // refinement; avoids history spam from toggling).
-  const changeFilter = (f: Filter) => navUrl(pathForTab(f), true);
-  const changeWindow = (w: CapitalFlowWindow) => navUrl(`/biopharma/capital-flow/${w}`, false);
+  // Use Next router for sub-state URL changes instead of raw history.* so
+  // usePathname, route cache, scroll restoration, and hydration stay in sync.
+  const changeFilter = (f: Filter) => router.push(pathForBiopharmaTab(f), { scroll: false });
+  const changeWindow = (w: CapitalFlowWindow) => router.replace(`/biopharma/capital-flow/${w}`, { scroll: false });
 
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
   // The catalyst calendar is driven by a dedicated, user-curated Biopharma
@@ -276,7 +229,7 @@ export function BiopharmaBoard() {
               clear: bioWatch.clear,
             }}
             symbol={route.pipelineSymbol}
-            onSelectSymbol={(s) => navUrl(s ? `/biopharma/pipeline/${s}` : "/biopharma/pipeline", true)}
+            onSelectSymbol={(s) => router.push(s ? `/biopharma/pipeline/${encodeURIComponent(s)}` : "/biopharma/pipeline", { scroll: false })}
           />
         ) : filter === "capital-flow" ? (
           <CapitalFlow

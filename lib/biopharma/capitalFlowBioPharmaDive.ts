@@ -105,7 +105,7 @@ export function normalizeBioPharmaDiveRows(rows: BioPharmaDiveRow[], nowMs = Dat
         confidence: "high",
         evidence: `${row.acquirer} agreed to acquire ${row.acquired_company} for ${row.currency ?? "$"}${row.total_consideration_mil}M upfront consideration in BioPharma Dive's M&A tracker.`,
         strategicRationale: `${row.acquirer} committed M&A capital to acquire ${row.acquired_company}, adding historical ${therapeuticArea} capital-flow evidence.`,
-        pmReadThrough: `M&A backbone row: disclosed upfront consideration supports trend-memory scoring; use source coverage/filings for asset-level diligence before thesis work.`,
+        pmReadThrough: `M&A backbone row: disclosed upfront consideration supports trend-memory scoring; verify asset, stage, and endpoint detail in source coverage or filings before thesis work.`,
         coverageCount: sourceUrl === BIOPHARMA_DIVE_MA_TRACKER_URL ? 1 : 2,
       };
       return { ...base, ...scoreDeal(base) };
