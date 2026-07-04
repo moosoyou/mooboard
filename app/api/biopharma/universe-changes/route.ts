@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseSnapshotStore } from "@/lib/biopharma/snapshotStore.supabase";
+import { keepUniverseChange } from "@/lib/biopharma/activeFilter";
 import type { UniverseChange } from "@/components/biopharma/trialChange/changeFormat";
 
 // Node runtime: the Supabase store is server-only (service_role) and must not
@@ -21,17 +22,33 @@ export const maxDuration = 15;
  */
 const SEVERITY_FLOOR: ("high" | "medium")[] = ["high", "medium"];
 const ROW_CAP = 100;
+// Over-fetch before filtering so the page fills with ROW_CAP real active-trial
+// changes rather than "whatever survived the first ROW_CAP". Bounded so the read
+// stays cheap even when already-terminal-trial noise is heavy.
+const FETCH_WINDOW = 300;
 
 export async function GET() {
   const store = createSupabaseSnapshotStore();
   try {
-    const changes = await store.listChanges({ severities: SEVERITY_FLOOR, limit: ROW_CAP });
+    const changes = await store.listChanges({ severities: SEVERITY_FLOOR, limit: FETCH_WINDOW });
     if (changes.length === 0) return NextResponse.json({ changes: [] });
-    // Attach covered ticker(s) per change (many-to-many; empty when the cron
-    // hasn't mapped that NCT yet — the UI renders "—", never a fake symbol).
     const nctIds = [...new Set(changes.map((c) => c.nctId))];
-    const tickers = await store.getNctTickers(nctIds);
-    const enriched: UniverseChange[] = changes.map((c) => ({ ...c, symbols: tickers[c.nctId] ?? [] }));
+
+    // Active-only filter, applied BEFORE the row cap: hide admin-edit noise on
+    // already-terminal trials, but KEEP the transition that halted/completed
+    // them. "Currently terminal" = each NCT's latest banked snapshot
+    // overallStatus, joined here at read time — the diff core and stored
+    // snapshots are untouched. Server-fixed, no client override. Filter over the
+    // FETCH_WINDOW, THEN slice to ROW_CAP so the page fills with real changes.
+    const statuses = await store.getStatuses(nctIds);
+    const active = changes.filter((c) => keepUniverseChange(c, statuses[c.nctId])).slice(0, ROW_CAP);
+    if (active.length === 0) return NextResponse.json({ changes: [] });
+
+    // Attach covered ticker(s) per surviving change (many-to-many; empty when the
+    // cron hasn't mapped that NCT yet — the UI renders "—", never a fake symbol).
+    const keptNctIds = [...new Set(active.map((c) => c.nctId))];
+    const tickers = await store.getNctTickers(keptNctIds);
+    const enriched: UniverseChange[] = active.map((c) => ({ ...c, symbols: tickers[c.nctId] ?? [] }));
     return NextResponse.json({ changes: enriched });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });
