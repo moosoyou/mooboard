@@ -188,6 +188,10 @@ async function runPass() {
   let deepFetched = 0;
   let baselinesCreated = 0;
   let changesAppended = 0;
+  // nct→sponsor labels captured for free from the deep-fetched detail (the trial's
+  // lead sponsor is already in hand). Persisted to the nct_sponsor side table
+  // after the pass — additive, snapshot core untouched.
+  const sponsorPairs: { nctId: string; sponsor: string }[] = [];
 
   // (c)–(f) Paced deep-fetch → snapshot → diff/baseline → persist.
   const batches = chunk(toFetch, DEEP_CONCURRENCY);
@@ -224,12 +228,24 @@ async function runPass() {
           deepFetched++;
           changesAppended += appended;
           if (baseline) baselinesCreated++;
+          if (detail?.leadSponsor) sponsorPairs.push({ nctId: id, sponsor: detail.leadSponsor });
         } catch {
           /* skip this trial — a single failure must not abort the run */
         }
       }),
     );
     if (i < batches.length - 1) await sleep(DEEP_DELAY_MS);
+  }
+
+  // Persist the nct→sponsor labels captured above (additive side table; a failure
+  // must NOT abort banking — it's the fallback label, not the history — so it's
+  // recorded in the summary instead).
+  let sponsorsUpserted = 0;
+  let sponsorError: string | undefined;
+  try {
+    sponsorsUpserted = await store.putNctSponsors(sponsorPairs);
+  } catch (e) {
+    sponsorError = String(e);
   }
 
   return {
@@ -241,6 +257,8 @@ async function runPass() {
     deferred,
     associationsUpserted,
     ...(associationError ? { associationError } : {}),
+    sponsorsUpserted,
+    ...(sponsorError ? { sponsorError } : {}),
   };
 }
 

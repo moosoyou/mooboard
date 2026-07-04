@@ -3,6 +3,7 @@ import type { SnapshotStore } from "./snapshotStore";
 import type { TrialSnapshot } from "./trialSnapshot";
 import type { MaterialChange } from "./trialDiff";
 import { normalizeNctTickerPairs, type NctTickerPair } from "./nctTicker";
+import { normalizeNctSponsorPairs, type NctSponsorPair } from "./nctSponsor";
 import { getSupabaseAdmin } from "./supabaseClient";
 
 /**
@@ -29,6 +30,10 @@ const CHANGES = "trial_changes";
 /** nct→ticker association table (nct_id, symbol) with a composite PK. Additive
  * mapping layer — lets banked NCT-keyed changes resolve to covered tickers. */
 const NCT_TICKER = "nct_ticker";
+/** nct→sponsor side table (nct_id, sponsor) with a composite PK. The trial's
+ * lead-sponsor name — the universe feed's fallback label when an NCT has no
+ * covered ticker. A side table like nct_ticker; the snapshot core is untouched. */
+const NCT_SPONSOR = "nct_sponsor";
 /** Bound the `in (...)` list per query so a large universe can't blow the URL. */
 const IN_CHUNK = 200;
 /** Rows per nct_ticker upsert — a full universe is a few thousand pairs. */
@@ -117,6 +122,18 @@ export interface SupabaseSnapshotStore extends SnapshotStore {
    * to {} when Supabase is unconfigured or a query fails.
    */
   getStatuses(nctIds: string[]): Promise<Record<string, string>>;
+  /**
+   * Upsert nct→sponsor (trial lead-sponsor name) into `nct_sponsor`. One sponsor
+   * per NCT (nct_id PK — a rename refreshes on conflict). Server-only, additive
+   * (a side table like nct_ticker; the snapshot core is untouched). Returns count.
+   */
+  putNctSponsors(pairs: NctSponsorPair[]): Promise<number>;
+  /**
+   * Read the lead-sponsor name for each NCT from `nct_sponsor` — nctId → sponsor
+   * (one per NCT). Powers the universe feed's ticker → sponsor → "—" fallback.
+   * Degrades to {} when Supabase is unconfigured or a query fails.
+   */
+  getSponsors(nctIds: string[]): Promise<Record<string, string>>;
 }
 
 export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
@@ -220,6 +237,43 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
           for (const r of (data as { nct_id: string; snapshot: TrialSnapshot }[]) ?? []) {
             const st = r.snapshot?.overallStatus;
             if (st) out[r.nct_id] = st;
+          }
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    },
+
+    async putNctSponsors(pairs) {
+      if (!pairs.length) return 0;
+      const db = getSupabaseAdmin();
+      if (!db) return 0;
+      const rows = normalizeNctSponsorPairs(pairs);
+      if (!rows.length) return 0;
+      let written = 0;
+      for (const group of chunk(rows, TICKER_UPSERT_CHUNK)) {
+        // ON CONFLICT (nct_id) DO UPDATE — one sponsor per NCT; a rename refreshes.
+        const { error } = await db.from(NCT_SPONSOR).upsert(group, { onConflict: "nct_id" });
+        if (error) throw new Error(`putNctSponsors(${group.length}): ${error.message}`);
+        written += group.length;
+      }
+      return written;
+    },
+
+    async getSponsors(nctIds) {
+      const db = getSupabaseAdmin();
+      if (!db) return {};
+      const ids = [...new Set(nctIds.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+      if (!ids.length) return {};
+      try {
+        const out: Record<string, string> = {};
+        for (const group of chunk(ids, IN_CHUNK)) {
+          const { data, error } = await db.from(NCT_SPONSOR).select("nct_id,sponsor").in("nct_id", group);
+          if (error) return out;
+          for (const r of (data as { nct_id: string; sponsor: string }[]) ?? []) {
+            // One sponsor per NCT (first non-empty wins if a name was re-stated).
+            if (r.sponsor && !(r.nct_id in out)) out[r.nct_id] = r.sponsor;
           }
         }
         return out;
