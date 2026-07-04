@@ -68,4 +68,9 @@ export function severityRank(s: MaterialChange["severity"]): number {
  * NCT the cron hasn't yet mapped to a covered ticker — the UI renders "—" for
  * that, never a fabricated symbol.
  */
-export type UniverseChange = MaterialChange & { symbols: string[] };
+export type UniverseChange = MaterialChange & {
+  symbols: string[];
+  /** Fallback label when no covered ticker: the trial's lead-sponsor name (from
+   * nct_sponsor), or null when neither a ticker nor a sponsor is known. */
+  sponsor?: string | null;
+};

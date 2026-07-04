@@ -44,11 +44,20 @@ export async function GET() {
     const active = changes.filter((c) => keepUniverseChange(c, statuses[c.nctId])).slice(0, ROW_CAP);
     if (active.length === 0) return NextResponse.json({ changes: [] });
 
-    // Attach covered ticker(s) per surviving change (many-to-many; empty when the
-    // cron hasn't mapped that NCT yet — the UI renders "—", never a fake symbol).
+    // Attach covered ticker(s) + a lead-sponsor fallback per surviving change.
+    // Ticker(s) come from nct_ticker (many-to-many); sponsor from nct_sponsor
+    // (one per NCT). The feed renders ticker → sponsor (greyed) → "—". Both empty
+    // when the cron/backfill hasn't reached that NCT yet — never a fake value.
     const keptNctIds = [...new Set(active.map((c) => c.nctId))];
-    const tickers = await store.getNctTickers(keptNctIds);
-    const enriched: UniverseChange[] = active.map((c) => ({ ...c, symbols: tickers[c.nctId] ?? [] }));
+    const [tickers, sponsors] = await Promise.all([
+      store.getNctTickers(keptNctIds),
+      store.getSponsors(keptNctIds),
+    ]);
+    const enriched: UniverseChange[] = active.map((c) => ({
+      ...c,
+      symbols: tickers[c.nctId] ?? [],
+      sponsor: sponsors[c.nctId] ?? null,
+    }));
     return NextResponse.json({ changes: enriched });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });

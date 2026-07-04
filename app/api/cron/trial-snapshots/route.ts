@@ -188,6 +188,10 @@ async function runPass() {
   let deepFetched = 0;
   let baselinesCreated = 0;
   let changesAppended = 0;
+  // nct→sponsor labels captured for free from the deep-fetched detail (the trial's
+  // lead sponsor is already in hand). Persisted to the nct_sponsor side table
+  // after the pass — additive, snapshot core untouched.
+  const sponsorPairs: { nctId: string; sponsor: string }[] = [];
 
   // (c)–(f) Paced deep-fetch → snapshot → diff/baseline → persist.
   const batches = chunk(toFetch, DEEP_CONCURRENCY);
@@ -224,12 +228,24 @@ async function runPass() {
           deepFetched++;
           changesAppended += appended;
           if (baseline) baselinesCreated++;
+          if (detail?.leadSponsor) sponsorPairs.push({ nctId: id, sponsor: detail.leadSponsor });
         } catch {
           /* skip this trial — a single failure must not abort the run */
         }
       }),
     );
     if (i < batches.length - 1) await sleep(DEEP_DELAY_MS);
+  }
+
+  // Persist the nct→sponsor labels captured above (additive side table; a failure
+  // must NOT abort banking — it's the fallback label, not the history — so it's
+  // recorded in the summary instead).
+  let sponsorsUpserted = 0;
+  let sponsorError: string | undefined;
+  try {
+    sponsorsUpserted = await store.putNctSponsors(sponsorPairs);
+  } catch (e) {
+    sponsorError = String(e);
   }
 
   return {
@@ -241,6 +257,8 @@ async function runPass() {
     deferred,
     associationsUpserted,
     ...(associationError ? { associationError } : {}),
+    sponsorsUpserted,
+    ...(sponsorError ? { sponsorError } : {}),
   };
 }
 
@@ -266,6 +284,56 @@ async function runBackfill() {
   return { mode: "backfill" as const, universeSize: universe.length, associationsUpserted };
 }
 
+/** How many recent high+medium changes to scan for "—" (no-ticker) NCTs. */
+const SPONSOR_SCAN = 1000;
+/** Max CT.gov detail fetches per sponsor-backfill run (bounded; re-runnable). */
+const SPONSOR_BACKFILL_BUDGET = 300;
+
+/**
+ * One-time (idempotent, re-runnable) sponsor backfill for already-banked NCTs
+ * that currently show "—" in the universe feed — i.e. NCTs with a banked change
+ * but NO covered ticker and NO sponsor yet. Resolves each one's lead sponsor
+ * from CT.gov (bounded per run; already-populated NCTs are skipped) and upserts
+ * it into nct_sponsor. Scoped to no-ticker NCTs to keep the CT.gov fetch cheap.
+ * Same CRON_SECRET guard.
+ */
+async function runSponsorBackfill() {
+  if (!getSupabaseAdmin()) {
+    throw new Error("supabase unconfigured — refusing to run sponsor backfill");
+  }
+  const store = createSupabaseSnapshotStore();
+  // The NCTs a user could see in the feed (high+medium banked changes).
+  const changes = await store.listChanges({ severities: ["high", "medium"], limit: SPONSOR_SCAN });
+  const nctIds = [...new Set(changes.map((c) => c.nctId))];
+  if (nctIds.length === 0) {
+    return { mode: "sponsor-backfill" as const, candidates: 0, fetched: 0, sponsorsUpserted: 0, deferred: 0 };
+  }
+
+  const [tickers, sponsors] = await Promise.all([store.getNctTickers(nctIds), store.getSponsors(nctIds)]);
+  // Only the ones that would show "—": no ticker AND no sponsor yet.
+  const need = nctIds.filter((id) => !(tickers[id]?.length) && !sponsors[id]);
+  const toFetch = need.slice(0, SPONSOR_BACKFILL_BUDGET);
+  const deferred = Math.max(0, need.length - SPONSOR_BACKFILL_BUDGET);
+
+  const pairs: { nctId: string; sponsor: string }[] = [];
+  const batches = chunk(toFetch, DEEP_CONCURRENCY);
+  for (let i = 0; i < batches.length; i++) {
+    await Promise.all(
+      batches[i].map(async (id) => {
+        try {
+          const detail = await getTrialDetail(id);
+          if (detail?.leadSponsor) pairs.push({ nctId: id, sponsor: detail.leadSponsor });
+        } catch {
+          /* skip — a single CT.gov failure must not abort the backfill */
+        }
+      }),
+    );
+    if (i < batches.length - 1) await sleep(DEEP_DELAY_MS);
+  }
+  const sponsorsUpserted = await store.putNctSponsors(pairs);
+  return { mode: "sponsor-backfill" as const, candidates: need.length, fetched: toFetch.length, sponsorsUpserted, deferred };
+}
+
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   // Reject unless the request carries the shared secret. Unset secret → locked
@@ -274,11 +342,17 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  // `?mode=backfill` runs the one-time nct→ticker catch-up instead of a snapshot
-  // pass (same guard). Default (no/other mode) is the normal snapshot cron.
+  // `?mode=backfill` = one-time nct→ticker catch-up; `?mode=sponsor-backfill` =
+  // one-time nct→sponsor catch-up for the "—" NCTs (same guard, bounded, re-
+  // runnable). Default (no/other mode) is the normal snapshot cron.
   const mode = new URL(req.url).searchParams.get("mode");
   try {
-    const summary = mode === "backfill" ? await runBackfill() : await runPass();
+    const summary =
+      mode === "backfill"
+        ? await runBackfill()
+        : mode === "sponsor-backfill"
+          ? await runSponsorBackfill()
+          : await runPass();
     return NextResponse.json({ ok: true, ...summary });
   } catch (e) {
     return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
