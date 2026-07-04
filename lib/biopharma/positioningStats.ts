@@ -116,3 +116,15 @@ export function computeSectorRelative(
   const spreadPp = Number((stock.changePct - bench.changePct).toFixed(1));
   return { stockPct: stock.changePct, benchPct: bench.changePct, spreadPp, benchmark };
 }
+
+/**
+ * Compact positioning for the universe-feed inline chip — just the two facts the
+ * chip shows (short interest + sector-relative), dropping estimate revisions.
+ * Each independently nullable → the chip renders "—" for a null field, never a
+ * fabricated 0.
+ */
+export interface CompactPositioning {
+  symbol: string;
+  shortInterest: ShortInterest | null;
+  sectorRelative: SectorRelative | null;
+}
