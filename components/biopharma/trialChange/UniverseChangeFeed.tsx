@@ -60,7 +60,17 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
           <span aria-hidden className={`mt-1.5 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[c.severity]}`} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="num text-sm font-bold text-text">{tickerText(c.symbols)}</span>
+              {/* Ticker → sponsor (greyed, secondary) → "—". The sponsor is styled
+                  muted + smaller so it never reads like a real covered ticker. */}
+              {c.symbols.length > 0 ? (
+                <span className="num text-sm font-bold text-text">{tickerText(c.symbols)}</span>
+              ) : c.sponsor ? (
+                <span className="max-w-[13rem] truncate text-[11px] font-normal text-text-faint" title={c.sponsor}>
+                  {c.sponsor}
+                </span>
+              ) : (
+                <span className="num text-sm font-bold text-text-faint">—</span>
+              )}
               <span className="font-semibold text-text">{fieldLabel(c)}</span>
               <span className="min-w-0 text-text-dim">{deltaText(c)}</span>
             </div>
