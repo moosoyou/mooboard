@@ -110,6 +110,13 @@ export interface SupabaseSnapshotStore extends SnapshotStore {
    * additive; degrades to {} when Supabase is unconfigured or a query fails.
    */
   getNctTickers(nctIds: string[]): Promise<Record<string, string[]>>;
+  /**
+   * Read each NCT's CURRENT overallStatus from its latest banked snapshot —
+   * nctId → status string. Powers the universe feed's active-only filter (a
+   * read-time join; the diff core and stored snapshots are untouched). Degrades
+   * to {} when Supabase is unconfigured or a query fails.
+   */
+  getStatuses(nctIds: string[]): Promise<Record<string, string>>;
 }
 
 export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
@@ -198,6 +205,27 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
         written += group.length;
       }
       return written;
+    },
+
+    async getStatuses(nctIds) {
+      const db = getSupabaseAdmin();
+      if (!db) return {};
+      const ids = [...new Set(nctIds.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+      if (!ids.length) return {};
+      try {
+        const out: Record<string, string> = {};
+        for (const group of chunk(ids, IN_CHUNK)) {
+          const { data, error } = await db.from(SNAPSHOTS).select("nct_id,snapshot").in("nct_id", group);
+          if (error) return out;
+          for (const r of (data as { nct_id: string; snapshot: TrialSnapshot }[]) ?? []) {
+            const st = r.snapshot?.overallStatus;
+            if (st) out[r.nct_id] = st;
+          }
+        }
+        return out;
+      } catch {
+        return {};
+      }
     },
 
     async getNctTickers(nctIds) {
