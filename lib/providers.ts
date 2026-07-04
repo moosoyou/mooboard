@@ -792,6 +792,43 @@ export async function getYahooQuoteSummary(
   }
 }
 
+/**
+ * Batched day-quote for many symbols in ONE Yahoo v7 call (mirrors the market-cap
+ * fetch's crumb+v7 pattern) — returns symbol → { price, changePct } from
+ * regularMarketPrice / regularMarketChangePercent. Lets the positioning batch
+ * collapse N sponsor quotes + the shared benchmark into a single request. Cached
+ * (QUOTE_TTL) and keyless (Yahoo crumb, no Finnhub). Degrades to {} on failure.
+ */
+export async function getYahooQuotesV7(
+  symbols: string[],
+): Promise<Record<string, { price: number; changePct: number }>> {
+  const uniq = [...new Set(symbols.map((s) => s.trim()).filter(Boolean))];
+  if (!uniq.length) return {};
+  const key = "v7q:" + uniq.slice().sort().join(",");
+  const cached = getCache<Record<string, { price: number; changePct: number }>>(key);
+  if (cached) return cached;
+  const c = await getYahooCrumb();
+  if (!c) return {};
+  try {
+    const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(uniq.join(","))}&crumb=${encodeURIComponent(c.crumb)}`;
+    const res = await fetch(url, { headers: { "User-Agent": UA, cookie: c.cookie } });
+    if (!res.ok) return {};
+    const j = await res.json();
+    const out: Record<string, { price: number; changePct: number }> = {};
+    for (const q of j?.quoteResponse?.result ?? []) {
+      const price = q.regularMarketPrice;
+      const changePct = q.regularMarketChangePercent;
+      if (typeof q.symbol === "string" && typeof price === "number" && typeof changePct === "number") {
+        out[q.symbol] = { price, changePct };
+      }
+    }
+    setCache(key, out, QUOTE_TTL);
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 /** Market cap in USD for each symbol (native market cap from Yahoo v7,
  * converted via live FX). Cached briefly to match near-live heatmap refresh. */
 export async function getMarketCapsUsd(

@@ -16,7 +16,7 @@ import type { BiopharmaEvent, BiopharmaEventsResponse } from "./biopharma/types"
 import type { CapitalFlowResponse, CapitalFlowWindow } from "./biopharma/capitalFlowTypes";
 import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes";
 import type { ReactionProfile } from "./biopharma/reactionStats";
-import type { PositioningSignals } from "./biopharma/positioningStats";
+import type { PositioningSignals, CompactPositioning } from "./biopharma/positioningStats";
 import type { PipelineData } from "./biopharma/pipelineStats";
 
 type EnrichmentResponse = {
@@ -211,6 +211,22 @@ export function usePositioning(symbol: string | null) {
     enabled: !!symbol,
     // Short interest is semi-monthly and the rest is context (not a trading
     // signal) — cache for the session.
+    staleTime: 6 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useUniversePositioning(symbols: string[]) {
+  const key = [...new Set(symbols)].sort().join(",");
+  return useQuery({
+    queryKey: ["biopharma", "universePositioning", key],
+    queryFn: () =>
+      fetchJson<{ positioning: Record<string, CompactPositioning> }>(
+        `/api/biopharma/positioning/batch?symbols=${encodeURIComponent(key)}`,
+      ).then((d) => d.positioning),
+    enabled: key.length > 0,
+    // Short interest is semi-monthly, sector move is context — cache for the
+    // session (same as the drawer card's positioning).
     staleTime: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
   });

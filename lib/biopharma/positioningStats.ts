@@ -116,3 +116,26 @@ export function computeSectorRelative(
   const spreadPp = Number((stock.changePct - bench.changePct).toFixed(1));
   return { stockPct: stock.changePct, benchPct: bench.changePct, spreadPp, benchmark };
 }
+
+/**
+ * Compact positioning for the universe-feed inline chip — just the two facts the
+ * chip shows (short interest + sector-relative), dropping estimate revisions.
+ * Each independently nullable → the chip renders "—" for a null field, never a
+ * fabricated 0.
+ */
+export interface CompactPositioning {
+  symbol: string;
+  shortInterest: ShortInterest | null;
+  sectorRelative: SectorRelative | null;
+}
+
+/** "18.2%" from a float fraction — matches PositioningCard's SI formatting. */
+export function formatSiPct(percentOfFloat: number): string {
+  return `${(percentOfFloat * 100).toFixed(1)}%`;
+}
+
+/** Signed "pp" spread ("+3.1pp" / "-3.1pp" / "0.0pp") — matches PositioningCard's
+ * sector formatting (ASCII sign, flat zero). */
+export function formatSpreadPp(spreadPp: number): string {
+  return spreadPp === 0 ? "0.0pp" : `${spreadPp > 0 ? "+" : "-"}${Math.abs(spreadPp).toFixed(1)}pp`;
+}
