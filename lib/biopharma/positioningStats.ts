@@ -128,3 +128,14 @@ export interface CompactPositioning {
   shortInterest: ShortInterest | null;
   sectorRelative: SectorRelative | null;
 }
+
+/** "18.2%" from a float fraction — matches PositioningCard's SI formatting. */
+export function formatSiPct(percentOfFloat: number): string {
+  return `${(percentOfFloat * 100).toFixed(1)}%`;
+}
+
+/** Signed "pp" spread ("+3.1pp" / "-3.1pp" / "0.0pp") — matches PositioningCard's
+ * sector formatting (ASCII sign, flat zero). */
+export function formatSpreadPp(spreadPp: number): string {
+  return spreadPp === 0 ? "0.0pp" : `${spreadPp > 0 ? "+" : "-"}${Math.abs(spreadPp).toFixed(1)}pp`;
+}

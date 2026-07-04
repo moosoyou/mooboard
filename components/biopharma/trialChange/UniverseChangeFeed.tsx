@@ -1,7 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
 import { useUniverseChanges } from "./useUniverseChanges";
+import { useUniversePositioning } from "@/lib/hooks";
 import { SEVERITY_DOT, fieldLabel, deltaText, timeAgo } from "./changeFormat";
+import { isPlainUsTicker, formatSiPct, formatSpreadPp, type CompactPositioning } from "@/lib/biopharma/positioningStats";
+import { colorClass } from "@/lib/format";
 
 /** Covered ticker(s) for a change, echoing EventCard's symbol grammar. Unmapped
  * NCT → "—" (never fabricated); >2 tickers collapse to "A / B +N". */
@@ -9,6 +13,29 @@ function tickerText(symbols: string[]): string {
   if (symbols.length === 0) return "—";
   if (symbols.length <= 2) return symbols.join(" / ");
   return `${symbols.slice(0, 2).join(" / ")} +${symbols.length - 2}`;
+}
+
+/**
+ * Compact inline positioning chip: two facts only — short interest + same-day
+ * sector-relative move — for a row's LEAD covered ticker. Renders ONLY for a
+ * present, plain-US lead with loaded positioning carrying at least one real fact.
+ * Each field independently "—" when its source is null (never a fabricated 0);
+ * non-US / unmapped / sponsor-only rows get no chip. Reuses the drawer card's
+ * exact SI/spread formatters + colorClass; states facts, no interpretation.
+ */
+function PositioningChip({ lead, pos }: { lead: string | undefined; pos: CompactPositioning | undefined }) {
+  if (!lead || !isPlainUsTicker(lead) || !pos) return null;
+  const si = pos.shortInterest?.percentOfFloat ?? null;
+  const spread = pos.sectorRelative?.spreadPp ?? null;
+  if (si == null && spread == null) return null; // nothing to state → no chip
+  return (
+    <span className="flex items-baseline gap-1 whitespace-nowrap text-[10px] text-text-faint">
+      <span aria-hidden className="opacity-50">·</span>
+      <span className="num">SI {si != null ? formatSiPct(si) : "—"}</span>
+      <span aria-hidden className="opacity-50">·</span>
+      <span className={`num ${colorClass(spread)}`}>{spread != null ? formatSpreadPp(spread) : "—"}</span>
+    </span>
+  );
 }
 
 /**
@@ -22,6 +49,19 @@ function tickerText(symbols: string[]): string {
  */
 export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   const { changes, loading, error, refetch } = useUniverseChanges();
+
+  // Distinct US lead tickers across the loaded rows → one batch positioning fetch
+  // AFTER the rows load (off the feed's critical path — the universe payload never
+  // waits on it). Only plain-US leads are fetched, since only they can be shown.
+  const usTickers = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of changes) {
+      const lead = c.symbols[0];
+      if (lead && isPlainUsTicker(lead)) s.add(lead);
+    }
+    return [...s];
+  }, [changes]);
+  const { data: positioning } = useUniversePositioning(usTickers);
 
   if (loading && changes.length === 0) {
     return <div className="px-3 py-8 text-center text-[11px] text-text-faint">Loading universe changes…</div>;
@@ -73,6 +113,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
               )}
               <span className="font-semibold text-text">{fieldLabel(c)}</span>
               <span className="min-w-0 text-text-dim">{deltaText(c)}</span>
+              <PositioningChip lead={c.symbols[0]} pos={c.symbols[0] ? positioning?.[c.symbols[0]] : undefined} />
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-text-faint">
               <a
