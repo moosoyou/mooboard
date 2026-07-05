@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { useUniverseChanges } from "./useUniverseChanges";
 import { useUniversePositioning } from "@/lib/hooks";
 import { SEVERITY_DOT, fieldLabel, deltaText, timeAgo, severityRank } from "./changeFormat";
-import { isPlainUsTicker, formatSiPct, formatSpreadPp, type CompactPositioning } from "@/lib/biopharma/positioningStats";
-import { colorClass } from "@/lib/format";
+import { isPlainUsTicker } from "@/lib/biopharma/positioningStats";
+import { PositioningChip } from "./PositioningChip";
+import { usePortfolio } from "@/lib/usePortfolio";
+import { heldSymbolSet, matchedHeldSymbols } from "@/lib/biopharma/holdingsCross";
 
 /** Covered ticker(s) for a change, echoing EventCard's symbol grammar. Unmapped
  * NCT → "—" (never fabricated); >2 tickers collapse to "A / B +N". */
@@ -15,31 +17,9 @@ function tickerText(symbols: string[]): string {
   return `${symbols.slice(0, 2).join(" / ")} +${symbols.length - 2}`;
 }
 
-/**
- * Compact inline positioning chip: two facts only — short interest + same-day
- * sector-relative move — for a row's LEAD covered ticker. Renders ONLY for a
- * present, plain-US lead with loaded positioning carrying at least one real fact.
- * Each field independently "—" when its source is null (never a fabricated 0);
- * non-US / unmapped / sponsor-only rows get no chip. Reuses the drawer card's
- * exact SI/spread formatters + colorClass; states facts, no interpretation.
- */
-function PositioningChip({ lead, pos }: { lead: string | undefined; pos: CompactPositioning | undefined }) {
-  if (!lead || !isPlainUsTicker(lead) || !pos) return null;
-  const si = pos.shortInterest?.percentOfFloat ?? null;
-  const spread = pos.sectorRelative?.spreadPp ?? null;
-  if (si == null && spread == null) return null; // nothing to state → no chip
-  return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap text-[10px] text-text-faint">
-      <span aria-hidden className="opacity-50">·</span>
-      <span className="num">SI {si != null ? formatSiPct(si) : "—"}</span>
-      <span aria-hidden className="opacity-50">·</span>
-      <span className={`num ${colorClass(spread)}`}>{spread != null ? formatSpreadPp(spread) : "—"}</span>
-    </span>
-  );
-}
-
 type SeverityFilter = "all" | "high" | "medium";
 type TickerFilter = "all" | "has-ticker";
+type HoldingsFilter = "all" | "held";
 type SortMode = "newest" | "severity";
 
 /** Compact segmented control (borderless pills, bg-on-active) matching the
@@ -105,14 +85,23 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   // Client-only scan controls over the rows already in hand (no new fetch): the
   // batch positioning above keys off the FULL `changes`, not this filtered view,
   // so toggling never churns the positioning query.
+  // Holdings are read from localStorage (client-only) and intersected here — the
+  // "held" filter narrows the already-loaded rows; the held tickers are never
+  // sent anywhere. The positioning query above keys off the FULL universe set,
+  // not the held subset, so enabling "held" reveals nothing to the server.
+  const { holdings } = usePortfolio();
+  const heldSet = useMemo(() => heldSymbolSet(holdings), [holdings]);
+
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const [hasTicker, setHasTicker] = useState<TickerFilter>("all");
+  const [holdingsFilter, setHoldingsFilter] = useState<HoldingsFilter>("all");
   const [sort, setSort] = useState<SortMode>("newest");
 
   const visible = useMemo(() => {
     const filtered = changes.filter((c) => {
       if (severity !== "all" && c.severity !== severity) return false;
       if (hasTicker === "has-ticker" && c.symbols.length === 0) return false;
+      if (holdingsFilter === "held" && matchedHeldSymbols(c, heldSet).length === 0) return false;
       return true;
     });
     // detectedAt desc is both the "newest" order and the tiebreak under "severity".
@@ -123,7 +112,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
       }
       return a.detectedAt < b.detectedAt ? 1 : a.detectedAt > b.detectedAt ? -1 : 0;
     });
-  }, [changes, severity, hasTicker, sort]);
+  }, [changes, severity, hasTicker, holdingsFilter, heldSet, sort]);
 
   if (loading && changes.length === 0) {
     return <div className="px-3 py-8 text-center text-[11px] text-text-faint">Loading universe changes…</div>;
@@ -160,6 +149,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   const scope: string[] = [];
   if (severity !== "all") scope.push(severity);
   if (hasTicker === "has-ticker") scope.push("tagged");
+  if (holdingsFilter === "held") scope.push("held");
   const countLabel = `${scope.length ? `${scope.join(" · ")} · ` : ""}${visible.length} of ${changes.length}`;
 
   const controls = (
@@ -184,6 +174,15 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
         ]}
       />
       <Seg
+        label="Holdings"
+        value={holdingsFilter}
+        onChange={setHoldingsFilter}
+        options={[
+          { v: "all", label: "All" },
+          { v: "held", label: "Held" },
+        ]}
+      />
+      <Seg
         label="Sort"
         value={sort}
         onChange={setSort}
@@ -199,19 +198,26 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   // Filtered-to-zero is NOT "no changes yet" and NOT "couldn't load" — its own
   // message, plus a one-tap clear so the user isn't stuck on an empty view.
   if (visible.length === 0) {
+    // "held" with an empty portfolio is its own honest state — an invite, not a
+    // "nothing matched" that could read as "no changes".
+    const noHoldings = holdingsFilter === "held" && heldSet.size === 0;
     return (
       <div>
         {controls}
         <div className="px-3 py-10 text-center">
-          <p className="text-[12px] text-text-dim">No changes match this filter.</p>
+          <p className="text-[12px] text-text-dim">
+            {noHoldings ? "You have no holdings to match." : "No changes match this filter."}
+          </p>
           <p className="mt-1 text-[11px] text-text-faint">
-            {changes.length} banked change{changes.length === 1 ? "" : "s"} loaded — none match the current
-            severity/ticker filter.
+            {noHoldings
+              ? "Add holdings in Portfolio to see trials among your names."
+              : `${changes.length} banked change${changes.length === 1 ? "" : "s"} loaded — none match the current filters.`}
           </p>
           <button
             onClick={() => {
               setSeverity("all");
               setHasTicker("all");
+              setHoldingsFilter("all");
             }}
             className="mt-3 rounded border border-border px-2.5 py-1 text-[10px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
           >
