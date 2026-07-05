@@ -13,10 +13,19 @@ export interface SnapshotStore {
   appendChanges(c: MaterialChange[]): Promise<void>;
   listChanges(filter: {
     nctIds?: string[];
+    /** Inclusive lower bound on detectedAt (ISO); omit for open-below. */
     since?: string;
+    /** EXCLUSIVE upper bound on detectedAt (ISO); omit for open-above. Together
+     * with `since` this gives a half-open [since, until) window (e.g. one ISO
+     * calendar week) with no boundary double-count. */
+    until?: string;
     /** Keep only these severities (e.g. ["high","medium"]); omit for all. */
     severities?: MaterialChange["severity"][];
     /** Cap the returned rows (newest-first); omit for unbounded. */
     limit?: number;
   }): Promise<MaterialChange[]>;
+  /** Earliest banked change timestamp (ISO), or null when nothing is banked. One
+   * cheap indexed read — bounds the digest archive so no pre-banking week can be
+   * listed or fabricated. */
+  getEarliestChangeDate(): Promise<string | null>;
 }

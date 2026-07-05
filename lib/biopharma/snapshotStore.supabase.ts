@@ -187,6 +187,7 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
           let q = db.from(CHANGES).select("*");
           if (group) q = q.in("nct_id", group);
           if (filter.since) q = q.gte("detected_at", filter.since);
+          if (filter.until) q = q.lt("detected_at", filter.until);
           if (filter.severities?.length) q = q.in("severity", filter.severities);
           q = q.order("detected_at", { ascending: false });
           if (filter.limit != null) q = q.limit(filter.limit);
@@ -202,6 +203,23 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
         return filter.limit != null ? out.slice(0, filter.limit) : out;
       } catch {
         return [];
+      }
+    },
+
+    async getEarliestChangeDate() {
+      const db = getSupabaseAdmin();
+      if (!db) return null;
+      try {
+        // One cheap indexed read: the oldest banked change timestamp.
+        const { data, error } = await db
+          .from(CHANGES)
+          .select("detected_at")
+          .order("detected_at", { ascending: true })
+          .limit(1);
+        if (error) return null;
+        return (data as { detected_at: string }[] | null)?.[0]?.detected_at ?? null;
+      } catch {
+        return null;
       }
     },
 
