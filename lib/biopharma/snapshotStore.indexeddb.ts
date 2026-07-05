@@ -122,12 +122,25 @@ export function createIndexedDbSnapshotStore(): SnapshotStore {
             (c) =>
               (!idSet || idSet.has(c.nctId)) &&
               (!sevSet || sevSet.has(c.severity)) &&
-              (!filter.since || c.detectedAt >= filter.since),
+              (!filter.since || c.detectedAt >= filter.since) &&
+              (!filter.until || c.detectedAt < filter.until),
           )
           .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : a.detectedAt > b.detectedAt ? -1 : 0));
         return filter.limit != null ? sorted.slice(0, filter.limit) : sorted;
       } catch {
         return [];
+      }
+    },
+
+    async getEarliestChangeDate() {
+      try {
+        const conn = await db();
+        const tx = conn.transaction(CHANGES, "readonly");
+        const all = (await reqToPromise<MaterialChange[]>(tx.objectStore(CHANGES).getAll())) ?? [];
+        if (!all.length) return null;
+        return all.reduce((min, c) => (c.detectedAt < min ? c.detectedAt : min), all[0].detectedAt);
+      } catch {
+        return null;
       }
     },
   };
