@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/trial-snapshots",
       "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/macro-snapshot",
+      "schedule": "0 21 * * 1-5"
     }
   ]
 }
