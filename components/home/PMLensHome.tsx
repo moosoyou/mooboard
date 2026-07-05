@@ -24,6 +24,7 @@ import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { HomeTrialChangeTile } from "./HomeTrialChangeTile";
 import { HoldingsChangeTile } from "./HoldingsChangeTile";
+import { RegimeChangeTile } from "./RegimeChangeTile";
 import { MooboardBootLayer } from "./MooboardBootLayer";
 import {
   HelixCore,
@@ -313,6 +314,10 @@ export function PMLensHome() {
           held tickers never leave the browser. Honest states: not-hydrated /
           no-holdings / loading / couldn't-check / no-matches / matches. */}
       <HoldingsChangeTile onOpen={() => go("/biopharma/universe")} className="relative z-[1] mb-3" />
+
+      {/* Macro/regime changes — banked daily bucket flips (risk-on/off, vol band,
+          rate direction), never raw prices. Cron-sourced; honest states. */}
+      <RegimeChangeTile className="relative z-[1] mb-3" />
 
       {/* ── Mooboard Command Deck ────────────────────────────────────────────
           Central Helix Core anchor (col 2, two rows tall), Equity/Crypto on the
