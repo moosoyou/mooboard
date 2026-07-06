@@ -13,9 +13,9 @@ A local-first market cockpit for macro, equities, crypto &amp; biopharma.</p>
 
 ## What is Mooboard?
 
-Mooboard is a **personal markets dashboard** — one clean screen for stocks, crypto,
-global markets, and biotech. It reads like a professional trading terminal, but
-it's built for one person: you.
+Mooboard is a **personal markets cockpit** — one clean screen for stocks, crypto,
+global markets, and biotech, with pro-grade depth and a calm, considered interface.
+It isn't a shared platform or a rented terminal: it's built for one person — you.
 
 Everything personal — your watchlists, layout, and preferences — lives **in your
 own browser**. There's no account to create, no login, and no server quietly
@@ -32,16 +32,27 @@ interface that works from phone to desktop.
 
 ## Why it's different
 
-- **🔒 Private & local-first.** No login, no cloud profile. Your lists and layout
-  stay in your browser — nothing to sign up for.
-- **🌍 Serious coverage, no subscription.** US + Asia equities, the full crypto
-  perpetuals universe, FX, commodities, and biotech — all from free public data,
-  no paid market-data plan required.
-- **✅ Honest by design.** When a value is missing or a check fails, Mooboard says
-  so ("—", "couldn't check", "last checked 4m ago") instead of faking a number or
-  a false all-clear.
-- **🎨 Designed, not just functional.** A warm light/dark visual system and a
-  charting engine built in-house for full control.
+- **🔒 Private by architecture.** No login, no cloud profile, no account. Your
+  watchlists, portfolio, and layout live **only in your browser** — they can't leak
+  because they're never sent anywhere.
+- **🌍 Serious depth, no subscription.** US + Asia equities, the full crypto
+  perpetuals universe, FX, commodities, and a deep biotech lens — all from **free
+  public data**, no paid market-data plan.
+- **🧬 A biotech research edge, automated.** Mooboard follows clinical trials the way
+  a specialist would — and **catches the change itself** when a trial is halted, a
+  readout date slips, or results post, even when the page is closed. Domain depth,
+  not just a stock ticker.
+- **👀 It watches so you don't have to.** Background jobs bank history — for trials
+  **and** the macro backdrop (risk-on/off, rates, volatility) — and surface only the
+  **meaningful** shifts, not an endless feed.
+- **✅ Honest by design.** A missing value or a failed check reads "—" / "couldn't
+  check" / "checked 4m ago" — **never** a fabricated number or a false all-clear.
+- **🎨 Designed, not just functional.** A charting engine built in-house and a
+  considered light / pure-black interface, phone to desktop.
+
+*In short: private by architecture, free on public data, honest by default, and
+uniquely deep where it counts — automated biotech-trial change-detection that would
+take a specialist team to replicate.*
 
 ## What's inside
 
@@ -54,7 +65,10 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
 - **📈 Macro regime strip** — a slim, quiet band framing the Equity & Biopharma
   views with the market backdrop at a glance: US 10Y rates, the dollar (DXY),
   volatility (VIX), the S&P 500, and a same-day **biotech-vs-market** read. It
-  states the regime; it never editorializes.
+  states the regime; it never editorializes. A daily job also **banks the regime
+  state and flags changes** — a risk-on ↔ risk-off flip, a volatility-band cross,
+  a rate-direction turn — on your home screen, so a shift in the backdrop doesn't
+  pass unnoticed.
 - **🧬 Biopharma specialist lens** — a full sector workspace combining:
   - an **event feed** (catalyst / clinical / deal / regulatory / commercial) with
     a structured "So What" read-through plus source-quality and confidence labels;
@@ -69,14 +83,26 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
   - **price-reaction history** — how binary a name trades (typical daily move,
     ±10%-day frequency, biggest single-day moves over the past year), for sizing
     around a catalyst;
-  - and a **capital-flow** view of deal and financing activity.
+  - a **capital-flow** view of deal and financing activity;
+  - **treatment-guideline maps** — an educational landscape of disease pathways
+    (testing → line-of-therapy) with sourced regimen status; and
+  - a **positioning card** on every trial — short interest, a same-day
+    sector-relative move, and estimate-revision context, each field left honest
+    ("—") when its source is silent.
 - **🔔 Trial-change tracking.** Pin the clinical trials you care about and Mooboard
   flags **material** registry changes — a trial halted, a readout date slipping,
   enrollment moving, results posted — right on the page **and** on your home
   screen. It's deliberately honest: it shows "checked 4m ago", "couldn't check",
-  or "no material changes" — never a false all-clear. A background job also
-  **banks trial history every ~6 hours**, so changes are caught even when no one
-  has the page open.
+  or "no material changes" — never a false all-clear. A background job **banks
+  trial history every ~6 hours**, powering a **universe-wide change feed** — every
+  covered name, not just your pins — with severity / ticker / holdings filters,
+  sort, and inline **positioning chips** (short interest + a sector-relative move).
+  A **"Trials in your holdings"** tile crosses that feed against your local
+  portfolio entirely in the browser, so your holdings never leave the device.
+- **🗞️ Weekly biopharma digest** — an auto-generated, source-linked recap of the
+  week's material trial changes, grouped by sponsor and published as a shareable
+  public page (`/digest`) with a permalinked, week-by-week **archive**. Facts
+  only, no interpretation.
 - **🗺️ Finviz-style heatmaps** — market-cap-weighted treemaps grouped by GICS
   sector across the S&P 500, Nasdaq 100, Russell 2000, HKEX, Shanghai, KOSPI,
   KOSDAQ and Japan, plus live crypto and tradfi-perp maps.
@@ -90,8 +116,8 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
 - **🖥️ In-house charting** (lightweight-charts) — a collapsible EMA ribbon, RSI /
   Stochastic RSI / MACD / Bollinger Bands and volume, a crosshair OHLC legend, and
   timeframes from **1-minute to monthly**.
-- **🌗 Adaptive theming** — a light/dark system ("Rose Copper" / "Gunmetal Chrome")
-  that persists per user and respects system preference.
+- **🌗 Adaptive theming** — a light/dark system (a warm **"Rose Copper Porcelain"**
+  and a **pure-black** dark) that persists per user and respects system preference.
 
 ## Under the hood
 
@@ -113,10 +139,11 @@ never reach the browser. Display timezone is **KST**.
 - **Personal state** (watchlists, layout, theme, pinned trials) is stored **only in
   your browser** — `localStorage`, plus `IndexedDB` for the per-user trial-change
   history. It never leaves the device.
-- **Trial history** can optionally be banked **server-side** in Supabase by a
-  scheduled job (every ~6h) so material changes are detected across the whole
-  covered universe, not just trials you happen to open. This is infrastructure —
-  it holds public registry snapshots, not personal data.
+- **Banked change-detection** runs **server-side** in Supabase: a scheduled job
+  banks **trial history** (~6h) and a daily job banks the **macro-regime state**,
+  so material changes — a trial event, a regime flip — are detected across the
+  whole covered universe even when no one has the page open. This is
+  infrastructure: it holds public registry/market snapshots, never personal data.
 
 **A few design rules**
 
@@ -142,7 +169,7 @@ never reach the browser. Display timezone is **KST**.
 - **TanStack Query** — polling, caching, background revalidation
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
-- **Supabase** — optional server-side trial-history store (scheduled snapshot job)
+- **Supabase** — server-side change-detection store (trial history + macro regime; scheduled snapshot jobs)
 
 ## Getting started
 
@@ -159,9 +186,9 @@ adding a free Finnhub key turns on live US quotes and news.
 
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
-never committed). Every push to `main` triggers an automatic redeploy. The
-server-side trial-snapshot job runs on a Vercel Cron (every 6h) and is guarded by
-a shared secret.
+never committed). Every push to `main` triggers an automatic redeploy. Two
+server-side **Vercel Cron** jobs — trial-history (every 6h) and macro-regime
+(daily, post-US-close) — run on a schedule, each guarded by a shared secret.
 
 ## Roadmap
 
@@ -180,11 +207,21 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   single-day moves over the past year, annotated with a same-day catalyst headline
   where one is found.
 - **Trial-change tracking** — per-user pinned-trial change detection with honest
-  freshness/failure states and an at-a-glance home-screen tile, backed by a
-  server-side snapshot job that banks trial history across the covered universe
-  every ~6 hours.
-- **Macro regime strip** — a quiet macro-context band (rates / USD / volatility /
-  broad market / biotech-vs-market) framing the equity and biopharma views.
+  freshness/failure states and a home-screen tile, backed by a server-side
+  snapshot job (~6h). Extended into a **universe-wide change feed** (every covered
+  name, with severity / ticker / holdings filters, sort, and inline positioning
+  chips) and a client-only **"trials in your holdings"** cross of your local
+  portfolio.
+- **Weekly biopharma digest** — an auto-generated, source-linked recap of the
+  week's material trial changes grouped by sponsor, as a shareable public page
+  with a permalinked, week-by-week archive (`/digest`, `/digest/[week]`,
+  `/digest/archive`; ISR, 6h) and a branded share card.
+- **Macro regime strip + change-detection** — a quiet macro-context band (rates /
+  USD / volatility / broad market / biotech-vs-market), plus a daily job that
+  **banks the regime state and surfaces changes** (risk-on/off flips, volatility-
+  band crosses, rate-direction turns) on the home screen.
+- **Guideline maps** — an educational treatment-pathway landscape (disease →
+  line-of-therapy) with sourced regimen status.
 - **Sector newsflow** — a biopharma event feed with entity tagging, a structured
   "So What" read-through, source-quality / confidence labels, and optional
   source-grounded LLM enrichment.
