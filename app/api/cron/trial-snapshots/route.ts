@@ -49,7 +49,46 @@ const STAMP_CHUNK = 100;
  */
 const DEEP_FETCH_BUDGET = 400;
 
+/**
+ * Wall-clock budget so the run ALWAYS reaches — and returns from — the
+ * incremental deep-fetch/bank phase before the 300s function ceiling. A 504
+ * timeout banks NOTHING (the whole run is wasted), which is exactly what stalled
+ * banking: resolution + the stamp pre-filter run BEFORE any write, so if an
+ * upstream (CT.gov) call hangs or the phase slows, the function is killed having
+ * persisted zero rows. Each pre-write phase is capped so banking is always
+ * reached; the deep-fetch loop stops at the run budget with whatever it got, and
+ * no single upstream call may consume the budget.
+ */
+const RESOLVE_BUDGET_MS = 110_000;
+const STAMP_BUDGET_MS = 160_000;
+const RUN_BUDGET_MS = 180_000;
+/** Per CT.gov call cap (via withTimeout). Supabase is bounded at the client. */
+const CALL_TIMEOUT_MS = 20_000;
+/** Cap for an AGGREGATE multi-chunk Supabase op (getStamps / bulk upserts): the
+ * client bounds each request, this bounds the whole chunked sequence so a slow
+ * pre-banking op can't accumulate past the run budget. */
+const STORE_OP_TIMEOUT_MS = 30_000;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Race a promise against a timeout, resolving to `fallback` on timeout OR error
+ * (never throws) — so one slow/hung upstream call can't consume the function
+ * budget. Matches the run's existing "skip and continue" philosophy. */
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
 
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -68,7 +107,7 @@ const isNct = (s: string) => /^NCT\d{8}$/.test(s);
  * the association isn't clobbered to a single symbol. The NCT set is the map's
  * keys. No sponsor logic is re-derived here.
  */
-async function resolveUniverse(tickers: string[]): Promise<Map<string, Set<string>>> {
+async function resolveUniverse(tickers: string[], deadlineAt = Infinity): Promise<Map<string, Set<string>>> {
   const nctToSymbols = new Map<string, Set<string>>();
   // Register the NCT (so it joins the universe even if the symbol is empty) and
   // record the covered ticker it came from when present. Merge, never overwrite.
@@ -85,23 +124,30 @@ async function resolveUniverse(tickers: string[]): Promise<Map<string, Set<strin
 
   // (1) Catalyst calendar — clinicaltrials-lane rows carry `ctgov:<NCT>` ids and
   // a covered `row.symbol`.
-  try {
-    const cal = await getCatalystCalendar(tickers);
-    for (const row of cal.rows) {
+  // Timeout-guarded (empty rows on hang; the pipeline below still contributes).
+  {
+    const rows = await withTimeout(
+      getCatalystCalendar(tickers).then((c) => c.rows),
+      CALL_TIMEOUT_MS,
+      [] as Awaited<ReturnType<typeof getCatalystCalendar>>["rows"],
+    );
+    for (const row of rows) {
       if (row.sourceLane === "clinicaltrials" && row.id.startsWith("ctgov:")) {
         const id = row.id.slice("ctgov:".length).toUpperCase();
         if (isNct(id)) add(id, row.symbol);
       }
     }
-  } catch {
-    /* calendar unavailable — pipeline below still contributes */
   }
 
   // (2) Pipeline — every ongoing trial NCT per covered ticker. Bind the ticker
   // `t` to its result through `Promise.allSettled` so the association survives.
+  // Bounded by `deadlineAt`: a spent resolution budget leaves a PARTIAL universe
+  // (the catalyst calendar above already covers the forward-watch trials), and
+  // the next run continues — far better than a 504 that banks nothing.
   for (const batch of chunk(tickers, UNIVERSE_CONCURRENCY)) {
+    if (Date.now() > deadlineAt) break;
     const settled = await Promise.allSettled(
-      batch.map((t) => getPipeline(t).then((data) => ({ t, data }))),
+      batch.map((t) => withTimeout(getPipeline(t), CALL_TIMEOUT_MS, null).then((data) => ({ t, data }))),
     );
     for (const r of settled) {
       if (r.status !== "fulfilled" || !r.value.data) continue;
@@ -121,6 +167,7 @@ async function resolveUniverse(tickers: string[]): Promise<Map<string, Set<strin
 }
 
 async function runPass() {
+  const startedAt = Date.now();
   // Cron-only guard: this headless job is the sole writer of the persistent
   // history asset, so a missing/misconfigured store must fail LOUD. Without
   // this, a null client makes every write a silent no-op and the run returns
@@ -134,7 +181,7 @@ async function runPass() {
   }
 
   const store = createSupabaseSnapshotStore();
-  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS);
+  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_BUDGET_MS);
   const universe = [...nctToSymbols.keys()];
 
   // An empty universe means scoping failed (resolvers returned nothing), not
@@ -144,22 +191,31 @@ async function runPass() {
   }
 
   // Persist the nct→ticker associations captured above (additive, independent of
-  // the snapshot/diff pass below). A failure here must NOT abort banking — it's
-  // the ticker map, not the history — so it's recorded in the summary instead.
-  let associationsUpserted = 0;
-  let associationError: string | undefined;
-  try {
-    associationsUpserted = await store.putNctTickers(flattenAssociations(nctToSymbols));
-  } catch (e) {
-    associationError = String(e);
-  }
+  // the snapshot/diff pass below). Bounded so a slow/hung upsert can't consume the
+  // run budget; a timeout/failure → 0 (the map re-upserts idempotently next run),
+  // never aborts banking.
+  const associationsUpserted = await withTimeout(
+    store.putNctTickers(flattenAssociations(nctToSymbols)),
+    STORE_OP_TIMEOUT_MS,
+    0,
+  );
 
-  // (a) Stored stamps (what we last banked) — one batched read.
-  const stored = await store.getStamps(universe);
+  // (a) Stored stamps (what we last banked) — bounded aggregate read; on
+  // timeout/failure → {} so more trials look unseen → baselined (safe), never a
+  // hang that banks nothing.
+  const stored = await withTimeout(store.getStamps(universe), STORE_OP_TIMEOUT_MS, {} as Record<string, string>);
   // (b) Current registry stamps for the universe, chunked to the endpoint's cap.
+  // Bounded + timeout-guarded: an incomplete stamp sweep just means fewer
+  // "advanced" trials are detected this run (unseen trials still baseline, and
+  // the missed ones are caught next run) — never a 504 that banks nothing.
   const current: Record<string, string | null> = {};
+  let stampsComplete = true;
   for (const group of chunk(universe, STAMP_CHUNK)) {
-    Object.assign(current, await getTrialStamps(group));
+    if (Date.now() - startedAt > STAMP_BUDGET_MS) {
+      stampsComplete = false;
+      break;
+    }
+    Object.assign(current, await withTimeout(getTrialStamps(group), CALL_TIMEOUT_MS, {} as Record<string, string | null>));
   }
 
   // Classify: a seen trial whose registry stamp advanced past what we stored, or
@@ -193,13 +249,20 @@ async function runPass() {
   // after the pass — additive, snapshot core untouched.
   const sponsorPairs: { nctId: string; sponsor: string }[] = [];
 
-  // (c)–(f) Paced deep-fetch → snapshot → diff/baseline → persist.
+  // (c)–(f) Paced deep-fetch → snapshot → diff/baseline → persist. Each trial is
+  // banked incrementally (putSnapshot below), so stopping at the run budget keeps
+  // everything written up to that point — the run returns partial, never 504s.
+  let timedOut = false;
   const batches = chunk(toFetch, DEEP_CONCURRENCY);
   for (let i = 0; i < batches.length; i++) {
+    if (Date.now() - startedAt > RUN_BUDGET_MS) {
+      timedOut = true;
+      break;
+    }
     await Promise.all(
       batches[i].map(async ({ id, seen }) => {
         try {
-          const detail = await getTrialDetail(id);
+          const detail = await withTimeout(getTrialDetail(id), CALL_TIMEOUT_MS, null);
           const snapshot = toTrialSnapshot(detail, new Date().toISOString());
           if (!snapshot) return;
 
@@ -237,16 +300,9 @@ async function runPass() {
     if (i < batches.length - 1) await sleep(DEEP_DELAY_MS);
   }
 
-  // Persist the nct→sponsor labels captured above (additive side table; a failure
-  // must NOT abort banking — it's the fallback label, not the history — so it's
-  // recorded in the summary instead).
-  let sponsorsUpserted = 0;
-  let sponsorError: string | undefined;
-  try {
-    sponsorsUpserted = await store.putNctSponsors(sponsorPairs);
-  } catch (e) {
-    sponsorError = String(e);
-  }
+  // Persist the nct→sponsor labels captured above (additive side table; bounded
+  // like the ticker upsert — a timeout/failure self-heals next run, never aborts).
+  const sponsorsUpserted = await withTimeout(store.putNctSponsors(sponsorPairs), STORE_OP_TIMEOUT_MS, 0);
 
   return {
     universeSize: universe.length,
@@ -255,10 +311,12 @@ async function runPass() {
     baselinesCreated,
     changesAppended,
     deferred,
+    // Budget signals: a healthy steady-state run is timedOut:false, stampsComplete:true.
+    timedOut,
+    stampsComplete,
+    elapsedMs: Date.now() - startedAt,
     associationsUpserted,
-    ...(associationError ? { associationError } : {}),
     sponsorsUpserted,
-    ...(sponsorError ? { sponsorError } : {}),
   };
 }
 
@@ -321,7 +379,7 @@ async function runSponsorBackfill() {
     await Promise.all(
       batches[i].map(async (id) => {
         try {
-          const detail = await getTrialDetail(id);
+          const detail = await withTimeout(getTrialDetail(id), CALL_TIMEOUT_MS, null);
           if (detail?.leadSponsor) pairs.push({ nctId: id, sponsor: detail.leadSponsor });
         } catch {
           /* skip — a single CT.gov failure must not abort the backfill */
