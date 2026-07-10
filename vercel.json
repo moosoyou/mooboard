@@ -5,6 +5,10 @@
       "schedule": "0 */6 * * *"
     },
     {
+      "path": "/api/cron/trial-snapshots?mode=resolve",
+      "schedule": "0 */12 * * *"
+    },
+    {
       "path": "/api/cron/macro-snapshot",
       "schedule": "0 21 * * 1-5"
     }
