@@ -18,8 +18,10 @@ import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
  * detection — and persists via the Supabase SnapshotStore. No diff logic lives
  * here.
  *
- * Trigger: Vercel cron (GET, `Authorization: Bearer $CRON_SECRET`, every 6h).
- * The same guarded GET doubles as the manual on-demand trigger for verification.
+ * Trigger: Vercel cron (GET, `Authorization: Bearer $CRON_SECRET`). The bank pass
+ * runs every 6h off the cached universe (nct_ticker); the heavy universe RESOLVER
+ * (`?mode=resolve`) runs on its own 12h cron so a slow CT.gov scan can never
+ * starve/504 banking. The same guarded GET doubles as the manual trigger.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,6 +70,10 @@ const CALL_TIMEOUT_MS = 20_000;
  * client bounds each request, this bounds the whole chunked sequence so a slow
  * pre-banking op can't accumulate past the run budget. */
 const STORE_OP_TIMEOUT_MS = 30_000;
+/** The resolver job does ONLY resolution + cache write (no banking), so it gets
+ * most of the function budget; still bounded so it returns partial (accumulating
+ * in nct_ticker across runs) rather than 504 if CT.gov degrades further. */
+const RESOLVE_REFRESH_BUDGET_MS = 250_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -181,24 +187,24 @@ async function runPass() {
   }
 
   const store = createSupabaseSnapshotStore();
-  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_BUDGET_MS);
-  const universe = [...nctToSymbols.keys()];
 
-  // An empty universe means scoping failed (resolvers returned nothing), not
-  // that there's nothing to do — abort loudly rather than bank zero history.
+  // Read the universe from the CACHED nct_ticker map (fast) rather than
+  // re-resolving the full pipeline cold every run — resolution is decoupled into
+  // ?mode=resolve (a separate cron), so a slow CT.gov pipeline scan can never
+  // starve or 504 banking. A cold/empty cache self-heals by resolving once here
+  // (budgeted).
+  let universe = await withTimeout(store.getUniverseNctIds(), STORE_OP_TIMEOUT_MS, [] as string[]);
+  let associationsUpserted = 0;
   if (universe.length === 0) {
-    throw new Error("empty universe — sponsor/trial scoping resolved 0 NCT ids");
+    const resolved = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_BUDGET_MS);
+    associationsUpserted = await withTimeout(store.putNctTickers(flattenAssociations(resolved)), STORE_OP_TIMEOUT_MS, 0);
+    universe = [...resolved.keys()];
   }
-
-  // Persist the nct→ticker associations captured above (additive, independent of
-  // the snapshot/diff pass below). Bounded so a slow/hung upsert can't consume the
-  // run budget; a timeout/failure → 0 (the map re-upserts idempotently next run),
-  // never aborts banking.
-  const associationsUpserted = await withTimeout(
-    store.putNctTickers(flattenAssociations(nctToSymbols)),
-    STORE_OP_TIMEOUT_MS,
-    0,
-  );
+  // Still empty → scoping genuinely failed (no cache and resolve found nothing);
+  // abort loudly rather than bank zero history.
+  if (universe.length === 0) {
+    throw new Error("empty universe — no cached nct_ticker rows and resolve returned 0");
+  }
 
   // (a) Stored stamps (what we last banked) — bounded aggregate read; on
   // timeout/failure → {} so more trials look unseen → baselined (safe), never a
@@ -321,25 +327,29 @@ async function runPass() {
 }
 
 /**
- * One-time (idempotent) backfill: resolve the covered universe once and populate
- * `nct_ticker` for it, giving already-banked NCT-keyed history a ticker without
- * running the heavy snapshot/diff pass. Safe to re-run — the upsert is a no-op
- * for pairs already present. Same CRON_SECRET guard as the snapshot pass.
+ * Universe RESOLVER (`?mode=resolve`, also `?mode=backfill`): the heavy, slow
+ * pass — resolve the covered universe (catalyst calendar ∪ full pipeline over
+ * every covered sponsor) and refresh the `nct_ticker` cache the bank cron reads.
+ * Runs on its OWN cron (every 12h), decoupled from banking so a slow CT.gov scan
+ * can never starve/504 the snapshot pass. Budgeted (resolves what it can, writes
+ * partial; the upsert accumulates in nct_ticker across runs), so it degrades
+ * rather than 504ing if CT.gov degrades further. Idempotent — safe to re-run.
  */
-async function runBackfill() {
+async function runResolve() {
   if (!getSupabaseAdmin()) {
     throw new Error(
-      "supabase unconfigured — refusing to run backfill (would persist nothing and report false success)",
+      "supabase unconfigured — refusing to run resolve (would persist nothing and report false success)",
     );
   }
+  const startedAt = Date.now();
   const store = createSupabaseSnapshotStore();
-  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS);
+  const nctToSymbols = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_REFRESH_BUDGET_MS);
   const universe = [...nctToSymbols.keys()];
   if (universe.length === 0) {
     throw new Error("empty universe — sponsor/trial scoping resolved 0 NCT ids");
   }
   const associationsUpserted = await store.putNctTickers(flattenAssociations(nctToSymbols));
-  return { mode: "backfill" as const, universeSize: universe.length, associationsUpserted };
+  return { mode: "resolve" as const, universeSize: universe.length, associationsUpserted, elapsedMs: Date.now() - startedAt };
 }
 
 /** How many recent high+medium changes to scan for "—" (no-ticker) NCTs. */
@@ -400,14 +410,15 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  // `?mode=backfill` = one-time nct→ticker catch-up; `?mode=sponsor-backfill` =
-  // one-time nct→sponsor catch-up for the "—" NCTs (same guard, bounded, re-
-  // runnable). Default (no/other mode) is the normal snapshot cron.
+  // `?mode=resolve` (alias `backfill`) = the heavy universe resolver that
+  // refreshes the nct_ticker cache (its own 12h cron); `?mode=sponsor-backfill` =
+  // one-time nct→sponsor catch-up for the "—" NCTs. Default = the bank cron
+  // (reads the cached universe, banks incrementally).
   const mode = new URL(req.url).searchParams.get("mode");
   try {
     const summary =
-      mode === "backfill"
-        ? await runBackfill()
+      mode === "resolve" || mode === "backfill"
+        ? await runResolve()
         : mode === "sponsor-backfill"
           ? await runSponsorBackfill()
           : await runPass();

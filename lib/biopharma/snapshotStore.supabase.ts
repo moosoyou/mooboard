@@ -134,6 +134,13 @@ export interface SupabaseSnapshotStore extends SnapshotStore {
    * Degrades to {} when Supabase is unconfigured or a query fails.
    */
   getSponsors(nctIds: string[]): Promise<Record<string, string>>;
+  /**
+   * Distinct covered NCT ids from `nct_ticker` — the CACHED universe. The bank
+   * cron reads this (fast) instead of re-resolving the full pipeline cold every
+   * run; a separate resolver job refreshes the cache. Paginated past PostgREST's
+   * 1000-row cap; degrades to [] when unconfigured or a query fails.
+   */
+  getUniverseNctIds(): Promise<string[]>;
 }
 
 export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
@@ -317,6 +324,25 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
         return out;
       } catch {
         return {};
+      }
+    },
+
+    async getUniverseNctIds() {
+      const db = getSupabaseAdmin();
+      if (!db) return [];
+      try {
+        const ids = new Set<string>();
+        const PAGE = 1000; // PostgREST default max-rows cap — paginate to get all.
+        for (let offset = 0; ; offset += PAGE) {
+          const { data, error } = await db.from(NCT_TICKER).select("nct_id").range(offset, offset + PAGE - 1);
+          if (error) break;
+          const rows = (data as { nct_id: string }[]) ?? [];
+          for (const r of rows) if (r.nct_id) ids.add(r.nct_id.toUpperCase());
+          if (rows.length < PAGE) break;
+        }
+        return [...ids];
+      } catch {
+        return [];
       }
     },
 
