@@ -473,7 +473,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden border-b border-border px-4 py-1.5">
+      <div className="relative z-20 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-1.5">
         <button
           onClick={toggleEmaVisible}
           aria-pressed={emaVisible}
