@@ -137,7 +137,7 @@ export function useHeatmap(region: string, enabled = true) {
   });
 }
 
-export function useEarningsCalendar(from: string, to: string) {
+export function useEarningsCalendar(from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: ["calendar", "earnings", from, to],
     queryFn: () =>
@@ -145,6 +145,7 @@ export function useEarningsCalendar(from: string, to: string) {
         `/api/calendar?type=earnings&from=${from}&to=${to}`,
       ).then((d) => d.earnings),
     staleTime: 600_000,
+    enabled,
   });
 }
 

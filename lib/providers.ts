@@ -693,24 +693,25 @@ export async function getEarningsCalendar(
   to: string,
 ): Promise<EarningsEvent[]> {
   if (!hasFinnhub) return mockEarnings(from, to);
-  try {
-    const j = await fetchJson(
-      `https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
-      600000,
-    );
-    if (!Array.isArray(j.earningsCalendar)) return mockEarnings(from, to);
-    return j.earningsCalendar.map((e: any) => ({
-      symbol: e.symbol,
-      date: e.date,
-      hour: e.hour ?? "",
-      epsEstimate: e.epsEstimate ?? null,
-      epsActual: e.epsActual ?? null,
-      revenueEstimate: e.revenueEstimate ?? null,
-      revenueActual: e.revenueActual ?? null,
-    }));
-  } catch {
-    return mockEarnings(from, to);
-  }
+  // Live mode: fail loud, never fabricate. Falling back to mockEarnings here
+  // would 200 the route and present seeded fake "AAPL reports tomorrow" rows
+  // as real — the same never-fabricate contract quotes (lastGoodQuote) and
+  // candles (empty, never mock) already follow. A 500 lets clients render
+  // their honest "earnings feed unavailable" state instead.
+  const j = await fetchJson(
+    `https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
+    600000,
+  );
+  if (!Array.isArray(j.earningsCalendar)) throw new Error("earnings calendar unavailable");
+  return j.earningsCalendar.map((e: any) => ({
+    symbol: e.symbol,
+    date: e.date,
+    hour: e.hour ?? "",
+    epsEstimate: e.epsEstimate ?? null,
+    epsActual: e.epsActual ?? null,
+    revenueEstimate: e.revenueEstimate ?? null,
+    revenueActual: e.revenueActual ?? null,
+  }));
 }
 
 export async function getIpoCalendar(
