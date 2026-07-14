@@ -25,6 +25,7 @@ import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./M
 import { HomeTrialChangeTile } from "./HomeTrialChangeTile";
 import { HoldingsChangeTile } from "./HoldingsChangeTile";
 import { RegimeChangeTile } from "./RegimeChangeTile";
+import { WatchlistSignalsTile } from "./WatchlistSignalsTile";
 import { MooboardBootLayer } from "./MooboardBootLayer";
 import {
   HelixCore,
@@ -318,6 +319,17 @@ export function PMLensHome() {
       {/* Macro/regime changes — banked daily bucket flips (risk-on/off, vol band,
           rate direction), never raw prices. Cron-sourced; honest states. */}
       <RegimeChangeTile className="relative z-[1] mb-3" />
+
+      {/* Watchlist signals — earnings approaching / fresh beat-miss / sharp
+          session moves on the names the user tracks (holdings ∪ ACTIVE equity
+          list; inactive lists never go on the wire). Earnings window is
+          fetched symbol-agnostically; quotes reuse the first-party batch
+          endpoint the portfolio/watchlist panes already send these names to.
+          Rows click through to the equity chart. Honest states. */}
+      <WatchlistSignalsTile
+        onSelect={(sym) => go(homeMarketRoute("equity", sym))}
+        className="relative z-[1] mb-3"
+      />
 
       {/* ── Mooboard Command Deck ────────────────────────────────────────────
           Central Helix Core anchor (col 2, two rows tall), Equity/Crypto on the
