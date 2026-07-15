@@ -43,8 +43,9 @@ interface that works from phone to desktop.
   readout date slips, or results post, even when the page is closed. Domain depth,
   not just a stock ticker.
 - **👀 It watches so you don't have to.** Background jobs bank history — for trials
-  **and** the macro backdrop (risk-on/off, rates, volatility) — and surface only the
-  **meaningful** shifts, not an endless feed.
+  **and** the macro backdrop (risk-on/off, rates, volatility) — and the home screen
+  flags earnings and sharp moves on the names you track. Only the **meaningful**
+  shifts, not an endless feed.
 - **✅ Honest by design.** A missing value or a failed check reads "—" / "couldn't
   check" / "checked 4m ago" — **never** a fabricated number or a false all-clear.
 - **🎨 Designed, not just functional.** A charting engine built in-house and a
@@ -99,6 +100,14 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
   sort, and inline **positioning chips** (short interest + a sector-relative move).
   A **"Trials in your holdings"** tile crosses that feed against your local
   portfolio entirely in the browser, so your holdings never leave the device.
+- **📣 Watchlist signals** — a home tile that flags what just happened (or is about
+  to) on the equity names you actually track: **earnings approaching**, fresh
+  **beat / miss results** with the EPS surprise, and **sharp session moves** —
+  materiality-ranked, click-through to the chart. The cross happens client-side
+  (holdings + active watchlist from local storage; the earnings window is fetched
+  market-wide, never per-symbol), and its honest states say exactly what was — and
+  wasn't — checked. Deliberately silent on noise: no analyst chatter, no small
+  drift, no new-listing trivia.
 - **🗞️ Weekly biopharma digest** — an auto-generated, source-linked recap of the
   week's material trial changes, grouped by sponsor and published as a shareable
   public page (`/digest`) with a permalinked, week-by-week **archive**. Facts
@@ -220,6 +229,11 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   USD / volatility / broad market / biotech-vs-market), plus a daily job that
   **banks the regime state and surfaces changes** (risk-on/off flips, volatility-
   band crosses, rate-direction turns) on the home screen.
+- **Watchlist signals** — a home tile crossing your holdings + active equity
+  watchlist (client-side, local storage) with the earnings calendar and live
+  quotes: earnings approaching, fresh beat/miss results, sharp session moves —
+  materiality-ranked with honest partial-failure states, and nothing sent on the
+  wire beyond what existing panes already request.
 - **Guideline maps** — an educational treatment-pathway landscape (disease →
   line-of-therapy) with sourced regimen status.
 - **Sector newsflow** — a biopharma event feed with entity tagging, a structured
