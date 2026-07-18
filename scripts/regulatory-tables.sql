@@ -42,3 +42,13 @@ create table if not exists public.regulatory_runs (
 
 create index if not exists regulatory_runs_source_ran_at_idx
   on public.regulatory_runs (source, ran_at desc);
+
+-- Access for the server-side writer. These are server-only tables (the
+-- service_role key never reaches the browser), so RLS stays off and access is
+-- granted explicitly — PostgREST "permission denied" otherwise on projects
+-- whose default privileges don't auto-grant new tables.
+alter table public.regulatory_events disable row level security;
+alter table public.regulatory_runs disable row level security;
+
+grant select, insert on public.regulatory_events to service_role;
+grant select, insert on public.regulatory_runs to service_role;
