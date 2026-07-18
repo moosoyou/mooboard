@@ -218,28 +218,37 @@ export function resolveSponsorTicker(sponsorName: string | null): string | null 
 const DAY_MS = 86_400_000;
 
 /**
- * Drop FDA-press rows that duplicate a structured openFDA row (same brand name,
+ * Drop FDA-press rows that duplicate a structured openFDA row (same drug,
  * decision dates within ±3 days). The openFDA row wins — it carries sponsor,
- * generic name, and the approval-letter link. Deterministic; both input lists
- * are returned unmodified apart from the filtered press rows.
+ * generic name, and the approval-letter link. Matching is case-insensitive on
+ * EITHER name field in both directions: openFDA's products.brand_name is
+ * inconsistent (the PCSK9 approval came through as "ENLICITIDE" while the
+ * press item named "Lipfendra (enlicitide)"), so a press brand can match an
+ * openFDA generic and vice versa. Deterministic; both input lists are
+ * returned unmodified apart from the filtered press rows.
  */
-export function dedupePressAgainstOpenFda<T extends { drugName: string | null; decisionDate: string; label: string }>(
-  openFda: T[],
-  press: T[],
-): T[] {
-  const names = new Set(
-    openFda.map((e) => (e.drugName ?? "").toLowerCase()).filter((n) => n.length > 0),
-  );
+export function dedupePressAgainstOpenFda<
+  T extends { drugName: string | null; genericName: string | null; decisionDate: string; label: string },
+>(openFda: T[], press: T[]): T[] {
+  const names = new Set<string>();
+  for (const e of openFda) {
+    for (const n of [e.drugName, e.genericName]) {
+      const v = (n ?? "").toLowerCase();
+      if (v) names.add(v);
+    }
+  }
   if (names.size === 0) return press;
   return press.filter((e) => {
-    const n = (e.drugName ?? "").toLowerCase();
-    if (!n || !names.has(n)) return true;
+    const eNames = [e.drugName, e.genericName]
+      .map((n) => (n ?? "").toLowerCase())
+      .filter((n) => n.length > 0);
+    const match = eNames.find((n) => names.has(n));
+    if (!match) return true;
     const t = Date.parse(e.decisionDate);
     if (Number.isNaN(t)) return true;
-    return !openFda.some(
-      (o) =>
-        (o.drugName ?? "").toLowerCase() === n &&
-        Math.abs(Date.parse(o.decisionDate) - t) <= 3 * DAY_MS,
-    );
+    return !openFda.some((o) => {
+      const oNames = [o.drugName, o.genericName].map((n) => (n ?? "").toLowerCase());
+      return oNames.includes(match) && Math.abs(Date.parse(o.decisionDate) - t) <= 3 * DAY_MS;
+    });
   });
 }

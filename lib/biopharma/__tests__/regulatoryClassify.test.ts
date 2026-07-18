@@ -194,7 +194,12 @@ describe("resolveSponsorTicker", () => {
 });
 
 describe("dedupePressAgainstOpenFda", () => {
-  const mk = (drugName: string | null, decisionDate: string) => ({ drugName, decisionDate, label: drugName ?? "x" });
+  const mk = (drugName: string | null, decisionDate: string, genericName: string | null = null) => ({
+    drugName,
+    genericName,
+    decisionDate,
+    label: drugName ?? "x",
+  });
 
   it("drops a press row duplicating an openFDA row on the same drug within 3 days", () => {
     const openFda = [mk("Lipfendra", "2026-07-16")];
@@ -205,6 +210,13 @@ describe("dedupePressAgainstOpenFda", () => {
   it("keeps a press row when the drug name differs only by case — case-insensitive dedupe", () => {
     const openFda = [mk("LIPFENDRA", "2026-07-16")];
     const press = [mk("lipfendra", "2026-07-16")];
+    expect(dedupePressAgainstOpenFda(openFda, press)).toEqual([]);
+  });
+
+  it("dedupes cross-field: press brand matching an openFDA generic-name (the PCSK9 case)", () => {
+    // openFDA products.brand_name arrived as "ENLICITIDE"; the press item named "Lipfendra (enlicitide)".
+    const openFda = [mk("Enlicitide", "2026-07-16")];
+    const press = [mk("Lipfendra", "2026-07-17", "enlicitide")];
     expect(dedupePressAgainstOpenFda(openFda, press)).toEqual([]);
   });
 
