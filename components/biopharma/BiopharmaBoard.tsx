@@ -14,6 +14,7 @@ import { CatalystCalendar } from "./CatalystCalendar";
 import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
 import { RegulatoryDecisions } from "./RegulatoryDecisions";
+import { ConferenceStrip } from "./ConferenceStrip";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 import { RegimeStrip } from "@/components/RegimeStrip";
@@ -210,6 +211,9 @@ export function BiopharmaBoard() {
             regulatory NEWS lane — two independent sources: bank failure never
             hides company news, and vice versa. */}
         {filter === "regulatory" && <RegulatoryDecisions />}
+        {/* Major-conference strip anchors the Catalyst tab — no new tab, and
+            mobile gets a horizontal chip row instead of a squeezed table. */}
+        {filter === "catalyst" && <ConferenceStrip />}
         {filter === "catalyst" ? (
           <CatalystCalendar
             calendar={catalystCalendar}

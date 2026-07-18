@@ -106,6 +106,12 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
   approvals, label expansions, CHMP opinions, each with per-source freshness
   ("checked 2h ago" / "couldn't check"), deterministic classification (no LLM),
   and an honest footer: CRLs are company-disclosed and live in the news lane.
+- **🎪 Major-conference strip.** The **Catalyst** tab opens with the big data
+  meetings (ASCO, ESMO, ASH, AACR, WCLC, SITC, SABCS, ADA…) as a horizontally
+  scrollable chip row — dates, location, live/countdown badge, official-source
+  link. Dates are organizer-published and each entry is verified against the
+  official page (unverifiable ones are excluded, never estimated); abstracts
+  themselves stay in the company-reported catalyst feed.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
