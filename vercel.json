@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/macro-snapshot",
       "schedule": "0 21 * * 1-5"
+    },
+    {
+      "path": "/api/cron/regulatory-snapshots",
+      "schedule": "15 */6 * * *"
     }
   ]
 }

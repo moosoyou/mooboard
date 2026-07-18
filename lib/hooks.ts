@@ -18,6 +18,7 @@ import type { CatalystCalendarResponse } from "./biopharma/catalystCalendarTypes
 import type { ReactionProfile } from "./biopharma/reactionStats";
 import type { PositioningSignals, CompactPositioning } from "./biopharma/positioningStats";
 import type { PipelineData } from "./biopharma/pipelineStats";
+import type { RegulatoryMetaResponse, RegulatoryResponse } from "./biopharma/regulatoryTypes";
 
 type EnrichmentResponse = {
   event: BiopharmaEvent;
@@ -310,5 +311,30 @@ export function useSearch(q: string, assetClass?: "equity" | "crypto" | "commodi
       ).then((d) => d.results),
     enabled: q.trim().length >= 1,
     staleTime: 300_000,
+  });
+}
+
+/** Cron-banked official regulatory decisions (FDA + EMA) for the Regulatory
+ * tab. Banked server-side every 6h; a missing/error bank reads as an empty
+ * list here — the companion meta hook carries the honesty ("couldn't check"). */
+export function useBiopharmaRegulatory(window: "30d" | "90d") {
+  return useQuery({
+    queryKey: ["biopharma", "regulatory", window],
+    queryFn: () => fetchJson<RegulatoryResponse>(`/api/biopharma/regulatory?window=${window}`),
+    staleTime: 300_000,
+    refetchInterval: 900_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Per-source ingestion freshness (fda_drugsfda / fda_press / ema_news) — the
+ * "checked Xh ago / couldn't check" states. */
+export function useBiopharmaRegulatoryMeta() {
+  return useQuery({
+    queryKey: ["biopharma", "regulatory", "meta"],
+    queryFn: () => fetchJson<RegulatoryMetaResponse>(`/api/biopharma/regulatory/meta`),
+    staleTime: 300_000,
+    refetchInterval: 900_000,
+    refetchOnWindowFocus: false,
   });
 }

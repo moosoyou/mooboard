@@ -13,6 +13,7 @@ import { CapitalFlow } from "./CapitalFlow";
 import { CatalystCalendar } from "./CatalystCalendar";
 import { GuidelineMaps } from "./GuidelineMaps";
 import { BiopharmaPipeline } from "./BiopharmaPipeline";
+import { RegulatoryDecisions } from "./RegulatoryDecisions";
 import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 import { RegimeStrip } from "@/components/RegimeStrip";
@@ -205,6 +206,10 @@ export function BiopharmaBoard() {
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto">
+        {/* Official agency decisions band (cron-banked, keyless) sits above the
+            regulatory NEWS lane — two independent sources: bank failure never
+            hides company news, and vice versa. */}
+        {filter === "regulatory" && <RegulatoryDecisions />}
         {filter === "catalyst" ? (
           <CatalystCalendar
             calendar={catalystCalendar}

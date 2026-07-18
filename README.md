@@ -100,6 +100,12 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
   sort, and inline **positioning chips** (short interest + a sector-relative move).
   A **"Trials in your holdings"** tile crosses that feed against your local
   portfolio entirely in the browser, so your holdings never leave the device.
+- **🏛️ Agency decisions tracker.** A server-side job **banks FDA + EMA official
+  actions every ~6 hours** (openFDA structured approvals + FDA press + EMA news)
+  into a regulatory decisions band on the Biopharma **Regulatory** tab — new
+  approvals, label expansions, CHMP opinions, each with per-source freshness
+  ("checked 2h ago" / "couldn't check"), deterministic classification (no LLM),
+  and an honest footer: CRLs are company-disclosed and live in the news lane.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
