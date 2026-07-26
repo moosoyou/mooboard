@@ -294,11 +294,29 @@ export function RankArrows({
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {shown.length === 0 ? (
-            <p className="px-4 py-6 text-[12px] text-text-dim">
-              No movement in the visible slots
-              {brand ? ` for ${brand}` : ""}
-              {market !== "ALL" ? ` in ${market}` : ""}.
-            </p>
+            market !== "ALL" && unread.includes(market) ? (
+              // "We could not read this market" is not "nothing moved here".
+              <div className="px-4 py-6">
+                <p className="text-[13px] font-semibold text-text">Couldn’t check {market}</p>
+                <p className="mt-1 text-[11px] text-accent-2">
+                  This capture failed — unread, not unchanged. No movement is shown because none
+                  could be observed.
+                </p>
+              </div>
+            ) : market !== "ALL" && noPrior.includes(market) ? (
+              <div className="px-4 py-6">
+                <p className="text-[13px] font-semibold text-text">No prior capture for {market}</p>
+                <p className="mt-1 text-[11px] text-accent-3">
+                  Movement needs two captures to compare — this market has only one.
+                </p>
+              </div>
+            ) : (
+              <p className="px-4 py-6 text-[12px] text-text-dim">
+                No movement in the visible slots
+                {brand ? ` for ${brand}` : ""}
+                {market !== "ALL" ? ` in ${market}` : ""}.
+              </p>
+            )
           ) : (
             <ul className="divide-y divide-border/30">
               {shown.map((m) => {

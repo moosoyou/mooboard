@@ -159,3 +159,65 @@ describe("markets with no usable prior are excluded, not counted as gains", () =
     for (const m of [lede.top, ...lede.runnersUp]) expect(m.brand).not.toBe("medicube");
   });
 });
+
+describe("fabricated-loss guards", () => {
+  const empty = (m: string, d: string): ShelfCapture => ({
+    marketplace: m, node: "beauty", date: d, expectedSlots: 100, slots: [],
+  });
+
+  it("a market in priors but NOT captured today is named unread, not subtracted", () => {
+    // Previously: never processed, so absent from unread/noPrior, yet its whole
+    // prior ladder was subtracted — inventing a loss for every brand in it.
+    const prior = {
+      US: ladder("US", "2026-07-25", { 40: { asin: "A", brand: "medicube" } }),
+      ES: ladder("ES", "2026-07-25", { 10: { asin: "Z", brand: "d'Alba" } }),
+    };
+    const today = { US: ladder("US", "2026-07-26", { 10: { asin: "A", brand: "medicube" } }) };
+    const lede = shelfLede(today, prior)!;
+    expect(lede.unread).toContain("ES");
+    const dalba = [lede.top, ...lede.runnersUp].find((m) => m.brand === "d'Alba");
+    expect(dalba).toBeUndefined(); // no fabricated -1
+  });
+
+  it("a SKU sliding into a blind rank band is NOT counted as a loss", () => {
+    // Same ASIN both days; today it sits untitled (blind band) so carries no
+    // brand. It has not left the chart — we simply cannot see it.
+    const prior = { US: ladder("US", "2026-07-25", { 20: { asin: "SLIDE", brand: "medicube" } }) };
+    const todayCap = ladder("US", "2026-07-26", {});
+    todayCap.slots[84] = { rank: 85, asin: "SLIDE" }; // present, untitled
+    const { movements } = brandMovements({ US: todayCap }, prior);
+    const mc = movements.find((m) => m.brand === "medicube");
+    // Either absent entirely, or present with no fabricated negative net.
+    expect(mc?.netSkus ?? 0).toBeGreaterThanOrEqual(0);
+  });
+
+  it("an exits-only day still produces a lede", () => {
+    // The notability sort ignored exits, so a purely-negative day was silent.
+    const prior = {
+      US: ladder("US", "2026-07-25", { 30: { asin: "A", brand: "d'Alba" }, 40: { asin: "B", brand: "d'Alba" } }),
+    };
+    const today = { US: ladder("US", "2026-07-26", {}) };
+    const lede = shelfLede(today, prior);
+    expect(lede).not.toBeNull();
+    expect(lede!.top.brand).toBe("d'Alba");
+    expect(lede!.top.exits).toBe(2);
+  });
+
+  it("an exit-only brand does not read 'across 0 markets'", () => {
+    expect(describeMovement({
+      brand: "d'Alba", markets: [], entries: 0, exits: 2, climbs: 0, falls: 0,
+      netSkus: -2, bestClimb: 0, best: 999, momentum: 0,
+    })).not.toContain("0 market");
+  });
+
+  it("a rejected capture today is excluded and named, never subtracted", () => {
+    const prior = { US: ladder("US", "2026-07-25", { 10: { asin: "A", brand: "medicube" } }),
+                    UK: ladder("UK", "2026-07-25", { 10: { asin: "C", brand: "d'Alba" } }) };
+    const today = { US: empty("US", "2026-07-26"),
+                    UK: ladder("UK", "2026-07-26", { 4: { asin: "C", brand: "d'Alba" } }) };
+    const lede = shelfLede(today, prior)!;
+    expect(lede.unread).toContain("US");
+    const mc = [lede.top, ...lede.runnersUp].find((m) => m.brand === "medicube");
+    expect(mc).toBeUndefined();
+  });
+});

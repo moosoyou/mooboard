@@ -57,6 +57,9 @@ export function brandMovements(
   const noPrior: string[] = [];
   let anyPrior = false;
 
+  // Markets we have a prior for but did not capture today: not read, so named.
+  if (priors) for (const m of Object.keys(priors)) if (!(m in captures)) unread.push(m);
+
   for (const m of Object.keys(captures)) {
     const { diff } = diffShelf(captures[m], priors?.[m] ?? null);
     if (diff.rejected) {
@@ -116,22 +119,43 @@ export function brandMovements(
   }
 
   // Prior SKU counts, so netSkus is a true day-over-day delta.
+  //
+  // Three guards, each preventing a fabricated loss:
+  //  1. Only markets we actually READ today count. A market present in priors
+  //     but absent from today's captures was never processed above, so it is in
+  //     neither `unread` nor `noPrior` — subtracting its whole prior ladder
+  //     would invent a loss for every brand in it.
+  //  2. Markets already excluded (failed capture, no usable prior) stay excluded.
+  //  3. A prior SKU whose ASIN is STILL in today's ladder has not left; we may
+  //     simply be unable to see its brand because it slid into a blind rank
+  //     band (ranks 31-50 / 81-100 arrive untitled). Counting that as a loss
+  //     turns an unobservable position into a reported decline.
   if (priors) {
     for (const m of Object.keys(priors)) {
-      if (unread.includes(m) || noPrior.includes(m)) continue;
+      if (!(m in captures)) continue;                        // (1)
+      if (unread.includes(m) || noPrior.includes(m)) continue; // (2)
+      // asin -> whether today's slot for it carries a brand at all.
+      const todayBrand = new Map(captures[m].slots.map((x) => [x.asin, x.brand]));
       for (const s of priors[m].slots) {
         if (!s.brand) continue;
+        // (3) Present today but UNATTRIBUTED: it slid into a blind rank band, so
+        // its position is unobservable. It was not added to today's count, so
+        // subtracting it here would book an invisible SKU as a loss. A SKU that
+        // is present AND attributed today IS counted above, so it must still be
+        // subtracted for the delta to balance.
+        if (todayBrand.has(s.asin) && !todayBrand.get(s.asin)) continue;
         const e = acc.get(s.brand);
         if (e) e.netSkus -= 1;
       }
     }
   }
 
+  // Exits are notable events, weighted like entries — a day where a brand only
+  // LOST slots is a real read, and leaving exits out of the sort meant such a
+  // day produced no lede at all.
+  const notability = (m: BrandMovement) => m.momentum + m.entries * 12 + m.exits * 12;
   const movements = [...acc.values()].sort(
-    (a, b) =>
-      b.momentum + b.entries * 12 - (a.momentum + a.entries * 12) ||
-      b.netSkus - a.netSkus ||
-      a.best - b.best,
+    (a, b) => notability(b) - notability(a) || b.netSkus - a.netSkus || a.best - b.best,
   );
   return { movements, baseline: !anyPrior, unread, noPrior };
 }
@@ -160,6 +184,10 @@ export function describeMovement(m: BrandMovement): string {
   if (m.falls) bits.push(`${m.falls} falling`);
   if (m.entries) bits.push(`${m.entries} new`);
   if (m.exits) bits.push(`${m.exits} dropped`);
+  if (m.markets.length === 0) {
+    // Exit-only: nothing held today, so there is no market count to state.
+    return bits.length ? bits.join(" · ") : "no ranked SKUs";
+  }
   const where = `${m.markets.length} market${m.markets.length === 1 ? "" : "s"}`;
   return bits.length ? `${bits.join(" · ")} across ${where}` : `steady across ${where}`;
 }

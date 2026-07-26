@@ -91,9 +91,14 @@ export function ShelfGallery({
   const shown = useMemo(() => {
     if (brand) {
       const items = all.filter((i) => i.row.brand === brand);
-      return markets
-        .map((m) => ({ market: m, items: items.filter((i) => i.market === m).sort((a, b) => a.row.rank - b.row.rank) }))
-        .filter((g) => g.items.length > 0 || !!perMarket[g.market].rejected);
+      // Keep EVERY market, including ones where this brand has no rows: absence
+      // is information ("not in ES's visible slots") and is different again from
+      // a market that failed to read. Filtering them out made that honest state
+      // unreachable dead code.
+      return markets.map((m) => ({
+        market: m,
+        items: items.filter((i) => i.market === m).sort((a, b) => a.row.rank - b.row.rank),
+      }));
     }
     return [
       {
@@ -201,7 +206,7 @@ export function ShelfGallery({
                       : "border-border text-text-faint hover:text-text-dim"
                   }`}
                 >
-                  {m} · {perMarket[m].rows.filter((r) => r.brand).length}
+                  {m} · {perMarket[m].rejected ? "?" : perMarket[m].rows.filter((r) => r.brand).length}
                 </button>
               ))}
             </div>
