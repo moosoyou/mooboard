@@ -60,14 +60,32 @@ const IMAGE_RE =
 const TITLE_RE = /_cDEzb_p13n-sc-css-line-clamp[^>]*>([^<]+)/;
 const LADDER_RE = /data-client-recs-list="([^"]+)"/;
 
+/**
+ * Decode HTML entities in scraped markup.
+ *
+ * MUST handle NUMERIC entities, both decimal and hex — Amazon writes an
+ * apostrophe as `&#x27;`, so a title arrives as "d&#x27;alba Piedmont…". An
+ * earlier version listed only a handful of named entities plus decimal `&#39;`,
+ * which left `&#x27;` intact; normalisation then turned it into "d x27 alba"
+ * and EVERY d'Alba SKU went unattributed — including #1, #4 and #8 in ES.
+ * Anything apostrophised is affected, so decode generally rather than by list.
+ */
+const NAMED_ENTITIES: Record<string, string> = {
+  quot: '"', amp: "&", lt: "<", gt: ">", nbsp: " ", apos: "'",
+};
+
 function decodeEntities(s: string): string {
-  return s
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ");
+  return s.replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, body: string) => {
+    if (body.startsWith("#x") || body.startsWith("#X")) {
+      const code = parseInt(body.slice(2), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+    }
+    if (body.startsWith("#")) {
+      const code = parseInt(body.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
+  });
 }
 
 async function fetchPage(cfg: MarketConfig, pg: number, timeoutMs: number): Promise<string | null> {
