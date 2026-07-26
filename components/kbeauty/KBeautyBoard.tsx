@@ -5,19 +5,22 @@ import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { Silicon2Billboard } from "./Silicon2Billboard";
 import { KBeautyUniversePanel } from "./KBeautyUniversePanel";
+import { UnmappedPanel } from "./UnmappedPanel";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 
-type Tab = "skus" | "bump" | "ranking" | "universe";
+type Tab = "skus" | "bump" | "ranking" | "universe" | "unmapped";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "skus", label: "Charting SKUs" },
   { id: "bump", label: "Rank movement" },
   { id: "ranking", label: "Silicon2 brand ranking" },
   { id: "universe", label: "Universe" },
+  // Last on purpose: it is the map's maintenance view, not a read of the market.
+  { id: "unmapped", label: "Unmapped" },
 ];
 
 /**
@@ -61,7 +64,9 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               : "5 marketplaces · demo snapshot, collector not yet run"
             : tab === "ranking"
               ? "Annual · Silicon2 IR"
-              : "Coverage map"}
+              : tab === "unmapped"
+                ? "Brands the map doesn’t know"
+                : "Coverage map"}
         </span>
       </nav>
 
@@ -88,6 +93,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           ))}
         {tab === "ranking" && <Silicon2Billboard onSelect={onSelect} />}
         {tab === "universe" && <KBeautyUniversePanel onSelect={onSelect} />}
+        {tab === "unmapped" && <UnmappedPanel />}
       </div>
     </div>
   );

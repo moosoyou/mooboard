@@ -5,6 +5,7 @@ import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf
 import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
+import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 
 /**
@@ -244,6 +245,8 @@ export function ShelfGallery({
                   {group.items.map(({ row, res }) => {
                     const tone = rankTone(row.rank);
                     const ticker = res?.company.listed ? res.company.ticker : undefined;
+                    // Back to the source listing this rank was read from.
+                    const href = productUrl(group.market, row.asin);
                     return (
                       <li
                         key={`${row.asin}-${group.market}`}
@@ -300,7 +303,29 @@ export function ShelfGallery({
                           </span>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-[12px] leading-snug text-text">{row.title}</p>
+                          {/* The title links to the listing this rank came
+                              from. stopPropagation because the row itself
+                              jumps to the ticker — without it, one click would
+                              fire both. */}
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Open on ${MARKET_LABEL[group.market] ?? group.market}`}
+                              className="line-clamp-2 text-[12px] leading-snug text-text underline-offset-2 hover:text-accent-2 hover:underline"
+                            >
+                              {row.title}
+                              <span aria-hidden className="ml-1 text-[9px] text-text-faint">
+                                ↗
+                              </span>
+                            </a>
+                          ) : (
+                            <p className="line-clamp-2 text-[12px] leading-snug text-text">
+                              {row.title}
+                            </p>
+                          )}
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10px]">
                             {!brand && <span className="font-semibold text-text">{row.brand}</span>}
                             {!coverage.has(row.brand!) && (
@@ -310,6 +335,9 @@ export function ShelfGallery({
                               {res?.company.nameEn ?? "parent not verified"}
                             </span>
                             {ticker && <span className="num text-accent-2">{ticker}</span>}
+                            {/* Amazon's own primary key, shown so the row can be
+                                checked without trusting anything rendered here. */}
+                            <span className="num text-text-faint">{row.asin}</span>
                           </div>
                         </div>
                         <div className="shrink-0 text-right">

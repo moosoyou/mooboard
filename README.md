@@ -57,9 +57,10 @@ take a specialist team to replicate.*
 
 ## What's inside
 
-Seven workspaces — **Equity · Crypto · Commodities · Heatmap · Biopharma ·
-Calendar · Portfolio** — tied together by a **PM Lens home** that summarizes your
-whole world at a glance (market vitals, your book, biopharma tape, catalysts).
+Eight workspaces — **Equity · Crypto · Commodities · Heatmap · Biopharma ·
+K-Beauty · Calendar · Portfolio** — tied together by a **PM Lens home** that
+summarizes your whole world at a glance (market vitals, your book, biopharma
+tape, catalysts).
 
 **Highlights**
 
@@ -112,6 +113,23 @@ whole world at a glance (market vitals, your book, biopharma tape, catalysts).
   link. Dates are organizer-published and each entry is verified against the
   official page (unverifiable ones are excluded, never estimated); abstracts
   themselves stay in the company-reported catalyst feed.
+- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100** read daily across
+  five marketplaces (US · UK · DE · FR · ES), mapped from **product → brand →
+  company → ticker** so a SKU climbing a shelf lands on something you can
+  actually trade. Reads ladder-first, the way the shelf actually works: take the
+  ranking, identify which ranked SKUs belong to a covered brand, then roll up to
+  the owner. Includes day-over-day **rank movement** (entries, exits, climbs, with
+  a threshold so a ±1 wobble isn't dressed up as a move), an effective-dated
+  **ownership universe** (~44 companies / ~97 brands, confidence-labelled, with
+  ODM / distributor / equity-stake read-throughs kept distinct from ownership),
+  and the **Silicon2 IR brand ranking** (FY2022 → 1Q2026) as the coverage anchor.
+  Every charted SKU shows its **ASIN and links to the listing it was read from**,
+  so any row can be checked at source. An **Unmapped** tab surfaces Top-100 SKUs
+  that match no brand in the map — ranked by evidence, reviewed by hand, never
+  auto-added — which is the only way a brand missing from coverage can announce
+  itself. Honest throughout: Amazon server-renders detail for ~60 of 100 slots,
+  so counts are labelled **lower bounds**, and a marketplace that failed to read
+  says "unread", never "empty".
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
@@ -153,6 +171,7 @@ never reach the browser. Display timezone is **KST**.
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
+| Amazon Best Sellers | daily Beauty Top-100 ladders across 5 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 **Where your data lives**
@@ -160,11 +179,16 @@ never reach the browser. Display timezone is **KST**.
 - **Personal state** (watchlists, layout, theme, pinned trials) is stored **only in
   your browser** — `localStorage`, plus `IndexedDB` for the per-user trial-change
   history. It never leaves the device.
-- **Banked change-detection** runs **server-side** in Supabase: a scheduled job
-  banks **trial history** (~6h) and a daily job banks the **macro-regime state**,
-  so material changes — a trial event, a regime flip — are detected across the
-  whole covered universe even when no one has the page open. This is
+- **Banked change-detection** runs **server-side** in Supabase: scheduled jobs
+  bank **trial history** (~6h), **FDA/EMA actions** (~6h), the daily
+  **macro-regime state**, and the daily **Amazon shelf ladders**, so material
+  changes — a trial event, a regime flip, a SKU entering a Top 100 — are detected
+  across the whole covered universe even when no one has the page open. This is
   infrastructure: it holds public registry/market snapshots, never personal data.
+- **Nothing derived is ever stored.** The shelf tables keep only the raw ladder
+  (marketplace, date, rank → ASIN) and a product-detail cache. Brand attribution
+  and every roll-up are recomputed **on read** against the live universe map, so
+  adding a brand retro-fits the entire banked history instead of only tomorrow's.
 
 **A few design rules**
 
@@ -190,7 +214,7 @@ never reach the browser. Display timezone is **KST**.
 - **TanStack Query** — polling, caching, background revalidation
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
-- **Supabase** — server-side change-detection store (trial history + macro regime; scheduled snapshot jobs)
+- **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders; scheduled snapshot jobs)
 
 ## Getting started
 
@@ -207,9 +231,11 @@ adding a free Finnhub key turns on live US quotes and news.
 
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
-never committed). Every push to `main` triggers an automatic redeploy. Two
-server-side **Vercel Cron** jobs — trial-history (every 6h) and macro-regime
-(daily, post-US-close) — run on a schedule, each guarded by a shared secret.
+never committed). Every push to `main` triggers an automatic redeploy. Five
+server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
+FDA/EMA regulatory actions (6h), macro-regime (daily, post-US-close), and the
+K-Beauty Amazon shelf (daily, 07:00 KST) — run on a schedule, each guarded by a
+shared secret.
 
 ## Roadmap
 
@@ -255,11 +281,23 @@ research cockpit** — surfacing the catalysts that actually move the sector.
 - **Indexable catalyst pages** — server-rendered `/catalysts` and
   `/catalysts/[ticker]` (ISR, 6h) with structured data + dynamic `sitemap.xml` /
   `robots.txt`.
+- **Agency decisions tracker** — FDA + EMA official actions banked every ~6h
+  (openFDA approvals, FDA press, EMA news) into the Biopharma **Regulatory** tab,
+  with per-source freshness and deterministic classification.
+- **K-Beauty shelf tracker** — a daily five-marketplace Amazon Top-100 collector
+  with validate → diff → bank, an effective-dated brand → company → ticker
+  universe, read-time attribution, rank-movement views, the Silicon2 IR ranking
+  anchor, source-linked ASINs on every SKU, and an **unmapped-SKU review queue**
+  so a brand missing from coverage surfaces itself instead of staying invisible.
 
 **Planned**
 
-- **Regulatory tracker** — FDA/EMA decisions and designations (Breakthrough, Fast
-  Track, Orphan Drug, Priority Review), promoted into the official-source lanes.
+- **Regulatory designations** — Breakthrough, Fast Track, Orphan Drug and Priority
+  Review, promoted into the official-source lanes alongside the shipped
+  decisions tracker.
+- **K-consumer expansion** — extending the K-Beauty shelf engine beyond beauty
+  (food, wellness, household) and beyond Amazon, plus company-level share
+  roll-ups over a longer banked history.
 - **Unusual-volume detection** around catalyst dates, and **catalyst-weighted
   watchlists** by therapeutic area, modality, and clinical stage.
 - **Biotech heatmaps** — XBI-style sector breadth across US, HK/China A-H, and

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import { validateCapture } from "./shelf";
+import { MARKETS, type MarketConfig } from "./marketplaces";
 
 /**
  * Amazon Best Sellers collector.
@@ -25,23 +26,15 @@ import { validateCapture } from "./shelf";
  * deliberate circumvention, and would mean the lane could never honestly fail.
  */
 
-export interface MarketConfig {
-  marketplace: string;
-  domain: string;
-  locale: string;
-}
-
-/** The five marketplaces, all reading the `beauty` browse node. Verified that
- *  /gp/bestsellers/beauty and the canonical /Best-Sellers-.../zgbs/beauty form
- *  return byte-identical ladders (100/100 rank+ASIN matches), so the short path
- *  is used — the canonical form has a localised slug per market. */
-export const MARKETS: MarketConfig[] = [
-  { marketplace: "US", domain: "amazon.com", locale: "en-US" },
-  { marketplace: "UK", domain: "amazon.co.uk", locale: "en-GB" },
-  { marketplace: "DE", domain: "amazon.de", locale: "de-DE" },
-  { marketplace: "FR", domain: "amazon.fr", locale: "fr-FR" },
-  { marketplace: "ES", domain: "amazon.es", locale: "es-ES" },
-];
+/** The marketplace table lives in `./marketplaces` (client-safe) so the UI can
+ *  build /dp/{ASIN} links against the SAME domains this collector read from.
+ *  Re-exported here because every existing importer expects it on the collector.
+ *
+ *  Verified that /gp/bestsellers/beauty and the canonical
+ *  /Best-Sellers-.../zgbs/beauty form return byte-identical ladders (100/100
+ *  rank+ASIN matches), so the short path is used — the canonical form has a
+ *  localised slug per market. */
+export { MARKETS, type MarketConfig };
 
 export const NODE = "beauty";
 export const DEPTH = 100;
