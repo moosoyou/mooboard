@@ -66,12 +66,28 @@ export interface BrandOwnership {
   note?: string;
 }
 
-/** A listed company that manufactures or distributes for an unlisted brand —
- *  the only tradable expression private-brand momentum usually has. */
+/** A listed company with some economic link to an unlisted brand — usually the
+ *  only tradable expression private-brand momentum has. Three kinds, in
+ *  descending directness, and they must never be presented as ownership:
+ *   · equity_stake — a listed co holds shares in the brand's owner. Closest to
+ *     ownership, but a minority equity-method stake contributes only its share
+ *     of NET INCOME below the operating line, not revenue.
+ *   · distributor  — resells the product; captures distribution margin and
+ *     flows through the distributor's REVENUE line.
+ *   · odm          — manufactures it; captures manufacturing margin, and is
+ *     almost never exclusive. */
 export interface ReadThrough {
-  /** `Company.id` of the listed ODM / distributor. */
+  /** `Company.id` of the listed ODM / distributor / stakeholder. */
   companyId: string;
-  relation: "odm" | "distributor";
+  relation: "odm" | "distributor" | "equity_stake";
+  /** For equity_stake: the percentage held. */
+  stakePct?: number;
+  /** For equity_stake: true if consolidated, false if equity-method associate.
+   *  An equity-method stake does NOT put the brand's revenue in the holder's
+   *  top line — a distinction that decides how the exposure is modelled. */
+  consolidated?: boolean;
+  /** Free-text detail (dates, carrying value, materiality caveats). */
+  note?: string;
   confidence: Confidence;
   /** Disclosed in IR/filings, or merely reported? Rumored links must not be
    *  presented with the same weight as disclosed ones. */

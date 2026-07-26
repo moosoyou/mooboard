@@ -119,11 +119,17 @@ export function resolveBrand(
 
   // Tickers carrying the exposure. For a private owner the direct answer is
   // "none" — but a listed ODM/distributor may still carry it, so surface those
-  // separately rather than pretending the brand is untradable in every sense.
+  // rather than pretending the brand is untradable in every sense.
+  //
+  // An `uncertain` read-through (press-asserted, not disclosed) is deliberately
+  // EXCLUDED here: it still renders in the readThrough list with its weak
+  // confidence, but it must not put a ticker in the primary field where it
+  // would read as an established exposure.
   const tickers =
     company.listed && company.ticker
       ? [company.ticker]
       : (readThrough ?? [])
+          .filter((r) => r.confidence === "verified" || r.confidence === "likely")
           .map((r) => index.byId.get(r.companyId)?.ticker)
           .filter((t): t is string => !!t);
 

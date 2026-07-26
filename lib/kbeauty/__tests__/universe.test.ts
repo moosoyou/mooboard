@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KBEAUTY_COMPANIES } from "../universe";
 import { allBrandsAsOf, buildIndex, normalizeBrand, resolveBrand } from "../bridge";
 import type { Confidence } from "../types";
+import { silicon2Universe } from "../silicon2Ranking";
 
 /**
  * Guards for the REAL map. Every case here is a trap an adversarial fact-check
@@ -100,7 +101,10 @@ describe("Goodai group — romanization, chain depth, and the consolidation seam
     expect(r.company.id).toBe("craver");
     expect(r.company.id).not.toBe("goodai-global");
     expect(r.expression).toBe("none_private");
+    // Its only read-through (Cosmecca) is press-asserted, so it must NOT
+    // surface as an established ticker — it stays visible but weak.
     expect(r.tickers).toEqual([]);
+    expect(r.readThrough?.[0].confidence).toBe("uncertain");
   });
 
   it("does not map SKIN1004 to the defunct 스킨천사 entity", () => {
@@ -154,19 +158,34 @@ describe("brands that must never be confused", () => {
 
 describe("honest unknowns", () => {
   it("unresolved brands carry no ticker and never enter a company roll-up", () => {
-    for (const b of ["Round Lab", "numbuzin", "TORRIDEN", "mixsoon"]) {
+    for (const b of ["B_LAB", "LAKA", "Cell Fusion C", "House of Hur"]) {
       const r = resolveBrand(idx, b, TODAY)!;
       expect(r.expression, b).toBe("unresolved");
       expect(r.tickers, b).toEqual([]);
     }
   });
 
-  it("Anua is private with NO guessed ODM read-through", () => {
+  it("Anua is private but reads through to Cosmax, whose own IR names it", () => {
     const r = resolveBrand(idx, "Anua", TODAY)!;
     expect(r.company.id).toBe("the-founders");
+    // An ODM link is manufacturing margin, never ownership — expression stays private.
     expect(r.expression).toBe("none_private");
-    expect(r.readThrough).toBeUndefined(); // the ODM is genuinely unknown
-    expect(r.tickers).toEqual([]);
+    expect(r.readThrough?.[0].companyId).toBe("cosmax");
+    expect(r.readThrough?.[0].disclosed).toBe(true);
+    expect(r.tickers).toEqual(["192820.KS"]);
+  });
+
+  it("brands whose parents were newly established are no longer unresolved", () => {
+    for (const [b, co] of [
+      ["Round Lab", "goodai-global"],
+      ["numbuzin", "benow"],
+      ["TORRIDEN", "torriden"],
+      ["mixsoon", "parket"],
+      ["SOME BY MI", "ferenbell"],
+      ["Isntree", "isntree"],
+    ] as [string, string][]) {
+      expect(resolveBrand(idx, b, TODAY)?.company.id, b).toBe(co);
+    }
   });
 
   it("no delisted ticker is presented as tradable (e.g. Yonwoo 115960)", () => {
@@ -183,5 +202,84 @@ describe("honest unknowns", () => {
         if (b.confidence === "unresolved") expect(c.listed, `${b.brand}`).toBe(false);
       }
     }
+  });
+});
+
+describe("read-through must never masquerade as ownership (UI regression guard)", () => {
+  /** A resolution for an UNLISTED owner exposes read-through tickers in
+   *  `tickers`, which is correct for "where is the exposure" — but a UI that
+   *  renders `tickers[0]` next to the company name shows an unlisted owner as
+   *  though it were listed, under its MANUFACTURER's code. This happened: the
+   *  Silicon2 matrix rendered GOODAI GLOBAL as 161890.KS (Kolmar Korea).
+   *  The invariant: company.ticker is the only thing that may be labelled as
+   *  the company's own. */
+  const cases = [
+    ["Beauty of Joseon", "goodai-global", "161890.KS"],
+    ["Anua", "the-founders", "192820.KS"],
+    ["numbuzin", "benow", "192820.KS"],
+    ["Biodance", "beauty-selection", "123330.KQ"],
+  ] as const;
+
+  it.each(cases)("%s: owner is unlisted and has NO own ticker", (brand, companyId) => {
+    const r = resolveBrand(idx, brand, TODAY)!;
+    expect(r.company.id).toBe(companyId);
+    expect(r.company.listed).toBe(false);
+    expect(r.company.ticker).toBeUndefined();
+  });
+
+  it.each(cases)("%s: the read-through ticker is NOT the owner's own", (brand, _c, odmTicker) => {
+    const r = resolveBrand(idx, brand, TODAY)!;
+    // It legitimately appears in `tickers` (that is where the exposure is)…
+    expect(r.tickers).toContain(odmTicker);
+    // …but must never be mistakable for the owner's listing.
+    expect(r.company.ticker).not.toBe(odmTicker);
+    expect(r.expression).not.toBe("direct");
+  });
+});
+
+describe("Silicon2 brand-equity stakes — a third exposure type", () => {
+  const STAKES: [string, string, number][] = [
+    ["BENTON", "benton", 25.0],
+    ["heimish", "oneand", 24.1],
+    ["TOCOBO", "picton", 14.7],
+    ["Pyunkang Yul", "pyunkang", 10.0],
+  ];
+
+  it.each(STAKES)("%s: Silicon2 holds an EQUITY-METHOD stake, not ownership", (brand, companyId, pct) => {
+    const r = resolveBrand(idx, brand, TODAY)!;
+    expect(r.company.id).toBe(companyId);
+    const rt = r.readThrough?.find((x) => x.relation === "equity_stake");
+    expect(rt, `${brand} should carry an equity_stake read-through`).toBeDefined();
+    expect(rt!.companyId).toBe("silicon2");
+    expect(rt!.stakePct).toBe(pct);
+    // Equity-method: only a share of NET INCOME reaches Silicon2, not revenue.
+    expect(rt!.consolidated).toBe(false);
+    // A minority stake is never ownership — expression stays private.
+    expect(r.expression).toBe("none_private");
+    expect(r.company.ticker).toBeUndefined();
+  });
+
+  it("brands Silicon2 does NOT hold carry no equity_stake — absence is asserted, not assumed", () => {
+    for (const b of ["celimax", "Dr.Althea", "MIGUHARA"]) {
+      const r = resolveBrand(idx, b, TODAY)!;
+      expect(r.readThrough?.some((x) => x.relation === "equity_stake"), b).toBeFalsy();
+    }
+  });
+
+  it("Dr.Althea uses the official 닥터엘시아, not the naive 닥터알테아", () => {
+    const r = resolveBrand(idx, "Dr.Althea", TODAY)!;
+    expect(r.ownership.brandKo).toBe("닥터엘시아");
+    expect(resolveBrand(idx, "닥터알테아", TODAY)).toBeNull();
+  });
+
+  it("Pyunkang Yul maps to the research institute, never the clinic", () => {
+    const r = resolveBrand(idx, "Pyunkang Yul", TODAY)!;
+    expect(r.company.nameKo).toBe("주식회사 편강한방피부과학연구소");
+    expect(r.company.nameKo).not.toContain("한의원");
+  });
+
+  it("every Silicon2 top-10 brand now resolves to a parent", () => {
+    const unresolved = silicon2Universe().filter((b) => !resolveBrand(idx, b, TODAY));
+    expect(unresolved).toEqual([]);
   });
 });

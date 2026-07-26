@@ -1,0 +1,165 @@
+import { diffShelf, type ShelfCapture } from "./shelf";
+
+/**
+ * The lede — what the shelf data actually says, in one line.
+ *
+ * A board that renders five views and leaves the reader to synthesise them has
+ * pushed the work back onto the reader. This derives the single most notable
+ * movement across every marketplace and states it as FACT: which brand moved,
+ * how many SKUs, in how many markets, and whose ticker carries it.
+ *
+ * Deliberately arithmetic only — counts, directions and magnitudes. No
+ * interpretation, no forecast, no buy/sell framing. "medicube added 13 SKUs
+ * and climbed in 4 markets" is a fact; "medicube is accelerating" is a claim
+ * the data does not license.
+ *
+ * Returns null when there is nothing worth saying (baseline capture, or no
+ * movement) — an honest silence rather than a manufactured headline.
+ */
+
+export interface BrandMovement {
+  brand: string;
+  /** Markets where this brand holds at least one ranked SKU today. */
+  markets: string[];
+  entries: number;
+  exits: number;
+  climbs: number;
+  falls: number;
+  /** Today's SKU count minus the prior capture's. */
+  netSkus: number;
+  /** Largest single-SKU climb, in ranks. */
+  bestClimb: number;
+  /** Best rank held today. */
+  best: number;
+  /** Total absolute rank movement — the notability score. */
+  momentum: number;
+}
+
+export interface ShelfLede {
+  top: BrandMovement;
+  runnersUp: BrandMovement[];
+  /** True when no market had a usable prior, so movement is unknown. */
+  baseline: boolean;
+  /** Markets whose capture FAILED and were excluded from the read. */
+  unread: string[];
+  /** Markets with a valid capture but no usable PRIOR — excluded too, because
+   *  their held ranks would otherwise book as a fabricated "+N SKUs, N new". */
+  noPrior: string[];
+}
+
+/** Per-brand movement across every marketplace, most notable first. */
+export function brandMovements(
+  captures: Record<string, ShelfCapture>,
+  priors?: Record<string, ShelfCapture>,
+): { movements: BrandMovement[]; baseline: boolean; unread: string[]; noPrior: string[] } {
+  const acc = new Map<string, BrandMovement>();
+  const unread: string[] = [];
+  const noPrior: string[] = [];
+  let anyPrior = false;
+
+  for (const m of Object.keys(captures)) {
+    const { diff } = diffShelf(captures[m], priors?.[m] ?? null);
+    if (diff.rejected) {
+      unread.push(m);
+      continue;
+    }
+    // A market with no usable prior contributes NO movement read. Counting its
+    // rows would book every held rank as a brand-new SKU.
+    if (diff.baseline) {
+      noPrior.push(m);
+      continue;
+    }
+    anyPrior = true;
+
+    const touch = (brand: string): BrandMovement => {
+      const e =
+        acc.get(brand) ??
+        ({
+          brand,
+          markets: [],
+          entries: 0,
+          exits: 0,
+          climbs: 0,
+          falls: 0,
+          netSkus: 0,
+          bestClimb: 0,
+          best: 999,
+          momentum: 0,
+        } satisfies BrandMovement);
+      acc.set(brand, e);
+      return e;
+    };
+
+    for (const r of diff.rows) {
+      if (!r.brand) continue;
+      const e = touch(r.brand);
+      if (!e.markets.includes(m)) e.markets.push(m);
+      e.best = Math.min(e.best, r.rank);
+      e.netSkus += 1;
+      if (r.move === "new" || r.move === "reentry") e.entries += 1;
+      else if (r.move === "up" && r.delta) {
+        e.climbs += 1;
+        e.bestClimb = Math.max(e.bestClimb, r.delta);
+        e.momentum += r.delta;
+      } else if (r.move === "down" && r.delta) {
+        e.falls += 1;
+        e.momentum += Math.abs(r.delta);
+      }
+    }
+    for (const x of diff.exits) {
+      if (!x.brand) continue;
+      // Count the exit, but do NOT adjust netSkus here — that is computed
+      // purely as (today's slots − prior's slots) below, and decrementing in
+      // both places double-counts every dropped SKU.
+      touch(x.brand).exits += 1;
+    }
+  }
+
+  // Prior SKU counts, so netSkus is a true day-over-day delta.
+  if (priors) {
+    for (const m of Object.keys(priors)) {
+      if (unread.includes(m) || noPrior.includes(m)) continue;
+      for (const s of priors[m].slots) {
+        if (!s.brand) continue;
+        const e = acc.get(s.brand);
+        if (e) e.netSkus -= 1;
+      }
+    }
+  }
+
+  const movements = [...acc.values()].sort(
+    (a, b) =>
+      b.momentum + b.entries * 12 - (a.momentum + a.entries * 12) ||
+      b.netSkus - a.netSkus ||
+      a.best - b.best,
+  );
+  return { movements, baseline: !anyPrior, unread, noPrior };
+}
+
+export function shelfLede(
+  captures: Record<string, ShelfCapture>,
+  priors?: Record<string, ShelfCapture>,
+): ShelfLede | null {
+  const { movements, baseline, unread, noPrior } = brandMovements(captures, priors);
+  // No market had a usable prior: there is no movement to report. Honest
+  // silence, exactly as the docstring promises.
+  if (baseline || !movements.length) return null;
+  const top = movements[0];
+  // Nothing moved: don't manufacture a headline out of a quiet day.
+  if (top.momentum === 0 && top.entries === 0 && top.exits === 0) return null;
+  return { top, runnersUp: movements.slice(1, 3), baseline, unread, noPrior };
+}
+
+/** Render a movement as its factual sentence. Kept pure so it is testable and
+ *  so the wording cannot drift between surfaces. */
+export function describeMovement(m: BrandMovement): string {
+  const bits: string[] = [];
+  if (m.netSkus > 0) bits.push(`+${m.netSkus} SKU${m.netSkus === 1 ? "" : "s"}`);
+  else if (m.netSkus < 0) bits.push(`${m.netSkus} SKUs`);
+  if (m.climbs) bits.push(`${m.climbs} climbing`);
+  if (m.falls) bits.push(`${m.falls} falling`);
+  if (m.entries) bits.push(`${m.entries} new`);
+  if (m.exits) bits.push(`${m.exits} dropped`);
+  const where = `${m.markets.length} market${m.markets.length === 1 ? "" : "s"}`;
+  return bits.length ? `${bits.join(" · ")} across ${where}` : `steady across ${where}`;
+}
