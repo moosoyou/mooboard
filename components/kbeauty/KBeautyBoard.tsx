@@ -1,0 +1,166 @@
+"use client";
+
+import { useState } from "react";
+import { ShelfGallery } from "./ShelfGallery";
+import { RankArrows } from "./RankArrows";
+import { Silicon2Billboard } from "./Silicon2Billboard";
+import { KBeautyUniversePanel } from "./KBeautyUniversePanel";
+import { useLadders } from "@/lib/kbeauty/useLadders";
+import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
+import type { ShelfCapture } from "@/lib/kbeauty/shelf";
+import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+
+type Tab = "skus" | "bump" | "ranking" | "universe";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "skus", label: "Charting SKUs" },
+  { id: "bump", label: "Rank movement" },
+  { id: "ranking", label: "Silicon2 brand ranking" },
+  { id: "universe", label: "Universe" },
+];
+
+/**
+ * K-Beauty workspace.
+ *
+ * The Amazon ranking board leads: read the Top-100 ladder per marketplace,
+ * identify which ranked SKUs belong to a covered brand, and present the board
+ * rolled up to the company that owns them. The Silicon2 IR table supplies the
+ * coverage brand list; Universe is the brand → company → ticker join key.
+ *
+ * The board currently reads REAL ladders captured across five marketplaces and
+ * held as a fixture, so it renders as a baseline — the diff engine behind it is
+ * already the one that will run once the collector is scheduled.
+ */
+export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void }) {
+  const [tab, setTab] = useState<Tab>("skus");
+  const ladders = useLadders();
+  const latest = ladders.data?.latest;
+  const prior = ladders.data?.prior;
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <nav className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-1.5">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            aria-current={tab === t.id ? "page" : undefined}
+            className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+              tab === t.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+        <span className="ml-auto text-[10px] uppercase tracking-wider text-text-faint">
+          {tab === "skus" || tab === "bump" ? "5 marketplaces · snapshot, not yet scheduled" : tab === "ranking" ? "Annual · Silicon2 IR" : "Coverage map"}
+        </span>
+      </nav>
+
+      <ShelfLedeBar latest={latest} prior={prior} state={ladders} />
+
+      <div className="min-h-0 flex-1">
+        {(tab === "skus" || tab === "bump") &&
+          (ladders.isPending ? (
+            <p className="px-4 py-6 text-[12px] text-text-dim">Loading captured ladders…</p>
+          ) : ladders.isError ? (
+            <div className="px-4 py-6">
+              <p className="text-[13px] font-semibold text-text">Couldn’t load the ladders</p>
+              <p className="mt-1 text-[11px] text-accent-2">
+                This is a failed load, not an empty shelf — no SKU counts are shown because none
+                could be read.
+              </p>
+            </div>
+          ) : !latest || Object.keys(latest).length === 0 ? (
+            <p className="px-4 py-6 text-[12px] text-text-dim">No captures available yet.</p>
+          ) : tab === "skus" ? (
+            <ShelfGallery captures={latest} priors={prior} onSelect={onSelect} />
+          ) : (
+            <RankArrows captures={latest} priors={prior} onSelect={onSelect} />
+          ))}
+        {tab === "ranking" && <Silicon2Billboard onSelect={onSelect} />}
+        {tab === "universe" && <KBeautyUniversePanel onSelect={onSelect} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The lede — what today's shelf data says, in one factual line.
+ *
+ * Sits above the views because the point of the board is the implication, not
+ * the tables. Arithmetic only: counts, directions, magnitudes, and the ticker
+ * that carries them. Renders nothing when nothing moved — a quiet day should
+ * look quiet, not be dressed up with a manufactured headline.
+ */
+function ShelfLedeBar({
+  latest,
+  prior,
+  state,
+}: {
+  latest?: Record<string, ShelfCapture>;
+  prior?: Record<string, ShelfCapture>;
+  state: { isPending: boolean; isError: boolean };
+}) {
+  // Three distinct states, never collapsed: still loading, failed, loaded.
+  if (state.isPending) return null;
+  if (state.isError)
+    return (
+      <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
+        <p className="text-[12px] text-accent-2">
+          Ladder data couldn’t be loaded — no read is shown rather than a misleading one.
+        </p>
+      </div>
+    );
+  if (!latest) return null;
+  const lede = shelfLede(latest, prior);
+  if (!lede) return null;
+  const anyDate = Object.values(latest)[0]?.date ?? "";
+  const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
+  const ticker = res?.company.listed ? res.company.ticker : undefined;
+
+  return (
+    <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
+      <p className="text-[12px] leading-snug text-text">
+        <span className="font-semibold">{lede.top.brand}</span>{" "}
+        <span className="text-text-dim">{describeMovement(lede.top)}</span>
+        {res && (
+          <>
+            {" — "}
+            <span className="text-text-dim">{res.company.nameEn}</span>
+            {ticker ? (
+              <span className="num text-accent-2"> {ticker}</span>
+            ) : (
+              <span className="text-text-faint"> · not listed</span>
+            )}
+          </>
+        )}
+        {lede.top.bestClimb > 0 && (
+          <span className="text-text-faint">
+            {" "}
+            · biggest single climb <b className="num text-up">▲{lede.top.bestClimb}</b>
+          </span>
+        )}
+      </p>
+      {(lede.runnersUp.length > 0 || lede.unread.length > 0 || lede.noPrior.length > 0) && (
+        <p className="mt-0.5 text-[10px] text-text-faint">
+          {lede.runnersUp.map((r) => `${r.brand} ${describeMovement(r)}`).join(" · ")}
+          {lede.unread.length > 0 && (
+            <span className="text-down">
+              {lede.runnersUp.length > 0 ? " · " : ""}
+              {lede.unread.join(", ")} unread — excluded from this read
+            </span>
+          )}
+          {lede.noPrior.length > 0 && (
+            <span className="text-accent-3">
+              {lede.runnersUp.length > 0 || lede.unread.length > 0 ? " · " : ""}
+              {lede.noPrior.join(", ")} — no prior capture, excluded
+            </span>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

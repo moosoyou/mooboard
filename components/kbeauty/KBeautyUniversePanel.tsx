@@ -3,34 +3,32 @@
 import { useMemo, useState } from "react";
 import { useQuotes } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
-import { allBrandsAsOf, buildIndex, staleCompanies } from "@/lib/kbeauty/bridge";
-import type { BrandResolution, Confidence, Expression, Tier } from "@/lib/kbeauty/types";
+import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
+import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
+import type { BrandOwnership, Company, Confidence, Tier } from "@/lib/kbeauty/types";
 
 /**
- * K-Beauty · Universe — the brand -> company -> ticker map, rendered honestly.
+ * K-Beauty · Universe — the coverage map, organised BY OWNER.
  *
- * This is the join key the rest of the K-beauty work hangs off: shelf and
- * registration signals are only actionable once you know whose P&L they land
- * in, or that they land in nobody's you can buy. So tradability is rendered as
- * a first-class badge, evidence strength is always visible, and an
- * unestablished parent says so rather than showing a plausible guess.
+ * Grouping is company-first and brands nest underneath, because the question
+ * this map exists to answer is "whose P&L does a brand land in". An
+ * alphabetical brand list scatters Amorepacific's fourteen brands across the
+ * page and makes the one fact that matters — that they are all one position —
+ * invisible.
+ *
+ * Tradability is rendered, never implied: a listed owner shows its ticker and
+ * live price; an unlisted one shows why (private / IPO pending) and, when a
+ * listed company manufactures, distributes or holds equity in it, that
+ * read-through is labelled separately as the different thing it is.
  */
 
-const EXPRESSION_LABEL: Record<Expression, string> = {
+const EXPRESSION_LABEL = {
   direct: "DIRECT",
   diluted: "DILUTED",
-  none_private: "NO TRADABLE EXPRESSION",
+  none_private: "PRIVATE",
   ipo_pending: "IPO PENDING",
   unresolved: "PARENT NOT VERIFIED",
-};
-
-const EXPRESSION_CLASS: Record<Expression, string> = {
-  direct: "border-accent-2/50 text-accent-2",
-  diluted: "border-accent-2/30 text-accent-2/80",
-  none_private: "border-border text-text-faint",
-  ipo_pending: "border-accent-3/40 text-accent-3",
-  unresolved: "border-accent-3/50 text-accent-3",
-};
+} as const;
 
 const CONFIDENCE_DOT: Record<Confidence, string> = {
   verified: "bg-accent-2",
@@ -41,23 +39,23 @@ const CONFIDENCE_DOT: Record<Confidence, string> = {
 
 const TIER_LABEL: Record<Tier, string> = {
   brand_owner: "Brand owners",
+  conglomerate: "Holding companies",
   odm_oem: "ODM / OEM",
-  distributor: "Distribution / export",
+  distributor: "Distribution & export",
   retailer: "Retail",
   packaging: "Packaging & components",
-  conglomerate: "Holding companies",
 };
 
 const TIER_ORDER: Tier[] = [
   "brand_owner",
+  "conglomerate",
   "odm_oem",
   "distributor",
   "retailer",
   "packaging",
-  "conglomerate",
 ];
 
-type Filter = "all" | "tradable" | "private" | "unverified";
+type Filter = "all" | "listed" | "private" | "unverified";
 
 function todayIso(): string {
   const d = new Date();
@@ -66,58 +64,71 @@ function todayIso(): string {
 
 export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const today = todayIso();
+  const coverage = useMemo(() => new Set(silicon2Universe()), []);
 
-  const index = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
-  const rows = useMemo(() => allBrandsAsOf(index, today), [index, today]);
-  const stale = useMemo(() => staleCompanies(KBEAUTY_COMPANIES, today), [today]);
+  /** Companies with their currently-effective brands attached. */
+  const companies = useMemo(
+    () =>
+      KBEAUTY_COMPANIES.map((c) => ({
+        company: c,
+        brands: c.brands.filter((b) => eraCovers(b, today)),
+      })).filter((g) => g.brands.length > 0 || g.company.tier !== "brand_owner"),
+    [today],
+  );
 
-  // Live prices for every listed name in the map — reuses the existing
-  // first-party batch endpoint, which already handles .KS/.KQ via Yahoo.
+  const filtered = useMemo(
+    () =>
+      companies.filter(({ company }) =>
+        filter === "all"
+          ? true
+          : filter === "listed"
+            ? company.listed
+            : filter === "private"
+              ? !company.listed && company.confidence !== "unresolved"
+              : company.confidence === "unresolved" ||
+                company.brands.some((b) => b.confidence === "uncertain" || b.confidence === "unresolved"),
+      ),
+    [companies, filter],
+  );
+
+  const byTier = useMemo(() => {
+    const m = new Map<Tier, typeof filtered>();
+    for (const g of filtered) m.set(g.company.tier, [...(m.get(g.company.tier) ?? []), g]);
+    // Biggest portfolios first, then listed before private, then by name.
+    for (const [t, list] of m)
+      m.set(
+        t,
+        [...list].sort(
+          (a, b) =>
+            b.brands.length - a.brands.length ||
+            Number(b.company.listed) - Number(a.company.listed) ||
+            a.company.nameEn.localeCompare(b.company.nameEn),
+        ),
+      );
+    return m;
+  }, [filtered]);
+
   const tickers = useMemo(
     () => [...new Set(KBEAUTY_COMPANIES.map((c) => c.ticker).filter((t): t is string => !!t))],
     [],
   );
   const quotesQ = useQuotes(tickers.slice(0, 30));
   const quoteBy = useMemo(() => {
-    const m = new Map<string, { changePct: number; price: number }>();
-    for (const q of quotesQ.data ?? []) m.set(q.symbol, { changePct: q.changePct, price: q.price });
+    const m = new Map<string, number>();
+    for (const q of quotesQ.data ?? []) m.set(q.symbol, q.changePct);
     return m;
   }, [quotesQ.data]);
 
-  const filtered = useMemo(
-    () =>
-      rows.filter((r) =>
-        filter === "all"
-          ? true
-          : filter === "tradable"
-            ? r.expression === "direct" || r.expression === "diluted"
-            : filter === "private"
-              ? r.expression === "none_private" || r.expression === "ipo_pending"
-              : r.confidence === "uncertain" || r.expression === "unresolved",
-      ),
-    [rows, filter],
-  );
-
-  const byTier = useMemo(() => {
-    const m = new Map<Tier, BrandResolution[]>();
-    for (const r of filtered) {
-      const list = m.get(r.company.tier) ?? [];
-      list.push(r);
-      m.set(r.company.tier, list);
-    }
-    return m;
-  }, [filtered]);
-
-  const counts = useMemo(
+  const stale = useMemo(() => staleCompanies(KBEAUTY_COMPANIES, today), [today]);
+  const totals = useMemo(
     () => ({
-      brands: rows.length,
-      companies: new Set(rows.map((r) => r.company.id)).size,
-      tradable: rows.filter((r) => r.expression === "direct" || r.expression === "diluted").length,
-      private: rows.filter((r) => r.expression === "none_private" || r.expression === "ipo_pending").length,
-      unverified: rows.filter((r) => r.confidence === "uncertain" || r.expression === "unresolved").length,
+      companies: companies.length,
+      brands: companies.reduce((n, g) => n + g.brands.length, 0),
+      listed: companies.filter((g) => g.company.listed).length,
     }),
-    [rows],
+    [companies],
   );
 
   return (
@@ -126,21 +137,22 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-text">K-Beauty · Universe</h2>
           <span className="text-[10px] uppercase tracking-wider text-text-faint">
-            {counts.brands} brands · {counts.companies} companies · map reviewed {UNIVERSE_REVIEWED_ON}
+            {totals.companies} companies · {totals.brands} brands · reviewed {UNIVERSE_REVIEWED_ON}
           </span>
         </div>
         <p className="mt-1 text-[11px] leading-snug text-text-dim">
-          Brand → owning company → ticker, effective-dated. A brand only matters to a position once
-          you know whose P&amp;L it lands in — or that it lands in none you can buy.
+          Grouped by <b className="text-text">owner</b>, brands nested underneath — a brand only
+          matters to a position once you know whose P&amp;L it lands in, or that it lands in none you
+          can buy.
         </p>
 
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {(
             [
-              ["all", `All ${counts.brands}`],
-              ["tradable", `Tradable ${counts.tradable}`],
-              ["private", `Private ${counts.private}`],
-              ["unverified", `Needs verify ${counts.unverified}`],
+              ["all", `All ${totals.companies}`],
+              ["listed", `Listed ${totals.listed}`],
+              ["private", `Private ${totals.companies - totals.listed}`],
+              ["unverified", "Needs verify"],
             ] as [Filter, string][]
           ).map(([id, label]) => (
             <button
@@ -160,7 +172,8 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
 
         {(stale.length > 0 || quotesQ.isError) && (
           <p className="mt-2 text-[10px] text-accent-3">
-            {stale.length > 0 && `${stale.length} mapping${stale.length === 1 ? "" : "s"} past review date — confidence downgraded. `}
+            {stale.length > 0 &&
+              `${stale.length} mapping${stale.length === 1 ? "" : "s"} past review date — confidence downgraded. `}
             {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
           </p>
         )}
@@ -171,106 +184,160 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
           <section key={tier}>
             <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
               {TIER_LABEL[tier]}
+              <span className="ml-2 num font-normal text-text-faint">
+                {byTier.get(tier)!.length}
+              </span>
             </h3>
-            <ul>
-              {byTier.get(tier)!.map((r) => {
-                const q = r.company.ticker ? quoteBy.get(r.company.ticker) : undefined;
-                const clickable = !!(onSelect && r.company.ticker);
-                return (
-                  <li
-                    key={`${r.company.id}-${r.brand}`}
-                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-border/40 px-4 py-2 ${
-                      clickable ? "cursor-pointer hover:bg-panel-2/50" : ""
-                    }`}
-                    onClick={clickable ? () => onSelect!(r.company.ticker!) : undefined}
+
+            {byTier.get(tier)!.map(({ company, brands }) => {
+              const isOpen = open.has(company.id) || brands.length <= 3;
+              const chg = company.ticker ? quoteBy.get(company.ticker) : undefined;
+              return (
+                <article key={company.id} className="border-b border-border/40">
+                  {/* ── Owner header ─────────────────────────────────────── */}
+                  <div
+                    className={`flex items-start gap-2 px-4 py-2 ${company.ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
+                    onClick={company.ticker && onSelect ? () => onSelect(company.ticker!) : undefined}
                   >
-                    <div className="min-w-0">
+                    <span
+                      aria-hidden
+                      className={`mt-1.5 size-1.5 shrink-0 rounded-full ${CONFIDENCE_DOT[company.confidence]}`}
+                    />
+                    <span className="sr-only">{company.confidence} confidence:</span>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span
-                          aria-hidden
-                          className={`mt-1 size-1.5 shrink-0 rounded-full ${CONFIDENCE_DOT[r.confidence]}`}
-                        />
-                        <span className="sr-only">{r.confidence} confidence:</span>
-                        <span className="text-[13px] font-semibold text-text">{r.brand}</span>
-                        {r.ownership.brandKo && (
-                          <span className="text-[10px] text-text-faint">{r.ownership.brandKo}</span>
+                        <span className="text-[13px] font-semibold text-text">{company.nameEn}</span>
+                        <span className="text-[10px] text-text-faint">{company.nameKo}</span>
+                        {company.ticker ? (
+                          <span className="num text-[11px] text-accent-2">{company.ticker}</span>
+                        ) : (
+                          <span className="rounded-full border border-border px-1.5 py-px text-[9px] font-semibold text-text-faint">
+                            {company.ipoStatus?.toLowerCase().includes("preparing") ||
+                            company.ipoStatus?.toLowerCase().includes("filed")
+                              ? EXPRESSION_LABEL.ipo_pending
+                              : company.confidence === "unresolved"
+                                ? EXPRESSION_LABEL.unresolved
+                                : EXPRESSION_LABEL.none_private}
+                          </span>
                         )}
-                        <span className="text-[11px] text-text-dim">
-                          {r.company.nameEn}
-                          {r.company.ticker ? ` · ${r.company.ticker}` : ""}
+                        <span className="num text-[10px] text-text-faint">
+                          {brands.length} brand{brands.length === 1 ? "" : "s"}
                         </span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3.5 text-[10px] text-text-faint">
-                        <span
-                          className={`rounded-full border px-1.5 py-px font-semibold ${EXPRESSION_CLASS[r.expression]}`}
-                        >
-                          {EXPRESSION_LABEL[r.expression]}
-                        </span>
-                        <span>{ownershipText(r)}</span>
-                        {r.readThrough?.map((rt) => {
-                          const via = KBEAUTY_COMPANIES.find((c) => c.id === rt.companyId);
-                          if (!via) return null;
+
+                      {/* Read-through, labelled by what it actually is. */}
+                      {!company.listed &&
+                        company.readThrough?.map((rt) => {
+                          const via = KBEAUTY_COMPANIES.find((x) => x.id === rt.companyId);
+                          if (!via?.ticker) return null;
+                          const what =
+                            rt.relation === "equity_stake"
+                              ? `equity stake ${rt.stakePct}%${rt.consolidated === false ? " (equity-method — net income only)" : ""}`
+                              : rt.relation === "odm"
+                                ? "manufactures for it"
+                                : "distributes it";
                           return (
-                            <span key={rt.companyId} className="text-text-dim">
-                              via {via.nameEn}
-                              {via.ticker ? ` ${via.ticker}` : ""} ({rt.relation}
-                              {rt.disclosed ? "" : ", reported"})
-                            </span>
+                            <p
+                              key={`${rt.companyId}-${rt.relation}`}
+                              className="mt-0.5 text-[10px] text-text-dim"
+                            >
+                              <span className="text-text-faint">via</span> {via.nameEn}{" "}
+                              <span className="num text-accent-2">{via.ticker}</span>
+                              <span className="text-text-faint"> — {what}</span>
+                              {!rt.disclosed && (
+                                <span className="text-accent-3"> · reported, not disclosed</span>
+                              )}
+                            </p>
                           );
                         })}
-                        {r.ownership.source && (
-                          <a
-                            href={r.ownership.source}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            onClick={(e) => e.stopPropagation()}
-                            className="underline decoration-dotted hover:text-text-dim"
-                          >
-                            source
-                          </a>
-                        )}
-                      </div>
+
+                      {company.revenueNote && (
+                        <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-text-faint">
+                          {company.revenueNote}
+                        </p>
+                      )}
                     </div>
 
                     <div className="shrink-0 text-right">
-                      {q ? (
+                      {chg != null ? (
                         <span
-                          className={`num text-[11px] ${q.changePct > 0 ? "text-up" : q.changePct < 0 ? "text-down" : "text-text-dim"}`}
+                          className={`num text-[11px] ${chg > 0 ? "text-up" : chg < 0 ? "text-down" : "text-text-dim"}`}
                         >
-                          {q.changePct > 0 ? "+" : ""}
-                          {q.changePct.toFixed(2)}%
+                          {chg > 0 ? "+" : ""}
+                          {chg.toFixed(2)}%
                         </span>
                       ) : (
                         <span className="text-[11px] text-text-faint">—</span>
                       )}
+                      {brands.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpen((s) => {
+                              const n = new Set(s);
+                              n.has(company.id) ? n.delete(company.id) : n.add(company.id);
+                              return n;
+                            });
+                          }}
+                          aria-expanded={isOpen}
+                          className="mt-0.5 block text-[9px] uppercase tracking-wider text-text-faint hover:text-text-dim"
+                        >
+                          {isOpen ? "collapse" : `show ${brands.length}`}
+                        </button>
+                      )}
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
+                  </div>
+
+                  {/* ── Its brands ───────────────────────────────────────── */}
+                  {isOpen && brands.length > 0 && (
+                    <ul className="flex flex-wrap gap-1 px-4 pb-2 pl-9">
+                      {brands.map((b) => (
+                        <BrandChip key={b.brand} b={b} inCoverage={coverage.has(b.brand)} />
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              );
+            })}
           </section>
         ))}
-
-        {filtered.length === 0 && (
-          <p className="px-4 py-6 text-[12px] text-text-dim">No brands match this filter.</p>
-        )}
       </div>
     </div>
   );
 }
 
-/** Plain-language ownership line — states the stake and whether it consolidates,
- *  because that is what decides if the brand reaches reported revenue. */
-function ownershipText(r: BrandResolution): string {
-  const o = r.ownership;
-  const parts: string[] = [];
-  if (o.stakePct != null) {
-    parts.push(`${o.stakePct}% stake`);
-    parts.push(o.consolidated ? "consolidated" : "equity-method");
-  } else if (r.company.listed) {
-    parts.push("wholly owned");
-  }
-  if (o.from) parts.push(`since ${o.from}`);
-  if (!r.company.listed && r.company.ipoStatus) parts.push(r.company.ipoStatus);
-  return parts.join(" · ") || "—";
+function BrandChip({ b, inCoverage }: { b: BrandOwnership; inCoverage: boolean }) {
+  const detail = [
+    b.stakePct != null ? `${b.stakePct}%` : null,
+    b.consolidated === false ? "equity-method" : null,
+    b.from ? `since ${b.from}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <li
+      title={[b.note, detail].filter(Boolean).join(" — ") || undefined}
+      className={`flex items-baseline gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
+        inCoverage ? "border-accent-2/40 bg-accent-2/[0.06]" : "border-border/60"
+      }`}
+    >
+      <span aria-hidden className={`size-1 rounded-full ${CONFIDENCE_DOT[b.confidence]}`} />
+      <span className="font-semibold text-text">{b.brand}</span>
+      {b.brandKo && <span className="text-text-faint">{b.brandKo}</span>}
+      {detail && <span className="num text-text-faint">{detail}</span>}
+      {b.source && (
+        <a
+          href={b.source}
+          target="_blank"
+          rel="noreferrer noopener"
+          onClick={(e) => e.stopPropagation()}
+          className="underline decoration-dotted text-text-faint hover:text-text-dim"
+        >
+          src
+        </a>
+      )}
+    </li>
+  );
 }

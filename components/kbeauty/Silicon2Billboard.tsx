@@ -1,0 +1,316 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  SILICON2_PERIODS,
+  SILICON2_SOURCE,
+  allPeriods,
+  brandTrajectory,
+  silicon2Universe,
+  type RankedBrand,
+  type Silicon2Period,
+} from "@/lib/kbeauty/silicon2Ranking";
+import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
+
+/**
+ * Silicon2 "Top 10 Brands by Year" — the same table Silicon2 publishes, with
+ * the one thing their slide omits: WHO OWNS EACH BRAND.
+ *
+ * Presentation is deliberately unified around a single hierarchy —
+ * BRAND is the ranked entity, COMPANY is its attribution — and the two are
+ * never conflated in a label. The same data is offered through two lenses:
+ *   · By brand   — the ranking as published, with a parent chip on every cell.
+ *   · By company — the roll-up: how many top-10 slots each parent holds, which
+ *                  is what turns a brand table into a position.
+ *
+ * The measure is Silicon2's distribution scale, NOT an Amazon rank and NOT
+ * market share. That is stated in the header so the two never get read as one.
+ */
+
+const MOVE: Record<RankedBrand["move"], { glyph: string; cls: string }> = {
+  up: { glyph: "▲", cls: "text-up" },
+  down: { glyph: "▼", cls: "text-down" },
+  flat: { glyph: "–", cls: "text-text-faint" },
+  new: { glyph: "NEW", cls: "text-accent-3 font-semibold" },
+  reentry: { glyph: "RE", cls: "text-accent-3" },
+};
+
+const EXPRESSION_CHIP: Record<Expression, { label: string; cls: string }> = {
+  direct: { label: "DIRECT", cls: "border-accent-2/50 text-accent-2" },
+  diluted: { label: "DILUTED", cls: "border-accent-2/30 text-accent-2/80" },
+  none_private: { label: "PRIVATE", cls: "border-border text-text-faint" },
+  ipo_pending: { label: "IPO", cls: "border-accent-3/40 text-accent-3" },
+  unresolved: { label: "?", cls: "border-accent-3/50 text-accent-3" },
+};
+
+/** Stable colour per parent so a company's cells are visually traceable
+ *  across five years of the matrix. */
+const COMPANY_HUES = [200, 160, 20, 280, 340, 50, 100, 240];
+function hueFor(key: string): number {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return COMPANY_HUES[h % COMPANY_HUES.length];
+}
+
+export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) => void }) {
+  const [lens, setLens] = useState<"brand" | "company">("brand");
+  const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
+  const today = SILICON2_SOURCE ? "2026-07-25" : "2026-07-25";
+
+  /** brand → resolution, computed once. */
+  const resolved = useMemo(() => {
+    const m = new Map<string, BrandResolution | null>();
+    for (const b of silicon2Universe()) m.set(b, resolveBrand(idx, b, today));
+    return m;
+  }, [idx, today]);
+
+  const periods = useMemo(() => allPeriods(), []);
+
+  /** Company roll-up across all periods. */
+  const companies = useMemo(() => {
+    const acc = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        ticker?: string;
+        expression: Expression | null;
+        readThrough?: BrandResolution["readThrough"];
+        brands: Set<string>;
+      }
+    >();
+    for (const b of silicon2Universe()) {
+      const r = resolved.get(b) ?? null;
+      const key = r?.company.id ?? "__unmapped";
+      const e = acc.get(key) ?? {
+        key,
+        name: r?.company.nameEn ?? "Parent not established",
+        // Own ticker only — see the note in the matrix cell.
+        ticker: r?.company.listed ? r.company.ticker : undefined,
+        expression: r?.expression ?? null,
+        readThrough: r?.readThrough,
+        brands: new Set<string>(),
+      };
+      e.brands.add(b);
+      acc.set(key, e);
+    }
+    return [...acc.values()]
+      .map((c) => {
+        const perPeriod = SILICON2_PERIODS.map((p) => {
+          const ranks = periods
+            .find((x) => x.period === p)!
+            .brands.filter((rb) => c.brands.has(rb.brand))
+            .map((rb) => rb.rank)
+            .sort((a, b) => a - b);
+          return { period: p, ranks };
+        });
+        const latest = perPeriod[perPeriod.length - 1].ranks;
+        return { ...c, perPeriod, latestSlots: latest.length, best: latest[0] ?? 99 };
+      })
+      .sort((a, b) => b.latestSlots - a.latestSlots || a.best - b.best);
+  }, [resolved, periods]);
+
+  const unmappedCount = [...resolved.values()].filter((r) => !r).length;
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="shrink-0 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 className="text-sm font-semibold text-text">Top 10 Brands by Year</h2>
+          <span className="text-[10px] uppercase tracking-wider text-text-faint">
+            Source · {SILICON2_SOURCE.company} {SILICON2_SOURCE.ticker} IR
+          </span>
+        </div>
+        <p className="mt-0.5 text-[11px] leading-snug text-text-dim">
+          Ranked by <b className="text-text">Silicon2 distribution scale</b> — not an Amazon rank and
+          not market share. 21 brands · 2022→1Q2026. Movement is derived from the ranks themselves,
+          so an arrow can never disagree with the table it describes.
+        </p>
+        {unmappedCount > 0 && (
+          <p className="mt-1 text-[11px] text-accent-3">
+            {unmappedCount} of 21 brands have no established parent yet — shown as “parent not
+            verified”, never guessed.
+          </p>
+        )}
+
+        <div className="mt-2 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setLens("brand")}
+            className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${lens === "brand" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+          >
+            By brand
+          </button>
+          <button
+            type="button"
+            onClick={() => setLens("company")}
+            className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${lens === "company" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+          >
+            By company · {companies.length}
+          </button>
+        </div>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        {lens === "brand" ? (
+          <table className="w-full border-collapse text-[11px]">
+            <thead className="sticky top-0 z-[1] bg-panel-2">
+              <tr className="border-b border-border text-[9px] uppercase tracking-wider text-text-faint">
+                <th className="w-8 px-2 py-1.5 text-right">#</th>
+                {SILICON2_PERIODS.map((p) => (
+                  <th key={p} className="px-2 py-1.5 text-left">
+                    {p}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((rank) => (
+                <tr key={rank} className="border-b border-border/30">
+                  <td className="num px-2 py-1 text-right text-[12px] font-semibold text-text-dim">
+                    {rank}
+                  </td>
+                  {periods.map(({ period, brands }) => {
+                    const rb = brands[rank - 1];
+                    const res = resolved.get(rb.brand) ?? null;
+                    // ONLY the company's OWN ticker. `res.tickers` also carries
+                    // read-through (ODM/distributor) tickers, and rendering one
+                    // here would show an unlisted owner as though it were
+                    // listed — under its manufacturer's code. ODM links are
+                    // manufacturing margin, never ownership.
+                    const ticker = res?.company.listed ? res.company.ticker : undefined;
+                    const hue = hueFor(res?.company.id ?? rb.brand);
+                    return (
+                      <td
+                        key={period}
+                        className={`px-2 py-1 align-top ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
+                        style={{ boxShadow: `inset 3px 0 0 0 hsl(${hue} 60% 50% / 0.55)` }}
+                        onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
+                      >
+                        <div className="flex items-baseline gap-1">
+                          <span className="font-semibold text-text">{rb.brand}</span>
+                          <span className={`num text-[10px] ${MOVE[rb.move].cls}`}>
+                            {MOVE[rb.move].glyph}
+                            {rb.delta != null && rb.delta !== 0 && Math.abs(rb.delta)}
+                          </span>
+                        </div>
+                        <div className="mt-px flex items-baseline gap-1 text-[9px]">
+                          {res ? (
+                            <>
+                              <span className="truncate text-text-faint">{res.company.nameEn}</span>
+                              {ticker ? (
+                                <span className="num text-accent-2">{ticker}</span>
+                              ) : (
+                                <span
+                                  className={`rounded-full border px-1 ${EXPRESSION_CHIP[res.expression].cls}`}
+                                >
+                                  {EXPRESSION_CHIP[res.expression].label}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-accent-3">parent not verified</span>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <ul>
+            {companies.map((c) => {
+              const hue = hueFor(c.key);
+              return (
+                <li
+                  key={c.key}
+                  className={`border-b border-border/50 px-4 py-2 ${c.ticker && onSelect ? "cursor-pointer hover:bg-panel-2/50" : ""}`}
+                  style={{ boxShadow: `inset 3px 0 0 0 hsl(${hue} 60% 50% / 0.55)` }}
+                  onClick={c.ticker && onSelect ? () => onSelect(c.ticker!) : undefined}
+                >
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="num w-6 text-right text-[15px] font-semibold text-text">
+                      {c.latestSlots}
+                    </span>
+                    <span className="text-[9px] uppercase tracking-wider text-text-faint">
+                      of top 10
+                    </span>
+                    <span className="text-[13px] font-semibold text-text">{c.name}</span>
+                    {c.ticker && <span className="num text-[11px] text-accent-2">{c.ticker}</span>}
+                    {c.expression && (
+                      <span
+                        className={`rounded-full border px-1.5 py-px text-[9px] font-semibold ${EXPRESSION_CHIP[c.expression].cls}`}
+                      >
+                        {EXPRESSION_CHIP[c.expression].label}
+                      </span>
+                    )}
+                  </div>
+                  {/* Read-through is shown SEPARATELY and labelled, never as the
+                      company's own ticker — it is manufacturing/distribution
+                      margin, not brand ownership. */}
+                  {!c.ticker && c.readThrough?.length ? (
+                    <div className="mt-0.5 flex flex-col gap-px">
+                      {c.readThrough.map((rt) => {
+                        const via = KBEAUTY_COMPANIES.find((x) => x.id === rt.companyId);
+                        if (!via?.ticker) return null;
+                        const label =
+                          rt.relation === "equity_stake"
+                            ? `equity stake ${rt.stakePct}%${rt.consolidated === false ? " · equity-method (net income only, not revenue)" : ""}`
+                            : rt.relation === "odm"
+                              ? "manufactures for it (manufacturing margin)"
+                              : "distributes it (distribution margin)";
+                        return (
+                          <p key={`${rt.companyId}-${rt.relation}`} className="text-[10px] text-text-dim">
+                            <span className="text-text-faint">via</span> {via.nameEn}{" "}
+                            <span className="num text-accent-2">{via.ticker}</span>
+                            <span className="text-text-faint"> — {label}</span>
+                            {!rt.disclosed && <span className="text-accent-3"> · reported, not disclosed</span>}
+                          </p>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+
+                  {/* Slots held per period — the trajectory Silicon2's slide doesn't show. */}
+                  <div className="mt-1.5 grid grid-cols-5 gap-1">
+                    {c.perPeriod.map(({ period, ranks }) => (
+                      <div key={period} className="rounded border border-border/60 bg-panel-2/40 px-1.5 py-1">
+                        <div className="text-[8px] uppercase tracking-wider text-text-faint">
+                          {period}
+                        </div>
+                        <div className="num text-[12px] font-semibold text-text">
+                          {ranks.length || <span className="text-text-faint">—</span>}
+                        </div>
+                        <div className="num text-[9px] text-text-dim">
+                          {ranks.length ? ranks.map((r) => `#${r}`).join(" ") : " "}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-text-dim">
+                    {[...c.brands].sort().map((b) => (
+                      <span key={b}>
+                        {b}
+                        <span className="num text-text-faint">
+                          {" "}
+                          {brandTrajectory(b)
+                            .map((r) => (r ? `${r}` : "·"))
+                            .join("→")}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

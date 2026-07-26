@@ -19,7 +19,7 @@ import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { RegimeStrip } from "@/components/RegimeStrip";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
-import { KBeautyUniversePanel } from "@/components/kbeauty/KBeautyUniversePanel";
+import { KBeautyBoard } from "@/components/kbeauty/KBeautyBoard";
 import { PMLensHome } from "@/components/home/PMLensHome";
 import { SnapshotStoreProvider } from "@/components/biopharma/trialChange/SnapshotStoreProvider";
 import { useWatchlists } from "@/lib/useWatchlists";
@@ -462,10 +462,11 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       )}
       {view === "kbeauty" && (
         <main className="flex-1 overflow-hidden bg-panel">
-          {/* Phase 1 = the Universe map only (brand → company → ticker). The
-              customs/pipeline/shelf lanes land in later phases; nothing here
-              ingests data yet, so there is no freshness state to fake. */}
-          <KBeautyUniversePanel onSelect={jumpTo} />
+          {/* Billboard (Top-100 rankings + changes) is the product; Universe
+              (brand → company → ticker) is the join key behind it. The shelf
+              currently reads one real captured ladder held as a fixture, so it
+              renders as a baseline — no scheduled collector yet. */}
+          <KBeautyBoard onSelect={jumpTo} />
         </main>
       )}
       {view === "calendar" && (
