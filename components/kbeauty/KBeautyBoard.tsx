@@ -55,7 +55,13 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           </button>
         ))}
         <span className="ml-auto text-[10px] uppercase tracking-wider text-text-faint">
-          {tab === "skus" || tab === "bump" ? "5 marketplaces · snapshot, not yet scheduled" : tab === "ranking" ? "Annual · Silicon2 IR" : "Coverage map"}
+          {tab === "skus" || tab === "bump"
+            ? ladders.data?.source === "banked"
+              ? `5 marketplaces · banked ${ladders.data.capturedAt ?? ""}`
+              : "5 marketplaces · demo snapshot, collector not yet run"
+            : tab === "ranking"
+              ? "Annual · Silicon2 IR"
+              : "Coverage map"}
         </span>
       </nav>
 
