@@ -19,6 +19,7 @@ import { MoversPanel } from "@/components/MoversPanel";
 import { CalendarPanel } from "@/components/CalendarPanel";
 import { RegimeStrip } from "@/components/RegimeStrip";
 import { BiopharmaBoard } from "@/components/biopharma/BiopharmaBoard";
+import { KBeautyBoard } from "@/components/kbeauty/KBeautyBoard";
 import { PMLensHome } from "@/components/home/PMLensHome";
 import { SnapshotStoreProvider } from "@/components/biopharma/trialChange/SnapshotStoreProvider";
 import { useWatchlists } from "@/lib/useWatchlists";
@@ -28,7 +29,7 @@ import { isCommoditySymbol } from "@/lib/commodities";
 import { PRESETS } from "@/lib/presets";
 import type { BoardContext, MarketId } from "@/lib/marketSession";
 
-export type View = "home" | "equity" | "crypto" | "commodity" | "heatmap" | "calendar" | "portfolio" | "biopharma";
+export type View = "home" | "equity" | "crypto" | "commodity" | "heatmap" | "calendar" | "portfolio" | "biopharma" | "kbeauty";
 
 /** Initial dashboard state derived from the URL by the route-wrapper pages, so a
  * deep link / refresh lands on the right view. Live navigation then keeps the
@@ -50,6 +51,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "commodity", label: "Commodities" },
   { id: "heatmap", label: "Heatmap" },
   { id: "biopharma", label: "Biopharma" },
+  { id: "kbeauty", label: "K-Beauty" },
   { id: "calendar", label: "Calendar" },
   { id: "portfolio", label: "Portfolio" },
 ];
@@ -360,7 +362,9 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
             ? { board: "portfolio" }
             : view === "biopharma"
               ? { board: "biopharma" }
-              : { board: "calendar" };
+              : view === "kbeauty"
+                ? { board: "equity", symbol: activeEquity }
+                : { board: "calendar" };
 
   return (
     // The trial-change store provider is hoisted here (above both Home and the
@@ -454,6 +458,15 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
           {/* Biopharma sub-state (subtab / pipeline company / window) is driven by
               the URL via usePathname inside the board — shareable + Back/Forward. */}
           <BiopharmaBoard />
+        </main>
+      )}
+      {view === "kbeauty" && (
+        <main className="flex-1 overflow-hidden bg-panel">
+          {/* Billboard (Top-100 rankings + changes) is the product; Universe
+              (brand → company → ticker) is the join key behind it. The shelf
+              currently reads one real captured ladder held as a fixture, so it
+              renders as a baseline — no scheduled collector yet. */}
+          <KBeautyBoard onSelect={jumpTo} />
         </main>
       )}
       {view === "calendar" && (
