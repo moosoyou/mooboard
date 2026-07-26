@@ -2,32 +2,34 @@ import { NextResponse } from "next/server";
 import { LADDERS_5MK, LADDERS_PRIOR } from "@/lib/kbeauty/fixtures/ladders5mk";
 import { aliasesFrom, attributeTitle } from "@/lib/kbeauty/attribution";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import { getLatestPair, hasBankedData } from "@/lib/kbeauty/shelfStore.supabase";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 
-// Node runtime: the ladder fixture is server-only so it never enters the
-// client bundle (~6,300 lines of captured slots).
+// Node runtime: both the store and the ladder fixture are server-only, so none
+// of this data enters the client bundle.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 20;
 
 /**
- * Amazon Top-100 ladders for the K-beauty board — latest capture plus the
- * prior one, so the client can diff them.
+ * Amazon Top-100 ladders for the K-beauty board — latest capture plus the prior
+ * one, so the client can diff them.
  *
- * Currently reads a committed fixture of two real captures. When the scheduled
- * collector lands this route swaps to reading banked rows from Supabase and the
- * client contract is unchanged — which is the point of putting it behind a
- * route rather than importing the data directly into a component.
+ * Reads BANKED rows once the collector has run, and falls back to the committed
+ * two-day fixture until then, so the board is never blank. `source` says which,
+ * and the UI surfaces it — a demo snapshot and live data must not be
+ * indistinguishable.
  *
  * Brand attribution runs HERE, at read time, against the live universe map —
- * never pre-baked into the stored ladder. That matters: a ladder with brands
- * frozen in cannot pick up a brand added to universe.ts later, and that exact
- * staleness once hid 10 charting SKUs (Dr.Althea, celimax, Dr.Melaxin and
- * others were in the map but unmatched in the data). Re-attributing on every
- * read makes the map the single source of truth.
+ * never pre-baked into stored rows. A ladder with brands frozen in cannot pick
+ * up a brand added to universe.ts later, and that exact staleness once hid 10
+ * charting SKUs whose brands were already mapped. Re-attributing on every read
+ * makes the map the single source of truth and retro-fits the whole history.
  */
-
-/** Re-attribute every titled slot against the current universe. */
-function attribute(captures: Record<string, ShelfCapture>, aliases: ReturnType<typeof aliasesFrom>) {
+function attribute(
+  captures: Record<string, ShelfCapture>,
+  aliases: ReturnType<typeof aliasesFrom>,
+): Record<string, ShelfCapture> {
   const out: Record<string, ShelfCapture> = {};
   for (const [market, cap] of Object.entries(captures)) {
     out[market] = {
@@ -41,18 +43,31 @@ function attribute(captures: Record<string, ShelfCapture>, aliases: ReturnType<t
   }
   return out;
 }
+
 export async function GET() {
+  const aliases = aliasesFrom(KBEAUTY_COMPANIES);
   try {
-    const aliases = aliasesFrom(KBEAUTY_COMPANIES);
-    return NextResponse.json({
-      latest: attribute(LADDERS_5MK, aliases),
-      prior: attribute(LADDERS_PRIOR, aliases),
-      source: "fixture",
-      capturedAt: LADDERS_5MK.US?.date ?? null,
-    });
+    if (await hasBankedData()) {
+      const { latest, prior } = await getLatestPair();
+      if (Object.keys(latest).length > 0) {
+        return NextResponse.json({
+          latest: attribute(latest, aliases),
+          prior: attribute(prior, aliases),
+          source: "banked",
+          capturedAt: Object.values(latest)[0]?.date ?? null,
+        });
+      }
+    }
   } catch (e) {
-    // Fail loud: a broken read must surface as an error the board can render
-    // honestly, never as an empty set that would read as "no SKUs charting".
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    // A store failure must not silently degrade to the fixture and present a
+    // frozen snapshot as if it were live. Say so.
+    return NextResponse.json({ error: `store read failed: ${String(e)}` }, { status: 500 });
   }
+
+  return NextResponse.json({
+    latest: attribute(LADDERS_5MK, aliases),
+    prior: attribute(LADDERS_PRIOR, aliases),
+    source: "fixture",
+    capturedAt: LADDERS_5MK.US?.date ?? null,
+  });
 }

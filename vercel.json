@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/regulatory-snapshots",
       "schedule": "15 */6 * * *"
+    },
+    {
+      "path": "/api/cron/kbeauty-shelf",
+      "schedule": "0 22 * * *"
     }
   ]
 }

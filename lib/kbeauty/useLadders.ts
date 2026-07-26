@@ -6,7 +6,8 @@ import type { ShelfCapture } from "./shelf";
 export interface LaddersPayload {
   latest: Record<string, ShelfCapture>;
   prior: Record<string, ShelfCapture>;
-  source: string;
+  /** "banked" = live collector rows, "fixture" = the committed demo snapshot. */
+  source: "banked" | "fixture" | string;
   capturedAt: string | null;
 }
 
