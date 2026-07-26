@@ -483,15 +483,15 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
         <span>© {new Date().getFullYear()} Mooboard. Built by Moo.</span>
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 uppercase tracking-wider">Follow</span>
+          <span className="shrink-0 uppercase tracking-wider">Channel</span>
           <a
-            href="https://x.com/mooboard_xyz"
+            href="https://t.me/moosoyoo"
             target="_blank"
             rel="noopener noreferrer"
             className="select-all break-all font-mono text-text-dim transition-colors hover:text-accent"
-            title="Mooboard on X / Twitter"
+            title="Mooboard on Telegram"
           >
-            @mooboard_xyz
+            @moosoyoo
           </a>
         </span>
         <span className="hidden truncate sm:inline">

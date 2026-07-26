@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
 import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 
 /**
@@ -322,6 +323,7 @@ export function RankArrows({
               {shown.map((m) => {
                 const res = resolveBrand(idx, m.brand, captures[markets[0]].date);
                 const ticker = res?.company.listed ? res.company.ticker : undefined;
+                const href = productUrl(m.market, m.asin);
                 return (
                   <li
                     key={`${m.market}-${m.asin}`}
@@ -337,9 +339,25 @@ export function RankArrows({
                           <span className="truncate text-[11px] font-semibold text-text">{m.brand}</span>
                         )}
                       </div>
-                      <p className="truncate text-[9px] text-text-faint" title={m.title}>
-                        {m.title ?? m.asin}
-                      </p>
+                      {/* Links to the listing this move was measured on.
+                          stopPropagation so it does not also fire the row's
+                          jump-to-ticker handler. */}
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title={`${m.title ?? m.asin} — open on ${MARKET_LABEL[m.market] ?? m.market}`}
+                          className="block truncate text-[9px] text-text-faint underline-offset-2 hover:text-accent-2 hover:underline"
+                        >
+                          {m.title ?? m.asin}
+                        </a>
+                      ) : (
+                        <p className="truncate text-[9px] text-text-faint" title={m.title}>
+                          {m.title ?? m.asin}
+                        </p>
+                      )}
                     </div>
 
                     <ArrowTrack move={m} />

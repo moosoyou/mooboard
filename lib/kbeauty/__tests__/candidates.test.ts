@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+import { rankCandidates, tierOf, type CandidateSlot } from "../candidates";
+import { aliasesFrom, attributeTitle } from "../attribution";
+import { KBEAUTY_COMPANIES } from "../universe";
+
+/**
+ * Titles below are REAL, taken from a live five-marketplace capture. The point
+ * of using real ones is that the hard cases here are the ones that actually
+ * occurred: a Korean brand whose title says nothing about Korea (Erborian), and
+ * a French pharmacy brand whose title says "Centella Asiatica" (La Roche-Posay).
+ */
+const ERBORIAN_CC =
+  "Erborian - CC Crème à la Centella Asiatica - Maquillage et Soin Illuminateur du Teint";
+const ERBORIAN_BB = "Erborian - BB Crème au Ginseng 5-en-1 - Soin Teinté Perfecteur";
+const LRP_CICAPLAST =
+  "La Roche-Posay Cicaplast Balm B5 Skin Barrier Repair Cream with Centella Asiatica";
+const MAYBELLINE = "Maybelline New York Sky High Mascara für extreme Länge & volles Volumen";
+const DALBA = "d'alba Piedmont Trufa Blanca Double Serum Spray Facial Hidratante";
+
+const slot = (o: Partial<CandidateSlot> & { asin: string }): CandidateSlot => ({
+  marketplace: "US",
+  date: "2026-07-26",
+  rank: 50,
+  ...o,
+});
+
+/** The real predicate, built from the real universe map. */
+const aliases = aliasesFrom(KBEAUTY_COMPANIES);
+const isKnown = (t: string) => attributeTitle(t, aliases) != null;
+
+describe("rankCandidates", () => {
+  it("never proposes a SKU that already resolves to a mapped brand", () => {
+    const r = rankCandidates(
+      [slot({ asin: "B0DALBA0001", title: DALBA }), slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC })],
+      isKnown,
+    );
+    expect(r.knownSkus).toBe(1);
+    expect(r.candidates.map((c) => c.asin)).toEqual(["B0ERBOR0001"]);
+  });
+
+  it("counts bare slots separately — they cannot be judged, so they are not candidates", () => {
+    const r = rankCandidates(
+      [slot({ asin: "B0BARE00001" }), slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC })],
+      isKnown,
+    );
+    expect(r.bareSlots).toBe(1);
+    expect(r.scannedSlots).toBe(1);
+    expect(r.candidates).toHaveLength(1);
+  });
+
+  it("groups one ASIN across marketplaces into a single candidate", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC, marketplace: "FR", rank: 21 }),
+        slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC, marketplace: "ES", rank: 27 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates).toHaveLength(1);
+    expect(r.candidates[0].markets).toEqual(["ES", "FR"]);
+    expect(r.candidates[0].bestRank).toBe(21);
+    expect(r.candidates[0].bestMarket).toBe("FR");
+    expect(r.candidates[0].sightings).toBe(2);
+    expect(r.candidates[0].days).toBe(1);
+  });
+
+  it("counts DISTINCT capture dates as persistence, not raw sightings", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "FR", date: "2026-07-26" }),
+        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "ES", date: "2026-07-26" }),
+        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "FR", date: "2026-07-27" }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].days).toBe(2);
+    expect(r.candidates[0].sightings).toBe(3);
+    expect(r.dates).toEqual(["2026-07-27", "2026-07-26"]);
+  });
+
+  /**
+   * THE LOAD-BEARING ORDERING RULE. A flat weighted sum ranked a #1 Maybelline
+   * above a #64 Erborian, because 100 ranks of position outweighed one
+   * formulation hint. Rank must order within a tier and never across one — the
+   * queue exists to surface possible Korean brands, and a chart-topping mascara
+   * is not a better lead than a mid-ladder Korean one.
+   */
+  it("never lets a signal-free #1 outrank a signalled #64", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0MAYBE0001", title: MAYBELLINE, marketplace: "DE", rank: 1 }),
+        slot({ asin: "B0ERBOR0002", title: ERBORIAN_BB, marketplace: "FR", rank: 64 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].asin).toBe("B0ERBOR0002");
+    expect(r.candidates[0].tier).toBe(1);
+    expect(r.candidates[1].tier).toBe(0);
+  });
+
+  it("ranks evidence of Korea above a formulation hint", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0WEAK00001", title: LRP_CICAPLAST, rank: 3 }),
+        slot({ asin: "B0STRONG001", title: "Mediheal Korean Sheet Mask Set", rank: 90 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].asin).toBe("B0STRONG001");
+    expect(r.candidates[0].strong).toContain("Korea");
+    expect(r.candidates[1].tier).toBe(1);
+  });
+
+  it("treats Hangul in a title as strong evidence", () => {
+    // Deliberately NOT a mapped brand — "아누아" would resolve to Anua and be
+    // filtered out before scoring, which would test nothing.
+    const r = rankCandidates([slot({ asin: "B0HAN000001", title: "가나다 수분 크림 250ml" })], isKnown);
+    expect(r.candidates[0].strong).toContain("Hangul");
+    expect(r.candidates[0].tier).toBe(2);
+  });
+
+  it("detects Korea across the collected locales, not just English", () => {
+    for (const t of [
+      "Crème coréenne à la Centella",
+      "Serum coreano de caracol",
+      "Koreanische Gesichtsmaske",
+      "Made in Korea Facial Essence",
+    ]) {
+      const r = rankCandidates([slot({ asin: "B0LOCALE001", title: t })], isKnown);
+      expect(r.candidates[0].strong, t).toContain("Korea");
+      expect(r.candidates[0].tier, t).toBe(2);
+    }
+  });
+
+  /**
+   * `\b` is ASCII-only, so an accented letter reads as a word boundary and
+   * `\bcorée\w*\b` matched inside French "décorée" — a decorated candle scored
+   * as evidence of Korea, in the highest-confidence tier. Unicode boundaries fix
+   * it without losing the inflected forms that make the signal work at all.
+   */
+  it("does not read Korea out of unrelated accented words", () => {
+    for (const t of ["Bougie décorée à la main", "Boîte décorée pour cadeaux", "Corps décoré"]) {
+      const r = rankCandidates([slot({ asin: "B0FALSE0001", title: t })], isKnown);
+      expect(r.candidates[0].strong, t).not.toContain("Korea");
+    }
+  });
+
+  /**
+   * THE LOCALE RULE. The same ASIN is titled differently in every marketplace
+   * and only some of those titles say "coreano"/"coréen" — both Centellian 24
+   * and Mizon were found by their SPANISH titles alone. Judging one title per
+   * ASIN made the outcome depend on which row the database returned first.
+   */
+  it("unions signals across every locale, not just the first row seen", () => {
+    const forwards = rankCandidates(
+      [
+        slot({ asin: "B0MULTI0001", title: "Madeca Crema Time Reverse 50ml", marketplace: "DE", rank: 61 }),
+        slot({ asin: "B0MULTI0001", title: "Madeca Crema Time Reverse, cuidado de la piel coreano", marketplace: "ES", rank: 70 }),
+      ],
+      isKnown,
+    );
+    const backwards = rankCandidates(
+      [
+        slot({ asin: "B0MULTI0001", title: "Madeca Crema Time Reverse, cuidado de la piel coreano", marketplace: "ES", rank: 70 }),
+        slot({ asin: "B0MULTI0001", title: "Madeca Crema Time Reverse 50ml", marketplace: "DE", rank: 61 }),
+      ],
+      isKnown,
+    );
+    for (const r of [forwards, backwards]) {
+      expect(r.candidates).toHaveLength(1);
+      expect(r.candidates[0].strong).toContain("Korea");
+      expect(r.candidates[0].tier).toBe(2);
+      // The shown title must be the one carrying the evidence, and the link
+      // follows the shown title — never the best-ranked market.
+      expect(r.candidates[0].titleMarket).toBe("ES");
+      expect(r.candidates[0].title).toContain("coreano");
+      expect(r.candidates[0].bestMarket).toBe("DE");
+    }
+  });
+
+  it("treats a SKU known in ANY locale as known, never queueing it from another", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0DALBA0001", title: "Doppelserum Weisse Trüffel 100ml", marketplace: "DE" }),
+        slot({ asin: "B0DALBA0001", title: DALBA, marketplace: "ES" }),
+      ],
+      isKnown,
+    );
+    expect(r.knownSkus).toBe(1);
+    expect(r.candidates).toHaveLength(0);
+    expect(r.unmappedSkus).toBe(0);
+  });
+
+  it("counts SKUs and slots in separate units so a ratio never mixes them", () => {
+    // One product, five marketplace-days. That is ONE unmapped SKU.
+    const spread = ["US", "UK", "DE", "FR", "ES"].map((m) =>
+      slot({ asin: "B0SPREAD001", title: MAYBELLINE, marketplace: m }),
+    );
+    const r = rankCandidates(spread, isKnown);
+    expect(r.scannedSlots).toBe(5);
+    expect(r.unmappedSkus).toBe(1);
+    expect(r.candidates).toHaveLength(1);
+  });
+
+  it("tierOf ranks evidence over hints over nothing", () => {
+    expect(tierOf(["Korea"], [])).toBe(2);
+    expect(tierOf(["Korea"], ["ginseng"])).toBe(2);
+    expect(tierOf([], ["ginseng"])).toBe(1);
+    expect(tierOf([], [])).toBe(0);
+  });
+
+  /** La Roche-Posay is the false positive the tiering has to tolerate: it is
+   *  correctly surfaced as a weak lead and correctly NOT called Korean. */
+  it("marks an ingredient-only match as a hint, never as evidence", () => {
+    const r = rankCandidates([slot({ asin: "B0LRP000001", title: LRP_CICAPLAST })], isKnown);
+    expect(r.candidates[0].strong).toEqual([]);
+    expect(r.candidates[0].weak).toContain("centella/cica");
+    expect(r.candidates[0].tier).toBe(1);
+  });
+
+  it("reports the signalled subset, since most unrecognised SKUs are simply not K-beauty", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B01", title: MAYBELLINE }),
+        slot({ asin: "B02", title: "The Ordinary Glycolic Acid 7% Exfoliating Toner" }),
+        slot({ asin: "B03", title: ERBORIAN_CC }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates).toHaveLength(3);
+    expect(r.signalled).toBe(1);
+  });
+
+  /**
+   * Truncation must only ever drop noise. Because the sort is tier-first, a
+   * signalled candidate cannot be pushed out by unsignalled ones no matter how
+   * many there are — on live data 164 candidates were held back and all six
+   * signalled ones survived. If the sort ever became a flat score, a busy day
+   * could silently truncate the only lead worth reading.
+   */
+  it("never truncates a signalled candidate while keeping an unsignalled one", () => {
+    const noise = Array.from({ length: 40 }, (_, i) =>
+      slot({ asin: `B0NOISE${String(i).padStart(3, "0")}`, title: `Plain Beauty Item ${i}`, rank: 1 }),
+    );
+    const lead = slot({ asin: "B0LEAD00001", title: "Mizon Korean Snail Repair Cream", rank: 99 });
+    const r = rankCandidates([...noise, lead], isKnown, 5);
+    expect(r.candidates).toHaveLength(5);
+    expect(r.candidates[0].asin).toBe("B0LEAD00001");
+    expect(r.truncated).toBe(36);
+  });
+
+  it("truncates to the limit and says how many it held back", () => {
+    const slots = Array.from({ length: 10 }, (_, i) =>
+      slot({ asin: `B0000000${i}0`, title: `Generic Beauty Product ${i}`, rank: i + 1 }),
+    );
+    const r = rankCandidates(slots, isKnown, 4);
+    expect(r.candidates).toHaveLength(4);
+    expect(r.truncated).toBe(6);
+  });
+
+  it("backfills an image from a later sighting when the first slot had none", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0IMG000001", title: ERBORIAN_CC, marketplace: "FR" }),
+        slot({ asin: "B0IMG000001", title: ERBORIAN_CC, marketplace: "ES", image: "https://img/x.jpg" }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].image).toBe("https://img/x.jpg");
+  });
+
+  it("returns an empty, honest report for an empty window", () => {
+    const r = rankCandidates([], isKnown);
+    expect(r).toMatchObject({
+      candidates: [],
+      scannedSlots: 0,
+      bareSlots: 0,
+      knownSkus: 0,
+      unmappedSkus: 0,
+      signalled: 0,
+      truncated: 0,
+      dates: [],
+    });
+  });
+});
