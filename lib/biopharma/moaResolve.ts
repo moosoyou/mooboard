@@ -19,6 +19,38 @@ const CONCURRENCY = 8;
  * the request budget; file-hits are free and uncapped. */
 const MAX_LIVE_PER_PIPELINE = 120;
 
+/**
+ * Wall-clock ceiling on live lookups for one call.
+ *
+ * WHY A COUNT CAP IS NOT ENOUGH. MAX_LIVE_PER_PIPELINE bounds how MANY network
+ * lookups happen, not how LONG they take, so its real cost is a function of
+ * ChEMBL's latency — which is not ours to control. Measured 2026-08-12 with
+ * EMBL-EBI degraded to ~1.7–4.8s per call (normally ~300ms): 354ms per name, so
+ * the 120-lookup budget alone came to ~42s against the pipeline route's 30s
+ * maxDuration. Every /api/biopharma/pipeline request 504'd, for every symbol.
+ *
+ * The failure was silent by design and that is what made it bad: pipeline.ts
+ * wraps this call in a try/catch commented "never fails the pipeline", but
+ * nothing ever threw. It simply took too long, and the ROUTE died around it —
+ * an optional enrichment taking out the required trial data, which CT.gov had
+ * already returned in ~1.4s.
+ *
+ * So the bound has to be time, not count. Past the deadline no new live lookup
+ * starts and no in-flight one outlives it; the free file/cache tier keeps
+ * resolving every remaining name, because that tier is offline and costs
+ * nothing. The result degrades to "some assets show area only" — which is
+ * exactly how the matrix already renders an asset with no verified target.
+ */
+const LIVE_DEADLINE_MS = 8000;
+
+/** Shared per-call state: how many live lookups remain, and when live work must
+ *  stop. `deadline` is an absolute epoch ms so every concurrent worker honours
+ *  the same instant. */
+interface LiveBudget {
+  live: number;
+  deadline: number;
+}
+
 const liveCache = new Map<string, MoaResult | null>();
 const targetCache = new Map<string, { gene: string | null; prefName: string | null } | null>();
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -31,9 +63,13 @@ const clean = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-async function getJson(url: string): Promise<unknown | null> {
+async function getJson(url: string, deadline: number): Promise<unknown | null> {
+  // Clamp the per-request timeout to whatever is left of the call's budget, so a
+  // fetch started just under the deadline cannot run FETCH_TIMEOUT past it.
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return null; // treated as transient — never cached as a miss
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+  const t = setTimeout(() => controller.abort(), Math.min(FETCH_TIMEOUT, remaining));
   try {
     const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json" }, signal: controller.signal });
     if (!r.ok) return r.status === 404 ? { __empty: true } : null;
@@ -45,11 +81,11 @@ async function getJson(url: string): Promise<unknown | null> {
   }
 }
 
-async function resolveMolecule(name: string): Promise<string | null | undefined> {
+async function resolveMolecule(name: string, deadline: number): Promise<string | null | undefined> {
   const enc = encodeURIComponent(name);
   let networkOk = false;
   for (const filter of [`pref_name__iexact=${enc}`, `molecule_synonyms__molecule_synonym__iexact=${enc}`]) {
-    const j = await getJson(`${CHEMBL}/molecule?${filter}&format=json&limit=1`);
+    const j = await getJson(`${CHEMBL}/molecule?${filter}&format=json&limit=1`, deadline);
     if (j === null) continue; // transient
     networkOk = true;
     const m = (j as { molecules?: { molecule_chembl_id?: string }[] })?.molecules?.[0];
@@ -58,9 +94,9 @@ async function resolveMolecule(name: string): Promise<string | null | undefined>
   return networkOk ? null : undefined; // null = definitive miss, undefined = transient
 }
 
-async function targetInfo(id: string) {
+async function targetInfo(id: string, deadline: number) {
   if (targetCache.has(id)) return targetCache.get(id)!;
-  const j = await getJson(`${CHEMBL}/target/${id}?format=json`);
+  const j = await getJson(`${CHEMBL}/target/${id}?format=json`, deadline);
   if (j === null) return null;
   const comps = (j as { target_components?: { target_component_synonyms?: { syn_type?: string; component_synonym?: string }[] }[]; pref_name?: string }) ?? {};
   let gene: string | null = null;
@@ -75,17 +111,17 @@ async function targetInfo(id: string) {
   return info;
 }
 
-async function liveChembl(name: string): Promise<MoaResult | null | undefined> {
-  const id = await resolveMolecule(name);
+async function liveChembl(name: string, deadline: number): Promise<MoaResult | null | undefined> {
+  const id = await resolveMolecule(name, deadline);
   if (id === undefined) return undefined; // transient
   if (!id) return null;
-  const j = await getJson(`${CHEMBL}/mechanism?molecule_chembl_id=${id}&format=json`);
+  const j = await getJson(`${CHEMBL}/mechanism?molecule_chembl_id=${id}&format=json`, deadline);
   if (j === null) return undefined;
   const mechs = (j as { mechanisms?: { target_chembl_id?: string; mechanism_of_action?: string; action_type?: string }[] })?.mechanisms ?? [];
   const facts: MoaTargetFact[] = [];
   const seen = new Set<string>();
   for (const m of mechs) {
-    const ti = m.target_chembl_id ? await targetInfo(m.target_chembl_id) : null;
+    const ti = m.target_chembl_id ? await targetInfo(m.target_chembl_id, deadline) : null;
     const key = ti?.gene ?? ti?.prefName ?? m.target_chembl_id ?? "";
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -98,10 +134,12 @@ async function liveChembl(name: string): Promise<MoaResult | null | undefined> {
 /** Resolve one asset's target. Files → in-memory → live ChEMBL, trying both the
  * raw name and a cleaned form (parentheticals/dose stripped). `budget` caps live
  * lookups; file/cache hits are free regardless of budget. */
-async function resolveOne(name: string, budget: { live: number }): Promise<MoaResult | null> {
+async function resolveOne(name: string, budget: LiveBudget): Promise<MoaResult | null> {
   const cleaned = clean(name);
   const cands = cleaned && cleaned.toLowerCase() !== name.toLowerCase() ? [name, cleaned] : [name];
 
+  // Tier 1 — generated files. Offline and free, so it runs for every name no
+  // matter how exhausted the live budget is.
   for (const cand of cands) {
     const fromFile = moaTarget(cand);
     if (fromFile) return fromFile;
@@ -110,22 +148,49 @@ async function resolveOne(name: string, budget: { live: number }): Promise<MoaRe
   if (liveCache.has(key)) return liveCache.get(key)!;
 
   let sawTransient = false;
+  let skipped = false;
   for (const cand of cands) {
-    if (budget.live <= 0) break; // over budget this request; retry next cache window
+    // Out of lookups, or out of time. Either way this name was never actually
+    // checked, so it must not be recorded as an answer.
+    if (budget.live <= 0 || Date.now() >= budget.deadline) {
+      skipped = true;
+      break;
+    }
     budget.live -= 1;
-    const live = await liveChembl(cand);
+    const live = await liveChembl(cand, budget.deadline);
     if (live === undefined) { sawTransient = true; continue; } // transient — keep trying
     if (live) { liveCache.set(key, live); return live; }
     // definitive miss for this candidate → try the next
   }
-  if (!sawTransient) liveCache.set(key, null); // all candidates definitively missed
+  // Cache a null ONLY when every candidate was genuinely checked and genuinely
+  // missed. Previously the budget-exhausted break fell through to this line with
+  // sawTransient still false, so the first over-budget name — and every name
+  // after it — was cached as "definitively has no target" for the life of the
+  // instance. The comment above the break said "retry next cache window"; the
+  // code made sure it never would. The deadline hits that same path far more
+  // often, which would have turned a slow ChEMBL into permanently blank targets.
+  if (!sawTransient && !skipped) liveCache.set(key, null);
   return null;
 }
 
-/** Resolve targets for a list of asset names with bounded concurrency. */
-export async function resolveTargets(names: string[]): Promise<Map<string, MoaResult | null>> {
+/**
+ * Resolve targets for a list of asset names, bounded in BOTH count and time.
+ *
+ * `deadlineMs` caps how long live ChEMBL work may take; names not reached in
+ * time fall back to the file/cache tier and otherwise resolve to null, which the
+ * matrix renders as "no verified target" — the same as a definitive miss. Pass a
+ * larger value from batch contexts (crons, scripts) that are not racing a
+ * request timeout.
+ */
+export async function resolveTargets(
+  names: string[],
+  opts: { deadlineMs?: number } = {},
+): Promise<Map<string, MoaResult | null>> {
   const out = new Map<string, MoaResult | null>();
-  const budget = { live: MAX_LIVE_PER_PIPELINE };
+  const budget: LiveBudget = {
+    live: MAX_LIVE_PER_PIPELINE,
+    deadline: Date.now() + (opts.deadlineMs ?? LIVE_DEADLINE_MS),
+  };
   let i = 0;
   const workers = Array.from({ length: CONCURRENCY }, async () => {
     while (i < names.length) {
