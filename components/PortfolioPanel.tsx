@@ -203,7 +203,7 @@ export function PortfolioPanel({
     <div className="flex h-full flex-col overflow-y-auto">
       {/* Base currency */}
       <div className="flex items-center gap-2 border-b border-border px-4 py-1.5">
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">
+        <span className="text-label uppercase tracking-wider text-text-faint">
           Base currency
         </span>
         <select
@@ -217,7 +217,7 @@ export function PortfolioPanel({
             </option>
           ))}
         </select>
-        <span className="text-[10px] text-text-faint">
+        <span className="text-label text-text-faint">
           holdings converted at live FX
         </span>
       </div>
@@ -244,8 +244,8 @@ export function PortfolioPanel({
       <div className="border-b border-border px-4 py-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-text-faint">Exposure Lens</div>
-            <div className="mt-0.5 text-[11px] text-text-dim">
+            <div className="text-label uppercase tracking-wider text-text-faint">Exposure Lens</div>
+            <div className="mt-0.5 text-data text-text-dim">
               {exposure.connected
                 ? "Computed from entered holdings, live quotes, and selected base-currency FX."
                 : "No portfolio weights connected yet — watchlists are not treated as exposure."}
@@ -253,7 +253,7 @@ export function PortfolioPanel({
           </div>
           <div className="flex flex-wrap gap-1">
             {exposure.chips.map((chip) => (
-              <span key={chip} className="rounded-full border border-border bg-panel-2 px-2 py-0.5 text-[9px] uppercase tracking-wider text-text-faint">
+              <span key={chip} className="rounded-full border border-border bg-panel-2 px-2 py-0.5 text-meta uppercase tracking-wider text-text-faint">
                 {chip}
               </span>
             ))}
@@ -287,11 +287,11 @@ export function PortfolioPanel({
                 href="/biopharma/catalyst"
                 className="block rounded-lg border border-border bg-panel p-2.5 transition hover:border-accent/35 hover:bg-panel-2/40"
               >
-                <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma links</div>
+                <div className="text-meta uppercase tracking-wider text-text-faint">Biopharma links</div>
                 <div className="num mt-1 text-sm font-semibold text-text">
                   {exposure.biopharmaLinks.linkedHoldingCount || "—"}
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-[10px] text-text-faint">
+                <div className="mt-0.5 line-clamp-2 text-label text-text-faint">
                   {exposure.biopharmaLinks.linkedHoldingCount
                     ? `${fmtWeightPct(exposure.biopharmaLinks.linkedWeight * 100)} weight · ${exposure.biopharmaLinks.catalystCount} catalyst · ${exposure.biopharmaLinks.timingToVerifyCount} verify`
                     : "No exact held-symbol tape/calendar links"}
@@ -299,7 +299,7 @@ export function PortfolioPanel({
               </a>
             </div>
             <RiskLens flags={exposure.riskFlags} />
-            <div className="rounded-lg border border-border/60 bg-panel px-3 py-2 text-[10px] leading-relaxed text-text-faint">
+            <div className="rounded-lg border border-border/60 bg-panel px-3 py-2 text-label leading-relaxed text-text-faint">
               <span className="font-semibold uppercase tracking-wider text-text-dim">How to read this:</span>{" "}
               Weight is each holding&apos;s share of priced portfolio value; day contribution is the holding&apos;s signed impact on today&apos;s portfolio move in basis points; sector/size labels use exact profile or market-cap data only.
             </div>
@@ -308,8 +308,8 @@ export function PortfolioPanel({
                 bucket; nothing is guessed. */}
             <div className="rounded-lg border border-border bg-panel p-2.5">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="text-[9px] uppercase tracking-wider text-text-faint">Composition · by value</div>
-                <div className="text-[9px] text-text-faint">{base}-weighted · today&apos;s move per bucket</div>
+                <div className="text-meta uppercase tracking-wider text-text-faint">Composition · by value</div>
+                <div className="text-meta text-text-faint">{base}-weighted · today&apos;s move per bucket</div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <CompositionAxisView axis={exposure.composition.sector} />
@@ -320,8 +320,8 @@ export function PortfolioPanel({
             </div>
             <div className="rounded-lg border border-border bg-panel p-2.5">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="text-[9px] uppercase tracking-wider text-text-faint">Classification coverage</div>
-                <div className="text-[9px] text-text-faint">Exact profiles only · no fallback matches</div>
+                <div className="text-meta uppercase tracking-wider text-text-faint">Classification coverage</div>
+                <div className="text-meta text-text-faint">Exact profiles only · no fallback matches</div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <CoverageView
@@ -343,8 +343,8 @@ export function PortfolioPanel({
             {exposure.biopharmaLinks.linkedHoldingCount > 0 && (
               <div className="rounded-lg border border-border bg-panel p-2.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="text-[9px] uppercase tracking-wider text-text-faint">Biopharma overlay detail</div>
-                  <a href="/biopharma" className="text-[9px] uppercase tracking-wider text-accent hover:underline">Open Biopharma</a>
+                  <div className="text-meta uppercase tracking-wider text-text-faint">Biopharma overlay detail</div>
+                  <a href="/biopharma" className="text-meta uppercase tracking-wider text-accent hover:underline">Open Biopharma</a>
                 </div>
                 <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                   {exposure.biopharmaLinks.holdings.slice(0, 6).map((item) => (
@@ -356,9 +356,9 @@ export function PortfolioPanel({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="num text-xs font-semibold text-text">{item.symbol}</span>
-                        <span className="num text-[10px] text-text-faint">{fmtWeightPct(item.weight * 100)}</span>
+                        <span className="num text-label text-text-faint">{fmtWeightPct(item.weight * 100)}</span>
                       </div>
-                      <div className="mt-1 text-[10px] text-text-faint">
+                      <div className="mt-1 text-label text-text-faint">
                         {item.tapeEvents.length} tape · {item.catalystRows.length} catalyst
                         {item.catalystRows.some((row) => row.sourceStatus === "timing-to-verify") ? " · timing verify" : ""}
                       </div>
@@ -379,7 +379,7 @@ export function PortfolioPanel({
           for P&L, so a large holding never looks like a loss). */}
       {totals.mkt > 0 && (
         <div className="border-b border-border px-4 py-3">
-          <div className="mb-1.5 text-[10px] uppercase tracking-wider text-text-faint">
+          <div className="mb-1.5 text-label uppercase tracking-wider text-text-faint">
             Allocation
           </div>
           {(() => {
@@ -404,7 +404,7 @@ export function PortfolioPanel({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                   {alloc.map((r) => (
-                    <span key={r.id} className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-dim">
+                    <span key={r.id} className="flex min-w-0 items-center gap-1.5 text-label text-text-dim">
                       <span className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: r.color }} />
                       <span className="hidden min-w-0 items-center gap-1.5 sm:flex">
                         <span className="max-w-[140px] truncate font-semibold text-text">{r.displayName}</span>
@@ -412,7 +412,7 @@ export function PortfolioPanel({
                       </span>
                       <span className="flex min-w-0 items-baseline gap-1 sm:hidden">
                         <span className="max-w-[112px] truncate font-semibold text-text">{r.displayName}</span>
-                        <span className="num shrink-0 text-[9px] text-text-faint">{r.symbol}</span>
+                        <span className="num shrink-0 text-meta text-text-faint">{r.symbol}</span>
                       </span>
                       <span className="num shrink-0">{r.pct.toFixed(1)}%</span>
                     </span>
@@ -432,10 +432,10 @@ export function PortfolioPanel({
       >
         <div className="col-span-2 flex items-center justify-between gap-2 sm:basis-full">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-text-faint">
+            <div className="text-label uppercase tracking-wider text-text-faint">
               {editingId ? "Edit holding" : "Add holding"}
             </div>
-            <div className="text-[10px] text-text-faint">
+            <div className="text-label text-text-faint">
               {editingId
                 ? "Update shares, average cost, or symbol without deleting the row."
                 : "Search by ticker/company, then enter shares and average cost."}
@@ -445,7 +445,7 @@ export function PortfolioPanel({
             <button
               type="button"
               onClick={cancelEdit}
-              className="rounded border border-border px-2 py-1 text-[10px] text-text-dim hover:border-border-strong hover:text-text"
+              className="rounded border border-border px-2 py-1 text-label text-text-dim hover:border-border-strong hover:text-text"
             >
               Cancel edit
             </button>
@@ -494,7 +494,7 @@ export function PortfolioPanel({
 
       {/* Holdings */}
       <div className="min-w-0">
-        <div className="hidden grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_120px] gap-2 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint sm:grid">
+        <div className="hidden grid-cols-[1.8fr_0.7fr_1fr_1.1fr_1.2fr_120px] gap-2 border-b border-border px-4 py-2 text-label uppercase tracking-wider text-text-faint sm:grid">
           <span>Company</span>
           <span className="text-right">Shares</span>
           <span className="text-right">Last</span>
@@ -519,14 +519,14 @@ export function PortfolioPanel({
             <div className="min-w-0">
               <div className="sm:hidden">
                 <div className="truncate text-base font-semibold text-text">{r.displayName}</div>
-                <div className="num truncate text-[10px] text-text-faint">{r.symbol}</div>
-                <div className="num mt-0.5 truncate text-[10px] text-text-faint">
+                <div className="num truncate text-label text-text-faint">{r.symbol}</div>
+                <div className="num mt-0.5 truncate text-label text-text-faint">
                   {r.shares} sh · avg {fmtPrice(r.costBasis)} {r.ccy}
                 </div>
               </div>
               <div className="hidden sm:block">
                 <div className="truncate font-semibold text-text">{r.displayName}</div>
-                <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-text-faint">
+                <div className="flex min-w-0 items-center gap-1.5 text-label text-text-faint">
                   <span className="num shrink-0 rounded border border-border bg-panel-2 px-1 py-0.5 text-text-dim">{r.symbol}</span>
                   <span className="num truncate">
                     {r.shares} @ {fmtPrice(r.costBasis)} {r.ccy}
@@ -537,14 +537,14 @@ export function PortfolioPanel({
             <span className="num hidden text-right text-text-dim sm:block">{r.shares}</span>
             <span className="num hidden text-right text-text-dim sm:block">
               {fmtPrice(r.price)}
-              <span className="ml-1 text-[9px] text-text-faint">{r.ccy}</span>
+              <span className="ml-1 text-meta text-text-faint">{r.ccy}</span>
             </span>
             <span className="num col-start-1 row-start-2 text-left text-xs text-text sm:col-auto sm:row-auto sm:text-right sm:text-sm">{cur(r.mktValue, base)}</span>
             <div className="col-start-2 row-start-2 text-right sm:col-auto sm:row-auto">
               <div className={`num ${colorClass(r.totalPL)}`}>
                 {(r.totalPL >= 0 ? "+" : "") + cur(r.totalPL, base)}
               </div>
-              <div className={`num text-[10px] ${colorClass(r.totalPL)}`}>
+              <div className={`num text-label ${colorClass(r.totalPL)}`}>
                 {fmtPct(r.totalPLPct)}
               </div>
             </div>
@@ -554,7 +554,7 @@ export function PortfolioPanel({
                   e.stopPropagation();
                   setDetailId((id) => (id === r.id ? null : r.id));
                 }}
-                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent"
+                className="rounded px-1.5 py-1 text-data text-text-faint hover:bg-panel-2 hover:text-accent"
                 title="Toggle position details"
                 aria-expanded={detailId === r.id}
                 aria-label={`${detailId === r.id ? "Hide" : "Show"} ${r.symbol} position details`}
@@ -566,7 +566,7 @@ export function PortfolioPanel({
                   e.stopPropagation();
                   startEdit(r);
                 }}
-                className="rounded px-1.5 py-1 text-[11px] text-text-faint hover:bg-panel-2 hover:text-accent"
+                className="rounded px-1.5 py-1 text-data text-text-faint hover:bg-panel-2 hover:text-accent"
                 title="Edit holding"
                 aria-label={`Edit ${r.symbol} holding`}
               >
@@ -586,18 +586,18 @@ export function PortfolioPanel({
               </button>
             </div>
             {detailId === r.id && (
-              <div className="col-span-2 rounded-lg border border-border/60 bg-panel-2/40 px-2.5 py-2 text-[10px] text-text-faint sm:col-span-6 sm:px-3 sm:py-2.5">
+              <div className="col-span-2 rounded-lg border border-border/60 bg-panel-2/40 px-2.5 py-2 text-label text-text-faint sm:col-span-6 sm:px-3 sm:py-2.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div>
                     <span className="block uppercase tracking-wider">Position detail</span>
-                    <span className="mt-0.5 block text-[9px] text-text-faint">Holdings + live quote + FX + exact profile data</span>
+                    <span className="mt-0.5 block text-meta text-text-faint">Holdings + live quote + FX + exact profile data</span>
                   </div>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelect(r.symbol);
                     }}
-                    className="rounded border border-border px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-accent hover:border-accent/50"
+                    className="rounded border border-border px-1.5 py-0.5 text-meta uppercase tracking-wider text-accent hover:border-accent/50"
                   >
                     Open chart
                   </button>
@@ -633,7 +633,7 @@ export function PortfolioPanel({
                   <a
                     href={`/biopharma/catalyst?symbol=${encodeURIComponent(r.symbol)}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="mt-2 inline-flex rounded border border-accent-3/30 px-2 py-1 text-[9px] uppercase tracking-wider text-accent-3 hover:bg-accent-3/10"
+                    className="mt-2 inline-flex rounded border border-accent-3/30 px-2 py-1 text-meta uppercase tracking-wider text-accent-3 hover:bg-accent-3/10"
                   >
                     Open exact catalyst links
                   </a>
@@ -654,10 +654,10 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
       <div className="rounded-lg border border-border bg-panel p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[9px] uppercase tracking-wider text-text-faint">Risk lens</div>
-            <div className="mt-0.5 text-[10px] text-text-faint">No major quantified watch flags from priced holdings.</div>
+            <div className="text-meta uppercase tracking-wider text-text-faint">Risk lens</div>
+            <div className="mt-0.5 text-label text-text-faint">No major quantified watch flags from priced holdings.</div>
           </div>
-          <span className="rounded-full border border-border px-2 py-0.5 text-[9px] uppercase tracking-wider text-text-faint">NFA</span>
+          <span className="rounded-full border border-border px-2 py-0.5 text-meta uppercase tracking-wider text-text-faint">NFA</span>
         </div>
       </div>
     );
@@ -675,13 +675,13 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
     <div className="rounded-lg border border-border bg-panel p-2.5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
-          <div className="text-[9px] uppercase tracking-wider text-text-faint">Risk lens</div>
-          <div className="mt-0.5 text-[10px] text-text-faint">Quantified diagnostics only · not financial advice</div>
+          <div className="text-meta uppercase tracking-wider text-text-faint">Risk lens</div>
+          <div className="mt-0.5 text-label text-text-faint">Quantified diagnostics only · not financial advice</div>
         </div>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="rounded border border-border px-2 py-1 text-[9px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text"
+          className="rounded border border-border px-2 py-1 text-meta uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text"
         >
           {expanded ? "Compact" : "Details"}
         </button>
@@ -689,20 +689,20 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
       <div className="space-y-2">
         {[...groups.entries()].map(([group, groupFlags]) => (
           <div key={group}>
-            <div className="mb-1 text-[9px] uppercase tracking-wider text-text-faint">{group}</div>
+            <div className="mb-1 text-meta uppercase tracking-wider text-text-faint">{group}</div>
             <div className="grid gap-2 lg:grid-cols-3">
               {groupFlags.map((flag) => (
                 <div key={flag.id} className="rounded-lg border border-border bg-panel-2/45 p-2">
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="truncate text-[10px] font-semibold text-text">{flag.label}</span>
-                    <span className={`rounded-full border px-1.5 py-0.5 text-[8px] uppercase tracking-wider ${riskSeverityClass(flag.severity)}`}>
+                    <span className="truncate text-label font-semibold text-text">{flag.label}</span>
+                    <span className={`rounded-full border px-1.5 py-0.5 text-micro uppercase tracking-wider ${riskSeverityClass(flag.severity)}`}>
                       {flag.severity}
                     </span>
                   </div>
                   <div className="num text-sm font-semibold text-text">{flag.metric}</div>
-                  <div className="mt-1 text-[10px] text-text-faint">{flag.rationale}</div>
+                  <div className="mt-1 text-label text-text-faint">{flag.rationale}</div>
                   {expanded && (
-                    <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[10px] text-text-faint">
+                    <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-label text-text-faint">
                       <div><span className="text-text-dim">Threshold:</span> {flag.threshold}</div>
                       <div><span className="text-text-dim">Monitoring implication:</span> {flag.implication}</div>
                       <div><span className="text-text-dim">Basis:</span> {flag.basis}</div>
@@ -715,7 +715,7 @@ function RiskLens({ flags }: { flags: PortfolioRiskFlag[] }) {
         ))}
       </div>
       {!expanded && flags.length > 3 && (
-        <div className="mt-2 text-[10px] text-text-faint">+{flags.length - 3} more quantified flag{flags.length - 3 === 1 ? "" : "s"}</div>
+        <div className="mt-2 text-label text-text-faint">+{flags.length - 3} more quantified flag{flags.length - 3 === 1 ? "" : "s"}</div>
       )}
     </div>
   );
@@ -748,8 +748,8 @@ function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
   if (axis.buckets.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-panel-2/40 p-2">
-        <div className="text-[9px] uppercase tracking-wider text-text-faint">{axis.label}</div>
-        <div className="mt-2 text-[10px] text-text-faint">Source pending</div>
+        <div className="text-meta uppercase tracking-wider text-text-faint">{axis.label}</div>
+        <div className="mt-2 text-label text-text-faint">Source pending</div>
       </div>
     );
   }
@@ -757,9 +757,9 @@ function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
   return (
     <div className="rounded-lg border border-border bg-panel-2/40 p-2">
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="text-[9px] uppercase tracking-wider text-text-faint">{axis.label}</div>
+        <div className="text-meta uppercase tracking-wider text-text-faint">{axis.label}</div>
         {axis.buckets.some((b) => b.key === "Unclassified") && (
-          <div className="text-[9px] text-text-faint">{Math.round(axis.classifiedWeight * 100)}% classified</div>
+          <div className="text-meta text-text-faint">{Math.round(axis.classifiedWeight * 100)}% classified</div>
         )}
       </div>
       <div className="flex h-2.5 w-full overflow-hidden rounded">
@@ -773,7 +773,7 @@ function CompositionAxisView({ axis }: { axis: CompositionAxis }) {
       </div>
       <div className="mt-1.5 space-y-0.5">
         {axis.buckets.slice(0, 5).map((b, i) => (
-          <div key={b.key} className="flex items-center gap-2 text-[10px]">
+          <div key={b.key} className="flex items-center gap-2 text-label">
             <span className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: colorFor(b.residual, i) }} />
             <span className={`min-w-0 flex-1 truncate ${b.residual ? "text-text-faint" : "text-text-dim"}`}>{b.label}</span>
             <span className="num text-text-dim">{fmtWeightPct(b.weight * 100)}</span>
@@ -807,16 +807,16 @@ function CoverageView({
   return (
     <div className="rounded-lg border border-border bg-panel-2/40 p-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[9px] uppercase tracking-wider text-text-faint">{label}</span>
-        <span className="num text-[10px] text-text-dim">{classified}/{total} matched</span>
+        <span className="text-meta uppercase tracking-wider text-text-faint">{label}</span>
+        <span className="num text-label text-text-dim">{classified}/{total} matched</span>
       </div>
       <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-border/60">
         <span className="block h-full rounded-full bg-accent-3/80" style={{ width: `${Math.max(0, Math.min(100, weight * 100))}%` }} />
       </div>
-      <div className="mt-1 text-[10px] text-text-faint">
+      <div className="mt-1 text-label text-text-faint">
         <span className="num text-text-dim">{fmtWeightPct(weight * 100)}</span> value classified
       </div>
-      <div className="mt-0.5 truncate text-[10px] text-text-faint">
+      <div className="mt-0.5 truncate text-label text-text-faint">
         {symbols.length ? `Pending: ${shown}${extra}` : "All priced holdings classified"}
       </div>
     </div>
@@ -836,11 +836,11 @@ function ExposureCard({
 }) {
   return (
     <div className="rounded-lg border border-border bg-panel px-3 py-2">
-      <div className="text-[9px] uppercase tracking-wider text-text-faint">{label}</div>
+      <div className="text-meta uppercase tracking-wider text-text-faint">{label}</div>
       <div className={`num mt-1 text-sm font-semibold capitalize ${tone != null ? colorClass(tone) : "text-text"}`}>
         {value}
       </div>
-      {sub && <div className={`mt-0.5 text-[10px] ${tone != null ? colorClass(tone) : "text-text-faint"}`}>{sub}</div>}
+      {sub && <div className={`mt-0.5 text-label ${tone != null ? colorClass(tone) : "text-text-faint"}`}>{sub}</div>}
     </div>
   );
 }
@@ -849,7 +849,7 @@ function DetailMetric({ label, value, tone, muted }: { label: string; value: str
   return (
     <div className="min-w-0">
       <div className="uppercase tracking-wider text-text-faint">{label}</div>
-      <div className={`num mt-0.5 truncate text-[11px] ${tone != null ? colorClass(tone) : muted ? "text-text-faint" : "text-text-dim"}`}>
+      <div className={`num mt-0.5 truncate text-data ${tone != null ? colorClass(tone) : muted ? "text-text-faint" : "text-text-dim"}`}>
         {value}
       </div>
     </div>
@@ -869,7 +869,7 @@ function SummaryCard({
 }) {
   return (
     <div className="bg-panel px-4 py-3">
-      <div className="text-[10px] uppercase tracking-wider text-text-faint">
+      <div className="text-label uppercase tracking-wider text-text-faint">
         {label}
       </div>
       <div className={`num mt-1 text-lg font-semibold ${tone != null ? colorClass(tone) : "text-text"}`}>
@@ -916,7 +916,7 @@ function SymbolField({
 
   return (
     <div ref={wrapRef} className="relative col-span-2 flex min-w-0 flex-col gap-1 sm:col-auto">
-      <span className="text-[10px] uppercase tracking-wider text-text-faint">
+      <span className="text-label uppercase tracking-wider text-text-faint">
         Symbol
       </span>
       <input
@@ -932,7 +932,7 @@ function SymbolField({
           error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
         }`}
       />
-      {error && <span className="text-[10px] text-down">{error}</span>}
+      {error && <span className="text-label text-down">{error}</span>}
       {open && debounced && results && results.length > 0 && (
         <div className="absolute top-full z-50 mt-1 max-h-56 w-64 overflow-y-auto rounded border border-border-strong bg-panel shadow-2xl">
           {results.map((r) => (
@@ -948,7 +948,7 @@ function SymbolField({
               <span className="num text-sm font-semibold text-text">
                 {r.symbol}
               </span>
-              <span className="truncate text-[11px] text-text-dim">
+              <span className="truncate text-data text-text-dim">
                 {r.description}
               </span>
             </button>
@@ -976,7 +976,7 @@ function Field({
 }) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-wider text-text-faint">
+      <span className="text-label uppercase tracking-wider text-text-faint">
         {label}
       </span>
       <input
@@ -990,7 +990,7 @@ function Field({
           error ? "border-down focus:border-down" : "border-border focus:border-border-strong"
         }`}
       />
-      {error && <span className="text-[10px] text-down">{error}</span>}
+      {error && <span className="text-label text-down">{error}</span>}
     </label>
   );
 }

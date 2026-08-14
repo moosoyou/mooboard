@@ -193,7 +193,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
                 onClick={() => setWatchlistExpanded(true)}
                 title="Expand watchlist"
                 aria-label="Expand watchlist"
-                className="rounded border border-border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-faint hover:border-accent hover:text-text"
+                className="rounded border border-border px-2 py-1 text-label font-semibold uppercase tracking-wider text-text-faint hover:border-accent hover:text-text"
               >
                 WL
               </button>
@@ -209,13 +209,13 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
             )}
           </div>
           <div className={sidebarCompact ? "flex flex-col items-center gap-1" : "flex items-center gap-2"}>
-            <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
+            <span className="num text-label text-text-faint">{wl.symbols.length}</span>
             {wide && (
               <button
                 onClick={() => setWatchlistExpanded((v) => !v)}
                 title={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
                 aria-label={sidebarCompact ? "Expand watchlist" : "Collapse watchlist to sidebar"}
-                className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+                className="rounded border border-border px-1.5 py-0.5 text-label uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
               >
                 {sidebarCompact ? "»" : "« Sidebar"}
               </button>
@@ -227,7 +227,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
                   notify("List duplicated — now editable as your own copy");
                 }}
                 title="Duplicate this list into your own editable watchlist"
-                className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+                className="rounded border border-border px-1.5 py-0.5 text-label uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
               >
                 ⧉ Duplicate
               </button>
@@ -281,12 +281,12 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
     const mobileTickerStrip = (
       <div className="sticky top-0 z-10 border-b border-border bg-panel/95 px-3 py-2 backdrop-blur">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-[10px] uppercase tracking-wider text-text-faint">Watchlist</span>
-          <span className="num text-[10px] text-text-faint">{wl.symbols.length}</span>
+          <span className="text-label uppercase tracking-wider text-text-faint">Watchlist</span>
+          <span className="num text-label text-text-faint">{wl.symbols.length}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch]">
           {wl.symbols.length === 0 ? (
-            <span className="shrink-0 rounded border border-border px-2.5 py-1.5 text-[11px] text-text-faint">
+            <span className="shrink-0 rounded border border-border px-2.5 py-1.5 text-data text-text-faint">
               Use search to add symbols
             </span>
           ) : (
@@ -297,7 +297,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
                   key={symbol}
                   onClick={() => select(symbol)}
                   aria-pressed={selected}
-                  className={`num shrink-0 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                  className={`num shrink-0 rounded-full border px-2.5 py-1.5 text-data font-semibold transition-colors ${
                     selected
                       ? "border-accent bg-accent/15 text-text"
                       : "border-border text-text-dim hover:border-border-strong hover:text-text"
@@ -375,7 +375,13 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
     // or via an explicit user recheck.
     <SnapshotStoreProvider>
     <div className="flex h-screen flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-strong bg-panel px-3 py-1.5 lg:flex-nowrap lg:px-4 lg:py-2">
+      {/* Single row only once there is genuinely room for one. At 1280 the
+          children need ~1285px, so `lg:flex-nowrap` squeezed the one flexible
+          child — the symbol search — to ZERO width and still clipped 37px off
+          the end. Measured before this type change too, so it predates it; the
+          larger type only made it 4px worse. Wrapping to two rows below 2xl
+          costs ~28px of height and keeps every control usable. */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-strong bg-panel px-3 py-1.5 lg:px-4 lg:py-2 2xl:flex-nowrap">
         <button
           onClick={goHome}
           title="Home"
@@ -401,13 +407,13 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
           </svg>
           <span className="text-lg font-bold tracking-tight text-text">mooboard</span>
         </button>
-        <nav className="order-4 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 lg:order-2 lg:mx-0 lg:ml-2 lg:w-auto lg:overflow-visible">
+        <nav className="order-7 -mx-1 flex w-full items-center gap-0.5 overflow-x-auto px-1 2xl:order-2 2xl:mx-0 2xl:ml-2 2xl:w-auto 2xl:overflow-visible">
           {VIEWS.map((v) => (
             <button
               key={v.id}
               onClick={() => router.push(pathForView(v.id))}
               aria-current={view === v.id ? "page" : undefined}
-              className={`shrink-0 rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
+              className={`shrink-0 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                 view === v.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
             >
@@ -415,7 +421,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
             </button>
           ))}
         </nav>
-        <div className="order-2 min-w-0 flex-1 lg:order-3 lg:ml-2">
+        <div className="order-2 min-w-[9rem] flex-1 lg:order-3 lg:ml-2">
           <SymbolSearch onSelect={handleAdd} assetClass={searchClass} />
         </div>
         <div className="order-4 hidden lg:order-4 lg:block">
@@ -480,7 +486,7 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
         </main>
       )}
 
-      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-[10px] text-text-faint">
+      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-label text-text-faint">
         <span>© {new Date().getFullYear()} Mooboard. Built by Moo.</span>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 uppercase tracking-wider">Channel</span>

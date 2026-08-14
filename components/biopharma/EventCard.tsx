@@ -35,10 +35,10 @@ export function EventCard({
             <span className="num text-sm font-bold text-text">{event.symbol}</span>
             <span className="truncate text-xs text-text-dim">{event.company}</span>
             {event.asset && (
-              <span className="truncate text-[11px] text-text-faint">· {event.asset}</span>
+              <span className="truncate text-data text-text-faint">· {event.asset}</span>
             )}
           </div>
-          <div className="mt-1 text-[13px] leading-snug text-text group-hover:text-text">
+          <div className="mt-1 text-sm leading-snug text-text group-hover:text-text">
             {event.headline}
           </div>
         </div>
@@ -60,7 +60,7 @@ export function EventCard({
       {event.facts.length > 1 && (
         <ul className="flex flex-col gap-0.5">
           {event.facts.slice(1).map((f, i) => (
-            <li key={i} className="flex gap-1.5 text-[12px] leading-snug text-text-dim">
+            <li key={i} className="flex gap-1.5 text-xs leading-snug text-text-dim">
               <span className="text-text-faint" aria-hidden>
                 ·
               </span>
@@ -79,7 +79,7 @@ export function EventCard({
         <ConfidenceBadge level={event.factualConfidence} kind="fact" />
         {event.coverageCount > 1 && (
           <span
-            className="num text-[9px] uppercase tracking-wider text-text-faint"
+            className="num text-meta uppercase tracking-wider text-text-faint"
             title={`${event.coverageCount} articles cover this event`}
           >
             {event.coverageCount} sources
@@ -87,13 +87,13 @@ export function EventCard({
         )}
         {event.opinionLike && (
           <span
-            className="text-[9px] uppercase tracking-wider italic text-text-faint"
+            className="text-meta uppercase tracking-wider italic text-text-faint"
             title="Reads like stock opinion (rating / price target / 'buy now') — shown because it also mentions biopharma topics"
           >
             Opinion-like
           </span>
         )}
-        <span className="ml-auto flex items-center gap-2 text-[9px] uppercase tracking-wider text-text-faint">
+        <span className="ml-auto flex items-center gap-2 text-meta uppercase tracking-wider text-text-faint">
           <span className="num normal-case">{timeAgo(event.source.datetime)}</span>
           {hasLink ? (
             <a

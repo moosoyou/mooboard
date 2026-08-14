@@ -91,7 +91,7 @@ export default async function WeekDigestPage({ params }: Props) {
           Biopharma Digest <span className="num text-text-dim">· {week}</span>
         </h1>
         {isCurrentWeek && (
-          <span className="rounded border border-border-strong px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="rounded border border-border-strong px-1.5 py-0.5 text-label uppercase tracking-wider text-text-faint">
             In progress · partial week
           </span>
         )}
@@ -147,7 +147,7 @@ export default async function WeekDigestPage({ params }: Props) {
         )}
       </nav>
 
-      <footer className="mt-8 text-[11px] text-text-faint">
+      <footer className="mt-8 text-data text-text-faint">
         © {new Date().getFullYear()} Mooboard. Built by Moo. Market data may be delayed and is for informational
         purposes only — not investment advice.
       </footer>

@@ -87,12 +87,12 @@ export function WatchlistSignalsTile({
       <header className="relative z-[1] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--card-accent)]" />
-          <h3 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-text-dim">
+          <h3 className="whitespace-nowrap text-data font-semibold uppercase tracking-wider text-text-dim">
             Watchlist signals
           </h3>
           {state === "signals" && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
                 highCount > 0 ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
               }`}
             >
@@ -100,7 +100,7 @@ export function WatchlistSignalsTile({
             </span>
           )}
         </div>
-        <span className="shrink-0 text-[10px] uppercase tracking-wider text-text-faint">
+        <span className="shrink-0 text-label uppercase tracking-wider text-text-faint">
           Earnings · sharp moves
         </span>
       </header>
@@ -132,7 +132,7 @@ export function WatchlistSignalsTile({
         )}
         {state === "signals" && (
           <div className="flex h-full flex-col gap-1.5">
-            <p className="text-[12px] leading-snug text-text">
+            <p className="text-xs leading-snug text-text">
               <b className="num font-semibold">{signals.length}</b> signal{signals.length === 1 ? "" : "s"} across your{" "}
               <b className="num font-semibold">{scopeSize}</b> tracked name{scopeSize === 1 ? "" : "s"}
               {highCount > 0 ? (
@@ -149,7 +149,7 @@ export function WatchlistSignalsTile({
               ))}
             </ul>
             {(signals.length > topRows.length || oneFailed || loading || truncationNote) && (
-              <p className="text-[10px] text-text-faint">
+              <p className="text-label text-text-faint">
                 {[
                   signals.length > topRows.length ? `+${signals.length - topRows.length} more` : null,
                   loading ? "still scanning…" : null,
@@ -185,9 +185,9 @@ function Body({
 }) {
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className={`text-[12px] leading-snug ${tone === "warn" ? "text-text" : "text-text-dim"}`}>{line}</p>
+      <p className={`text-xs leading-snug ${tone === "warn" ? "text-text" : "text-text-dim"}`}>{line}</p>
       {sub && (
-        <p className={`mt-0.5 text-[11px] leading-snug ${subTone === "warn" ? "text-accent-2" : "text-text-faint"}`}>
+        <p className={`mt-0.5 text-data leading-snug ${subTone === "warn" ? "text-accent-2" : "text-text-faint"}`}>
           {sub}
         </p>
       )}
@@ -258,12 +258,12 @@ function SignalRow({ s, onSelect }: { s: WatchlistSignal; onSelect?: (symbol: st
       <span className="sr-only">{s.severity} severity:</span>
       <span className="shrink-0 font-semibold text-text">{s.symbol}</span>
       <span className="min-w-0 flex-1 truncate text-text-dim">{detail}</span>
-      <span className="shrink-0 font-mono text-[10px] text-text-faint">{when}</span>
+      <span className="shrink-0 font-mono text-label text-text-faint">{when}</span>
     </>
   );
 
   return (
-    <li className="text-[11px]">
+    <li className="text-data">
       {onSelect ? (
         <button
           type="button"

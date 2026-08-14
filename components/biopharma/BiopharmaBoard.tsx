@@ -126,14 +126,14 @@ export function BiopharmaBoard() {
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+          <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Biopharma
           </span>
-          <span className="text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="text-label uppercase tracking-wider text-text-faint">
             · specialist lens
           </span>
           {/* Freshness — compact, dashboard-native */}
-          <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="flex items-center gap-1.5 text-label uppercase tracking-wider text-text-faint">
             {mode === "demo" ? (
               <span>· Demo · sample events</span>
             ) : usingCached ? (
@@ -163,7 +163,7 @@ export function BiopharmaBoard() {
                     ? "Catalyst & Pipeline follow your Biopharma watchlist (manage it in the Catalyst tab). Empty list → featured large-caps."
                     : "The event feed and Capital Flow cover the curated large-cap biopharma universe."
                 }
-                className="rounded border border-border px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-text-faint"
+                className="rounded border border-border px-1.5 py-0.5 text-meta font-medium uppercase tracking-wider text-text-faint"
               >
                 Scope · {label}
               </span>
@@ -176,13 +176,13 @@ export function BiopharmaBoard() {
               key={f.id}
               onClick={() => changeFilter(f.id)}
               aria-pressed={filter === f.id}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded px-2 py-0.5 text-data font-medium ${
                 filter === f.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
             >
               {f.label}
               {counts[f.id] != null && f.id !== "all" && (
-                <span className="num ml-1 text-[9px] text-text-faint">{counts[f.id]}</span>
+                <span className="num ml-1 text-meta text-text-faint">{counts[f.id]}</span>
               )}
             </button>
           ))}
@@ -199,7 +199,7 @@ export function BiopharmaBoard() {
 
       {/* Demo banner — honest about non-live data */}
       {mode === "demo" && (
-        <div className="border-b border-border bg-panel-2/50 px-4 py-1.5 text-[11px] text-text-dim">
+        <div className="border-b border-border bg-panel-2/50 px-4 py-1.5 text-data text-text-dim">
           <span className="font-semibold text-accent-2">Demo data</span> · illustrative sample
           events, not live news. Add a Finnhub API key for live biopharma headlines.
         </div>
@@ -254,7 +254,7 @@ export function BiopharmaBoard() {
           <GuidelineMaps />
         ) : filter === "universe" ? (
           <div className="mx-auto max-w-3xl px-2 pb-16 pt-2">
-            <p className="px-2 pb-1 pt-1 text-[11px] leading-snug text-text-faint">
+            <p className="px-2 pb-1 pt-1 text-data leading-snug text-text-faint">
               Material (high + medium) registry changes across the whole covered universe — not just pinned
               trials. States the delta; each change is tagged with the covered ticker(s) once the cron has
               mapped its NCT.
@@ -294,7 +294,7 @@ export function BiopharmaBoard() {
             {earlier.length > 0 && (
               <>
                 <div className="mt-2 flex items-center gap-2 px-1">
-                  <span className="text-[10px] uppercase tracking-wider text-text-faint">
+                  <span className="text-label uppercase tracking-wider text-text-faint">
                     Earlier this week
                   </span>
                   <span className="h-px flex-1 bg-border" />

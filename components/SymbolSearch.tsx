@@ -151,7 +151,7 @@ export function SymbolSearch({
                 {r.description}
               </span>
               {assetType(r) && (
-                <span className="shrink-0 rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
+                <span className="shrink-0 rounded bg-panel-2 px-1.5 py-0.5 text-meta uppercase tracking-wide text-text-faint">
                   {assetType(r)}
                 </span>
               )}

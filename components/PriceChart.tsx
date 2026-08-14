@@ -37,14 +37,14 @@ export function PriceChart({
           <>
             <span className="num text-lg text-text">{fmtPrice(quote.price)}</span>
             {quote.currency && quote.currency !== "USD" && (
-              <span className="text-[11px] font-medium text-text-faint">
+              <span className="text-data font-medium text-text-faint">
                 {quote.currency}
               </span>
             )}
             <span className={`num text-sm ${colorClass(quote.change)}`}>
               {fmtChange(quote.change)} ({fmtPct(quote.changePct)})
             </span>
-            <span className="num ml-auto hidden gap-4 text-[11px] text-text-dim sm:flex">
+            <span className="num ml-auto hidden gap-4 text-data text-text-dim sm:flex">
               {quote.open > 0 && (
                 <span>
                   <span className="text-text-faint">O</span> {fmtPrice(quote.open)}
@@ -67,7 +67,7 @@ export function PriceChart({
 
       {/* Crypto perp extras (Hyperliquid) */}
       {quote?.venue === "Hyperliquid" && (
-        <div className="num flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-1 text-[11px] text-text-dim">
+        <div className="num flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-1 text-data text-text-dim">
           {quote.funding != null && (
             <span>
               <span className="text-text-faint">Funding</span>{" "}
@@ -88,7 +88,7 @@ export function PriceChart({
               {fmtMktCap(quote.volumeUsd)}
             </span>
           )}
-          <span className="ml-auto text-[10px] uppercase tracking-wider text-accent-2">
+          <span className="ml-auto text-label uppercase tracking-wider text-accent-2">
             Hyperliquid
           </span>
         </div>

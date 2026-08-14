@@ -24,17 +24,17 @@ export function DigestShareButton({ text }: { text: string }) {
   return (
     <div className="rounded-lg border border-border bg-panel">
       <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-dim">Share block</span>
+        <span className="text-data font-semibold uppercase tracking-wider text-text-dim">Share block</span>
         <button
           type="button"
           onClick={copy}
           aria-live="polite"
-          className="rounded border border-border px-2.5 py-1 text-[10px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
+          className="rounded border border-border px-2.5 py-1 text-label uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
         >
           {copied ? "✓ Copied" : "Copy"}
         </button>
       </div>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap px-3 py-2.5 text-[11px] leading-relaxed text-text-dim">
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap px-3 py-2.5 text-data leading-relaxed text-text-dim">
         {text}
       </pre>
     </div>

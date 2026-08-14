@@ -64,6 +64,59 @@
   --font-sans: var(--font-geist-sans);
 }
 
+/**
+ * TYPE SCALE — one definition, every surface.
+ *
+ * The board previously hard-coded sizes at each call site: 294 uses of
+ * `text-[10px]`, 148 of `text-[9px]`, 680 arbitrary px values across 58 files.
+ * Two problems with that. It was too small to read comfortably — 10px was
+ * carrying most of the interface — and because the sizes were literal pixels
+ * there was no single place to change them and no way for them to respond to
+ * viewport or to a reader's own browser font-size setting.
+ *
+ * Now every size is a named step here. Each is `clamp(floor, fluid, ceiling)`:
+ * the floor is what a phone gets, the ceiling a wide desktop, and the middle
+ * term interpolates smoothly between — so tablets are covered by the same
+ * mechanism rather than another breakpoint to keep in sync. Values are in `rem`
+ * so browser zoom and OS text-size preferences still scale everything; the vw
+ * term only adds the difference.
+ *
+ * The named steps below the Tailwind scale are the dashboard's own vocabulary:
+ *   micro  chips and superscript detail        (was  8px → 10)
+ *   meta   secondary labels under a value      (was  9px → 11)
+ *   label  the workhorse — rails, headers      (was 10px → 12)
+ *   data   table rows and figures              (was 11px → 13)
+ * Tailwind's own steps are bumped in the same proportion so the ladder stays
+ * ordered — leaving `text-xs` at 12px while `data` became 13px would have
+ * inverted the hierarchy at 200-odd call sites.
+ */
+@theme {
+  /* fluid term: +1px between a 360px phone and a 1536px desktop */
+  --text-micro: clamp(0.625rem, 0.606rem + 0.085vw, 0.6875rem);
+  --text-micro--line-height: 1.35;
+  --text-meta: clamp(0.6875rem, 0.668rem + 0.085vw, 0.75rem);
+  --text-meta--line-height: 1.35;
+  --text-label: clamp(0.75rem, 0.731rem + 0.085vw, 0.8125rem);
+  --text-label--line-height: 1.4;
+  --text-data: clamp(0.8125rem, 0.793rem + 0.085vw, 0.875rem);
+  --text-data--line-height: 1.4;
+
+  --text-xs: clamp(0.84375rem, 0.825rem + 0.085vw, 0.90625rem);
+  --text-xs--line-height: 1.45;
+  --text-sm: clamp(0.9375rem, 0.918rem + 0.085vw, 1rem);
+  --text-sm--line-height: 1.45;
+  --text-base: clamp(1rem, 0.981rem + 0.085vw, 1.0625rem);
+  --text-base--line-height: 1.5;
+  --text-lg: clamp(1.125rem, 1.106rem + 0.085vw, 1.1875rem);
+  --text-lg--line-height: 1.45;
+  --text-xl: clamp(1.3125rem, 1.293rem + 0.085vw, 1.375rem);
+  --text-xl--line-height: 1.35;
+  --text-2xl: clamp(1.5625rem, 1.543rem + 0.085vw, 1.625rem);
+  --text-2xl--line-height: 1.3;
+  --text-3xl: clamp(1.9375rem, 1.918rem + 0.085vw, 2rem);
+  --text-3xl--line-height: 1.25;
+}
+
 html,
 body {
   background: var(--bg);
@@ -424,7 +477,10 @@ body {
 @media (max-width: 520px) {
   .mooboard-boot-deck-chip {
     padding-inline: 0.55rem;
-    font-size: 7px;
+    /* Was 7px — below the new scale's floor and unreadable on the device it was
+     * written for. Held just under `micro` so the four chips still clear the
+     * splash ring on a 360px screen. */
+    font-size: 9px;
   }
   .mooboard-boot-deck-chip:nth-of-type(1) { left: -1%; top: 12%; }
   .mooboard-boot-deck-chip:nth-of-type(2) { right: -1%; top: 17%; }

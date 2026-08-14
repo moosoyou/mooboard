@@ -14,7 +14,7 @@ function signedPct(n: number): string {
  * absent), so positioning reads as more of the same factual sheet. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[120px_1fr] gap-2 py-1.5 text-[12px]">
+    <div className="grid grid-cols-[120px_1fr] gap-2 py-1.5 text-xs">
       <span className="text-text-faint">{label}</span>
       <span className="text-text-dim">{children}</span>
     </div>
@@ -53,14 +53,14 @@ export function PositioningCard({ symbol }: { symbol: string }) {
   return (
     <section className="mt-4 border-t border-border/60 pt-3">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">Market positioning</span>
-        <span className="num text-[10px] uppercase tracking-wide text-text-faint">{symbol}</span>
+        <span className="text-label uppercase tracking-wider text-text-faint">Market positioning</span>
+        <span className="num text-label uppercase tracking-wide text-text-faint">{symbol}</span>
       </div>
 
       {isLoading ? (
-        <div className="py-2 text-[11px] text-text-faint">Reading positioning…</div>
+        <div className="py-2 text-data text-text-faint">Reading positioning…</div>
       ) : isError ? (
-        <div className="py-2 text-[11px] text-text-faint">Couldn&apos;t load positioning right now.</div>
+        <div className="py-2 text-data text-text-faint">Couldn&apos;t load positioning right now.</div>
       ) : (
         <div className="divide-y divide-border/50">
           <Row label="Short interest">
@@ -89,7 +89,7 @@ export function PositioningCard({ symbol }: { symbol: string }) {
             {sr && spreadText ? (
               <span>
                 <span className={`num ${colorClass(sr.spreadPp)}`}>{spreadText} vs biotech</span>
-                <span className="ml-1 text-[10px] text-text-faint">
+                <span className="ml-1 text-label text-text-faint">
                   ({signedPct(sr.stockPct)} · ^NBI {signedPct(sr.benchPct)} · today)
                 </span>
               </span>
@@ -100,7 +100,7 @@ export function PositioningCard({ symbol }: { symbol: string }) {
         </div>
       )}
 
-      <div className="mt-2 text-[10px] leading-snug text-text-faint">
+      <div className="mt-2 text-label leading-snug text-text-faint">
         {usListed
           ? "Point-in-time facts from public filings and market quotes — short interest & estimate revisions via Yahoo; sector move vs the Nasdaq Biotech index (^NBI), same day. Not advice."
           : "Short interest, estimate revisions, and the biotech-relative move are US-market signals — shown as “—” for non-US listings rather than fabricated. Not advice."}

@@ -78,7 +78,7 @@ export function MooboardBootLayer() {
       <section className="relative z-[1] flex w-[min(92vw,560px)] flex-col items-center px-6 text-center">
         <button
           type="button"
-          className="absolute right-2 top-0 rounded-full border border-border bg-panel/70 px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint backdrop-blur transition hover:border-accent/40 hover:text-text"
+          className="absolute right-2 top-0 rounded-full border border-border bg-panel/70 px-2 py-1 text-label uppercase tracking-wider text-text-faint backdrop-blur transition hover:border-accent/40 hover:text-text"
           onClick={(event) => {
             event.stopPropagation();
             dismiss();
@@ -103,7 +103,7 @@ export function MooboardBootLayer() {
               return (
                 <span
                   key={label}
-                  className="mooboard-boot-node absolute left-1/2 top-1/2 flex h-5 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-bg/75 font-mono text-[8px] uppercase tracking-wider text-text-faint shadow-[0_0_18px_-10px_var(--accent)] backdrop-blur-sm"
+                  className="mooboard-boot-node absolute left-1/2 top-1/2 flex h-5 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-bg/75 font-mono text-micro uppercase tracking-wider text-text-faint shadow-[0_0_18px_-10px_var(--accent)] backdrop-blur-sm"
                   style={{
                     transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-150px) rotate(${-deg}deg)`,
                     animationDelay: `${280 + index * 42}ms`,
@@ -119,7 +119,7 @@ export function MooboardBootLayer() {
             <span
               key={label}
               aria-hidden
-              className="mooboard-boot-deck-chip absolute rounded-2xl border border-accent/16 bg-panel/55 px-3 py-1.5 text-[9px] uppercase tracking-[0.18em] text-text-faint shadow-[0_18px_42px_-30px_var(--accent)] backdrop-blur-md"
+              className="mooboard-boot-deck-chip absolute rounded-2xl border border-accent/16 bg-panel/55 px-3 py-1.5 text-meta uppercase tracking-[0.18em] text-text-faint shadow-[0_18px_42px_-30px_var(--accent)] backdrop-blur-md"
               style={{ animationDelay: `${760 + index * 52}ms` }}
             >
               {label}
@@ -127,7 +127,7 @@ export function MooboardBootLayer() {
           ))}
         </div>
 
-        <p className="mooboard-boot-kicker text-[10px] uppercase tracking-[0.26em] text-text-faint">
+        <p className="mooboard-boot-kicker text-label uppercase tracking-[0.26em] text-text-faint">
           Local-first · Source-backed
         </p>
         <h2 className="mooboard-boot-title mt-2 min-h-[1.35em] text-xl font-semibold tracking-tight text-text sm:text-2xl">

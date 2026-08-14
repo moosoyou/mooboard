@@ -48,7 +48,7 @@ export function WatchlistSelector({
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-text hover:text-accent"
+        className="flex items-center gap-1 text-label font-semibold uppercase tracking-wider text-text hover:text-accent"
         title="Switch watchlist"
       >
         {active?.name ?? "Watchlist"} ▾
@@ -88,7 +88,7 @@ export function WatchlistSelector({
                     <span className={l.id === activeId ? "text-accent" : "text-text"}>
                       {l.name}
                     </span>
-                    <span className="num text-[10px] text-text-faint">
+                    <span className="num text-label text-text-faint">
                       {l.symbols.length}
                     </span>
                   </button>

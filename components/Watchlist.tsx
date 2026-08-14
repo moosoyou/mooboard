@@ -197,8 +197,8 @@ export function Watchlist({
       <div
         className={
           compact
-            ? "flex items-center justify-center border-b border-border px-1.5 py-2 text-[9px] uppercase tracking-wider text-text-faint"
-            : "grid grid-cols-[1fr_auto_auto_auto_20px] gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wider text-text-faint"
+            ? "flex items-center justify-center border-b border-border px-1.5 py-2 text-meta uppercase tracking-wider text-text-faint"
+            : "grid grid-cols-[1fr_auto_auto_auto_20px] gap-2 border-b border-border px-3 py-2 text-label uppercase tracking-wider text-text-faint"
         }
       >
         <button
@@ -249,7 +249,7 @@ export function Watchlist({
         )}
         {sorted.length === 0 && !isLoading && (
           compact ? (
-            <div className="px-1.5 py-4 text-center text-[10px] text-text-faint">
+            <div className="px-1.5 py-4 text-center text-label text-text-faint">
               <div className="text-text-dim">Empty</div>
               <div className="mt-1 leading-tight">Use search</div>
             </div>
@@ -258,13 +258,13 @@ export function Watchlist({
               <div className="text-text-dim">Your watchlist is empty</div>
               {onAdd && (
                 <>
-                  <div className="mt-3 text-[10px] uppercase tracking-wider">Try a ticker</div>
+                  <div className="mt-3 text-label uppercase tracking-wider">Try a ticker</div>
                   <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
                     {(isCrypto ? ["BTC-USD", "ETH-USD", "SOL-USD"] : ["AAPL", "NVDA", "MSFT"]).map((s) => (
                       <button
                         key={s}
                         onClick={() => onAdd(s)}
-                        className="num rounded-full border border-border px-2.5 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                        className="num rounded-full border border-border px-2.5 py-1 text-data text-text-dim transition-colors hover:border-accent hover:text-text"
                       >
                         + {fmtPair(s)}
                       </button>
@@ -274,13 +274,13 @@ export function Watchlist({
               )}
               {presets && onLoadPreset && (
                 <>
-                  <div className="mt-4 text-[10px] uppercase tracking-wider">Or load a group</div>
+                  <div className="mt-4 text-label uppercase tracking-wider">Or load a group</div>
                   <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
                     {presets.slice(0, 6).map((p) => (
                       <button
                         key={p.id}
                         onClick={() => onLoadPreset(p)}
-                        className="rounded border border-border px-2 py-1 text-[11px] text-text-dim transition-colors hover:border-accent hover:text-text"
+                        className="rounded border border-border px-2 py-1 text-data text-text-dim transition-colors hover:border-accent hover:text-text"
                       >
                         {p.label}
                       </button>
@@ -321,7 +321,7 @@ export function Watchlist({
                   onPointerDown={(e) => beginDrag(idx, e)}
                   onKeyDown={(e) => onHandleKey(idx, e)}
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute left-0 top-1/2 z-10 -translate-y-1/2 cursor-grab touch-none select-none px-1 text-[10px] leading-none text-text-faint opacity-0 transition-opacity hover:text-text-dim focus:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+                  className="absolute left-0 top-1/2 z-10 -translate-y-1/2 cursor-grab touch-none select-none px-1 text-label leading-none text-text-faint opacity-0 transition-opacity hover:text-text-dim focus:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
                 >
                   ⠿
                 </button>
@@ -353,19 +353,19 @@ export function Watchlist({
                   <div
                     className={
                       compact
-                        ? "num max-w-[4.4rem] truncate text-[11px] font-semibold leading-tight text-text"
+                        ? "num max-w-[4.4rem] truncate text-data font-semibold leading-tight text-text"
                         : "num truncate font-semibold leading-tight text-text"
                     }
                   >
                     {fmtPair(q.symbol)}
                   </div>
                   {!compact && q.name && (
-                    <div className="truncate text-[10px] leading-tight text-text-faint">
+                    <div className="truncate text-label leading-tight text-text-faint">
                       {q.name}
                     </div>
                   )}
                   {compact && (
-                    <div className={`num mt-0.5 text-[10px] leading-tight ${colorClass(q.changePct)}`}>
+                    <div className={`num mt-0.5 text-label leading-tight ${colorClass(q.changePct)}`}>
                       {q.price ? fmtPct(q.changePct) : "—"}
                     </div>
                   )}

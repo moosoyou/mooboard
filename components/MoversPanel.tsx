@@ -179,7 +179,7 @@ function TreeMap({
       {labels.map((l) => (
         <div
           key={`L${l.sector}-${l.x}`}
-          className="pointer-events-none absolute overflow-hidden whitespace-nowrap px-1 text-[9px] font-semibold uppercase tracking-wider text-text-faint"
+          className="pointer-events-none absolute overflow-hidden whitespace-nowrap px-1 text-meta font-semibold uppercase tracking-wider text-text-faint"
           style={{ left: l.x, top: l.y, width: l.w, height: l.h, lineHeight: `${l.h}px` }}
         >
           {l.sector}
@@ -324,7 +324,7 @@ export function MoversPanel({
           <button
             key={c.id}
             onClick={() => go({ assetClass: c.id, ...(c.id === "crypto" && mode === "rank" ? { mode: "heatmap" } : {}) })}
-            className={`rounded px-3 py-1 text-[12px] font-semibold transition-colors ${
+            className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
               assetClass === c.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
             }`}
           >
@@ -348,7 +348,7 @@ export function MoversPanel({
                 <button
                   key={m.id}
                   onClick={() => go({ cryptoMarket: m.id })}
-                  className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`rounded px-2.5 py-1 text-data font-semibold ${
                     cryptoMarket === m.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                   }`}
                 >
@@ -360,7 +360,7 @@ export function MoversPanel({
                 <button
                   key={x.id}
                   onClick={() => go({ metric: x.id })}
-                  className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                  className={`rounded px-2.5 py-1 text-data font-medium ${
                     metric === x.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                   }`}
                 >
@@ -373,7 +373,7 @@ export function MoversPanel({
               <button
                 key={cat}
                 onClick={() => go({ commodityCat: cat })}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                className={`rounded px-2.5 py-1 text-data font-medium ${
                   commodityCat === cat ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
               >
@@ -384,7 +384,7 @@ export function MoversPanel({
               <button
                 key={r.id}
                 onClick={() => go({ region: r.id })}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                className={`rounded px-2.5 py-1 text-data font-medium ${
                   region === r.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
               >
@@ -406,7 +406,7 @@ export function MoversPanel({
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto">
-          <div className="grid grid-cols-[1.6fr_auto_auto_auto] gap-3 border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+          <div className="grid grid-cols-[1.6fr_auto_auto_auto] gap-3 border-b border-border px-4 py-2 text-label uppercase tracking-wider text-text-faint">
             <span>Name</span>
             <span className="text-right">Price</span>
             <span className="text-right">Chg%</span>
@@ -438,7 +438,7 @@ function ModeBtn({ active, onClick, children }: { active: boolean; onClick: () =
   return (
     <button
       onClick={onClick}
-      className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+      className={`rounded px-2.5 py-1 text-data font-medium ${
         active ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
       }`}
     >
@@ -450,7 +450,7 @@ function ModeBtn({ active, onClick, children }: { active: boolean; onClick: () =
 function MoverList({ title, rows, onSelect }: { title: string; rows: Tile[]; onSelect: (s: string) => void }) {
   return (
     <div className="bg-panel">
-      <div className="border-b border-border px-4 py-2 text-[10px] uppercase tracking-wider text-text-faint">
+      <div className="border-b border-border px-4 py-2 text-label uppercase tracking-wider text-text-faint">
         {title}
       </div>
       {rows.map((m) => (

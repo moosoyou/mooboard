@@ -23,7 +23,7 @@ export function StatusBanner() {
   if (data.quotes === "live") return null;
 
   return (
-    <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/10 px-4 py-1.5 text-[11px] text-accent">
+    <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/10 px-4 py-1.5 text-data text-accent">
       <span className="font-semibold">DEMO DATA</span>
       <span className="text-accent/80">
         Quotes &amp; news are simulated. Add a free{" "}

@@ -119,17 +119,17 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
       <header className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-text">Top 10 Brands by Year</h2>
-          <span className="text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="text-label uppercase tracking-wider text-text-faint">
             Source · {SILICON2_SOURCE.company} {SILICON2_SOURCE.ticker} IR
           </span>
         </div>
-        <p className="mt-0.5 text-[11px] leading-snug text-text-dim">
+        <p className="mt-0.5 text-data leading-snug text-text-dim">
           Ranked by <b className="text-text">Silicon2 distribution scale</b> — not an Amazon rank and
           not market share. 21 brands · 2022→1Q2026. Movement is derived from the ranks themselves,
           so an arrow can never disagree with the table it describes.
         </p>
         {unmappedCount > 0 && (
-          <p className="mt-1 text-[11px] text-accent-3">
+          <p className="mt-1 text-data text-accent-3">
             {unmappedCount} of 21 brands have no established parent yet — shown as “parent not
             verified”, never guessed.
           </p>
@@ -139,14 +139,14 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
           <button
             type="button"
             onClick={() => setLens("brand")}
-            className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${lens === "brand" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+            className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${lens === "brand" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
           >
             By brand
           </button>
           <button
             type="button"
             onClick={() => setLens("company")}
-            className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${lens === "company" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+            className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${lens === "company" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
           >
             By company · {companies.length}
           </button>
@@ -155,9 +155,9 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
 
       <div className="min-h-0 flex-1 overflow-auto">
         {lens === "brand" ? (
-          <table className="w-full border-collapse text-[11px]">
+          <table className="w-full border-collapse text-data">
             <thead className="sticky top-0 z-[1] bg-panel-2">
-              <tr className="border-b border-border text-[9px] uppercase tracking-wider text-text-faint">
+              <tr className="border-b border-border text-meta uppercase tracking-wider text-text-faint">
                 <th className="w-8 px-2 py-1.5 text-right">#</th>
                 {SILICON2_PERIODS.map((p) => (
                   <th key={p} className="px-2 py-1.5 text-left">
@@ -169,7 +169,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
             <tbody>
               {Array.from({ length: 10 }, (_, i) => i + 1).map((rank) => (
                 <tr key={rank} className="border-b border-border/30">
-                  <td className="num px-2 py-1 text-right text-[12px] font-semibold text-text-dim">
+                  <td className="num px-2 py-1 text-right text-xs font-semibold text-text-dim">
                     {rank}
                   </td>
                   {periods.map(({ period, brands }) => {
@@ -191,12 +191,12 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                       >
                         <div className="flex items-baseline gap-1">
                           <span className="font-semibold text-text">{rb.brand}</span>
-                          <span className={`num text-[10px] ${MOVE[rb.move].cls}`}>
+                          <span className={`num text-label ${MOVE[rb.move].cls}`}>
                             {MOVE[rb.move].glyph}
                             {rb.delta != null && rb.delta !== 0 && Math.abs(rb.delta)}
                           </span>
                         </div>
-                        <div className="mt-px flex items-baseline gap-1 text-[9px]">
+                        <div className="mt-px flex items-baseline gap-1 text-meta">
                           {res ? (
                             <>
                               <span className="truncate text-text-faint">{res.company.nameEn}</span>
@@ -233,17 +233,17 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                   onClick={c.ticker && onSelect ? () => onSelect(c.ticker!) : undefined}
                 >
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="num w-6 text-right text-[15px] font-semibold text-text">
+                    <span className="num w-6 text-right text-sm font-semibold text-text">
                       {c.latestSlots}
                     </span>
-                    <span className="text-[9px] uppercase tracking-wider text-text-faint">
+                    <span className="text-meta uppercase tracking-wider text-text-faint">
                       of top 10
                     </span>
-                    <span className="text-[13px] font-semibold text-text">{c.name}</span>
-                    {c.ticker && <span className="num text-[11px] text-accent-2">{c.ticker}</span>}
+                    <span className="text-sm font-semibold text-text">{c.name}</span>
+                    {c.ticker && <span className="num text-data text-accent-2">{c.ticker}</span>}
                     {c.expression && (
                       <span
-                        className={`rounded-full border px-1.5 py-px text-[9px] font-semibold ${EXPRESSION_CHIP[c.expression].cls}`}
+                        className={`rounded-full border px-1.5 py-px text-meta font-semibold ${EXPRESSION_CHIP[c.expression].cls}`}
                       >
                         {EXPRESSION_CHIP[c.expression].label}
                       </span>
@@ -264,7 +264,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                               ? "manufactures for it (manufacturing margin)"
                               : "distributes it (distribution margin)";
                         return (
-                          <p key={`${rt.companyId}-${rt.relation}`} className="text-[10px] text-text-dim">
+                          <p key={`${rt.companyId}-${rt.relation}`} className="text-label text-text-dim">
                             <span className="text-text-faint">via</span> {via.nameEn}{" "}
                             <span className="num text-accent-2">{via.ticker}</span>
                             <span className="text-text-faint"> — {label}</span>
@@ -279,20 +279,20 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                   <div className="mt-1.5 grid grid-cols-5 gap-1">
                     {c.perPeriod.map(({ period, ranks }) => (
                       <div key={period} className="rounded border border-border/60 bg-panel-2/40 px-1.5 py-1">
-                        <div className="text-[8px] uppercase tracking-wider text-text-faint">
+                        <div className="text-micro uppercase tracking-wider text-text-faint">
                           {period}
                         </div>
-                        <div className="num text-[12px] font-semibold text-text">
+                        <div className="num text-xs font-semibold text-text">
                           {ranks.length || <span className="text-text-faint">—</span>}
                         </div>
-                        <div className="num text-[9px] text-text-dim">
+                        <div className="num text-meta text-text-dim">
                           {ranks.length ? ranks.map((r) => `#${r}`).join(" ") : " "}
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-text-dim">
+                  <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-label text-text-dim">
                     {[...c.brands].sort().map((b) => (
                       <span key={b}>
                         {b}

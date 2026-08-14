@@ -72,13 +72,13 @@ export function MonitorCard({
       <header className="relative z-[1] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span aria-hidden className="cockpit-dot size-1.5 shrink-0 rounded-full bg-[var(--card-accent)]" />
-          <h3 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-text-dim">
+          <h3 className="whitespace-nowrap text-data font-semibold uppercase tracking-wider text-text-dim">
             {title}
           </h3>
           {badge}
         </div>
         {freshness && (
-          <span className="shrink-0 text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="shrink-0 text-label uppercase tracking-wider text-text-faint">
             {freshness}
           </span>
         )}
@@ -86,7 +86,7 @@ export function MonitorCard({
 
       <div className="relative z-[1] min-h-0 flex-1">{children}</div>
 
-      <footer className="relative z-[1] flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors group-hover:text-[var(--card-accent)]">
+      <footer className="relative z-[1] flex items-center gap-1.5 text-label font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors group-hover:text-[var(--card-accent)]">
         <span aria-hidden className="h-px w-3 bg-current opacity-60" />
         <span>{ctaVerb} {cta}</span>
         <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
@@ -104,7 +104,7 @@ export function MonitorBadge({ tone, children }: { tone: "live" | "demo" | "mute
         ? "border-accent-2/50 text-accent-2"
         : "border-border text-text-faint";
   return (
-    <span className={`shrink-0 rounded-full border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider ${cls}`}>
+    <span className={`shrink-0 rounded-full border px-1.5 py-px text-meta font-semibold uppercase tracking-wider ${cls}`}>
       {children}
     </span>
   );
@@ -115,8 +115,8 @@ export function MonitorBadge({ tone, children }: { tone: "live" | "demo" | "mute
 export function MonitorEmpty({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-bg/30 px-3 py-4 text-center">
-      <span aria-hidden className="font-mono text-[10px] text-text-faint/70">[ — ]</span>
-      <span className="text-[11px] leading-relaxed text-text-faint">{children}</span>
+      <span aria-hidden className="font-mono text-label text-text-faint/70">[ — ]</span>
+      <span className="text-data leading-relaxed text-text-faint">{children}</span>
     </div>
   );
 }

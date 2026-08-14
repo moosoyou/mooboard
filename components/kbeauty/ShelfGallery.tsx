@@ -114,12 +114,14 @@ export function ShelfGallery({
   return (
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail ───────────────────────────────────────────────────── */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border">
+      {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
+          and clipping them by 61px. Narrower rail on small screens. */}
+      <aside className="flex w-36 shrink-0 flex-col border-r border-border sm:w-56">
         <div className="shrink-0 border-b border-border px-3 py-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+          <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands charting
           </h3>
-          <p className="mt-0.5 text-[10px] text-text-faint">
+          <p className="mt-0.5 text-label text-text-faint">
             {roster.length} brands · {all.length} SKUs
           </p>
         </div>
@@ -130,8 +132,8 @@ export function ShelfGallery({
             aria-current={brand === null ? "true" : undefined}
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
-            <span className="flex-1 text-[11px] font-semibold text-text">All brands</span>
-            <span className="num text-[11px] text-text-faint">{all.length}</span>
+            <span className="flex-1 text-data font-semibold text-text">All brands</span>
+            <span className="num text-data text-text-faint">{all.length}</span>
           </button>
           {roster.map((r) => {
             const ticker = r.res?.company.listed ? r.res.company.ticker : undefined;
@@ -145,10 +147,10 @@ export function ShelfGallery({
                 className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-semibold text-text">
+                  <span className="block truncate text-data font-semibold text-text">
                     {r.brand}
                   </span>
-                  <span className="mt-px flex flex-wrap items-baseline gap-1 text-[9px]">
+                  <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
                       <span className="num text-accent-2">{ticker}</span>
                     ) : r.res ? (
@@ -161,7 +163,7 @@ export function ShelfGallery({
                     <span className="num text-text-faint">best #{r.best}</span>
                   </span>
                 </span>
-                <span className="num shrink-0 text-[13px] font-semibold text-text">{r.total}</span>
+                <span className="num shrink-0 text-sm font-semibold text-text">{r.total}</span>
               </button>
             );
           })}
@@ -175,13 +177,13 @@ export function ShelfGallery({
             <h2 className="text-sm font-semibold text-text">
               {brand ? `${brand} · charting SKUs` : "K-beauty SKUs in the Amazon Top 100"}
             </h2>
-            <span className="text-[10px] uppercase tracking-wider text-text-faint">
+            <span className="text-label uppercase tracking-wider text-text-faint">
               Beauty &amp; Personal Care · {captures[markets[0]]?.date}
             </span>
           </div>
 
           {selected ? (
-            <p className="mt-0.5 text-[11px] text-text-dim">
+            <p className="mt-0.5 text-data text-text-dim">
               <b className="num text-text">{selected.total}</b> SKUs across{" "}
               <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets ·{" "}
               {selected.res?.company.nameEn ?? "parent not verified"}
@@ -201,7 +203,7 @@ export function ShelfGallery({
                   type="button"
                   onClick={() => setMarket(m)}
                   aria-current={m === market ? "true" : undefined}
-                  className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${
+                  className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${
                     m === market
                       ? "border-accent-2/50 bg-panel-2 text-text"
                       : "border-border text-text-faint hover:text-text-dim"
@@ -213,7 +215,7 @@ export function ShelfGallery({
             </div>
           )}
 
-          <p className="mt-1 text-[10px] text-accent-2">
+          <p className="mt-1 text-label text-accent-2">
             Counts are lower bounds — ranks 31–50 and 81–100 arrive without product detail, so a SKU
             sitting there is invisible here.
           </p>
@@ -224,20 +226,20 @@ export function ShelfGallery({
             <section key={group.market}>
               {brand && (
                 <h3 className="sticky top-0 z-[1] flex items-baseline gap-2 border-y border-border bg-panel-2 px-4 py-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                  <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
                     {group.market}
                   </span>
-                  <span className="num text-[10px] text-text-faint">
+                  <span className="num text-label text-text-faint">
                     {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
                   </span>
                 </h3>
               )}
               {perMarket[group.market].rejected ? (
-                <p className="px-4 py-3 text-[11px] text-down">
+                <p className="px-4 py-3 text-data text-down">
                   Couldn’t check {group.market} — unread, not empty.
                 </p>
               ) : group.items.length === 0 ? (
-                <p className="px-4 py-3 text-[11px] text-text-faint">
+                <p className="px-4 py-3 text-data text-text-faint">
                   Not in {group.market}’s visible slots.
                 </p>
               ) : (
@@ -255,7 +257,7 @@ export function ShelfGallery({
                       >
                         <span className="mt-0.5 flex w-9 shrink-0 flex-col items-center gap-0.5">
                           <span
-                            className="num flex h-7 w-9 items-center justify-center rounded text-[13px] font-semibold tabular-nums"
+                            className="num flex h-7 w-9 items-center justify-center rounded text-sm font-semibold tabular-nums"
                             style={{ background: tone.bg, color: tone.fg }}
                           >
                             {row.rank}
@@ -270,19 +272,19 @@ export function ShelfGallery({
                               counts as a move. The exact delta stays in the
                               title for anyone who wants it. */}
                           {row.move === "new" ? (
-                            <span className="text-[8px] font-semibold uppercase text-accent-3">new</span>
+                            <span className="text-micro font-semibold uppercase text-accent-3">new</span>
                           ) : row.move === "reentry" ? (
-                            <span className="text-[8px] font-semibold uppercase text-accent-3">re</span>
+                            <span className="text-micro font-semibold uppercase text-accent-3">re</span>
                           ) : (row.move === "up" || row.move === "down") && row.delta != null ? (
                             <span
-                              className={`num text-[9px] font-semibold ${row.delta > 0 ? "text-up" : "text-down"}`}
+                              className={`num text-meta font-semibold ${row.delta > 0 ? "text-up" : "text-down"}`}
                             >
                               {row.delta > 0 ? "▲" : "▼"}
                               {Math.abs(row.delta)}
                             </span>
                           ) : row.prevRank != null ? (
                             <span
-                              className="text-[9px] text-text-faint"
+                              className="text-meta text-text-faint"
                               title={row.delta ? `moved ${row.delta > 0 ? "+" : ""}${row.delta} — below the move threshold` : "unchanged"}
                             >
                               –
@@ -295,10 +297,10 @@ export function ShelfGallery({
                             src={row.image}
                             alt=""
                             loading="lazy"
-                            className="h-14 w-14 shrink-0 rounded bg-white object-contain p-0.5"
+                            className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 sm:h-14 sm:w-14"
                           />
                         ) : (
-                          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-panel-2 text-[9px] text-text-faint">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint sm:h-14 sm:w-14">
                             no image
                           </span>
                         )}
@@ -314,19 +316,19 @@ export function ShelfGallery({
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               title={`Open on ${MARKET_LABEL[group.market] ?? group.market}`}
-                              className="line-clamp-2 text-[12px] leading-snug text-text underline-offset-2 hover:text-accent-2 hover:underline"
+                              className="line-clamp-2 text-xs leading-snug text-text underline-offset-2 hover:text-accent-2 hover:underline"
                             >
                               {row.title}
-                              <span aria-hidden className="ml-1 text-[9px] text-text-faint">
+                              <span aria-hidden className="ml-1 text-meta text-text-faint">
                                 ↗
                               </span>
                             </a>
                           ) : (
-                            <p className="line-clamp-2 text-[12px] leading-snug text-text">
+                            <p className="line-clamp-2 text-xs leading-snug text-text">
                               {row.title}
                             </p>
                           )}
-                          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10px]">
+                          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-label">
                             {!brand && <span className="font-semibold text-text">{row.brand}</span>}
                             {!coverage.has(row.brand!) && (
                               <span className="text-text-faint">outside coverage</span>
@@ -340,12 +342,12 @@ export function ShelfGallery({
                             <span className="num text-text-faint">{row.asin}</span>
                           </div>
                         </div>
-                        <div className="shrink-0 text-right">
+                        <div className="hidden shrink-0 text-right sm:block">
                           {row.rating != null && (
-                            <div className="num text-[11px] text-text-dim">★ {row.rating.toFixed(1)}</div>
+                            <div className="num text-data text-text-dim">★ {row.rating.toFixed(1)}</div>
                           )}
                           {row.reviews != null && (
-                            <div className="num text-[10px] text-text-faint">
+                            <div className="num text-label text-text-faint">
                               {row.reviews.toLocaleString()}
                             </div>
                           )}

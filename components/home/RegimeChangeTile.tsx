@@ -43,10 +43,10 @@ export function RegimeChangeTile({ className }: { className?: string }) {
       <header className="relative z-[1] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--card-accent)]" />
-          <h3 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-text-dim">Regime changes</h3>
+          <h3 className="whitespace-nowrap text-data font-semibold uppercase tracking-wider text-text-dim">Regime changes</h3>
           {material.length > 0 && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
                 highCount > 0 ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
               }`}
             >
@@ -54,7 +54,7 @@ export function RegimeChangeTile({ className }: { className?: string }) {
             </span>
           )}
         </div>
-        <span className="shrink-0 text-[10px] uppercase tracking-wider text-text-faint">Daily · post-close</span>
+        <span className="shrink-0 text-label uppercase tracking-wider text-text-faint">Daily · post-close</span>
       </header>
 
       <div className="relative z-[1] min-h-0 flex-1">
@@ -74,7 +74,7 @@ export function RegimeChangeTile({ className }: { className?: string }) {
         )}
         {state === "changes" && (
           <div className="flex h-full flex-col gap-1.5">
-            <p className="text-[12px] leading-snug text-text">
+            <p className="text-xs leading-snug text-text">
               <b className="num font-semibold">{material.length}</b> regime change{material.length === 1 ? "" : "s"}
               {highCount > 0 ? <> · <span className="font-semibold text-accent-3">{highCount} high</span></> : null}.
             </p>
@@ -84,7 +84,7 @@ export function RegimeChangeTile({ className }: { className?: string }) {
               ))}
             </ul>
             {material.length > topRows.length && (
-              <p className="text-[10px] text-text-faint">+{material.length - topRows.length} more</p>
+              <p className="text-label text-text-faint">+{material.length - topRows.length} more</p>
             )}
           </div>
         )}
@@ -96,8 +96,8 @@ export function RegimeChangeTile({ className }: { className?: string }) {
 function Body({ line, sub, tone = "muted" }: { line: string; sub?: string; tone?: "muted" | "warn" }) {
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className={`text-[12px] leading-snug ${tone === "warn" ? "text-text" : "text-text-dim"}`}>{line}</p>
-      {sub && <p className="mt-0.5 text-[11px] leading-snug text-text-faint">{sub}</p>}
+      <p className={`text-xs leading-snug ${tone === "warn" ? "text-text" : "text-text-dim"}`}>{line}</p>
+      {sub && <p className="mt-0.5 text-data leading-snug text-text-faint">{sub}</p>}
     </div>
   );
 }
@@ -105,13 +105,13 @@ function Body({ line, sub, tone = "muted" }: { line: string; sub?: string; tone?
 /** Factual bucket transition: field · prev → next · age. No interpretation. */
 function ChangeRow({ c }: { c: MacroChange }) {
   return (
-    <li className="flex items-baseline gap-1.5 text-[11px]">
+    <li className="flex items-baseline gap-1.5 text-data">
       <span aria-hidden className={`mt-1 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[c.severity]}`} />
       <span className="shrink-0 font-semibold text-text">{c.field}</span>
       <span className="min-w-0 flex-1 truncate text-text-dim">
         {c.prev} → {c.next}
       </span>
-      <span className="shrink-0 font-mono text-[10px] text-text-faint">{timeAgo(c.detectedAt)}</span>
+      <span className="shrink-0 font-mono text-label text-text-faint">{timeAgo(c.detectedAt)}</span>
     </li>
   );
 }

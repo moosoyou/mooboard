@@ -326,10 +326,10 @@ function VitalOrbit({ vitals }: HomeHelixSceneProps) {
           >
             <div className="flex items-center justify-center gap-1">
               <span aria-hidden className="size-1 shrink-0 rounded-full" style={{ background: v.color }} />
-              <span className="text-[8px] uppercase tracking-wide text-text-faint">{v.label}</span>
+              <span className="text-micro uppercase tracking-wide text-text-faint">{v.label}</span>
             </div>
-            <div className="num text-[11px] leading-tight text-text">{v.value}</div>
-            <div className="num text-[9px] leading-tight text-text-dim">{v.change}</div>
+            <div className="num text-data leading-tight text-text">{v.value}</div>
+            <div className="num text-meta leading-tight text-text-dim">{v.change}</div>
           </div>
         );
       })}

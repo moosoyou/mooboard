@@ -54,8 +54,8 @@ export function BiopharmaPipeline({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pb-16 pt-3">
       <div className="rounded-lg border border-border bg-panel-2/40 p-3">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Clinical pipeline</div>
-        <p className="mt-1 max-w-3xl text-[12px] leading-snug text-text-faint">
+        <div className="text-label font-semibold uppercase tracking-wider text-text-dim">Clinical pipeline</div>
+        <p className="mt-1 max-w-3xl text-xs leading-snug text-text-faint">
           Active registered <span className="text-text-dim">Phase 1–3 programs</span> by asset and indication, derived
           from ClinicalTrials.gov — pick a company below. Not the official IR pipeline (no preclinical or undisclosed
           assets); each indication links to its trial.
@@ -65,7 +65,7 @@ export function BiopharmaPipeline({
       {/* Watchlist manager — same list that drives the Catalyst tab. Add/remove
           here too, then pick a name to view its pipeline. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">
+        <span className="text-label uppercase tracking-wider text-text-faint">
           {hasList ? "Tracking" : "Suggested ·"}
         </span>
         <div className="flex flex-wrap items-center gap-1">
@@ -73,7 +73,7 @@ export function BiopharmaPipeline({
             hasList ? (
               <span
                 key={t}
-                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-data font-medium ${
                   active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim"
                 }`}
               >
@@ -94,7 +94,7 @@ export function BiopharmaPipeline({
                 key={t}
                 onClick={() => select(t)}
                 aria-pressed={active === t}
-                className={`num rounded border px-2 py-0.5 text-[11px] font-medium ${
+                className={`num rounded border px-2 py-0.5 text-data font-medium ${
                   active === t ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim hover:text-text"
                 }`}
               >
@@ -143,7 +143,7 @@ export function BiopharmaPipeline({
           <button
             onClick={() => pipeline.refetch()}
             disabled={pipeline.isFetching}
-            className="mt-3 rounded border border-border px-2.5 py-1 text-[11px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text disabled:opacity-50"
+            className="mt-3 rounded border border-border px-2.5 py-1 text-data uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text disabled:opacity-50"
           >
             {pipeline.isFetching ? "Retrying…" : "↻ Retry"}
           </button>

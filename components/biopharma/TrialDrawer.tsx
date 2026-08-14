@@ -25,7 +25,7 @@ function prettyPhases(phases: string[]): string {
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   const empty = value == null || value === "" || (Array.isArray(value) && value.length === 0);
   return (
-    <div className="grid grid-cols-[120px_1fr] gap-2 py-1.5 text-[12px]">
+    <div className="grid grid-cols-[120px_1fr] gap-2 py-1.5 text-xs">
       <span className="text-text-faint">{label}</span>
       <span className="text-text-dim">{empty ? "—" : value}</span>
     </div>
@@ -95,9 +95,9 @@ export function TrialDrawer({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-wider text-text-faint">Trial detail · source viewer</div>
+            <div className="text-label uppercase tracking-wider text-text-faint">Trial detail · source viewer</div>
             <div className="mt-0.5 truncate text-sm font-semibold text-text">{program.asset}</div>
-            <div className="mt-0.5 text-[11px] text-text-dim">
+            <div className="mt-0.5 text-data text-text-dim">
               {program.indication} · {program.phase} · <span className="num">{company}</span>{" "}
               <span className="num text-text-faint">({symbol})</span>
             </div>
@@ -116,7 +116,7 @@ export function TrialDrawer({
           {/* Multiple trials → pick which NCT to view */}
           {trials.length > 1 && (
             <div className="mb-3">
-              <div className="mb-1 text-[10px] uppercase tracking-wider text-text-faint">
+              <div className="mb-1 text-label uppercase tracking-wider text-text-faint">
                 Trials · {trials.length}
               </div>
               <div className="flex flex-wrap gap-1">
@@ -125,7 +125,7 @@ export function TrialDrawer({
                     key={t.nctId}
                     onClick={() => setNct(t.nctId)}
                     aria-pressed={nct === t.nctId}
-                    className={`num rounded border px-1.5 py-0.5 text-[10px] ${
+                    className={`num rounded border px-1.5 py-0.5 text-label ${
                       nct === t.nctId ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim hover:text-text"
                     }`}
                   >
@@ -140,7 +140,7 @@ export function TrialDrawer({
             <div className="py-6 text-center text-xs text-text-faint">Loading {nct} from ClinicalTrials.gov…</div>
           ) : d ? (
             <>
-              <div className="text-[13px] font-medium leading-snug text-text">{d.title ?? "—"}</div>
+              <div className="text-sm font-medium leading-snug text-text">{d.title ?? "—"}</div>
               <div className="mt-3 divide-y divide-border/50">
                 <Fact label="NCT ID" value={<span className="num">{d.nctId}</span>} />
                 <Fact label="Status" value={prettyStatus(d.status)} />
@@ -166,7 +166,7 @@ export function TrialDrawer({
                   }
                 />
               </div>
-              <div className="mt-3 text-[10px] text-text-faint">
+              <div className="mt-3 text-label text-text-faint">
                 Source: ClinicalTrials.gov{d.lastUpdated ? ` · last updated ${d.lastUpdated}` : ""}
               </div>
             </>
@@ -188,14 +188,14 @@ export function TrialDrawer({
             href={d?.url ?? (nct ? `https://clinicaltrials.gov/study/${nct}` : "#")}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded border border-accent-2/40 bg-accent-2/10 px-2.5 py-1 text-[11px] font-medium text-accent-2 hover:bg-accent-2/20"
+            className="rounded border border-accent-2/40 bg-accent-2/10 px-2.5 py-1 text-data font-medium text-accent-2 hover:bg-accent-2/20"
           >
             Open ClinicalTrials.gov ↗
           </a>
           <button
             onClick={copyNct}
             disabled={!nct}
-            className="rounded border border-border px-2.5 py-1 text-[11px] text-text-dim hover:border-border-strong hover:text-text disabled:opacity-40"
+            className="rounded border border-border px-2.5 py-1 text-data text-text-dim hover:border-border-strong hover:text-text disabled:opacity-40"
           >
             {copied ? "Copied ✓" : "Copy NCT ID"}
           </button>
@@ -203,7 +203,7 @@ export function TrialDrawer({
             onClick={() => nct && toggle(nct)}
             disabled={!nct}
             aria-pressed={pinned}
-            className={`rounded border px-2.5 py-1 text-[11px] disabled:opacity-40 ${
+            className={`rounded border px-2.5 py-1 text-data disabled:opacity-40 ${
               pinned ? "border-accent bg-accent/10 text-text" : "border-border text-text-dim hover:border-border-strong hover:text-text"
             }`}
           >
@@ -214,7 +214,7 @@ export function TrialDrawer({
             <button
               onClick={() => onAddToWatch(symbol)}
               disabled={watched}
-              className="rounded border border-border px-2.5 py-1 text-[11px] text-text-dim hover:border-border-strong hover:text-text disabled:opacity-40"
+              className="rounded border border-border px-2.5 py-1 text-data text-text-dim hover:border-border-strong hover:text-text disabled:opacity-40"
             >
               {watched ? "✓ In watchlist" : "+ Add to Biopharma watch"}
             </button>

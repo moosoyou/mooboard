@@ -26,7 +26,7 @@ const TYPE_LABEL: Record<EventType, string> = {
 /** Monochrome type chip — the word carries the meaning, no rainbow. */
 export function TypeBadge({ type }: { type: EventType }) {
   return (
-    <span className="rounded border border-border-strong bg-panel-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-text-dim">
+    <span className="rounded border border-border-strong bg-panel-2 px-1.5 py-0.5 text-meta font-semibold uppercase tracking-wider text-text-dim">
       {TYPE_LABEL[type]}
     </span>
   );
@@ -44,7 +44,7 @@ export function ImpactTag({ impact }: { impact: Impact }) {
   const i = IMPACT[impact];
   return (
     <span
-      className={`inline-flex items-center gap-1 text-[10px] font-medium ${i.cls}`}
+      className={`inline-flex items-center gap-1 text-label font-medium ${i.cls}`}
       title={`Event impact direction: ${i.label}`}
     >
       <span aria-hidden>{i.mark}</span>
@@ -55,7 +55,7 @@ export function ImpactTag({ impact }: { impact: Impact }) {
 
 export function TagChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full border border-border px-1.5 py-0.5 text-[9px] text-text-faint">
+    <span className="rounded-full border border-border px-1.5 py-0.5 text-meta text-text-faint">
       {children}
     </span>
   );
@@ -72,7 +72,7 @@ const TIER_DOT: Record<SourceTier, string> = {
 export function SourceBadge({ tier }: { tier: SourceTier }) {
   return (
     <span
-      className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider text-text-faint"
+      className="inline-flex items-center gap-1 text-meta uppercase tracking-wider text-text-faint"
       title={`Source quality: ${sourceTierLabel(tier)}`}
     >
       <span
@@ -100,7 +100,7 @@ export function ConfidenceBadge({
   const prefix = kind === "fact" ? "Fact" : "Interpretation";
   return (
     <span
-      className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider text-text-faint"
+      className="inline-flex items-center gap-1 text-meta uppercase tracking-wider text-text-faint"
       title={`${prefix} confidence: ${CONF_TITLE[level]}`}
     >
       <span
@@ -134,7 +134,7 @@ export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
   const p = PROV[provenance];
   return (
     <span
-      className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider text-text-faint"
+      className="inline-flex items-center gap-1 text-meta uppercase tracking-wider text-text-faint"
       title={p.title}
     >
       <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: p.dot }} />

@@ -85,36 +85,36 @@ export function NewsFeed({
       rel="noopener noreferrer"
       className="block border-b border-border/40 px-3 py-2.5 hover:bg-panel-2/60"
     >
-      <div className="flex items-center gap-2 text-[10px] text-text-faint">
+      <div className="flex items-center gap-2 text-label text-text-faint">
         <span className="uppercase tracking-wide text-accent-2">{n.source}</span>
         <span>·</span>
         <span className="num">{timeAgo(n.datetime)}</span>
         {opts?.tag && (
-          <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
+          <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-meta uppercase tracking-wide text-text-faint">
             {n.relevanceReasons?.[0] ?? classify(n)}
           </span>
         )}
         {!opts?.tag && n.confidence && (
-          <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-text-faint">
+          <span className="ml-auto rounded bg-panel-2 px-1.5 py-0.5 text-meta uppercase tracking-wide text-text-faint">
             {n.confidence}
           </span>
         )}
       </div>
-      <div className="mt-1 text-[13px] leading-snug text-text">{n.headline}</div>
+      <div className="mt-1 text-sm leading-snug text-text">{n.headline}</div>
     </a>
   );
 
   const sectionHeader = (label: string, note?: string) => (
     <div className="flex items-center justify-between border-b border-border/60 bg-panel-2/40 px-3 py-1">
-      <span className="text-[10px] uppercase tracking-wider text-text-dim">{label}</span>
-      {note && <span className="text-[9px] uppercase tracking-wide text-text-faint">{note}</span>}
+      <span className="text-label uppercase tracking-wider text-text-dim">{label}</span>
+      {note && <span className="text-meta uppercase tracking-wide text-text-faint">{note}</span>}
     </div>
   );
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
-        <span className="mr-1 text-[10px] uppercase tracking-wider text-text-faint">
+        <span className="mr-1 text-label uppercase tracking-wider text-text-faint">
           News
         </span>
         {chips.map((c) => (
@@ -131,7 +131,7 @@ export function NewsFeed({
                     ? "Market backdrop, not ticker-specific"
                     : undefined
             }
-            className={`num rounded px-2 py-0.5 text-[11px] font-medium ${
+            className={`num rounded px-2 py-0.5 text-data font-medium ${
               cat === c.id
                 ? "bg-panel-2 text-text"
                 : "text-text-faint hover:text-text-dim"
@@ -142,11 +142,11 @@ export function NewsFeed({
         ))}
       </div>
       <div className="flex items-center justify-between border-b border-border/60 px-3 py-1">
-        <span className="text-[10px] uppercase tracking-wider text-text-dim">
+        <span className="text-label uppercase tracking-wider text-text-dim">
           {scopeLabel}
         </span>
         {usingSymbol && hasCompany && (
-          <span className="text-[9px] uppercase tracking-wide text-up">
+          <span className="text-meta uppercase tracking-wide text-up">
             ticker-specific
           </span>
         )}

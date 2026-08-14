@@ -478,7 +478,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           onClick={toggleEmaVisible}
           aria-pressed={emaVisible}
           title={emaVisible ? "Hide EMA overlays" : "Show EMA overlays"}
-          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+          className={`rounded px-1.5 py-0.5 text-label font-semibold uppercase tracking-wider transition-colors ${
             emaVisible ? "text-text-dim hover:text-text" : "text-text-faint hover:text-text-dim"
           }`}
         >
@@ -492,7 +492,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
                 onClick={() => toggleEma(e.period)}
                 aria-pressed={emaOn[e.period]}
                 aria-label={`EMA ${e.period}`}
-                className="num rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                className="num rounded px-1.5 py-0.5 text-data font-semibold"
                 style={{
                   color: emaOn[e.period] ? "#07090d" : e.color,
                   background: emaOn[e.period] ? e.color : "transparent",
@@ -513,7 +513,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         <div ref={menuRef} className="relative">
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="rounded border border-border px-2 py-0.5 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text"
+            className="rounded border border-border px-2 py-0.5 text-data font-medium text-text-dim hover:border-border-strong hover:text-text"
           >
             Indicators ▾
           </button>
@@ -526,7 +526,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-panel-2"
                 >
                   <span
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-[9px] ${
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-meta ${
                       prefs[ind.key] ? "border-accent bg-accent text-black" : "border-border-strong text-transparent"
                     }`}
                   >
@@ -540,7 +540,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
         </div>
 
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-          <span className="mr-0.5 hidden text-[10px] uppercase tracking-wider text-text-faint sm:inline">
+          <span className="mr-0.5 hidden text-label uppercase tracking-wider text-text-faint sm:inline">
             TF
           </span>
           {TIMEFRAMES.map((tf) => (
@@ -548,7 +548,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
               key={tf.value}
               onClick={() => setResolution(tf.value)}
               aria-pressed={resolution === tf.value}
-              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`rounded px-2.5 py-1 text-data font-semibold transition-colors ${
                 resolution === tf.value
                   ? "bg-accent/15 text-accent ring-1 ring-inset ring-accent/40"
                   : "text-text-faint hover:text-text-dim"
@@ -567,7 +567,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
             }}
             title="Reset view — fit all candles"
             aria-label="Reset chart view"
-            className="rounded px-2 py-1 text-[11px] font-semibold text-text-faint hover:text-text-dim"
+            className="rounded px-2 py-1 text-data font-semibold text-text-faint hover:text-text-dim"
           >
             ⤢ Fit
           </button>
@@ -586,7 +586,7 @@ export function LightweightChart({ symbol }: { symbol: string }) {
           </div>
         )}
         {legend && (
-          <div className="pointer-events-none z-20 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden border-b border-border bg-panel/75 px-2 py-1 text-[11px] backdrop-blur-sm sm:absolute sm:left-2 sm:top-2 sm:max-w-[calc(100%-1rem)] sm:shrink sm:rounded sm:border-0">
+          <div className="pointer-events-none z-20 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden border-b border-border bg-panel/75 px-2 py-1 text-data backdrop-blur-sm sm:absolute sm:left-2 sm:top-2 sm:max-w-[calc(100%-1rem)] sm:shrink sm:rounded sm:border-0">
             <span className="font-semibold text-text">{fmtPair(symbol)}</span>
             {(() => {
               const up = legend.close >= legend.open;

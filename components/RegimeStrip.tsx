@@ -55,7 +55,7 @@ export function RegimeStrip({ className = "" }: { className?: string }) {
   return (
     <section
       aria-label="Macro regime context"
-      className={`flex items-center gap-x-2.5 overflow-x-auto border-b border-border/60 bg-panel/30 px-3 py-1.5 text-[10px] sm:px-4 ${className}`}
+      className={`flex items-center gap-x-2.5 overflow-x-auto border-b border-border/60 bg-panel/30 px-3 py-1.5 text-label sm:px-4 ${className}`}
     >
       <span className="flex shrink-0 items-center gap-1.5 text-text-faint">
         <span aria-hidden className="size-1 rounded-full bg-text-faint/60" />
