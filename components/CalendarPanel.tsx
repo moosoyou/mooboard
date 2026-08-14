@@ -130,7 +130,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
         {offset !== 0 && (
           <button
             onClick={() => setOffset(0)}
-            className="rounded px-2 py-0.5 text-[11px] text-accent hover:text-accent/80"
+            className="rounded px-2 py-0.5 text-data text-accent hover:text-accent/80"
           >
             Today
           </button>
@@ -142,14 +142,14 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
           <Tab active={tab === "ipo"} onClick={() => setTab("ipo")}>
             IPOs
           </Tab>
-          {loading && <span className="ml-2 text-[10px] text-text-faint">loading…</span>}
+          {loading && <span className="ml-2 text-label text-text-faint">loading…</span>}
         </div>
       </div>
 
       {/* Weekday header */}
       <div className="grid grid-cols-7 border-b border-border">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="px-2 py-1 text-[10px] uppercase tracking-wider text-text-faint">
+          <div key={w} className="px-2 py-1 text-label uppercase tracking-wider text-text-faint">
             {w}
           </div>
         ))}
@@ -180,7 +180,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
               } ${hasEvents ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
             >
               <div
-                className={`num text-[11px] ${
+                className={`num text-data ${
                   isToday
                     ? "inline-flex h-5 w-5 items-center justify-center self-start rounded-full bg-accent font-bold text-black"
                     : inMonth
@@ -200,7 +200,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                     }}
                     title={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
                     aria-label={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
-                    className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-[10px] font-semibold hover:brightness-110 ${
+                    className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-label font-semibold hover:brightness-110 ${
                       tab === "ipo"
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-accent-2 bg-accent-2/15 text-accent-2"
@@ -215,7 +215,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                       e.stopPropagation();
                       setSelectedDate(key);
                     }}
-                    className="px-1 text-left text-[10px] font-medium text-text-dim hover:text-text"
+                    className="px-1 text-left text-label font-medium text-text-dim hover:text-text"
                   >
                     +{events.length - 4} more
                   </button>
@@ -244,7 +244,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                   day: "numeric",
                   year: "numeric",
                 })}
-                <span className="num ml-2 text-[11px] text-text-faint">
+                <span className="num ml-2 text-data text-text-faint">
                   {(byDate.get(selectedDate) ?? []).length} {tab === "ipo" ? "IPOs" : "earnings"}
                 </span>
               </span>
@@ -280,7 +280,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
                         <span className="min-w-0 text-xs text-text-dim sm:flex-1 sm:truncate">
                           {name || "Name to verify"}
                         </span>
-                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-[10px] text-text-faint">
+                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-label text-text-faint">
                           {heldLabel && (
                             <span className="rounded border border-accent-3/30 bg-accent-3/10 px-1.5 py-0.5 text-accent-3">
                               {heldLabel}
@@ -311,7 +311,7 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
         </div>
       )}
 
-      <p className="border-t border-border px-4 py-1.5 text-[10px] text-text-faint">
+      <p className="border-t border-border px-4 py-1.5 text-label text-text-faint">
         Earnings/IPO data via Finnhub; company names resolve via exact symbol profiles. Held-weight chips appear only for exact portfolio symbol matches and use live quote-derived local holdings. Unknown timing or estimates stay marked TBA.
         Economic-calendar events require a Finnhub paid tier.
       </p>
@@ -331,7 +331,7 @@ function Tab({
   return (
     <button
       onClick={onClick}
-      className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+      className={`rounded px-2.5 py-1 text-data font-medium ${
         active ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
       }`}
     >

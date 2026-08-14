@@ -27,7 +27,7 @@ export function PresetMenu({
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
+        className="rounded border border-border px-1.5 py-0.5 text-label uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim"
         title="Add a preset group"
       >
         + Group
@@ -44,7 +44,7 @@ export function PresetMenu({
               className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-panel-2"
             >
               <span className="text-xs font-medium text-text">{p.label}</span>
-              <span className="num text-[10px] text-text-faint">
+              <span className="num text-label text-text-faint">
                 {p.symbols.length}
               </span>
             </button>

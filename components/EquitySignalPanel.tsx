@@ -24,9 +24,9 @@ function MetricCard({
 }) {
   return (
     <div className={`rounded-lg border px-3 py-2 ${toneClass(tone)}`}>
-      <div className="text-[10px] uppercase tracking-wider opacity-75">{label}</div>
+      <div className="text-label uppercase tracking-wider opacity-75">{label}</div>
       <div className="num mt-1 text-lg font-semibold leading-none">{value}</div>
-      {detail && <div className="mt-1 text-[10px] leading-snug opacity-75">{detail}</div>}
+      {detail && <div className="mt-1 text-label leading-snug opacity-75">{detail}</div>}
     </div>
   );
 }
@@ -51,17 +51,17 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
       <div className="border-b border-border px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-text-faint">
+            <div className="text-label uppercase tracking-wider text-text-faint">
               Setup cockpit
             </div>
             <div className="mt-0.5 text-sm font-semibold text-text">
               {fmtPair(symbol)} signal panel
             </div>
-            <div className="mt-0.5 text-[10px] uppercase tracking-wide text-text-faint">
+            <div className="mt-0.5 text-label uppercase tracking-wide text-text-faint">
               Daily setup · live quote overlay
             </div>
           </div>
-          <div className="rounded border border-border bg-panel-2 px-2 py-1 text-[9px] uppercase tracking-wide text-text-faint">
+          <div className="rounded border border-border bg-panel-2 px-2 py-1 text-meta uppercase tracking-wide text-text-faint">
             EMA + ATR · OHLCV only
           </div>
         </div>
@@ -80,22 +80,22 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
         ) : (
           <div className="space-y-3">
             <section className={`rounded-xl border px-3 py-2 ${toneClass(summary.statusTone)}`}>
-              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider opacity-75">
+              <div className="flex items-center gap-1.5 text-label uppercase tracking-wider opacity-75">
                 <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
                 {summary.statusLabel}
               </div>
               <div className="mt-1 text-sm font-semibold leading-snug">{summary.primaryLine}</div>
-              <div className="mt-1 text-[10px] leading-snug opacity-75">{summary.confirmationLine}</div>
+              <div className="mt-1 text-label leading-snug opacity-75">{summary.confirmationLine}</div>
             </section>
 
             {quote && (
               <section className="rounded-xl border border-border bg-panel-2/40 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-text-faint">Live tape</div>
+                    <div className="text-label uppercase tracking-wider text-text-faint">Live tape</div>
                     <div className="num mt-1 text-2xl font-semibold text-text">{fmtPrice(price)}</div>
                     {quote.currency && quote.currency !== "USD" && (
-                      <div className="mt-0.5 text-[10px] uppercase tracking-wide text-text-faint">
+                      <div className="mt-0.5 text-label uppercase tracking-wide text-text-faint">
                         {quote.currency}
                       </div>
                     )}
@@ -105,23 +105,23 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
                     <div>{fmtPct(quote.changePct)}</div>
                   </div>
                 </div>
-                <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-text-dim">
+                <div className="mt-3 grid grid-cols-3 gap-2 text-data text-text-dim">
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-text-faint">Open</div>
+                    <div className="text-meta uppercase tracking-wide text-text-faint">Open</div>
                     <div className="num">{fmtPrice(quote.open > 0 ? quote.open : undefined)}</div>
                   </div>
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-text-faint">Day high</div>
+                    <div className="text-meta uppercase tracking-wide text-text-faint">Day high</div>
                     <div className="num">{fmtPrice(quote.high)}</div>
                   </div>
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-text-faint">Day low</div>
+                    <div className="text-meta uppercase tracking-wide text-text-faint">Day low</div>
                     <div className="num">{fmtPrice(quote.low)}</div>
                   </div>
                 </div>
                 {dayRangePct != null && (
                   <div className="mt-3">
-                    <div className="mb-1 flex justify-between text-[9px] uppercase tracking-wide text-text-faint">
+                    <div className="mb-1 flex justify-between text-meta uppercase tracking-wide text-text-faint">
                       <span>Intraday range</span>
                       <span className="num">{Math.max(0, Math.min(100, dayRangePct)).toFixed(0)}%</span>
                     </div>
@@ -146,20 +146,20 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
 
             <section className="rounded-xl border border-border bg-panel-2/40 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-[10px] uppercase tracking-wider text-text-faint">EMA stack</div>
-                <div className="text-[9px] uppercase tracking-wide text-text-faint">Daily</div>
+                <div className="text-label uppercase tracking-wider text-text-faint">EMA stack</div>
+                <div className="text-meta uppercase tracking-wide text-text-faint">Daily</div>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-[11px]">
+              <div className="grid grid-cols-3 gap-2 text-data">
                 <div className="rounded border border-border bg-panel px-2 py-2">
-                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA20</div>
+                  <div className="text-meta uppercase tracking-wide text-text-faint">EMA20</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema20)}</div>
                 </div>
                 <div className="rounded border border-border bg-panel px-2 py-2">
-                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA50</div>
+                  <div className="text-meta uppercase tracking-wide text-text-faint">EMA50</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema50)}</div>
                 </div>
                 <div className="rounded border border-border bg-panel px-2 py-2">
-                  <div className="text-[9px] uppercase tracking-wide text-text-faint">EMA200</div>
+                  <div className="text-meta uppercase tracking-wide text-text-faint">EMA200</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.movingAverages.ema200)}</div>
                 </div>
               </div>
@@ -167,21 +167,21 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
 
             <section className="rounded-xl border border-border bg-panel-2/40 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-[10px] uppercase tracking-wider text-text-faint">Reference levels</div>
-                <div className="text-[9px] uppercase tracking-wide text-text-faint">20D window</div>
+                <div className="text-label uppercase tracking-wider text-text-faint">Reference levels</div>
+                <div className="text-meta uppercase tracking-wide text-text-faint">20D window</div>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="grid grid-cols-2 gap-2 text-data">
                 <div className="rounded border border-border bg-panel px-2 py-2">
-                  <div className="text-[9px] uppercase tracking-wide text-text-faint">Support</div>
+                  <div className="text-meta uppercase tracking-wide text-text-faint">Support</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.levels.support)}</div>
-                  <div className="num mt-0.5 text-[10px] text-down">
+                  <div className="num mt-0.5 text-label text-down">
                     {summary.levels.downsideToSupportPct != null ? fmtPct(summary.levels.downsideToSupportPct) : "—"}
                   </div>
                 </div>
                 <div className="rounded border border-border bg-panel px-2 py-2">
-                  <div className="text-[9px] uppercase tracking-wide text-text-faint">Resistance</div>
+                  <div className="text-meta uppercase tracking-wide text-text-faint">Resistance</div>
                   <div className="num mt-1 text-sm text-text">{fmtPrice(summary.levels.resistance)}</div>
-                  <div className="num mt-0.5 text-[10px] text-up">
+                  <div className="num mt-0.5 text-label text-up">
                     {summary.levels.upsideToResistancePct != null ? fmtPct(summary.levels.upsideToResistancePct) : "—"}
                   </div>
                 </div>
@@ -190,8 +190,8 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
 
             <section className="rounded-xl border border-border bg-panel-2/40 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-[10px] uppercase tracking-wider text-text-faint">Decision checklist</div>
-                <div className="num text-[9px] uppercase tracking-wide text-text-faint">
+                <div className="text-label uppercase tracking-wider text-text-faint">Decision checklist</div>
+                <div className="num text-meta uppercase tracking-wide text-text-faint">
                   {summary.dataPoints} daily bars
                 </div>
               </div>
@@ -205,7 +205,7 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
               </ul>
             </section>
 
-            <div className="text-[10px] leading-snug text-text-faint">
+            <div className="text-label leading-snug text-text-faint">
               Data note: signals are computed from available quote and daily OHLCV data only. Trend uses chart-aligned daily EMAs; ATR14 uses daily true range. No news inference or generated company narrative is used.
               {quote?.t ? ` Last quote timestamp: ${new Date(quote.t * 1000).toLocaleString()}.` : ""}
               {summary.volume.value !== "—" ? ` Latest volume: ${fmtVolume((candles.data ?? []).at(-1)?.volume)}.` : ""}

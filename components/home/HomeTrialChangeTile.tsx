@@ -120,10 +120,10 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
       <header className="relative z-[1] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--card-accent)]" />
-          <h3 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-text-dim">Trial changes</h3>
+          <h3 className="whitespace-nowrap text-data font-semibold uppercase tracking-wider text-text-dim">Trial changes</h3>
           {material.length > 0 && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
                 highCount > 0 ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
               }`}
             >
@@ -131,11 +131,11 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
             </span>
           )}
           {pins.length > 0 && (
-            <span className="text-[9px] uppercase tracking-wider text-text-faint">{pins.length} pinned</span>
+            <span className="text-meta uppercase tracking-wider text-text-faint">{pins.length} pinned</span>
           )}
         </div>
         {state !== "no-pins" && (
-          <span className="shrink-0 text-[10px] uppercase tracking-wider text-text-faint">{freshnessNote}</span>
+          <span className="shrink-0 text-label uppercase tracking-wider text-text-faint">{freshnessNote}</span>
         )}
       </header>
 
@@ -178,7 +178,7 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
         )}
         {state === "changes" && (
           <div className="flex h-full flex-col gap-1.5">
-            <p className="text-[12px] leading-snug text-text">
+            <p className="text-xs leading-snug text-text">
               <b className="num font-semibold">{material.length}</b> material change{material.length === 1 ? "" : "s"}
               {highCount > 0 ? <> · <span className="font-semibold text-accent-3">{highCount} high</span></> : null} on pinned trials.
             </p>
@@ -188,7 +188,7 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
               ))}
             </ul>
             {material.length > topRows.length && (
-              <p className="text-[10px] text-text-faint">+{material.length - topRows.length} more — open to view all</p>
+              <p className="text-label text-text-faint">+{material.length - topRows.length} more — open to view all</p>
             )}
           </div>
         )}
@@ -201,7 +201,7 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
             onClick={recheck}
             disabled={detecting}
             title="Check pinned trials for changes now"
-            className="rounded border border-border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim disabled:opacity-50"
+            className="rounded border border-border px-2 py-0.5 text-label font-semibold uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim disabled:opacity-50"
           >
             {detecting ? "Checking…" : "↻ Check now"}
           </button>
@@ -210,7 +210,7 @@ export function HomeTrialChangeTile({ onOpen, className }: { onOpen: () => void;
         )}
         <button
           onClick={onOpen}
-          className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-[var(--card-accent)]"
+          className="flex items-center gap-1.5 text-label font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-[var(--card-accent)]"
         >
           <span aria-hidden className="h-px w-3 bg-current opacity-60" />
           <span>{pins.length === 0 ? "Pin in Biopharma" : "Open Biopharma"}</span>
@@ -225,20 +225,20 @@ function Body({ line, sub, tone = "muted" }: { line: string; sub?: string; tone?
   const lineCls = tone === "ok" ? "text-text" : tone === "warn" ? "text-text" : "text-text-dim";
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className={`text-[12px] leading-snug ${lineCls}`}>{line}</p>
-      {sub && <p className="mt-0.5 text-[11px] leading-snug text-text-faint">{sub}</p>}
+      <p className={`text-xs leading-snug ${lineCls}`}>{line}</p>
+      {sub && <p className="mt-0.5 text-data leading-snug text-text-faint">{sub}</p>}
     </div>
   );
 }
 
 function ChangeRow({ c }: { c: MaterialChange }) {
   return (
-    <li className="flex items-baseline gap-1.5 text-[11px]">
+    <li className="flex items-baseline gap-1.5 text-data">
       <span aria-hidden className={`mt-1 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[c.severity]}`} />
-      <span className="num shrink-0 font-mono text-[10px] text-text-faint">{c.nctId}</span>
+      <span className="num shrink-0 font-mono text-label text-text-faint">{c.nctId}</span>
       <span className="shrink-0 font-semibold text-text">{fieldLabel(c)}</span>
       <span className="min-w-0 flex-1 truncate text-text-dim">{deltaText(c)}</span>
-      <span className="shrink-0 font-mono text-[10px] text-text-faint">{timeAgo(c.detectedAt)}</span>
+      <span className="shrink-0 font-mono text-label text-text-faint">{timeAgo(c.detectedAt)}</span>
     </li>
   );
 }

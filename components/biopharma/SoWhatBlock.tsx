@@ -38,20 +38,20 @@ export function SoWhatBlock({
   return (
     <div className="rounded-md border-l-2 border-border-strong bg-panel-2/40 px-2.5 py-2">
       <div className="mb-1.5 flex items-center gap-2">
-        <span className="text-[9px] font-semibold uppercase tracking-wider text-text-dim">
+        <span className="text-meta font-semibold uppercase tracking-wider text-text-dim">
           So what
         </span>
-        <span className="text-[9px] uppercase tracking-wide text-text-faint">
+        <span className="text-meta uppercase tracking-wide text-text-faint">
           Interpretation: {CONF_TITLE[soWhat.confidence]} · {interpretationMode}
         </span>
       </div>
       <dl className="grid grid-cols-[88px_1fr] gap-x-2 gap-y-1">
         {visible.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-[9px] uppercase tracking-wide text-text-faint">{label}</dt>
+            <dt className="text-meta uppercase tracking-wide text-text-faint">{label}</dt>
             <dd
               className={
-                value ? "text-[12px] leading-snug text-text-dim" : "text-[12px] text-text-faint"
+                value ? "text-xs leading-snug text-text-dim" : "text-xs text-text-faint"
               }
             >
               {value ?? "—"}
@@ -60,8 +60,8 @@ export function SoWhatBlock({
         ))}
         {/* Watch next — the forward-looking line, given a touch more emphasis */}
         <div className="contents">
-          <dt className="text-[9px] uppercase tracking-wide text-text-faint">Watch next</dt>
-          <dd className="text-[12px] leading-snug text-text-dim">
+          <dt className="text-meta uppercase tracking-wide text-text-faint">Watch next</dt>
+          <dd className="text-xs leading-snug text-text-dim">
             <span className="text-accent-2" aria-hidden>
               ▸{" "}
             </span>

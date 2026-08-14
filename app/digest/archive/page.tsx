@@ -87,7 +87,7 @@ export default async function DigestArchivePage() {
                           <span className="num w-10 shrink-0 text-sm font-semibold text-text">W{w.slice(6)}</span>
                           <span className="text-xs text-text-dim group-hover:text-text">{isoWeekLabel(w)}</span>
                           {isCurrent && (
-                            <span className="ml-auto shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-text-faint">
+                            <span className="ml-auto shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-meta uppercase tracking-wider text-text-faint">
                               in progress
                             </span>
                           )}
@@ -102,7 +102,7 @@ export default async function DigestArchivePage() {
         </div>
       )}
 
-      <footer className="mt-10 border-t border-border pt-4 text-[11px] text-text-faint">
+      <footer className="mt-10 border-t border-border pt-4 text-data text-text-faint">
         © {new Date().getFullYear()} Mooboard. Built by Moo. Market data may be delayed and is for informational
         purposes only — not investment advice.
       </footer>

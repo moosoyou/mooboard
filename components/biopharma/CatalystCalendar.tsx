@@ -93,14 +93,14 @@ function InsightChip({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded border border-border bg-panel px-2 py-1.5">
       <span className="num text-sm font-semibold text-text">{value}</span>
-      <span className="ml-1.5 text-[9px] uppercase tracking-wider text-text-faint">{label}</span>
+      <span className="ml-1.5 text-meta uppercase tracking-wider text-text-faint">{label}</span>
     </div>
   );
 }
 
 function PriorityBadge({ priority }: { priority: CatalystCalendarPriority }) {
   return (
-    <span className={`rounded border px-1.5 py-0.5 text-[9px] uppercase tracking-wider ${priorityClass(priority)}`}>
+    <span className={`rounded border px-1.5 py-0.5 text-meta uppercase tracking-wider ${priorityClass(priority)}`}>
       {priority}
     </span>
   );
@@ -135,18 +135,18 @@ const AgendaRow = memo(function AgendaRow({
       {/* Timing + ticker */}
       <div className="flex items-center justify-between gap-3 sm:w-40 sm:shrink-0 sm:flex-col sm:items-start sm:gap-1">
         <div>
-          <div className="num text-[12px] font-semibold text-text">{row.timingLabel}</div>
-          {due && <div className="mt-0.5 text-[9px] uppercase tracking-wider text-accent-2/80">{due}</div>}
+          <div className="num text-xs font-semibold text-text">{row.timingLabel}</div>
+          {due && <div className="mt-0.5 text-meta uppercase tracking-wider text-accent-2/80">{due}</div>}
         </div>
         <div className="text-right sm:text-left">
-          <div className="num text-[12px] font-bold text-text">{row.symbol}</div>
-          <div className="mt-0.5 truncate text-[9px] text-text-faint">{row.company}</div>
+          <div className="num text-xs font-bold text-text">{row.symbol}</div>
+          <div className="mt-0.5 truncate text-meta text-text-faint">{row.company}</div>
         </div>
       </div>
 
       {/* Type + priority */}
       <div className="flex flex-wrap items-center gap-1 sm:w-24 sm:shrink-0 sm:flex-col sm:items-start">
-        <span className="rounded border border-border-strong bg-panel-2 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-text-dim">
+        <span className="rounded border border-border-strong bg-panel-2 px-1.5 py-0.5 text-meta uppercase tracking-wider text-text-dim">
           {eventTypeLabel(row.eventType)}
         </span>
         <PriorityBadge priority={row.priority} />
@@ -154,14 +154,14 @@ const AgendaRow = memo(function AgendaRow({
 
       {/* Substance */}
       <div className="min-w-0 flex-1">
-        <div className="text-[12px] font-semibold leading-snug text-text">{row.asset ?? row.eventLabel}</div>
-        <div className="mt-0.5 text-[10px] text-text-faint">
+        <div className="text-xs font-semibold leading-snug text-text">{row.asset ?? row.eventLabel}</div>
+        <div className="mt-0.5 text-label text-text-faint">
           {row.phase ? `${row.phase} · ` : ""}
           {row.indication ?? "Indication not stated"}
         </div>
-        <div className="mt-1 line-clamp-2 text-[10px] italic leading-snug text-text-faint">{row.evidence}</div>
+        <div className="mt-1 line-clamp-2 text-label italic leading-snug text-text-faint">{row.evidence}</div>
         {row.watchNext && (
-          <div className="mt-1 text-[11px] leading-snug text-text-dim">
+          <div className="mt-1 text-data leading-snug text-text-dim">
             <span className="text-accent-2" aria-hidden>
               ▸{" "}
             </span>
@@ -172,15 +172,15 @@ const AgendaRow = memo(function AgendaRow({
 
       {/* Source */}
       <div className="sm:w-36 sm:shrink-0 sm:text-right">
-        <div className={`text-[10px] font-semibold uppercase tracking-wider ${statusClass(row.sourceStatus)}`}>
+        <div className={`text-label font-semibold uppercase tracking-wider ${statusClass(row.sourceStatus)}`}>
           {statusLabel(row.sourceStatus)}
         </div>
-        <div className="mt-0.5 text-[9px] uppercase tracking-wider text-text-faint">{laneLabel(row.sourceLane)}</div>
+        <div className="mt-0.5 text-meta uppercase tracking-wider text-text-faint">{laneLabel(row.sourceLane)}</div>
         <a
           href={row.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-0.5 inline-block text-[9px] uppercase tracking-wider text-accent-2 hover:underline"
+          className="mt-0.5 inline-block text-meta uppercase tracking-wider text-accent-2 hover:underline"
         >
           {row.sourceName} ↗
         </a>
@@ -190,7 +190,7 @@ const AgendaRow = memo(function AgendaRow({
               onClick={() => toggle(nct)}
               aria-pressed={pinned}
               title={pinned ? "Unpin trial" : "Pin trial to track registry changes"}
-              className={`mt-1 inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+              className={`mt-1 inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-meta font-semibold uppercase tracking-wider ${
                 pinned
                   ? "border-accent bg-accent/10 text-text"
                   : "border-border text-text-faint hover:border-border-strong hover:text-text-dim"
@@ -200,7 +200,7 @@ const AgendaRow = memo(function AgendaRow({
             </button>
           </div>
         )}
-        <div className="mt-0.5 text-[9px] uppercase tracking-wider text-text-faint">
+        <div className="mt-0.5 text-meta uppercase tracking-wider text-text-faint">
           {row.timingStartMs ? `verified ${age(row.lastVerified)}` : "timing TBA"}
         </div>
       </div>
@@ -215,8 +215,8 @@ function HorizonSection({ horizon, rows }: { horizon: CatalystHorizon; rows: Cat
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-panel">
       <div className="flex items-center justify-between border-b border-border bg-panel-2/50 px-3 py-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">{HORIZON_LABELS[horizon]}</span>
-        <span className="num text-[10px] uppercase tracking-wider text-text-faint">{rows.length}</span>
+        <span className="text-label font-semibold uppercase tracking-wider text-text-dim">{HORIZON_LABELS[horizon]}</span>
+        <span className="num text-label uppercase tracking-wider text-text-faint">{rows.length}</span>
       </div>
       <div>
         {rows.map((row) => {
@@ -307,8 +307,8 @@ export function CatalystCalendar({
       <div className="rounded-lg border border-border bg-panel-2/40 p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Catalyst calendar</div>
-            <p className="mt-1 max-w-3xl text-[12px] leading-snug text-text-faint">
+            <div className="text-label font-semibold uppercase tracking-wider text-text-dim">Catalyst calendar</div>
+            <p className="mt-1 max-w-3xl text-xs leading-snug text-text-faint">
               Forward catalyst tracker driven by <span className="text-text-dim">your watchlist</span>, built from
               public/official data lanes — not the live news tape. ClinicalTrials.gov supplies global Phase 2/3{" "}
               <span className="text-text-dim">primary-completion windows</span> (which can precede the investable
@@ -316,7 +316,7 @@ export function CatalystCalendar({
               source.
             </p>
           </div>
-          <div className="text-right text-[10px] uppercase tracking-wider text-text-faint">
+          <div className="text-right text-label uppercase tracking-wider text-text-faint">
             {isLoading ? "Loading public data…" : calendar ? `Updated ${age(calendar.updatedAt)}` : "Public-data calendar"}
           </div>
         </div>
@@ -338,13 +338,13 @@ export function CatalystCalendar({
               {calendar.lanes.map((lane) => (
                 <div key={lane.id} className="rounded border border-border bg-panel/60 px-2 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold text-text-dim">{lane.label}</span>
-                    <span className="num rounded bg-panel-2 px-1.5 py-0.5 text-[9px] text-text-faint">{lane.rows}</span>
+                    <span className="text-label font-semibold text-text-dim">{lane.label}</span>
+                    <span className="num rounded bg-panel-2 px-1.5 py-0.5 text-meta text-text-faint">{lane.rows}</span>
                   </div>
-                  <div className="mt-1 text-[9px] uppercase tracking-wider text-accent-2/80">
+                  <div className="mt-1 text-meta uppercase tracking-wider text-accent-2/80">
                     {lane.status} · {lane.cadence}
                   </div>
-                  <div className="mt-1 line-clamp-2 text-[10px] leading-snug text-text-faint">{lane.note}</div>
+                  <div className="mt-1 line-clamp-2 text-label leading-snug text-text-faint">{lane.note}</div>
                 </div>
               ))}
             </div>
@@ -355,7 +355,7 @@ export function CatalystCalendar({
       {/* Scope banner — personalized vs. featured fallback */}
       {calendar && (
         <div
-          className={`rounded-md border px-3 py-2 text-[11px] leading-snug ${
+          className={`rounded-md border px-3 py-2 text-data leading-snug ${
             calendar.personalized
               ? "border-accent-2/30 bg-accent-2/5 text-text-dim"
               : "border-border bg-panel-2/40 text-text-faint"
@@ -390,15 +390,15 @@ export function CatalystCalendar({
       {/* Watchlist manager — add/remove names that drive the calendar (auto-refetch). */}
       {calendar && watchlist && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-          <span className="text-[10px] uppercase tracking-wider text-text-faint">Tracking</span>
+          <span className="text-label uppercase tracking-wider text-text-faint">Tracking</span>
           {watchlist.symbols.length === 0 ? (
-            <span className="text-[11px] text-text-faint">— nothing yet; add a name to personalize</span>
+            <span className="text-data text-text-faint">— nothing yet; add a name to personalize</span>
           ) : (
             <div className="flex flex-wrap items-center gap-1">
               <button
                 onClick={() => setTicker(null)}
                 aria-pressed={ticker === null}
-                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                className={`rounded px-2 py-0.5 text-data font-medium ${
                   ticker === null ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
               >
@@ -409,7 +409,7 @@ export function CatalystCalendar({
                 return (
                   <span
                     key={s}
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-data font-medium ${
                       ticker === s ? "border-accent-2 bg-panel-2 text-text" : "border-border text-text-dim"
                     }`}
                   >
@@ -450,7 +450,7 @@ export function CatalystCalendar({
               onClick={exportIcs}
               disabled={datedCount === 0}
               title={datedCount === 0 ? "No dated catalysts to export" : "Download dated catalysts as a calendar file"}
-              className={`rounded border border-border px-2 py-1 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text ${
+              className={`rounded border border-border px-2 py-1 text-data font-medium text-text-dim hover:border-border-strong hover:text-text ${
                 datedCount === 0 ? "cursor-not-allowed opacity-40" : ""
               }`}
             >
@@ -467,7 +467,7 @@ export function CatalystCalendar({
             <button
               onClick={() => setTicker(null)}
               aria-pressed={ticker === null}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded px-2 py-0.5 text-data font-medium ${
                 ticker === null ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
             >
@@ -478,7 +478,7 @@ export function CatalystCalendar({
                 key={t}
                 onClick={() => setTicker((cur) => (cur === t ? null : t))}
                 aria-pressed={ticker === t}
-                className={`num rounded px-2 py-0.5 text-[11px] font-medium ${
+                className={`num rounded px-2 py-0.5 text-data font-medium ${
                   ticker === t ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
                 }`}
               >
@@ -491,7 +491,7 @@ export function CatalystCalendar({
             onClick={exportIcs}
             disabled={datedCount === 0}
             title={datedCount === 0 ? "No dated catalysts to export" : "Download dated catalysts as a calendar file"}
-            className={`ml-auto rounded border border-border px-2 py-1 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text ${
+            className={`ml-auto rounded border border-border px-2 py-1 text-data font-medium text-text-dim hover:border-border-strong hover:text-text ${
               datedCount === 0 ? "cursor-not-allowed opacity-40" : ""
             }`}
           >
@@ -504,12 +504,12 @@ export function CatalystCalendar({
           watchlist mode, so this gives an explicit "show all" clear affordance. */}
       {ticker && watchlist && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-3/30 bg-accent-3/[0.05] px-3 py-1.5">
-          <span className="text-[11px] text-text-dim">
+          <span className="text-data text-text-dim">
             Focused on <span className="num font-semibold text-text">{ticker}</span> · exact ticker match
           </span>
           <button
             onClick={() => setTicker(null)}
-            className="rounded border border-border px-2 py-0.5 text-[11px] font-medium text-text-dim hover:border-border-strong hover:text-text"
+            className="rounded border border-border px-2 py-0.5 text-data font-medium text-text-dim hover:border-border-strong hover:text-text"
           >
             Show all
           </button>
@@ -520,10 +520,10 @@ export function CatalystCalendar({
       {ticker && (
         <div className="rounded-lg border border-border bg-panel-2/40 p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+            <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
               {ticker} · price reactions
             </span>
-            <span className="text-[9px] uppercase tracking-wider text-text-faint">last 1Y</span>
+            <span className="text-meta uppercase tracking-wider text-text-faint">last 1Y</span>
           </div>
           {reaction.isLoading ? (
             <div className="text-xs text-text-faint">Loading reaction history…</div>

@@ -281,7 +281,7 @@ export function PMLensHome() {
       {/* Hero */}
       <section className="relative z-[1] mb-4 sm:mb-5">
         <div className="relative">
-          <span className="mb-2 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-text-faint">
+          <span className="mb-2 flex items-center gap-1.5 text-label uppercase tracking-[0.18em] text-text-faint">
             <span aria-hidden className="cockpit-dot size-1.5 rounded-full bg-accent" />
             Mooboard · PM Lens cockpit
           </span>
@@ -294,7 +294,7 @@ export function PMLensHome() {
           <p className="mt-2.5 max-w-2xl text-pretty text-sm text-text-dim">
             A local-first market cockpit for macro, equities, crypto, and biopharma signals.
           </p>
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-panel/60 px-2.5 py-1 text-[11px] text-text-faint">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-panel/60 px-2.5 py-1 text-data text-text-faint">
             <span aria-hidden className="size-1.5 rounded-full bg-accent" />
             <span className="sm:hidden">Stored locally in this browser.</span>
             <span className="hidden sm:inline">Watchlists, layouts, and preferences are stored locally in this browser.</span>
@@ -353,28 +353,28 @@ export function PMLensHome() {
             {loadHelixScene ? <HomeHelixScene vitals={helixVitals} /> : <HomeHelixFallback />}
             <WaveformDivider className="cockpit-glow-pulse mt-1" />
             <div className="mx-auto mt-2 w-full max-w-md rounded-xl border border-accent/15 bg-accent/[0.035] px-3 py-2 text-center">
-              <p className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent/90">
+              <p className="flex items-center justify-center gap-1.5 text-label uppercase tracking-[0.14em] text-accent/90">
                 <span aria-hidden className="size-1.5 rounded-full bg-accent" />
                 {vitals.data ? marketVitalsSummary.statusLabel : "Market vitals"}
               </p>
-              <p className="mt-1 text-[12px] leading-snug text-text">
+              <p className="mt-1 text-xs leading-snug text-text">
                 {vitals.data ? marketVitalsSummary.primaryLine : "Loading source-backed market vitals…"}
               </p>
               {vitals.data && (
-                <p className="mt-1 text-[10px] leading-snug text-text-faint">
+                <p className="mt-1 text-label leading-snug text-text-faint">
                   {marketVitalsSummary.driverLine} · {marketVitalsSummary.defensiveLine}
                 </p>
               )}
               <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                 {(vitals.data ? marketVitalsSummary.chips : ["Source pending"]).map((chip) => (
-                  <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                  <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-meta text-text-faint">
                     {chip}
                   </span>
                 ))}
               </div>
             </div>
             {/* PM Lens summary, integrated into the core. */}
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] text-text-faint">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-label text-text-faint">
               <span className="text-text-faint">{sourceLabel(vitals.data)}</span>
               <span>Tracked assets <b className="num font-semibold text-text">{trackedTotal || "—"}</b></span>
               <span>Biopharma <b className="num font-semibold text-text">{bioToday}</b> new today</span>
@@ -436,37 +436,37 @@ export function PMLensHome() {
           ) : (
             <div className="flex h-full flex-col gap-2">
               <div className="rounded-xl border border-accent-3/15 bg-accent-3/[0.04] px-2.5 py-2">
-                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent-3/90">
+                <p className="flex items-center gap-1.5 text-label uppercase tracking-[0.14em] text-accent-3/90">
                   <span aria-hidden className="size-1.5 rounded-full bg-accent-3" />
                   {bioTape?.statusLabel ?? "Tape check"}
                 </p>
-                <p className="mt-1 text-[12px] leading-snug text-text">
+                <p className="mt-1 text-xs leading-snug text-text">
                   {bioTape?.primaryLine ?? "Checking source-backed biopharma updates…"}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {(bioTape?.chips ?? ["Source pending"]).map((chip) => (
-                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-meta text-text-faint">
                       {chip}
                     </span>
                   ))}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-data">
                 <Stat n={bioTape?.newToday ?? 0} label="new today" />
                 <Stat n={bioTape?.officialPrToday ?? 0} label="official PR" />
                 <Stat n={bioTape?.regulatoryToday ?? 0} label="reg/filing" />
                 <Stat n={bioTape?.timingToVerify ?? bioSnap?.calendarGradeStats.timingToVerify ?? 0} label="timing verify" />
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[10px] text-text-faint">
+              <div className="grid grid-cols-2 gap-1.5 text-label text-text-faint">
                 <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                   <span className="block uppercase tracking-wider">Focus</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-text">
+                  <span className="mt-0.5 block truncate text-data text-text">
                     {latestEvents[0]?.type ? `${latestEvents[0].type} · ${latestEvents[0].symbol}` : "No active event"}
                   </span>
                 </div>
                 <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                   <span className="block uppercase tracking-wider">Source mix</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-text">
+                  <span className="mt-0.5 block truncate text-data text-text">
                     {officialTapeEvents ? `${officialTapeEvents} official item${officialTapeEvents === 1 ? "" : "s"}` : "Media-led / pending"}
                   </span>
                 </div>
@@ -477,8 +477,8 @@ export function PMLensHome() {
                   <li key={e.id} className="flex items-start gap-2 border-l border-border/50 pl-2">
                     <SourceBadge tier={e.source.tier} />
                     <div className="min-w-0">
-                      <p className="truncate text-[12px] leading-snug text-text">{e.headline}</p>
-                      <p className="truncate font-mono text-[10px] text-text-faint">
+                      <p className="truncate text-xs leading-snug text-text">{e.headline}</p>
+                      <p className="truncate font-mono text-label text-text-faint">
                         {e.symbol} · {e.source.name}
                       </p>
                     </div>
@@ -515,36 +515,36 @@ export function PMLensHome() {
           ) : (
             <div className="flex h-full flex-col gap-2">
               <div className="rounded-xl border border-accent-2/15 bg-accent-2/[0.04] px-2.5 py-2">
-                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-accent-2/90">
+                <p className="flex items-center gap-1.5 text-label uppercase tracking-[0.14em] text-accent-2/90">
                   <span aria-hidden className="size-1.5 rounded-full bg-accent-2" />
                   {catalystDeck?.statusLabel ?? "Calendar check"}
                 </p>
-                <p className="mt-1 text-[12px] leading-snug text-text">
+                <p className="mt-1 text-xs leading-snug text-text">
                   {catalystDeck?.primaryLine ?? "Checking public-source catalyst rows…"}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {(catalystDeck?.chips ?? ["Source pending"]).map((chip) => (
-                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                    <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-meta text-text-faint">
                       {chip}
                     </span>
                   ))}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-data">
                 <LabeledStat label="Next 30d" n={catalystDeck?.next30 ?? cat.stats.next30} />
                 <LabeledStat label="Calendar-grade" n={catalystDeck?.calendarGrade ?? cat.stats.calendarGrade} />
                 <LabeledStat label="Timing verify" n={catalystDeck?.timingToVerify ?? cat.stats.timingToVerify} />
               </div>
               {nextCatalyst && (
                 <div className="mt-0.5 min-w-0 border-l-2 border-accent-2/50 pl-2">
-                  <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-text-faint">
+                  <p className="flex items-center gap-1.5 text-label uppercase tracking-wider text-text-faint">
                     <span aria-hidden className="size-1.5 rounded-full bg-accent-2" />
                     Next
                   </p>
-                  <p className="truncate text-[12px] leading-snug text-text">
+                  <p className="truncate text-xs leading-snug text-text">
                     {nextCatalyst.company} · {nextCatalyst.eventLabel}
                   </p>
-                  <p className="truncate font-mono text-[10px] text-text-faint">
+                  <p className="truncate font-mono text-label text-text-faint">
                     {nextCatalyst.timingLabel} · {nextCatalyst.sourceStatus}
                   </p>
                 </div>
@@ -566,15 +566,15 @@ export function PMLensHome() {
           <div className="mx-auto flex h-full w-full max-w-6xl flex-col items-stretch gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex h-full flex-1 flex-col gap-2">
               <div>
-                <p className="text-[13px] font-medium text-text">Your book at a glance</p>
-                <p className="text-[12px] text-text-dim">{portfolioExposure.homeBriefLine}</p>
+                <p className="text-sm font-medium text-text">Your book at a glance</p>
+                <p className="text-xs text-text-dim">{portfolioExposure.homeBriefLine}</p>
               </div>
               {portfolioExposure.connected ? (
                 <>
-                <div className="grid gap-1.5 text-[10px] text-text-faint sm:grid-cols-5">
+                <div className="grid gap-1.5 text-label text-text-faint sm:grid-cols-5">
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top sector</span>
-                    <span className="mt-0.5 block truncate text-[11px] text-text">
+                    <span className="mt-0.5 block truncate text-data text-text">
                       {showHomeSector && homeSector.topBucket
                         ? `${homeSector.topBucket.label} · ${fmtWeightPct(homeSector.topBucket.weight * 100)}`
                         : portfolioExposure.weightsReliable ? "Pending" : "FX in Portfolio"}
@@ -582,7 +582,7 @@ export function PMLensHome() {
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Top holding</span>
-                    <span className="mt-0.5 block text-[11px] text-text">
+                    <span className="mt-0.5 block text-data text-text">
                       {!portfolioExposure.topPosition
                         ? "Source pending"
                         : homeWeightsReliable
@@ -592,7 +592,7 @@ export function PMLensHome() {
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Day driver</span>
-                    <span className="mt-0.5 block text-[11px] text-text">
+                    <span className="mt-0.5 block text-data text-text">
                       {portfolioExposure.largestDayDriver
                         ? homeWeightsReliable ? `${portfolioExposure.largestDayDriver.symbol} · ${bpsLabel(portfolioExposure.largestDayDriver.dayContributionBps)}` : "FX in Portfolio"
                         : "—"}
@@ -600,13 +600,13 @@ export function PMLensHome() {
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Currency</span>
-                    <span className="mt-0.5 block text-[11px] text-text">
+                    <span className="mt-0.5 block text-data text-text">
                       {portfolioCurrencies.length ? portfolioCurrencies.slice(0, 2).join(" + ") : "Pending"}
                     </span>
                   </div>
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2 py-1">
                     <span className="block uppercase tracking-wider">Bio signals</span>
-                    <span className="mt-0.5 block text-[11px] text-text">
+                    <span className="mt-0.5 block text-data text-text">
                       {portfolioExposure.biopharmaLinks.linkedHoldingCount
                         ? homeWeightsReliable
                           ? `${fmtWeightPct(portfolioExposure.biopharmaLinks.linkedWeight * 100)} · ${portfolioExposure.biopharmaLinks.catalystCount} cal`
@@ -616,7 +616,7 @@ export function PMLensHome() {
                   </div>
                   {portfolioExposure.riskFlags.length > 0 && (
                     <div className="sm:col-span-5 rounded-lg border border-accent-2/20 bg-accent-2/[0.035] px-2 py-1.5">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
                         <span className="uppercase tracking-wider text-accent-2/90">Risk snapshot</span>
                         {portfolioExposure.riskFlags.slice(0, 3).map((flag) => (
                           <span key={flag.id} className="font-mono text-text-faint">
@@ -628,7 +628,7 @@ export function PMLensHome() {
                   )}
                   {portfolioExposure.biopharmaLinks.linkedHoldingCount > 0 && (
                     <div className="sm:col-span-5 rounded-lg border border-accent-3/20 bg-accent-3/[0.04] px-2 py-1.5">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
                         <span className="uppercase tracking-wider text-accent-3/90">Portfolio bio overlay</span>
                         {portfolioExposure.biopharmaLinks.holdings.slice(0, 3).map((item) => (
                           <span key={item.symbol} className="font-mono text-text-faint">
@@ -641,13 +641,13 @@ export function PMLensHome() {
                 </div>
                 {portfolioExposure.attentionQueue.length > 0 && (
                   <div className="rounded-lg border border-border/50 bg-bg/25 px-2.5 py-1.5">
-                    <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-text-faint">
+                    <p className="flex items-center gap-1.5 text-meta uppercase tracking-wider text-text-faint">
                       <span aria-hidden className="size-1.5 rounded-full bg-accent-3" />
                       Attention
                     </p>
                     <ul className="mt-1 space-y-0.5">
                       {portfolioExposure.attentionQueue.slice(0, 2).map((item) => (
-                        <li key={item.id} className="flex items-baseline gap-1.5 text-[11px]">
+                        <li key={item.id} className="flex items-baseline gap-1.5 text-data">
                           <span
                             aria-hidden
                             className={`mt-1 size-1 shrink-0 rounded-full ${item.severity === "high" ? "bg-accent-3" : item.severity === "watch" ? "bg-accent-2" : "bg-text-faint"}`}
@@ -663,7 +663,7 @@ export function PMLensHome() {
                 )}
                 </>
               ) : (
-                <p className="mt-auto text-[11px] leading-relaxed text-text-faint">
+                <p className="mt-auto text-data leading-relaxed text-text-faint">
                   Designed for portfolio factor, theme, geography, and catalyst exposure. Enter positions for weighted exposure — weights are never estimated from a watchlist.
                 </p>
               )}
@@ -674,9 +674,9 @@ export function PMLensHome() {
               {showHomeSector ? (
                 <div className="rounded-xl border border-border/60 bg-bg/30 p-3.5">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-[10px] uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
+                    <span className="text-label uppercase tracking-[0.16em] text-text-faint">Sector mix</span>
                     {homeSector.buckets.some((b) => b.key === "Unclassified") && (
-                      <span className="text-[9px] text-text-faint">
+                      <span className="text-meta text-text-faint">
                         {portfolioExposure.classificationCoverage.sectorClassifiedCount}/{portfolioExposure.pricedCount} matched · {fmtWeightPct(homeSector.classifiedWeight * 100)} classified
                       </span>
                     )}
@@ -692,7 +692,7 @@ export function PMLensHome() {
                   </div>
                   <ul className="mt-3 space-y-1.5">
                     {homeSector.buckets.slice(0, 5).map((b, i) => (
-                      <li key={b.key} className="flex items-center gap-2 text-[11px]">
+                      <li key={b.key} className="flex items-center gap-2 text-data">
                         <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: b.residual ? RESIDUAL_COLOR : CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] }} />
                         <span className={`min-w-0 flex-1 truncate ${b.residual ? "text-text-faint" : "text-text-dim"}`}>{b.label}</span>
                         <span className="num text-text-dim">{fmtWeightPct(b.weight * 100)}</span>
@@ -702,8 +702,8 @@ export function PMLensHome() {
                 </div>
               ) : (
                 <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/60 bg-bg/20 px-3 py-4 text-center">
-                  <span className="text-[8px] uppercase tracking-[0.18em] text-text-faint">Sector mix</span>
-                  <span className="text-[10px] leading-relaxed text-text-faint">
+                  <span className="text-micro uppercase tracking-[0.18em] text-text-faint">Sector mix</span>
+                  <span className="text-label leading-relaxed text-text-faint">
                     {!portfolioExposure.connected
                       ? "Connect holdings to see sector composition"
                       : portfolioExposure.weightsReliable
@@ -742,7 +742,7 @@ function SourceBadge({ tier }: { tier: string }) {
   };
   const m = map[tier] ?? { label: "SRC", cls: "border-border text-text-faint" };
   return (
-    <span className={`mt-0.5 shrink-0 rounded border px-1 py-px font-mono text-[8px] font-semibold uppercase tracking-wider ${m.cls}`}>
+    <span className={`mt-0.5 shrink-0 rounded border px-1 py-px font-mono text-micro font-semibold uppercase tracking-wider ${m.cls}`}>
       {m.label}
     </span>
   );
@@ -810,22 +810,22 @@ function WatchlistMonitor({
       ) : (
         <div className="flex h-full flex-col gap-2">
           <div className="rounded-xl border border-[color-mix(in_srgb,var(--card-accent)_22%,transparent)] bg-[color-mix(in_srgb,var(--card-accent)_6%,transparent)] px-2.5 py-2">
-            <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-[var(--card-accent)]">
+            <p className="flex items-center gap-1.5 text-label uppercase tracking-[0.14em] text-[var(--card-accent)]">
               <span aria-hidden className="size-1.5 rounded-full bg-[var(--card-accent)]" />
               {preview.statusLabel}
             </p>
-            <p className="mt-1 text-[12px] leading-snug text-text">{preview.primaryLine}</p>
-            <p className="mt-0.5 truncate text-[10px] text-text-faint">{preview.focusLine}</p>
+            <p className="mt-1 text-xs leading-snug text-text">{preview.primaryLine}</p>
+            <p className="mt-0.5 truncate text-label text-text-faint">{preview.focusLine}</p>
             <div className="mt-1.5 flex flex-wrap gap-1">
               {preview.chips.map((chip) => (
-                <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-[9px] text-text-faint">
+                <span key={chip} className="rounded-full border border-border/70 bg-bg/40 px-1.5 py-px text-meta text-text-faint">
                   {chip}
                 </span>
               ))}
             </div>
           </div>
           {/* Up/down counters as status chips. */}
-          <div className="flex items-center gap-1.5 text-[10px]">
+          <div className="flex items-center gap-1.5 text-label">
             <span className="rounded border border-up/30 px-1.5 py-px font-semibold text-up">▲ {preview.advancers}</span>
             <span className="rounded border border-down/30 px-1.5 py-px font-semibold text-down">▼ {preview.decliners}</span>
             <span className="text-text-faint">{preview.tracked} names</span>
@@ -835,12 +835,12 @@ function WatchlistMonitor({
             {preview.rows.map((r) => (
               <li
                 key={r.symbol}
-                className="flex items-baseline justify-between gap-2 border-b border-border/30 py-0.5 text-[11px] last:border-b-0"
+                className="flex items-baseline justify-between gap-2 border-b border-border/30 py-0.5 text-data last:border-b-0"
               >
                 <span className="flex min-w-0 items-baseline gap-1 truncate">
                   <span aria-hidden className="text-[var(--card-accent)] opacity-70">▸</span>
                   {r.roleLabel && (
-                    <span className="rounded border border-border/60 px-1 py-px text-[8px] uppercase tracking-wider text-text-faint">
+                    <span className="rounded border border-border/60 px-1 py-px text-micro uppercase tracking-wider text-text-faint">
                       {r.roleLabel}
                     </span>
                   )}

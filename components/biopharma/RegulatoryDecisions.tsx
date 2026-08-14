@@ -44,7 +44,7 @@ function Lane({ title, events }: { title: string; events: RegulatoryEvent[] }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 px-1 pt-1">
-        <span className="text-[10px] uppercase tracking-wider text-text-faint">{title}</span>
+        <span className="text-label uppercase tracking-wider text-text-faint">{title}</span>
         <span className="h-px flex-1 bg-border" />
       </div>
       {events.map((e) => (
@@ -52,20 +52,20 @@ function Lane({ title, events }: { title: string; events: RegulatoryEvent[] }) {
           <span aria-hidden className={`mt-1.5 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[e.severity]}`} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="num shrink-0 text-[10px] uppercase tracking-wider text-text-faint">{e.decisionDate}</span>
+              <span className="num shrink-0 text-label uppercase tracking-wider text-text-faint">{e.decisionDate}</span>
               {e.drugName && (
-                <span className="text-[12px] font-semibold text-text">
+                <span className="text-xs font-semibold text-text">
                   {e.drugName}
                   {e.genericName ? <span className="ml-1 font-normal text-text-faint">({e.genericName})</span> : null}
                 </span>
               )}
               {e.ticker && (
-                <span className="rounded border border-border px-1 py-px text-[9px] font-semibold text-text-dim">{e.ticker}</span>
+                <span className="rounded border border-border px-1 py-px text-meta font-semibold text-text-dim">{e.ticker}</span>
               )}
-              <span className="rounded border border-border px-1 py-px text-[9px] uppercase tracking-wider text-text-faint">{e.agency}</span>
+              <span className="rounded border border-border px-1 py-px text-meta uppercase tracking-wider text-text-faint">{e.agency}</span>
             </div>
-            <p className={`mt-0.5 leading-snug text-text-dim ${e.drugName ? "text-[11px]" : "text-[12px]"}`}>{e.label}</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-text-faint">
+            <p className={`mt-0.5 leading-snug text-text-dim ${e.drugName ? "text-data" : "text-xs"}`}>{e.label}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label text-text-faint">
               {e.sponsor && <span>{e.sponsor}</span>}
               {e.sourceUrl ? (
                 <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-text-dim">
@@ -111,14 +111,14 @@ export function RegulatoryDecisions() {
     <section className="border-b border-border bg-panel/40 px-4 py-2.5">
       <div className="mx-auto max-w-3xl">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Agency decisions</span>
-          <span className="text-[9px] uppercase tracking-wider text-text-faint">banked every 6h · official sources</span>
+          <span className="text-label font-semibold uppercase tracking-wider text-text-dim">Agency decisions</span>
+          <span className="text-meta uppercase tracking-wider text-text-faint">banked every 6h · official sources</span>
           <div className="ml-auto flex items-center gap-1.5">
             <button
               type="button"
               aria-pressed={watchOnly}
               onClick={() => setWatchOnly((v) => !v)}
-              className={`rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wider transition ${
+              className={`rounded px-1.5 py-0.5 text-label uppercase tracking-wider transition ${
                 watchOnly ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
               }`}
               title="Show only decisions touching your Biopharma watchlist (client-side — the list never leaves the browser)"
@@ -132,7 +132,7 @@ export function RegulatoryDecisions() {
                   type="button"
                   aria-pressed={window === w}
                   onClick={() => setWindow(w)}
-                  className={`rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wider transition ${
+                  className={`rounded px-1.5 py-0.5 text-label uppercase tracking-wider transition ${
                     window === w ? "bg-panel-2 text-text" : "text-text-faint hover:text-text"
                   }`}
                 >
@@ -145,7 +145,7 @@ export function RegulatoryDecisions() {
 
         {/* Freshness strip — per-source honesty. A failed source is disclosed,
             never smoothed into an all-clear. */}
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-text-faint">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-label text-text-faint">
           {meta.isLoading && <span>Checking source freshness…</span>}
           {!meta.isLoading && sources.length === 0 && (
             <span className="text-accent-2">Bank is empty — waiting for the first cron run. This is not a failure.</span>
@@ -159,15 +159,15 @@ export function RegulatoryDecisions() {
         </div>
 
         <div className="mt-2 flex flex-col gap-2">
-          {isLoading && <div className="px-1 py-2 text-[11px] text-text-faint">Loading agency decisions…</div>}
+          {isLoading && <div className="px-1 py-2 text-data text-text-faint">Loading agency decisions…</div>}
           {isError && (
-            <div className="rounded-md border border-accent-2/40 bg-panel px-2.5 py-2 text-[11px] text-text-dim">
+            <div className="rounded-md border border-accent-2/40 bg-panel px-2.5 py-2 text-data text-text-dim">
               <span className="font-semibold text-accent-2">Couldn’t check</span> — the decisions bank didn’t load. This
               is not “no decisions”; the regulatory news below is unaffected.
             </div>
           )}
           {bankEmpty && sources.length > 0 && (
-            <div className="px-1 py-2 text-[11px] text-text-faint">
+            <div className="px-1 py-2 text-data text-text-faint">
               No agency-published actions banked in this window{watchOnly ? " for your watchlist" : ""}.
             </div>
           )}
@@ -180,7 +180,7 @@ export function RegulatoryDecisions() {
           )}
         </div>
 
-        <p className="mt-2 px-1 text-[10px] leading-snug text-text-faint">
+        <p className="mt-2 px-1 text-label leading-snug text-text-faint">
           CRLs are company-disclosed (never published by FDA) and live in the news feed below. Designations
           (Breakthrough / Orphan) aren’t registry-tracked yet.
         </p>

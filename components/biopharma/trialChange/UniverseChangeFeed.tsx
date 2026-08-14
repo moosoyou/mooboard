@@ -37,7 +37,7 @@ function Seg<T extends string>({
 }) {
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1">
-      <span className="text-[9px] uppercase tracking-wider text-text-faint">{label}</span>
+      <span className="text-meta uppercase tracking-wider text-text-faint">{label}</span>
       <div className="flex items-center gap-0.5 rounded border border-border bg-panel p-0.5">
         {options.map((o) => (
           <button
@@ -45,7 +45,7 @@ function Seg<T extends string>({
             type="button"
             aria-pressed={value === o.v}
             onClick={() => onChange(o.v)}
-            className={`rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wider transition ${
+            className={`rounded px-1.5 py-0.5 text-label uppercase tracking-wider transition ${
               value === o.v ? "bg-panel-2 text-text" : "text-text-faint hover:text-text"
             }`}
           >
@@ -115,20 +115,20 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   }, [changes, severity, hasTicker, holdingsFilter, heldSet, sort]);
 
   if (loading && changes.length === 0) {
-    return <div className="px-3 py-8 text-center text-[11px] text-text-faint">Loading universe changes…</div>;
+    return <div className="px-3 py-8 text-center text-data text-text-faint">Loading universe changes…</div>;
   }
   // Failure is NOT emptiness — say so, and offer a retry (mirrors the pinned
   // feed's "couldn't load banked history" discipline).
   if (error && changes.length === 0) {
     return (
       <div className="px-3 py-10 text-center">
-        <p className="text-[12px] text-text-dim">Couldn&apos;t load universe changes right now.</p>
-        <p className="mt-1 text-[11px] text-text-faint">
+        <p className="text-xs text-text-dim">Couldn&apos;t load universe changes right now.</p>
+        <p className="mt-1 text-data text-text-faint">
           The banked-history store is unavailable — this isn&apos;t &ldquo;no changes&rdquo;.
         </p>
         <button
           onClick={refetch}
-          className="mt-3 rounded border border-border px-2.5 py-1 text-[10px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
+          className="mt-3 rounded border border-border px-2.5 py-1 text-label uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
         >
           ↻ Retry
         </button>
@@ -137,7 +137,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   }
   if (changes.length === 0) {
     return (
-      <div className="px-3 py-10 text-center text-[11px] text-text-faint">
+      <div className="px-3 py-10 text-center text-data text-text-faint">
         No material changes across the covered universe yet. High- and medium-severity registry changes
         appear here as the cron banks them.
       </div>
@@ -191,7 +191,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
           { v: "severity", label: "Severity" },
         ]}
       />
-      <span className="num ml-auto text-[10px] text-text-faint">{countLabel}</span>
+      <span className="num ml-auto text-label text-text-faint">{countLabel}</span>
     </div>
   );
 
@@ -205,10 +205,10 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
       <div>
         {controls}
         <div className="px-3 py-10 text-center">
-          <p className="text-[12px] text-text-dim">
+          <p className="text-xs text-text-dim">
             {noHoldings ? "You have no holdings to match." : "No changes match this filter."}
           </p>
-          <p className="mt-1 text-[11px] text-text-faint">
+          <p className="mt-1 text-data text-text-faint">
             {noHoldings
               ? "Add holdings in Portfolio to see trials among your names."
               : `${changes.length} banked change${changes.length === 1 ? "" : "s"} loaded — none match the current filters.`}
@@ -219,7 +219,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
               setHasTicker("all");
               setHoldingsFilter("all");
             }}
-            className="mt-3 rounded border border-border px-2.5 py-1 text-[10px] uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
+            className="mt-3 rounded border border-border px-2.5 py-1 text-label uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
           >
             Clear filters
           </button>
@@ -233,7 +233,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
       {controls}
       <ul className="divide-y divide-border/40">
         {visible.slice(0, limit).map((c, i) => (
-          <li key={`${c.nctId}-${c.field}-${c.detectedAt}-${i}`} className="flex items-start gap-2.5 px-3 py-2 text-[11px]">
+          <li key={`${c.nctId}-${c.field}-${c.detectedAt}-${i}`} className="flex items-start gap-2.5 px-3 py-2 text-data">
             <span aria-hidden className={`mt-1.5 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[c.severity]}`} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline gap-x-2">
@@ -242,7 +242,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
                 {c.symbols.length > 0 ? (
                   <span className="num text-sm font-bold text-text">{tickerText(c.symbols)}</span>
                 ) : c.sponsor ? (
-                  <span className="max-w-[13rem] truncate text-[11px] font-normal text-text-faint" title={c.sponsor}>
+                  <span className="max-w-[13rem] truncate text-data font-normal text-text-faint" title={c.sponsor}>
                     {c.sponsor}
                   </span>
                 ) : (
@@ -252,7 +252,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
                 <span className="min-w-0 text-text-dim">{deltaText(c)}</span>
                 <PositioningChip lead={c.symbols[0]} pos={c.symbols[0] ? positioning?.[c.symbols[0]] : undefined} />
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-text-faint">
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-label text-text-faint">
                 <a
                   href={`https://clinicaltrials.gov/study/${c.nctId}`}
                   target="_blank"

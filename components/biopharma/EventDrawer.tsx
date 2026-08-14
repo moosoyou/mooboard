@@ -29,8 +29,8 @@ function Row({ label, value }: { label: string; value: string | null }) {
   if (value == null) return null;
   return (
     <div className="grid grid-cols-[120px_1fr] gap-2 py-0.5">
-      <dt className="text-[10px] uppercase tracking-wide text-text-faint">{label}</dt>
-      <dd className="text-[12px] leading-snug text-text-dim">{value}</dd>
+      <dt className="text-label uppercase tracking-wide text-text-faint">{label}</dt>
+      <dd className="text-xs leading-snug text-text-dim">{value}</dd>
     </div>
   );
 }
@@ -40,8 +40,8 @@ function Row({ label, value }: { label: string; value: string | null }) {
 function NotableRow({ label, value, empty }: { label: string; value: string | null; empty: string }) {
   return (
     <div className="grid grid-cols-[120px_1fr] gap-2 py-0.5">
-      <dt className="text-[10px] uppercase tracking-wide text-text-faint">{label}</dt>
-      <dd className={value ? "text-[12px] leading-snug text-text-dim" : "text-[12px] italic text-text-faint"}>
+      <dt className="text-label uppercase tracking-wide text-text-faint">{label}</dt>
+      <dd className={value ? "text-xs leading-snug text-text-dim" : "text-xs italic text-text-faint"}>
         {value ?? empty}
       </dd>
     </div>
@@ -51,7 +51,7 @@ function NotableRow({ label, value, empty }: { label: string; value: string | nu
 function NotStated({ labels }: { labels: string[] }) {
   if (labels.length === 0) return null;
   return (
-    <p className="mt-2 text-[10px] leading-snug text-text-faint">
+    <p className="mt-2 text-label leading-snug text-text-faint">
       <span className="uppercase tracking-wide">Not stated in source</span> · {labels.join(", ")}
     </p>
   );
@@ -63,7 +63,7 @@ const nullLabels = (pairs: [string, string | null][]) =>
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-border px-4 py-3">
-      <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+      <h3 className="mb-1.5 text-label font-semibold uppercase tracking-wider text-text-dim">
         {title}
       </h3>
       {children}
@@ -110,7 +110,7 @@ function DealSection({ d }: { d: DealDetail }) {
         )}
       </dl>
       {allTermsNull && (
-        <div className="mt-1.5 rounded border border-border bg-panel-2/40 px-2 py-1.5 text-[11px] italic text-text-faint">
+        <div className="mt-1.5 rounded border border-border bg-panel-2/40 px-2 py-1.5 text-data italic text-text-faint">
           Terms undisclosed
         </div>
       )}
@@ -139,7 +139,7 @@ function ClinicalSection({ d }: { d: ClinicalDetail }) {
         <Row label="Evidence" value={cap(d.evidenceQuality)} />
       </dl>
       <NotStated labels={nullLabels(expected)} />
-      <p className="mt-2 text-[10px] italic leading-snug text-text-faint">{d.crossTrialCaveat}</p>
+      <p className="mt-2 text-label italic leading-snug text-text-faint">{d.crossTrialCaveat}</p>
     </Section>
   );
 }
@@ -231,7 +231,7 @@ export function EventDrawer({
             </div>
             <p className="mt-1.5 text-sm leading-snug text-text">{ev.headline}</p>
             {enriching && (
-              <p className="mt-1 animate-pulse text-[10px] uppercase tracking-wider text-text-faint">
+              <p className="mt-1 animate-pulse text-label uppercase tracking-wider text-text-faint">
                 Enriching from source…
               </p>
             )}
@@ -258,7 +258,7 @@ export function EventDrawer({
           <Section title="Key facts">
             <ul className="flex flex-col gap-1">
               {ev.facts.map((f, i) => (
-                <li key={i} className="flex gap-1.5 text-[12px] leading-snug text-text-dim">
+                <li key={i} className="flex gap-1.5 text-xs leading-snug text-text-dim">
                   <span className="text-text-faint" aria-hidden>
                     ·
                   </span>
@@ -284,7 +284,7 @@ export function EventDrawer({
             <Section title="Caveats">
               <ul className="flex flex-col gap-1">
                 {ev.caveats.map((c, i) => (
-                  <li key={i} className="flex gap-1.5 text-[12px] leading-snug text-text-dim">
+                  <li key={i} className="flex gap-1.5 text-xs leading-snug text-text-dim">
                     <span className="text-text-faint" aria-hidden>
                       ·
                     </span>
@@ -303,7 +303,7 @@ export function EventDrawer({
                 <Row label="Theme" value={rt.themeImpact} />
               </dl>
             ) : (
-              <p className="text-[12px] italic text-text-faint">
+              <p className="text-xs italic text-text-faint">
                 No material read-through identified
               </p>
             )}
@@ -312,7 +312,7 @@ export function EventDrawer({
                 {rt.peers.map((p) => (
                   <div
                     key={p.symbol}
-                    className="grid grid-cols-[64px_1fr] items-start gap-2 text-[11px]"
+                    className="grid grid-cols-[64px_1fr] items-start gap-2 text-data"
                   >
                     <span className="num font-semibold text-text-dim">{p.symbol}</span>
                     <span className="text-text-faint">{p.rationale}</span>
@@ -321,7 +321,7 @@ export function EventDrawer({
               </div>
             )}
             {rt.confidence === "low" && (
-              <p className="mt-2 text-[10px] italic text-text-faint">
+              <p className="mt-2 text-label italic text-text-faint">
                 Low confidence · inferred from tags
               </p>
             )}
@@ -333,8 +333,8 @@ export function EventDrawer({
               <ul className="flex flex-col gap-1.5">
                 {ev.coverage.map((c, i) => (
                   <li key={i} className="flex flex-col gap-0.5">
-                    <span className="text-[12px] leading-snug text-text-dim">{c.headline}</span>
-                    <span className="text-[10px] uppercase tracking-wider text-text-faint">
+                    <span className="text-xs leading-snug text-text-dim">{c.headline}</span>
+                    <span className="text-label uppercase tracking-wider text-text-faint">
                       {c.url && c.url !== "#" ? (
                         <a
                           href={c.url}
@@ -357,7 +357,7 @@ export function EventDrawer({
           {/* Company exposure — context, NOT event tags */}
           {ev.companyExposure.length > 0 && (
             <Section title="Company exposure">
-              <p className="mb-1.5 text-[10px] italic leading-snug text-text-faint">
+              <p className="mb-1.5 text-label italic leading-snug text-text-faint">
                 {ev.company}&apos;s broader focus areas — not specific to this event.
               </p>
               <div className="flex flex-wrap gap-1">
@@ -374,7 +374,7 @@ export function EventDrawer({
           <ProvenanceBadge provenance={ev.provenance} />
           <SourceBadge tier={ev.source.tier} />
           <ConfidenceBadge level={ev.factualConfidence} kind="fact" />
-          <span className="ml-auto flex items-center gap-2 text-[9px] uppercase tracking-wider text-text-faint">
+          <span className="ml-auto flex items-center gap-2 text-meta uppercase tracking-wider text-text-faint">
             <span className="num normal-case">{timeAgo(ev.source.datetime)}</span>
             {hasLink ? (
               <a

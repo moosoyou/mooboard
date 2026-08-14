@@ -40,24 +40,24 @@ export function TrialChangePanel() {
           aria-expanded={open}
           className="flex flex-1 items-center gap-2 text-left hover:opacity-90"
         >
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-faint">Trial changes</span>
+          <span className="text-label font-semibold uppercase tracking-wider text-text-faint">Trial changes</span>
           {material.length > 0 && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
                 high ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
               }`}
             >
               ▲ {material.length}
             </span>
           )}
-          {detecting && <span className="text-[10px] text-text-faint">checking…</span>}
-          <span className="ml-auto text-[10px] text-text-faint">{pins.length} pinned</span>
+          {detecting && <span className="text-label text-text-faint">checking…</span>}
+          <span className="ml-auto text-label text-text-faint">{pins.length} pinned</span>
         </button>
         <button
           onClick={recheck}
           disabled={detecting}
           title="Check pinned trials for changes now"
-          className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim disabled:opacity-50"
+          className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label uppercase tracking-wider text-text-faint hover:border-border-strong hover:text-text-dim disabled:opacity-50"
         >
           {detecting ? "Checking…" : "↻ Recheck"}
         </button>

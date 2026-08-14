@@ -72,7 +72,7 @@ export default async function CatalystsIndex() {
 
       <CatalystList rows={data.rows} linkCompanies />
 
-      <footer className="mt-10 border-t border-border pt-4 text-[11px] text-text-faint">
+      <footer className="mt-10 border-t border-border pt-4 text-data text-text-faint">
         © {new Date().getFullYear()} Mooboard. Market data may be delayed and is for informational purposes only — not
         investment advice.
       </footer>

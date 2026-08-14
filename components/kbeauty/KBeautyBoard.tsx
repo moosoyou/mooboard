@@ -43,21 +43,24 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <nav className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-1.5">
+      {/* Scrollable on narrow screens: the five tabs need ~206px more than a
+          375px phone has, and without this the last two were simply
+          unreachable rather than merely off-screen. */}
+      <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-4 py-1.5">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
             aria-current={tab === t.id ? "page" : undefined}
-            className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+            className={`shrink-0 rounded px-2 py-0.5 text-data font-semibold uppercase tracking-wider transition-colors ${
               tab === t.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
             }`}
           >
             {t.label}
           </button>
         ))}
-        <span className="ml-auto text-[10px] uppercase tracking-wider text-text-faint">
+        <span className="ml-auto hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint sm:inline">
           {tab === "skus" || tab === "bump"
             ? ladders.data?.source === "banked"
               ? `5 marketplaces · banked ${ladders.data.capturedAt ?? ""}`
@@ -75,17 +78,17 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
       <div className="min-h-0 flex-1">
         {(tab === "skus" || tab === "bump") &&
           (ladders.isPending ? (
-            <p className="px-4 py-6 text-[12px] text-text-dim">Loading captured ladders…</p>
+            <p className="px-4 py-6 text-xs text-text-dim">Loading captured ladders…</p>
           ) : ladders.isError ? (
             <div className="px-4 py-6">
-              <p className="text-[13px] font-semibold text-text">Couldn’t load the ladders</p>
-              <p className="mt-1 text-[11px] text-accent-2">
+              <p className="text-sm font-semibold text-text">Couldn’t load the ladders</p>
+              <p className="mt-1 text-data text-accent-2">
                 This is a failed load, not an empty shelf — no SKU counts are shown because none
                 could be read.
               </p>
             </div>
           ) : !latest || Object.keys(latest).length === 0 ? (
-            <p className="px-4 py-6 text-[12px] text-text-dim">No captures available yet.</p>
+            <p className="px-4 py-6 text-xs text-text-dim">No captures available yet.</p>
           ) : tab === "skus" ? (
             <ShelfGallery captures={latest} priors={prior} onSelect={onSelect} />
           ) : (
@@ -121,7 +124,7 @@ function ShelfLedeBar({
   if (state.isError)
     return (
       <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
-        <p className="text-[12px] text-accent-2">
+        <p className="text-xs text-accent-2">
           Ladder data couldn’t be loaded — no read is shown rather than a misleading one.
         </p>
       </div>
@@ -135,7 +138,7 @@ function ShelfLedeBar({
 
   return (
     <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
-      <p className="text-[12px] leading-snug text-text">
+      <p className="text-xs leading-snug text-text">
         <span className="font-semibold">{lede.top.brand}</span>{" "}
         <span className="text-text-dim">{describeMovement(lede.top)}</span>
         {res && (
@@ -157,7 +160,7 @@ function ShelfLedeBar({
         )}
       </p>
       {(lede.runnersUp.length > 0 || lede.unread.length > 0 || lede.noPrior.length > 0) && (
-        <p className="mt-0.5 text-[10px] text-text-faint">
+        <p className="mt-0.5 text-label text-text-faint">
           {lede.runnersUp.map((r) => `${r.brand} ${describeMovement(r)}`).join(" · ")}
           {lede.unread.length > 0 && (
             <span className="text-down">

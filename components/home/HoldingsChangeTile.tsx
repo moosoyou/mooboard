@@ -62,12 +62,12 @@ export function HoldingsChangeTile({ onOpen, className }: { onOpen: () => void; 
       <header className="relative z-[1] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--card-accent)]" />
-          <h3 className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-text-dim">
+          <h3 className="whitespace-nowrap text-data font-semibold uppercase tracking-wider text-text-dim">
             Trials in your holdings
           </h3>
           {cross.length > 0 && (
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+              className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
                 highCount > 0 ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
               }`}
             >
@@ -76,7 +76,7 @@ export function HoldingsChangeTile({ onOpen, className }: { onOpen: () => void; 
           )}
         </div>
         {loaded && holdings.length > 0 && (
-          <span className="shrink-0 text-[10px] uppercase tracking-wider text-text-faint">among recent updates</span>
+          <span className="shrink-0 text-label uppercase tracking-wider text-text-faint">among recent updates</span>
         )}
       </header>
 
@@ -104,7 +104,7 @@ export function HoldingsChangeTile({ onOpen, className }: { onOpen: () => void; 
           />
         ) : (
           <div className="flex h-full flex-col gap-1.5">
-            <p className="text-[12px] leading-snug text-text">
+            <p className="text-xs leading-snug text-text">
               <b className="num font-semibold">{cross.length}</b> change{cross.length === 1 ? "" : "s"}
               {highCount > 0 ? <> · <span className="font-semibold text-accent-3">{highCount} high</span></> : null} among
               your holdings.
@@ -119,7 +119,7 @@ export function HoldingsChangeTile({ onOpen, className }: { onOpen: () => void; 
               ))}
             </ul>
             {cross.length > topRows.length && (
-              <p className="text-[10px] text-text-faint">+{cross.length - topRows.length} more — open to view all</p>
+              <p className="text-label text-text-faint">+{cross.length - topRows.length} more — open to view all</p>
             )}
           </div>
         )}
@@ -128,7 +128,7 @@ export function HoldingsChangeTile({ onOpen, className }: { onOpen: () => void; 
       <footer className="relative z-[1] flex items-center justify-end">
         <button
           onClick={onOpen}
-          className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-[var(--card-accent)]"
+          className="flex items-center gap-1.5 text-label font-semibold uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-[var(--card-accent)]"
         >
           <span aria-hidden className="h-px w-3 bg-current opacity-60" />
           <span>Open universe feed</span>
@@ -143,8 +143,8 @@ function Body({ line, sub, tone = "muted" }: { line: string; sub?: string; tone?
   const lineCls = tone === "muted" ? "text-text-dim" : "text-text";
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className={`text-[12px] leading-snug ${lineCls}`}>{line}</p>
-      {sub && <p className="mt-0.5 text-[11px] leading-snug text-text-faint">{sub}</p>}
+      <p className={`text-xs leading-snug ${lineCls}`}>{line}</p>
+      {sub && <p className="mt-0.5 text-data leading-snug text-text-faint">{sub}</p>}
     </div>
   );
 }
@@ -154,7 +154,7 @@ function Body({ line, sub, tone = "muted" }: { line: string; sub?: string; tone?
 function CrossRow({ row, pos }: { row: HoldingCrossRow; pos: CompactPositioning | undefined }) {
   const { change: c, matchedSymbols } = row;
   return (
-    <li className="text-[11px]">
+    <li className="text-data">
       <div className="flex flex-wrap items-baseline gap-x-1.5">
         <span aria-hidden className={`mt-1 size-1.5 shrink-0 self-start rounded-full ${SEVERITY_DOT[c.severity]}`} />
         <span className="num font-bold text-text">{matchedSymbols.join(" / ")}</span>
@@ -162,7 +162,7 @@ function CrossRow({ row, pos }: { row: HoldingCrossRow; pos: CompactPositioning 
         <span className="min-w-0 text-text-dim">{deltaText(c)}</span>
         <PositioningChip lead={c.symbols[0]} pos={pos} />
       </div>
-      <div className="mt-0.5 flex items-center gap-1.5 pl-3 font-mono text-[10px] text-text-faint">
+      <div className="mt-0.5 flex items-center gap-1.5 pl-3 font-mono text-label text-text-faint">
         <a
           href={`https://clinicaltrials.gov/study/${c.nctId}`}
           target="_blank"

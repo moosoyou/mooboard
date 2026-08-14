@@ -35,7 +35,7 @@ export function WeeklyDigest({ data }: { data: DigestData }) {
             {g.rows.map((r, i) => (
               <li
                 key={`${r.nctId}-${r.fieldLabel}-${r.detectedAt}-${i}`}
-                className="flex items-start gap-2.5 bg-panel px-4 py-2.5 text-[13px]"
+                className="flex items-start gap-2.5 bg-panel px-4 py-2.5 text-sm"
               >
                 <span aria-hidden className={`mt-1.5 size-1.5 shrink-0 rounded-full ${SEVERITY_DOT[r.severity]}`} />
                 <div className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ export function WeeklyDigest({ data }: { data: DigestData }) {
                       href={r.sourceUrl}
                       target="_blank"
                       rel="nofollow noopener noreferrer"
-                      className="num text-[11px] text-accent-2 hover:underline"
+                      className="num text-data text-accent-2 hover:underline"
                     >
                       {r.nctId} ↗
                     </a>

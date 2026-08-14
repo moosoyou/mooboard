@@ -8,7 +8,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-border bg-panel px-2.5 py-1.5">
       <div className="num text-sm font-semibold text-text">{value}</div>
-      <div className="text-[9px] uppercase tracking-wider text-text-faint">{label}</div>
+      <div className="text-meta uppercase tracking-wider text-text-faint">{label}</div>
     </div>
   );
 }
@@ -30,7 +30,7 @@ export function ReactionProfile({ data, dense = false }: { data: Data; dense?: b
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+        <div className="mb-1.5 text-label font-semibold uppercase tracking-wider text-text-dim">
           Largest single-day moves
         </div>
         <ul className="flex flex-col divide-y divide-border/60 overflow-hidden rounded-md border border-border">
@@ -54,7 +54,7 @@ export function ReactionProfile({ data, dense = false }: { data: Data; dense?: b
         </ul>
       </div>
 
-      <p className="text-[10px] leading-snug text-text-faint">
+      <p className="text-label leading-snug text-text-faint">
         Real daily price moves over the past year — not every move is a catalyst, and headlines (where shown) are a
         possible same-day driver, not confirmed causation.
       </p>

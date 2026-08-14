@@ -25,8 +25,8 @@ export function ConferenceStrip() {
     <section className="border-b border-border bg-panel/40 px-4 py-2">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-baseline gap-2 px-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Major conferences</span>
-          <span className="text-[9px] uppercase tracking-wider text-text-faint">
+          <span className="text-label font-semibold uppercase tracking-wider text-text-dim">Major conferences</span>
+          <span className="text-meta uppercase tracking-wider text-text-faint">
             {rows.length} tracked · dates per organizers
           </span>
         </div>
@@ -44,19 +44,19 @@ export function ConferenceStrip() {
                 title={`${c.name}${c.location ? ` · ${c.location}` : ""} · official page ↗`}
                 className="flex shrink-0 snap-start items-center gap-2 rounded-md border border-border bg-panel px-2.5 py-1.5 transition hover:border-text-faint"
               >
-                <span className="text-[12px] font-semibold text-text">{c.shortName}</span>
-                <span className="num text-[10px] text-text-faint">{formatRange(c.start, c.end)}</span>
-                {c.location && <span className="hidden text-[10px] text-text-faint sm:inline">{c.location}</span>}
+                <span className="text-xs font-semibold text-text">{c.shortName}</span>
+                <span className="num text-label text-text-faint">{formatRange(c.start, c.end)}</span>
+                {c.location && <span className="hidden text-label text-text-faint sm:inline">{c.location}</span>}
                 {live ? (
-                  <span className="rounded bg-accent px-1 py-px text-[9px] font-bold uppercase tracking-wider text-bg">
+                  <span className="rounded bg-accent px-1 py-px text-meta font-bold uppercase tracking-wider text-bg">
                     Live
                   </span>
                 ) : d > 0 ? (
-                  <span className="rounded border border-border px-1 py-px text-[9px] uppercase tracking-wider text-text-dim">
+                  <span className="rounded border border-border px-1 py-px text-meta uppercase tracking-wider text-text-dim">
                     {d}d
                   </span>
                 ) : (
-                  <span className="rounded border border-border px-1 py-px text-[9px] uppercase tracking-wider text-text-faint">
+                  <span className="rounded border border-border px-1 py-px text-meta uppercase tracking-wider text-text-faint">
                     ended
                   </span>
                 )}
@@ -64,7 +64,7 @@ export function ConferenceStrip() {
             );
           })}
         </div>
-        <p className="px-1 text-[9px] leading-snug text-text-faint">
+        <p className="px-1 text-meta leading-snug text-text-faint">
           Abstract titles aren’t tracked here — company-reported readouts appear as catalysts below.
         </p>
       </div>

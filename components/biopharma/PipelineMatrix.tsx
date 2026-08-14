@@ -32,7 +32,7 @@ function Chip({ program, onOpenTrial }: { program: PipelineProgram; onOpenTrial?
   const count = program.trials.length;
   const label = `${program.indication}${count > 1 ? ` (${count})` : ""}`;
   const style = { color, background: `${color}1f`, border: `0.5px solid ${color}55` };
-  const cls = "inline-block rounded-full px-2 py-0.5 text-[11px] leading-tight";
+  const cls = "inline-block rounded-full px-2 py-0.5 text-data leading-tight";
   const title = `${program.indication} · ${program.phase} · ${count} trial${count > 1 ? "s" : ""}`;
   // In-app: open the Mooboard trial drawer (stay in the dashboard). SSR pages
   // (no onOpenTrial) keep a crawlable external link.
@@ -74,7 +74,7 @@ function PhaseCell({
   if (items.length === 0) return <div className="hidden sm:block" />;
   return (
     <div className="flex flex-col gap-1 py-1 sm:px-1">
-      <span className="text-[8px] font-semibold uppercase tracking-wider text-text-faint sm:hidden">{phase}</span>
+      <span className="text-micro font-semibold uppercase tracking-wider text-text-faint sm:hidden">{phase}</span>
       <div className="flex flex-wrap gap-1">
         {items.map((p) => (
           <Chip key={`${p.indication}-${p.phase}`} program={p} onOpenTrial={onOpenTrial} />
@@ -104,7 +104,7 @@ function TargetLabel({ moa }: { moa: MoaResult | null }) {
           href={moa.citation.url}
           target="_blank"
           rel="nofollow noopener noreferrer"
-          className="ml-0.5 align-super text-[8px] uppercase tracking-wider text-accent-2 hover:underline"
+          className="ml-0.5 align-super text-micro uppercase tracking-wider text-accent-2 hover:underline"
           title="View source disclosure"
         >
           disclosed↗
@@ -173,7 +173,7 @@ export function PipelineMatrix({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-faint">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-data text-text-faint">
         <span><span className="num text-text-dim">{data.assetCount}</span> assets</span>
         <span><span className="num text-text-dim">{data.programCount}</span> programs</span>
         <span>Ph1 <span className="num text-text-dim">{data.phaseCounts["Phase 1"]}</span></span>
@@ -192,7 +192,7 @@ export function PipelineMatrix({
           {presentAreas.length > 0 && (
             // Mobile: a single fixed-height row (h-8, horizontally scrollable) so
             // per-asset headers can pin at a known offset beneath it. Desktop: wraps.
-            <div className="flex h-8 items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-border bg-panel-2/60 px-3 text-[10px] sm:h-auto sm:flex-wrap sm:gap-y-1 sm:overflow-visible sm:whitespace-normal sm:py-1.5">
+            <div className="flex h-8 items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-border bg-panel-2/60 px-3 text-label sm:h-auto sm:flex-wrap sm:gap-y-1 sm:overflow-visible sm:whitespace-normal sm:py-1.5">
               <span className="shrink-0 uppercase tracking-wider text-text-faint">Areas</span>
               {presentAreas.map((area) => (
                 <span key={area} className="flex shrink-0 items-center gap-1 text-text-dim">
@@ -203,7 +203,7 @@ export function PipelineMatrix({
             </div>
           )}
           {/* Desktop column headers */}
-          <div className="hidden grid-cols-[170px_1fr_1fr_1fr] gap-2 border-b border-border bg-panel-2/50 px-3 py-2 text-[9px] font-semibold uppercase tracking-wider text-text-faint sm:grid">
+          <div className="hidden grid-cols-[170px_1fr_1fr_1fr] gap-2 border-b border-border bg-panel-2/50 px-3 py-2 text-meta font-semibold uppercase tracking-wider text-text-faint sm:grid">
             <span>Asset</span>
             <span>Phase 1</span>
             <span>Phase 2</span>
@@ -216,8 +216,8 @@ export function PipelineMatrix({
             className="grid grid-cols-1 gap-x-2 border-b border-border/50 px-3 py-2 last:border-b-0 sm:grid-cols-[170px_1fr_1fr_1fr] sm:items-start"
           >
             <div className={assetHeadClass}>
-              <span className="text-[13px] font-semibold leading-tight text-text">{a.asset}</span>
-              <span className="flex items-center gap-1 text-[10px] text-text-faint">
+              <span className="text-sm font-semibold leading-tight text-text">{a.asset}</span>
+              <span className="flex items-center gap-1 text-label text-text-faint">
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: AREA_COLOR[a.area] }} />
                 {a.area}
                 <TargetLabel moa={a.target ?? null} />
@@ -231,17 +231,17 @@ export function PipelineMatrix({
       </div>
 
       {hidden > 0 && (
-        <p className="text-[11px] text-text-faint">
+        <p className="text-data text-text-faint">
           + {hidden} more asset{hidden === 1 ? "" : "s"} in development not shown here.
         </p>
       )}
-      <p className="text-[10px] leading-snug text-text-faint">
+      <p className="text-label leading-snug text-text-faint">
         Active registered Phase 1–3 trials from ClinicalTrials.gov — not the company&apos;s official IR pipeline (no
         preclinical or undisclosed assets). Grouped by trial intervention name; therapeutic area is auto-categorized.
         Each indication links to its trial. Molecular targets sourced from ChEMBL (EMBL-EBI).
       </p>
       {hasDisclosed && (
-        <p className="text-[10px] leading-snug text-text-faint">
+        <p className="text-label leading-snug text-text-faint">
           <span className="border-b border-dotted border-text-faint">Dotted</span> targets marked{" "}
           <span className="uppercase tracking-wider text-accent-2">disclosed↗</span> aren&apos;t yet in ChEMBL — they&apos;re
           taken from a company/regulatory disclosure; click the marker for the source.

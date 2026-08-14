@@ -54,11 +54,11 @@ export function CatalystList({
                       <span className="font-semibold text-text">{r.company}</span>
                     )}
                     <span className="num ml-1.5 text-text-faint">({r.symbol})</span>
-                    <span className="ml-2 rounded border border-border-strong px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-dim">
+                    <span className="ml-2 rounded border border-border-strong px-1.5 py-0.5 text-label uppercase tracking-wider text-text-dim">
                       {TYPE_LABEL[r.eventType]}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[13px] text-text-dim">
+                  <div className="mt-0.5 text-sm text-text-dim">
                     {r.asset ?? r.eventLabel}
                     {r.phase ? ` · ${r.phase}` : ""}
                     {r.indication ? ` · ${r.indication}` : ""}

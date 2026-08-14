@@ -136,11 +136,11 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
       <header className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-text">K-Beauty · Universe</h2>
-          <span className="text-[10px] uppercase tracking-wider text-text-faint">
+          <span className="text-label uppercase tracking-wider text-text-faint">
             {totals.companies} companies · {totals.brands} brands · reviewed {UNIVERSE_REVIEWED_ON}
           </span>
         </div>
-        <p className="mt-1 text-[11px] leading-snug text-text-dim">
+        <p className="mt-1 text-data leading-snug text-text-dim">
           Grouped by <b className="text-text">owner</b>, brands nested underneath — a brand only
           matters to a position once you know whose P&amp;L it lands in, or that it lands in none you
           can buy.
@@ -159,7 +159,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
               key={id}
               type="button"
               onClick={() => setFilter(id)}
-              className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider transition-colors ${
+              className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors ${
                 filter === id
                   ? "border-accent-2/50 bg-panel-2 text-text"
                   : "border-border text-text-faint hover:text-text-dim"
@@ -171,7 +171,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
         </div>
 
         {(stale.length > 0 || quotesQ.isError) && (
-          <p className="mt-2 text-[10px] text-accent-3">
+          <p className="mt-2 text-label text-accent-3">
             {stale.length > 0 &&
               `${stale.length} mapping${stale.length === 1 ? "" : "s"} past review date — confidence downgraded. `}
             {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
@@ -182,7 +182,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
       <div className="min-h-0 flex-1 overflow-y-auto">
         {TIER_ORDER.filter((t) => byTier.has(t)).map((tier) => (
           <section key={tier}>
-            <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+            <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-label font-semibold uppercase tracking-wider text-text-dim">
               {TIER_LABEL[tier]}
               <span className="ml-2 num font-normal text-text-faint">
                 {byTier.get(tier)!.length}
@@ -206,12 +206,12 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                     <span className="sr-only">{company.confidence} confidence:</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-[13px] font-semibold text-text">{company.nameEn}</span>
-                        <span className="text-[10px] text-text-faint">{company.nameKo}</span>
+                        <span className="text-sm font-semibold text-text">{company.nameEn}</span>
+                        <span className="text-label text-text-faint">{company.nameKo}</span>
                         {company.ticker ? (
-                          <span className="num text-[11px] text-accent-2">{company.ticker}</span>
+                          <span className="num text-data text-accent-2">{company.ticker}</span>
                         ) : (
-                          <span className="rounded-full border border-border px-1.5 py-px text-[9px] font-semibold text-text-faint">
+                          <span className="rounded-full border border-border px-1.5 py-px text-meta font-semibold text-text-faint">
                             {company.ipoStatus?.toLowerCase().includes("preparing") ||
                             company.ipoStatus?.toLowerCase().includes("filed")
                               ? EXPRESSION_LABEL.ipo_pending
@@ -220,7 +220,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                                 : EXPRESSION_LABEL.none_private}
                           </span>
                         )}
-                        <span className="num text-[10px] text-text-faint">
+                        <span className="num text-label text-text-faint">
                           {brands.length} brand{brands.length === 1 ? "" : "s"}
                         </span>
                       </div>
@@ -239,7 +239,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                           return (
                             <p
                               key={`${rt.companyId}-${rt.relation}`}
-                              className="mt-0.5 text-[10px] text-text-dim"
+                              className="mt-0.5 text-label text-text-dim"
                             >
                               <span className="text-text-faint">via</span> {via.nameEn}{" "}
                               <span className="num text-accent-2">{via.ticker}</span>
@@ -252,7 +252,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                         })}
 
                       {company.revenueNote && (
-                        <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-text-faint">
+                        <p className="mt-0.5 line-clamp-2 text-label leading-snug text-text-faint">
                           {company.revenueNote}
                         </p>
                       )}
@@ -261,13 +261,13 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                     <div className="shrink-0 text-right">
                       {chg != null ? (
                         <span
-                          className={`num text-[11px] ${chg > 0 ? "text-up" : chg < 0 ? "text-down" : "text-text-dim"}`}
+                          className={`num text-data ${chg > 0 ? "text-up" : chg < 0 ? "text-down" : "text-text-dim"}`}
                         >
                           {chg > 0 ? "+" : ""}
                           {chg.toFixed(2)}%
                         </span>
                       ) : (
-                        <span className="text-[11px] text-text-faint">—</span>
+                        <span className="text-data text-text-faint">—</span>
                       )}
                       {brands.length > 3 && (
                         <button
@@ -281,7 +281,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                             });
                           }}
                           aria-expanded={isOpen}
-                          className="mt-0.5 block text-[9px] uppercase tracking-wider text-text-faint hover:text-text-dim"
+                          className="mt-0.5 block text-meta uppercase tracking-wider text-text-faint hover:text-text-dim"
                         >
                           {isOpen ? "collapse" : `show ${brands.length}`}
                         </button>
@@ -319,7 +319,7 @@ function BrandChip({ b, inCoverage }: { b: BrandOwnership; inCoverage: boolean }
   return (
     <li
       title={[b.note, detail].filter(Boolean).join(" — ") || undefined}
-      className={`flex items-baseline gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
+      className={`flex items-baseline gap-1 rounded border px-1.5 py-0.5 text-label ${
         inCoverage ? "border-accent-2/40 bg-accent-2/[0.06]" : "border-border/60"
       }`}
     >

@@ -25,7 +25,7 @@ export function TrialChangeBadge({
   return (
     <span
       title={`${material.length} material change${material.length === 1 ? "" : "s"}`}
-      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-meta font-semibold ${
         high ? "border-accent-3/50 text-accent-3" : "border-accent-2/50 text-accent-2"
       } ${className}`}
     >

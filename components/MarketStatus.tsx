@@ -71,7 +71,7 @@ export function MarketStatus({
       : `polling ${pollSeconds}s`;
 
   return (
-    <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider">
+    <div className="flex items-center gap-2 text-label uppercase tracking-wider">
       {/* Market session — scoped to the current board/symbol/region */}
       <span className="hidden items-center gap-1.5 xl:flex" title="Trading session for the current context">
         {session.state !== "na" && (

@@ -16,7 +16,7 @@ export function PositioningChip({ lead, pos }: { lead: string | undefined; pos: 
   const spread = pos.sectorRelative?.spreadPp ?? null;
   if (si == null && spread == null) return null; // nothing to state → no chip
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap text-[10px] text-text-faint">
+    <span className="flex items-baseline gap-1 whitespace-nowrap text-label text-text-faint">
       <span aria-hidden className="opacity-50">·</span>
       <span className="num">SI {si != null ? formatSiPct(si) : "—"}</span>
       <span aria-hidden className="opacity-50">·</span>

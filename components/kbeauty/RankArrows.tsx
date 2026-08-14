@@ -165,12 +165,14 @@ export function RankArrows({
   return (
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail — same navigation as Charting SKUs ───────────────── */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border">
+      {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
+          and clipping them by 61px. Narrower rail on small screens. */}
+      <aside className="flex w-36 shrink-0 flex-col border-r border-border sm:w-56">
         <div className="shrink-0 border-b border-border px-3 py-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+          <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands moving
           </h3>
-          <p className="mt-0.5 text-[10px] text-text-faint">
+          <p className="mt-0.5 text-label text-text-faint">
             {roster.length} brands · {moves.filter((m) => m.kind !== "flat").length} moves
           </p>
         </div>
@@ -181,8 +183,8 @@ export function RankArrows({
             aria-current={brand === null ? "true" : undefined}
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
-            <span className="flex-1 text-[11px] font-semibold text-text">All brands</span>
-            <span className="num text-[11px] text-text-faint">
+            <span className="flex-1 text-data font-semibold text-text">All brands</span>
+            <span className="num text-data text-text-faint">
               {moves.filter((m) => m.kind !== "flat").length}
             </span>
           </button>
@@ -199,11 +201,11 @@ export function RankArrows({
                 className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-semibold text-text">{r.brand}</span>
-                  <span className="mt-px block truncate text-[9px] text-text-dim">
+                  <span className="block truncate text-data font-semibold text-text">{r.brand}</span>
+                  <span className="mt-px block truncate text-meta text-text-dim">
                     {r.res?.company.nameEn ?? "parent not verified"}
                   </span>
-                  <span className="mt-px flex flex-wrap items-baseline gap-1 text-[9px]">
+                  <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
                       <span className="num text-accent-2">{ticker}</span>
                     ) : r.res ? (
@@ -216,7 +218,7 @@ export function RankArrows({
                     {r.entries > 0 && <span className="text-accent-3">+{r.entries}</span>}
                   </span>
                 </span>
-                <span className="num shrink-0 text-[13px] font-semibold text-text">{movers}</span>
+                <span className="num shrink-0 text-sm font-semibold text-text">{movers}</span>
               </button>
             );
           })}
@@ -230,13 +232,13 @@ export function RankArrows({
             <h2 className="text-sm font-semibold text-text">
               {brand ? `${brand} · rank movement` : "Rank movement"}
             </h2>
-            <span className="text-[10px] uppercase tracking-wider text-text-faint">
+            <span className="text-label uppercase tracking-wider text-text-faint">
               {priors?.[markets[0]]?.date} → {captures[markets[0]]?.date}
             </span>
           </div>
 
           {selected && (
-            <p className="mt-0.5 text-[11px] text-text-dim">
+            <p className="mt-0.5 text-data text-text-dim">
               {selected.res?.company.nameEn ?? "parent not verified"}
               {selected.res?.company.listed && selected.res.company.ticker ? (
                 <span className="num text-accent-2"> {selected.res.company.ticker}</span>
@@ -244,14 +246,14 @@ export function RankArrows({
             </p>
           )}
 
-          <p className="mt-0.5 text-[11px] text-text-dim">
+          <p className="mt-0.5 text-data text-text-dim">
             Each row is one SKU on a <b className="text-text">#1 → #100</b> track. Sorted by size of
             move. <span className="text-up">{counts.up} climbing</span> ·{" "}
             <span className="text-down">{counts.down} falling</span> ·{" "}
             <span className="text-accent-3">{counts.new} new</span>
             {counts.exit > 0 && <span className="text-down"> · {counts.exit} dropped</span>}
           </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-text-faint">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
             <span className="flex items-center gap-1">
               <span aria-hidden className="inline-block size-1.5 rounded-full border border-text-faint bg-bg" />
               where it was
@@ -270,7 +272,7 @@ export function RankArrows({
                 type="button"
                 onClick={() => setMarket(m)}
                 aria-current={m === market ? "true" : undefined}
-                className={`rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${m === market ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+                className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${m === market ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
               >
                 {m}
               </button>
@@ -278,15 +280,15 @@ export function RankArrows({
             <button
               type="button"
               onClick={() => setMovedOnly((v) => !v)}
-              className={`ml-2 rounded border px-2 py-0.5 text-[10px] uppercase tracking-wider ${movedOnly ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
+              className={`ml-2 rounded border px-2 py-0.5 text-label uppercase tracking-wider ${movedOnly ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
             >
               {movedOnly ? "Movers only" : "All SKUs"}
             </button>
             {unread.length > 0 && (
-              <span className="ml-2 text-[10px] text-down">{unread.join(", ")} unread — excluded</span>
+              <span className="ml-2 text-label text-down">{unread.join(", ")} unread — excluded</span>
             )}
             {noPrior.length > 0 && (
-              <span className="ml-2 text-[10px] text-accent-3">
+              <span className="ml-2 text-label text-accent-3">
                 {noPrior.join(", ")} — no prior capture, movement not shown
               </span>
             )}
@@ -298,21 +300,21 @@ export function RankArrows({
             market !== "ALL" && unread.includes(market) ? (
               // "We could not read this market" is not "nothing moved here".
               <div className="px-4 py-6">
-                <p className="text-[13px] font-semibold text-text">Couldn’t check {market}</p>
-                <p className="mt-1 text-[11px] text-accent-2">
+                <p className="text-sm font-semibold text-text">Couldn’t check {market}</p>
+                <p className="mt-1 text-data text-accent-2">
                   This capture failed — unread, not unchanged. No movement is shown because none
                   could be observed.
                 </p>
               </div>
             ) : market !== "ALL" && noPrior.includes(market) ? (
               <div className="px-4 py-6">
-                <p className="text-[13px] font-semibold text-text">No prior capture for {market}</p>
-                <p className="mt-1 text-[11px] text-accent-3">
+                <p className="text-sm font-semibold text-text">No prior capture for {market}</p>
+                <p className="mt-1 text-data text-accent-3">
                   Movement needs two captures to compare — this market has only one.
                 </p>
               </div>
             ) : (
-              <p className="px-4 py-6 text-[12px] text-text-dim">
+              <p className="px-4 py-6 text-xs text-text-dim">
                 No movement in the visible slots
                 {brand ? ` for ${brand}` : ""}
                 {market !== "ALL" ? ` in ${market}` : ""}.
@@ -332,11 +334,11 @@ export function RankArrows({
                   >
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-1">
-                        <span className="text-[9px] font-semibold uppercase text-text-faint">
+                        <span className="text-meta font-semibold uppercase text-text-faint">
                           {m.market}
                         </span>
                         {!brand && (
-                          <span className="truncate text-[11px] font-semibold text-text">{m.brand}</span>
+                          <span className="truncate text-data font-semibold text-text">{m.brand}</span>
                         )}
                       </div>
                       {/* Links to the listing this move was measured on.
@@ -349,12 +351,12 @@ export function RankArrows({
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
                           title={`${m.title ?? m.asin} — open on ${MARKET_LABEL[m.market] ?? m.market}`}
-                          className="block truncate text-[9px] text-text-faint underline-offset-2 hover:text-accent-2 hover:underline"
+                          className="block truncate text-meta text-text-faint underline-offset-2 hover:text-accent-2 hover:underline"
                         >
                           {m.title ?? m.asin}
                         </a>
                       ) : (
-                        <p className="truncate text-[9px] text-text-faint" title={m.title}>
+                        <p className="truncate text-meta text-text-faint" title={m.title}>
                           {m.title ?? m.asin}
                         </p>
                       )}
@@ -364,11 +366,11 @@ export function RankArrows({
 
                     <div className="text-right">
                       {m.kind === "new" ? (
-                        <span className="num text-[11px] font-semibold text-accent-3">NEW #{m.to}</span>
+                        <span className="num text-data font-semibold text-accent-3">NEW #{m.to}</span>
                       ) : m.kind === "exit" ? (
-                        <span className="num text-[11px] font-semibold text-down">OUT from #{m.from}</span>
+                        <span className="num text-data font-semibold text-down">OUT from #{m.from}</span>
                       ) : (
-                        <span className="num text-[11px]">
+                        <span className="num text-data">
                           <span className="text-text-faint">{m.from}→</span>
                           <span className="font-semibold text-text">{m.to}</span>
                           {m.delta ? (
