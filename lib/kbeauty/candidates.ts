@@ -146,6 +146,60 @@ function scan(title: string, set: { label: string; re: RegExp }[]): string[] {
   return set.filter((s) => s.re.test(title)).map((s) => s.label);
 }
 
+/**
+ * "Korean-INSPIRED" is a claim that the product is NOT Korean.
+ *
+ * Western brands increasingly market K-beauty positioning, and their titles trip
+ * the Korea signal on wording that explicitly disclaims origin. Observed on a
+ * live 7-day window, all in the top tier alongside genuine finds:
+ *   "L'Oreal Paris Glass Skin … | Korean Skincare Inspired"
+ *   "L'Oréal Paris Revitalift … Inspiré de la science coréenne"
+ * against real origin claims that must stay strong:
+ *   "Erborian … Cosmétique Coréen"      (Korean cosmetics)
+ *   "CENTELLIAN 24 … cuidado de la piel coreano"
+ *
+ * `inspir*` covers the inflected forms across all five collected locales
+ * (inspired / inspiré / inspirado / inspiriert). A qualified match is DEMOTED to
+ * a hint rather than dropped — the product does reference Korea, so it stays
+ * reviewable; it just stops crowding out the genuine finds.
+ *
+ * Proximity is a proxy for grammatical attachment, and a coarse one. A title
+ * that packs an origin claim and an "inspired" mention within QUALIFIER_WINDOW
+ * of each other is demoted even though the origin claim is real. That bias is
+ * deliberate: a demoted candidate still sits in the queue for a human, whereas a
+ * promoted one displaces a genuine find from the top tier.
+ */
+const KOREA_QUALIFIER = /inspir\w*/i;
+/** How close the qualifier must sit to the match to be read as qualifying it. */
+const QUALIFIER_WINDOW = 40;
+
+export function koreaIsOriginClaim(title: string): boolean {
+  const re = /(?<!\p{L})(?:korea|cor[eé]a|cor[eé]e)\p{L}*/giu;
+  let m: RegExpExecArray | null;
+  let sawAny = false;
+  while ((m = re.exec(title))) {
+    sawAny = true;
+    const from = Math.max(0, m.index - QUALIFIER_WINDOW);
+    const to = Math.min(title.length, m.index + m[0].length + QUALIFIER_WINDOW);
+    // One unqualified mention is enough: "Korean-inspired … made in Korea" is
+    // still an origin claim.
+    if (!KOREA_QUALIFIER.test(title.slice(from, to))) return true;
+  }
+  return !sawAny;
+}
+
+/** Signals for one title, with the origin-vs-positioning distinction applied. */
+function scanSignals(title: string): { strong: string[]; weak: string[] } {
+  const strong = scan(title, STRONG);
+  const weak = scan(title, WEAK);
+  const i = strong.indexOf("Korea");
+  if (i >= 0 && !koreaIsOriginClaim(title)) {
+    strong.splice(i, 1);
+    weak.push("Korea (inspired-by)");
+  }
+  return { strong, weak };
+}
+
 export function tierOf(strong: string[], weak: string[]): 0 | 1 | 2 {
   if (strong.length > 0) return 2;
   if (weak.length > 0) return 1;
@@ -252,8 +306,7 @@ export function rankCandidates(
     const perLocale = titles.map(([market, title]) => ({
       market,
       title,
-      strong: scan(title, STRONG),
-      weak: scan(title, WEAK),
+      ...scanSignals(title),
     }));
     const strong = [...new Set(perLocale.flatMap((p) => p.strong))];
     const weak = [...new Set(perLocale.flatMap((p) => p.weak))];

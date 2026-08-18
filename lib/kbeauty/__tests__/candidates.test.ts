@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankCandidates, tierOf, type CandidateSlot } from "../candidates";
+import { koreaIsOriginClaim, rankCandidates, tierOf, type CandidateSlot } from "../candidates";
 import { aliasesFrom, attributeTitle } from "../attribution";
 import { KBEAUTY_COMPANIES } from "../universe";
 
@@ -281,5 +281,65 @@ describe("rankCandidates", () => {
       truncated: 0,
       dates: [],
     });
+  });
+});
+
+/**
+ * Origin claim vs marketing positioning.
+ *
+ * Titles are REAL, from a live 7-day window. Western brands increasingly market
+ * K-beauty positioning, and their wording explicitly disclaims origin — four of
+ * the nine top-tier rows were L'Oréal and a generic seller riding the trend,
+ * sitting alongside the genuine finds they were burying.
+ */
+describe("Korea signal — origin claim vs 'inspired by'", () => {
+  const INSPIRED = [
+    "L'Oreal Paris Glass Skin Hydrogel Face Masks, Korean Inspired, 4 Pcs | Korean Inspired Skincare",
+    "L'Oréal Paris Revitalift Filler Sérum, molécules hydratantes, Inspiré de la science coréenne",
+    "L'Oreal Paris Glass Skin Moisturiser, Revitalift Filler Liquid Cream 50ml | Korean Skincare Inspired",
+  ];
+  const ORIGIN = [
+    "Erborian - BB Crème au Ginseng 5-en-1 - Protection Solaire SPF 20 - Soin Cosmétique Coréen",
+    "Erborian - CC Crème con Centella Asiática - Protección Solar SPF 30 - Cosmética Coreana",
+    "CENTELLIAN 24 Madeca Crema Time Reverse (50 ml) - reduce arrugas, cuidado de la piel coreano",
+  ];
+
+  it("demotes 'Korean-inspired' to a hint — it is a claim of NOT being Korean", () => {
+    for (const t of INSPIRED) {
+      expect(koreaIsOriginClaim(t), t.slice(0, 40)).toBe(false);
+      const r = rankCandidates([slot({ asin: "B0INSPIRED1", title: t })], isKnown);
+      expect(r.candidates[0].strong, t.slice(0, 40)).not.toContain("Korea");
+      expect(r.candidates[0].weak).toContain("Korea (inspired-by)");
+      expect(r.candidates[0].tier).toBe(1);
+    }
+  });
+
+  it("keeps a genuine origin claim as top-tier evidence", () => {
+    for (const t of ORIGIN) {
+      expect(koreaIsOriginClaim(t), t.slice(0, 40)).toBe(true);
+      const r = rankCandidates([slot({ asin: "B0ORIGIN001", title: t })], isKnown);
+      expect(r.candidates[0].strong, t.slice(0, 40)).toContain("Korea");
+      expect(r.candidates[0].tier).toBe(2);
+    }
+  });
+
+  it("one unqualified mention still counts — a distant 'inspired' does not disclaim it", () => {
+    const t =
+      "Made in Korea, authentic hanbang formula, 250ml. Not to be confused with Korean-inspired dupes.";
+    expect(koreaIsOriginClaim(t)).toBe(true);
+    const r = rankCandidates([slot({ asin: "B0BOTH00001", title: t })], isKnown);
+    expect(r.candidates[0].tier).toBe(2);
+  });
+
+  it("ranks a real Korean brand above a Korean-inspired Western one", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B0LOREAL001", title: INSPIRED[0], marketplace: "UK", rank: 3 }),
+        slot({ asin: "B0ERBORIAN1", title: ORIGIN[0], marketplace: "FR", rank: 74 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].asin).toBe("B0ERBORIAN1");
+    expect(r.candidates[1].asin).toBe("B0LOREAL001");
   });
 });
