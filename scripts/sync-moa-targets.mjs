@@ -19,15 +19,26 @@ import path from "node:path";
 const APP = process.env.MOOBOARD_URL || "http://localhost:3000";
 const CHEMBL = "https://www.ebi.ac.uk/chembl/api/data";
 const OUT = path.resolve("lib/biopharma/data/moaTargets.generated.json");
+/** Refuse to overwrite the snapshot if a run retains less than this share of the
+ *  previously resolved assets — see the retention floor in main(). */
+const MIN_RETENTION = 0.75;
 
 const assetKeyOf = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Per-request ceiling. The app-side resolver learned this the hard way when a
+ *  degraded EMBL-EBI turned an optional enrichment into a 504; an unbounded
+ *  fetch here is the same hazard wearing a cron's clothes. */
+const FETCH_TIMEOUT_MS = 20_000;
+
 async function getJson(url, tries = 3) {
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, { headers: { accept: "application/json" } });
+      const r = await fetch(url, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
       if (r.ok) return await r.json();
       if (r.status === 404) return null;
     } catch {
@@ -164,6 +175,31 @@ async function main() {
     console.log(`\nNo changes (${Object.keys(targets).length} assets) — snapshot left untouched.`);
     return;
   }
+
+  // RETENTION FLOOR. This script overwrites the snapshot wholesale, and an asset
+  // that fails to resolve is simply omitted — so a run against a degraded ChEMBL
+  // silently DELETES targets that were previously known. That matters more than
+  // it sounds: the app's live-resolution tier is itself bounded by a deadline,
+  // so when EMBL-EBI is slow this file is the only tier still working, and a bad
+  // run would take it out exactly when it is load-bearing. Measured 2026-08-18,
+  // ChEMBL was answering in 6.4s against the app's 6s per-request timeout.
+  //
+  // A real universe shrinks slowly — trials complete, assets leave the pipeline.
+  // A collapse is an upstream failure wearing the costume of a data update. Fail
+  // loud and keep the old file; the next run self-heals.
+  const prevCount = prev ? Object.keys(prev).length : 0;
+  const nextCount = Object.keys(targets).length;
+  const added = prev ? Object.keys(targets).filter((k) => !(k in prev)).length : nextCount;
+  const removed = prev ? Object.keys(prev).filter((k) => !(k in targets)).length : 0;
+  if (prevCount && nextCount < prevCount * MIN_RETENTION && !process.env.ALLOW_SHRINK) {
+    console.error(
+      `\nREFUSING TO WRITE: resolved ${nextCount} assets, down from ${prevCount} ` +
+        `(${Math.round((nextCount / prevCount) * 100)}% retained, floor ${Math.round(MIN_RETENTION * 100)}%).\n` +
+        `This looks like a ChEMBL outage rather than a data change — the existing ` +
+        `snapshot is kept. Set ALLOW_SHRINK=1 to override if the drop is genuine.`,
+    );
+    process.exit(1);
+  }
   const payload = {
     _meta: {
       source: "ChEMBL (EMBL-EBI)",
@@ -178,7 +214,11 @@ async function main() {
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(payload, null, 2) + "\n");
-  console.log(`\nResolved ${resolved}/${uniqueAssets.length} assets → updated ${path.relative(process.cwd(), OUT)}`);
+  console.log(
+    `\nResolved ${resolved}/${uniqueAssets.length} assets ` +
+      `(+${added} new, -${removed} gone, ${prevCount} → ${nextCount}) → ` +
+      `updated ${path.relative(process.cwd(), OUT)}`,
+  );
 }
 
 main().catch((e) => {
