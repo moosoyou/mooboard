@@ -31,7 +31,25 @@ function MetricCard({
   );
 }
 
-export function EquitySignalPanel({ symbol }: { symbol: string }) {
+import { ShortPositioningCard } from "@/components/equity/ShortPositioningCard";
+import { ShortConcentration } from "@/components/equity/ShortConcentration";
+
+export function EquitySignalPanel({
+  symbol,
+  watchlist = [],
+  onSelect,
+  showShortPositioning = false,
+}: {
+  symbol: string;
+  /** Names the concentration lens ranks. Empty renders nothing rather than an
+   *  empty table — an unpopulated watchlist is not a positioning read. */
+  watchlist?: string[];
+  onSelect?: (symbol: string) => void;
+  /** Short positioning is an EQUITY concept. This panel is shared with the
+   *  crypto and commodity tabs, where every symbol would correctly but uselessly
+   *  report "not covered" — so those tabs opt out rather than render the notice. */
+  showShortPositioning?: boolean;
+}) {
   const quotes = useQuotes([symbol]);
   const candles = useCandles(symbol, "1day");
   const quote = quotes.data?.[0];
@@ -204,6 +222,16 @@ export function EquitySignalPanel({ symbol }: { symbol: string }) {
                 ))}
               </ul>
             </section>
+
+            {/* Short positioning — POSITIONS, not daily short volume. The two
+                are routinely conflated; volume alone is ~50% for liquid names
+                and carries no signal on its own. */}
+            {showShortPositioning && (
+              <>
+                <ShortPositioningCard symbol={symbol} />
+                <ShortConcentration symbols={watchlist} onSelect={onSelect} />
+              </>
+            )}
 
             <div className="text-label leading-snug text-text-faint">
               Data note: signals are computed from available quote and daily OHLCV data only. Trend uses chart-aligned daily EMAs; ATR14 uses daily true range. No news inference or generated company narrative is used.

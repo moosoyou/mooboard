@@ -274,7 +274,12 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
     );
     const insightPane = (
       <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">
-        <EquitySignalPanel symbol={active} />
+        <EquitySignalPanel
+          symbol={active}
+          watchlist={wl.symbols}
+          onSelect={select}
+          showShortPositioning={assetClass === "equity"}
+        />
       </section>
     );
 
