@@ -105,3 +105,23 @@ export function fmtPair(symbol: string): string {
   if (commodity) return commodity;
   return symbol;
 }
+
+
+/** A plain US listing — 1-6 bare letters, no exchange suffix. US-market datasets
+ *  (short interest, FINRA short volume, estimate revisions) only cover these, so
+ *  callers use it to render "not covered" for an Asian or European listing rather
+ *  than a blank that reads as zero. */
+export function isPlainUsTicker(symbol: string): boolean {
+  return /^[A-Z]{1,6}$/.test(symbol);
+}
+
+/** Unwrap a Yahoo `{ raw, fmt }` field to a finite number, else null. Yahoo
+ *  returns absent fields as `{}` or omits them, and a missing value must stay
+ *  null so the UI renders "—" rather than a fabricated zero. */
+export function ynum(field: unknown): number | null {
+  if (field && typeof field === "object" && "raw" in field) {
+    const raw = (field as { raw: unknown }).raw;
+    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  }
+  return typeof field === "number" && Number.isFinite(field) ? field : null;
+}

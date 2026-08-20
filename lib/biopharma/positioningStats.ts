@@ -1,3 +1,9 @@
+// Both helpers moved to lib/format.ts once the equity short-positioning lens
+// became a second consumer — neither is biopharma-specific. Re-exported here so
+// every existing import and test keeps working against one definition.
+import { isPlainUsTicker, ynum } from "../format";
+export { isPlainUsTicker, ynum };
+
 /**
  * Pure types + parsers for the trial drawer's "Market positioning" card. Kept
  * free of server-only imports so the shapes are shared with the client card and
@@ -54,19 +60,11 @@ export interface PositioningSignals {
 /** A plain US-listed ticker (no exchange suffix like ".HK", perp "-XYZ", FX/
  * future "=X"/"=F", or index "^" prefix). Only these get the US-market signals;
  * everything else surfaces "—" so non-US names are never shown fabricated data. */
-export function isPlainUsTicker(symbol: string): boolean {
-  return /^[A-Z]{1,6}$/.test(symbol);
-}
+
 
 /** Yahoo wraps numbers as `{ raw, fmt, longFmt }`. Extract a finite raw number,
  * else null (also accepts a bare number for hand-built test fixtures). */
-export function ynum(field: unknown): number | null {
-  if (field && typeof field === "object" && "raw" in field) {
-    const raw = (field as { raw: unknown }).raw;
-    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
-  }
-  return typeof field === "number" && Number.isFinite(field) ? field : null;
-}
+
 
 export function parseShortInterest(dks: unknown): ShortInterest | null {
   if (!dks || typeof dks !== "object") return null;
