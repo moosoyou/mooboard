@@ -3,12 +3,32 @@
     "source": "ChEMBL (EMBL-EBI)",
     "endpoint": "https://www.ebi.ac.uk/chembl/api/data",
     "license": "CC BY-SA 3.0",
-    "syncedAt": "2026-06-29T13:01:06.325Z",
+    "syncedAt": "2026-08-20T07:16:53.898Z",
     "universe": "bio-global-50",
-    "assetsScanned": 980,
-    "assetsResolved": 202
+    "assetsScanned": 1701,
+    "assetsResolved": 310
   },
   "targets": {
+    "177lu-psma-617": {
+      "asset": "177Lu-PSMA-617",
+      "chemblId": "CHEMBL4594406",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "DNA disrupting agent",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "FOLH1",
+          "prefName": "Glutamate carboxypeptidase 2",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Glutamate carboxypeptidase II binding agent",
+          "targetChemblId": "CHEMBL1892"
+        }
+      ]
+    },
     "abatacept": {
       "asset": "Abatacept",
       "chemblId": "CHEMBL1201823",
@@ -29,6 +49,78 @@
         }
       ]
     },
+    "abbv-927": {
+      "asset": "ABBV-927",
+      "chemblId": "CHEMBL4594517",
+      "targets": [
+        {
+          "gene": "CD40",
+          "prefName": "Tumor necrosis factor receptor superfamily member 5",
+          "actionType": "AGONIST",
+          "mechanism": "Tumor necrosis factor receptor superfamily member 5 agonist",
+          "targetChemblId": "CHEMBL1250358"
+        }
+      ]
+    },
+    "abelacimab": {
+      "asset": "Abelacimab",
+      "chemblId": "CHEMBL4650369",
+      "targets": [
+        {
+          "gene": "F11",
+          "prefName": "Coagulation factor XI",
+          "actionType": "INHIBITOR",
+          "mechanism": "Coagulation factor XI inhibitor",
+          "targetChemblId": "CHEMBL2820"
+        }
+      ]
+    },
+    "abemaciclib": {
+      "asset": "Abemaciclib",
+      "chemblId": "CHEMBL3301610",
+      "targets": [
+        {
+          "gene": "CDK4",
+          "prefName": "Cyclin-dependent kinase 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 4 inhibitor",
+          "targetChemblId": "CHEMBL331"
+        },
+        {
+          "gene": "CDK6",
+          "prefName": "Cyclin-dependent kinase 6",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 6 inhibitor",
+          "targetChemblId": "CHEMBL2508"
+        }
+      ]
+    },
+    "abrocitinib": {
+      "asset": "Abrocitinib",
+      "chemblId": "CHEMBL3655081",
+      "targets": [
+        {
+          "gene": "JAK1",
+          "prefName": "Tyrosine-protein kinase JAK1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK1 inhibitor",
+          "targetChemblId": "CHEMBL2835"
+        }
+      ]
+    },
+    "acalabrutinib": {
+      "asset": "Acalabrutinib",
+      "chemblId": "CHEMBL3707348",
+      "targets": [
+        {
+          "gene": "BTK",
+          "prefName": "Tyrosine-protein kinase BTK",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase BTK inhibitor",
+          "targetChemblId": "CHEMBL5251"
+        }
+      ]
+    },
     "acoramidis": {
       "asset": "Acoramidis",
       "chemblId": "CHEMBL3940890",
@@ -42,23 +134,49 @@
         }
       ]
     },
-    "afimetoran": {
-      "asset": "Afimetoran",
-      "chemblId": "CHEMBL4650329",
+    "adalimumab": {
+      "asset": "Adalimumab",
+      "chemblId": "CHEMBL1201580",
       "targets": [
         {
-          "gene": "TLR7",
-          "prefName": "Toll-like receptor 7",
+          "gene": "TNF",
+          "prefName": "Tumor necrosis factor",
           "actionType": "INHIBITOR",
-          "mechanism": "Toll-like receptor 7 inhibitor",
-          "targetChemblId": "CHEMBL5936"
+          "mechanism": "TNF-alpha inhibitor",
+          "targetChemblId": "CHEMBL1825"
+        }
+      ]
+    },
+    "aflibercept": {
+      "asset": "Aflibercept",
+      "chemblId": "CHEMBL1742982",
+      "targets": [
+        {
+          "gene": "PGF",
+          "prefName": "Placenta growth factor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Placenta growth factor inhibitor",
+          "targetChemblId": "CHEMBL1697671"
         },
         {
-          "gene": "TLR8",
-          "prefName": "Toll-like receptor 8",
+          "gene": "VEGFA",
+          "prefName": "Vascular endothelial growth factor A, long form",
           "actionType": "INHIBITOR",
-          "mechanism": "Toll-like receptor 8 inhibitor",
-          "targetChemblId": "CHEMBL5805"
+          "mechanism": "Vascular endothelial growth factor A inhibitor",
+          "targetChemblId": "CHEMBL1783"
+        }
+      ]
+    },
+    "agn-151586": {
+      "asset": "AGN-151586",
+      "chemblId": "CHEMBL4594539",
+      "targets": [
+        {
+          "gene": "SNAP25",
+          "prefName": "Synaptosomal-associated protein 25",
+          "actionType": "HYDROLYTIC ENZYME",
+          "mechanism": "Synaptosomal nerve-associated protein 25 (SNAP-25) hydrolytic enzyme",
+          "targetChemblId": "CHEMBL2364159"
         }
       ]
     },
@@ -72,6 +190,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Subtilisin/kexin type 9 inhibitor",
           "targetChemblId": "CHEMBL2929"
+        }
+      ]
+    },
+    "alpelisib": {
+      "asset": "Alpelisib",
+      "chemblId": "CHEMBL2396661",
+      "targets": [
+        {
+          "gene": "PIK3CA",
+          "prefName": "Phosphatidylinositol 4,5-bisphosphate 3-kinase catalytic subunit alpha isoform",
+          "actionType": "INHIBITOR",
+          "mechanism": "PI3-kinase p110-alpha subunit inhibitor",
+          "targetChemblId": "CHEMBL4005"
         }
       ]
     },
@@ -92,6 +223,32 @@
           "actionType": "INHIBITOR",
           "mechanism": "Hepatocyte growth factor receptor inhibitor",
           "targetChemblId": "CHEMBL3717"
+        }
+      ]
+    },
+    "amlitelimab": {
+      "asset": "Amlitelimab",
+      "chemblId": "CHEMBL4594569",
+      "targets": [
+        {
+          "gene": "TNFSF4",
+          "prefName": "Tumor necrosis factor ligand superfamily member 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tumor necrosis factor ligand superfamily member 4 inhibitor",
+          "targetChemblId": "CHEMBL3712900"
+        }
+      ]
+    },
+    "anifrolumab": {
+      "asset": "Anifrolumab",
+      "chemblId": "CHEMBL2364653",
+      "targets": [
+        {
+          "gene": "IFNAR1",
+          "prefName": "Interferon alpha/beta receptor 1",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Interferon-alpha/beta receptor alpha chain antagonist",
+          "targetChemblId": "CHEMBL1887"
         }
       ]
     },
@@ -134,6 +291,32 @@
         }
       ]
     },
+    "asciminib": {
+      "asset": "asciminib",
+      "chemblId": "CHEMBL4208229",
+      "targets": [
+        {
+          "gene": "ABL1",
+          "prefName": "Tyrosine-protein kinase ABL1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase ABL inhibitor",
+          "targetChemblId": "CHEMBL1862"
+        }
+      ]
+    },
+    "aspirin": {
+      "asset": "Aspirin",
+      "chemblId": "CHEMBL25",
+      "targets": [
+        {
+          "gene": "PTGS2",
+          "prefName": "Cyclooxygenase",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclooxygenase inhibitor",
+          "targetChemblId": "CHEMBL2094253"
+        }
+      ]
+    },
     "astegolimab": {
       "asset": "Astegolimab",
       "chemblId": "CHEMBL4594385",
@@ -173,6 +356,19 @@
         }
       ]
     },
+    "atogepant": {
+      "asset": "Atogepant",
+      "chemblId": "CHEMBL3991065",
+      "targets": [
+        {
+          "gene": "CALCRL",
+          "prefName": "Calcitonin gene-related peptide type 1 receptor",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Calcitonin gene-related peptide type 1 receptor antagonist",
+          "targetChemblId": "CHEMBL3798"
+        }
+      ]
+    },
     "avacopan": {
       "asset": "Avacopan",
       "chemblId": "CHEMBL3989871",
@@ -183,6 +379,32 @@
           "actionType": "ANTAGONIST",
           "mechanism": "C5a anaphylatoxin chemotactic receptor antagonist",
           "targetChemblId": "CHEMBL2373"
+        }
+      ]
+    },
+    "avalglucosidase alfa": {
+      "asset": "Avalglucosidase alfa",
+      "chemblId": "CHEMBL4594320",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "Glycogen",
+          "actionType": "HYDROLYTIC ENZYME",
+          "mechanism": "Glycogen hydrolytic enzyme",
+          "targetChemblId": "CHEMBL4662969"
+        }
+      ]
+    },
+    "avelumab": {
+      "asset": "Avelumab",
+      "chemblId": "CHEMBL3833373",
+      "targets": [
+        {
+          "gene": "CD274",
+          "prefName": "Programmed cell death 1 ligand 1",
+          "actionType": "OTHER",
+          "mechanism": "Programmed cell death 1 ligand 1 other",
+          "targetChemblId": "CHEMBL3580522"
         }
       ]
     },
@@ -199,6 +421,40 @@
         }
       ]
     },
+    "azacitidine": {
+      "asset": "Azacitidine",
+      "chemblId": "CHEMBL1489",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA inhibitor",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": null,
+          "prefName": "RNA",
+          "actionType": "INHIBITOR",
+          "mechanism": "RNA inhibitor",
+          "targetChemblId": "CHEMBL2311222"
+        },
+        {
+          "gene": "DNMT1",
+          "prefName": "DNA (cytosine-5)-methyltransferase 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 1 inhibitor",
+          "targetChemblId": "CHEMBL1993"
+        },
+        {
+          "gene": "DNMT3A",
+          "prefName": "DNA (cytosine-5)-methyltransferase 3A",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 3A inhibitor",
+          "targetChemblId": "CHEMBL1992"
+        }
+      ]
+    },
     "baloxavir marboxil": {
       "asset": "Baloxavir Marboxil",
       "chemblId": "CHEMBL4297503",
@@ -209,6 +465,26 @@
           "actionType": "INHIBITOR",
           "mechanism": "Polymerase acidic protein inhibitor",
           "targetChemblId": "CHEMBL1169598"
+        }
+      ]
+    },
+    "baricitinib": {
+      "asset": "Baricitinib",
+      "chemblId": "CHEMBL2105759",
+      "targets": [
+        {
+          "gene": "JAK1",
+          "prefName": "Tyrosine-protein kinase JAK1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK1 inhibitor",
+          "targetChemblId": "CHEMBL2835"
+        },
+        {
+          "gene": "JAK2",
+          "prefName": "Tyrosine-protein kinase JAK2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK2 inhibitor",
+          "targetChemblId": "CHEMBL2971"
         }
       ]
     },
@@ -232,6 +508,32 @@
         }
       ]
     },
+    "belumosudil": {
+      "asset": "Belumosudil",
+      "chemblId": "CHEMBL2005186",
+      "targets": [
+        {
+          "gene": "ROCK2",
+          "prefName": "Rho-associated protein kinase 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Rho-associated protein kinase 2 inhibitor",
+          "targetChemblId": "CHEMBL2973"
+        }
+      ]
+    },
+    "belvarafenib": {
+      "asset": "Belvarafenib",
+      "chemblId": "CHEMBL3977543",
+      "targets": [
+        {
+          "gene": "RAF1",
+          "prefName": "RAF serine/threonine protein kinase",
+          "actionType": "INHIBITOR",
+          "mechanism": "RAF serine/threonine protein kinase inhibitor",
+          "targetChemblId": "CHEMBL3559685"
+        }
+      ]
+    },
     "belzutifan": {
       "asset": "Belzutifan",
       "chemblId": "CHEMBL4585668",
@@ -242,26 +544,6 @@
           "actionType": "INHIBITOR",
           "mechanism": "Endothelial PAS domain-containing protein 1 inhibitor",
           "targetChemblId": "CHEMBL1744522"
-        }
-      ]
-    },
-    "bemarituzumab": {
-      "asset": "Bemarituzumab",
-      "chemblId": "CHEMBL4802165",
-      "targets": [
-        {
-          "gene": "FCGR3A",
-          "prefName": "Low affinity immunoglobulin gamma Fc region receptor III-A",
-          "actionType": "BINDING AGENT",
-          "mechanism": "Low affinity immunoglobulin gamma Fc region receptor III-A binding agent",
-          "targetChemblId": "CHEMBL3856162"
-        },
-        {
-          "gene": "FGFR2",
-          "prefName": "Fibroblast growth factor receptor 2",
-          "actionType": "INHIBITOR",
-          "mechanism": "Fibroblast growth factor receptor 2 inhibitor",
-          "targetChemblId": "CHEMBL4142"
         }
       ]
     },
@@ -278,6 +560,19 @@
         }
       ]
     },
+    "benralizumab": {
+      "asset": "Benralizumab",
+      "chemblId": "CHEMBL1742991",
+      "targets": [
+        {
+          "gene": "IL5RA",
+          "prefName": "Interleukin-5 receptor subunit alpha",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-5 receptor subunit alpha inhibitor",
+          "targetChemblId": "CHEMBL3580483"
+        }
+      ]
+    },
     "bictegravir": {
       "asset": "Bictegravir",
       "chemblId": "CHEMBL3989866",
@@ -288,6 +583,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Human immunodeficiency virus type 1 integrase inhibitor",
           "targetChemblId": "CHEMBL3471"
+        }
+      ]
+    },
+    "bimagrumab": {
+      "asset": "Bimagrumab",
+      "chemblId": "CHEMBL3137353",
+      "targets": [
+        {
+          "gene": "ACVR2B",
+          "prefName": "Activin receptor type-2B",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Activin receptor type-2B antagonist",
+          "targetChemblId": "CHEMBL5466"
         }
       ]
     },
@@ -442,6 +750,45 @@
         }
       ]
     },
+    "budigalimab": {
+      "asset": "Budigalimab",
+      "chemblId": "CHEMBL4297858",
+      "targets": [
+        {
+          "gene": "PDCD1",
+          "prefName": "Programmed cell death protein 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Programmed cell death protein 1 inhibitor",
+          "targetChemblId": "CHEMBL3307223"
+        }
+      ]
+    },
+    "camizestrant": {
+      "asset": "Camizestrant",
+      "chemblId": "CHEMBL4650365",
+      "targets": [
+        {
+          "gene": "ESR1",
+          "prefName": "Estrogen receptor",
+          "actionType": "DEGRADER",
+          "mechanism": "Estrogen receptor alpha degrader",
+          "targetChemblId": "CHEMBL206"
+        }
+      ]
+    },
+    "camrelizumab": {
+      "asset": "camrelizumab",
+      "chemblId": "CHEMBL4297715",
+      "targets": [
+        {
+          "gene": "PDCD1",
+          "prefName": "Programmed cell death protein 1",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Programmed cell death protein 1 antagonist",
+          "targetChemblId": "CHEMBL3307223"
+        }
+      ]
+    },
     "cannabidiol": {
       "asset": "Cannabidiol",
       "chemblId": "CHEMBL190461",
@@ -482,6 +829,19 @@
         }
       ]
     },
+    "capivasertib": {
+      "asset": "Capivasertib",
+      "chemblId": "CHEMBL2325741",
+      "targets": [
+        {
+          "gene": "AKT2",
+          "prefName": "Serine/threonine-protein kinase AKT",
+          "actionType": "INHIBITOR",
+          "mechanism": "Serine/threonine-protein kinase AKT inhibitor",
+          "targetChemblId": "CHEMBL2111353"
+        }
+      ]
+    },
     "capmatinib": {
       "asset": "Capmatinib",
       "chemblId": "CHEMBL3188267",
@@ -492,6 +852,59 @@
           "actionType": "INHIBITOR",
           "mechanism": "Hepatocyte growth factor receptor inhibitor",
           "targetChemblId": "CHEMBL3717"
+        }
+      ]
+    },
+    "carboplatin": {
+      "asset": "Carboplatin",
+      "chemblId": "CHEMBL1351",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA inhibitor",
+          "targetChemblId": "CHEMBL2311221"
+        }
+      ]
+    },
+    "carfilzomib": {
+      "asset": "Carfilzomib",
+      "chemblId": "CHEMBL451887",
+      "targets": [
+        {
+          "gene": "PSMD1",
+          "prefName": "26S proteasome",
+          "actionType": "INHIBITOR",
+          "mechanism": "26S proteasome inhibitor",
+          "targetChemblId": "CHEMBL2364701"
+        }
+      ]
+    },
+    "cediranib": {
+      "asset": "cediranib",
+      "chemblId": "CHEMBL491473",
+      "targets": [
+        {
+          "gene": "FLT1",
+          "prefName": "Vascular endothelial growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Vascular endothelial growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL2095227"
+        },
+        {
+          "gene": "KIT",
+          "prefName": "Mast/stem cell growth factor receptor Kit",
+          "actionType": "INHIBITOR",
+          "mechanism": "Stem cell growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL1936"
+        },
+        {
+          "gene": "PDGFRB",
+          "prefName": "Platelet-derived growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Platelet-derived growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL2095189"
         }
       ]
     },
@@ -508,16 +921,29 @@
         }
       ]
     },
-    "certolizumab pegol": {
-      "asset": "Certolizumab pegol",
-      "chemblId": "CHEMBL1201831",
+    "ceralasertib": {
+      "asset": "Ceralasertib",
+      "chemblId": "CHEMBL4285417",
       "targets": [
         {
-          "gene": "TNF",
-          "prefName": "Tumor necrosis factor",
+          "gene": "ATR",
+          "prefName": "Serine/threonine-protein kinase ATR",
           "actionType": "INHIBITOR",
-          "mechanism": "TNF-alpha inhibitor",
-          "targetChemblId": "CHEMBL1825"
+          "mechanism": "Serine-protein kinase ATR inhibitor",
+          "targetChemblId": "CHEMBL5024"
+        }
+      ]
+    },
+    "ceritinib": {
+      "asset": "ceritinib",
+      "chemblId": "CHEMBL2403108",
+      "targets": [
+        {
+          "gene": "ALK",
+          "prefName": "ALK tyrosine kinase receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "ALK tyrosine kinase receptor inhibitor",
+          "targetChemblId": "CHEMBL4247"
         }
       ]
     },
@@ -531,6 +957,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Programmed cell death protein 1 inhibitor",
           "targetChemblId": "CHEMBL3307223"
+        }
+      ]
+    },
+    "cfz533": {
+      "asset": "CFZ533",
+      "chemblId": "CHEMBL4298210",
+      "targets": [
+        {
+          "gene": "CD40",
+          "prefName": "Tumor necrosis factor receptor superfamily member 5",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tumor necrosis factor receptor superfamily member 5 inhibitor",
+          "targetChemblId": "CHEMBL1250358"
         }
       ]
     },
@@ -560,6 +999,19 @@
         }
       ]
     },
+    "crizanlizumab": {
+      "asset": "Crizanlizumab",
+      "chemblId": "CHEMBL4297734",
+      "targets": [
+        {
+          "gene": "SELP",
+          "prefName": "P-selectin",
+          "actionType": "BLOCKER",
+          "mechanism": "P-selectin blocker",
+          "targetChemblId": "CHEMBL5378"
+        }
+      ]
+    },
     "crovalimab": {
       "asset": "Crovalimab",
       "chemblId": "CHEMBL4594316",
@@ -573,6 +1025,19 @@
         }
       ]
     },
+    "ctl019": {
+      "asset": "CTL019",
+      "chemblId": "CHEMBL3301574",
+      "targets": [
+        {
+          "gene": "CD19",
+          "prefName": "B-lymphocyte antigen CD19",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD19 binding agent",
+          "targetChemblId": "CHEMBL3390821"
+        }
+      ]
+    },
     "ctx001": {
       "asset": "CTX001",
       "chemblId": "CHEMBL5095474",
@@ -583,6 +1048,19 @@
           "actionType": "GENE EDITING NEGATIVE MODULATOR",
           "mechanism": "B-cell lymphoma/leukemia 11A gene editing negative modulator",
           "targetChemblId": "CHEMBL5498502"
+        }
+      ]
+    },
+    "dapagliflozin": {
+      "asset": "Dapagliflozin",
+      "chemblId": "CHEMBL429910",
+      "targets": [
+        {
+          "gene": "SLC5A2",
+          "prefName": "Sodium/glucose cotransporter 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Sodium/glucose cotransporter 2 inhibitor",
+          "targetChemblId": "CHEMBL3884"
         }
       ]
     },
@@ -678,6 +1156,19 @@
         }
       ]
     },
+    "dazukibart": {
+      "asset": "Dazukibart",
+      "chemblId": "CHEMBL4297808",
+      "targets": [
+        {
+          "gene": "IFNB1",
+          "prefName": "Interferon beta",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interferon beta inhibitor",
+          "targetChemblId": "CHEMBL4630876"
+        }
+      ]
+    },
     "dcr-phxc": {
       "asset": "DCR-PHXC",
       "chemblId": "CHEMBL4594338",
@@ -688,6 +1179,46 @@
           "actionType": "RNAI INHIBITOR",
           "mechanism": "L-lactate dehydrogenase A chain mRNA RNAi inhibitor",
           "targetChemblId": "CHEMBL4627242"
+        }
+      ]
+    },
+    "decitabine": {
+      "asset": "decitabine",
+      "chemblId": "CHEMBL1201129",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA inhibitor",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "DNMT1",
+          "prefName": "DNA (cytosine-5)-methyltransferase 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 1 inhibitor",
+          "targetChemblId": "CHEMBL1993"
+        },
+        {
+          "gene": "DNMT3A",
+          "prefName": "DNA (cytosine-5)-methyltransferase 3A",
+          "actionType": "INHIBITOR",
+          "mechanism": "DNA (cytosine-5)-methyltransferase 3A inhibitor",
+          "targetChemblId": "CHEMBL1992"
+        }
+      ]
+    },
+    "delandistrogene moxeparvovec": {
+      "asset": "delandistrogene moxeparvovec",
+      "chemblId": "CHEMBL4650241",
+      "targets": [
+        {
+          "gene": "DMD",
+          "prefName": "Dystrophin",
+          "actionType": "EXOGENOUS GENE",
+          "mechanism": "Dystrophin exogenous gene",
+          "targetChemblId": "CHEMBL5498504"
         }
       ]
     },
@@ -717,19 +1248,6 @@
         }
       ]
     },
-    "dexlansoprazole": {
-      "asset": "Dexlansoprazole",
-      "chemblId": "CHEMBL1201863",
-      "targets": [
-        {
-          "gene": "ATP4A",
-          "prefName": "Potassium-transporting ATPase",
-          "actionType": "INHIBITOR",
-          "mechanism": "Potassium-transporting ATPase inhibitor",
-          "targetChemblId": "CHEMBL2095173"
-        }
-      ]
-    },
     "diroximel fumarate": {
       "asset": "Diroximel Fumarate",
       "chemblId": "CHEMBL3989944",
@@ -743,15 +1261,22 @@
         }
       ]
     },
-    "docetaxel": {
-      "asset": "Docetaxel",
-      "chemblId": "CHEMBL3545252",
+    "disitamab vedotin": {
+      "asset": "disitamab vedotin",
+      "chemblId": "CHEMBL5095273",
       "targets": [
+        {
+          "gene": "ERBB2",
+          "prefName": "Receptor tyrosine-protein kinase erbB-2",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Receptor tyrosine-protein kinase erbB-2 binding agent",
+          "targetChemblId": "CHEMBL1824"
+        },
         {
           "gene": "TUBB4B",
           "prefName": "Tubulin",
-          "actionType": "INHIBITOR",
-          "mechanism": "Tubulin inhibitor",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "Tubulin disrupting agent",
           "targetChemblId": "CHEMBL2095182"
         }
       ]
@@ -769,16 +1294,16 @@
         }
       ]
     },
-    "doravirine": {
-      "asset": "Doravirine",
-      "chemblId": "CHEMBL2364608",
+    "donanemab": {
+      "asset": "Donanemab",
+      "chemblId": "CHEMBL4297245",
       "targets": [
         {
-          "gene": "pol",
-          "prefName": "Human immunodeficiency virus type 1 reverse transcriptase",
-          "actionType": "NEGATIVE ALLOSTERIC MODULATOR",
-          "mechanism": "Human immunodeficiency virus type 1 reverse transcriptase negative allosteric modulator",
-          "targetChemblId": "CHEMBL247"
+          "gene": "APP",
+          "prefName": "Amyloid-beta precursor protein",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "Amyloid-beta A4 protein disrupting agent",
+          "targetChemblId": "CHEMBL2487"
         }
       ]
     },
@@ -835,6 +1360,19 @@
         }
       ]
     },
+    "dulaglutide": {
+      "asset": "Dulaglutide",
+      "chemblId": "CHEMBL2108027",
+      "targets": [
+        {
+          "gene": "GLP1R",
+          "prefName": "Glucagon-like peptide 1 receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Glucagon-like peptide 1 receptor agonist",
+          "targetChemblId": "CHEMBL1784"
+        }
+      ]
+    },
     "dupilumab": {
       "asset": "Dupilumab",
       "chemblId": "CHEMBL2108675",
@@ -848,30 +1386,88 @@
         }
       ]
     },
-    "e7090": {
-      "asset": "E7090",
-      "chemblId": "CHEMBL3686884",
+    "durvalumab": {
+      "asset": "Durvalumab",
+      "chemblId": "CHEMBL3301587",
       "targets": [
         {
-          "gene": "FGFR1",
-          "prefName": "Fibroblast growth factor receptor 1",
+          "gene": "CD274",
+          "prefName": "Programmed cell death 1 ligand 1",
           "actionType": "INHIBITOR",
-          "mechanism": "Fibroblast growth factor receptor 1 inhibitor",
-          "targetChemblId": "CHEMBL3650"
+          "mechanism": "Programmed cell death 1 ligand 1 inhibitor",
+          "targetChemblId": "CHEMBL3580522"
+        }
+      ]
+    },
+    "efanesoctocog alfa": {
+      "asset": "Efanesoctocog alfa",
+      "chemblId": "CHEMBL5095275",
+      "targets": [
+        {
+          "gene": "F8",
+          "prefName": "Coagulation factor VIII",
+          "actionType": "EXOGENOUS PROTEIN",
+          "mechanism": "Coagulation factor VIII exogenous protein",
+          "targetChemblId": "CHEMBL3143"
+        }
+      ]
+    },
+    "egf816": {
+      "asset": "EGF816",
+      "chemblId": "CHEMBL3787344",
+      "targets": [
+        {
+          "gene": "EGFR",
+          "prefName": "Epidermal growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Epidermal growth factor receptor erbB1 inhibitor",
+          "targetChemblId": "CHEMBL203"
+        }
+      ]
+    },
+    "elagolix": {
+      "asset": "Elagolix",
+      "chemblId": "CHEMBL1208155",
+      "targets": [
+        {
+          "gene": "GNRHR",
+          "prefName": "Gonadotropin-releasing hormone receptor",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Gonadotropin-releasing hormone receptor antagonist",
+          "targetChemblId": "CHEMBL1855"
+        }
+      ]
+    },
+    "elranatamab": {
+      "asset": "Elranatamab",
+      "chemblId": "CHEMBL4297809",
+      "targets": [
+        {
+          "gene": "CD3E",
+          "prefName": "T cell surface glycoprotein CD3",
+          "actionType": "BINDING AGENT",
+          "mechanism": "T cell surface glycoprotein CD3 binding agent",
+          "targetChemblId": "CHEMBL2364168"
         },
         {
-          "gene": "FGFR2",
-          "prefName": "Fibroblast growth factor receptor 2",
-          "actionType": "INHIBITOR",
-          "mechanism": "Fibroblast growth factor receptor 2 inhibitor",
-          "targetChemblId": "CHEMBL4142"
-        },
+          "gene": "TNFRSF17",
+          "prefName": "Tumor necrosis factor receptor superfamily member 17",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Tumor necrosis factor receptor superfamily member 17 binding agent",
+          "targetChemblId": "CHEMBL4523587"
+        }
+      ]
+    },
+    "eluxadoline": {
+      "asset": "Eluxadoline",
+      "chemblId": "CHEMBL2159122",
+      "targets": [
         {
-          "gene": "FGFR3",
-          "prefName": "Fibroblast growth factor receptor 3",
-          "actionType": "INHIBITOR",
-          "mechanism": "Fibroblast growth factor receptor 3 inhibitor",
-          "targetChemblId": "CHEMBL2742"
+          "gene": "OPRM1",
+          "prefName": "Mu-type opioid receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Mu opioid receptor agonist",
+          "targetChemblId": "CHEMBL233"
         }
       ]
     },
@@ -888,8 +1484,21 @@
         }
       ]
     },
+    "encorafenib": {
+      "asset": "Encorafenib",
+      "chemblId": "CHEMBL3301612",
+      "targets": [
+        {
+          "gene": "BRAF",
+          "prefName": "Serine/threonine-protein kinase B-raf",
+          "actionType": "INHIBITOR",
+          "mechanism": "Serine/threonine-protein kinase B-raf inhibitor",
+          "targetChemblId": "CHEMBL5145"
+        }
+      ]
+    },
     "enfortumab vedotin": {
-      "asset": "Enfortumab Vedotin",
+      "asset": "Enfortumab vedotin",
       "chemblId": "CHEMBL3301589",
       "targets": [
         {
@@ -1017,6 +1626,19 @@
           "actionType": "AGONIST",
           "mechanism": "Calcium sensing receptor agonist",
           "targetChemblId": "CHEMBL1878"
+        }
+      ]
+    },
+    "etrasimod": {
+      "asset": "Etrasimod",
+      "chemblId": "CHEMBL3358920",
+      "targets": [
+        {
+          "gene": "S1PR1",
+          "prefName": "Sphingosine 1-phosphate receptor 1",
+          "actionType": "AGONIST",
+          "mechanism": "Sphingosine 1-phosphate receptor Edg-1 agonist",
+          "targetChemblId": "CHEMBL4333"
         }
       ]
     },
@@ -1172,6 +1794,19 @@
         }
       ]
     },
+    "fitusiran": {
+      "asset": "Fitusiran",
+      "chemblId": "CHEMBL4297754",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "Antithrombin mRNA",
+          "actionType": "RNAI INHIBITOR",
+          "mechanism": "Antithrombin mRNA RNAi inhibitor",
+          "targetChemblId": "CHEMBL4634874"
+        }
+      ]
+    },
     "fruquintinib": {
       "asset": "Fruquintinib",
       "chemblId": "CHEMBL4303214",
@@ -1182,6 +1817,32 @@
           "actionType": "INHIBITOR",
           "mechanism": "Vascular endothelial growth factor receptor inhibitor",
           "targetChemblId": "CHEMBL2095227"
+        }
+      ]
+    },
+    "fulvestrant": {
+      "asset": "Fulvestrant",
+      "chemblId": "CHEMBL1358",
+      "targets": [
+        {
+          "gene": "ESR1",
+          "prefName": "Estrogen receptor",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Estrogen receptor alpha antagonist",
+          "targetChemblId": "CHEMBL206"
+        }
+      ]
+    },
+    "galcanezumab": {
+      "asset": "Galcanezumab",
+      "chemblId": "CHEMBL3707328",
+      "targets": [
+        {
+          "gene": "CALCA",
+          "prefName": "Calcitonin gene-related peptide",
+          "actionType": "INHIBITOR",
+          "mechanism": "Calcitonin gene-related peptide inhibitor",
+          "targetChemblId": "CHEMBL3832947"
         }
       ]
     },
@@ -1199,7 +1860,7 @@
       ]
     },
     "gilteritinib": {
-      "asset": "gilteritinib",
+      "asset": "Gilteritinib",
       "chemblId": "CHEMBL3301622",
       "targets": [
         {
@@ -1277,6 +1938,32 @@
         }
       ]
     },
+    "hetrombopag": {
+      "asset": "Hetrombopag",
+      "chemblId": "CHEMBL4594401",
+      "targets": [
+        {
+          "gene": "MPL",
+          "prefName": "Thrombopoietin receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Thrombopoietin receptor agonist",
+          "targetChemblId": "CHEMBL1864"
+        }
+      ]
+    },
+    "hetrombopag olamine": {
+      "asset": "Hetrombopag Olamine",
+      "chemblId": "CHEMBL4297764",
+      "targets": [
+        {
+          "gene": "MPL",
+          "prefName": "Thrombopoietin receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Thrombopoietin receptor agonist",
+          "targetChemblId": "CHEMBL1864"
+        }
+      ]
+    },
     "hmg": {
       "asset": "hMG",
       "chemblId": "CHEMBL2108427",
@@ -1307,6 +1994,19 @@
           "actionType": "EXOGENOUS PROTEIN",
           "mechanism": "Coagulation factor VIII exogenous protein",
           "targetChemblId": "CHEMBL3143"
+        }
+      ]
+    },
+    "ianalumab": {
+      "asset": "Ianalumab",
+      "chemblId": "CHEMBL4594357",
+      "targets": [
+        {
+          "gene": "TNFRSF13C",
+          "prefName": "Tumor necrosis factor receptor superfamily member 13C",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Tumor necrosis factor receptor superfamily member 13C binding agent",
+          "targetChemblId": "CHEMBL4630882"
         }
       ]
     },
@@ -1349,6 +2049,39 @@
         }
       ]
     },
+    "idh305": {
+      "asset": "IDH305",
+      "chemblId": "CHEMBL4167360",
+      "targets": [
+        {
+          "gene": "IDH1",
+          "prefName": "Isocitrate dehydrogenase [NADP] cytoplasmic",
+          "actionType": "INHIBITOR",
+          "mechanism": "Isocitrate dehydrogenase [NADP] cytoplasmic inhibitor",
+          "targetChemblId": "CHEMBL2007625"
+        }
+      ]
+    },
+    "imgn632": {
+      "asset": "IMGN632",
+      "chemblId": "CHEMBL4297991",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "DNA disrupting agent",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "IL3RA",
+          "prefName": "Interleukin-3 receptor subunit alpha",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
+          "targetChemblId": "CHEMBL3712987"
+        }
+      ]
+    },
     "inavolisib": {
       "asset": "Inavolisib",
       "chemblId": "CHEMBL4650215",
@@ -1362,8 +2095,21 @@
         }
       ]
     },
+    "inclisiran": {
+      "asset": "inclisiran",
+      "chemblId": "CHEMBL3990033",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "PCSK9 mRNA",
+          "actionType": "RNAI INHIBITOR",
+          "mechanism": "PCSK9 mRNA RNAi inhibitor",
+          "targetChemblId": "CHEMBL4630662"
+        }
+      ]
+    },
     "inebilizumab": {
-      "asset": "inebilizumab",
+      "asset": "Inebilizumab",
       "chemblId": "CHEMBL2109334",
       "targets": [
         {
@@ -1372,6 +2118,26 @@
           "actionType": "BINDING AGENT",
           "mechanism": "B-lymphocyte antigen CD19 binding agent",
           "targetChemblId": "CHEMBL3390821"
+        }
+      ]
+    },
+    "inotuzumab ozogamicin": {
+      "asset": "Inotuzumab ozogamicin",
+      "chemblId": "CHEMBL2108611",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "DNA disrupting agent",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "CD22",
+          "prefName": "B-cell receptor CD22",
+          "actionType": "BINDING AGENT",
+          "mechanism": "CD22 binding agent",
+          "targetChemblId": "CHEMBL3218"
         }
       ]
     },
@@ -1388,6 +2154,19 @@
         }
       ]
     },
+    "interferon beta-1a": {
+      "asset": "Interferon beta-1a",
+      "chemblId": "CHEMBL1201562",
+      "targets": [
+        {
+          "gene": "IFNAR1",
+          "prefName": "Interferon alpha/beta receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Interferon alpha/beta receptor agonist",
+          "targetChemblId": "CHEMBL2364170"
+        }
+      ]
+    },
     "ipatasertib": {
       "asset": "Ipatasertib",
       "chemblId": "CHEMBL2177390",
@@ -1401,16 +2180,29 @@
         }
       ]
     },
-    "ipilimumab": {
-      "asset": "Ipilimumab",
-      "chemblId": "CHEMBL1789844",
+    "iptacopan": {
+      "asset": "Iptacopan",
+      "chemblId": "CHEMBL4594448",
       "targets": [
         {
-          "gene": "CTLA4",
-          "prefName": "Cytotoxic T-lymphocyte protein 4",
+          "gene": "CFB",
+          "prefName": "Complement factor B",
           "actionType": "INHIBITOR",
-          "mechanism": "Cytotoxic T-lymphocyte protein 4 inhibitor",
-          "targetChemblId": "CHEMBL2364164"
+          "mechanism": "Complement factor B inhibitor",
+          "targetChemblId": "CHEMBL5731"
+        }
+      ]
+    },
+    "isatuximab": {
+      "asset": "Isatuximab",
+      "chemblId": "CHEMBL3545131",
+      "targets": [
+        {
+          "gene": "CD38",
+          "prefName": "ADP-ribosyl cyclase/cyclic ADP-ribose hydrolase 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Lymphocyte differentiation antigen CD38 inhibitor",
+          "targetChemblId": "CHEMBL4660"
         }
       ]
     },
@@ -1466,6 +2258,19 @@
         }
       ]
     },
+    "lebrikizumab": {
+      "asset": "Lebrikizumab",
+      "chemblId": "CHEMBL1743035",
+      "targets": [
+        {
+          "gene": "IL13",
+          "prefName": "Interleukin-13",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-13 inhibitor",
+          "targetChemblId": "CHEMBL3580486"
+        }
+      ]
+    },
     "lecanemab": {
       "asset": "Lecanemab",
       "chemblId": "CHEMBL3833321",
@@ -1476,6 +2281,26 @@
           "actionType": "INHIBITOR",
           "mechanism": "Amyloid-beta A4 protein inhibitor",
           "targetChemblId": "CHEMBL2487"
+        }
+      ]
+    },
+    "lee011": {
+      "asset": "LEE011",
+      "chemblId": "CHEMBL3545110",
+      "targets": [
+        {
+          "gene": "CDK4",
+          "prefName": "Cyclin-dependent kinase 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 4 inhibitor",
+          "targetChemblId": "CHEMBL331"
+        },
+        {
+          "gene": "CDK6",
+          "prefName": "Cyclin-dependent kinase 6",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 6 inhibitor",
+          "targetChemblId": "CHEMBL2508"
         }
       ]
     },
@@ -1544,6 +2369,45 @@
         }
       ]
     },
+    "lnp023": {
+      "asset": "LNP023",
+      "chemblId": "CHEMBL4594448",
+      "targets": [
+        {
+          "gene": "CFB",
+          "prefName": "Complement factor B",
+          "actionType": "INHIBITOR",
+          "mechanism": "Complement factor B inhibitor",
+          "targetChemblId": "CHEMBL5731"
+        }
+      ]
+    },
+    "lorlatinib": {
+      "asset": "Lorlatinib",
+      "chemblId": "CHEMBL3286830",
+      "targets": [
+        {
+          "gene": "ALK",
+          "prefName": "ALK tyrosine kinase receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "ALK tyrosine kinase receptor inhibitor",
+          "targetChemblId": "CHEMBL4247"
+        }
+      ]
+    },
+    "loxo-292": {
+      "asset": "LOXO-292",
+      "chemblId": "CHEMBL4559134",
+      "targets": [
+        {
+          "gene": "RET",
+          "prefName": "Proto-oncogene tyrosine-protein kinase receptor Ret",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase receptor RET inhibitor",
+          "targetChemblId": "CHEMBL2041"
+        }
+      ]
+    },
     "lurbinectedin": {
       "asset": "Lurbinectedin",
       "chemblId": "CHEMBL4297516",
@@ -1567,6 +2431,59 @@
           "actionType": "INHIBITOR",
           "mechanism": "Transforming growth factor beta inhibitor",
           "targetChemblId": "CHEMBL3988637"
+        }
+      ]
+    },
+    "lutikizumab": {
+      "asset": "Lutikizumab",
+      "chemblId": "CHEMBL4594518",
+      "targets": [
+        {
+          "gene": "IL1A",
+          "prefName": "Interleukin-1 alpha",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-1 alpha inhibitor",
+          "targetChemblId": "CHEMBL3580496"
+        },
+        {
+          "gene": "IL1B",
+          "prefName": "Interleukin-1 beta",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-1 beta inhibitor",
+          "targetChemblId": "CHEMBL1909490"
+        }
+      ]
+    },
+    "lxh254": {
+      "asset": "LXH254",
+      "chemblId": "CHEMBL4583691",
+      "targets": [
+        {
+          "gene": "RAF1",
+          "prefName": "B-raf/RAF proto-oncogene serine/threonine-protein kinase",
+          "actionType": "INHIBITOR",
+          "mechanism": "B-raf/RAF proto-oncogene serine/threonine-protein kinase inhibitor",
+          "targetChemblId": "CHEMBL3883317"
+        }
+      ]
+    },
+    "ly2835219": {
+      "asset": "LY2835219",
+      "chemblId": "CHEMBL3301610",
+      "targets": [
+        {
+          "gene": "CDK4",
+          "prefName": "Cyclin-dependent kinase 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 4 inhibitor",
+          "targetChemblId": "CHEMBL331"
+        },
+        {
+          "gene": "CDK6",
+          "prefName": "Cyclin-dependent kinase 6",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 6 inhibitor",
+          "targetChemblId": "CHEMBL2508"
         }
       ]
     },
@@ -1603,6 +2520,19 @@
         }
       ]
     },
+    "marstacimab": {
+      "asset": "marstacimab",
+      "chemblId": "CHEMBL3990039",
+      "targets": [
+        {
+          "gene": "TFPI",
+          "prefName": "Tissue factor pathway inhibitor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tissue factor pathway inhibitor inhibitor",
+          "targetChemblId": "CHEMBL3713062"
+        }
+      ]
+    },
     "mavacamten": {
       "asset": "Mavacamten",
       "chemblId": "CHEMBL4297517",
@@ -1616,16 +2546,16 @@
         }
       ]
     },
-    "medroxyprogesterone acetate": {
-      "asset": "Medroxyprogesterone acetate",
-      "chemblId": "CHEMBL717",
+    "medi-546": {
+      "asset": "Medi-546",
+      "chemblId": "CHEMBL2364653",
       "targets": [
         {
-          "gene": "PGR",
-          "prefName": "Progesterone receptor",
-          "actionType": "AGONIST",
-          "mechanism": "Progesterone receptor agonist",
-          "targetChemblId": "CHEMBL208"
+          "gene": "IFNAR1",
+          "prefName": "Interferon alpha/beta receptor 1",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Interferon-alpha/beta receptor alpha chain antagonist",
+          "targetChemblId": "CHEMBL1887"
         }
       ]
     },
@@ -1652,6 +2582,47 @@
           "actionType": "AGONIST",
           "mechanism": "Leptin receptor agonist",
           "targetChemblId": "CHEMBL5913"
+        }
+      ]
+    },
+    "midostaurin": {
+      "asset": "Midostaurin",
+      "chemblId": "CHEMBL608533",
+      "targets": [
+        {
+          "gene": "FLT3",
+          "prefName": "Receptor-type tyrosine-protein kinase FLT3",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase receptor FLT3 inhibitor",
+          "targetChemblId": "CHEMBL1974"
+        },
+        {
+          "gene": "KDR",
+          "prefName": "Vascular endothelial growth factor receptor 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Vascular endothelial growth factor receptor 2 inhibitor",
+          "targetChemblId": "CHEMBL279"
+        },
+        {
+          "gene": "KIT",
+          "prefName": "Mast/stem cell growth factor receptor Kit",
+          "actionType": "INHIBITOR",
+          "mechanism": "Stem cell growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL1936"
+        },
+        {
+          "gene": "PDGFRB",
+          "prefName": "Platelet-derived growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Platelet-derived growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL2095189"
+        },
+        {
+          "gene": "PRKD3",
+          "prefName": "Protein kinase C (PKC)",
+          "actionType": "INHIBITOR",
+          "mechanism": "Protein kinase C (PKC) inhibitor",
+          "targetChemblId": "CHEMBL2093867"
         }
       ]
     },
@@ -1694,6 +2665,39 @@
         }
       ]
     },
+    "mirikizumab": {
+      "asset": "Mirikizumab",
+      "chemblId": "CHEMBL3990014",
+      "targets": [
+        {
+          "gene": "IL12B",
+          "prefName": "Interleukin-23",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-23 inhibitor",
+          "targetChemblId": "CHEMBL2364154"
+        }
+      ]
+    },
+    "mirvetuximab soravtansine": {
+      "asset": "Mirvetuximab soravtansine",
+      "chemblId": "CHEMBL3545132",
+      "targets": [
+        {
+          "gene": "FOLR1",
+          "prefName": "Folate receptor alpha",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Folate receptor alpha binding agent",
+          "targetChemblId": "CHEMBL2121"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
     "mobocertinib": {
       "asset": "Mobocertinib",
       "chemblId": "CHEMBL4650319",
@@ -1704,19 +2708,6 @@
           "actionType": "INHIBITOR",
           "mechanism": "Epidermal growth factor receptor erbB1 inhibitor",
           "targetChemblId": "CHEMBL203"
-        }
-      ]
-    },
-    "molnupiravir": {
-      "asset": "Molnupiravir",
-      "chemblId": "CHEMBL4650320",
-      "targets": [
-        {
-          "gene": null,
-          "prefName": "RNA",
-          "actionType": "DISRUPTING AGENT",
-          "mechanism": "RNA disrupting agent",
-          "targetChemblId": "CHEMBL5604041"
         }
       ]
     },
@@ -1753,6 +2744,33 @@
         }
       ]
     },
+    "navitoclax": {
+      "asset": "Navitoclax",
+      "chemblId": "CHEMBL443684",
+      "targets": [
+        {
+          "gene": "BCL2",
+          "prefName": "Apoptosis regulator Bcl-2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Apoptosis regulator Bcl-2 inhibitor",
+          "targetChemblId": "CHEMBL4860"
+        },
+        {
+          "gene": "BCL2L1",
+          "prefName": "Bcl-2-like protein 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Apoptosis regulator Bcl-X inhibitor",
+          "targetChemblId": "CHEMBL4625"
+        },
+        {
+          "gene": "BCL2L2",
+          "prefName": "Bcl-2-like protein 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Apoptosis regulator Bcl-W inhibitor",
+          "targetChemblId": "CHEMBL4677"
+        }
+      ]
+    },
     "nipocalimab": {
       "asset": "Nipocalimab",
       "chemblId": "CHEMBL4594310",
@@ -1786,6 +2804,19 @@
         }
       ]
     },
+    "nirmatrelvir": {
+      "asset": "nirmatrelvir",
+      "chemblId": "CHEMBL4802135",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "Replicase polyprotein 1a",
+          "actionType": "INHIBITOR",
+          "mechanism": "SARS coronavirus 3C-like proteinase inhibitor",
+          "targetChemblId": "CHEMBL3927"
+        }
+      ]
+    },
     "nirogacestat": {
       "asset": "Nirogacestat",
       "chemblId": "CHEMBL1770916",
@@ -1796,6 +2827,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Gamma-secretase inhibitor",
           "targetChemblId": "CHEMBL2094135"
+        }
+      ]
+    },
+    "nirsevimab": {
+      "asset": "Nirsevimab",
+      "chemblId": "CHEMBL4297575",
+      "targets": [
+        {
+          "gene": "F",
+          "prefName": "Fusion glycoprotein F0",
+          "actionType": "INHIBITOR",
+          "mechanism": "Fusion glycoprotein F0 inhibitor",
+          "targetChemblId": "CHEMBL2364165"
         }
       ]
     },
@@ -1858,6 +2902,19 @@
         }
       ]
     },
+    "ofatumumab": {
+      "asset": "Ofatumumab",
+      "chemblId": "CHEMBL1201836",
+      "targets": [
+        {
+          "gene": "MS4A1",
+          "prefName": "B-lymphocyte antigen CD20",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD20 binding agent",
+          "targetChemblId": "CHEMBL2058"
+        }
+      ]
+    },
     "olaparib": {
       "asset": "Olaparib",
       "chemblId": "CHEMBL521686",
@@ -1868,6 +2925,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "PARP 1, 2 and 3 inhibitor",
           "targetChemblId": "CHEMBL3390820"
+        }
+      ]
+    },
+    "oleclumab": {
+      "asset": "Oleclumab",
+      "chemblId": "CHEMBL3990016",
+      "targets": [
+        {
+          "gene": "NT5E",
+          "prefName": "5'-nucleotidase",
+          "actionType": "INHIBITOR",
+          "mechanism": "5'-nucleotidase inhibitor",
+          "targetChemblId": "CHEMBL5957"
         }
       ]
     },
@@ -1897,6 +2967,19 @@
         }
       ]
     },
+    "onasemnogene abeparvovec": {
+      "asset": "onasemnogene abeparvovec",
+      "chemblId": "CHEMBL4297240",
+      "targets": [
+        {
+          "gene": "SMN1",
+          "prefName": "Survival motor neuron protein",
+          "actionType": "EXOGENOUS GENE",
+          "mechanism": "Survival motor neuron protein exogenous gene",
+          "targetChemblId": "CHEMBL1293232"
+        }
+      ]
+    },
     "opa-15406": {
       "asset": "OPA-15406",
       "chemblId": "CHEMBL3989968",
@@ -1907,6 +2990,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Phosphodiesterase 4 inhibitor",
           "targetChemblId": "CHEMBL2093863"
+        }
+      ]
+    },
+    "osimertinib": {
+      "asset": "Osimertinib",
+      "chemblId": "CHEMBL3353410",
+      "targets": [
+        {
+          "gene": "EGFR",
+          "prefName": "Epidermal growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Epidermal growth factor receptor erbB1 inhibitor",
+          "targetChemblId": "CHEMBL203"
         }
       ]
     },
@@ -1933,6 +3029,26 @@
           "actionType": "INHIBITOR",
           "mechanism": "Tubulin inhibitor",
           "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
+    "palbociclib": {
+      "asset": "Palbociclib",
+      "chemblId": "CHEMBL189963",
+      "targets": [
+        {
+          "gene": "CCND1",
+          "prefName": "CDK6/cyclin D1",
+          "actionType": "INHIBITOR",
+          "mechanism": "CDK6/cyclin D1 inhibitor",
+          "targetChemblId": "CHEMBL2111455"
+        },
+        {
+          "gene": "CDK4",
+          "prefName": "Cyclin-dependent kinase 4/cyclin D1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 4/cyclin D1 inhibitor",
+          "targetChemblId": "CHEMBL1907601"
         }
       ]
     },
@@ -1969,6 +3085,19 @@
         }
       ]
     },
+    "pdr001": {
+      "asset": "PDR001",
+      "chemblId": "CHEMBL4297831",
+      "targets": [
+        {
+          "gene": "PDCD1",
+          "prefName": "Programmed cell death protein 1",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Programmed cell death protein 1 antagonist",
+          "targetChemblId": "CHEMBL3307223"
+        }
+      ]
+    },
     "pegloticase": {
       "asset": "Pegloticase",
       "chemblId": "CHEMBL1237025",
@@ -1992,6 +3121,32 @@
           "actionType": "HYDROLYTIC ENZYME",
           "mechanism": "Phenylalanine hydrolytic enzyme",
           "targetChemblId": "CHEMBL4296171"
+        }
+      ]
+    },
+    "pelabresib": {
+      "asset": "Pelabresib",
+      "chemblId": "CHEMBL4303404",
+      "targets": [
+        {
+          "gene": "BRD2",
+          "prefName": "Bromodomain and extra-terminal motif (BET)",
+          "actionType": "INHIBITOR",
+          "mechanism": "Bromodomain and extra-terminal motif (BET) inhibitor",
+          "targetChemblId": "CHEMBL4296614"
+        }
+      ]
+    },
+    "pelacarsen": {
+      "asset": "Pelacarsen",
+      "chemblId": "CHEMBL4298202",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "LPA mRNA",
+          "actionType": "ANTISENSE INHIBITOR",
+          "mechanism": "LPA mRNA antisense inhibitor",
+          "targetChemblId": "CHEMBL4662965"
         }
       ]
     },
@@ -2075,6 +3230,65 @@
         }
       ]
     },
+    "pf-06823859": {
+      "asset": "PF-06823859",
+      "chemblId": "CHEMBL4297808",
+      "targets": [
+        {
+          "gene": "IFNB1",
+          "prefName": "Interferon beta",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interferon beta inhibitor",
+          "targetChemblId": "CHEMBL4630876"
+        }
+      ]
+    },
+    "pirtobrutinib": {
+      "asset": "Pirtobrutinib",
+      "chemblId": "CHEMBL4650485",
+      "targets": [
+        {
+          "gene": "BTK",
+          "prefName": "Tyrosine-protein kinase BTK",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase BTK inhibitor",
+          "targetChemblId": "CHEMBL5251"
+        }
+      ]
+    },
+    "pivekimab sunirine": {
+      "asset": "Pivekimab Sunirine",
+      "chemblId": "CHEMBL4297991",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "DNA",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "DNA disrupting agent",
+          "targetChemblId": "CHEMBL2311221"
+        },
+        {
+          "gene": "IL3RA",
+          "prefName": "Interleukin-3 receptor subunit alpha",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Interleukin-3 receptor subunit alpha binding agent",
+          "targetChemblId": "CHEMBL3712987"
+        }
+      ]
+    },
+    "pomalidomide": {
+      "asset": "Pomalidomide",
+      "chemblId": "CHEMBL43452",
+      "targets": [
+        {
+          "gene": "CRBN",
+          "prefName": "CRL4(CRBN) E3 ubiquitin ligase",
+          "actionType": "INHIBITOR",
+          "mechanism": "CRL4(CRBN) E3 ubiquitin ligase inhibitor",
+          "targetChemblId": "CHEMBL3833061"
+        }
+      ]
+    },
     "pozelimab": {
       "asset": "Pozelimab",
       "chemblId": "CHEMBL4298086",
@@ -2124,6 +3338,26 @@
           "actionType": "POSITIVE ALLOSTERIC MODULATOR",
           "mechanism": "GABA-A receptor; anion channel positive allosteric modulator",
           "targetChemblId": "CHEMBL2093872"
+        }
+      ]
+    },
+    "pyrotinib": {
+      "asset": "Pyrotinib",
+      "chemblId": "CHEMBL3647420",
+      "targets": [
+        {
+          "gene": "EGFR",
+          "prefName": "Epidermal growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Epidermal growth factor receptor erbB1 inhibitor",
+          "targetChemblId": "CHEMBL203"
+        },
+        {
+          "gene": "ERBB2",
+          "prefName": "Receptor tyrosine-protein kinase erbB-2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Receptor protein-tyrosine kinase erbB-2 inhibitor",
+          "targetChemblId": "CHEMBL1824"
         }
       ]
     },
@@ -2178,6 +3412,32 @@
           "actionType": "AGONIST",
           "mechanism": "Prostanoid IP receptor agonist",
           "targetChemblId": "CHEMBL1995"
+        }
+      ]
+    },
+    "ramelteon": {
+      "asset": "Ramelteon",
+      "chemblId": "CHEMBL1218",
+      "targets": [
+        {
+          "gene": "MTNR1A",
+          "prefName": "Melatonin receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Melatonin receptor agonist",
+          "targetChemblId": "CHEMBL2094268"
+        }
+      ]
+    },
+    "ramucirumab": {
+      "asset": "Ramucirumab",
+      "chemblId": "CHEMBL1743062",
+      "targets": [
+        {
+          "gene": "KDR",
+          "prefName": "Vascular endothelial growth factor receptor 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Vascular endothelial growth factor receptor 2 inhibitor",
+          "targetChemblId": "CHEMBL279"
         }
       ]
     },
@@ -2261,6 +3521,33 @@
         }
       ]
     },
+    "retatrutide": {
+      "asset": "Retatrutide",
+      "chemblId": "CHEMBL5095485",
+      "targets": [
+        {
+          "gene": "GCGR",
+          "prefName": "Glucagon receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Glucagon receptor agonist",
+          "targetChemblId": "CHEMBL1985"
+        },
+        {
+          "gene": "GIPR",
+          "prefName": "Gastric inhibitory polypeptide receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Gastric inhibitory polypeptide receptor agonist",
+          "targetChemblId": "CHEMBL4383"
+        },
+        {
+          "gene": "GLP1R",
+          "prefName": "Glucagon-like peptide 1 receptor",
+          "actionType": "AGONIST",
+          "mechanism": "Glucagon-like peptide 1 receptor agonist",
+          "targetChemblId": "CHEMBL1784"
+        }
+      ]
+    },
     "retifanlimab": {
       "asset": "Retifanlimab",
       "chemblId": "CHEMBL4298037",
@@ -2287,6 +3574,26 @@
         }
       ]
     },
+    "ribociclib": {
+      "asset": "Ribociclib",
+      "chemblId": "CHEMBL3545110",
+      "targets": [
+        {
+          "gene": "CDK4",
+          "prefName": "Cyclin-dependent kinase 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 4 inhibitor",
+          "targetChemblId": "CHEMBL331"
+        },
+        {
+          "gene": "CDK6",
+          "prefName": "Cyclin-dependent kinase 6",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cyclin-dependent kinase 6 inhibitor",
+          "targetChemblId": "CHEMBL2508"
+        }
+      ]
+    },
     "rilpivirine": {
       "asset": "Rilpivirine",
       "chemblId": "CHEMBL175691",
@@ -2300,6 +3607,45 @@
         }
       ]
     },
+    "rilzabrutinib": {
+      "asset": "Rilzabrutinib",
+      "chemblId": "CHEMBL3702854",
+      "targets": [
+        {
+          "gene": "BTK",
+          "prefName": "Tyrosine-protein kinase BTK",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase BTK inhibitor",
+          "targetChemblId": "CHEMBL5251"
+        }
+      ]
+    },
+    "rimegepant": {
+      "asset": "Rimegepant",
+      "chemblId": "CHEMBL2178422",
+      "targets": [
+        {
+          "gene": "CALCRL",
+          "prefName": "Calcitonin gene-related peptide type 1 receptor",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Calcitonin gene-related peptide type 1 receptor antagonist",
+          "targetChemblId": "CHEMBL3798"
+        }
+      ]
+    },
+    "risankizumab": {
+      "asset": "Risankizumab",
+      "chemblId": "CHEMBL3990029",
+      "targets": [
+        {
+          "gene": "IL12B",
+          "prefName": "Interleukin-23",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin-23 inhibitor",
+          "targetChemblId": "CHEMBL2364154"
+        }
+      ]
+    },
     "risdiplam": {
       "asset": "Risdiplam",
       "chemblId": "CHEMBL4297528",
@@ -2310,6 +3656,26 @@
           "actionType": "POSITIVE MODULATOR",
           "mechanism": "SMN2 pre-mRNA positive modulator",
           "targetChemblId": "CHEMBL3826841"
+        }
+      ]
+    },
+    "ritlecitinib": {
+      "asset": "Ritlecitinib",
+      "chemblId": "CHEMBL4085457",
+      "targets": [
+        {
+          "gene": "ITK",
+          "prefName": "TEC family kinase",
+          "actionType": "INHIBITOR",
+          "mechanism": "TEC family kinase inhibitor",
+          "targetChemblId": "CHEMBL4296642"
+        },
+        {
+          "gene": "JAK3",
+          "prefName": "Tyrosine-protein kinase JAK3",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase JAK3 inhibitor",
+          "targetChemblId": "CHEMBL2148"
         }
       ]
     },
@@ -2336,19 +3702,6 @@
           "actionType": "BINDING AGENT",
           "mechanism": "Alpha-synuclein binding agent",
           "targetChemblId": "CHEMBL6152"
-        }
-      ]
-    },
-    "rocatinlimab": {
-      "asset": "Rocatinlimab",
-      "chemblId": "CHEMBL4594567",
-      "targets": [
-        {
-          "gene": "TNFRSF4",
-          "prefName": "Tumor necrosis factor receptor superfamily member 4",
-          "actionType": "ANTAGONIST",
-          "mechanism": "Tumor necrosis factor receptor superfamily member 4 antagonist",
-          "targetChemblId": "CHEMBL3989383"
         }
       ]
     },
@@ -2425,7 +3778,7 @@
       ]
     },
     "sacituzumab govitecan-hziy": {
-      "asset": "Sacituzumab govitecan-hziy",
+      "asset": "Sacituzumab Govitecan-hziy",
       "chemblId": "CHEMBL3545262",
       "targets": [
         {
@@ -2444,6 +3797,19 @@
         }
       ]
     },
+    "sarilumab": {
+      "asset": "Sarilumab",
+      "chemblId": "CHEMBL2108730",
+      "targets": [
+        {
+          "gene": "IL6R",
+          "prefName": "Interleukin-6 receptor subunit alpha",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Interleukin-6 receptor alpha subunit antagonist",
+          "targetChemblId": "CHEMBL2364155"
+        }
+      ]
+    },
     "satralizumab": {
       "asset": "Satralizumab",
       "chemblId": "CHEMBL3833307",
@@ -2454,6 +3820,32 @@
           "actionType": "ANTAGONIST",
           "mechanism": "IL6Ralpha/GP130 antagonist",
           "targetChemblId": "CHEMBL3137266"
+        }
+      ]
+    },
+    "savolitinib": {
+      "asset": "savolitinib",
+      "chemblId": "CHEMBL3334567",
+      "targets": [
+        {
+          "gene": "MET",
+          "prefName": "Hepatocyte growth factor receptor",
+          "actionType": "INHIBITOR",
+          "mechanism": "Hepatocyte growth factor receptor inhibitor",
+          "targetChemblId": "CHEMBL3717"
+        }
+      ]
+    },
+    "secukinumab": {
+      "asset": "Secukinumab",
+      "chemblId": "CHEMBL1743068",
+      "targets": [
+        {
+          "gene": "IL17A",
+          "prefName": "Interleukin-17A",
+          "actionType": "INHIBITOR",
+          "mechanism": "Interleukin 17A inhibitor",
+          "targetChemblId": "CHEMBL3390822"
         }
       ]
     },
@@ -2480,6 +3872,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Exportin-1 inhibitor",
           "targetChemblId": "CHEMBL5661"
+        }
+      ]
+    },
+    "selpercatinib": {
+      "asset": "Selpercatinib",
+      "chemblId": "CHEMBL4559134",
+      "targets": [
+        {
+          "gene": "RET",
+          "prefName": "Proto-oncogene tyrosine-protein kinase receptor Ret",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase receptor RET inhibitor",
+          "targetChemblId": "CHEMBL2041"
         }
       ]
     },
@@ -2539,6 +3944,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Tumor necrosis factor ligand superfamily member 13 inhibitor",
           "targetChemblId": "CHEMBL3713436"
+        }
+      ]
+    },
+    "sigvotatug vedotin": {
+      "asset": "sigvotatug vedotin",
+      "chemblId": "CHEMBL5314879",
+      "targets": [
+        {
+          "gene": "ITGB6",
+          "prefName": "Integrin beta-6",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Integrin beta-6 binding agent",
+          "targetChemblId": "CHEMBL4876"
         }
       ]
     },
@@ -2607,8 +4025,21 @@
         }
       ]
     },
+    "tafamidis": {
+      "asset": "Tafamidis",
+      "chemblId": "CHEMBL2103837",
+      "targets": [
+        {
+          "gene": "TTR",
+          "prefName": "Transthyretin",
+          "actionType": "STABILISER",
+          "mechanism": "Transthyretin stabiliser",
+          "targetChemblId": "CHEMBL3194"
+        }
+      ]
+    },
     "tafasitamab": {
-      "asset": "Tafasitamab",
+      "asset": "tafasitamab",
       "chemblId": "CHEMBL4298047",
       "targets": [
         {
@@ -2746,6 +4177,26 @@
         }
       ]
     },
+    "telisotuzumab vedotin": {
+      "asset": "Telisotuzumab Vedotin",
+      "chemblId": "CHEMBL3990032",
+      "targets": [
+        {
+          "gene": "MET",
+          "prefName": "Hepatocyte growth factor receptor",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Hepatocyte growth factor receptor binding agent",
+          "targetChemblId": "CHEMBL3717"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
     "tenofovir df": {
       "asset": "Tenofovir DF",
       "chemblId": "CHEMBL1486",
@@ -2759,6 +4210,19 @@
         }
       ]
     },
+    "teplizumab": {
+      "asset": "teplizumab",
+      "chemblId": "CHEMBL1743078",
+      "targets": [
+        {
+          "gene": "CD3E",
+          "prefName": "T-cell surface glycoprotein CD3 epsilon chain",
+          "actionType": "OTHER",
+          "mechanism": "T-cell surface glycoprotein CD3 epsilon chain other",
+          "targetChemblId": "CHEMBL1975"
+        }
+      ]
+    },
     "teprotumumab": {
       "asset": "Teprotumumab",
       "chemblId": "CHEMBL1743079",
@@ -2769,6 +4233,19 @@
           "actionType": "ANTAGONIST",
           "mechanism": "Insulin-like growth factor I receptor antagonist",
           "targetChemblId": "CHEMBL1957"
+        }
+      ]
+    },
+    "tezepelumab": {
+      "asset": "Tezepelumab",
+      "chemblId": "CHEMBL3707229",
+      "targets": [
+        {
+          "gene": "TSLP",
+          "prefName": "Thymic stromal lymphopoietin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Thymic stromal lymphopoietin inhibitor",
+          "targetChemblId": "CHEMBL3712931"
         }
       ]
     },
@@ -2805,6 +4282,59 @@
         }
       ]
     },
+    "tisagenlecleucel": {
+      "asset": "Tisagenlecleucel",
+      "chemblId": "CHEMBL3301574",
+      "targets": [
+        {
+          "gene": "CD19",
+          "prefName": "B-lymphocyte antigen CD19",
+          "actionType": "BINDING AGENT",
+          "mechanism": "B-lymphocyte antigen CD19 binding agent",
+          "targetChemblId": "CHEMBL3390821"
+        }
+      ]
+    },
+    "tisotumab vedotin": {
+      "asset": "tisotumab vedotin",
+      "chemblId": "CHEMBL4297841",
+      "targets": [
+        {
+          "gene": "F3",
+          "prefName": "Tissue factor",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Coagulation factor III binding agent",
+          "targetChemblId": "CHEMBL4081"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
+    "tivdak": {
+      "asset": "TIVDAK",
+      "chemblId": "CHEMBL4297841",
+      "targets": [
+        {
+          "gene": "F3",
+          "prefName": "Tissue factor",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Coagulation factor III binding agent",
+          "targetChemblId": "CHEMBL4081"
+        },
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
     "tofersen": {
       "asset": "Tofersen",
       "chemblId": "CHEMBL3833346",
@@ -2815,6 +4345,19 @@
           "actionType": "ANTISENSE INHIBITOR",
           "mechanism": "SOD1 mRNA antisense inhibitor",
           "targetChemblId": "CHEMBL3833461"
+        }
+      ]
+    },
+    "tolebrutinib": {
+      "asset": "Tolebrutinib",
+      "chemblId": "CHEMBL4650323",
+      "targets": [
+        {
+          "gene": "BTK",
+          "prefName": "Tyrosine-protein kinase BTK",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tyrosine-protein kinase BTK inhibitor",
+          "targetChemblId": "CHEMBL5251"
         }
       ]
     },
@@ -2848,6 +4391,32 @@
           "actionType": "INHIBITOR",
           "mechanism": "DNA topoisomerase I inhibitor",
           "targetChemblId": "CHEMBL1781"
+        }
+      ]
+    },
+    "tucatinib": {
+      "asset": "tucatinib",
+      "chemblId": "CHEMBL3989868",
+      "targets": [
+        {
+          "gene": "ERBB2",
+          "prefName": "Receptor tyrosine-protein kinase erbB-2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Receptor protein-tyrosine kinase erbB-2 inhibitor",
+          "targetChemblId": "CHEMBL1824"
+        }
+      ]
+    },
+    "ubrogepant": {
+      "asset": "Ubrogepant",
+      "chemblId": "CHEMBL2364638",
+      "targets": [
+        {
+          "gene": "CALCRL",
+          "prefName": "Calcitonin gene-related peptide type 1 receptor",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Calcitonin gene-related peptide type 1 receptor antagonist",
+          "targetChemblId": "CHEMBL3798"
         }
       ]
     },
@@ -2890,6 +4459,19 @@
         }
       ]
     },
+    "vay736": {
+      "asset": "VAY736",
+      "chemblId": "CHEMBL4594357",
+      "targets": [
+        {
+          "gene": "TNFRSF13C",
+          "prefName": "Tumor necrosis factor receptor superfamily member 13C",
+          "actionType": "BINDING AGENT",
+          "mechanism": "Tumor necrosis factor receptor superfamily member 13C binding agent",
+          "targetChemblId": "CHEMBL4630882"
+        }
+      ]
+    },
     "vedolizumab": {
       "asset": "Vedolizumab",
       "chemblId": "CHEMBL1743087",
@@ -2900,6 +4482,32 @@
           "actionType": "INHIBITOR",
           "mechanism": "Integrin alpha-4/beta-7 inhibitor",
           "targetChemblId": "CHEMBL2095184"
+        }
+      ]
+    },
+    "venetoclax": {
+      "asset": "Venetoclax",
+      "chemblId": "CHEMBL3137309",
+      "targets": [
+        {
+          "gene": "BCL2",
+          "prefName": "Apoptosis regulator Bcl-2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Apoptosis regulator Bcl-2 inhibitor",
+          "targetChemblId": "CHEMBL4860"
+        }
+      ]
+    },
+    "venglustat": {
+      "asset": "Venglustat",
+      "chemblId": "CHEMBL4297611",
+      "targets": [
+        {
+          "gene": "UGCG",
+          "prefName": "Ceramide glucosyltransferase",
+          "actionType": "INHIBITOR",
+          "mechanism": "Ceramide glucosyltransferase inhibitor",
+          "targetChemblId": "CHEMBL2063"
         }
       ]
     },
@@ -2965,6 +4573,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Receptor protein-tyrosine kinase erbB-2 inhibitor",
           "targetChemblId": "CHEMBL1824"
+        }
+      ]
+    },
+    "zavegepant": {
+      "asset": "Zavegepant",
+      "chemblId": "CHEMBL2397415",
+      "targets": [
+        {
+          "gene": "RAMP1",
+          "prefName": "Calcitonin-gene-related peptide receptor, CALCRL/RAMP1",
+          "actionType": "ANTAGONIST",
+          "mechanism": "Calcitonin-gene-related peptide receptor, CALCRL/RAMP1 antagonist",
+          "targetChemblId": "CHEMBL2107838"
         }
       ]
     },
