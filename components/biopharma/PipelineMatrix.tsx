@@ -8,6 +8,7 @@ import {
 } from "@/lib/biopharma/pipelineStats";
 import type { TherapeuticArea } from "@/lib/biopharma/therapeuticArea";
 import type { MoaResult } from "@/lib/biopharma/moaFormat";
+import { MoaSnapshotNote } from "./MoaSnapshotNote";
 
 const AREA_COLOR: Record<TherapeuticArea, string> = {
   Oncology: "#ec4899",
@@ -240,6 +241,8 @@ export function PipelineMatrix({
         preclinical or undisclosed assets). Grouped by trial intervention name; therapeutic area is auto-categorized.
         Each indication links to its trial. Molecular targets sourced from ChEMBL (EMBL-EBI).
       </p>
+      <MoaSnapshotNote />
+
       {hasDisclosed && (
         <p className="text-label leading-snug text-text-faint">
           <span className="border-b border-dotted border-text-faint">Dotted</span> targets marked{" "}
