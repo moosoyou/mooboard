@@ -473,7 +473,13 @@ export function LightweightChart({ symbol }: { symbol: string }) {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="relative z-20 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-1.5">
+      {/* Above the OHLC legend, which is also a z-20 overlay. The chart-area
+          wrapper below is `relative` with z-auto, so it opens NO stacking
+          context and that legend competes directly with this toolbar; on a tie
+          the later element in the DOM wins, so the legend painted over the
+          Indicators menu. The menu's own z-50 cannot help — it is trapped in
+          this toolbar's stacking context, so the toolbar is what has to rise. */}
+      <div className="relative z-30 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-1.5">
         <button
           onClick={toggleEmaVisible}
           aria-pressed={emaVisible}
