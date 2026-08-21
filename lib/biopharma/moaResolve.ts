@@ -43,6 +43,67 @@ const MAX_LIVE_PER_PIPELINE = 120;
  */
 const LIVE_DEADLINE_MS = 8000;
 
+/**
+ * CIRCUIT BREAKER over live ChEMBL.
+ *
+ * The deadline stops a slow upstream from killing the route, but it does not
+ * stop us PAYING for it. Measured 2026-08-21, EMBL-EBI was answering in ~6.5s
+ * against the 6s per-request timeout: every lookup aborted, every request burned
+ * its full 8s live budget, and the targets all came from the offline snapshot
+ * anyway. Eight seconds of latency for nothing, on every pipeline request, for
+ * days.
+ *
+ * Lowering the budget would have fixed the symptom and given up the live tier
+ * permanently — it would still be switched off after ChEMBL recovered, and
+ * nobody would think to turn it back on. So instead: after a run of consecutive
+ * upstream failures the breaker opens and live lookups are skipped outright,
+ * making requests fast while the upstream is unusable. After the cooldown one
+ * lookup goes through as a probe; if it lands, the breaker closes and full
+ * enrichment resumes on its own.
+ *
+ * A skipped lookup is NOT a miss. It flows through the same `skipped` path as an
+ * exhausted budget, so nothing is cached as "definitively has no target" — an
+ * outage must never leave permanent holes in the map behind it.
+ */
+const BREAKER_TRIP_AFTER = 4;
+const BREAKER_COOLDOWN_MS = 5 * 60_000;
+
+const breaker = { consecutiveFailures: 0, openedAt: 0 };
+
+/** True while live lookups should be skipped. Transitions to half-open (returns
+ *  false, letting one probe through) once the cooldown has elapsed. */
+function breakerIsOpen(now = Date.now()): boolean {
+  if (!breaker.openedAt) return false;
+  if (now - breaker.openedAt >= BREAKER_COOLDOWN_MS) {
+    breaker.openedAt = 0;
+    breaker.consecutiveFailures = 0;
+    return false;
+  }
+  return true;
+}
+
+/** `reachedUpstream` = ChEMBL answered at all, including a 4xx. Only a timeout
+ *  or network error counts against the breaker — a 404 is a real answer. */
+function recordLiveOutcome(reachedUpstream: boolean): void {
+  if (reachedUpstream) {
+    breaker.consecutiveFailures = 0;
+    breaker.openedAt = 0;
+    return;
+  }
+  breaker.consecutiveFailures += 1;
+  if (breaker.consecutiveFailures >= BREAKER_TRIP_AFTER) breaker.openedAt = Date.now();
+}
+
+/** Observability + test reset. The breaker is per serverless instance, like the
+ *  live cache, so this reports one instance's view rather than a global truth. */
+export function liveBreakerState(): { open: boolean; consecutiveFailures: number } {
+  return { open: breakerIsOpen(), consecutiveFailures: breaker.consecutiveFailures };
+}
+export function resetLiveBreaker(): void {
+  breaker.consecutiveFailures = 0;
+  breaker.openedAt = 0;
+}
+
 /** Shared per-call state: how many live lookups remain, and when live work must
  *  stop. `deadline` is an absolute epoch ms so every concurrent worker honours
  *  the same instant. */
@@ -72,10 +133,14 @@ async function getJson(url: string, deadline: number): Promise<unknown | null> {
   const t = setTimeout(() => controller.abort(), Math.min(FETCH_TIMEOUT, remaining));
   try {
     const r = await fetch(url, { headers: { "User-Agent": UA, accept: "application/json" }, signal: controller.signal });
+    // Any HTTP answer means the upstream is alive, even a 4xx — that is a fact
+    // about the query, not about ChEMBL being reachable.
+    recordLiveOutcome(true);
     if (!r.ok) return r.status === 404 ? { __empty: true } : null;
     return await r.json();
   } catch {
-    return null; // network/timeout → signal "unknown", don't cache as a miss
+    recordLiveOutcome(false); // timeout or network error — this is what trips it
+    return null; // signal "unknown", don't cache as a miss
   } finally {
     clearTimeout(t);
   }
@@ -152,7 +217,7 @@ async function resolveOne(name: string, budget: LiveBudget): Promise<MoaResult |
   for (const cand of cands) {
     // Out of lookups, or out of time. Either way this name was never actually
     // checked, so it must not be recorded as an answer.
-    if (budget.live <= 0 || Date.now() >= budget.deadline) {
+    if (budget.live <= 0 || Date.now() >= budget.deadline || breakerIsOpen()) {
       skipped = true;
       break;
     }
