@@ -15,14 +15,18 @@ permissions:
   contents: write
   pull-requests: write
 
+# Actions pinned to their node24 majors. The v4/v4/v6 line all declared node20,
+# which GitHub now force-runs on node24 and warns about on every run — a warning
+# that becomes a failure whenever the shim is withdrawn. Verified against each
+# action.yml: v7 / v7 / v8 declare `using: node24`.
 jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -34,7 +38,7 @@ jobs:
         run: node scripts/sync-moa-targets.mjs
 
       - name: Create pull request if the snapshot changed
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           add-paths: lib/biopharma/data/moaTargets.generated.json
           branch: automation/refresh-chembl-target-snapshot
