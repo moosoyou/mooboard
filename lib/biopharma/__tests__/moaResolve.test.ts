@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveTargets } from "../moaResolve";
+import { resetLiveBreaker, resolveTargets } from "../moaResolve";
 
 /**
  * These cover the failure that took /api/biopharma/pipeline down on 2026-08-12.
@@ -49,6 +49,11 @@ const workingFetch = () =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // The circuit breaker is module-global on purpose — it has to persist across
+  // requests to be worth anything. That makes it shared state between tests:
+  // the hanging-fetch cases above trip it, and without this reset the later
+  // cases find live lookups already skipped and no fetch attempted.
+  resetLiveBreaker();
 });
 
 describe("resolveTargets — time bound", () => {
