@@ -22,6 +22,20 @@ const OUT = path.resolve("lib/biopharma/data/moaTargets.generated.json");
 /** Refuse to overwrite the snapshot if a run retains less than this share of the
  *  previously resolved assets — see the retention floor in main(). */
 const MIN_RETENTION = 0.75;
+/**
+ * How many NEW assets one run may resolve.
+ *
+ * Carry-forward makes the steady state cheap, but the first run after it lands
+ * still faces every asset the old rebuild never recorded — ~1,390 of them, which
+ * at ChEMBL's current ~6.5s per call would run well past the job's ceiling and
+ * fail every morning, banking nothing.
+ *
+ * So each run takes a bounded bite. Because progress carries forward, the
+ * dictionary fills in over a few days instead of racing a timeout it cannot win,
+ * and no single run can be too slow to finish. Nothing is lost to the cap — the
+ * remainder is simply still unknown next run.
+ */
+const MAX_NEW_PER_RUN = 400;
 
 const assetKeyOf = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const enc = encodeURIComponent;
@@ -63,11 +77,27 @@ async function pool(items, limit, fn) {
   return out;
 }
 
+/**
+ * Every biopharma preset, unioned.
+ *
+ * Was hard-coded to `bio-global-50`. The union is currently the SAME 50 symbols
+ * — bio-us-bigpharma, bio-large-biotech, bio-europe, bio-japan and bio-china are
+ * all subsets of it — so this changes nothing today. It is written this way so
+ * that adding a preset, or a name to one, widens the sync automatically instead
+ * of silently leaving the new companies unresolved because a string in this
+ * script still said "bio-global-50".
+ */
 function readUniverse() {
   const src = fs.readFileSync(path.resolve("lib/presets.ts"), "utf8");
-  const block = src.slice(src.indexOf('id: "bio-global-50"'));
-  const arr = block.slice(block.indexOf("symbols: ["), block.indexOf("]", block.indexOf("symbols: [")));
-  return [...arr.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const out = new Set();
+  for (const m of src.matchAll(/id:\s*"(bio[^"]*)"/g)) {
+    const tail = src.slice(m.index + m[0].length);
+    const si = tail.indexOf("symbols: [");
+    if (si === -1) continue;
+    const arr = tail.slice(si, tail.indexOf("]", si));
+    for (const s of arr.matchAll(/"([^"]+)"/g)) out.add(s[1]);
+  }
+  return [...out];
 }
 
 // ── ChEMBL resolution (exact-match only) ──────────────────────────────────
@@ -150,27 +180,61 @@ async function main() {
   const uniqueAssets = [...assets.entries()];
   console.log(`\n${uniqueAssets.length} unique assets. Resolving against ChEMBL …`);
 
-  // 2. Resolve each asset → ChEMBL molecule → targets.
-  const records = {};
-  let resolved = 0;
-  await pool(uniqueAssets, 5, async ([key, display]) => {
-    const chemblId = await resolveMolecule(display);
-    if (!chemblId) return;
-    const targets = await targetsForMolecule(chemblId);
-    if (targets.length === 0) return;
-    records[key] = { asset: display, chemblId, targets };
-    resolved++;
-  });
-
-  // 3. Write the snapshot — but only if the resolved targets actually changed,
-  // so scheduled (daily) runs don't produce no-op commits/redeploys.
-  const targets = Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b)));
+  // 2. CARRY-FORWARD, then resolve only what is new.
+  //
+  // This file is a dictionary of ChEMBL facts, not a snapshot of today's
+  // pipeline. Rebuilding it from scratch every run had three costs: it re-queried
+  // ~1,700 assets daily to re-learn what it already knew (7.6 minutes of job time
+  // against a 20-minute ceiling, and far worse whenever EMBL-EBI is degraded); it
+  // DROPPED assets that had left the active pipeline, even though a resolved
+  // target does not stop being true and the compound often reappears under
+  // another sponsor; and worst, a bad run could empty the file, because an asset
+  // that failed to resolve was simply absent from the rebuild.
+  //
+  // Carrying forward fixes all three. A run that resolves nothing now changes
+  // nothing, which is the correct outcome and needs no retention floor to
+  // enforce it. The floor stays anyway, for the REFRESH_ALL path below.
+  //
+  // REFRESH_ALL=1 discards the carry-forward and re-resolves everything — for
+  // when ChEMBL curation has moved on and the dictionary should be rebuilt.
+  const refreshAll = !!process.env.REFRESH_ALL;
   let prev = null;
   try {
     prev = JSON.parse(fs.readFileSync(OUT, "utf8")).targets;
   } catch {
     /* first run */
   }
+  const records = prev && !refreshAll ? { ...prev } : {};
+  const carried = Object.keys(records).length;
+  const allUnknown = uniqueAssets.filter(([key]) => !(key in records));
+  const unknown = allUnknown.slice(0, MAX_NEW_PER_RUN);
+  const deferred = allUnknown.length - unknown.length;
+  console.log(
+    `  carried forward ${carried} known assets; ${allUnknown.length} new` +
+      (deferred > 0 ? ` (resolving ${unknown.length} this run, ${deferred} deferred to the next)` : "") +
+      (refreshAll ? " (REFRESH_ALL: rebuilding from scratch)" : ""),
+  );
+  let resolved = 0;
+  // Only names we do not already know cost network — see CARRY-FORWARD below.
+  await pool(unknown, 8, async ([key, display]) => {
+    const chemblId = await resolveMolecule(display);
+    if (!chemblId) return;
+    const targets = await targetsForMolecule(chemblId);
+    // RECORD IT EVEN WITH NO MECHANISM. ChEMBL curates structures long before
+    // mechanisms: orforglipron, imlunestrant and olomorasib are all IN ChEMBL
+    // with zero mechanism records. Dropping them meant re-querying the same dead
+    // ends every run, and losing the one useful fact we had — that the compound
+    // is real and which ChEMBL id it is. An empty `targets` renders exactly as
+    // before (formatTargets returns null, and pickMoa falls through to the
+    // disclosure tier), so the UI is unchanged; what changes is that these are
+    // now a listable queue of assets worth a disclosure citation.
+    records[key] = { asset: display, chemblId, targets };
+    if (targets.length > 0) resolved++;
+  });
+
+  // 3. Write the snapshot — but only if the resolved targets actually changed,
+  // so scheduled (daily) runs don't produce no-op commits/redeploys.
+  const targets = Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b)));
   if (prev && JSON.stringify(prev) === JSON.stringify(targets)) {
     console.log(`\nNo changes (${Object.keys(targets).length} assets) — snapshot left untouched.`);
     return;
@@ -187,8 +251,12 @@ async function main() {
   // A real universe shrinks slowly — trials complete, assets leave the pipeline.
   // A collapse is an upstream failure wearing the costume of a data update. Fail
   // loud and keep the old file; the next run self-heals.
-  const prevCount = prev ? Object.keys(prev).length : 0;
-  const nextCount = Object.keys(targets).length;
+  // Count only entries that actually carry a target: the map now also holds
+  // molecules ChEMBL knows without a mechanism, and those must not pad the floor
+  // into never firing.
+  const withTargets = (m) => Object.values(m).filter((v) => (v.targets ?? []).length > 0).length;
+  const prevCount = prev ? withTargets(prev) : 0;
+  const nextCount = withTargets(targets);
   const added = prev ? Object.keys(targets).filter((k) => !(k in prev)).length : nextCount;
   const removed = prev ? Object.keys(prev).filter((k) => !(k in targets)).length : 0;
   if (prevCount && nextCount < prevCount * MIN_RETENTION && !process.env.ALLOW_SHRINK) {
@@ -206,17 +274,21 @@ async function main() {
       endpoint: CHEMBL,
       license: "CC BY-SA 3.0",
       syncedAt: new Date().toISOString(),
-      universe: "bio-global-50",
+      universe: `${tickers.length} biopharma tickers (union of bio-* presets)`,
       assetsScanned: uniqueAssets.length,
-      assetsResolved: resolved,
+      assetsResolved: nextCount,
+      /** In ChEMBL, but with no curated mechanism — the disclosure-tier queue. */
+      assetsKnownNoMechanism: Object.values(targets).filter((v) => (v.targets ?? []).length === 0).length,
     },
     targets,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(payload, null, 2) + "\n");
   console.log(
-    `\nResolved ${resolved}/${uniqueAssets.length} assets ` +
-      `(+${added} new, -${removed} gone, ${prevCount} → ${nextCount}) → ` +
+    `\n${nextCount} assets carry a target (${resolved} newly resolved this run) ` +
+      `(+${added} new, -${removed} gone, ${prevCount} → ${nextCount}` +
+      (deferred > 0 ? `, ${deferred} still unresolved for a later run` : "") +
+      `) → ` +
       `updated ${path.relative(process.cwd(), OUT)}`,
   );
 }

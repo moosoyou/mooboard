@@ -22,7 +22,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -30,8 +30,9 @@ jobs:
         with:
           node-version: "22"
 
-      # The script reads the bio-50 pipeline assets from the live site, then
-      # resolves each against ChEMBL. No npm install needed (node builtins only).
+      # The script reads pipeline assets for every bio-* preset ticker from the live
+      # site, then resolves the ones it does not already know against ChEMBL.
+      # No npm install needed (node builtins only).
       - name: Sync ChEMBL targets
         env:
           MOOBOARD_URL: https://mooboard.xyz
