@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   SILICON2_PERIODS,
   SILICON2_SOURCE,
@@ -56,6 +56,20 @@ function hueFor(key: string): number {
 
 export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [lens, setLens] = useState<"brand" | "company">("brand");
+
+  // Open on the LATEST period. Six columns run ~1,780px inside a horizontal
+  // scroller, so at 1280 the newest column — the one a reader came for — began
+  // off-screen and needed a scroll to find, while 2022 sat in view. Scroll to
+  // the right edge once per lens change; history then scrolls back. Layout
+  // effect so it lands before paint, with the SSR-safe fallback since this
+  // component can render on the server.
+  const scroller = useRef<HTMLDivElement>(null);
+  const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+  useIsoLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollLeft = el.scrollWidth - el.clientWidth;
+  }, [lens]);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
   const today = SILICON2_SOURCE ? "2026-07-25" : "2026-07-25";
 
@@ -153,7 +167,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
         {lens === "brand" ? (
           <table className="w-full border-collapse text-data">
             <thead className="sticky top-0 z-[1] bg-panel-2">
