@@ -20,6 +20,8 @@ function tickerText(symbols: string[]): string {
 type SeverityFilter = "all" | "high" | "medium";
 type TickerFilter = "all" | "has-ticker";
 type HoldingsFilter = "all" | "held";
+/** Whole banked universe, or only the names in the user's Biopharma watchlist. */
+type UniverseFilter = "global" | "mine";
 type SortMode = "newest" | "severity";
 
 /** Compact segmented control (borderless pills, bg-on-active) matching the
@@ -66,7 +68,17 @@ function Seg<T extends string>({
  * no interpretation. A failed load is surfaced honestly (couldn't-load ≠ empty),
  * with a retry; an as-yet-unmapped NCT shows "—", never a fabricated ticker.
  */
-export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
+export function UniverseChangeFeed({
+  limit = 100,
+  universe,
+}: {
+  limit?: number;
+  /** The user's Biopharma watchlist. When provided, a Universe control lets the
+   *  feed be narrowed to changes tagged with one of these names — client-side
+   *  over rows already loaded, exactly like the holdings cross, so the list is
+   *  never sent to the server. */
+  universe?: string[];
+}) {
   const { changes, loading, error, refetch } = useUniverseChanges();
 
   // Distinct US lead tickers across the loaded rows → one batch positioning fetch
@@ -95,6 +107,11 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const [hasTicker, setHasTicker] = useState<TickerFilter>("all");
   const [holdingsFilter, setHoldingsFilter] = useState<HoldingsFilter>("all");
+  const [universeFilter, setUniverseFilter] = useState<UniverseFilter>("global");
+  const universeSet = useMemo(
+    () => new Set((universe ?? []).map((x) => x.trim().toUpperCase())),
+    [universe],
+  );
   const [sort, setSort] = useState<SortMode>("newest");
 
   const visible = useMemo(() => {
@@ -102,6 +119,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
       if (severity !== "all" && c.severity !== severity) return false;
       if (hasTicker === "has-ticker" && c.symbols.length === 0) return false;
       if (holdingsFilter === "held" && matchedHeldSymbols(c, heldSet).length === 0) return false;
+      if (universeFilter === "mine" && !c.symbols.some((x) => universeSet.has(x.trim().toUpperCase()))) return false;
       return true;
     });
     // detectedAt desc is both the "newest" order and the tiebreak under "severity".
@@ -112,7 +130,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
       }
       return a.detectedAt < b.detectedAt ? 1 : a.detectedAt > b.detectedAt ? -1 : 0;
     });
-  }, [changes, severity, hasTicker, holdingsFilter, heldSet, sort]);
+  }, [changes, severity, hasTicker, holdingsFilter, heldSet, universeFilter, universeSet, sort]);
 
   if (loading && changes.length === 0) {
     return <div className="px-3 py-8 text-center text-data text-text-faint">Loading universe changes…</div>;
@@ -150,6 +168,7 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
   if (severity !== "all") scope.push(severity);
   if (hasTicker === "has-ticker") scope.push("tagged");
   if (holdingsFilter === "held") scope.push("held");
+  if (universeFilter === "mine") scope.push("mine");
   const countLabel = `${scope.length ? `${scope.join(" · ")} · ` : ""}${visible.length} of ${changes.length}`;
 
   const controls = (
@@ -182,6 +201,17 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
           { v: "held", label: "Held" },
         ]}
       />
+      {universe && (
+        <Seg
+          label="Universe"
+          value={universeFilter}
+          onChange={setUniverseFilter}
+          options={[
+            { v: "global", label: "Global" },
+            { v: "mine", label: "Mine" },
+          ]}
+        />
+      )}
       <Seg
         label="Sort"
         value={sort}
@@ -201,23 +231,33 @@ export function UniverseChangeFeed({ limit = 100 }: { limit?: number }) {
     // "held" with an empty portfolio is its own honest state — an invite, not a
     // "nothing matched" that could read as "no changes".
     const noHoldings = holdingsFilter === "held" && heldSet.size === 0;
+    // "mine" with an empty universe is likewise its own state — an invite to set
+    // one, not a "nothing matched" that reads as "no changes among your names".
+    const noUniverse = universeFilter === "mine" && universeSet.size === 0;
     return (
       <div>
         {controls}
         <div className="px-3 py-10 text-center">
           <p className="text-xs text-text-dim">
-            {noHoldings ? "You have no holdings to match." : "No changes match this filter."}
+            {noHoldings
+              ? "You have no holdings to match."
+              : noUniverse
+                ? "Your universe is empty."
+                : "No changes match this filter."}
           </p>
           <p className="mt-1 text-data text-text-faint">
             {noHoldings
               ? "Add holdings in Portfolio to see trials among your names."
-              : `${changes.length} banked change${changes.length === 1 ? "" : "s"} loaded — none match the current filters.`}
+              : noUniverse
+                ? "Add names above, or load a preset, to scope the feed to your universe."
+                : `${changes.length} banked change${changes.length === 1 ? "" : "s"} loaded — none match the current filters.`}
           </p>
           <button
             onClick={() => {
               setSeverity("all");
               setHasTicker("all");
               setHoldingsFilter("all");
+              setUniverseFilter("global");
             }}
             className="mt-3 rounded border border-border px-2.5 py-1 text-label uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text"
           >
