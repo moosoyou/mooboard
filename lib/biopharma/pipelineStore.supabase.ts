@@ -229,18 +229,22 @@ export async function captureSummary(
   symbols: string[],
 ): Promise<Record<string, { latest: string; captures: number }>> {
   const out: Record<string, { latest: string; captures: number }> = {};
-  if (symbols.length === 0) return out;
-  const rows = await pageAll<{ symbol: string; capture_date: string }>(`${RUNS} summary`, (from, to) =>
-    db()
+  // An empty list means the WHOLE covered universe, not "nothing". On a
+  // baseline day there are no changes to derive symbols from, and summarising
+  // only the symbols that had changes reported 45 fresh baselines as "nothing
+  // banked". The run log is the source of truth for what was captured.
+  const rows = await pageAll<{ symbol: string; capture_date: string }>(`${RUNS} summary`, (from, to) => {
+    let q = db()
       .from(RUNS)
       .select("symbol,capture_date", { count: "exact" })
-      .in("symbol", symbols)
-      .in("status", ["ok", "baseline"])
+      .in("status", ["ok", "baseline"]);
+    if (symbols.length > 0) q = q.in("symbol", symbols);
+    return q
       .order("symbol", { ascending: true })
       .order("capture_date", { ascending: false })
       .order("id", { ascending: false })
-      .range(from, to),
-  );
+      .range(from, to);
+  });
   const seen = new Map<string, Set<string>>();
   for (const r of rows) {
     const s = seen.get(r.symbol) ?? new Set<string>();
