@@ -23,6 +23,7 @@ import { CATEGORICAL_COLORS, RESIDUAL_COLOR } from "@/lib/palette";
 import type { Quote } from "@/lib/types";
 import { MonitorBadge, MonitorCard, MonitorEmpty, type MonitorAccent } from "./MonitorCard";
 import { HomeTrialChangeTile } from "./HomeTrialChangeTile";
+import { SinceLastLookTile } from "./SinceLastLookTile";
 import { HoldingsChangeTile } from "./HoldingsChangeTile";
 import { RegimeChangeTile } from "./RegimeChangeTile";
 import { WatchlistSignalsTile } from "./WatchlistSignalsTile";
@@ -308,6 +309,10 @@ export function PMLensHome() {
           triggers a detection pass on mount; "Check now" is user-driven. Honest
           states: no-pins / changes / all-clear / stale / couldn't-check (never a
           false all-clear). */}
+      {/* One line across every banked lane: what moved between this visit and
+          the last. Lanes that couldn't be checked are named, never summed as 0. */}
+      <SinceLastLookTile onOpen={(p) => go(p)} className="relative z-[1] mb-3" />
+
       <HomeTrialChangeTile onOpen={() => go("/biopharma?changes=open")} className="relative z-[1] mb-3" />
 
       {/* Holdings × universe changes — "trials in your names." The cross happens

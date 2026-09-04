@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useBiopharmaCapitalFlow, useBiopharmaCatalysts, useBiopharmaEvents } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
+import { useBiopharmaScope } from "@/lib/biopharma/useBiopharmaScope";
 import type { CapitalFlowWindow } from "@/lib/biopharma/capitalFlowTypes";
 import type { BiopharmaEvent } from "@/lib/biopharma/types";
 import { BIOPHARMA_FILTERS as FILTERS, parseBiopharmaRoute, pathForBiopharmaTab, type BiopharmaFilter as Filter } from "@/lib/biopharma/routeState";
@@ -48,6 +49,13 @@ export function BiopharmaBoard() {
   // the list re-keys the query below, so clinical data auto-refetches.
   const bioWatch = useWatchlists("biopharma");
   const watchlistSymbols = bioWatch.symbols;
+  // One scope for the whole board. Catalyst and Pipeline always follow the
+  // list; the event feed, Capital Flow, Regulatory and the Universe feed follow
+  // it when this says "mine". Persisted, so it is a setting, not a filter that
+  // resets on every tab.
+  const [scope, setScope] = useBiopharmaScope();
+  const mineSet = useMemo(() => new Set(watchlistSymbols.map((x) => x.trim().toUpperCase())), [watchlistSymbols]);
+  const scopedMine = scope === "mine" && mineSet.size > 0;
   // `?symbol=` drilldown (e.g. from a portfolio bio-linked holding). Read from
   // the URL post-mount to avoid any static-prerender/Suspense coupling; exact,
   // normalized ticker only — never fuzzy/company-name matched. Re-read when the
@@ -86,7 +94,13 @@ export function BiopharmaBoard() {
     return () => clearInterval(id);
   }, []);
 
-  const events = data?.events ?? [];
+  const allEvents = data?.events ?? [];
+  // Scoped events feed every count and list below, so a tab badge and its list
+  // can never disagree about what "mine" contains.
+  const events = useMemo(
+    () => (scopedMine ? allEvents.filter((e) => mineSet.has(e.symbol.trim().toUpperCase())) : allEvents),
+    [allEvents, scopedMine, mineSet],
+  );
   const mode = data?.mode;
   const updatedAt = data?.updatedAt ?? dataUpdatedAt;
   // React Query keeps the last good data on a background refetch error.
@@ -151,22 +165,48 @@ export function BiopharmaBoard() {
               </>
             )}
           </span>
-          {/* Scope — makes clear when a count is watchlist-driven vs the curated
-              universe, so changing counts don't feel arbitrary. */}
+          {/* Scope — a control, not just a label. Catalyst & Pipeline always
+              follow the list (nothing to toggle); everywhere else, Global is the
+              curated universe and Mine is the user's names. */}
           {(() => {
             const watchlistScoped = filter === "catalyst" || filter === "pipeline";
             const trackedN = bioWatch.symbols.length;
-            const label = watchlistScoped ? (trackedN > 0 ? `Watchlist · ${trackedN}` : "Featured") : "Global";
+            if (watchlistScoped) {
+              return (
+                <span
+                  title="Catalyst & Pipeline follow your Biopharma universe (edit it in the Catalyst or Universe tab). Empty list → featured large-caps."
+                  className="rounded border border-border px-1.5 py-0.5 text-meta font-medium uppercase tracking-wider text-text-faint"
+                >
+                  Scope · {trackedN > 0 ? `Mine · ${trackedN}` : "Featured"}
+                </span>
+              );
+            }
             return (
               <span
+                role="group"
+                aria-label="Scope"
                 title={
-                  watchlistScoped
-                    ? "Catalyst & Pipeline follow your Biopharma watchlist (manage it in the Catalyst or Universe tab). Empty list → featured large-caps."
-                    : "The event feed and Capital Flow cover the curated large-cap biopharma universe."
+                  trackedN > 0
+                    ? "Global covers the curated universe. Mine narrows this tab to your Biopharma universe."
+                    : "Add names to your Biopharma universe (Catalyst or Universe tab) to scope this tab to them."
                 }
-                className="rounded border border-border px-1.5 py-0.5 text-meta font-medium uppercase tracking-wider text-text-faint"
+                className="flex items-center gap-0.5 rounded border border-border bg-panel p-0.5 text-meta font-medium uppercase tracking-wider"
               >
-                Scope · {label}
+                <span className="px-1 text-text-faint">Scope</span>
+                {(["global", "mine"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={scope === v}
+                    disabled={v === "mine" && trackedN === 0}
+                    onClick={() => setScope(v)}
+                    className={`rounded px-1.5 py-0.5 transition ${
+                      scope === v ? "bg-panel-2 text-text" : "text-text-faint hover:text-text"
+                    } disabled:cursor-not-allowed disabled:opacity-40`}
+                  >
+                    {v === "global" ? "Global" : `Mine${trackedN > 0 ? ` · ${trackedN}` : ""}`}
+                  </button>
+                ))}
               </span>
             );
           })()}
@@ -211,7 +251,7 @@ export function BiopharmaBoard() {
         {/* Official agency decisions band (cron-banked, keyless) sits above the
             regulatory NEWS lane — two independent sources: bank failure never
             hides company news, and vice versa. */}
-        {filter === "regulatory" && <RegulatoryDecisions />}
+        {filter === "regulatory" && <RegulatoryDecisions scopeMine={scopedMine} />}
         {/* Major-conference strip anchors the Catalyst tab — no new tab, and
             mobile gets a horizontal chip row instead of a squeezed table. */}
         {filter === "catalyst" && <ConferenceStrip />}
@@ -243,6 +283,7 @@ export function BiopharmaBoard() {
           />
         ) : filter === "capital-flow" ? (
           <CapitalFlow
+            universe={scopedMine ? bioWatch.symbols : undefined}
             data={capitalFlow}
             isLoading={isCapitalFlowLoading}
             isError={isCapitalFlowError}
@@ -271,7 +312,7 @@ export function BiopharmaBoard() {
               trials. States the delta; each change is tagged with the covered ticker(s) once the cron has
               mapped its NCT.
             </p>
-            <UniverseChangeFeed universe={bioWatch.symbols} />
+            <UniverseChangeFeed universe={bioWatch.symbols} defaultScope={scopedMine ? "mine" : "global"} />
           </div>
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>

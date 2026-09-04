@@ -1,5 +1,6 @@
 "use client";
 
+import { PipelineChangesLede } from "./PipelineChangesLede";
 import { useState } from "react";
 import { usePipeline } from "@/lib/hooks";
 import { SymbolSearch } from "@/components/SymbolSearch";
@@ -61,6 +62,11 @@ export function BiopharmaPipeline({
           assets); each indication links to its trial.
         </p>
       </div>
+
+      {/* What moved — banked nightly and diffed one level above trial changes:
+          programs advancing, assets entering or leaving the active registry.
+          Scoped to the tracked names when a list exists. */}
+      <PipelineChangesLede symbols={hasList ? symbols : []} />
 
       {/* Watchlist manager — same list that drives the Catalyst tab. Add/remove
           here too, then pick a name to view its pipeline. */}

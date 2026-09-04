@@ -266,7 +266,13 @@ export function CapitalFlow({
   onWindowChange,
   biopharmaEvents = [],
   catalystRows = [],
+  universe,
 }: {
+  /** When set, the deal list is narrowed to deals where the buyer or seller is
+   *  one of these tickers. The headline stats and heatmaps are computed
+   *  server-side over the full window and are NOT re-cut — stated in the UI
+   *  rather than left for the reader to assume. */
+  universe?: string[];
   data: CapitalFlowResponse | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -275,7 +281,16 @@ export function CapitalFlow({
   biopharmaEvents?: BiopharmaEvent[];
   catalystRows?: CatalystCalendarRow[];
 }) {
-  const deals = data?.deals ?? [];
+  const universeSet = new Set((universe ?? []).map((x) => x.trim().toUpperCase()));
+  const allDeals = data?.deals ?? [];
+  const deals = universe
+    ? allDeals.filter(
+        (d) =>
+          (d.buyerTicker != null && universeSet.has(d.buyerTicker.toUpperCase())) ||
+          (d.sellerTicker != null && universeSet.has(d.sellerTicker.toUpperCase())),
+      )
+    : allDeals;
+  const scopedOut = universe ? allDeals.length - deals.length : 0;
   const categoryMix = data?.categoryMix ?? [];
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const focusedDeals = filterDealsByBuyer(deals, selectedBuyer);
@@ -349,8 +364,23 @@ export function CapitalFlow({
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center text-sm text-text-dim">Loading Capital Flow…</div>
       ) : !data || deals.length === 0 ? (
         <div className="rounded-lg border border-border bg-panel px-4 py-8 text-center">
-          <p className="text-sm text-text-dim">No structured deal-flow rows in this window yet.</p>
-          <p className="mt-1 text-xs text-text-faint">V1 does not pad random headlines; BioPharma Dive historical M&A seeding is queued for the next phase.</p>
+          {universe && allDeals.length > 0 ? (
+            // Scoped to zero is its own state: the window has deals, none among
+            // the user's names — not an empty window, and not a failed load.
+            <>
+              <p className="text-sm text-text-dim">
+                No deals among your {universe.length} name{universe.length === 1 ? "" : "s"} in this window.
+              </p>
+              <p className="mt-1 text-xs text-text-faint">
+                {allDeals.length} deal{allDeals.length === 1 ? "" : "s"} in the full window — switch Scope to Global to see them.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-text-dim">No structured deal-flow rows in this window yet.</p>
+              <p className="mt-1 text-xs text-text-faint">V1 does not pad random headlines; BioPharma Dive historical M&A seeding is queued for the next phase.</p>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -456,6 +486,12 @@ export function CapitalFlow({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-label font-semibold uppercase tracking-wider text-text-dim">Deal tape</div>
+                {universe && (
+                  <div className="mt-0.5 text-label text-accent-2">
+                    Scoped to your universe — {deals.length} of {allDeals.length} deal{allDeals.length === 1 ? "" : "s"} in this window
+                    {scopedOut > 0 ? ` (${scopedOut} outside it)` : ""}. The stats above still reflect the full window.
+                  </div>
+                )}
                 {selectedBuyer ? (
                   <div aria-live="polite" className="mt-0.5 text-label text-text-faint">Focused on {selectedBuyer}: {focusedDeals.length} deal{focusedDeals.length === 1 ? "" : "s"} in this window.</div>
                 ) : (

@@ -91,6 +91,23 @@ tape, catalysts).
   - a **positioning card** on every trial — short interest, a same-day
     sector-relative move, and estimate-revision context, each field left honest
     ("—") when its source is silent.
+- **🧭 Pipeline diff.** A nightly job banks every covered company's
+  asset × indication × phase matrix and diffs it against the previous capture —
+  a program advancing to Phase 3, an asset entering or leaving the active
+  registry, a new indication opening. One level above trial changes, and
+  surfaced as a lede on the Pipeline tab scoped to your universe. A capture that
+  retains under half of the prior programs is refused rather than diffed (a
+  partial registry read is far more common than a pipeline halving overnight),
+  and "no changes" is kept apart from "nothing banked yet" and "one capture,
+  nothing to compare".
+- **🎯 One universe, whole board.** The Biopharma universe is set from the
+  Universe or Catalyst tab, and a persisted **Global / Mine** scope makes the
+  event feed, Capital Flow, Regulatory and the universe change feed follow it —
+  a setting, not a filter that resets per tab.
+- **👁️ Since you last looked.** A home tile that counts what moved across every
+  banked lane — trials, pipelines, the macro regime, the K-beauty shelf —
+  between this visit and the previous one. A lane that couldn't be checked is
+  named and left out of the count, never summed as zero.
 - **🔔 Trial-change tracking.** Pin the clinical trials you care about and Mooboard
   flags **material** registry changes — a trial halted, a readout date slipping,
   enrollment moving, results posted — right on the page **and** on your home
@@ -181,8 +198,9 @@ never reach the browser. Display timezone is **KST**.
   history. It never leaves the device.
 - **Banked change-detection** runs **server-side** in Supabase: scheduled jobs
   bank **trial history** (~6h), **FDA/EMA actions** (~6h), the daily
-  **macro-regime state**, and the daily **Amazon shelf ladders**, so material
-  changes — a trial event, a regime flip, a SKU entering a Top 100 — are detected
+  **macro-regime state**, the daily **Amazon shelf ladders** and the daily
+  **pipeline matrix** per company, so material changes — a trial event, a regime
+  flip, a SKU entering a Top 100, a program reaching Phase 3 — are detected
   across the whole covered universe even when no one has the page open. This is
   infrastructure: it holds public registry/market snapshots, never personal data.
 - **Nothing derived is ever stored.** The shelf tables keep only the raw ladder
@@ -231,11 +249,12 @@ adding a free Finnhub key turns on live US quotes and news.
 
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
-never committed). Every push to `main` triggers an automatic redeploy. Five
+never committed). Every push to `main` triggers an automatic redeploy. Six
 server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
-FDA/EMA regulatory actions (6h), macro-regime (daily, post-US-close), and the
-K-Beauty Amazon shelf (daily, 07:00 KST) — run on a schedule, each guarded by a
-shared secret.
+FDA/EMA regulatory actions (6h), macro-regime (daily, post-US-close), the
+K-Beauty Amazon shelf (daily, 07:00 KST) and pipeline snapshots (daily,
+07:30 KST) — run on a schedule, each guarded by a shared secret. Snapshot tables
+are created out-of-band in Supabase (`scripts/*.sql`).
 
 ## Roadmap
 
@@ -284,6 +303,10 @@ research cockpit** — surfacing the catalysts that actually move the sector.
 - **Agency decisions tracker** — FDA + EMA official actions banked every ~6h
   (openFDA approvals, FDA press, EMA news) into the Biopharma **Regulatory** tab,
   with per-source freshness and deterministic classification.
+- **Pipeline diff + one-universe board + "since you last looked"** — nightly
+  banked pipeline matrices diffed per company and surfaced on the Pipeline tab;
+  a persisted Global / Mine scope across the whole Biopharma board; a home tile
+  that counts movement across every banked lane between visits.
 - **K-Beauty shelf tracker** — a daily five-marketplace Amazon Top-100 collector
   with validate → diff → bank, an effective-dated brand → company → ticker
   universe, read-time attribution, rank-movement views, the Silicon2 IR ranking
