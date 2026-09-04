@@ -19,6 +19,7 @@ import { EventCard } from "./EventCard";
 import { EventDrawer } from "./EventDrawer";
 import { RegimeStrip } from "@/components/RegimeStrip";
 import { TrialChangePanel } from "./trialChange/TrialChangePanel";
+import { UniverseEditor } from "@/components/biopharma/UniverseEditor";
 import { UniverseChangeFeed } from "./trialChange/UniverseChangeFeed";
 
 function ago(ms: number): string {
@@ -42,7 +43,7 @@ export function BiopharmaBoard() {
 
   const { data, isLoading, isError, dataUpdatedAt } = useBiopharmaEvents();
   // The catalyst calendar is driven by a dedicated, user-curated Biopharma
-  // watchlist (add/remove/edit in the Catalyst tab) — global, not a fixed
+  // watchlist (edit it in the Catalyst or Universe tab) — global, not a fixed
   // preset. Empty → featured large-cap fallback handled server-side. Editing
   // the list re-keys the query below, so clinical data auto-refetches.
   const bioWatch = useWatchlists("biopharma");
@@ -160,7 +161,7 @@ export function BiopharmaBoard() {
               <span
                 title={
                   watchlistScoped
-                    ? "Catalyst & Pipeline follow your Biopharma watchlist (manage it in the Catalyst tab). Empty list → featured large-caps."
+                    ? "Catalyst & Pipeline follow your Biopharma watchlist (manage it in the Catalyst or Universe tab). Empty list → featured large-caps."
                     : "The event feed and Capital Flow cover the curated large-cap biopharma universe."
                 }
                 className="rounded border border-border px-1.5 py-0.5 text-meta font-medium uppercase tracking-wider text-text-faint"
@@ -254,12 +255,23 @@ export function BiopharmaBoard() {
           <GuidelineMaps />
         ) : filter === "universe" ? (
           <div className="mx-auto max-w-3xl px-2 pb-16 pt-2">
+            {/* Set the universe HERE, not only from the Catalyst tab. Same
+                biopharma watchlist, second door. */}
+            <UniverseEditor
+              watchlist={{
+                symbols: bioWatch.symbols,
+                add: bioWatch.add,
+                remove: bioWatch.remove,
+                loadPreset: bioWatch.loadPreset,
+                clear: bioWatch.clear,
+              }}
+            />
             <p className="px-2 pb-1 pt-1 text-data leading-snug text-text-faint">
               Material (high + medium) registry changes across the whole covered universe — not just pinned
               trials. States the delta; each change is tagged with the covered ticker(s) once the cron has
               mapped its NCT.
             </p>
-            <UniverseChangeFeed />
+            <UniverseChangeFeed universe={bioWatch.symbols} />
           </div>
         ) : isLoading && events.length === 0 ? (
           <div className="px-4 py-6 text-xs text-text-faint">Loading biopharma events…</div>
