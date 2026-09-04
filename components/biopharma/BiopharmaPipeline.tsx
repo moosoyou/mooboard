@@ -5,6 +5,7 @@ import { useState } from "react";
 import { usePipeline } from "@/lib/hooks";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
+import { ClearUniverseButton } from "./ClearUniverseButton";
 import { PRESETS } from "@/lib/presets";
 import type { PipelineProgram } from "@/lib/biopharma/pipelineStats";
 import { PipelineMatrix } from "./PipelineMatrix";
@@ -108,6 +109,15 @@ export function BiopharmaPipeline({
               </button>
             ),
           )}
+          {/* Clearing drops the selection back to the suggested view. */}
+          <ClearUniverseButton
+            count={symbols.length}
+            onClear={() => {
+              watchlist.clear();
+              onSelectSymbol?.("");
+            }}
+            className="ml-1"
+          />
         </div>
 
         <div className="ml-auto flex items-center gap-2">

@@ -3,6 +3,7 @@
 import { PRESETS } from "@/lib/presets";
 import { PresetMenu } from "@/components/PresetMenu";
 import { SymbolSearch } from "@/components/SymbolSearch";
+import { ClearUniverseButton } from "./ClearUniverseButton";
 
 /**
  * Set the Biopharma universe from the Universe tab itself.
@@ -68,6 +69,7 @@ export function UniverseEditor({ watchlist }: { watchlist: UniverseWatchlist }) 
               </button>
             </span>
           ))}
+          <ClearUniverseButton count={n} onClear={watchlist.clear} className="ml-1" />
         </div>
       )}
 

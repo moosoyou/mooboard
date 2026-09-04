@@ -9,6 +9,7 @@ import {
 import { rowsToIcs } from "@/lib/biopharma/catalystIcs";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PresetMenu } from "@/components/PresetMenu";
+import { ClearUniverseButton } from "./ClearUniverseButton";
 import { ReactionProfile } from "./ReactionProfile";
 import { usePinnedTrials } from "./trialChange/usePinnedTrials";
 import { useReactionProfile } from "@/lib/hooks";
@@ -434,6 +435,14 @@ export function CatalystCalendar({
                   </span>
                 );
               })}
+              <ClearUniverseButton
+                count={watchlist.symbols.length}
+                onClear={() => {
+                  watchlist.clear();
+                  setTicker(null);
+                }}
+                className="ml-1"
+              />
             </div>
           )}
 
