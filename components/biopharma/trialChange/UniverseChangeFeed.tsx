@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useUniverseChanges } from "./useUniverseChanges";
 import { useUniversePositioning } from "@/lib/hooks";
 import { SEVERITY_DOT, fieldLabel, deltaText, timeAgo, severityRank } from "./changeFormat";
@@ -71,7 +71,10 @@ function Seg<T extends string>({
 export function UniverseChangeFeed({
   limit = 100,
   universe,
+  defaultScope = "global",
 }: {
+  /** Board-wide scope; sets the Universe control's default and follows it. */
+  defaultScope?: UniverseFilter;
   limit?: number;
   /** The user's Biopharma watchlist. When provided, a Universe control lets the
    *  feed be narrowed to changes tagged with one of these names — client-side
@@ -107,7 +110,8 @@ export function UniverseChangeFeed({
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const [hasTicker, setHasTicker] = useState<TickerFilter>("all");
   const [holdingsFilter, setHoldingsFilter] = useState<HoldingsFilter>("all");
-  const [universeFilter, setUniverseFilter] = useState<UniverseFilter>("global");
+  const [universeFilter, setUniverseFilter] = useState<UniverseFilter>(defaultScope);
+  useEffect(() => setUniverseFilter(defaultScope), [defaultScope]);
   const universeSet = useMemo(
     () => new Set((universe ?? []).map((x) => x.trim().toUpperCase())),
     [universe],

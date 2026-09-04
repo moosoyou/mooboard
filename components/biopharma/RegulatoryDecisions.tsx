@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useBiopharmaRegulatory, useBiopharmaRegulatoryMeta } from "@/lib/hooks";
 import { useWatchlists } from "@/lib/useWatchlists";
 import { SEVERITY_DOT, timeAgo } from "@/components/biopharma/trialChange/changeFormat";
@@ -82,9 +82,11 @@ function Lane({ title, events }: { title: string; events: RegulatoryEvent[] }) {
   );
 }
 
-export function RegulatoryDecisions() {
+export function RegulatoryDecisions({ scopeMine = false }: { scopeMine?: boolean }) {
   const [window, setWindow] = useState<"30d" | "90d">("30d");
-  const [watchOnly, setWatchOnly] = useState(false);
+  const [watchOnly, setWatchOnly] = useState(scopeMine);
+  // The board-wide scope drives the default; the local toggle still works.
+  useEffect(() => setWatchOnly(scopeMine), [scopeMine]);
   const { data, isLoading, isError } = useBiopharmaRegulatory(window);
   const meta = useBiopharmaRegulatoryMeta();
   const bioWatch = useWatchlists("biopharma");
