@@ -38,8 +38,9 @@ export async function GET(req: NextRequest) {
       since,
       limit: ROW_CAP,
     });
-    const scope = symbols.length ? symbols : [...new Set(changes.map((c) => c.symbol))];
-    const captures = await captureSummary(scope);
+    // Empty `symbols` = whole universe; the store reads capture history from the
+    // run log, so a baseline day with zero changes still reports what was banked.
+    const captures = await captureSummary(symbols);
     return NextResponse.json({ changes, captures, since: since ?? null, provisioned: true });
   } catch (e) {
     const msg = String(e);
