@@ -125,7 +125,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         </div>
         <p className="mt-0.5 text-data leading-snug text-text-dim">
           Ranked by <b className="text-text">Silicon2 distribution scale</b> — not an Amazon rank and
-          not market share. 21 brands · 2022→1Q2026. Movement is derived from the ranks themselves,
+          not market share. 21 brands · 2022→2Q2026. Movement is derived from the ranks themselves,
           so an arrow can never disagree with the table it describes.
         </p>
         {unmappedCount > 0 && (
