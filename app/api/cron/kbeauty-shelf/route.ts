@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MARKETS, collectMarket } from "@/lib/kbeauty/collector";
+import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
 import { NODES, nodeByKey } from "@/lib/kbeauty/nodes";
 import { putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
 import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
@@ -8,13 +8,28 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Wall-clock budget for STARTING a lane. Two nodes × five marketplaces × two
- *  pages plus writes and snapshot uploads; a slow marketplace must not starve
- *  the ones after it, so the run banks incrementally and returns a 200 with a
- *  partial summary rather than a 504 that banks nothing. The 100 s of headroom
- *  under maxDuration covers one worst-case lane: two attempts of 20 s fetches
- *  plus every store round-trip at its 15 s ceiling. */
-const RUN_BUDGET_MS = 200_000;
+/**
+ * Wall-clock budget for STARTING a lane. Two nodes × five marketplaces × two
+ * pages plus writes and snapshot uploads; a slow marketplace must not starve
+ * the ones after it, so the run banks incrementally and returns a 200 with a
+ * partial summary rather than a 504 that banks nothing.
+ *
+ * SIZED FROM THE WORST CASE OF ONE LANE ADMITTED AT THE LAST MOMENT, counting
+ * every round-trip rather than every call:
+ *   collect   LANE_DEADLINE_MS                                    55 s
+ *   putCapture  kb_slot + kb_asin + kb_asin_obs, 3 × 15 s         45 s
+ *   putRun      1 × 15 s                                          15 s
+ *   snapshots   skipped — by then elapsed already exceeds this     0 s
+ * That is 150 + 115 = 265 s, inside HARD_STOP_MS and 35 s inside maxDuration.
+ * 15 s is the Supabase client's own per-request ceiling.
+ *
+ * The two writes are deliberately NOT gated on the clock the way the snapshot
+ * is. A ladder already fetched is data in hand; refusing to bank it because the
+ * run is old would throw away the very thing the lane was for. The bound is
+ * kept at admission instead, which is why this number is derived above rather
+ * than asserted.
+ */
+const RUN_BUDGET_MS = 150_000;
 /** Past this, nothing but the response is attempted — not even a skipped-lane
  *  run row, which on a stalled store could itself outlive the function. */
 const HARD_STOP_MS = maxDuration * 1000 - 20_000;
@@ -96,7 +111,10 @@ export async function GET(req: NextRequest) {
         summary.push(row);
         continue;
       }
-      const result = await collectMarket(cfg, date, FETCH_TIMEOUT_MS, node);
+      // Bound the lane by its own ceiling AND by what is left of the run, so a
+      // market that will not answer cannot eat the markets queued behind it.
+      const laneDeadline = Math.min(Date.now() + LANE_DEADLINE_MS, startedAt + HARD_STOP_MS);
+      const result = await collectMarket(cfg, date, FETCH_TIMEOUT_MS, node, laneDeadline);
       const titled = result.capture?.slots.filter((s) => s.title).length ?? 0;
 
       if (!result.capture) {

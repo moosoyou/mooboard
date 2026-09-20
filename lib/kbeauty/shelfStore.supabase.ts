@@ -290,9 +290,12 @@ async function slotDates(days: number): Promise<string[]> {
     const { data, error } = await db()
       .from("kb_slot")
       .select("capture_date")
-      .eq("node", NODE)
+      // Every node: this is the date index for the candidate window, which
+      // reads every ladder, so restricting it to the root would hide a date
+      // only a sub-node captured.
       .order("capture_date", { ascending: false })
       .order("marketplace", { ascending: true })
+      .order("node", { ascending: true })
       .order("rank", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`kb_slot date fallback failed: ${error.message}`);
@@ -314,19 +317,28 @@ async function slotDates(days: number): Promise<string[]> {
  * while one that appears for an afternoon is noise, and a single capture cannot
  * tell those apart.
  *
+ * EVERY NODE, not just the root. The queue exists to catch a K-beauty brand the
+ * map does not know, and a category ladder is where such a brand surfaces
+ * first — filtering to the root node would leave the very ladder with the
+ * highest Korean density unreviewed while the queue still read as complete.
+ * The node travels with each slot so ranks are never compared across ladders.
+ *
  * Dates come from kb_run, not kb_slot. kb_run holds one row per (marketplace,
- * date) — five a day — so N dates cost one small query, whereas asking kb_slot
- * for them means paging 500 rows per day just to read a date column.
+ * node, date) — ten a day — so N dates cost one small query, whereas asking
+ * kb_slot for them means paging 1,000 rows per day just to read a date column.
  */
 export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
   const { data: runRows, error: runErr } = await db()
     .from("kb_run")
     .select("capture_date")
     .eq("status", "ok")
+    // A floor as well as a limit: without one, a thirty-day window asks for
+    // 1,200 rows, PostgREST silently returns its 1,000-row ceiling, and the
+    // window quietly comes back shorter than asked for. Bounding by DATE means
+    // the rows requested are the rows wanted, however many runs a day holds.
+    .gte("capture_date", isoDaysAgo(days * 3))
     .order("capture_date", { ascending: false })
-    // Generous margin over the ~5 rows a day this table gets, so a burst of
-    // retries can never shorten the window without saying so.
-    .limit(days * 40);
+    .limit(PAGE_SIZE);
   if (runErr) throw new Error(`kb_run date read failed: ${runErr.message}`);
 
   const dates: string[] = [];
@@ -341,18 +353,20 @@ export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
   if (dates.length === 0) dates.push(...(await slotDates(days)));
   if (dates.length === 0) return [];
 
-  const slots = await pageAll<{ marketplace: string; capture_date: string; rank: number; asin: string }>(
+  const slots = await pageAll<{ marketplace: string; node: string; capture_date: string; rank: number; asin: string }>(
     "kb_slot window read",
     (from, to) =>
       db()
         .from("kb_slot")
-        .select("marketplace,capture_date,rank,asin", { count: "exact" })
-        .eq("node", NODE)
+        .select("marketplace,node,capture_date,rank,asin", { count: "exact" })
         .in("capture_date", dates)
-        // Must be the FULL unique key — capture_date alone is shared by 500 rows
-        // and offset paging over a non-unique order duplicates and drops rows.
+        // Must be the FULL unique key — capture_date alone is shared by a
+        // thousand rows, and offset paging over a non-unique order duplicates
+        // and drops rows. `node` is part of that key now that more than one
+        // ladder is banked per (marketplace, date).
         .order("capture_date", { ascending: false })
         .order("marketplace", { ascending: true })
+        .order("node", { ascending: true })
         .order("rank", { ascending: true })
         .range(from, to),
   );
@@ -365,6 +379,7 @@ export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
     return {
       asin: s.asin,
       marketplace: s.marketplace,
+      node: s.node,
       date: s.capture_date,
       rank: s.rank,
       title: d?.title ?? undefined,

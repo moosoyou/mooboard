@@ -1,3 +1,5 @@
+import { ROOT_NODE_KEY } from "./nodes";
+
 /**
  * Unmapped SKUs — the review queue for brands the universe map does not know.
  *
@@ -30,11 +32,21 @@
  * German, and a strong signal present in one locale could be lost entirely.
  * Both Centellian 24 and Mizon were found by their SPANISH titles alone, so this
  * is not hypothetical.
+ *
+ * AND ACROSS EVERY BROWSE NODE. The queue reads each ladder the collector
+ * banks, not just the root one. A sub-node is where an unmapped K-beauty brand
+ * is most likely to surface first — the facial skin care ladder carries roughly
+ * twice the Korean density of all-of-Beauty — so a queue blind to it would go
+ * on looking complete while missing exactly the names it exists to catch. Ranks
+ * are kept per node and never compared across them.
  */
 
 export interface CandidateSlot {
   asin: string;
   marketplace: string;
+  /** Browse node the slot was read from. Ranks are NOT comparable across
+   *  nodes — #5 in a category ladder is not #5 in all of Beauty. */
+  node: string;
   date: string;
   rank: number;
   title?: string;
@@ -51,12 +63,19 @@ export interface Candidate {
   image?: string;
   /** Every marketplace this ASIN charted in, over the scanned window. */
   markets: string[];
-  /** Best (lowest) rank reached anywhere in the window, and where. */
+  /** Every browse node it charted in. */
+  nodes: string[];
+  /** Best (lowest) rank reached in the window, and where — WITHIN one node,
+   *  named by `bestNode`. The root node wins when the SKU charts there at all,
+   *  so a category ladder's easier ranks can never flatter a candidate above a
+   *  Top-100 one; a sub-node-only SKU is ranked in its own node and says so. */
   bestRank: number;
   bestMarket: string;
+  bestNode: string;
   /** Distinct capture dates seen — persistence, not a one-day blip. */
   days: number;
-  /** Total (marketplace, date) sightings. */
+  /** Distinct (marketplace, date) sightings. A SKU on both ladders on the same
+   *  day in one market is ONE sighting of the product, not two. */
   sightings: number;
   /** Evidence it is Korean, unioned across every locale's title. */
   strong: string[];
@@ -73,7 +92,14 @@ export interface Candidate {
 
 export interface CandidateReport {
   candidates: Candidate[];
-  /** SLOT counts — one per (marketplace, date) sighting. */
+  /** Browse nodes the scan covered, so the panel can never imply it looked at
+   *  a ladder it did not read. */
+  nodes: string[];
+  /** Capture dates each node actually contributed. A ladder that banked one
+   *  day of a thirty-day window is NOT the same coverage as one that banked
+   *  all thirty, and naming both as "scanned" would imply it was. */
+  nodeDays: Record<string, number>;
+  /** SLOT counts — one per (marketplace, node, date) sighting. */
   scannedSlots: number;
   /** Slots with no product detail. Amazon renders ~60 of 100, so these cannot be
    *  judged at all; reported so the queue reads as a lower bound. */
@@ -206,11 +232,24 @@ export function tierOf(strong: string[], weak: string[]): 0 | 1 | 2 {
   return 0;
 }
 
-export function scoreCandidate(c: Omit<Candidate, "score" | "tier">): number {
+/**
+ * RANK ONLY COUNTS WHEN IT IS COMPARABLE.
+ *
+ * The rank term orders SKUs within a tier, which is only meaningful while every
+ * rank being compared comes from the same ladder. A category node is a
+ * shallower field than all-of-Beauty — #3 there is not #3 here — so feeding a
+ * sub-node rank into the same term would let an easier ladder buy position in a
+ * single merged list, which is exactly what this module and the panel both
+ * promise it does not do. A SKU that never charted in the root ladder therefore
+ * scores on its evidence, breadth and persistence alone, and its rank is shown
+ * with the ladder it came from rather than spent on ordering.
+ */
+export function scoreCandidate(c: Omit<Candidate, "score" | "tier">, rootNode: string = ROOT_NODE_KEY): number {
+  const rankTerm = c.bestNode === rootNode ? (101 - c.bestRank) * RANK_WEIGHT : 0;
   return (
     c.strong.length * STRONG_WEIGHT +
     c.weak.length * WEAK_WEIGHT +
-    (101 - c.bestRank) * RANK_WEIGHT +
+    rankTerm +
     (c.markets.length - 1) * MARKET_WEIGHT +
     (c.days - 1) * DAY_WEIGHT
   );
@@ -222,11 +261,13 @@ interface Grouped {
   titles: Map<string, string>;
   image?: string;
   markets: Set<string>;
+  nodes: Set<string>;
   dates: Set<string>;
-  sightings: number;
+  /** Distinct `marketplace|date` keys, so two nodes on one day count once. */
+  sightingKeys: Set<string>;
   titledSlots: number;
-  bestRank: number;
-  bestMarket: string;
+  /** Best rank per node — never reduced to one number across nodes. */
+  bestByNode: Map<string, { rank: number; market: string }>;
 }
 
 /**
@@ -245,6 +286,7 @@ export function rankCandidates(
   slots: CandidateSlot[],
   isKnownBrand: (title: string) => boolean,
   limit = 60,
+  rootNode: string = ROOT_NODE_KEY,
 ): CandidateReport {
   const dates = [...new Set(slots.map((s) => s.date))].sort().reverse();
 
@@ -264,11 +306,11 @@ export function rankCandidates(
         asin: s.asin,
         titles: new Map(),
         markets: new Set(),
+        nodes: new Set(),
         dates: new Set(),
-        sightings: 0,
+        sightingKeys: new Set(),
         titledSlots: 0,
-        bestRank: s.rank,
-        bestMarket: s.marketplace,
+        bestByNode: new Map(),
       };
       byAsin.set(s.asin, e);
     }
@@ -276,22 +318,27 @@ export function rankCandidates(
     // evidence may live in only one of them.
     if (!e.titles.has(s.marketplace)) e.titles.set(s.marketplace, s.title);
     e.markets.add(s.marketplace);
+    e.nodes.add(s.node);
     e.dates.add(s.date);
-    e.sightings += 1;
+    e.sightingKeys.add(`${s.marketplace}|${s.date}`);
     e.titledSlots += 1;
     // Keep an image if any sighting had one — detail is rendered for only some
     // slots, so the first sighting is not reliably the richest.
     if (!e.image && s.image) e.image = s.image;
-    if (s.rank < e.bestRank) {
-      e.bestRank = s.rank;
-      e.bestMarket = s.marketplace;
-    }
+    const best = e.bestByNode.get(s.node);
+    if (!best || s.rank < best.rank) e.bestByNode.set(s.node, { rank: s.rank, market: s.marketplace });
   }
 
   let knownSkus = 0;
   const all: Candidate[] = [];
 
   for (const e of byAsin.values()) {
+    // Rank the SKU inside ONE node. The root ladder wins whenever the SKU
+    // charts there, so a category ladder's shallower field cannot lift a
+    // candidate above a Top-100 one; a SKU seen only in a sub-node keeps that
+    // node's rank and carries the label, rather than being silently compared.
+    const rankNode = e.bestByNode.has(rootNode) ? rootNode : [...e.bestByNode.keys()].sort()[0];
+    const best = e.bestByNode.get(rankNode)!;
     const titles = [...e.titles.entries()];
     // Known in ANY locale means known, full stop. Judging locales separately let
     // one ASIN be both filtered and queued in the same run.
@@ -318,7 +365,7 @@ export function rankCandidates(
           b.weak.length - a.weak.length ||
           // Tie-break to the best-ranked marketplace, then alphabetically, so
           // the choice is deterministic and not dependent on row order.
-          (a.market === e.bestMarket ? -1 : b.market === e.bestMarket ? 1 : 0) ||
+          (a.market === best.market ? -1 : b.market === best.market ? 1 : 0) ||
           a.market.localeCompare(b.market),
       )[0] ?? perLocale[0];
 
@@ -328,27 +375,42 @@ export function rankCandidates(
       titleMarket: pick.market,
       image: e.image,
       markets: [...e.markets].sort(),
-      bestRank: e.bestRank,
-      bestMarket: e.bestMarket,
+      nodes: [...e.nodes].sort(),
+      bestRank: best.rank,
+      bestMarket: best.market,
+      bestNode: rankNode,
       days: e.dates.size,
-      sightings: e.sightings,
+      sightings: e.sightingKeys.size,
       strong,
       weak,
     };
-    all.push({ ...base, tier: tierOf(strong, weak), score: scoreCandidate(base) });
+    all.push({ ...base, tier: tierOf(strong, weak), score: scoreCandidate(base, rootNode) });
   }
 
-  // Tier first — see the `tier` field for why rank must not cross tiers.
+  // Tier first — see the `tier` field for why rank must not cross tiers. The
+  // rank tie-break is root-ladder only, for the same reason the score's rank
+  // term is: a sub-node rank sorts after every comparable one rather than
+  // being measured against it.
+  const sortRank = (c: Candidate) => (c.bestNode === rootNode ? c.bestRank : Number.MAX_SAFE_INTEGER);
   all.sort(
     (a, b) =>
       b.tier - a.tier ||
       b.score - a.score ||
-      a.bestRank - b.bestRank ||
+      sortRank(a) - sortRank(b) ||
       a.asin.localeCompare(b.asin),
   );
 
+  const nodeDatePairs = new Set(slots.map((s) => `${s.node}|${s.date}`));
+  const nodeDays: Record<string, number> = {};
+  for (const k of nodeDatePairs) {
+    const node = k.slice(0, k.lastIndexOf("|"));
+    nodeDays[node] = (nodeDays[node] ?? 0) + 1;
+  }
+
   return {
     candidates: all.slice(0, limit),
+    nodes: Object.keys(nodeDays).sort(),
+    nodeDays,
     scannedSlots,
     bareSlots,
     knownSkus,

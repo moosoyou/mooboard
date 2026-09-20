@@ -147,11 +147,15 @@ tape, catalysts).
   and the **Silicon2 IR brand ranking** (FY2022 → 1Q2026) as the coverage anchor.
   Every charted SKU shows its **ASIN and links to the listing it was read from**,
   so any row can be checked at source. An **Unmapped** tab surfaces Top-100 SKUs
-  that match no brand in the map — ranked by evidence, reviewed by hand, never
-  auto-added — which is the only way a brand missing from coverage can announce
-  itself. Honest throughout: Amazon server-renders detail for ~60 of 100 slots,
-  so counts are labelled **lower bounds**, and a marketplace that failed to read
-  says "unread", never "empty".
+  from **every banked ladder** that match no brand in the map — ranked by
+  evidence, reviewed by hand, never auto-added — which is the only way a brand
+  missing from coverage can announce itself; ranks stay per ladder, since a #5
+  in a category node is not a #5 in all of Beauty. Honest throughout: Amazon
+  server-renders detail for ~60 of 100 slots, so counts are labelled **lower
+  bounds**, and a marketplace that failed to read says "unread", never "empty".
+  Each ladder is fetched **page by page with its own retry**, because the
+  failure that cost Germany and France roughly a third of their days was one
+  page returning HTTP 200 with no ranks in it.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
