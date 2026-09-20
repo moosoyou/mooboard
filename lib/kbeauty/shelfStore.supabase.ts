@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
 import { DEPTH, NODE } from "./collector";
+import { MARKETS } from "./marketplaces";
 
 /**
  * Supabase-backed store for the Amazon shelf.
@@ -103,10 +104,26 @@ export interface ShelfRun {
   slots: number;
   titled: number;
   error?: string;
+  /** Browse node the run read. Defaults to the root node for older callers. */
+  node?: string;
 }
 
-/** Insert one capture's ladder and refresh the ASIN cache from its titled slots. */
-export async function putCapture(capture: ShelfCapture): Promise<void> {
+/** True when a Postgres/PostgREST error says a column or table is not there
+ *  yet — the out-of-band SQL in scripts/kbeauty-history.sql has not been run. */
+function missingSchema(message: string): boolean {
+  return /does not exist|could not find|schema cache|42P01|42703/i.test(message);
+}
+
+/**
+ * Insert one capture's ladder, refresh the ASIN cache from its titled slots,
+ * and append the day's observations.
+ *
+ * The ladder is banked FIRST and its failure throws; the observation append is
+ * tolerant and reports instead. A missing kb_asin_obs table (the SQL not yet
+ * run) must degrade to "observations not banked" in the cron summary, never to
+ * a day of ladders lost.
+ */
+export async function putCapture(capture: ShelfCapture): Promise<{ obsError?: string }> {
 
   // kb_slot is keyed on rank, and validateCapture already rejects duplicate
   // ranks, so this batch cannot self-conflict.
@@ -148,18 +165,71 @@ export async function putCapture(capture: ShelfCapture): Promise<void> {
       .upsert(asinRows, { onConflict: "asin,marketplace" });
     if (asinErr) throw new Error(`kb_asin upsert failed: ${asinErr.message}`);
   }
+
+  // kb_asin_obs — one row per SIGHTING, never overwritten. kb_asin above keeps
+  // only the latest values, so this is the sole record of how a listing's
+  // ratings count moved day by day, and of the title it carried on each day.
+  // Same-day re-runs hit ON CONFLICT DO NOTHING (ignoreDuplicates) rather than
+  // failing; the table has no update grant, so nothing here can rewrite a past
+  // observation. Rank is the listing's BEST rank that day (the ladder dedupe).
+  const obsByAsin = new Map<string, Record<string, unknown>>();
+  for (const s of capture.slots) {
+    if (!s.title) continue;
+    const prev = obsByAsin.get(s.asin);
+    if (prev && (prev.rank as number) <= s.rank) continue;
+    obsByAsin.set(s.asin, {
+      asin: s.asin,
+      marketplace: capture.marketplace,
+      node: capture.node,
+      capture_date: capture.date,
+      rank: s.rank,
+      title: s.title,
+      rating: s.rating ?? null,
+      reviews: s.reviews ?? null,
+    });
+  }
+  const obsRows = [...obsByAsin.values()];
+  if (!obsRows.length) return {};
+  const { error: obsErr } = await db()
+    .from("kb_asin_obs")
+    .upsert(obsRows, { onConflict: "asin,marketplace,node,capture_date", ignoreDuplicates: true });
+  if (obsErr) {
+    return {
+      obsError: missingSchema(obsErr.message)
+        ? `kb_asin_obs not provisioned — run scripts/kbeauty-history.sql (${obsErr.message})`
+        : `kb_asin_obs insert failed: ${obsErr.message}`,
+    };
+  }
+  return {};
 }
 
-export async function putRun(run: ShelfRun): Promise<void> {
-  const { error } = await db().from("kb_run").insert({
+/**
+ * Record a run. Carries the node once the column exists. Until the SQL has
+ * been run: a ROOT-node row falls back to the pre-migration shape (the root is
+ * the only thing older rows can mean), and a row for any other node is NOT
+ * written — filing it without a node would label a face-node failure as a
+ * root-node failure on that date. The skip is returned, never thrown, so the
+ * ladder that was just banked is never reported as a store error.
+ */
+export async function putRun(run: ShelfRun): Promise<{ note?: string }> {
+  const base = {
     marketplace: run.marketplace,
     capture_date: run.captureDate,
     status: run.status,
     slots: run.slots,
     titled: run.titled,
     error: run.error ?? null,
-  });
-  if (error) throw new Error(`kb_run insert failed: ${error.message}`);
+  };
+  const node = run.node ?? NODE;
+  const { error } = await db().from("kb_run").insert({ ...base, node });
+  if (!error) return {};
+  if (missingSchema(error.message)) {
+    if (node !== NODE) return { note: `kb_run row not written: kb_run.node not provisioned — run scripts/kbeauty-history.sql` };
+    const { error: legacyErr } = await db().from("kb_run").insert(base);
+    if (legacyErr) throw new Error(`kb_run insert failed: ${legacyErr.message}`);
+    return { note: "kb_run row written without a node column (pre-migration)" };
+  }
+  throw new Error(`kb_run insert failed: ${error.message}`);
 }
 
 /** The most recent N distinct capture dates that were banked for a marketplace. */
@@ -374,4 +444,129 @@ export async function hasBankedData(): Promise<boolean> {
   const { data, error } = await db().from("kb_slot").select("rank").limit(1);
   if (error) return false;
   return (data ?? []).length > 0;
+}
+
+export interface HistoryRead {
+  /** marketplace → capture date → ladder, hydrated with titles from the cache. */
+  captures: Record<string, Record<string, ShelfCapture>>;
+  /** Failed-run rows in the window — only used to explain missing days. */
+  runs: { marketplace: string; captureDate: string; status: string; error: string | null }[];
+  /** True when more failed-run rows exist than could be read; the OLDEST
+   *  failures then render as "unread" rather than with their reason. */
+  runsTruncated: boolean;
+  /** Number of calendar days the read covered. */
+  windowDays: number;
+}
+
+/** Default and ceiling for the history window. 180 days keeps every market's
+ *  read at ≤ 18,000 rows — 18 pages — well under pageAll's 50-page backstop
+ *  (a whole-table read would have crossed it around day 100). */
+export const HISTORY_WINDOW_DAYS = 180;
+
+function isoDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Every banked ladder for one node over the window, per marketplace.
+ *
+ * The marketplace list is the collector's own table (MARKETS), never
+ * discovered from a sample of kb_slot: an unordered `limit 1000` over a
+ * 90,000-row window returns ten ladders from whichever market Postgres reaches
+ * first, and any other market would silently vanish from the whole history.
+ * A market with no rows in the window simply yields no ladders.
+ *
+ * Paged PER MARKETPLACE, concurrently, on the market's own unique key
+ * (capture_date, rank) so the row count per call is bounded by the window, not
+ * by the table's age. Titles are hydrated from the CURRENT cache, uniformly
+ * across every date, so older and newer days get identical attribution
+ * coverage — the only honest way to compare them (the bare-slot count per day
+ * still shows what the cache cannot name).
+ *
+ * Every ladder in the window is returned, including short or partial ones:
+ * validation runs at read time in `buildHistory`, so a ladder that fails it is
+ * labelled a failed day with its reason rather than silently omitted.
+ */
+export async function getHistory(node: string, windowDays = HISTORY_WINDOW_DAYS): Promise<HistoryRead> {
+  const days = Math.min(HISTORY_WINDOW_DAYS, Math.max(1, windowDays));
+  const since = isoDaysAgo(days);
+
+  const cacheRows = await readAsinCache();
+  const cache = new Map<string, Partial<ShelfSlot>>();
+  for (const r of cacheRows)
+    cache.set(`${r.marketplace}|${r.asin}`, {
+      title: r.title ?? undefined,
+      rating: r.rating ?? undefined,
+      reviews: r.reviews ?? undefined,
+    });
+
+  const perMarket = await Promise.all(
+    MARKETS.map(async (cfg) => {
+      const m = cfg.marketplace;
+      const rows = await pageAll<{ capture_date: string; rank: number; asin: string }>(
+        `kb_slot history read (${m})`,
+        (from, to) =>
+          db()
+            .from("kb_slot")
+            .select("capture_date,rank,asin", { count: "exact" })
+            .eq("node", node)
+            .eq("marketplace", m)
+            .gte("capture_date", since)
+            .order("capture_date", { ascending: true })
+            .order("rank", { ascending: true })
+            .range(from, to),
+      );
+      const byDate: Record<string, ShelfCapture> = {};
+      for (const r of rows) {
+        const cap = (byDate[r.capture_date] ??= { marketplace: m, node, date: r.capture_date, expectedSlots: DEPTH, slots: [] });
+        cap.slots.push({ rank: r.rank, asin: r.asin, ...(cache.get(`${m}|${r.asin}`) ?? {}) });
+      }
+      return [m, byDate] as const;
+    }),
+  );
+  const captures: Record<string, Record<string, ShelfCapture>> = {};
+  for (const [m, byDate] of perMarket) if (Object.keys(byDate).length) captures[m] = byDate;
+
+  const { runs, truncated } = await readRuns(node, since);
+  return { captures, runs, runsTruncated: truncated, windowDays: days };
+}
+
+/**
+ * FAILED run rows for the window — the calendar only ever uses a run row to
+ * explain a missing day, so ok rows are not read at all.
+ *
+ * Bounded by PostgREST's 1,000-row ceiling, which caps an explicit `.limit`
+ * too, so the read is ordered NEWEST FIRST: if the window ever holds more than
+ * a thousand failures, the rows that fall off are the oldest, and the caller
+ * is told (`truncated`) so it can say so. Tolerates the pre-migration kb_run
+ * shape: without a node column every row is the root node's, and other nodes
+ * have none.
+ */
+const RUNS_CEILING = 1000;
+async function readRuns(node: string, since: string): Promise<{ runs: HistoryRead["runs"]; truncated: boolean }> {
+  type Row = { marketplace: string; capture_date: string; status: string; error: string | null };
+  const shape = (rows: Row[], count: number | null) => ({
+    runs: rows.map((r) => ({ marketplace: r.marketplace, captureDate: r.capture_date, status: r.status, error: r.error })),
+    truncated: count != null && count > rows.length,
+  });
+  const { data, error, count } = await db()
+    .from("kb_run")
+    .select("marketplace,capture_date,status,error,node", { count: "exact" })
+    .eq("node", node)
+    .eq("status", "error")
+    .gte("capture_date", since)
+    .order("capture_date", { ascending: false })
+    .limit(RUNS_CEILING);
+  if (!error) return shape((data ?? []) as Row[], count);
+  if (!missingSchema(error.message)) throw new Error(`kb_run read failed: ${error.message}`);
+  if (node !== NODE) return { runs: [], truncated: false };
+  const legacy = await db()
+    .from("kb_run")
+    .select("marketplace,capture_date,status,error", { count: "exact" })
+    .eq("status", "error")
+    .gte("capture_date", since)
+    .order("capture_date", { ascending: false })
+    .limit(RUNS_CEILING);
+  if (legacy.error) throw new Error(`kb_run read failed: ${legacy.error.message}`);
+  return shape((legacy.data ?? []) as Row[], legacy.count);
 }

@@ -1,15 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MARKETS, collectMarket } from "@/lib/kbeauty/collector";
+import { NODES, nodeByKey } from "@/lib/kbeauty/nodes";
 import { putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
+import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
-/** Wall-clock budget. Ten upstream fetches plus writes; a slow marketplace must
- *  not starve the ones after it, so the run banks incrementally and returns a
- *  200 with a partial summary rather than a 504 that banks nothing. */
-const RUN_BUDGET_MS = 100_000;
+/** Wall-clock budget for STARTING a lane. Two nodes × five marketplaces × two
+ *  pages plus writes and snapshot uploads; a slow marketplace must not starve
+ *  the ones after it, so the run banks incrementally and returns a 200 with a
+ *  partial summary rather than a 504 that banks nothing. The 100 s of headroom
+ *  under maxDuration covers one worst-case lane: two attempts of 20 s fetches
+ *  plus every store round-trip at its 15 s ceiling. */
+const RUN_BUDGET_MS = 200_000;
+/** Past this, nothing but the response is attempted — not even a skipped-lane
+ *  run row, which on a stalled store could itself outlive the function. */
+const HARD_STOP_MS = maxDuration * 1000 - 20_000;
 const FETCH_TIMEOUT_MS = 20_000;
 
 /** Local calendar date in Asia/Seoul — the operator's timezone, so a "day" in
@@ -21,11 +29,23 @@ function captureDate(): string {
 /**
  * Daily Amazon shelf collector.
  *
- * Fetches the Top-100 ladder for each marketplace, validates it, and banks the
- * raw slots plus any newly-seen product detail. Per-marketplace isolation is
- * deliberate: one dark marketplace is recorded as an error row and the others
- * still bank, because a partial day of real data beats no day at all — and the
- * UI already renders an unread marketplace as unread rather than as empty.
+ * For each browse node and each marketplace: fetch the Top-100 ladder, validate
+ * it, bank the raw slots, the day's per-listing observations and any newly-seen
+ * product detail, then store the pages that were read. Per-(node, marketplace)
+ * isolation is deliberate: one dark lane is recorded as an error row and the
+ * others still bank, because a partial day of real data beats no day at all —
+ * and the UI renders an unread lane as unread rather than as empty.
+ *
+ * WRITE ORDER IS PRIORITY ORDER, AND EACH WRITE IS ISOLATED. The ladder first
+ * (its failure is the lane's failure), then the run row, then the raw pages.
+ * Once the ladder is banked the lane counts as banked whatever happens after:
+ * a run-row or snapshot failure is named in the summary, never allowed to
+ * relabel a banked ladder as a store error. The observation append inside
+ * putCapture reports rather than throws for the same reason.
+ *
+ * FAIL LOUD WHEN NOTHING BANKED. Per-lane isolation must not turn a
+ * misconfigured store into a green run: if no lane banked and at least one
+ * failed in the store, the response is a 500 with the same summary.
  *
  * Nothing derived is stored. Brand attribution and every roll-up happen at read
  * time against the live universe map, so adding a brand later retro-fits the
@@ -41,77 +61,124 @@ export async function GET(req: NextRequest) {
   // parser against live markup before trusting a write, and probing from the
   // deploy's own IPs whether Amazon serves us at all — the answer differs
   // between a residential machine and Vercel's AWS ranges.
+  // ?node=<key> restricts a run (dry or real) to one node.
   const dry = req.nextUrl.searchParams.get("dry") === "1";
+  const only = req.nextUrl.searchParams.get("node");
+  const nodes = only ? [nodeByKey(only)].filter((n): n is NonNullable<typeof n> => !!n) : NODES;
+  if (only && nodes.length === 0) return NextResponse.json({ error: `unknown node: ${only}` }, { status: 400 });
+
   const startedAt = Date.now();
+  const elapsed = () => Date.now() - startedAt;
   const date = captureDate();
   const summary: Record<string, unknown>[] = [];
   let banked = 0;
   let dark = 0;
 
-  try {
+  for (const node of nodes) {
     for (const cfg of MARKETS) {
-      if (Date.now() - startedAt > RUN_BUDGET_MS) {
-        summary.push({ marketplace: cfg.marketplace, status: "skipped", reason: "run budget" });
+      const lane = { node: node.key, marketplace: cfg.marketplace };
+      if (elapsed() > RUN_BUDGET_MS) {
+        const row: Record<string, unknown> = { ...lane, status: "skipped", reason: "run budget" };
+        // A skipped lane is still a fact about the day: record it so the
+        // calendar can say "not read: run budget" instead of nothing — unless
+        // even that write could outlive the function.
+        if (!dry && elapsed() < HARD_STOP_MS) {
+          try {
+            const { note } = await putRun({
+              marketplace: cfg.marketplace, node: node.key, captureDate: date, status: "error",
+              slots: 0, titled: 0, error: "skipped: run budget",
+            });
+            if (note) row.runNote = note;
+          } catch (e) {
+            row.runError = String(e);
+          }
+        }
+        summary.push(row);
         continue;
       }
-      const result = await collectMarket(cfg, date, FETCH_TIMEOUT_MS);
+      const result = await collectMarket(cfg, date, FETCH_TIMEOUT_MS, node);
       const titled = result.capture?.slots.filter((s) => s.title).length ?? 0;
 
       if (!result.capture) {
+        if (result.attempts === 0) {
+          summary.push({ ...lane, status: "not_configured" });
+          continue;
+        }
         dark += 1;
-        summary.push({
-          marketplace: cfg.marketplace, status: "error",
-          error: result.error, attempts: result.attempts,
-        });
-        if (dry) continue;
-        // Record the failure so the board can say "unread" with a date, rather
-        // than silently showing yesterday as if it were today.
-        await putRun({
-          marketplace: cfg.marketplace, captureDate: date, status: "error",
-          slots: 0, titled: 0, error: result.error,
-        });
+        const row: Record<string, unknown> = { ...lane, status: "error", error: result.error, attempts: result.attempts };
+        if (dry) {
+          summary.push(row);
+          continue;
+        }
+        // Record the failure so the board can say "unread" with a reason,
+        // rather than silently showing yesterday as if it were today.
+        try {
+          const { note } = await putRun({
+            marketplace: cfg.marketplace, node: node.key, captureDate: date, status: "error",
+            slots: 0, titled: 0, error: result.error,
+          });
+          if (note) row.runNote = note;
+        } catch (e) {
+          row.runError = String(e);
+        }
+        // Failed pages are the only evidence of why a day is a hole.
+        if (result.pages.length && elapsed() < RUN_BUDGET_MS) {
+          try {
+            row.snapshot = (await putRawPages(node.key, cfg.marketplace, date, result.pages, false)).stored;
+          } catch (e) {
+            row.snapshotError = String(e);
+          }
+        }
+        summary.push(row);
         continue;
       }
 
       if (dry) {
-        summary.push({
-          marketplace: cfg.marketplace, status: "ok",
-          slots: result.capture.slots.length, titled, attempts: result.attempts,
-        });
+        summary.push({ ...lane, status: "ok", slots: result.capture.slots.length, titled, attempts: result.attempts });
         continue;
       }
 
-      // Per-marketplace isolation: a write failure here must not abort the
-      // markets after it. A partial day of real data beats no day at all, and
-      // the board already renders a missing market as unread rather than empty.
+      // The ladder. Its failure is the lane's failure — and the only one.
+      let obsError: string | undefined;
       try {
-        await putCapture(result.capture);
-        await putRun({
-          marketplace: cfg.marketplace, captureDate: date, status: "ok",
-          slots: result.capture.slots.length, titled,
-        });
-        banked += 1;
-        summary.push({
-          marketplace: cfg.marketplace, status: "ok",
-          slots: result.capture.slots.length, titled, attempts: result.attempts,
-        });
+        ({ obsError } = await putCapture(result.capture));
       } catch (e) {
         dark += 1;
-        summary.push({ marketplace: cfg.marketplace, status: "store_error", error: String(e) });
+        summary.push({ ...lane, status: "store_error", error: String(e) });
+        continue;
       }
+      banked += 1;
+      const row: Record<string, unknown> = {
+        ...lane, status: "ok", slots: result.capture.slots.length, titled, attempts: result.attempts,
+      };
+      if (obsError) row.obsError = obsError;
+      // The run row and the snapshot: named if they fail, never fatal.
+      try {
+        const { note } = await putRun({
+          marketplace: cfg.marketplace, node: node.key, captureDate: date, status: "ok",
+          slots: result.capture.slots.length, titled,
+        });
+        if (note) row.runNote = note;
+      } catch (e) {
+        row.runError = String(e);
+      }
+      if (elapsed() < RUN_BUDGET_MS) {
+        try {
+          row.snapshot = (await putRawPages(node.key, cfg.marketplace, date, result.pages, true)).stored;
+        } catch (e) {
+          row.snapshotError = String(e);
+        }
+      } else {
+        row.snapshotError = "skipped: run budget";
+      }
+      summary.push(row);
     }
-
-    return NextResponse.json({
-      ok: true, dry, date, banked, dark,
-      elapsedMs: Date.now() - startedAt,
-      markets: summary,
-    });
-  } catch (e) {
-    // Fail loud — a store misconfiguration (the grants gotcha) must be a 500 in
-    // the logs, not a green run that banked nothing.
-    return NextResponse.json(
-      { error: String(e), date, banked, dark, markets: summary },
-      { status: 500 },
-    );
   }
+
+  const storeFailed = summary.some((r) => r.status === "store_error");
+  const body = { ok: dry || banked > 0 || !storeFailed, dry, date, banked, dark, elapsedMs: elapsed(), lanes: summary };
+  // Fail loud — a store misconfiguration (the grants gotcha) must be a 500 in
+  // the logs, not a green run that banked nothing.
+  const status = !dry && banked === 0 && storeFailed ? 500 : 200;
+  return NextResponse.json(body, { status });
 }

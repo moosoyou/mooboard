@@ -6,17 +6,20 @@ import { RankArrows } from "./RankArrows";
 import { Silicon2Billboard } from "./Silicon2Billboard";
 import { KBeautyUniversePanel } from "./KBeautyUniversePanel";
 import { UnmappedPanel } from "./UnmappedPanel";
+import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 
-type Tab = "skus" | "bump" | "ranking" | "universe" | "unmapped";
+type Tab = "skus" | "bump" | "history" | "ranking" | "universe" | "unmapped";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "skus", label: "Charting SKUs" },
   { id: "bump", label: "Rank movement" },
+  // The window, where the two tabs above are the latest pair.
+  { id: "history", label: "Shelf history" },
   { id: "ranking", label: "Silicon2 brand ranking" },
   { id: "universe", label: "Universe" },
   // Last on purpose: it is the map's maintenance view, not a read of the market.
@@ -65,11 +68,13 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             ? ladders.data?.source === "banked"
               ? `5 marketplaces · banked ${ladders.data.capturedAt ?? ""}`
               : "5 marketplaces · demo snapshot, collector not yet run"
-            : tab === "ranking"
-              ? "Annual · Silicon2 IR"
-              : tab === "unmapped"
-                ? "Brands the map doesn’t know"
-                : "Coverage map"}
+            : tab === "history"
+              ? "Last 180 banked days · longevity and trend"
+              : tab === "ranking"
+                ? "Annual · Silicon2 IR"
+                : tab === "unmapped"
+                  ? "Brands the map doesn’t know"
+                  : "Coverage map"}
         </span>
       </nav>
 
@@ -94,6 +99,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           ) : (
             <RankArrows captures={latest} priors={prior} onSelect={onSelect} />
           ))}
+        {tab === "history" && <ShelfHistoryPanel onSelect={onSelect} />}
         {tab === "ranking" && <Silicon2Billboard onSelect={onSelect} />}
         {tab === "universe" && <KBeautyUniversePanel onSelect={onSelect} />}
         {tab === "unmapped" && <UnmappedPanel />}

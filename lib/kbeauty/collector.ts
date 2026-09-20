@@ -3,6 +3,7 @@ import "server-only";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import { validateCapture } from "./shelf";
 import { MARKETS, type MarketConfig } from "./marketplaces";
+import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
 
 /**
  * Amazon Best Sellers collector.
@@ -24,6 +25,11 @@ import { MARKETS, type MarketConfig } from "./marketplaces";
  * Amazon blocks the deploy, the correct outcome is that the lane goes dark and
  * the UI says so — routing around a block would turn a passive ToS breach into
  * deliberate circumvention, and would mean the lane could never honestly fail.
+ *
+ * RAW PAGES ARE RETURNED, not only the parse. The parser has been wrong before
+ * (hex entities, the French rating label) and a parse that is wrong on the day
+ * is wrong forever unless the page it read is kept. The cron stores each page
+ * gzipped so any later parser fix can be applied to the whole history.
  */
 
 /** The marketplace table lives in `./marketplaces` (client-safe) so the UI can
@@ -36,15 +42,39 @@ import { MARKETS, type MarketConfig } from "./marketplaces";
  *  localised slug per market. */
 export { MARKETS, type MarketConfig };
 
-export const NODE = "beauty";
+/** The root node key — what every pre-existing view reads. */
+export const NODE = ROOT_NODE_KEY;
+export const ROOT_NODE: ShelfNode = NODES[0];
 export const DEPTH = 100;
 const PAGES = [1, 2];
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
-/** Rating + review count, across the locales we collect. */
-const RATING_RE =
-  /aria-label="([\d.,]+) (?:out of 5 stars|sur 5 étoiles|von 5 Sternen|de 5 estrellas|su 5 stelle)[,\s]+([\d.,]+)/;
+/**
+ * Rating + ratings count from the faceout's aria-label, across the locales we
+ * collect. Real labels, copied from live pages on 2026-09-19:
+ *   US/UK  4.6 out of 5 stars, 32,392 ratings
+ *   DE     4,4 von 5 Sternen, 45.095 Bewertungen
+ *   ES     4,4 de 5 estrellas, 9.233 calificaciones
+ *   FR     4,4 sur 5 étoiles, 45 064 évaluations   ← the spaces are U+00A0
+ *
+ * THE FRENCH TRAP. Amazon.fr writes NO-BREAK SPACES both inside the label
+ * ("5 étoiles") and as the thousands separator ("45 064"). An earlier version
+ * matched a literal space before "étoiles", so it never matched a French card:
+ * 55 days of French captures banked a null rating on every row, and the count
+ * for those days cannot be recovered from the parsed rows. Any whitespace
+ * class is accepted between tokens, and the count may contain spaces.
+ */
+const WS = "[\\s\\u00a0\\u202f]";
+/** The count is digit groups of exactly three joined by ONE separator (dot,
+ *  comma, any space), or a plain run of digits, and it must be followed by the
+ *  locale's count word (or the end of the label) — so an unexpected format
+ *  yields null rather than a truncated or joined integer. */
+const COUNT = `(\\d{1,3}(?:[.,\\s\\u00a0\\u202f]\\d{3})+|\\d+)(?=${WS}+(?:\\p{L}|&)|"|$)`;
+const RATING_RE = new RegExp(
+  `aria-label="([\\d.,]+)${WS}+(?:out of 5 stars|sur 5${WS}+(?:é|&eacute;|&#233;|&#xe9;)toiles|von 5${WS}+Sternen|de 5${WS}+estrellas|su 5${WS}+stelle)[,${WS.slice(1, -1)}]+${COUNT}`,
+  "u",
+);
 /** Any Amazon regional image CDN — EU markets serve from images-eu, US from
  *  images-na, and some slots from m.media-amazon. Missing one silently drops
  *  every thumbnail for those marketplaces. */
@@ -81,9 +111,23 @@ function decodeEntities(s: string): string {
   });
 }
 
-async function fetchPage(cfg: MarketConfig, pg: number, timeoutMs: number): Promise<string | null> {
+/**
+ * Rating and ratings count from one card's markup. Exported so the per-locale
+ * fixtures in `__tests__/collectorRatings.test.ts` pin the contract: a locale
+ * whose label this cannot parse must yield `null`, never a truncated integer.
+ */
+export function parseRating(segment: string): { rating: number; reviews: number } | null {
+  const m = RATING_RE.exec(segment);
+  if (!m) return null;
+  const rating = Number(m[1].replace(",", "."));
+  const reviews = Number(m[2].replace(/\D/g, ""));
+  if (!Number.isFinite(rating) || !Number.isFinite(reviews)) return null;
+  return { rating, reviews };
+}
+
+async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs: number): Promise<string | null> {
   try {
-    const res = await fetch(`https://www.${cfg.domain}/gp/bestsellers/${NODE}/?pg=${pg}`, {
+    const res = await fetch(`https://www.${cfg.domain}/gp/bestsellers/${path}/?pg=${pg}`, {
       headers: {
         "User-Agent": UA,
         "Accept-Language": `${cfg.locale},en;q=0.8`,
@@ -99,8 +143,16 @@ async function fetchPage(cfg: MarketConfig, pg: number, timeoutMs: number): Prom
   }
 }
 
-/** Parse one page into (rank → ASIN) plus whatever detail was server-rendered. */
-function parsePage(html: string): { ladder: [number, string][]; detail: Map<string, Partial<ShelfSlot>> } {
+/**
+ * Parse one page into (rank → ASIN) plus whatever detail was server-rendered.
+ *
+ * Each card's detail is read from ITS OWN segment: the slice from its
+ * `data-asin` marker to the next card's. An earlier version scanned a fixed
+ * 9,000-character window, which spans about three cards, so a card with no
+ * rating label inherited the next card's rating and count. Exported for the
+ * adjacent-card fixture in the tests.
+ */
+export function parsePage(html: string): { ladder: [number, string][]; detail: Map<string, Partial<ShelfSlot>> } {
   const ladder: [number, string][] = [];
   const m = LADDER_RE.exec(html);
   if (m) {
@@ -120,19 +172,21 @@ function parsePage(html: string): { ladder: [number, string][]; detail: Map<stri
 
   const detail = new Map<string, Partial<ShelfSlot>>();
   const asinRe = /data-asin="([A-Z0-9]{10})"/g;
+  const marks: { asin: string; at: number }[] = [];
   let a: RegExpExecArray | null;
-  while ((a = asinRe.exec(html))) {
-    const asin = a[1];
+  while ((a = asinRe.exec(html))) marks.push({ asin: a[1], at: a.index });
+  for (const [i, { asin, at }] of marks.entries()) {
     if (detail.has(asin)) continue;
-    const seg = html.slice(a.index, a.index + 9000);
+    const end = Math.min(marks[i + 1]?.at ?? html.length, at + 9000);
+    const seg = html.slice(at, end);
     const t = TITLE_RE.exec(seg);
     if (!t) continue;
-    const ar = RATING_RE.exec(seg);
+    const ar = parseRating(seg);
     const im = IMAGE_RE.exec(seg);
     detail.set(asin, {
       title: decodeEntities(t[1]).trim(),
-      rating: ar ? Number(ar[1].replace(",", ".")) : undefined,
-      reviews: ar ? Number(ar[2].replace(/[^\d]/g, "")) : undefined,
+      rating: ar?.rating,
+      reviews: ar?.reviews,
       image: im ? im[1] : undefined,
     });
   }
@@ -141,25 +195,50 @@ function parsePage(html: string): { ladder: [number, string][]; detail: Map<stri
 
 export interface CollectResult {
   marketplace: string;
+  node: string;
   capture: ShelfCapture | null;
   /** Populated when the capture could not be trusted. */
   error?: string;
   attempts: number;
+  /** Raw HTML of the pages read on the final attempt, each with its Amazon
+   *  page number — kept so a later parser fix can be replayed against what was
+   *  actually served. A page whose fetch failed is simply absent, by number. */
+  pages: { page: number; html: string }[];
+}
+
+/** Keep the page number with the HTML; a null fetch leaves a hole by number,
+ *  never a renumbering of the pages that did arrive. */
+function numberPages(pages: (string | null)[]): { page: number; html: string }[] {
+  return PAGES.flatMap((page, i) => (pages[i] == null ? [] : [{ page, html: pages[i]! }]));
 }
 
 /**
- * Collect one marketplace: fetch both pages, assemble, validate. One retry on
- * an unusable result — the observed failure mode is a 200 with no ladder, which
- * a retry fixes. Two failures means the lane is dark for this run.
+ * Collect one marketplace for one node: fetch both pages, assemble, validate.
+ * One retry on an unusable result — the observed failure mode is a 200 with no
+ * ladder, which a retry fixes. Two failures means the lane is dark for this run.
+ *
+ * A node with no path for this marketplace is reported as such and never
+ * fetched: an unconfigured market is an honest "not collected", not a failure.
  */
 export async function collectMarket(
   cfg: MarketConfig,
   date: string,
   timeoutMs = 25_000,
+  node: ShelfNode = ROOT_NODE,
 ): Promise<CollectResult> {
+  const path = node.paths[cfg.marketplace];
+  if (!path)
+    return { marketplace: cfg.marketplace, node: node.key, capture: null, error: "not configured for this node", attempts: 0, pages: [] };
+
+  let lastPages: { page: number; html: string }[] = [];
+  const reasons: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const pages = await Promise.all(PAGES.map((pg) => fetchPage(cfg, pg, timeoutMs)));
-    if (pages.some((p) => p == null)) continue;
+    const pages = await Promise.all(PAGES.map((pg) => fetchPage(cfg, path, pg, timeoutMs)));
+    lastPages = numberPages(pages);
+    if (pages.some((p) => p == null)) {
+      reasons.push(`attempt ${attempt}: fetch failed (page ${PAGES.filter((_, i) => pages[i] == null).join(", ")})`);
+      continue;
+    }
 
     const ladder: [number, string][] = [];
     const detail = new Map<string, Partial<ShelfSlot>>();
@@ -177,21 +256,15 @@ export async function collectMarket(
     }));
     const capture: ShelfCapture = {
       marketplace: cfg.marketplace,
-      node: NODE,
+      node: node.key,
       date,
       expectedSlots: DEPTH,
       slots,
     };
     const rejected = validateCapture(capture);
-    if (!rejected) return { marketplace: cfg.marketplace, capture, attempts: attempt };
-    // Retry once; if the second attempt also fails, report the reason.
-    if (attempt === 2)
-      return {
-        marketplace: cfg.marketplace,
-        capture: null,
-        error: `${rejected.reason}: ${rejected.detail}`,
-        attempts: attempt,
-      };
+    if (!rejected) return { marketplace: cfg.marketplace, node: node.key, capture, attempts: attempt, pages: lastPages };
+    // Retry once; the recorded error names what happened on BOTH attempts.
+    reasons.push(`attempt ${attempt}: ${rejected.reason}: ${rejected.detail}`);
   }
-  return { marketplace: cfg.marketplace, capture: null, error: "fetch failed twice", attempts: 2 };
+  return { marketplace: cfg.marketplace, node: node.key, capture: null, error: reasons.join("; "), attempts: 2, pages: lastPages };
 }

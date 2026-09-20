@@ -1,0 +1,579 @@
+import { TAXONOMY_BREAK_CHURN, validateCapture, type ShelfCapture } from "./shelf";
+import type { Expression } from "./types";
+
+/**
+ * Shelf history — longevity and trend, computed from every banked ladder.
+ *
+ * `diffShelf` reads the latest PAIR; this module reads the WINDOW. Everything
+ * here is arithmetic on raw ranks: which listing held which rank on which day,
+ * rolled up to brand and to the owner that was true on that day. Nothing is
+ * forecast, nothing is interpolated, and the derivation runs at read time so a
+ * brand mapped tomorrow retro-fits the whole history.
+ *
+ * FOUR HONESTY RULES this module encodes, each learned against the live store:
+ *
+ *  1. OBSERVED MEANS A LADDER THAT PASSES VALIDATION. The observed-day set is
+ *     derived from kb_slot itself, not from kb_run: two ladders are banked with
+ *     no ok run row, and five run rows are duplicates. kb_run only supplies the
+ *     REASON a day is missing (short ladder, empty body), so a hole in the strip
+ *     can say why it is a hole. Days with neither are "unread", never zero.
+ *
+ *  2. RUNS COUNT CONSECUTIVE OBSERVED DAYS, AND ARE CUT WHERE CONTINUITY IS
+ *     UNOBSERVABLE. An unread day between two observed days is not credited as
+ *     a day (presence is counted on observed days only), and it does not by
+ *     itself cut a run — a listing at #5 on Monday and #5 on Wednesday is a
+ *     two-day run of observations. What cuts a run is turnover the ladder
+ *     cannot vouch for: a pair of observed days whose churn exceeds
+ *     TAXONOMY_BREAK_CHURN (a reshuffle if adjacent, "continuity unobservable"
+ *     if a gap lies between). Presence stays exact on both days.
+ *
+ *  3. CENSORING IS PRINTED. A listing present on the market's first observed
+ *     day may have been there for months; its tenure is "≥ N", never "N".
+ *
+ *  4. HERO SHARE IS A BOUND ONLY WHEN THE BOUND IS ESTABLISHED. Bare slots
+ *     (rank + ASIN, no title) are missing from every denominator. "≤ x%" is
+ *     only true when, on EVERY observed day, the window hero itself outranked
+ *     every bare slot (or there was none): then no hidden listing can out-weigh
+ *     the hero and the printed share bounds every listing's true share. On any
+ *     other window the figure is simply the share among ATTRIBUTED listings —
+ *     a persistent bare slot in the blind 31–50 band can out-weigh a rotating
+ *     hero. Both readings are returned; the UI must say which it is showing.
+ */
+
+export const DURABLE_RESIDENCY = 0.75;
+export const TRANSIENT_RESIDENCY = 0.25;
+export const TOP_BAND = 10;
+export const DEPTH = 100;
+/** A seven-observed-day window needs at least this many days present to state a median. */
+export const WINDOW_OK_DAYS = 4;
+/** Two windows are comparable only if their bare-slot means differ by less than this. */
+export const BARE_TOLERANCE = 2.5;
+
+export type DayState = "observed" | "failed" | "unread";
+
+export interface CalendarDay {
+  date: string;
+  state: DayState;
+  /** For `failed`: the collector's reason, when a run row recorded one. */
+  reason?: string;
+}
+
+export interface ContinuityBreak {
+  /** The later of the two observed days. */
+  date: string;
+  /** `reshuffle` = calendar-adjacent pair over the churn threshold (the node
+   *  was reordered). `continuity_unobservable` = a gap-spanning pair over the
+   *  threshold — the turnover may be real or may be days we did not see. */
+  kind: "reshuffle" | "continuity_unobservable";
+  churn: number;
+}
+
+export interface MarketCalendar {
+  marketplace: string;
+  days: CalendarDay[];
+  /** Observed dates, ascending. */
+  observed: string[];
+  breaks: ContinuityBreak[];
+}
+
+export interface BackdropDay {
+  date: string;
+  /** Attributed K-brand slots — a FLOOR while `bare` > 0. */
+  k: number;
+  /** Slots with no title yet; their brand is unknowable. */
+  bare: number;
+  /** Attributed slots among ranks 1–30. Exact only when `top30Complete`. */
+  k30: number;
+  /** Bare slots among ranks 1–30 — the reason `top30Complete` is false. */
+  bare30: number;
+  top30Complete: boolean;
+  /** owner id → attributed slots that day. */
+  owners: Record<string, number>;
+}
+
+export interface ListingTenure {
+  asin: string;
+  brand: string;
+  title?: string;
+  /** Observed days credited to THIS owner. */
+  days: number;
+  residency: number;
+  /** Longest run of consecutive observed days, cut at continuity breaks. */
+  longest: number;
+  /** Trailing run ending on the latest observed day; 0 if absent then. */
+  current: number;
+  peak: number;
+  /** First and last observed day the listing held a rank — on the ladder at
+   *  all, whichever owner was credited. */
+  first: string;
+  last: string;
+  /** On the ladder on the market's first observed day — tenure is "≥ days". */
+  censored: boolean;
+  /** Credited to this owner on the latest observed day. */
+  onLatest: boolean;
+  latestRank: number | null;
+  top10Days: number;
+  /** Rank per observed day (aligned with MarketCalendar.observed); null = not
+   *  credited to this owner that day. */
+  ranks: (number | null)[];
+  /** Observed-day indices on which the listing held a rank but was credited to
+   *  a DIFFERENT owner (an ownership era boundary inside the window). Never
+   *  render these as "absent". */
+  elsewhere: number[];
+  /** Rank-weighted slot-days, weight = DEPTH − rank + 1. */
+  weight: number;
+}
+
+export interface SeriesDay {
+  date: string;
+  slots: number;
+  best: number | null;
+  /** Bare slots on the whole ladder that day — the coverage caveat, on the same row. */
+  bare: number;
+}
+
+export interface MarketPresence {
+  marketplace: string;
+  observed: number;
+  presenceDays: number;
+  slotDays: number;
+  listingCount: number;
+  /** Listings with residency ≥ DURABLE_RESIDENCY that are ALSO credited on the
+   *  latest observed day. A listing that held the chart for most of the window
+   *  and then left is not durable today; label it that way. */
+  durable: number;
+  transient: number;
+  best: number;
+  latestSlots: number;
+  latestBest: number | null;
+  bareLatest: number;
+  /** Share of the owner's rank-weighted slot-days held by its top listing
+   *  (the window hero), among attributed listings only. */
+  heroShare: number | null;
+  heroAsin?: string;
+  heroTitle?: string;
+  /** Observed days on which the window hero outranked every bare slot on the
+   *  ladder (or there was none). When this equals `observed` the share is an
+   *  upper bound ("≤"); otherwise it is a share among attributed listings. */
+  boundDays: number;
+  top10Days: number;
+  /** Continuity breaks in this market — the reasons a run was cut and a
+   *  7-vs-7 comparison may be withheld. */
+  breaks: ContinuityBreak[];
+  series: SeriesDay[];
+  listings: ListingTenure[];
+}
+
+export interface OwnerHistory {
+  id: string;
+  name: string;
+  ticker?: string;
+  listed: boolean;
+  expression: Expression;
+  ipoStatus?: string;
+  brands: string[];
+  markets: Record<string, MarketPresence>;
+}
+
+export interface ShelfHistory {
+  node: string;
+  window: { first: string; last: string; dates: string[] };
+  markets: string[];
+  calendar: Record<string, MarketCalendar>;
+  backdrop: Record<string, BackdropDay[]>;
+  owners: OwnerHistory[];
+  /** Share of banked slot-rows with no title, by rank band — where blindness lives. */
+  blindByBand: Record<"1-30" | "31-50" | "51-80" | "81-100", number>;
+  attributedSlotDays: number;
+  totalSlotDays: number;
+}
+
+export interface OwnerRef {
+  id: string;
+  name: string;
+  ticker?: string;
+  listed: boolean;
+  expression: Expression;
+  ipoStatus?: string;
+}
+
+export interface HistoryInput {
+  node: string;
+  /** market → date → banked ladder (slots hydrated with titles where known). */
+  captures: Record<string, Record<string, ShelfCapture>>;
+  /** Run rows, used ONLY to explain missing days. */
+  runs: { marketplace: string; captureDate: string; status: string; error?: string | null }[];
+  /** brand for a title, or null when unattributed. */
+  attribute: (title: string) => string | null;
+  /** owner of a brand as of a date, or null when the map cannot say. */
+  resolve: (brand: string, date: string) => OwnerRef | null;
+}
+
+/** Every calendar day from `first` to `last`, inclusive. */
+export function calendarDates(first: string, last: string): string[] {
+  const out: string[] = [];
+  const end = Date.parse(`${last}T00:00:00Z`);
+  for (let t = Date.parse(`${first}T00:00:00Z`); t <= end; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+const weightOf = (rank: number) => Math.max(0, DEPTH - rank + 1);
+
+export function bandOf(rank: number): "1-30" | "31-50" | "51-80" | "81-100" {
+  return rank <= 30 ? "1-30" : rank <= 50 ? "31-50" : rank <= 80 ? "51-80" : "81-100";
+}
+
+/** Dedupe a ladder to one rank per ASIN (Amazon repeats some products across
+ *  its two pages); the best rank wins. */
+function dedupe(cap: ShelfCapture): Map<string, { rank: number; title?: string }> {
+  const m = new Map<string, { rank: number; title?: string }>();
+  for (const s of cap.slots) {
+    const cur = m.get(s.asin);
+    if (!cur || s.rank < cur.rank) m.set(s.asin, { rank: s.rank, title: s.title ?? cur?.title });
+    else if (!cur.title && s.title) cur.title = s.title;
+  }
+  return m;
+}
+
+function buildCalendar(
+  marketplace: string,
+  dates: string[],
+  caps: Record<string, ShelfCapture>,
+  runs: HistoryInput["runs"],
+): MarketCalendar {
+  const failReason = new Map<string, string>();
+  for (const r of runs) {
+    if (r.marketplace !== marketplace || r.status === "ok") continue;
+    // The first recorded reason wins; a retry's reason is not more informative.
+    if (!failReason.has(r.captureDate)) failReason.set(r.captureDate, r.error ?? "capture failed");
+  }
+  const days: CalendarDay[] = [];
+  const observed: string[] = [];
+  for (const d of dates) {
+    const cap = caps[d];
+    if (cap && !validateCapture(cap)) {
+      days.push({ date: d, state: "observed" });
+      observed.push(d);
+    } else if (cap) {
+      const why = validateCapture(cap)!;
+      days.push({ date: d, state: "failed", reason: `${why.reason}: ${why.detail}` });
+    } else if (failReason.has(d)) {
+      days.push({ date: d, state: "failed", reason: failReason.get(d) });
+    } else {
+      days.push({ date: d, state: "unread" });
+    }
+  }
+  // Continuity between consecutive observed days.
+  const breaks: ContinuityBreak[] = [];
+  for (let i = 1; i < observed.length; i++) {
+    const prev = dedupe(caps[observed[i - 1]]);
+    const cur = dedupe(caps[observed[i]]);
+    let gone = 0;
+    for (const a of prev.keys()) if (!cur.has(a)) gone++;
+    const churn = prev.size ? gone / prev.size : 0;
+    if (churn > TAXONOMY_BREAK_CHURN) {
+      breaks.push({
+        date: observed[i],
+        kind: dayDiff(observed[i - 1], observed[i]) === 1 ? "reshuffle" : "continuity_unobservable",
+        churn,
+      });
+    }
+  }
+  return { marketplace, days, observed, breaks };
+}
+
+/** Longest and trailing runs over the observed-day axis, cut at breaks. */
+function runsOf(ranks: (number | null)[], breakAt: Set<number>): { longest: number; current: number } {
+  let longest = 0;
+  let cur = 0;
+  for (let i = 0; i < ranks.length; i++) {
+    if (ranks[i] == null || breakAt.has(i)) cur = ranks[i] == null ? 0 : 1;
+    else cur += 1;
+    longest = Math.max(longest, cur);
+  }
+  let current = 0;
+  for (let i = ranks.length - 1; i >= 0; i--) {
+    if (ranks[i] == null) break;
+    current += 1;
+    if (breakAt.has(i)) break;
+  }
+  return { longest, current };
+}
+
+const EMPTY: ShelfHistory = {
+  node: "",
+  window: { first: "", last: "", dates: [] },
+  markets: [],
+  calendar: {},
+  backdrop: {},
+  owners: [],
+  blindByBand: { "1-30": 0, "31-50": 0, "51-80": 0, "81-100": 0 },
+  attributedSlotDays: 0,
+  totalSlotDays: 0,
+};
+
+/**
+ * Compute the whole ledger. Pure; every market is independent, and an owner's
+ * slot-days are credited per DAY to whoever owned the brand on that day.
+ */
+export function buildHistory(input: HistoryInput): ShelfHistory {
+  const markets = Object.keys(input.captures).filter((m) => Object.keys(input.captures[m]).length > 0).sort();
+  // The window spans every banked ladder AND every run row: a day on which
+  // every lane failed has no ladder, but it is a failed day, not a day that
+  // never happened.
+  const allDates = [...markets.flatMap((m) => Object.keys(input.captures[m])), ...input.runs.map((r) => r.captureDate)].sort();
+  if (markets.length === 0 || allDates.length === 0) return { ...EMPTY, node: input.node };
+  const dates = calendarDates(allDates[0], allDates[allDates.length - 1]);
+
+  const calendar: Record<string, MarketCalendar> = {};
+  const backdrop: Record<string, BackdropDay[]> = {};
+  const bandBare: Record<string, [number, number]> = { "1-30": [0, 0], "31-50": [0, 0], "51-80": [0, 0], "81-100": [0, 0] };
+  let attributedSlotDays = 0;
+  let totalSlotDays = 0;
+
+  interface ListingAcc { brand: string; title?: string; ranks: (number | null)[]; weight: number }
+  interface MarketAcc { series: Map<string, { slots: number; best: number }>; listings: Map<string, ListingAcc> }
+  const owners = new Map<string, { ref: OwnerRef; brands: Set<string>; markets: Map<string, MarketAcc> }>();
+  const ownerOf = new Map<string, OwnerRef | null>(); // `${brand}|${date}` memo
+  const resolveMemo = (brand: string, date: string) => {
+    const k = `${brand}|${date}`;
+    if (!ownerOf.has(k)) ownerOf.set(k, input.resolve(brand, date));
+    return ownerOf.get(k)!;
+  };
+  /** market → best bare rank per observed day (Infinity when no bare slot). */
+  const minBareByDay = new Map<string, Map<string, number>>();
+  /** market → asin → rank per observed day, for every ATTRIBUTED listing
+   *  regardless of which owner was credited — the ladder's own view. */
+  const ladderRanks = new Map<string, Map<string, (number | null)[]>>();
+
+  for (const m of markets) {
+    const caps = input.captures[m];
+    const cal = buildCalendar(m, dates, caps, input.runs);
+    calendar[m] = cal;
+    backdrop[m] = [];
+    const nObs = cal.observed.length;
+    const bareDay = new Map<string, number>();
+    minBareByDay.set(m, bareDay);
+    const lr = new Map<string, (number | null)[]>();
+    ladderRanks.set(m, lr);
+
+    cal.observed.forEach((d, di) => {
+      const ladder = dedupe(caps[d]);
+      let k = 0;
+      let bare = 0;
+      let k30 = 0;
+      let bare30 = 0;
+      let minBare = Infinity;
+      const ownersToday: Record<string, number> = {};
+
+      for (const [asin, { rank, title }] of ladder) {
+        totalSlotDays += 1;
+        const band = bandOf(rank);
+        bandBare[band][1] += 1;
+        if (!title) {
+          bare += 1;
+          bandBare[band][0] += 1;
+          if (rank <= 30) bare30 += 1;
+          minBare = Math.min(minBare, rank);
+          continue;
+        }
+        const brand = input.attribute(title);
+        if (!brand) continue;
+        attributedSlotDays += 1;
+        k += 1;
+        if (rank <= 30) k30 += 1;
+        const lrRow = lr.get(asin) ?? Array<number | null>(nObs).fill(null);
+        lr.set(asin, lrRow);
+        lrRow[di] = rank;
+        const ref = resolveMemo(brand, d) ?? {
+          id: "unresolved",
+          name: "Parent not established",
+          listed: false,
+          expression: "unresolved" as const,
+        };
+        ownersToday[ref.id] = (ownersToday[ref.id] ?? 0) + 1;
+        const o = owners.get(ref.id) ?? { ref, brands: new Set<string>(), markets: new Map<string, MarketAcc>() };
+        owners.set(ref.id, o);
+        o.brands.add(brand);
+        const ma = o.markets.get(m) ?? { series: new Map(), listings: new Map() };
+        o.markets.set(m, ma);
+        const day = ma.series.get(d) ?? { slots: 0, best: rank };
+        day.slots += 1;
+        day.best = Math.min(day.best, rank);
+        ma.series.set(d, day);
+        const li = ma.listings.get(asin) ?? { brand, title, ranks: Array<number | null>(nObs).fill(null), weight: 0 };
+        ma.listings.set(asin, li);
+        li.ranks[di] = rank;
+        li.weight += weightOf(rank);
+        li.title ??= title;
+      }
+      bareDay.set(d, minBare);
+      backdrop[m].push({ date: d, k, bare, k30, bare30, top30Complete: bare30 === 0, owners: ownersToday });
+    });
+  }
+
+  const ownersOut: OwnerHistory[] = [];
+  for (const [, o] of owners) {
+    const marketsOut: Record<string, MarketPresence> = {};
+    for (const [m, ma] of o.markets) {
+      const cal = calendar[m];
+      const obs = cal.observed;
+      const breakAt = new Set(cal.breaks.map((b) => obs.indexOf(b.date)));
+      const latest = obs[obs.length - 1];
+      const bareByDay = new Map(backdrop[m].map((b) => [b.date, b.bare]));
+      const bareDay = minBareByDay.get(m)!;
+      const lr = ladderRanks.get(m)!;
+      const listings: ListingTenure[] = [...ma.listings.entries()]
+        .map(([asin, li]) => {
+          const onLadder = lr.get(asin) ?? li.ranks;
+          const present = li.ranks.map((r, i) => (r == null ? null : i)).filter((i): i is number => i != null);
+          const anywhere = onLadder.map((r, i) => (r == null ? null : i)).filter((i): i is number => i != null);
+          const days = present.length;
+          const { longest, current } = runsOf(li.ranks, breakAt);
+          const ranksOnly = li.ranks.filter((r): r is number => r != null);
+          return {
+            asin,
+            brand: li.brand,
+            title: li.title,
+            days,
+            residency: obs.length ? days / obs.length : 0,
+            longest,
+            current,
+            peak: Math.min(...ranksOnly),
+            first: obs[anywhere[0]],
+            last: obs[anywhere[anywhere.length - 1]],
+            censored: onLadder[0] != null,
+            onLatest: li.ranks[obs.length - 1] != null,
+            latestRank: li.ranks[obs.length - 1],
+            top10Days: ranksOnly.filter((r) => r <= TOP_BAND).length,
+            ranks: li.ranks,
+            elsewhere: anywhere.filter((i) => li.ranks[i] == null),
+            weight: li.weight,
+          };
+        })
+        .sort((a, b) => b.weight - a.weight || a.asin.localeCompare(b.asin));
+      const totalW = listings.reduce((a, l) => a + l.weight, 0);
+      const hero = listings[0];
+      // The bound (rule 4): on every observed day, either no bare slot exists
+      // or the WINDOW hero is present and outranks the best bare slot.
+      const boundDays = obs.filter((d, i) => {
+        const mb = bareDay.get(d) ?? Infinity;
+        return mb === Infinity || (hero?.ranks[i] != null && hero.ranks[i]! < mb);
+      }).length;
+      const series: SeriesDay[] = obs.map((d) => {
+        const s = ma.series.get(d);
+        return { date: d, slots: s?.slots ?? 0, best: s?.best ?? null, bare: bareByDay.get(d) ?? 0 };
+      });
+      const presenceDays = series.filter((s) => s.slots > 0).length;
+      const latestDay = ma.series.get(latest);
+      marketsOut[m] = {
+        marketplace: m,
+        observed: obs.length,
+        presenceDays,
+        slotDays: series.reduce((a, s) => a + s.slots, 0),
+        listingCount: listings.length,
+        durable: listings.filter((l) => l.residency >= DURABLE_RESIDENCY && l.onLatest).length,
+        transient: listings.filter((l) => l.residency <= TRANSIENT_RESIDENCY).length,
+        best: Math.min(...listings.map((l) => l.peak)),
+        latestSlots: latestDay?.slots ?? 0,
+        latestBest: latestDay?.best ?? null,
+        bareLatest: bareByDay.get(latest) ?? 0,
+        heroShare: totalW > 0 && listings.length >= 2 ? hero.weight / totalW : null,
+        heroAsin: hero?.asin,
+        heroTitle: hero?.title,
+        boundDays,
+        top10Days: listings.reduce((a, l) => a + l.top10Days, 0),
+        breaks: cal.breaks,
+        series,
+        listings,
+      };
+    }
+    ownersOut.push({
+      id: o.ref.id,
+      name: o.ref.name,
+      ticker: o.ref.ticker,
+      listed: o.ref.listed,
+      expression: o.ref.expression,
+      ipoStatus: o.ref.ipoStatus,
+      brands: [...o.brands].sort(),
+      markets: marketsOut,
+    });
+  }
+  ownersOut.sort(
+    (a, b) =>
+      Object.values(b.markets).reduce((x, m) => x + m.slotDays, 0) - Object.values(a.markets).reduce((x, m) => x + m.slotDays, 0) ||
+      a.name.localeCompare(b.name),
+  );
+
+  const blindByBand = Object.fromEntries(
+    Object.entries(bandBare).map(([band, [b, t]]) => [band, t ? Math.round((1000 * b) / t) / 10 : 0]),
+  ) as ShelfHistory["blindByBand"];
+
+  return {
+    node: input.node,
+    window: { first: dates[0], last: dates[dates.length - 1], dates },
+    markets,
+    calendar,
+    backdrop,
+    owners: ownersOut,
+    blindByBand,
+    attributedSlotDays,
+    totalSlotDays,
+  };
+}
+
+export interface WindowComparison {
+  slotsPrior: number | null;
+  slotsLast: number | null;
+  bestPrior: number | null;
+  bestLast: number | null;
+  barePrior: number;
+  bareLast: number;
+  /** Both windows exist, no continuity break falls inside them, and their
+   *  bare-slot means are within BARE_TOLERANCE. */
+  comparable: boolean;
+  /** Why a comparison is withheld or a median is missing, when it is. */
+  reason?: string;
+}
+
+const median = (xs: (number | null)[]): number | null => {
+  const s = xs.filter((x): x is number => x != null).sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+};
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+/**
+ * Last seven observed days vs the seven before — medians, not a trend line.
+ * Withheld when a continuity break falls inside the fourteen days (the ladder
+ * was reshuffled, or a gap hides the turnover), and flagged not comparable
+ * when coverage (bare slots) differs enough to move the count on its own:
+ * recent days are systematically less hydrated than older ones, and a naive
+ * "last 14 vs first 14" reads that artefact as a company losing shelf. Best-
+ * rank medians additionally need WINDOW_OK_DAYS days present in each window.
+ */
+export function compareWindows(series: SeriesDay[], breaks: ContinuityBreak[] = []): WindowComparison | null {
+  if (series.length < 14) return null;
+  const last = series.slice(-7);
+  const prior = series.slice(-14, -7);
+  const barePrior = mean(prior.map((s) => s.bare));
+  const bareLast = mean(last.map((s) => s.bare));
+  const okPrior = prior.filter((s) => s.slots > 0).length >= WINDOW_OK_DAYS;
+  const okLast = last.filter((s) => s.slots > 0).length >= WINDOW_OK_DAYS;
+  const inWindow = new Set([...prior, ...last].map((s) => s.date));
+  const brk = breaks.find((b) => inWindow.has(b.date));
+  const out: WindowComparison = {
+    slotsPrior: median(prior.map((s) => s.slots)),
+    slotsLast: median(last.map((s) => s.slots)),
+    bestPrior: okPrior ? median(prior.map((s) => s.best)) : null,
+    bestLast: okLast ? median(last.map((s) => s.best)) : null,
+    barePrior,
+    bareLast,
+    comparable: !brk && Math.abs(bareLast - barePrior) < BARE_TOLERANCE,
+  };
+  if (brk) out.reason = brk.kind === "reshuffle" ? `node reshuffled on ${brk.date}` : `continuity unobservable across a gap before ${brk.date}`;
+  else if (!out.comparable) out.reason = `bare slots ${barePrior.toFixed(1)} → ${bareLast.toFixed(1)} per day`;
+  else if (!okPrior || !okLast) out.reason = `present fewer than ${WINDOW_OK_DAYS} of 7 days in a window`;
+  return out;
+}
