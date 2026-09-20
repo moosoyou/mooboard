@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliasesFrom, attributeTitle, normalizeTitle } from "../attribution";
+import { aliasesFrom, attributeTitle, normalizeAlias, normalizeTitle } from "../attribution";
 import { KBEAUTY_COMPANIES } from "../universe";
 
 const ALIASES = aliasesFrom(KBEAUTY_COMPANIES);
@@ -95,5 +95,118 @@ describe("alias table", () => {
     const brands = new Set(KBEAUTY_COMPANIES.flatMap((c) => c.brands.map((b) => b.brand)));
     const covered = new Set(ALIASES.map((a) => a.brand));
     for (const b of brands) expect(covered.has(b), b).toBe(true);
+  });
+});
+
+/**
+ * Japan writes a Korean brand in KATAKANA — メディキューブ, 【イニスフリー】,
+ * ANUA(アヌア) — so without katakana matching the Japanese ladder attributes
+ * almost nothing and Japan renders as a market K-beauty has not reached.
+ * Titles below are REAL, copied from live amazon.co.jp best-seller pages on
+ * 2026-09-20.
+ */
+describe("katakana — how Japan writes a Korean brand", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+
+  it("matches a katakana-only brand", () => {
+    expect(attributeTitle("メディキューブ ゼロ毛穴パッド2.0 (70 Pads) 化粧水 拭き取り化粧水", A)?.brand).toBe("medicube");
+  });
+
+  it("matches a brand set off by Japanese brackets", () => {
+    expect(attributeTitle("【イニスフリー】ノーセバム ミネラル パウダー5G【ルースパウダー】正規品", A)?.brand).toBe("Innisfree");
+  });
+
+  it("matches the LATIN(カタカナ) form Japanese listings use", () => {
+    expect(attributeTitle("ANUA(アヌア) アゼライン酸15 インテンスカーミングセラム 30ml 美容液", A)?.brand).toBe("Anua");
+    expect(attributeTitle("CELIMAX(セリマックス) ビタA レチナールショットタイトニングブースター 15ml", A)?.brand).toBe("celimax");
+  });
+
+  it("matches a single-token Latin form the canonical name does not normalize to", () => {
+    // "VT Cosmetics" normalizes to two tokens; the Japanese listing writes one.
+    expect(attributeTitle("VTCOSMETICS(ブイティコスメテックス) フェイスマスク スキンケア 単品", A)?.brand).toBe("VT Cosmetics");
+  });
+
+  it("does NOT match a two-character katakana name — the Japanese 'Hera in therapy'", () => {
+    // ヘラ is Hera, and also the everyday word for a spatula. The length floor
+    // keeps it out; if this test ever fails, the floor was lowered and every
+    // applicator in the ladder is about to be attributed to Amorepacific.
+    expect(attributeTitle("シートマスク 付属のヘラで塗り広げてください 100g", A)).toBeNull();
+    expect(attributeTitle("ラカ フェイスパウダー", A)).toBeNull();
+  });
+
+  it("still refuses a katakana brand glued to the next word with no separator", () => {
+    // No boundary, no match — it goes to the unmapped queue for a human rather
+    // than being guessed at.
+    expect(attributeTitle("リンクルメディキューブクリーム", A)).toBeNull();
+  });
+
+  it("leaves Latin and Hangul matching unchanged", () => {
+    expect(attributeTitle("medicube Zero Pore Pad 2.0", A)?.brand).toBe("medicube");
+    expect(attributeTitle("메디큐브 제로 모공 패드", A)?.brand).toBe("medicube");
+  });
+});
+
+/**
+ * Keeping katakana would have BROKEN the Latin matching beside it, because
+ * Japanese titles run the two scripts together with no space. These shapes are
+ * real, from live amazon.co.jp ladders — and every one of them matched before
+ * katakana was kept (the katakana simply vanished, leaving the Latin name
+ * standing alone). Splitting at the change of script is what keeps both.
+ */
+describe("a change of script is a word boundary", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+
+  it("reads a Latin brand glued to the katakana that follows it", () => {
+    expect(attributeTitle("COSRXアドバンスドスネイル96ムチンパワーエッセンス", A)?.brand).toBe("COSRX");
+    expect(attributeTitle("【公式】ANUAアヌア ドクダミ77スージングトナー 250ml", A)?.brand).toBe("Anua");
+  });
+
+  it("reads a Latin brand preceded by katakana", () => {
+    expect(attributeTitle("メディキューブMEDICUBE ゼロ毛穴パッド", A)?.brand).toBe("medicube");
+  });
+
+  it("reads a Latin brand glued to kanji, as it always did", () => {
+    expect(attributeTitle("医薬部外品ANUA ドクダミトナー", A)?.brand).toBe("Anua");
+    expect(attributeTitle("【MEDICUBE公式】ゼロ毛穴パッド2.0", A)?.brand).toBe("medicube");
+  });
+
+  it("splits a mixed-script alias and its title the same way", () => {
+    // Su:m37 is written スム37° in Japan; alias and title both become "スム 37".
+    expect(normalizeAlias("スム37")).toBe(normalizeTitle("スム37°").trim());
+  });
+
+  it("does not disturb Latin-only or Hangul-only titles", () => {
+    expect(attributeTitle("medicube Zero Pore Pad 2.0", A)?.brand).toBe("medicube");
+    expect(attributeTitle("메디큐브 제로 모공 패드", A)?.brand).toBe("medicube");
+  });
+});
+
+/**
+ * A GENERIC KATAKANA COMPOUND IS NOT A BRAND NAME.
+ *
+ * Japan writes Skinfood as スキンフード, which is also the ordinary katakana for
+ * "skin food" and the Japanese product name of Weleda's Skin Food — a
+ * long-running non-Korean staple of that shelf. Registering it credited
+ * Weleda's slots to Skinfood, and through it to Goodai Global. English writes
+ * the phrase as two tokens, so the Latin alias never had the exposure; a word
+ * boundary is no defence once the whole phrase is one run.
+ */
+describe("generic katakana compounds are left unattributed", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+
+  it("does not credit Weleda's Skin Food to a Korean brand", () => {
+    expect(attributeTitle("ヴェレダ WELEDA スキンフード 75mL 全身用保湿クリーム", A)).toBeNull();
+    expect(attributeTitle("WELEDA(ヴェレダ) スキンフード 30mL", A)).toBeNull();
+  });
+
+  it("still reads Skinfood from its Latin or Hangul form", () => {
+    expect(attributeTitle("SKINFOOD(スキンフード) ロイヤルハニー エッセンス", A)?.brand).toBe("Skinfood");
+    expect(attributeTitle("스킨푸드 블랙슈가 마스크", A)?.brand).toBe("Skinfood");
+  });
+
+  it("uses the compound trade name for Etude, not the bare loanword", () => {
+    // エチュード alone is the everyday word for a musical étude.
+    expect(attributeTitle("ピアノ エチュード 楽譜集", A)).toBeNull();
+    expect(attributeTitle("エチュードハウス プレイカラー アイシャドウ", A)?.brand).toBe("Etude");
   });
 });

@@ -70,3 +70,27 @@ describe("parsePage — each card's detail comes from its own segment", () => {
     expect(detail.get("B000000002")).toMatchObject({ rating: 4.8, reviews: 43089 });
   });
 });
+
+describe("parseRating — Japan puts the rating after the phrase", () => {
+  const jp = (label: string) => `<div data-asin="B000000000"><i aria-label="${label}" class="a-icon"></i></div>`;
+
+  it("reads the real amazon.co.jp label", () => {
+    // Copied byte-for-byte from a live ビューティー ladder on 2026-09-20.
+    expect(parseRating(jp("5つ星のうち4.5、2,662件のレーティング"))).toEqual({ rating: 4.5, reviews: 2662 });
+    expect(parseRating(jp("5つ星のうち4.3、581件のレーティング"))).toEqual({ rating: 4.3, reviews: 581 });
+  });
+
+  it("accepts the other trailing nouns Amazon.co.jp uses for the same counter", () => {
+    expect(parseRating(jp("5つ星のうち4.7、12,345件の評価"))).toEqual({ rating: 4.7, reviews: 12345 });
+    expect(parseRating(jp("5つ星のうち3.9、8件のカスタマーレビュー"))).toEqual({ rating: 3.9, reviews: 8 });
+  });
+
+  it("returns null when the Japanese label carries stars but no count", () => {
+    expect(parseRating(jp("5つ星のうち4.5"))).toBeNull();
+  });
+
+  it("does not let the Japanese pattern fire on a Western label", () => {
+    // Both patterns are tried; neither may invent a count the label lacks.
+    expect(parseRating(jp("4.6 out of 5 stars"))).toBeNull();
+  });
+});

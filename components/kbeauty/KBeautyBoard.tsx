@@ -34,9 +34,9 @@ const TABS: { id: Tab; label: string }[] = [
  * rolled up to the company that owns them. The Silicon2 IR table supplies the
  * coverage brand list; Universe is the brand → company → ticker join key.
  *
- * The board currently reads REAL ladders captured across five marketplaces and
- * held as a fixture, so it renders as a baseline — the diff engine behind it is
- * already the one that will run once the collector is scheduled.
+ * Ladders come from the daily collector across every marketplace in
+ * `marketplaces.ts`; the committed fixture stands in only until the first
+ * capture is banked, and the header says which of the two is on screen.
  */
 export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [tab, setTab] = useState<Tab>("skus");
@@ -66,8 +66,12 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
         <span className="ml-auto hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint sm:inline">
           {tab === "skus" || tab === "bump"
             ? ladders.data?.source === "banked"
-              ? `5 marketplaces · banked ${ladders.data.capturedAt ?? ""}`
-              : "5 marketplaces · demo snapshot, collector not yet run"
+              ? // Count what is on screen, never the configured market list:
+                // the fixture carries five markets and the collector now reads
+                // six, so a MARKETS-derived count would credit the demo
+                // snapshot with a market it does not contain.
+                `${Object.keys(latest ?? {}).length} marketplaces · banked ${ladders.data.capturedAt ?? ""}`
+              : `${Object.keys(latest ?? {}).length} marketplaces · demo snapshot, collector not yet run`
             : tab === "history"
               ? "Last 180 banked days · longevity and trend"
               : tab === "ranking"

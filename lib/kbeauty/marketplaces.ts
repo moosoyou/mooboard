@@ -19,13 +19,27 @@ export interface MarketConfig {
   locale: string;
 }
 
-/** The five marketplaces, all reading the `beauty` browse node. */
+/**
+ * The marketplaces the collector reads.
+ *
+ * JAPAN IS THE OUTLIER AND IS HERE ON PURPOSE. It is the largest export market
+ * for Korean cosmetics, and a K-beauty board without it invites the reader to
+ * treat five Western ladders as the whole Amazon story — VT's Reedle Shot and
+ * rom&nd, to name two, live there and nowhere in this set. It also costs more
+ * than a row in this table: Japanese listings write Korean brands in KATAKANA
+ * (メディキューブ, イニスフリー) or as "LATIN(カタカナ)", so `attribution.ts`
+ * matches katakana and `universe.ts` carries the Japanese trade names. Adding
+ * the market without those would have rendered Japan as nearly empty, which
+ * reads as "K-beauty is absent there" — the fabrication this board exists to
+ * refuse.
+ */
 export const MARKETS: MarketConfig[] = [
   { marketplace: "US", domain: "amazon.com", locale: "en-US" },
   { marketplace: "UK", domain: "amazon.co.uk", locale: "en-GB" },
   { marketplace: "DE", domain: "amazon.de", locale: "de-DE" },
   { marketplace: "FR", domain: "amazon.fr", locale: "fr-FR" },
   { marketplace: "ES", domain: "amazon.es", locale: "es-ES" },
+  { marketplace: "JP", domain: "amazon.co.jp", locale: "ja-JP" },
 ];
 
 const DOMAIN_BY_MARKET: Record<string, string> = Object.fromEntries(
@@ -42,6 +56,7 @@ export const MARKET_LABEL: Record<string, string> = {
   DE: "Amazon Germany",
   FR: "Amazon France",
   ES: "Amazon Spain",
+  JP: "Amazon Japan",
 };
 
 /**

@@ -9,6 +9,7 @@ import {
   staleCompanies,
   weakestConfidence,
 } from "../bridge";
+import { KBEAUTY_COMPANIES } from "../universe";
 import type { Company } from "../types";
 
 /** Fixtures exercise the LOGIC. The real universe map is guarded separately in
@@ -221,5 +222,37 @@ describe("universe views", () => {
       TODAY,
     );
     expect(rows.map((c) => c.id)).toEqual(["acme"]);
+  });
+});
+
+/**
+ * The index must carry every script the map is written in, and refuse a key
+ * too short to name anything. Before katakana was kept here, every Japanese
+ * trade name normalized to "" and was dropped silently — so the Japanese keys
+ * the index claimed to carry were not there — while the mixed-script スム37
+ * survived as the bare key "37", which any brand containing those digits could
+ * have collided with.
+ */
+describe("index keys across scripts", () => {
+  const idx = buildIndex(KBEAUTY_COMPANIES);
+
+  it("resolves a Japanese trade name", () => {
+    expect(resolveBrand(idx, "メディキューブ", "2026-09-20")?.brand).toBe("medicube");
+    expect(resolveBrand(idx, "アヌア", "2026-09-20")?.brand).toBe("Anua");
+  });
+
+  it("still resolves a two-character Hangul name", () => {
+    expect(resolveBrand(idx, "달바", "2026-09-20")?.brand).toBe("d'Alba");
+    expect(resolveBrand(idx, "구달", "2026-09-20")?.brand).toBe("goodal");
+  });
+
+  it("never registers a stub that could collide", () => {
+    expect(resolveBrand(idx, "37", "2026-09-20")).toBeNull();
+    expect(resolveBrand(idx, "VT", "2026-09-20")).toBeNull();
+    expect(resolveBrand(idx, "", "2026-09-20")).toBeNull();
+  });
+
+  it("keeps a mixed-script name whole", () => {
+    expect(resolveBrand(idx, "スム37", "2026-09-20")?.brand).toBe("Su:m37");
   });
 });

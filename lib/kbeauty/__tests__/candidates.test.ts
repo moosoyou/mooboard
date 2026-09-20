@@ -455,3 +455,46 @@ describe("ranks never cross ladders", () => {
     expect(r.nodeDays).toEqual({ beauty: 3, "beauty/face": 1 });
   });
 });
+
+/**
+ * Japanese marks "Korean-STYLE" with a suffix rather than a word, and attaches
+ * it to the end of the noun PHRASE: 韓国コスメ風 and 韓国スキンケア系 are both claims
+ * that the product is NOT Korean, exactly like "Korean-inspired" in English.
+ * Anchoring the suffix to 韓国 itself would have caught only the bare 韓国風.
+ */
+describe("Japanese origin claim versus Korean-style positioning", () => {
+  const ORIGIN = ["【公式】ANUA ドクダミ77トナー 韓国コスメ", "韓国製 スキンケア セラム", "Made in Korea, 韓国コスメ"];
+  const STYLE = ["韓国風メイク リップティント", "韓国コスメ風 チーク", "韓国スキンケア系 クリーム", "韓国っぽいメイクが叶う アイシャドウ", "韓国インスパイア フェイスパック"];
+
+  for (const t of ORIGIN) {
+    it(`reads an origin claim: ${t.slice(0, 24)}`, () => {
+      expect(koreaIsOriginClaim(t)).toBe(true);
+    });
+  }
+
+  for (const t of STYLE) {
+    it(`demotes positioning: ${t.slice(0, 24)}`, () => {
+      expect(koreaIsOriginClaim(t)).toBe(false);
+    });
+  }
+
+  it("demotes the Korea signal to a hint on a Japanese style claim", () => {
+    const r = rankCandidates([slot({ asin: "JPSTYLE001", title: "韓国風メイク リップティント 日本製" })], isKnown);
+    expect(r.candidates[0].strong).not.toContain("Korea (JP)");
+    expect(r.candidates[0].weak).toContain("Korea (inspired-by)");
+    expect(r.candidates[0].tier).toBe(1);
+  });
+
+  it("treats a Japanese origin claim as strong evidence", () => {
+    const r = rankCandidates([slot({ asin: "JPORIGIN01", title: "シカクリーム 韓国コスメ 正規品 50ml" })], isKnown);
+    expect(r.candidates[0].strong).toContain("Korea (JP)");
+    expect(r.candidates[0].tier).toBe(2);
+  });
+
+  it("does not read centella out of an unrelated katakana compound", () => {
+    // シカ is a substring of ブラシカバー (brush cover). ツボクサ is the real term.
+    const r = rankCandidates([slot({ asin: "JPBRUSH001", title: "ブラシカバー 化粧筆 収納 5枚組" })], isKnown);
+    expect(r.candidates[0].weak).not.toContain("centella/cica");
+    expect(r.candidates[0].tier).toBe(0);
+  });
+});

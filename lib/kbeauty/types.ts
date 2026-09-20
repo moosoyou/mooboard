@@ -48,6 +48,12 @@ export interface BrandOwnership {
   /** Canonical English brand name — the join key to shelf/registration data. */
   brand: string;
   brandKo?: string;
+  /** The KATAKANA trade name the brand is sold under in Japan. Japanese
+   *  listings write a Korean brand as 【イニスフリー】 or ANUA(アヌア), so without
+   *  this the Japanese ladder attributes almost nothing and Japan reads as a
+   *  market K-beauty has not reached. Same discipline as every other alias:
+   *  present only when a source established it, never transliterated by hand. */
+  brandJa?: string;
   /** Alternate spellings seen in product titles and filings. Matching is exact
    *  against this set (case/space-normalized) — never fuzzy, because a fuzzy
    *  hit silently attributes revenue to the wrong ticker. */

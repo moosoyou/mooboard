@@ -9,10 +9,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * Wall-clock budget for STARTING a lane. Two nodes × five marketplaces × two
+ * Wall-clock budget for STARTING a lane. Every node × every marketplace × two
  * pages plus writes and snapshot uploads; a slow marketplace must not starve
  * the ones after it, so the run banks incrementally and returns a 200 with a
- * partial summary rather than a 504 that banks nothing.
+ * partial summary rather than a 504 that banks nothing. A lane the budget
+ * turns away is recorded as "skipped: run budget", so a shortened run reads as
+ * a shortened run rather than as markets that were never scheduled.
  *
  * SIZED FROM THE WORST CASE OF ONE LANE ADMITTED AT THE LAST MOMENT, counting
  * every round-trip rather than every call:

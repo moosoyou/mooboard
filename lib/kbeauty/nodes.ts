@@ -32,19 +32,23 @@ export const NODES: ShelfNode[] = [
   {
     key: ROOT_NODE_KEY,
     label: "Beauty · Top 100",
-    paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty" },
+    paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty", JP: "beauty" },
   },
   {
     key: "beauty/face",
     label: "Facial skin care · Top 100",
     // Discovered from each site's own best-seller navigation on 2026-09-19:
-    // Skin Care → Face / Gesicht / Visage / Cara.
+    // Skin Care → Face / Gesicht / Visage / Cara. Japan added 2026-09-20: its
+    // tree is ビューティー → スキンケア・ボディケア → スキンケア・基礎化粧品,
+    // the nearest equivalent of "facial skin care" and the densest Korean
+    // ladder measured on that site.
     paths: {
       US: "beauty/11060711",
       UK: "beauty/118466031",
       DE: "beauty/161310031",
       FR: "beauty/2953181031",
       ES: "beauty/6397954031",
+      JP: "beauty/170040011",
     },
   },
 ];
