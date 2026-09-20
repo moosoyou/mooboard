@@ -100,8 +100,8 @@ export function UnmappedPanel() {
           <h2 className="text-sm font-semibold text-text">Unmapped SKUs</h2>
           <span className="text-label uppercase tracking-wider text-text-faint">
             {/* DAYS, not captures: a capture is one (marketplace, node, date),
-                so with two ladders across five markets a single day is ten of
-                them. Counting dates and calling them captures was off by an
+                so with two ladders across six markets a single day is twelve
+                of them. Counting dates and calling them captures was off by an
                 order of magnitude. */}
             {r.dates.length === 0
               ? "no captures banked"

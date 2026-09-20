@@ -15,14 +15,41 @@ import type {
  * unrecognized brand returns null and the UI says "parent not verified".
  */
 
-/** Normalize for matching: case, spaces, and the punctuation that varies
- *  wildly across product titles (d'Alba / dAlba / d alba, ma:nyo / manyo). */
+/**
+ * Normalize for matching: case, spaces, and the punctuation that varies wildly
+ * across product titles (d'Alba / dAlba / d alba, ma:nyo / manyo).
+ *
+ * KATAKANA IS KEPT, like Hangul. Without it every Japanese trade name reduced
+ * to the empty string and `buildIndex` silently dropped it — so the Japanese
+ * keys the index claims to carry were not there at all. Worse, a mixed-script
+ * name such as スム37 survived as the bare key "37", which any other brand
+ * containing those digits could then collide with. Both were live before this
+ * was widened; the assertion in `buildIndex` now refuses to register a key
+ * that normalizes to nothing.
+ */
 export function normalizeBrand(s: string): string {
   return s
     .toLowerCase()
     .replace(/[’'`´]/g, "")
-    .replace(/[^a-z0-9가-힣]+/g, "")
+    .replace(/[^a-z0-9가-힣ァ-ヺー]+/g, "")
     .trim();
+}
+
+/**
+ * Is a normalized key long enough to identify a brand?
+ *
+ * The floors mirror `attribution.ts` exactly, and for the same reasons: Hangul
+ * is dense enough that 달바 or 후 is already specific, katakana needs three,
+ * and a two-letter Latin stub like "vt" is a collision magnet. Keys below the
+ * floor are not registered — before katakana was kept, every Japanese name
+ * normalized to "" and was dropped silently, and スム37 survived as the bare
+ * key "37", which any brand containing those digits could have collided with.
+ */
+const HANGUL = /[가-힣]/;
+const KATAKANA = /[ァ-ヺ]/;
+function indexable(key: string): boolean {
+  const min = HANGUL.test(key) ? 2 : KATAKANA.test(key) ? 3 : 3;
+  return key.length >= min;
 }
 
 const CONFIDENCE_RANK: Record<Confidence, number> = {
@@ -76,13 +103,17 @@ export function buildIndex(companies: Company[]): UniverseIndex {
   for (const company of companies) {
     byId.set(company.id, company);
     for (const ownership of company.brands) {
-      // The Korean name is a first-class lookup key, not decoration: MFDS
-      // filings and Korean listings carry 달바 / 메디큐브, not the Latin form.
-      const keys = [ownership.brand, ownership.brandKo, ...(ownership.aliases ?? [])];
+      // The Korean and Japanese names are first-class lookup keys, not
+      // decoration: MFDS filings and Korean listings carry 달바 / 메디큐브, and
+      // Amazon.co.jp carries ダルバ / メディキューブ, never the Latin form.
+      const keys = [ownership.brand, ownership.brandKo, ownership.brandJa, ...(ownership.aliases ?? [])];
       for (const key of keys) {
         if (!key) continue;
         const k = normalizeBrand(key);
-        if (!k) continue;
+        // A key the normalizer reduced to nothing, or to a stub too short to
+        // name anything, is not registered: it would either vanish silently or
+        // become a collision magnet for every brand sharing those characters.
+        if (!indexable(k)) continue;
         const list = byBrand.get(k) ?? [];
         list.push({ company, ownership });
         byBrand.set(k, list);

@@ -30,8 +30,16 @@ describe("productUrl", () => {
   });
 
   it("returns null for an unknown marketplace rather than guessing a domain", () => {
-    expect(productUrl("JP", "B09V7Z4TJG")).toBeNull();
+    // JP used to stand in here as "a market we do not collect". It is now one
+    // of them, so the example moved to markets Amazon has and this board does
+    // not — the assertion is about guessing, not about which codes exist.
+    expect(productUrl("IT", "B09V7Z4TJG")).toBeNull();
+    expect(productUrl("CA", "B09V7Z4TJG")).toBeNull();
     expect(productUrl("", "B09V7Z4TJG")).toBeNull();
+  });
+
+  it("links a Japanese rank to amazon.co.jp", () => {
+    expect(productUrl("JP", "B09V7Z4TJG")).toBe("https://www.amazon.co.jp/dp/B09V7Z4TJG");
   });
 
   it("returns null for anything that is not an ASIN", () => {

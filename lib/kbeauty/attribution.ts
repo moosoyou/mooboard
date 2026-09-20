@@ -36,15 +36,60 @@ export interface Attribution {
   matched: string;
 }
 
-/** Lowercase; collapse punctuation to single spaces; keep Hangul. Crucially
- *  does NOT delete separators, so word boundaries survive. */
-export function normalizeTitle(s: string): string {
-  return ` ${s.toLowerCase().replace(/[’'`´]/g, "").replace(/[^a-z0-9가-힣]+/g, " ").trim()} `;
+/**
+ * Characters a brand name can be written in: Latin, digits, Hangul, and
+ * KATAKANA — which is how Japan writes a Korean brand. Everything else
+ * (kanji, hiragana, punctuation, brackets) collapses to a single space.
+ *
+ * That collapse is what makes whole-word matching work in a language without
+ * spaces. Japanese titles conventionally set the brand off with brackets or
+ * parentheses — 【イニスフリー】ノーセバム, ANUA(アヌア), メディキューブ ゼロ毛穴パッド —
+ * and since the surrounding kanji and brackets become spaces, the katakana
+ * name lands on its own word boundary just as a Latin one does. A katakana
+ * brand glued to the next katakana word with no separator will NOT match, and
+ * that is the intended outcome: it surfaces in the unmapped queue for a human
+ * rather than being guessed at.
+ */
+const KEEP = /[^a-z0-9가-힣ァ-ヺー]+/g;
+
+/**
+ * A CHANGE OF SCRIPT IS A WORD BOUNDARY.
+ *
+ * Japanese and Korean titles run scripts together with no space —
+ * "COSRXアドバンスドスネイル96ムチン", "【公式】ANUAアヌア ドクダミ77トナー",
+ * "メディキューブMEDICUBE ゼロ毛穴パッド" — and all three are real shapes from
+ * live ladders. While katakana was being deleted these still matched, because
+ * deleting it left the Latin name standing alone. Keeping katakana without
+ * this rule would have GLUED it to the Latin name and broken every one of
+ * them: a change made to read Japanese would have stopped reading the Latin
+ * brand beside it. Splitting at the Latin/CJK seam keeps both readable, and
+ * costs nothing in Latin-only or CJK-only text.
+ */
+const SCRIPT_EDGE_A = /([a-z0-9])([가-힣ァ-ヺー])/g;
+const SCRIPT_EDGE_B = /([가-힣ァ-ヺー])([a-z0-9])/g;
+
+function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[’'`´]/g, "")
+    .replace(KEEP, " ")
+    .replace(SCRIPT_EDGE_A, "$1 $2")
+    .replace(SCRIPT_EDGE_B, "$1 $2")
+    .trim();
 }
 
-/** Same normalization, trimmed to the bare token sequence. */
+/** Lowercase; collapse punctuation to single spaces; keep Hangul and katakana;
+ *  split at a change of script. Crucially does NOT delete separators, so word
+ *  boundaries survive. */
+export function normalizeTitle(s: string): string {
+  return ` ${normalize(s)} `;
+}
+
+/** Same normalization, trimmed to the bare token sequence. Alias and title go
+ *  through the identical transform, so a mixed-script alias such as "スム37"
+ *  splits the same way on both sides and still matches. */
 export function normalizeAlias(s: string): string {
-  return s.toLowerCase().replace(/[’'`´]/g, "").replace(/[^a-z0-9가-힣]+/g, " ").trim();
+  return normalize(s);
 }
 
 /** Latin aliases shorter than this are too collision-prone to match alone
@@ -54,11 +99,29 @@ export const MIN_ALIAS_LENGTH = 3;
  *  most Korean brand names are 2-4 syllables, so a Latin-calibrated floor
  *  would silently drop them all. */
 export const MIN_HANGUL_ALIAS_LENGTH = 2;
+/**
+ * Katakana sits between the two: アヌア (Anua) is three characters and already
+ * specific, while two katakana characters are an ordinary Japanese word as
+ * often as a brand.
+ *
+ * DO NOT LOWER THIS TO 2. Two real brands in the map are excluded by it, and
+ * both are excluded correctly: Hera is ヘラ, which is also the everyday word
+ * for a spatula and appears in cosmetics copy as the applicator ("付属のヘラ"),
+ * and LAKA is ラカ. Admitting them would reproduce, in Japanese, the exact
+ * failure this module was written against — "Hera" read out of MEDI-THERA-PY.
+ * Both brands keep their Latin and Hangul aliases, which are specific enough.
+ */
+export const MIN_KATAKANA_ALIAS_LENGTH = 3;
 
 const HANGUL = /[가-힣]/;
+const KATAKANA = /[ァ-ヺ]/;
 
 function longEnough(needle: string): boolean {
-  const min = HANGUL.test(needle) ? MIN_HANGUL_ALIAS_LENGTH : MIN_ALIAS_LENGTH;
+  const min = HANGUL.test(needle)
+    ? MIN_HANGUL_ALIAS_LENGTH
+    : KATAKANA.test(needle)
+      ? MIN_KATAKANA_ALIAS_LENGTH
+      : MIN_ALIAS_LENGTH;
   return needle.replace(/\s+/g, "").length >= min;
 }
 
@@ -93,12 +156,12 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
 
 /** Flatten a universe into the alias table this module matches against. */
 export function aliasesFrom(
-  companies: { brands: { brand: string; brandKo?: string; aliases?: string[] }[] }[],
+  companies: { brands: { brand: string; brandKo?: string; brandJa?: string; aliases?: string[] }[] }[],
 ): BrandAlias[] {
   const out: BrandAlias[] = [];
   for (const c of companies) {
     for (const b of c.brands) {
-      for (const a of [b.brand, b.brandKo, ...(b.aliases ?? [])]) {
+      for (const a of [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]) {
         if (!a) continue;
         out.push({ alias: a, brand: b.brand });
         // An apostrophe is a spelling choice, not a word break: listings write

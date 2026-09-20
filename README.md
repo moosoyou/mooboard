@@ -131,9 +131,17 @@ tape, catalysts).
   official page (unverifiable ones are excluded, never estimated); abstracts
   themselves stay in the company-reported catalyst feed.
 - **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100** and the
-  **Facial Skin Care Top 100** read daily across five marketplaces (US · UK ·
-  DE · FR · ES), mapped from **product → brand → company → ticker** so a SKU
-  climbing a shelf lands on something you can actually trade. Reads
+  **Facial Skin Care Top 100** read daily across six marketplaces (US · UK ·
+  DE · FR · ES · **JP**), mapped from **product → brand → company → ticker** so
+  a SKU climbing a shelf lands on something you can actually trade. Japan is
+  the largest export market for Korean cosmetics and writes those brands in
+  **katakana** (メディキューブ, 【イニスフリー】, ANUA(アヌア)), so the matcher reads
+  katakana and the universe map carries a **verified Japanese trade name for 54
+  of its 97 brands** — researched and independently re-checked against each
+  brand's own Japanese channel, never transliterated by hand. Japanese
+  attribution is therefore a lower bound that rises as more names are
+  established; without any of it, Japan would simply have rendered as a market
+  K-beauty has not reached. Reads
   ladder-first, the way the shelf actually works: take the ranking, identify
   which ranked SKUs belong to a covered brand, then roll up to the owner.
   Includes day-over-day **rank movement** (entries, exits, climbs, with a
@@ -197,7 +205,7 @@ never reach the browser. Display timezone is **KST**.
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
-| Amazon Best Sellers | daily Beauty and Facial Skin Care Top-100 ladders across 5 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
+| Amazon Best Sellers | daily Beauty and Facial Skin Care Top-100 ladders across 6 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 **Where your data lives**
@@ -320,13 +328,14 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   banked pipeline matrices diffed per company and surfaced on the Pipeline tab;
   a persisted Global / Mine scope across the whole Biopharma board; a home tile
   that counts movement across every banked lane between visits.
-- **K-Beauty shelf tracker** — a daily five-marketplace, two-node Amazon Top-100
+- **K-Beauty shelf tracker** — a daily six-marketplace, two-node Amazon Top-100
   collector with validate → diff → bank, an effective-dated brand → company →
-  ticker universe, read-time attribution, rank-movement views, the Silicon2 IR
-  ranking anchor, source-linked ASINs on every SKU, an **unmapped-SKU review
-  queue** so a brand missing from coverage surfaces itself instead of staying
-  invisible, and a **Shelf history** tab (backdrop strips, owner scorecard,
-  tenure ribbons) folded from every banked day.
+  ticker universe in Latin, Hangul **and katakana**, read-time attribution,
+  rank-movement views, the Silicon2 IR ranking anchor, source-linked ASINs on
+  every SKU, an **unmapped-SKU review queue** over every banked ladder so a
+  brand missing from coverage surfaces itself instead of staying invisible, and
+  a **Shelf history** tab (backdrop strips, owner scorecard, tenure ribbons)
+  folded from every banked day.
 
 **Planned**
 
@@ -338,7 +347,9 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   entrant survival where the sample clears a stated floor, and the Facial Skin
   Care ladders in the scorecard as their history accrues.
 - **K-consumer expansion** — extending the K-Beauty shelf engine beyond beauty
-  (food, wellness, household) and beyond Amazon.
+  (food, wellness, household) and beyond Amazon, plus a declared
+  **channel-materiality** field per company so an absent name reads as "not
+  this company's channel" rather than as weakness.
 - **Unusual-volume detection** around catalyst dates, and **catalyst-weighted
   watchlists** by therapeutic area, modality, and clinical stage.
 - **Biotech heatmaps** — XBI-style sector breadth across US, HK/China A-H, and

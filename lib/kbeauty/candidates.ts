@@ -136,27 +136,46 @@ function word(...alternatives: string[]): RegExp {
  *  formulation hint, so a genuine find cannot be buried under ingredient noise. */
 const STRONG: { label: string; re: RegExp }[] = [
   { label: "Hangul", re: /[가-힣]/u },
-  // "Korea/Korean" across the five collected locales, INCLUDING the inflected
+  // "Korea/Korean" across the collected locales, INCLUDING the inflected
   // forms titles actually use: koreanisch(e), coréen(ne), coreano/coreana.
   { label: "Korea", re: word("korea\\p{L}*", "cor[eé]a\\p{L}*", "cor[eé]e\\p{L}*") },
+  // Japanese needs no word boundary: 韓国 ("Korea") is two kanji that do not
+  // occur inside unrelated words, and Japanese is written without spaces, so a
+  // boundary rule would simply never fire. 韓国コスメ is the standard retail
+  // phrase for the category.
+  { label: "Korea (JP)", re: /韓国/u },
   { label: "K-beauty", re: /\bk[-\s]?beauty\b/iu },
-  { label: "Seoul", re: word("s[eé]oul") },
+  // ソウル cannot go through `word()`: those lookarounds require a non-letter
+  // on each side, and every character adjacent to a katakana run in Japanese
+  // is itself a letter, so the boundary could never hold. Like 韓国 it is
+  // specific enough to stand without one.
+  { label: "Seoul", re: /(?<!\p{L})s[eé]oul(?!\p{L})|ソウル/iu },
 ];
 
 /** Hints, not evidence. Common in K-beauty formulations and product formats but
  *  routinely used by Western brands too — these only break ties. */
 const WEAK: { label: string; re: RegExp }[] = [
-  { label: "centella/cica", re: word("centella", "cica", "asi[áa]tica", "asiatica") },
-  { label: "snail mucin", re: /snail mucin|bave d['’]escargot|schneckenschleim|baba de caracol/iu },
-  { label: "PDRN", re: word("pdrn", "polydeoxyribonucleotide") },
-  { label: "ginseng", re: word("ginseng") },
-  { label: "propolis", re: word("propolis") },
-  { label: "mugwort", re: word("mugwort", "artemisia", "wermut") },
-  { label: "heartleaf", re: word("heartleaf", "houttuynia") },
-  { label: "ampoule", re: word("ampoule", "ampolla", "ampulle") },
-  { label: "cushion", re: /\bcushion\b.{0,20}(foundation|compact)/iu },
-  { label: "sheet mask", re: /sheet mask|masque en tissu|tuchmaske|mascarilla facial/iu },
-  { label: "essence/toner", re: /\bessence toner\b|\btoner pads?\b|\bt[óo]nico\b/iu },
+  // Japanese forms sit alongside the Latin ones: the signal is the same
+  // formulation vocabulary, written in the market's own script.
+  // ツボクサ only, never bare シカ: katakana compounds run together, so シカ is a
+  // substring of ブラシカバー (brush cover) and would put a "centella" chip on
+  // one. Japanese listings write the ingredient as CICA in Latin anyway, which
+  // the Latin alternative already catches.
+  { label: "centella/cica", re: /(?<!\p{L})(?:centella|cica|asi[áa]tica|asiatica)(?!\p{L})|ツボクサ/iu },
+  { label: "snail mucin", re: /snail mucin|bave d['’]escargot|schneckenschleim|baba de caracol|カタツムリ|スネイル/iu },
+  { label: "PDRN", re: /(?<!\p{L})(?:pdrn|polydeoxyribonucleotide)(?!\p{L})|ポリヌクレオチド/iu },
+  { label: "ginseng", re: /(?<!\p{L})ginseng(?!\p{L})|高麗人参|紅参/iu },
+  { label: "propolis", re: /(?<!\p{L})propolis(?!\p{L})|プロポリス/iu },
+  { label: "mugwort", re: /(?<!\p{L})(?:mugwort|artemisia|wermut)(?!\p{L})|ヨモギ/iu },
+  { label: "heartleaf", re: /(?<!\p{L})(?:heartleaf|houttuynia)(?!\p{L})|ドクダミ/iu },
+  { label: "ampoule", re: /(?<!\p{L})(?:ampoule|ampolla|ampulle)(?!\p{L})|アンプル/iu },
+  { label: "cushion", re: /\bcushion\b.{0,20}(foundation|compact)|クッションファンデ/iu },
+  // シートマスク is the K-beauty format term; フェイスマスク is the generic Japanese
+  // word every domestic mask brand uses, so it would signal on its own market.
+  { label: "sheet mask", re: /sheet mask|masque en tissu|tuchmaske|mascarilla facial|シートマスク/iu },
+  // Likewise 拭き取り化粧水 ("wipe-off toner") is generic Japanese; トナーパッド is the
+  // Korean format.
+  { label: "essence/toner", re: /\bessence toner\b|\btoner pads?\b|\bt[óo]nico\b|トナーパッド/iu },
 ];
 
 /** A strong signal outweighs every weak one combined, by construction. */
@@ -198,18 +217,33 @@ function scan(title: string, set: { label: string; re: RegExp }[]): string[] {
 const KOREA_QUALIFIER = /inspir\w*/i;
 /** How close the qualifier must sit to the match to be read as qualifying it. */
 const QUALIFIER_WINDOW = 40;
+/**
+ * Japanese does the same thing with a suffix rather than a word: 韓国風 and
+ * 韓国っぽい are "Korean-STYLE", a claim that the product is NOT Korean, while
+ * 韓国コスメ and 韓国製 are origin claims. インスパイア is the loanword.
+ *
+ * The suffix attaches to the end of the noun PHRASE, not to 韓国 itself —
+ * 韓国コスメ風 and 韓国スキンケア系 are both style claims — so a short run of
+ * Japanese is allowed between the two rather than anchoring them together.
+ */
+const KOREA_QUALIFIER_JA = /^[ぁ-んァ-ヺー一-龥]{0,8}(?:風|っぽ|系|テイスト)|インスパイア/u;
 
 export function koreaIsOriginClaim(title: string): boolean {
-  const re = /(?<!\p{L})(?:korea|cor[eé]a|cor[eé]e)\p{L}*/giu;
+  const re = /(?<!\p{L})(?:korea|cor[eé]a|cor[eé]e)\p{L}*|韓国/giu;
   let m: RegExpExecArray | null;
   let sawAny = false;
   while ((m = re.exec(title))) {
     sawAny = true;
+    const after = title.slice(m.index + m[0].length, m.index + m[0].length + QUALIFIER_WINDOW);
     const from = Math.max(0, m.index - QUALIFIER_WINDOW);
     const to = Math.min(title.length, m.index + m[0].length + QUALIFIER_WINDOW);
+    // BOTH qualifier sets are tried on every match, never one or the other:
+    // Japanese listings mix scripts freely, so a "Korean-inspired" disclaimer
+    // can sit in Latin beside a 韓国 mention and vice versa.
+    const qualified = KOREA_QUALIFIER.test(title.slice(from, to)) || KOREA_QUALIFIER_JA.test(after);
     // One unqualified mention is enough: "Korean-inspired … made in Korea" is
     // still an origin claim.
-    if (!KOREA_QUALIFIER.test(title.slice(from, to))) return true;
+    if (!qualified) return true;
   }
   return !sawAny;
 }
@@ -218,10 +252,16 @@ export function koreaIsOriginClaim(title: string): boolean {
 function scanSignals(title: string): { strong: string[]; weak: string[] } {
   const strong = scan(title, STRONG);
   const weak = scan(title, WEAK);
-  const i = strong.indexOf("Korea");
-  if (i >= 0 && !koreaIsOriginClaim(title)) {
-    strong.splice(i, 1);
-    weak.push("Korea (inspired-by)");
+  if (!koreaIsOriginClaim(title)) {
+    let demoted = false;
+    for (const label of ["Korea", "Korea (JP)"]) {
+      const i = strong.indexOf(label);
+      if (i >= 0) {
+        strong.splice(i, 1);
+        demoted = true;
+      }
+    }
+    if (demoted) weak.push("Korea (inspired-by)");
   }
   return { strong, weak };
 }

@@ -98,6 +98,15 @@ const RATING_RE = new RegExp(
   `aria-label="([\\d.,]+)${WS}+(?:out of 5 stars|sur 5${WS}+(?:é|&eacute;|&#233;|&#xe9;)toiles|von 5${WS}+Sternen|de 5${WS}+estrellas|su 5${WS}+stelle)[,${WS.slice(1, -1)}]+${COUNT}`,
   "u",
 );
+/**
+ * Japan puts the rating AFTER the phrase and separates the count with an
+ * ideographic comma, so it cannot share the pattern above:
+ *   aria-label="5つ星のうち4.5、2,662件のレーティング"
+ * The trailing noun varies by page (レーティング / 評価 / 件のカスタマーレビュー),
+ * so only the 件 counter is required. A label carrying the stars but no count
+ * yields null, exactly like every other locale.
+ */
+const RATING_RE_JA = /aria-label="5つ星のうち([\d.]+)[、,]\s*([\d,]+)\s*件/u;
 /** Any Amazon regional image CDN — EU markets serve from images-eu, US from
  *  images-na, and some slots from m.media-amazon. Missing one silently drops
  *  every thumbnail for those marketplaces. */
@@ -140,7 +149,7 @@ function decodeEntities(s: string): string {
  * whose label this cannot parse must yield `null`, never a truncated integer.
  */
 export function parseRating(segment: string): { rating: number; reviews: number } | null {
-  const m = RATING_RE.exec(segment);
+  const m = RATING_RE.exec(segment) ?? RATING_RE_JA.exec(segment);
   if (!m) return null;
   const rating = Number(m[1].replace(",", "."));
   const reviews = Number(m[2].replace(/\D/g, ""));
