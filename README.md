@@ -130,13 +130,18 @@ tape, catalysts).
   link. Dates are organizer-published and each entry is verified against the
   official page (unverifiable ones are excluded, never estimated); abstracts
   themselves stay in the company-reported catalyst feed.
-- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100** read daily across
-  five marketplaces (US · UK · DE · FR · ES), mapped from **product → brand →
-  company → ticker** so a SKU climbing a shelf lands on something you can
-  actually trade. Reads ladder-first, the way the shelf actually works: take the
-  ranking, identify which ranked SKUs belong to a covered brand, then roll up to
-  the owner. Includes day-over-day **rank movement** (entries, exits, climbs, with
-  a threshold so a ±1 wobble isn't dressed up as a move), an effective-dated
+- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100** and the
+  **Facial Skin Care Top 100** read daily across five marketplaces (US · UK ·
+  DE · FR · ES), mapped from **product → brand → company → ticker** so a SKU
+  climbing a shelf lands on something you can actually trade. Reads
+  ladder-first, the way the shelf actually works: take the ranking, identify
+  which ranked SKUs belong to a covered brand, then roll up to the owner.
+  Includes day-over-day **rank movement** (entries, exits, climbs, with a
+  threshold so a ±1 wobble isn't dressed up as a move), a **Shelf history** tab
+  over every banked day — per-market K-beauty backdrop strips, an owner
+  scorecard (where · how much · how durable · how concentrated · did it move ·
+  who owns it) and per-listing **tenure ribbons** with censoring, gaps and
+  coverage printed on the same row as every comparison — an effective-dated
   **ownership universe** (~44 companies / ~97 brands, confidence-labelled, with
   ODM / distributor / equity-stake read-throughs kept distinct from ownership),
   and the **Silicon2 IR brand ranking** (FY2022 → 1Q2026) as the coverage anchor.
@@ -188,7 +193,7 @@ never reach the browser. Display timezone is **KST**.
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
-| Amazon Best Sellers | daily Beauty Top-100 ladders across 5 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
+| Amazon Best Sellers | daily Beauty and Facial Skin Care Top-100 ladders across 5 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 **Where your data lives**
@@ -204,9 +209,13 @@ never reach the browser. Display timezone is **KST**.
   across the whole covered universe even when no one has the page open. This is
   infrastructure: it holds public registry/market snapshots, never personal data.
 - **Nothing derived is ever stored.** The shelf tables keep only the raw ladder
-  (marketplace, date, rank → ASIN) and a product-detail cache. Brand attribution
-  and every roll-up are recomputed **on read** against the live universe map, so
-  adding a brand retro-fits the entire banked history instead of only tomorrow's.
+  (marketplace, node, date, rank → ASIN), a product-detail cache, an
+  **append-only per-sighting observation** (title, rating, ratings count per
+  listing per day — the ratings-velocity clock) and a gzipped snapshot of every
+  page read, so a parser fix can be replayed over the whole history. Brand
+  attribution, tenure and every roll-up are recomputed **on read** against the
+  live universe map, so adding a brand retro-fits the entire banked history
+  instead of only tomorrow's.
 
 **A few design rules**
 
@@ -307,20 +316,25 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   banked pipeline matrices diffed per company and surfaced on the Pipeline tab;
   a persisted Global / Mine scope across the whole Biopharma board; a home tile
   that counts movement across every banked lane between visits.
-- **K-Beauty shelf tracker** — a daily five-marketplace Amazon Top-100 collector
-  with validate → diff → bank, an effective-dated brand → company → ticker
-  universe, read-time attribution, rank-movement views, the Silicon2 IR ranking
-  anchor, source-linked ASINs on every SKU, and an **unmapped-SKU review queue**
-  so a brand missing from coverage surfaces itself instead of staying invisible.
+- **K-Beauty shelf tracker** — a daily five-marketplace, two-node Amazon Top-100
+  collector with validate → diff → bank, an effective-dated brand → company →
+  ticker universe, read-time attribution, rank-movement views, the Silicon2 IR
+  ranking anchor, source-linked ASINs on every SKU, an **unmapped-SKU review
+  queue** so a brand missing from coverage surfaces itself instead of staying
+  invisible, and a **Shelf history** tab (backdrop strips, owner scorecard,
+  tenure ribbons) folded from every banked day.
 
 **Planned**
 
 - **Regulatory designations** — Breakthrough, Fast Track, Orphan Drug and Priority
   Review, promoted into the official-source lanes alongside the shipped
   decisions tracker.
+- **K-Beauty, next waves** — ratings-velocity rendering once four weeks of
+  per-sighting observations are banked, 30/60/90-day residency columns,
+  entrant survival where the sample clears a stated floor, and the Facial Skin
+  Care ladders in the scorecard as their history accrues.
 - **K-consumer expansion** — extending the K-Beauty shelf engine beyond beauty
-  (food, wellness, household) and beyond Amazon, plus company-level share
-  roll-ups over a longer banked history.
+  (food, wellness, household) and beyond Amazon.
 - **Unusual-volume detection** around catalyst dates, and **catalyst-weighted
   watchlists** by therapeutic area, modality, and clinical stage.
 - **Biotech heatmaps** — XBI-style sector breadth across US, HK/China A-H, and

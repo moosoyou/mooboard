@@ -1,0 +1,383 @@
+import { describe, expect, it } from "vitest";
+import type { ShelfCapture, ShelfSlot } from "../shelf";
+import {
+  BARE_TOLERANCE,
+  buildHistory,
+  calendarDates,
+  compareWindows,
+  type HistoryInput,
+  type OwnerRef,
+  type SeriesDay,
+} from "../history";
+
+/** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
+ *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
+ *  ones never seen before — N% churn against an unshifted ladder. */
+function ladder(
+  market: string,
+  date: string,
+  titled: (rank: number) => string | undefined,
+  opts: { shift?: number; extra?: Partial<ShelfSlot>[]; depth?: number } = {},
+): ShelfCapture {
+  const depth = opts.depth ?? 100;
+  const slots: ShelfSlot[] = Array.from({ length: depth }, (_, i) => {
+    const rank = i + 1;
+    const asin = `A${String(i + (opts.shift ?? 0)).padStart(3, "0")}`;
+    const title = titled(rank);
+    return title ? { rank, asin, title } : { rank, asin };
+  });
+  for (const e of opts.extra ?? []) slots.push(e as ShelfSlot);
+  return { marketplace: market, node: "beauty", date, expectedSlots: 100, slots };
+}
+
+const OWNERS: Record<string, OwnerRef> = {
+  apr: { id: "apr", name: "APR", ticker: "278470.KS", listed: true, expression: "direct" },
+  amore: { id: "amore", name: "Amorepacific", ticker: "090430.KS", listed: true, expression: "direct" },
+  cosrx: { id: "cosrx", name: "COSRX Inc", listed: false, expression: "none_private" },
+};
+
+/** Titles starting with a known brand attribute; COSRX changes hands on 2026-08-05. */
+const attribute = (t: string) => (t.startsWith("medicube") ? "medicube" : t.startsWith("COSRX") ? "COSRX" : null);
+const resolve = (brand: string, date: string) =>
+  brand === "medicube" ? OWNERS.apr : brand === "COSRX" ? (date >= "2026-08-05" ? OWNERS.amore : OWNERS.cosrx) : null;
+
+function input(captures: HistoryInput["captures"], runs: HistoryInput["runs"] = []): HistoryInput {
+  return { node: "beauty", captures, runs, attribute, resolve };
+}
+
+/** Every slot titled; medicube at ranks 1 and 2, everything else a non-K title. */
+const allTitled = (rank: number) => (rank <= 2 ? `medicube item ${rank}` : `Other brand ${rank}`);
+
+describe("calendar — observed means a ladder that passes validation", () => {
+  it("labels observed / failed (with the run reason) / unread days distinctly", () => {
+    const h = buildHistory(
+      input(
+        {
+          US: {
+            "2026-08-01": ladder("US", "2026-08-01", allTitled),
+            "2026-08-03": ladder("US", "2026-08-03", allTitled),
+          },
+        },
+        [{ marketplace: "US", captureDate: "2026-08-02", status: "error", error: "short_ladder: 50/100 slots parsed" }],
+      ),
+    );
+    expect(h.window.dates).toEqual(["2026-08-01", "2026-08-02", "2026-08-03"]);
+    expect(h.calendar.US.days.map((d) => d.state)).toEqual(["observed", "failed", "observed"]);
+    expect(h.calendar.US.days[1].reason).toMatch(/short_ladder/);
+    expect(h.calendar.US.observed).toEqual(["2026-08-01", "2026-08-03"]);
+  });
+
+  it("treats a banked short ladder as failed, not observed, and a day with no row as unread", () => {
+    const short = { ...ladder("US", "2026-08-02", allTitled), slots: ladder("US", "2026-08-02", allTitled).slots.slice(0, 50) };
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", allTitled),
+          "2026-08-02": short,
+          "2026-08-04": ladder("US", "2026-08-04", allTitled),
+        },
+      }),
+    );
+    expect(h.calendar.US.days.map((d) => d.state)).toEqual(["observed", "failed", "unread", "observed"]);
+    expect(h.calendar.US.days[1].reason).toMatch(/short_ladder/);
+  });
+
+  it("calendarDates is inclusive and skips nothing", () => {
+    expect(calendarDates("2026-07-30", "2026-08-02")).toEqual(["2026-07-30", "2026-07-31", "2026-08-01", "2026-08-02"]);
+  });
+});
+
+describe("tenure — censoring, runs and continuity", () => {
+  it("marks a listing present on the first observed day as censored", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", allTitled),
+          "2026-08-02": ladder("US", "2026-08-02", allTitled),
+        },
+      }),
+    );
+    const apr = h.owners.find((o) => o.id === "apr")!;
+    const li = apr.markets.US.listings[0];
+    expect(li.censored).toBe(true);
+    expect(li.days).toBe(2);
+    expect(li.first).toBe("2026-08-01");
+    expect(li.onLatest).toBe(true);
+    expect(li.current).toBe(2);
+  });
+
+  it("a listing that debuts after the first observed day is not censored", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", (r) => `Other brand ${r}`),
+          "2026-08-02": ladder("US", "2026-08-02", allTitled),
+        },
+      }),
+    );
+    const li = h.owners.find((o) => o.id === "apr")!.markets.US.listings[0];
+    expect(li.censored).toBe(false);
+    expect(li.first).toBe("2026-08-02");
+    expect(li.days).toBe(1);
+  });
+
+  it("cuts runs at a gap-spanning pair whose churn exceeds the threshold, but keeps presence exact", () => {
+    // Day 1 and day 3 observed, day 2 unread; day 3 rotates 40% of the ladder.
+    // medicube stays at ranks 1-2 (asin ids A000/A001 shift too, so pin them).
+    const pin = (date: string, shift: number) => {
+      const cap = ladder("US", date, (r) => (r > 2 ? `Other brand ${r}` : undefined), { shift });
+      cap.slots[0] = { rank: 1, asin: "K1", title: "medicube pad" };
+      cap.slots[1] = { rank: 2, asin: "K2", title: "medicube serum" };
+      return cap;
+    };
+    const h = buildHistory(
+      input({
+        US: { "2026-08-01": pin("2026-08-01", 0), "2026-08-03": pin("2026-08-03", 40) },
+      }),
+    );
+    expect(h.calendar.US.breaks).toEqual([{ date: "2026-08-03", kind: "continuity_unobservable", churn: expect.closeTo(0.4, 2) }]);
+    const li = h.owners.find((o) => o.id === "apr")!.markets.US.listings[0];
+    expect(li.days).toBe(2); // presence is exact on both days
+    expect(li.longest).toBe(1); // but no run is credited across the break
+    expect(li.current).toBe(1);
+  });
+
+  it("classifies a calendar-adjacent high-churn pair as a reshuffle", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", allTitled),
+          "2026-08-02": ladder("US", "2026-08-02", allTitled, { shift: 30 }),
+        },
+      }),
+    );
+    expect(h.calendar.US.breaks[0].kind).toBe("reshuffle");
+  });
+
+  it("credits a run across an unread day when churn is low — presence on both sides is the observation", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", allTitled),
+          "2026-08-03": ladder("US", "2026-08-03", allTitled),
+          "2026-08-04": ladder("US", "2026-08-04", allTitled),
+        },
+      }),
+    );
+    const li = h.owners.find((o) => o.id === "apr")!.markets.US.listings[0];
+    expect(li.longest).toBe(3);
+    expect(h.calendar.US.days[1].state).toBe("unread");
+  });
+
+  it("dedupes an ASIN Amazon lists at two ranks to its best rank", () => {
+    const cap = ladder("US", "2026-08-01", allTitled);
+    cap.slots[59] = { rank: 60, asin: "A000", title: "medicube item 1" }; // same ASIN as rank 1
+    const h = buildHistory(input({ US: { "2026-08-01": cap } }));
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.listingCount).toBe(2);
+    expect(us.slotDays).toBe(2);
+    expect(us.listings.find((l) => l.asin === "A000")!.peak).toBe(1);
+  });
+});
+
+describe("hero share — a bound only when the bound is established", () => {
+  it("establishes the bound when no bare slot outranks the window hero", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", (r) => (r <= 2 ? `medicube item ${r}` : r > 90 ? undefined : `Other ${r}`)),
+        },
+      }),
+    );
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.boundDays).toBe(1);
+    expect(us.observed).toBe(1);
+    // weights 100 and 99 → hero share 100/199
+    expect(us.heroShare).toBeCloseTo(100 / 199, 6);
+  });
+
+  it("does not establish the bound when a bare slot sits above the hero", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", (r) => (r === 1 ? undefined : r <= 3 ? `medicube item ${r}` : `Other ${r}`)),
+        },
+      }),
+    );
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.boundDays).toBe(0);
+    expect(us.heroShare).not.toBeNull();
+  });
+
+  it("does not establish the bound when heroes rotate above a persistent bare slot", () => {
+    // Three listings take turns at #5 while a never-titled ASIN sits at #35
+    // every day. Each DAY's best outranks the bare slot, but the WINDOW hero
+    // holds #5 on only a third of the days — on the others the bare slot
+    // outranks it, so a hidden listing could out-weigh the printed hero.
+    const caps: Record<string, ShelfCapture> = {};
+    for (let i = 0; i < 9; i++) {
+      const date = `2026-08-${String(i + 1).padStart(2, "0")}`;
+      const cap = ladder("US", date, (r) => (r === 35 ? undefined : `Other ${r}`));
+      cap.slots[4] = { rank: 5, asin: `K${i % 3}`, title: `medicube rotating ${i % 3}` };
+      cap.slots[34] = { rank: 35, asin: "BARE00001" };
+      caps[date] = cap;
+    }
+    const h = buildHistory(input({ US: caps }));
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.listingCount).toBe(3);
+    expect(us.heroShare).toBeCloseTo(1 / 3, 6);
+    expect(us.boundDays).toBe(3); // only the days the window hero itself held #5
+    expect(us.observed).toBe(9);
+  });
+
+  it("does not establish the bound on observed days the owner is absent while a bare slot exists", () => {
+    const caps: Record<string, ShelfCapture> = {
+      "2026-08-01": ladder("US", "2026-08-01", (r) => (r <= 2 ? `medicube item ${r}` : r === 3 ? undefined : `Other ${r}`)),
+      "2026-08-02": ladder("US", "2026-08-02", (r) => (r === 1 ? undefined : `Other ${r}`)),
+    };
+    const h = buildHistory(input({ US: caps }));
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.presenceDays).toBe(1);
+    expect(us.observed).toBe(2);
+    expect(us.boundDays).toBe(1);
+  });
+
+  it("states no share for a single visible listing", () => {
+    const h = buildHistory(
+      input({ US: { "2026-08-01": ladder("US", "2026-08-01", (r) => (r === 1 ? "medicube only" : `Other ${r}`)) } }),
+    );
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.listingCount).toBe(1);
+    expect(us.heroShare).toBeNull();
+  });
+});
+
+describe("ownership — credited per day to the owner true on that day", () => {
+  it("splits a brand's slot-days across an era boundary", () => {
+    const titled = (r: number) => (r === 1 ? "COSRX snail" : `Other ${r}`);
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-04": ladder("US", "2026-08-04", titled),
+          "2026-08-05": ladder("US", "2026-08-05", titled),
+          "2026-08-06": ladder("US", "2026-08-06", titled),
+        },
+      }),
+    );
+    const before = h.owners.find((o) => o.id === "cosrx")!;
+    const after = h.owners.find((o) => o.id === "amore")!;
+    expect(before.markets.US.slotDays).toBe(1);
+    expect(after.markets.US.slotDays).toBe(2);
+    expect(h.backdrop.US.map((b) => b.owners)).toEqual([{ cosrx: 1 }, { amore: 1 }, { amore: 1 }]);
+    // Each owner's view marks the other owner's days as "elsewhere", never as
+    // absence, and censoring/first-seen follow the ladder, not the owner.
+    const priorView = before.markets.US.listings[0];
+    const nextView = after.markets.US.listings[0];
+    expect(priorView.elsewhere).toEqual([1, 2]);
+    expect(nextView.elsewhere).toEqual([0]);
+    expect(nextView.censored).toBe(true);
+    expect(nextView.first).toBe("2026-08-04");
+    expect(nextView.days).toBe(2);
+  });
+
+  it("files an attributed brand the map cannot place under an explicit unresolved owner", () => {
+    const h = buildHistory({
+      node: "beauty",
+      captures: { US: { "2026-08-01": ladder("US", "2026-08-01", (r) => (r === 1 ? "medicube x" : `Other ${r}`)) } },
+      runs: [],
+      attribute,
+      resolve: () => null,
+    });
+    expect(h.owners[0].id).toBe("unresolved");
+    expect(h.owners[0].expression).toBe("unresolved");
+  });
+});
+
+describe("backdrop and blindness", () => {
+  it("counts attributed and bare slots per day and flags an incomplete top-30", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", (r) => (r <= 2 ? `medicube ${r}` : r === 20 || r > 80 ? undefined : `Other ${r}`)),
+        },
+      }),
+    );
+    const b = h.backdrop.US[0];
+    expect(b.k).toBe(2);
+    expect(b.k30).toBe(2);
+    expect(b.bare).toBe(21);
+    expect(b.bare30).toBe(1);
+    expect(b.top30Complete).toBe(false);
+    expect(h.blindByBand["81-100"]).toBe(100);
+    expect(h.blindByBand["1-30"]).toBeCloseTo(3.3, 1);
+    expect(h.attributedSlotDays).toBe(2);
+    expect(h.totalSlotDays).toBe(100);
+  });
+
+  it("keeps the top-30 exact when Amazon repeats an ASIN inside it", () => {
+    const cap = ladder("US", "2026-08-01", allTitled);
+    cap.slots[9] = { rank: 10, asin: "A000", title: "medicube item 1" }; // same ASIN as rank 1
+    const h = buildHistory(input({ US: { "2026-08-01": cap } }));
+    expect(h.backdrop.US[0].top30Complete).toBe(true);
+    expect(h.backdrop.US[0].bare30).toBe(0);
+  });
+
+  it("extends the window to a day on which every lane failed", () => {
+    const h = buildHistory(
+      input({ US: { "2026-08-01": ladder("US", "2026-08-01", allTitled) } }, [
+        { marketplace: "US", captureDate: "2026-08-02", status: "error", error: "empty: capture returned no slots" },
+      ]),
+    );
+    expect(h.window.dates).toEqual(["2026-08-01", "2026-08-02"]);
+    expect(h.calendar.US.days[1]).toEqual({ date: "2026-08-02", state: "failed", reason: "empty: capture returned no slots" });
+  });
+
+  it("returns an empty ledger, not a throw, when nothing is banked", () => {
+    const h = buildHistory(input({}));
+    expect(h.owners).toEqual([]);
+    expect(h.window.dates).toEqual([]);
+  });
+});
+
+describe("compareWindows — medians, withheld when coverage differs", () => {
+  const day = (i: number, slots: number, best: number | null, bare: number): SeriesDay => ({ date: `2026-08-${String(i + 1).padStart(2, "0")}`, slots, best, bare });
+
+  it("needs fourteen observed days", () => {
+    expect(compareWindows(Array.from({ length: 13 }, (_, i) => day(i, 1, 5, 3)))).toBeNull();
+  });
+
+  it("compares medians when bare-slot means are within tolerance", () => {
+    const s = [...Array.from({ length: 7 }, (_, i) => day(i, 2, 10, 3)), ...Array.from({ length: 7 }, (_, i) => day(i + 7, 3, 4, 4))];
+    const c = compareWindows(s)!;
+    expect(c.comparable).toBe(true);
+    expect(c.slotsPrior).toBe(2);
+    expect(c.slotsLast).toBe(3);
+    expect(c.bestPrior).toBe(10);
+    expect(c.bestLast).toBe(4);
+    expect(c.reason).toBeUndefined();
+  });
+
+  it("flags the comparison when bare slots moved by the tolerance or more", () => {
+    const s = [...Array.from({ length: 7 }, (_, i) => day(i, 2, 10, 3)), ...Array.from({ length: 7 }, (_, i) => day(i + 7, 1, 12, 3 + BARE_TOLERANCE))];
+    const c = compareWindows(s)!;
+    expect(c.comparable).toBe(false);
+    expect(c.reason).toMatch(/bare slots/);
+  });
+
+  it("withholds the whole comparison when a continuity break falls inside the fourteen days", () => {
+    const s = Array.from({ length: 14 }, (_, i) => day(i, 2, 5, 3));
+    const c = compareWindows(s, [{ date: s[9].date, kind: "reshuffle", churn: 0.4 }])!;
+    expect(c.comparable).toBe(false);
+    expect(c.reason).toMatch(/reshuffled on 2026-08-10/);
+    // A break before the window does not affect it.
+    expect(compareWindows(s, [{ date: "2026-07-01", kind: "reshuffle", churn: 0.4 }])!.comparable).toBe(true);
+  });
+
+  it("withholds the best-rank median when a window has fewer than four days present", () => {
+    const s = [...Array.from({ length: 7 }, (_, i) => day(i, i < 3 ? 1 : 0, i < 3 ? 8 : null, 3)), ...Array.from({ length: 7 }, (_, i) => day(i + 7, 1, 6, 3))];
+    const c = compareWindows(s)!;
+    expect(c.bestPrior).toBeNull();
+    expect(c.bestLast).toBe(6);
+    expect(c.reason).toMatch(/fewer than 4/);
+  });
+});
