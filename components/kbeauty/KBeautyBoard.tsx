@@ -10,7 +10,7 @@ import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
-import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 
 type Tab = "skus" | "bump" | "history" | "ranking" | "universe" | "unmapped";
@@ -144,7 +144,7 @@ function ShelfLedeBar({
   if (!lede) return null;
   const anyDate = Object.values(latest)[0]?.date ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
-  const ticker = res?.company.listed ? res.company.ticker : undefined;
+  const { ticker, via } = exposureOf(res);
 
   return (
     <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
@@ -156,7 +156,10 @@ function ShelfLedeBar({
             {" — "}
             <span className="text-text-dim">{res.company.nameEn}</span>
             {ticker ? (
-              <span className="num text-accent-2"> {ticker}</span>
+              <>
+                {via && <span className="text-text-faint"> via</span>}
+                <span className="num text-accent-2"> {ticker}</span>
+              </>
             ) : (
               <span className="text-text-faint"> · not listed</span>
             )}

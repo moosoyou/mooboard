@@ -130,14 +130,20 @@ tape, catalysts).
   link. Dates are organizer-published and each entry is verified against the
   official page (unverifiable ones are excluded, never estimated); abstracts
   themselves stay in the company-reported catalyst feed.
-- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100** and the
-  **Facial Skin Care Top 100** read daily across six marketplaces (US · UK ·
-  DE · FR · ES · **JP**), mapped from **product → brand → company → ticker** so
-  a SKU climbing a shelf lands on something you can actually trade. Japan is
+- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100**, the
+  **Facial Skin Care Top 100** and the **Makeup Top 100** read daily across six
+  marketplaces (US · UK · DE · FR · ES · **JP**), mapped from **product → brand
+  → company → ticker** so a SKU climbing a shelf lands on something you can
+  actually trade. Makeup is **Japan-only, and that is the finding**: a one-day
+  probe read 0% Korean titles on the US and Spanish makeup ladders against 13%
+  in Japan, where it surfaced rom&nd (iFamily SC) and TIRTIR — neither of which
+  had ever charted anywhere on this board. Colour cosmetics is a category
+  Korean brands win in Asia and not in the West, so a Western makeup lane would
+  spend a hundred requests a day to bank nothing. Japan is
   the largest export market for Korean cosmetics and writes those brands in
   **katakana** (メディキューブ, 【イニスフリー】, ANUA(アヌア)), so the matcher reads
-  katakana and the universe map carries a **verified Japanese trade name for 54
-  of its 97 brands** — researched and independently re-checked against each
+  katakana and the universe map carries a **verified Japanese trade name for 55
+  of its 125 brands** — researched and independently re-checked against each
   brand's own Japanese channel, never transliterated by hand. Japanese
   attribution is therefore a lower bound that rises as more names are
   established; without any of it, Japan would simply have rendered as a market
@@ -150,9 +156,24 @@ tape, catalysts).
   scorecard (where · how much · how durable · how concentrated · did it move ·
   who owns it) and per-listing **tenure ribbons** with censoring, gaps and
   coverage printed on the same row as every comparison — an effective-dated
-  **ownership universe** (~44 companies / ~97 brands, confidence-labelled, with
-  ODM / distributor / equity-stake read-throughs kept distinct from ownership),
-  and the **Silicon2 IR brand ranking** (FY2022 → 1Q2026) as the coverage anchor.
+  **ownership universe** (**68 companies / 125 brands / 34 listed tickers**,
+  confidence-labelled, with ODM / distributor / equity-stake read-throughs kept
+  distinct from ownership), and the **Silicon2 IR brand ranking** (FY2022 →
+  1Q2026) as the coverage anchor. The map is built for the question an analyst
+  actually asks, not for headcount: **parent chains** carry the OPCO → HOLDCO
+  edge with its stake, its consolidation and its look-through, and keep the two
+  apart: Craver consolidates fully into Goodai Global, so every won of SKIN1004
+  revenue flows up, while the look-through economic interest is **45.9%**
+  because the chain runs through a Korean SPC and a Japanese holdco. That
+  number read 51.8% until the review found the middle level, and the arithmetic
+  had been right the whole time. **Read-throughs are scoped to the brands and
+  SKUs they were actually disclosed for**, so "Kolmar makes Relief Sun" stops
+  reading as "Kolmar makes everything Beauty of Joseon sells", and
+  every company carries a **declared channel materiality** — how much of that
+  business this shelf can even see. That last field is what stops an absent
+  name reading as a losing one: 80 of the mapped brands never charted once in
+  57 banked days, and for a duty-free, Olive Young or China-led business that
+  is a fact about the channel, not about the company.
   Every charted SKU shows its **ASIN and links to the listing it was read from**,
   so any row can be checked at source. An **Unmapped** tab surfaces Top-100 SKUs
   from **every banked ladder** that match no brand in the map — ranked by
@@ -205,7 +226,7 @@ never reach the browser. Display timezone is **KST**.
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
-| Amazon Best Sellers | daily Beauty and Facial Skin Care Top-100 ladders across 6 marketplaces for the K-Beauty shelf tracker | public pages, keyless |
+| Amazon Best Sellers | daily Beauty, Facial Skin Care and (Japan) Makeup Top-100 ladders — 13 lanes across 6 marketplaces — for the K-Beauty shelf tracker | public pages, keyless |
 | [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
 
 **Where your data lives**
@@ -328,14 +349,38 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   banked pipeline matrices diffed per company and surfaced on the Pipeline tab;
   a persisted Global / Mine scope across the whole Biopharma board; a home tile
   that counts movement across every banked lane between visits.
-- **K-Beauty shelf tracker** — a daily six-marketplace, two-node Amazon Top-100
-  collector with validate → diff → bank, an effective-dated brand → company →
-  ticker universe in Latin, Hangul **and katakana**, read-time attribution,
-  rank-movement views, the Silicon2 IR ranking anchor, source-linked ASINs on
-  every SKU, an **unmapped-SKU review queue** over every banked ladder so a
-  brand missing from coverage surfaces itself instead of staying invisible, and
-  a **Shelf history** tab (backdrop strips, owner scorecard, tenure ribbons)
-  folded from every banked day.
+- **K-Beauty shelf tracker** — a daily six-marketplace, three-node Amazon
+  Top-100 collector with validate → diff → bank, an effective-dated brand →
+  company → ticker universe in Latin, Hangul **and katakana**, read-time
+  attribution, rank-movement views, the Silicon2 IR ranking anchor,
+  source-linked ASINs on every SKU, an **unmapped-SKU review queue** over every
+  banked ladder so a brand missing from coverage surfaces itself instead of
+  staying invisible, and a **Shelf history** tab (backdrop strips, owner
+  scorecard, tenure ribbons) folded from every banked day.
+- **K-Beauty universe, second pass** — the map rebuilt against what the shelf
+  was actually returning: every brand that had been charting with no owner now
+  has one (Centellian 24 → Dongkook Pharmaceutical, Erborian → L'Occitane,
+  Mizon → PFD, EQQUALBERRY, JIYU, Arencia, Rael), names that were rendering as
+  unresolved while a listed parent existed were corrected (Cell Fusion C →
+  Wonik Corp), the remaining listed K-beauty issuers were added (Pharma
+  Research, NeoPharm, It's Hanbul, Aekyung, Estée Lauder for Dr.Jart+), and the
+  previously empty packaging and retail tiers were opened with Pumtech and CJ
+  Olive Young. **68 companies / 125 brands / 34 listed**, up from 44 / 97 / 20,
+  with parent chains, scoped read-throughs and declared channel materiality as
+  new structure rather than new rows.
+- **Two mis-attributions the map could not have caught by reading** — both
+  found by adversarially reviewing the change above, both fixed in the matcher
+  rather than one brand at a time. Every separator used to flatten to a single
+  space, so "SKIN&LAB" and "for Dry Skin, Lab Tested" produced the same needle:
+  CeraVe and Neutrogena titles were one adjacency away from being credited to a
+  Korean private company, and because the longest alias wins, that needle also
+  took slots **away** from COSRX and Abib. Clause punctuation is now a boundary
+  a brand name cannot be assembled across, while the brands that are written
+  with punctuation (Dr.Jart+, ma:nyo, Su:m37, AXIS-Y) still read. Separately, a
+  name can now be declared **unmatchable**: Aekyung really does own a cushion
+  line called LUNA, and FOREO's best-selling device carries the same word, so
+  the ownership fact is recorded and the matcher is denied the key. Losing an
+  attribution beats inventing one.
 
 **Planned**
 
@@ -347,9 +392,9 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   entrant survival where the sample clears a stated floor, and the Facial Skin
   Care ladders in the scorecard as their history accrues.
 - **K-consumer expansion** — extending the K-Beauty shelf engine beyond beauty
-  (food, wellness, household) and beyond Amazon, plus a declared
-  **channel-materiality** field per company so an absent name reads as "not
-  this company's channel" rather than as weakness.
+  (food, wellness, household) and beyond Amazon, and carrying the declared
+  channel-materiality judgement from the 31 companies still marked
+  `unassessed` through to the whole map.
 - **Unusual-volume detection** around catalyst dates, and **catalyst-weighted
   watchlists** by therapeutic area, modality, and clinical stage.
 - **Biotech heatmaps** — XBI-style sector breadth across US, HK/China A-H, and

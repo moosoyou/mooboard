@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
-import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
@@ -189,7 +189,7 @@ export function RankArrows({
             </span>
           </button>
           {roster.map((r) => {
-            const ticker = r.res?.company.listed ? r.res.company.ticker : undefined;
+            const { ticker } = exposureOf(r.res);
             const active = brand === r.brand;
             const movers = r.up + r.down + r.entries + r.exits;
             return (
@@ -209,8 +209,19 @@ export function RankArrows({
                     {ticker ? (
                       <span className="num text-accent-2">{ticker}</span>
                     ) : r.res ? (
-                      <span className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}>
+                      <span
+                        className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
+                        // An inherited pending state names whose filing it is.
+                        // Without it a brand read IPO PENDING while its own
+                        // owner correctly read "listing reported" one tab away.
+                        title={
+                          r.res.pendingVia
+                            ? `${r.res.pendingVia.nameEn} is the entity preparing to list, not ${r.res.company.nameEn}.`
+                            : undefined
+                        }
+                      >
                         {EXPRESSION_CHIP[r.res.expression].label}
+                        {r.res.pendingVia && ` · via ${r.res.pendingVia.nameEn}`}
                       </span>
                     ) : null}
                     {r.up > 0 && <span className="text-up">▲{r.up}</span>}
@@ -240,9 +251,16 @@ export function RankArrows({
           {selected && (
             <p className="mt-0.5 text-data text-text-dim">
               {selected.res?.company.nameEn ?? "parent not verified"}
-              {selected.res?.company.listed && selected.res.company.ticker ? (
-                <span className="num text-accent-2"> {selected.res.company.ticker}</span>
-              ) : null}
+              {(() => {
+                const { ticker, via } = exposureOf(selected.res);
+                if (!ticker) return null;
+                return (
+                  <>
+                    {via && <span className="text-text-faint"> via</span>}
+                    <span className="num text-accent-2"> {ticker}</span>
+                  </>
+                );
+              })()}
             </p>
           )}
 
@@ -324,7 +342,7 @@ export function RankArrows({
             <ul className="divide-y divide-border/30">
               {shown.map((m) => {
                 const res = resolveBrand(idx, m.brand, captures[markets[0]].date);
-                const ticker = res?.company.listed ? res.company.ticker : undefined;
+                const { ticker } = exposureOf(res);
                 const href = productUrl(m.market, m.asin);
                 return (
                   <li

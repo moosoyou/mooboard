@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type {
   Candle,
   EarningsEvent,
@@ -45,6 +45,55 @@ export function useQuotes(symbols: string[]) {
     staleTime: 60_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * The quote endpoint takes at most 30 symbols per request — an upstream
+ * rate-limit ceiling, not an arbitrary one — and `useQuotes` callers that
+ * exceed it used to `.slice(0, 30)` and lose the rest in silence. The K-beauty
+ * universe passed 30 tickers the day it grew to 34 listed issuers, and the
+ * names that fell off the end were the ODM and distributor tickers the whole
+ * read-through story points at.
+ *
+ * So: chunk instead of truncate, one query per chunk. Chunks are cached
+ * independently and a failure is reported per chunk, which is why `isError` is
+ * true if ANY chunk failed — a partial price map must not render as a complete
+ * one.
+ */
+export const QUOTE_BATCH = 30;
+
+export function useQuotesAll(symbols: string[]) {
+  const chunks: string[][] = [];
+  for (let i = 0; i < symbols.length; i += QUOTE_BATCH)
+    chunks.push(symbols.slice(i, i + QUOTE_BATCH));
+
+  return useQueries({
+    queries: chunks.map((chunk) => {
+      const key = chunk.join(",");
+      return {
+        queryKey: ["quotes", key],
+        queryFn: () =>
+          fetchJson<{ quotes: Quote[] }>(`/api/quote?symbols=${encodeURIComponent(key)}`).then(
+            (d) => d.quotes,
+          ),
+        staleTime: 60_000,
+        refetchInterval: 60_000,
+        refetchIntervalInBackground: false,
+      };
+    }),
+    combine: (results) => ({
+      data: results.flatMap((r) => r.data ?? []),
+      isLoading: results.some((r) => r.isLoading),
+      isError: results.length > 0 && results.every((r) => r.isError),
+      // A chunk failing loses SOME prices, not all of them — and the caller has
+      // to be able to say which. Reporting a partial loss as a total one put
+      // "prices unavailable" above a screen still full of live percentages;
+      // reporting it as success would have been worse. `missing` names the
+      // symbols that have no price so a row can say so on its own line.
+      isPartial: results.some((r) => r.isError) && results.some((r) => !r.isError),
+      missing: results.flatMap((r, i) => (r.isError ? chunks[i] : [])),
+    }),
   });
 }
 

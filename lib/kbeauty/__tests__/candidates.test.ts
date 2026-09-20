@@ -4,14 +4,22 @@ import { aliasesFrom, attributeTitle } from "../attribution";
 import { KBEAUTY_COMPANIES } from "../universe";
 
 /**
- * Titles below are REAL, taken from a live five-marketplace capture. The point
- * of using real ones is that the hard cases here are the ones that actually
- * occurred: a Korean brand whose title says nothing about Korea (Erborian), and
- * a French pharmacy brand whose title says "Centella Asiatica" (La Roche-Posay).
+ * Titles below are REAL, taken from live captures. The point of using real ones
+ * is that the hard cases here are the ones that actually occurred: a Korean
+ * brand whose title says nothing about Korea, and a French pharmacy brand whose
+ * title says "Centella Asiatica" (La Roche-Posay).
+ *
+ * ERBORIAN GRADUATED. It was this file's canonical unmapped Korean brand — the
+ * queue surfaced it at FR #13 for 27 of 30 days, and in Sept 2026 it was
+ * researched, found to belong to the L'Occitane group, and added to the map. So
+ * it now serves the opposite role here, as a title that must NOT be proposed,
+ * and Sungboon Editor takes over as the unmapped case. That swap is the queue
+ * working: a fixture moving from one side of this file to the other is what
+ * success looks like.
  */
+const SUNGBOON = "Sungboon Editor Green Tomato Centella Calming Serum 50ml";
 const ERBORIAN_CC =
   "Erborian - CC Crème à la Centella Asiatica - Maquillage et Soin Illuminateur du Teint";
-const ERBORIAN_BB = "Erborian - BB Crème au Ginseng 5-en-1 - Soin Teinté Perfecteur";
 const LRP_CICAPLAST =
   "La Roche-Posay Cicaplast Balm B5 Skin Barrier Repair Cream with Centella Asiatica";
 const MAYBELLINE = "Maybelline New York Sky High Mascara für extreme Länge & volles Volumen";
@@ -31,17 +39,22 @@ const isKnown = (t: string) => attributeTitle(t, aliases) != null;
 
 describe("rankCandidates", () => {
   it("never proposes a SKU that already resolves to a mapped brand", () => {
+    // Both of these are now mapped — d'Alba always was, Erborian since Sept 2026.
     const r = rankCandidates(
-      [slot({ asin: "B0DALBA0001", title: DALBA }), slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC })],
+      [
+        slot({ asin: "B0DALBA0001", title: DALBA }),
+        slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC }),
+        slot({ asin: "B0SUNGB0001", title: SUNGBOON }),
+      ],
       isKnown,
     );
-    expect(r.knownSkus).toBe(1);
-    expect(r.candidates.map((c) => c.asin)).toEqual(["B0ERBOR0001"]);
+    expect(r.knownSkus).toBe(2);
+    expect(r.candidates.map((c) => c.asin)).toEqual(["B0SUNGB0001"]);
   });
 
   it("counts bare slots separately — they cannot be judged, so they are not candidates", () => {
     const r = rankCandidates(
-      [slot({ asin: "B0BARE00001" }), slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC })],
+      [slot({ asin: "B0BARE00001" }), slot({ asin: "B0SUNGB0001", title: SUNGBOON })],
       isKnown,
     );
     expect(r.bareSlots).toBe(1);
@@ -52,8 +65,8 @@ describe("rankCandidates", () => {
   it("groups one ASIN across marketplaces into a single candidate", () => {
     const r = rankCandidates(
       [
-        slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC, marketplace: "FR", rank: 21 }),
-        slot({ asin: "B0ERBOR0001", title: ERBORIAN_CC, marketplace: "ES", rank: 27 }),
+        slot({ asin: "B0SUNGB0001", title: SUNGBOON, marketplace: "FR", rank: 21 }),
+        slot({ asin: "B0SUNGB0001", title: SUNGBOON, marketplace: "ES", rank: 27 }),
       ],
       isKnown,
     );
@@ -68,9 +81,9 @@ describe("rankCandidates", () => {
   it("counts DISTINCT capture dates as persistence, not raw sightings", () => {
     const r = rankCandidates(
       [
-        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "FR", date: "2026-07-26" }),
-        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "ES", date: "2026-07-26" }),
-        slot({ asin: "B0X", title: ERBORIAN_CC, marketplace: "FR", date: "2026-07-27" }),
+        slot({ asin: "B0X", title: SUNGBOON, marketplace: "FR", date: "2026-07-26" }),
+        slot({ asin: "B0X", title: SUNGBOON, marketplace: "ES", date: "2026-07-26" }),
+        slot({ asin: "B0X", title: SUNGBOON, marketplace: "FR", date: "2026-07-27" }),
       ],
       isKnown,
     );
@@ -90,11 +103,11 @@ describe("rankCandidates", () => {
     const r = rankCandidates(
       [
         slot({ asin: "B0MAYBE0001", title: MAYBELLINE, marketplace: "DE", rank: 1 }),
-        slot({ asin: "B0ERBOR0002", title: ERBORIAN_BB, marketplace: "FR", rank: 64 }),
+        slot({ asin: "B0SUNGB0002", title: SUNGBOON, marketplace: "FR", rank: 64 }),
       ],
       isKnown,
     );
-    expect(r.candidates[0].asin).toBe("B0ERBOR0002");
+    expect(r.candidates[0].asin).toBe("B0SUNGB0002");
     expect(r.candidates[0].tier).toBe(1);
     expect(r.candidates[1].tier).toBe(0);
   });
@@ -103,7 +116,7 @@ describe("rankCandidates", () => {
     const r = rankCandidates(
       [
         slot({ asin: "B0WEAK00001", title: LRP_CICAPLAST, rank: 3 }),
-        slot({ asin: "B0STRONG001", title: "Mediheal Korean Sheet Mask Set", rank: 90 }),
+        slot({ asin: "B0STRONG001", title: "Jumiso Korean Sheet Mask Set", rank: 90 }),
       ],
       isKnown,
     );
@@ -224,7 +237,7 @@ describe("rankCandidates", () => {
       [
         slot({ asin: "B01", title: MAYBELLINE }),
         slot({ asin: "B02", title: "The Ordinary Glycolic Acid 7% Exfoliating Toner" }),
-        slot({ asin: "B03", title: ERBORIAN_CC }),
+        slot({ asin: "B03", title: SUNGBOON }),
       ],
       isKnown,
     );
@@ -243,7 +256,7 @@ describe("rankCandidates", () => {
     const noise = Array.from({ length: 40 }, (_, i) =>
       slot({ asin: `B0NOISE${String(i).padStart(3, "0")}`, title: `Plain Beauty Item ${i}`, rank: 1 }),
     );
-    const lead = slot({ asin: "B0LEAD00001", title: "Mizon Korean Snail Repair Cream", rank: 99 });
+    const lead = slot({ asin: "B0LEAD00001", title: "Nacific Korean Snail Repair Cream", rank: 99 });
     const r = rankCandidates([...noise, lead], isKnown, 5);
     expect(r.candidates).toHaveLength(5);
     expect(r.candidates[0].asin).toBe("B0LEAD00001");
@@ -262,8 +275,8 @@ describe("rankCandidates", () => {
   it("backfills an image from a later sighting when the first slot had none", () => {
     const r = rankCandidates(
       [
-        slot({ asin: "B0IMG000001", title: ERBORIAN_CC, marketplace: "FR" }),
-        slot({ asin: "B0IMG000001", title: ERBORIAN_CC, marketplace: "ES", image: "https://img/x.jpg" }),
+        slot({ asin: "B0IMG000001", title: SUNGBOON, marketplace: "FR" }),
+        slot({ asin: "B0IMG000001", title: SUNGBOON, marketplace: "ES", image: "https://img/x.jpg" }),
       ],
       isKnown,
     );
@@ -299,10 +312,23 @@ describe("Korea signal — origin claim vs 'inspired by'", () => {
     "L'Oréal Paris Revitalift Filler Sérum, molécules hydratantes, Inspiré de la science coréenne",
     "L'Oreal Paris Glass Skin Moisturiser, Revitalift Filler Liquid Cream 50ml | Korean Skincare Inspired",
   ];
-  const ORIGIN = [
+  /**
+   * The WORDING is what is under test here, and it is verbatim from live
+   * Erborian and Centellian 24 listings. Both brands have since been mapped, so
+   * their real titles would now be filtered before scoring and would test
+   * nothing — the brand token is therefore an unmapped Korean brand carrying
+   * the same claim. `ORIGIN_REAL` keeps the untouched titles for the pure
+   * wording check, which is where their realness earns its keep.
+   */
+  const ORIGIN_REAL = [
     "Erborian - BB Crème au Ginseng 5-en-1 - Protection Solaire SPF 20 - Soin Cosmétique Coréen",
     "Erborian - CC Crème con Centella Asiática - Protección Solar SPF 30 - Cosmética Coreana",
     "CENTELLIAN 24 Madeca Crema Time Reverse (50 ml) - reduce arrugas, cuidado de la piel coreano",
+  ];
+  const ORIGIN = [
+    "Dear Klairs - BB Crème au Ginseng 5-en-1 - Protection Solaire SPF 20 - Soin Cosmétique Coréen",
+    "Mary&May - CC Crème con Centella Asiática - Protección Solar SPF 30 - Cosmética Coreana",
+    "Nacific Crema Time Reverse (50 ml) - reduce arrugas, cuidado de la piel coreano",
   ];
 
   it("demotes 'Korean-inspired' to a hint — it is a claim of NOT being Korean", () => {
@@ -313,6 +339,11 @@ describe("Korea signal — origin claim vs 'inspired by'", () => {
       expect(r.candidates[0].weak).toContain("Korea (inspired-by)");
       expect(r.candidates[0].tier).toBe(1);
     }
+  });
+
+  it("reads a genuine origin claim in every collected locale", () => {
+    // Untouched live titles — the wording is the subject.
+    for (const t of ORIGIN_REAL) expect(koreaIsOriginClaim(t), t.slice(0, 40)).toBe(true);
   });
 
   it("keeps a genuine origin claim as top-tier evidence", () => {
@@ -336,11 +367,11 @@ describe("Korea signal — origin claim vs 'inspired by'", () => {
     const r = rankCandidates(
       [
         slot({ asin: "B0LOREAL001", title: INSPIRED[0], marketplace: "UK", rank: 3 }),
-        slot({ asin: "B0ERBORIAN1", title: ORIGIN[0], marketplace: "FR", rank: 74 }),
+        slot({ asin: "B0KOREAN001", title: ORIGIN[0], marketplace: "FR", rank: 74 }),
       ],
       isKnown,
     );
-    expect(r.candidates[0].asin).toBe("B0ERBORIAN1");
+    expect(r.candidates[0].asin).toBe("B0KOREAN001");
     expect(r.candidates[1].asin).toBe("B0LOREAL001");
   });
 });
