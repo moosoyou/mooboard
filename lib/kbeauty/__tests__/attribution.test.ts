@@ -91,10 +91,37 @@ describe("alias table", () => {
     }
   });
 
-  it("covers every brand in the universe", () => {
-    const brands = new Set(KBEAUTY_COMPANIES.flatMap((c) => c.brands.map((b) => b.brand)));
+  /**
+   * Every brand must be matchable — EXCEPT one the map has deliberately
+   * silenced, and then the silence has to be total and declared. A brand that
+   * falls out of the table by accident (a name the normalizer ate, a floor it
+   * failed) looks exactly like one that was excluded on purpose, and this is
+   * the only place that tells them apart.
+   */
+  it("covers every brand the map has not deliberately silenced", () => {
     const covered = new Set(ALIASES.map((a) => a.brand));
-    for (const b of brands) expect(covered.has(b), b).toBe(true);
+    for (const c of KBEAUTY_COMPANIES) {
+      for (const b of c.brands) {
+        if (covered.has(b.brand)) continue;
+        const names = [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])].filter(
+          (x): x is string => !!x,
+        );
+        const banned = new Set((b.neverMatch ?? []).map(normalizeAlias));
+        expect(
+          names.every((n) => banned.has(normalizeAlias(n))),
+          `${c.nameEn}/${b.brand} has no matchable name and did not declare why — list every form in neverMatch, or give it one that matches`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("names the brands that will never attribute, so the list stays deliberate", () => {
+    const covered = new Set(ALIASES.map((a) => a.brand));
+    const silent = KBEAUTY_COMPANIES.flatMap((c) => c.brands)
+      .filter((b) => !covered.has(b.brand))
+      .map((b) => b.brand)
+      .sort();
+    expect(silent).toEqual(["LUNA"]);
   });
 });
 
@@ -208,5 +235,254 @@ describe("generic katakana compounds are left unattributed", () => {
     // エチュード alone is the everyday word for a musical étude.
     expect(attributeTitle("ピアノ エチュード 楽譜集", A)).toBeNull();
     expect(attributeTitle("エチュードハウス プレイカラー アイシャドウ", A)?.brand).toBe("Etude");
+  });
+});
+
+/**
+ * DECLARED UNMATCHABLE NAMES.
+ *
+ * The length floors cannot catch a name that is long enough and still
+ * collides. Aekyung's cushion line is LUNA; so is FOREO's flagship device,
+ * which sells on every Western ladder this board reads. `neverMatch` keeps the
+ * ownership fact and denies the matcher the key.
+ */
+describe("neverMatch", () => {
+  const AEKYUNG = KBEAUTY_COMPANIES.find((c) => c.id === "aekyung")!;
+
+  it("does not credit FOREO's device to a Korean ticker", () => {
+    const al = aliasesFrom(KBEAUTY_COMPANIES);
+    for (const t of [
+      "FOREO LUNA 4 Facial Cleansing Brush",
+      "FOREO LUNA mini 3 Smart Facial Cleansing Device",
+      "LUNA by FOREO Deep Cleansing Silicone Brush",
+    ]) {
+      expect(attributeTitle(t, al)?.brand, t).not.toBe("LUNA");
+    }
+  });
+
+  it("keeps the ownership fact even though nothing will match it", () => {
+    const luna = AEKYUNG.brands.find((b) => b.brand === "LUNA");
+    expect(luna).toBeTruthy();
+    expect(luna!.neverMatch).toContain("LUNA");
+  });
+
+  it("removes the banned form in every script it is written in", () => {
+    const al = aliasesFrom(KBEAUTY_COMPANIES);
+    for (const banned of ["LUNA", "루나"]) {
+      expect(
+        al.some((a) => normalizeAlias(a.alias) === normalizeAlias(banned)),
+        `${banned} is still a matching key`,
+      ).toBe(false);
+    }
+  });
+
+  it("leaves the company's other brands matchable", () => {
+    const al = aliasesFrom(KBEAUTY_COMPANIES);
+    expect(attributeTitle("AGE 20's Essence Cover Pact Long Stay", al)?.brand).toBe("AGE 20's");
+  });
+
+  it("every declared exclusion names a form the brand actually has", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      for (const b of c.brands) {
+        const own = [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]
+          .filter((x): x is string => !!x)
+          .map(normalizeAlias);
+        for (const n of b.neverMatch ?? []) {
+          expect(
+            own,
+            `${c.nameEn}/${b.brand} excludes "${n}", which is not one of its names — a typo here silently does nothing`,
+          ).toContain(normalizeAlias(n));
+        }
+      }
+    }
+  });
+});
+
+/**
+ * A COMMA IS NOT AN AMPERSAND.
+ *
+ * Every separator used to flatten to one space, so "SKIN&LAB" and "for Dry
+ * Skin, Lab Tested" produced the identical needle. CeraVe charts in the US
+ * Beauty Top 100 most weeks and was one adjacency away from being credited to
+ * a Korean private company.
+ *
+ * The second half of each pair matters as much as the first: the fix must not
+ * buy that by breaking the brands that are WRITTEN with punctuation.
+ */
+describe("clause punctuation does not assemble a brand name", () => {
+  const al = aliasesFrom(KBEAUTY_COMPANIES);
+  const brandOf = (t: string) => attributeTitle(t, al)?.brand ?? null;
+
+  it("refuses a two-word brand assembled across a comma", () => {
+    expect(brandOf("CeraVe Moisturizing Cream for Normal to Dry Skin, Lab Tested Formula")).toBeNull();
+    expect(brandOf("Daily Moisturizer for Combination Skin, Lab Verified")).toBeNull();
+  });
+
+  /**
+   * These four are the exact titles a reviewer reproduced the defect with, and
+   * the last two are the half that makes it worse than a false positive: the
+   * needle is 8 characters, longest-alias wins, and 78 mapped Latin aliases are
+   * shorter — so it did not merely invent a brand, it took the slot away from
+   * the brand that was really there and moved it to another company's roll-up.
+   */
+  it("does not steal a slot from the brand that is actually in the title", () => {
+    expect(
+      brandOf("La Roche-Posay Toleriane Double Repair Face Moisturizer for Sensitive Skin, Lab Tested, 3.38 Fl Oz"),
+    ).toBeNull();
+    expect(
+      brandOf("Neutrogena Hydro Boost Water Gel Moisturizer for Dry Skin | Lab Tested | Fragrance Free | 50 ml"),
+    ).toBeNull();
+    expect(
+      brandOf("COSRX Snail Mucin 96% Power Repair Essence for Sensitive Skin, Lab Tested, 100ml"),
+    ).toBe("COSRX");
+    expect(brandOf("Abib Heartleaf Spot Pad Calming Touch for Acne Skin | Lab Tested | 80 pads")).toBe(
+      "Abib",
+    );
+  });
+
+  it("refuses one assembled across a spaced dash or colon", () => {
+    expect(brandOf("Korean Serum for Sensitive Skin — Lab Verified, Dermatologist Approved")).toBeNull();
+    expect(brandOf("Gentle Cleanser for Oily Skin : Lab Grade Formula")).toBeNull();
+  });
+
+  it("still reads the brand that is actually written with the separator", () => {
+    expect(brandOf("SKIN&LAB Dr. Vita Clinic C Serum")).toBe("SKIN&LAB");
+    expect(brandOf("SKIN & LAB Red Serum Korean")).toBe("SKIN&LAB");
+  });
+
+  it("leaves brands whose own names carry punctuation matchable", () => {
+    expect(brandOf("Dr. Jart+ Cicapair Tiger Grass Color Correcting Treatment")).toBe("Dr.Jart+");
+    expect(brandOf("ma:nyo Bifida Biome Ampoule, Korean")).toBe("ma:nyo");
+    expect(brandOf("Su:m37 Secret Essence 150ml")).toBe("Su:m37");
+    expect(brandOf("AXIS-Y Dark Spot Correcting Glow Serum")).toBe("AXIS-Y");
+    expect(brandOf("LABO-H Hair Loss Relief Shampoo — Scalp Care")).toBe("LABO-H");
+  });
+
+  it("keeps the Japanese bracket and parenthesis shapes reading", () => {
+    expect(brandOf("【公式】ANUA(アヌア) ドクダミ77トナー 150ml")).toBe("Anua");
+    expect(brandOf("COSRXアドバンスドスネイル96ムチンパワーエッセンス")).toBe("COSRX");
+  });
+
+  it("does not let a trailing clause swallow a brand that led the title", () => {
+    expect(brandOf("medicube Zero Pore Pad 2.0, Korean Skincare")).toBe("medicube");
+    expect(brandOf("Beauty of Joseon Relief Sun Rice + Probiotics, SPF50+")).toBe("Beauty of Joseon");
+    expect(brandOf("Anua Heartleaf 77% Soothing Toner (Korean, 250ml)")).toBe("Anua");
+  });
+
+  /** The separator list is only safe while no brand name contains one. */
+  it("no alias in the map contains a clause separator", () => {
+    for (const a of aliasesFrom(KBEAUTY_COMPANIES)) {
+      expect(a.alias, `${a.brand} would be permanently unmatchable`).not.toMatch(
+        /[,;|(){}[\]"“”«»]/,
+      );
+    }
+  });
+});
+
+/**
+ * The second review pass. Every title below was reproduced against the live map
+ * before the fix, and each one credits a Western product to a Korean ticker —
+ * or, in the Mise-en-scène case, leaves a mapped brand permanently unreadable
+ * while looking mapped.
+ */
+describe("collisions found by adversarial review", () => {
+  const al = aliasesFrom(KBEAUTY_COMPANIES);
+  const brandOf = (t: string) => attributeTitle(t, al)?.brand ?? null;
+
+  it("does not credit Clinique's Beyond Perfecting line to LG H&H", () => {
+    expect(brandOf("Clinique Beyond Perfecting Foundation + Concealer, 08 Beige, 1 fl oz")).toBeNull();
+    expect(brandOf("Clinique Beyond Perfecting Super Concealer Camouflage 24 Hour Wear")).toBeNull();
+  });
+
+  it("does not read a brand out of ordinary sunscreen copy", () => {
+    expect(
+      brandOf("Zinc Oxide Mineral Sunscreen SPF 50, Creates a Real Barrier Against UVA and UVB Rays"),
+    ).toBeNull();
+    expect(brandOf("Baby Diaper Rash Cream, Forms a Real Barrier to Lock Out Wetness")).toBeNull();
+  });
+
+  it("does not credit Bite Beauty's Amuse Bouche to Shinsegae", () => {
+    expect(brandOf("Bite Beauty Amuse Bouche Lipstick, Cashmere, 0.15 oz")).toBeNull();
+  });
+
+  it("does not read a supplement's 'Vitamin B Lab Tested' as a brand", () => {
+    expect(brandOf("Hair Growth Vitamins with Biotin and Vitamin B Lab Tested Non-GMO 60 Capsules")).toBeNull();
+  });
+
+  /**
+   * The first clause rule required whitespace on BOTH sides of a dash, so two
+   * of the three common sellers' stylings walked straight through it. A slash
+   * was not a separator at all.
+   */
+  it("breaks a clause on a one-sided dash and on a slash", () => {
+    expect(brandOf("CeraVe Moisturizing Cream for Normal to Dry Skin- Lab Tested Formula, 19 oz")).toBeNull();
+    expect(brandOf("Vanicream Daily Facial Moisturizer for Sensitive Skin -Lab Tested, Fragrance Free")).toBeNull();
+    expect(brandOf("Korean Skincare Set for Dry Skin/Lab Tested/Cruelty Free Gift Box")).toBeNull();
+  });
+
+  it("keeps every brand whose own name carries a dash or colon", () => {
+    expect(brandOf("AXIS-Y Dark Spot Correcting Glow Serum")).toBe("AXIS-Y");
+    expect(brandOf("LABO-H Hair Loss Relief Shampoo")).toBe("LABO-H");
+    expect(brandOf("Su:m37 Secret Essence 150ml")).toBe("Su:m37");
+    expect(brandOf("ma:nyo Bifida Biome Ampoule")).toBe("ma:nyo");
+    expect(brandOf("medicube AGE-R Booster Pro Device")).toBe("medicube");
+    expect(brandOf("TORRIDEN Dive-In Low Molecular Hyaluronic Acid Serum")).toBe("TORRIDEN");
+  });
+
+  /** Diacritics are folded, not deleted: "Mise-en-scène" used to normalize to
+   *  "mise en sc ne", which no listing produces. */
+  it("reads an accented brand in the ASCII spelling Amazon actually uses", () => {
+    for (const t of [
+      "Mise en Scene Perfect Serum Original Hair Serum 80ml",
+      "Mise-en-scene Perfect Repair Serum 70ml",
+      "Mise-en-scène Perfect Serum Original 80ml",
+    ]) {
+      expect(brandOf(t), t).toBe("Mise-en-scène");
+    }
+  });
+
+  /** Widening the separator set is only safe while no alias contains one. */
+  it("no alias in the map contains a separator the normalizer would break on", () => {
+    for (const a of aliasesFrom(KBEAUTY_COMPANIES)) {
+      expect(a.alias, `${a.brand} would be permanently unmatchable`).not.toMatch(
+        /[,;|/\\(){}[\]"“”«»]/,
+      );
+    }
+  });
+});
+
+/**
+ * NORMALIZATION MUST NOT EAT A SCRIPT.
+ *
+ * Folding diacritics with NFD also decomposes Hangul into Jamo and katakana
+ * into base + dakuten. Neither is in the Latin combining-mark range being
+ * stripped, so without recomposing they survive decomposed, fall outside KEEP,
+ * and EVERY Korean and Japanese key normalizes to the empty string — silently
+ * unmapping half the map while every Latin test still passes. It happened; the
+ * existing script tests caught it. This is the direct guard.
+ */
+describe("normalization preserves every script the map is written in", () => {
+  it("never reduces a real key to nothing", () => {
+    for (const a of aliasesFrom(KBEAUTY_COMPANIES)) {
+      expect(normalizeAlias(a.alias).replace(/\s+/g, ""), `${a.brand}: "${a.alias}"`).not.toBe("");
+    }
+  });
+
+  it("keeps Hangul and katakana precomposed", () => {
+    expect(normalizeAlias("달바")).toBe("달바");
+    expect(normalizeAlias("메디큐브")).toBe("메디큐브");
+    expect(normalizeAlias("メディキューブ")).toBe("メディキューブ");
+    expect(normalizeAlias("ダルバ")).toBe("ダルバ");
+  });
+
+  it("folds a Latin diacritic to its base letter", () => {
+    expect(normalizeAlias("scène")).toBe("scene");
+    expect(normalizeAlias("Estée")).toBe("estee");
+  });
+
+  it("gives an alias and a title the same treatment", () => {
+    for (const w of ["달바", "メディキューブ", "scène", "Su:m37", "SKIN&LAB"]) {
+      expect(normalizeTitle(w).trim(), w).toBe(normalizeAlias(w));
+    }
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { KBEAUTY_COMPANIES } from "../universe";
-import { allBrandsAsOf, buildIndex, normalizeBrand, resolveBrand } from "../bridge";
+import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "../universe";
+import {
+  allBrandsAsOf,
+  buildIndex,
+  normalizeBrand,
+  resolveBrand,
+  staleCompanies,
+} from "../bridge";
 import type { Confidence } from "../types";
 import { silicon2Universe } from "../silicon2Ranking";
 
@@ -26,10 +32,38 @@ describe("structural integrity", () => {
     }
   });
 
-  it("tickers use Yahoo market suffixes (.KS KOSPI / .KQ KOSDAQ)", () => {
+  /**
+   * A malformed ticker is not a cosmetic problem: it is what the quote route
+   * is keyed on, so it fails silently as a missing price rather than an error.
+   *
+   * The Korean form stays strict — six digits and a market suffix, the shape
+   * every KRX line in this map takes. A non-Korean listing is allowed its own
+   * plain symbol, because one exists: Estée Lauder is the listed expression of
+   * Dr.Jart+, and forcing it into a Korean shape would be inventing a ticker.
+   */
+  it("Korean tickers use Yahoo market suffixes, and foreign ones are plain symbols", () => {
+    // The loose form is gated on the ISSUER, not on the string shape. Allowing
+    // any plain alpha symbol would have let a KRX-listed company carry a
+    // made-up one and pass a guard written to catch exactly that; the exemption
+    // has to be a named decision, so it is a list of ids.
+    const FOREIGN = new Set(["estee-lauder"]);
     for (const c of KBEAUTY_COMPANIES) {
-      if (c.ticker) expect(c.ticker, `${c.nameEn}`).toMatch(/^\d{6}\.(KS|KQ)$/);
+      if (!c.ticker) continue;
+      if (FOREIGN.has(c.id)) {
+        expect(c.ticker, `${c.nameEn}`).toMatch(/^[A-Z]{1,5}$/);
+        continue;
+      }
+      expect(c.ticker, `${c.nameEn}`).toMatch(/^\d{6}\.(KS|KQ)$/);
     }
+  });
+
+  /**
+   * A full review that leaves a lapsed row behind is not a full review, and the
+   * UI downgrades the confidence badge on one — so the banner reads "1 mapping
+   * past review date" on the very day the map was reviewed.
+   */
+  it("nothing is already stale on the day the map was reviewed", () => {
+    expect(staleCompanies(KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON).map((c) => c.nameEn)).toEqual([]);
   });
 
   it("no two companies claim the same brand on the same date", () => {
@@ -100,11 +134,25 @@ describe("Goodai group — romanization, chain depth, and the consolidation seam
     const r = resolveBrand(idx, "SKIN1004", TODAY)!;
     expect(r.company.id).toBe("craver");
     expect(r.company.id).not.toBe("goodai-global");
-    expect(r.expression).toBe("none_private");
     // Its only read-through (Cosmecca) is press-asserted, so it must NOT
     // surface as an established ticker — it stays visible but weak.
     expect(r.tickers).toEqual([]);
     expect(r.readThrough?.[0].confidence).toBe("uncertain");
+  });
+
+  /**
+   * The OWNER is Craver and stays Craver — but Craver consolidates into Goodai,
+   * and Goodai is preparing to list. Reporting this as flat `none_private`
+   * would put SKIN1004 in the same bucket as a brand whose owner has no plan at
+   * all, which is the single most actionable distinction on this board. The
+   * chain is walked for the expression and NOT for the owner: those are
+   * different questions and the answer to one must not overwrite the other.
+   */
+  it("carries Goodai's pending listing down to SKIN1004 without moving the owner", () => {
+    const r = resolveBrand(idx, "SKIN1004", TODAY)!;
+    expect(r.expression).toBe("ipo_pending");
+    expect(r.company.id).toBe("craver");
+    expect(r.via).toBeUndefined(); // no LISTED ancestor exists yet
   });
 
   it("does not map SKIN1004 to the defunct 스킨천사 entity", () => {
@@ -158,7 +206,10 @@ describe("brands that must never be confused", () => {
 
 describe("honest unknowns", () => {
   it("unresolved brands carry no ticker and never enter a company roll-up", () => {
-    for (const b of ["B_LAB", "LAKA", "Cell Fusion C", "House of Hur"]) {
+    // Cell Fusion C and House of Hur used to sit here and have since been
+    // resolved — to Wonik 032940.KQ and to a Goodai joint venture. A brand
+    // leaving this list is the map improving, so the list is expected to shrink.
+    for (const b of ["B_LAB", "LAKA"]) {
       const r = resolveBrand(idx, b, TODAY)!;
       expect(r.expression, b).toBe("unresolved");
       expect(r.tickers, b).toEqual([]);
@@ -281,5 +332,278 @@ describe("Silicon2 brand-equity stakes — a third exposure type", () => {
   it("every Silicon2 top-10 brand now resolves to a parent", () => {
     const unresolved = silicon2Universe().filter((b) => !resolveBrand(idx, b, TODAY));
     expect(unresolved).toEqual([]);
+  });
+});
+
+/**
+ * The structural fields added in Sept 2026 — a parent chain, scoped
+ * read-throughs and a declared channel materiality. Each exists because its
+ * absence was itself a defect: the opco→holdco and Craver→Goodai chains lived
+ * only in prose, every ODM link fanned out to all of an owner's brands, and an
+ * empty Amazon row was indistinguishable from a weak company.
+ */
+describe("parent chains", () => {
+  const byId = new Map(KBEAUTY_COMPANIES.map((c) => [c.id, c]));
+
+  it("every parent points at a company that exists", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (!c.parent) continue;
+      expect(byId.has(c.parent.companyId), `${c.nameEn} → ${c.parent.companyId}`).toBe(true);
+    }
+  });
+
+  it("no company is its own ancestor", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      const seen = new Set<string>([c.id]);
+      let cur = c.parent?.companyId;
+      while (cur) {
+        expect(seen.has(cur), `cycle through ${c.id}`).toBe(false);
+        seen.add(cur);
+        cur = byId.get(cur)?.parent?.companyId;
+      }
+    }
+  });
+
+  it("records consolidation separately from economics where they differ", () => {
+    // Craver consolidates 100% into Goodai while the look-through interest is
+    // about half — the distinction the whole field exists for.
+    const craver = byId.get("craver")!;
+    expect(craver.parent?.companyId).toBe("goodai-global");
+    expect(craver.parent?.consolidated).toBe(true);
+    expect(craver.parent?.lookThroughPct).toBeLessThan(60);
+  });
+
+  /**
+   * `stakePct` means a DIRECT holding in the child. Goodai holds none of Craver
+   * directly — the shares sit in the TM Beauty chain — so putting 97.29% there
+   * asserted both a holding that does not exist and, via `from`, a level that
+   * was not true on that date. A link held through an intermediate carries the
+   * look-through figure and no direct percentage.
+   */
+  it("never states a direct stake for a holding that runs through an intermediate", () => {
+    const craver = byId.get("craver")!;
+    expect(craver.parent?.stakePct).toBeUndefined();
+    expect(craver.parent?.lookThroughPct).toBeTruthy();
+  });
+
+  it("a link that states both figures keeps the look-through the smaller one", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      const p = c.parent;
+      if (!p || p.stakePct == null || p.lookThroughPct == null) continue;
+      expect(p.lookThroughPct, `${c.nameEn}`).toBeLessThanOrEqual(p.stakePct);
+    }
+  });
+
+  it("keeps the opco under the holdco without moving its brands", () => {
+    const opco = byId.get("amorepacific")!;
+    expect(opco.parent?.companyId).toBe("amorepacific-holdings");
+    // The holdco still must NOT claim the opco's brands directly.
+    const holdcoBrands = byId.get("amorepacific-holdings")!.brands.map((b) => b.brand);
+    expect(holdcoBrands).not.toContain("COSRX");
+    expect(holdcoBrands).not.toContain("Laneige");
+  });
+});
+
+describe("read-throughs are scoped to what was disclosed", () => {
+  it("a scoped read-through names only brands that owner actually has", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      const owned = new Set(c.brands.map((b) => b.brand));
+      for (const rt of c.readThrough ?? []) {
+        for (const b of rt.brands ?? []) {
+          expect(owned.has(b), `${c.nameEn}: read-through names ${b}, which it does not own`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("the Kolmar link stays on Relief Sun and does not fan out across Goodai", () => {
+    const goodai = KBEAUTY_COMPANIES.find((c) => c.id === "goodai-global")!;
+    const kolmar = goodai.readThrough!.find((r) => r.companyId === "kolmar-korea")!;
+    expect(kolmar.brands).toEqual(["Beauty of Joseon"]);
+    expect(kolmar.skus).toContain("Relief Sun");
+    // Goodai has more brands than the one disclosed — that is the point.
+    expect(goodai.brands.length).toBeGreaterThan(1);
+  });
+
+  it("an undisclosed link carries no brand scope, so it can only render company-level", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      for (const rt of c.readThrough ?? []) {
+        if (!rt.disclosed) expect(rt.brands, `${c.nameEn}/${rt.companyId}`).toBeUndefined();
+      }
+    }
+  });
+});
+
+/**
+ * `brands` narrows a DISCLOSURE — Kolmar manufacturing one Beauty of Joseon
+ * SKU. An EQUITY STAKE is held in the issuer, so it reaches every brand that
+ * issuer owns. Scoping one to a single brand looks like precision and is
+ * actually a deletion: PFD's 18.90% Vitzrosys stake was scoped to Mizon and
+ * silently hid the exposure that VILLAGE 11 FACTORY and STEBLANC carry too.
+ */
+describe("an equity stake is held in the issuer, not in one of its brands", () => {
+  it("never covers fewer brands than the owner has", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      for (const rt of c.readThrough ?? []) {
+        if (rt.relation !== "equity_stake" || !rt.brands?.length) continue;
+        const owned = c.brands.map((b) => normalizeBrand(b.brand)).sort();
+        const scoped = rt.brands.map(normalizeBrand).sort();
+        expect(
+          scoped,
+          `${c.nameEn}: an equity stake in the company cannot reach only some of its brands`,
+        ).toEqual(owned);
+      }
+    }
+  });
+});
+
+/**
+ * A stake that CHANGED has two honest states, and the map must carry both.
+ * Silicon2's TOCOBO holding was cut 32.52% → 14.70%, and the surviving row was
+ * dated `from` the cut — so once read-throughs began filtering by date, every
+ * as-of date before it resolved to no relation at all rather than to the
+ * larger one. The other Silicon2 rows date from when the relationship STARTED,
+ * where absence before the date is correct.
+ */
+describe("a changed stake keeps both eras", () => {
+  const picton = KBEAUTY_COMPANIES.find((c) => c.id === "picton")!;
+
+  it("reads the larger stake before the cut and the smaller one after", () => {
+    const before = resolveBrand(idx, "TOCOBO", "2025-06-01");
+    expect(before?.readThrough?.[0].stakePct).toBe(32.52);
+    expect(before?.tickers).toEqual(["257720.KQ"]);
+    const after = resolveBrand(idx, "TOCOBO", "2026-09-20");
+    expect(after?.readThrough?.[0].stakePct).toBe(14.7);
+    expect(after?.tickers).toEqual(["257720.KQ"]);
+  });
+
+  it("does not let the two eras overlap", () => {
+    const rows = picton.readThrough!.filter((r) => r.companyId === "silicon2");
+    expect(rows).toHaveLength(2);
+    const onCut = rows.filter((r) => (!r.from || "2025-10-17" >= r.from) && (!r.to || "2025-10-17" < r.to));
+    expect(onCut, "exactly one era covers the boundary date").toHaveLength(1);
+  });
+});
+
+describe("channel materiality is declared, never inferred", () => {
+  it("every real company states one", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      // The synthetic 'Parent not established' bucket is exempt, and only it:
+      // it is not a company, so "how much of its business does this shelf see"
+      // has no answer to give, and inventing `unassessed` there would read as a
+      // judgement nobody made. The UI suppresses the chip for the same reason.
+      if (c.confidence === "unresolved") {
+        expect(c.channelMateriality, `${c.nameEn} should not claim a channel`).toBeUndefined();
+        continue;
+      }
+      expect(c.channelMateriality, `${c.nameEn}`).toBeTruthy();
+    }
+  });
+
+  /**
+   * `not_applicable` says the shelf CANNOT read this company — a structural
+   * claim about the channel, not a claim that the company is doing badly and
+   * not a claim about tradability. L'Occitane was marked this way on the
+   * reasoning that a delisted owner is untradable, while Erborian was charting
+   * in Spain and France the whole time; the note even said so. Tradability is
+   * already carried by `listed` and `ipoStatus`, so it must not leak in here.
+   */
+  it("only a company whose products cannot appear on this shelf claims 'not this channel'", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.channelMateriality !== "not_applicable") continue;
+      const sellsFinishedGoods = c.tier === "brand_owner" && c.brands.length > 0;
+      expect(
+        sellsFinishedGoods,
+        `${c.nameEn} owns brands that can chart, so 'not this channel' is a claim about the SHELF it cannot support — use 'minor' and say why`,
+      ).toBe(false);
+    }
+  });
+
+  it("anything other than 'unassessed' carries the reason it was assigned", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.channelMateriality && c.channelMateriality !== "unassessed") {
+        expect(c.channelNote, `${c.nameEn} claims ${c.channelMateriality} with no reason`).toBeTruthy();
+      }
+    }
+  });
+
+  it("no ODM or packaging company claims the shelf reads its revenue", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.tier === "odm_oem" || c.tier === "packaging") {
+        expect(c.channelMateriality, `${c.nameEn}`).toBe("not_applicable");
+      }
+    }
+  });
+});
+
+/**
+ * The IPO chip is decided by the DECLARED `ipoState`, never by the prose in
+ * `ipoStatus`. It used to be sniffed out of that prose for "filed" /
+ * "preparing" / "announced", which failed in both directions on this very map:
+ * "PE-owned — no announced IPO" rendered Purito as a pending listing, and
+ * Craver's "own Japan listing plan reported 2026-04" collapsed into the same
+ * state as a company that had explicitly declined to list.
+ *
+ * The keyword test survives here as a LINT — not to decide anything, but to
+ * catch prose and enum drifting apart, which is the one way the pair can still
+ * mislead.
+ */
+describe("listing state is declared, and the prose agrees with it", () => {
+  const PENDING = /filed|preparing|announced/i;
+  const stripNegated = (t: string) =>
+    t.replace(/\b(?:no|not|never|without)\b[^,;.]*?\b(?:filed|preparing|announced)\b/gi, "");
+
+  it("every unlisted company the map can name declares one", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.listed) {
+        expect(c.ipoState, `${c.nameEn} is listed and should not carry one`).toBeUndefined();
+        continue;
+      }
+      // The synthetic bucket is not a company and has no listing state.
+      if (c.confidence === "unresolved") continue;
+      expect(c.ipoState, `${c.nameEn}`).toBeTruthy();
+    }
+  });
+
+  it("prose that survives its own negations agrees with the declared state", () => {
+    for (const c of KBEAUTY_COMPANIES) {
+      if (!c.ipoStatus) continue;
+      const live = PENDING.test(stripNegated(c.ipoStatus));
+      if (live) {
+        expect(
+          c.ipoState,
+          `${c.nameEn}: "${c.ipoStatus}" reads as a live filing but declares ${c.ipoState}`,
+        ).toBe("pending");
+      } else {
+        expect(
+          c.ipoState,
+          `${c.nameEn}: declares pending but "${c.ipoStatus}" does not say so`,
+        ).not.toBe("pending");
+      }
+    }
+  });
+
+  it("a private owner with no listing plan never reads as ipo_pending", () => {
+    for (const id of ["hi-nature", "loccitane", "rael", "cj-olive-young", "lnp-cosmetic", "memebox"]) {
+      const c = KBEAUTY_COMPANIES.find((x) => x.id === id)!;
+      const r = c.brands[0] ? resolveBrand(idx, c.brands[0].brand, "2026-09-20") : null;
+      if (r) expect(r.expression, `${c.nameEn}: ${c.ipoStatus}`).not.toBe("ipo_pending");
+    }
+  });
+
+  /** The distinction the enum exists for: a reported plan is not no plan. */
+  it("keeps a reported listing plan distinct from no plan at all", () => {
+    const craver = KBEAUTY_COMPANIES.find((c) => c.id === "craver")!;
+    expect(craver.ipoState).toBe("exploring");
+    const declined = KBEAUTY_COMPANIES.find((c) => c.id === "the-founders")!;
+    expect(declined.ipoState).toBe("none");
+    expect(craver.ipoState).not.toBe(declined.ipoState);
+  });
+
+  /** And the other one: a route that was shut is not a route never taken. */
+  it("keeps a shut route distinct from no route", () => {
+    for (const id of ["loccitane", "cj-olive-young", "lnp-cosmetic"]) {
+      expect(KBEAUTY_COMPANIES.find((c) => c.id === id)!.ipoState, id).toBe("blocked");
+    }
   });
 });

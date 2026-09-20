@@ -1,11 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuotes } from "@/lib/hooks";
+import { useQuotesAll } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
-import type { BrandOwnership, Company, Confidence, Tier } from "@/lib/kbeauty/types";
+import type {
+  BrandOwnership,
+  ChannelMateriality,
+  Company,
+  Confidence,
+  IpoState,
+  Tier,
+} from "@/lib/kbeauty/types";
 
 /**
  * K-Beauty · Universe — the coverage map, organised BY OWNER.
@@ -30,11 +37,55 @@ const EXPRESSION_LABEL = {
   unresolved: "PARENT NOT VERIFIED",
 } as const;
 
+/**
+ * The unlisted chip, read from the DECLARED state rather than sniffed out of
+ * the prose beside it. The panel used to run its own keyword test — and a
+ * different one from the bridge's, missing a keyword — so the same company
+ * could carry one label here and resolve to another everywhere else.
+ */
+const LISTING_LABEL: Record<IpoState, string> = {
+  none: "PRIVATE",
+  exploring: "LISTING REPORTED",
+  pending: "IPO PENDING",
+  blocked: "PRIVATE · ROUTE SHUT",
+};
+
 const CONFIDENCE_DOT: Record<Confidence, string> = {
   verified: "bg-accent-2",
   likely: "bg-accent-2/50",
   uncertain: "bg-accent-3",
   unresolved: "bg-text-faint",
+};
+
+/**
+ * How much of a company the Amazon shelf can see — a DECLARED judgement, so it
+ * is rendered for every company including the ones nobody has judged. Absence
+ * of a slot is otherwise ambiguous: Olive Young, duty-free and China are the
+ * channels much of this sector actually sells through, and none of them are
+ * readable here. Without this, a company with no slots reads as losing.
+ */
+const MATERIALITY: Record<ChannelMateriality, { label: string; cls: string; title: string }> = {
+  material: {
+    label: "shelf material",
+    cls: "border-accent-2/40 text-accent-2",
+    title: "Amazon is a channel this company's results can move with.",
+  },
+  minor: {
+    label: "shelf minor",
+    cls: "border-border text-text-dim",
+    title: "Amazon is real but small for this company — a shelf move is not a P&L move.",
+  },
+  not_applicable: {
+    label: "not this channel",
+    cls: "border-border text-text-faint",
+    title:
+      "This company does not meaningfully sell here, so absence from the ladder says nothing about how it is trading.",
+  },
+  unassessed: {
+    label: "shelf unassessed",
+    cls: "border-border/50 text-text-faint/70",
+    title: "Nobody has judged this company's Amazon exposure yet — read absence as unknown, not as weak.",
+  },
 };
 
 const TIER_LABEL: Record<Tier, string> = {
@@ -114,7 +165,10 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
     () => [...new Set(KBEAUTY_COMPANIES.map((c) => c.ticker).filter((t): t is string => !!t))],
     [],
   );
-  const quotesQ = useQuotes(tickers.slice(0, 30));
+  // Chunked, not truncated. The map passed the endpoint's 30-symbol ceiling
+  // the day it reached 34 listed issuers, and a `.slice(0, 30)` here dropped
+  // exactly the ODM and distributor tickers the read-through rows point at.
+  const quotesQ = useQuotesAll(tickers);
   const quoteBy = useMemo(() => {
     const m = new Map<string, number>();
     for (const q of quotesQ.data ?? []) m.set(q.symbol, q.changePct);
@@ -127,6 +181,9 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
       companies: companies.length,
       brands: companies.reduce((n, g) => n + g.brands.length, 0),
       listed: companies.filter((g) => g.company.listed).length,
+      privateNamed: companies.filter(
+        (g) => !g.company.listed && g.company.confidence !== "unresolved",
+      ).length,
     }),
     [companies],
   );
@@ -151,7 +208,10 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
             [
               ["all", `All ${totals.companies}`],
               ["listed", `Listed ${totals.listed}`],
-              ["private", `Private ${totals.companies - totals.listed}`],
+              // Counted with the SAME predicate the filter applies — the label
+              // used to read one higher than the list it produced, because the
+              // synthetic unresolved bucket is unlisted but is not "private".
+              ["private", `Private ${totals.privateNamed}`],
               ["unverified", "Needs verify"],
             ] as [Filter, string][]
           ).map(([id, label]) => (
@@ -170,11 +230,13 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
           ))}
         </div>
 
-        {(stale.length > 0 || quotesQ.isError) && (
+        {(stale.length > 0 || quotesQ.isError || quotesQ.isPartial) && (
           <p className="mt-2 text-label text-accent-3">
             {stale.length > 0 &&
               `${stale.length} mapping${stale.length === 1 ? "" : "s"} past review date — confidence downgraded. `}
             {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
+            {quotesQ.isPartial &&
+              `Prices unavailable for ${quotesQ.missing.length} of ${tickers.length} names — those rows show no change (the map itself is unaffected).`}
           </p>
         )}
       </header>
@@ -211,19 +273,64 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                         {company.ticker ? (
                           <span className="num text-data text-accent-2">{company.ticker}</span>
                         ) : (
-                          <span className="rounded-full border border-border px-1.5 py-px text-meta font-semibold text-text-faint">
-                            {company.ipoStatus?.toLowerCase().includes("preparing") ||
-                            company.ipoStatus?.toLowerCase().includes("filed")
-                              ? EXPRESSION_LABEL.ipo_pending
-                              : company.confidence === "unresolved"
-                                ? EXPRESSION_LABEL.unresolved
-                                : EXPRESSION_LABEL.none_private}
+                          <span
+                            title={company.ipoStatus}
+                            className={`rounded-full border px-1.5 py-px text-meta font-semibold ${
+                              company.ipoState === "pending"
+                                ? "border-accent-3/50 text-accent-3"
+                                : "border-border text-text-faint"
+                            }`}
+                          >
+                            {company.confidence === "unresolved"
+                              ? EXPRESSION_LABEL.unresolved
+                              : LISTING_LABEL[company.ipoState ?? "none"]}
                           </span>
                         )}
                         <span className="num text-label text-text-faint">
                           {brands.length} brand{brands.length === 1 ? "" : "s"}
                         </span>
+                        {/* Not asked of the synthetic bucket: it is not a
+                            company, so "how much of its business does this
+                            shelf see" has no answer to give. */}
+                        {company.confidence !== "unresolved" &&
+                          (() => {
+                            const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
+                            return (
+                              <span
+                                title={company.channelNote ?? m.title}
+                                className={`rounded-full border px-1.5 py-px text-meta uppercase tracking-wider ${m.cls}`}
+                              >
+                                {m.label}
+                              </span>
+                            );
+                          })()}
                       </div>
+
+                      {/* Whose results this company's own results roll into.
+                          Without this the OPCO→HOLDCO chain lives only in
+                          prose, and a reader on the holdco silently misses
+                          everything the opco owns. */}
+                      {company.parent &&
+                        (() => {
+                          const up = KBEAUTY_COMPANIES.find((x) => x.id === company.parent!.companyId);
+                          if (!up) return null;
+                          const p = company.parent!;
+                          return (
+                            <p className="mt-0.5 text-label text-text-dim">
+                              <span className="text-text-faint">rolls into</span> {up.nameEn}
+                              {up.ticker && <span className="num text-accent-2"> {up.ticker}</span>}
+                              <span className="text-text-faint">
+                                {" — "}
+                                {p.stakePct != null ? `${p.stakePct}% held, ` : ""}
+                                {p.consolidated ? "consolidated" : "equity-method — net income only"}
+                                {p.lookThroughPct != null && p.lookThroughPct !== p.stakePct
+                                  ? ` · ${p.lookThroughPct}% look-through`
+                                  : ""}
+                                {p.from ? ` · since ${p.from}` : ""}
+                              </span>
+                            </p>
+                          );
+                        })()}
 
                       {/* Read-through, labelled by what it actually is. */}
                       {!company.listed &&
@@ -236,14 +343,59 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                               : rt.relation === "odm"
                                 ? "manufactures for it"
                                 : "distributes it";
+                          // THE SCOPE IS THE POINT. A read-through hangs off
+                          // the brand OWNER, so an unscoped row silently reads
+                          // as "makes everything this company sells" — one
+                          // disclosed SKU becoming a whole portfolio. Printed
+                          // either way: a row with no disclosed scope says so
+                          // rather than letting the reader assume either.
+                          const scope = [rt.brands?.join(", "), rt.skus?.join(", ")]
+                            .filter(Boolean)
+                            .join(" — ");
+                          const window =
+                            rt.from || rt.to
+                              ? `${rt.from ?? "start of coverage"} → ${rt.to ?? "now"}`
+                              : "";
+                          // A relation that ENDED is kept — banked history
+                          // before the end date still reads it, and deleting it
+                          // would collapse an honest state — but it must not
+                          // sit beside the live one in identical weight, which
+                          // is how two Silicon2 stakes in the same issuer, one
+                          // of them dead, first appeared as if both were true.
+                          const ended = !!rt.to && today >= rt.to;
                           return (
                             <p
-                              key={`${rt.companyId}-${rt.relation}`}
-                              className="mt-0.5 text-label text-text-dim"
+                              key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`}
+                              className={`mt-0.5 text-label ${ended ? "text-text-faint/80" : "text-text-dim"}`}
                             >
+                              {ended && (
+                                <span className="mr-1 rounded border border-border px-1 text-meta uppercase tracking-wider text-text-faint">
+                                  ended
+                                </span>
+                              )}
                               <span className="text-text-faint">via</span> {via.nameEn}{" "}
-                              <span className="num text-accent-2">{via.ticker}</span>
+                              <span className={`num ${ended ? "text-accent-2/60" : "text-accent-2"}`}>
+                                {via.ticker}
+                              </span>
                               <span className="text-text-faint"> — {what}</span>
+                              {scope ? (
+                                <span className="text-text-faint">
+                                  {" · "}
+                                  <span className="text-text-dim">{scope}</span>
+                                  {" only"}
+                                </span>
+                              ) : (
+                                <span
+                                  className="text-text-faint"
+                                  title="No per-brand scope was disclosed, so this relation is carried at company level and must not be read onto any single brand."
+                                >
+                                  {" · scope not disclosed"}
+                                </span>
+                              )}
+                              {window && <span className="text-text-faint"> · {window}</span>}
+                              {rt.disclosedIn && (
+                                <span className="text-text-faint"> · {rt.disclosedIn}</span>
+                              )}
                               {!rt.disclosed && (
                                 <span className="text-accent-3"> · reported, not disclosed</span>
                               )}

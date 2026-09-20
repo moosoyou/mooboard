@@ -356,7 +356,12 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
       <td className="px-2 py-2">
         <b className="block font-semibold text-text">{o.name}</b>
         {o.ticker && (
-          <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-accent-2 hover:underline">{o.ticker}</button>
+          <>
+            {/* A ticker that belongs to a listed ANCESTOR is labelled as such —
+                otherwise the row reads as though this owner were the listed one. */}
+            {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
+            <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-accent-2 hover:underline">{o.ticker}</button>
+          </>
         )}
         <span className="block text-label text-text-faint">{o.brands.join(", ")}</span>
       </td>
@@ -408,7 +413,13 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
       </td>
       <td className="px-2 py-2"><MoveCell m={main} /></td>
       <td className="px-2 py-2">
-        <span className={`inline-block rounded border px-1.5 py-0.5 text-micro font-semibold tracking-wider ${chip.cls}`}>{chip.label}</span>{" "}
+        {/* A pending state inherited from a PARENT names the filer: this owner's
+            own declared state is not "pending", and a bare chip here would read
+            as though it were the one that filed. */}
+        <span className={`inline-block rounded border px-1.5 py-0.5 text-micro font-semibold tracking-wider ${chip.cls}`}>
+          {chip.label}
+          {o.pendingViaName && ` · via ${o.pendingViaName}`}
+        </span>{" "}
         {o.brands.map((b) => s2.get(b) && <span key={b} className="inline-block rounded border border-dashed border-border-strong px-1.5 py-0.5 text-micro font-semibold tracking-wider text-text-dim" title={`Silicon2 ${SILICON2_PERIODS[SILICON2_PERIODS.length - 1]} rank — a distributor's book, not an Amazon measure`}>S2 #{s2.get(b)}</span>)}
         {o.ipoStatus && <span className="block text-micro text-text-faint">{o.ipoStatus}</span>}
       </td>
@@ -434,8 +445,16 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
       <header className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-semibold text-text">{o.name}</h4>
-        {o.ticker && <span className="num text-data text-accent-2">{o.ticker}</span>}
-        <span className={`rounded border px-1.5 py-0.5 text-micro font-semibold tracking-wider ${chip.cls}`}>{chip.label}</span>
+        {o.ticker && (
+          <>
+            {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
+            <span className="num text-data text-accent-2">{o.ticker}</span>
+          </>
+        )}
+        <span className={`rounded border px-1.5 py-0.5 text-micro font-semibold tracking-wider ${chip.cls}`}>
+          {chip.label}
+          {o.pendingViaName && ` · via ${o.pendingViaName}`}
+        </span>
         <span className="text-data text-text-dim">{o.brands.join(", ")}</span>
         <div className="ml-auto flex gap-0.5">
           {data.markets.filter((m) => o.markets[m]).map((m) => (

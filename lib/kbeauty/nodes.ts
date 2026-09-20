@@ -12,7 +12,9 @@
  *
  * Node ids are marketplace-specific (Amazon's browse tree is per site), so each
  * node carries a path per marketplace. A marketplace missing from `paths` is
- * simply not collected for that node, and the board says so.
+ * simply not collected for that node, and the board says so — a node may
+ * deliberately cover only some markets where the others hold nothing worth
+ * reading, as the makeup ladder does.
  *
  * Both nodes are banked side by side; the root ladder keeps every existing
  * history and view unchanged.
@@ -50,6 +52,19 @@ export const NODES: ShelfNode[] = [
       ES: "beauty/6397954031",
       JP: "beauty/170040011",
     },
+  },
+  {
+    key: "beauty/makeup",
+    label: "Makeup · Top 100",
+    // JAPAN ONLY, and that is the finding rather than an omission. A one-day
+    // probe of the makeup ladder read 0% Korean titles in the US and 0% in
+    // Spain, against 13% in Japan — where it surfaced rom&nd (iFamily SC
+    // 114840.KQ) and TIRTIR, neither of which had ever charted anywhere on this
+    // board. Colour cosmetics is a market where Korean brands win in Asia and
+    // not in the West, so a Western makeup lane would spend a hundred requests
+    // a day to bank nothing. Adding the other marketplaces is a decision to
+    // revisit with evidence, not an oversight.
+    paths: { JP: "beauty/170191011" },
   },
 ];
 

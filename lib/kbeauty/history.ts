@@ -168,6 +168,10 @@ export interface OwnerHistory {
   id: string;
   name: string;
   ticker?: string;
+  /** See `OwnerRef.viaName` — the ticker above belongs to an ancestor. */
+  viaName?: string;
+  /** See `OwnerRef.pendingViaName` — the filing belongs to an ancestor. */
+  pendingViaName?: string;
   listed: boolean;
   expression: Expression;
   ipoStatus?: string;
@@ -191,7 +195,15 @@ export interface ShelfHistory {
 export interface OwnerRef {
   id: string;
   name: string;
+  /** The ticker carrying this owner's brands — its own if listed, otherwise a
+   *  listed ancestor's. */
   ticker?: string;
+  /** Set when `ticker` belongs to a listed ANCESTOR rather than to this owner,
+   *  so the board never implies the owner itself is the listed entity. */
+  viaName?: string;
+  /** Set when `expression` is `ipo_pending` because an ANCESTOR filed, not this
+   *  owner — the board must be able to name the filer. */
+  pendingViaName?: string;
   listed: boolean;
   expression: Expression;
   ipoStatus?: string;
@@ -494,6 +506,8 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
       id: o.ref.id,
       name: o.ref.name,
       ticker: o.ref.ticker,
+      viaName: o.ref.viaName,
+      pendingViaName: o.ref.pendingViaName,
       listed: o.ref.listed,
       expression: o.ref.expression,
       ipoStatus: o.ref.ipoStatus,

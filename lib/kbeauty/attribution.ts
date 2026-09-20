@@ -50,7 +50,7 @@ export interface Attribution {
  * that is the intended outcome: it surfaces in the unmapped queue for a human
  * rather than being guessed at.
  */
-const KEEP = /[^a-z0-9가-힣ァ-ヺー]+/g;
+const KEEP = /[^a-z0-9가-힣ァ-ヺー\u0001]+/g;
 
 /**
  * A CHANGE OF SCRIPT IS A WORD BOUNDARY.
@@ -68,10 +68,64 @@ const KEEP = /[^a-z0-9가-힣ァ-ヺー]+/g;
 const SCRIPT_EDGE_A = /([a-z0-9])([가-힣ァ-ヺー])/g;
 const SCRIPT_EDGE_B = /([가-힣ァ-ヺー])([a-z0-9])/g;
 
-function normalize(s: string): string {
+/**
+ * A COMMA IS NOT AN AMPERSAND.
+ *
+ * `KEEP` flattens every separator to one space, so "SKIN&LAB" and "for Dry
+ * Skin, Lab Tested" both became the needle `skin lab` — and CeraVe, which
+ * charts in the US Beauty Top 100 most weeks, was one adjacency away from
+ * being credited to a Korean private company.
+ *
+ * Clause punctuation becomes a token of its own that no alias can contain, so
+ * a multi-word brand name cannot be assembled across it. Deliberately NARROW:
+ * only separators that end a clause. A period is excluded because "Dr. Jart+"
+ * is a brand written with one, a colon because ma:nyo and Su:m37 are, and a
+ * hyphen because AXIS-Y and LABO-H are. Widening this list means checking each
+ * addition against the alias table first — `normalizeAlias` runs the same
+ * transform, so a separator that appears in a real brand name would make that
+ * brand permanently unmatchable.
+ */
+const CLAUSE_BREAK = /[,;|/\\(){}[\]"“”«»]+/g;
+/**
+ * A dash or colon with whitespace on EITHER side is punctuation; the same
+ * character with no space at all is part of a name. AXIS-Y, LABO-H, ma:nyo,
+ * Su:m37, AGE-R and Dive-In are all written closed up, so splitting on any
+ * form that touches whitespace keeps every one of them matchable.
+ *
+ * One-sided is the point, and it was the gap in the first version of this
+ * rule: Amazon sellers attach the dash to whichever side they please —
+ * "Dry Skin- Lab Tested", "for Sensitive Skin -Lab Tested" — and requiring
+ * whitespace on BOTH sides let the exact false assembly this rule exists to
+ * kill through in two of the three common stylings.
+ */
+const SPACED_BREAK = /(?:\s[-–—:]+|[-–—:]+(?=\s))/g;
+
+/**
+ * Fold diacritics instead of deleting them. `KEEP` drops anything outside its
+ * character set, so "Mise-en-scène" normalized to "mise en sc ne" — a token
+ * sequence no listing on earth produces — and the brand looked mapped while
+ * being unmatchable in all five Latin marketplaces. Amazon writes accented
+ * brands in ASCII; folding makes both spellings meet.
+ */
+function foldDiacritics(s: string): string {
+  // RECOMPOSE. NFD also decomposes Hangul syllables into Jamo and katakana
+  // into base + dakuten, none of which are in the Latin combining-mark range
+  // being stripped — so without the NFC pass they survive decomposed, fall
+  // outside `KEEP`, and every Korean and Japanese key normalizes to the empty
+  // string. That silently unmapped the entire non-Latin half of the map.
   return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+}
+const BREAK = "\u0001";
+
+function normalize(s: string): string {
+  return foldDiacritics(s)
     .toLowerCase()
     .replace(/[’'`´]/g, "")
+    .replace(CLAUSE_BREAK, ` ${BREAK} `)
+    .replace(SPACED_BREAK, ` ${BREAK} `)
     .replace(KEEP, " ")
     .replace(SCRIPT_EDGE_A, "$1 $2")
     .replace(SCRIPT_EDGE_B, "$1 $2")
@@ -156,13 +210,28 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
 
 /** Flatten a universe into the alias table this module matches against. */
 export function aliasesFrom(
-  companies: { brands: { brand: string; brandKo?: string; brandJa?: string; aliases?: string[] }[] }[],
+  companies: {
+    brands: {
+      brand: string;
+      brandKo?: string;
+      brandJa?: string;
+      aliases?: string[];
+      neverMatch?: string[];
+    }[];
+  }[],
 ): BrandAlias[] {
   const out: BrandAlias[] = [];
   for (const c of companies) {
     for (const b of c.brands) {
+      // Names the map declares unmatchable. The length floors above cannot
+      // reach these: LUNA is four characters and perfectly specific as a
+      // Korean cushion line, and is also FOREO's best-selling device. Excluded
+      // here rather than deleted, so the ownership fact survives and only the
+      // matcher loses it.
+      const banned = new Set((b.neverMatch ?? []).map((x) => normalizeAlias(x)));
       for (const a of [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]) {
         if (!a) continue;
+        if (banned.has(normalizeAlias(a))) continue;
         out.push({ alias: a, brand: b.brand });
         // An apostrophe is a spelling choice, not a word break: listings write
         // "d'alba", "dAlba" and "d alba". Register the split form too so the

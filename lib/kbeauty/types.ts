@@ -58,6 +58,21 @@ export interface BrandOwnership {
    *  against this set (case/space-normalized) — never fuzzy, because a fuzzy
    *  hit silently attributes revenue to the wrong ticker. */
   aliases?: string[];
+  /**
+   * Names on this brand that are REAL but must never be used as a matching key.
+   *
+   * The length floors in `attribution.ts` catch the short generic cases — "VT"
+   * is two characters, ヘラ is two katakana — but they cannot catch a name that
+   * is long enough and still collides. Aekyung's cushion line is called LUNA,
+   * which is also FOREO's flagship device: without this, every "FOREO LUNA 4
+   * Facial Cleansing Brush" on the ladder was credited to 018250.KS.
+   *
+   * The name stays in the record because the OWNERSHIP FACT is true and a
+   * reader deserves to see it. Only the matcher is denied it — which costs the
+   * brand its attribution, and that is the trade this map always makes: a
+   * mis-attribution is worse than no attribution.
+   */
+  neverMatch?: string[];
   /** ISO date this era began; omitted = "since inception / before coverage". */
   from?: string;
   /** ISO date this era ended; omitted = current. */
@@ -86,6 +101,25 @@ export interface ReadThrough {
   /** `Company.id` of the listed ODM / distributor / stakeholder. */
   companyId: string;
   relation: "odm" | "distributor" | "equity_stake";
+  /**
+   * The owner's brands this relation is actually DISCLOSED for.
+   *
+   * A read-through hangs off the brand OWNER, so without this it fans out to
+   * every brand that owner has: "Kolmar makes Relief Sun" became "Kolmar makes
+   * Beauty of Joseon, TIRTIR, Round Lab and Skinfood". Omit it only when the
+   * disclosure really is company-wide — a row with no `brands` must render as a
+   * company-level chip with no per-brand rows and no numbers.
+   */
+  brands?: string[];
+  /** Named products the relation is disclosed for, when it is narrower still. */
+  skus?: string[];
+  /** Where the disclosure appears — an IR deck, a filing, with its date. */
+  disclosedIn?: string;
+  /** ISO dates bounding the relation. A stake that was cut, or an ODM contract
+   *  that ended, is a fact about a PERIOD; banked history must keep reading the
+   *  relation that was true at the time. */
+  from?: string;
+  to?: string;
   /** For equity_stake: the percentage held. */
   stakePct?: number;
   /** For equity_stake: true if consolidated, false if equity-method associate.
@@ -101,6 +135,64 @@ export interface ReadThrough {
   source?: string;
 }
 
+/**
+ * A company's parent, when one company's results roll into another's.
+ *
+ * This is the OPCO→HOLDCO and subsidiary→group edge, and without it those
+ * chains live only in prose: a reader looking at Amorepacific Holdings would
+ * silently miss COSRX, and Craver's economics would read as Goodai's. Kept
+ * separate from `ReadThrough`, which is the weaker "related but not owned"
+ * relation.
+ */
+export interface ParentLink {
+  companyId: string;
+  /** Direct holding in the child, as a percentage. */
+  stakePct?: number;
+  /** Whether the child consolidates into the parent's reported revenue. A
+   *  consolidated 38% parent reports 100% of the child's top line and only its
+   *  share of net income — the distinction that decides how it is modelled. */
+  consolidated: boolean;
+  /** Economic interest after intermediate holdings, when it differs from
+   *  `stakePct` (Craver reaches Goodai through TM Beauty). */
+  lookThroughPct?: number;
+  from?: string;
+  to?: string;
+  confidence: Confidence;
+  source?: string;
+  note?: string;
+}
+
+/**
+ * How much of this company's business the Amazon shelf can see — DECLARED by a
+ * human, never inferred from a slot count.
+ *
+ * Absence on the ladder is otherwise ambiguous: a company with no slots may be
+ * losing, or may sell through Olive Young, duty-free and China and never touch
+ * Amazon at all. Measured over 57 banked days, 80 of 97 mapped brands never
+ * charted once, so this field is what stops that reading as weakness.
+ */
+export type ChannelMateriality = "material" | "minor" | "not_applicable" | "unassessed";
+
+/**
+ * Whether a private company is on a path to becoming buyable — DECLARED,
+ * because the alternative was keyword-sniffing the free-text `ipoStatus` next
+ * to it, and that field is prose written for a human reader.
+ *
+ * The sniff failed in both directions, live, on this map. "PE-owned — no
+ * announced IPO" contains "announced" and rendered Purito as a pending
+ * listing. Craver's "own Japan listing plan reported 2026-04" contains none of
+ * the keywords and collapsed to the same flat state as a company that has
+ * explicitly declined to list — erasing the one distinction on this board that
+ * changes what a reader does next.
+ *
+ *  · none      — no known plan. A sale process is not an IPO and belongs here.
+ *  · exploring — a listing is reported or being weighed, nothing filed.
+ *  · pending   — formally preparing or filed, with a mandate behind it.
+ *  · blocked   — a route exists but is shut: taken private, on hold, or barred
+ *                by a rule. Distinct from `none`, which never started.
+ */
+export type IpoState = "none" | "exploring" | "pending" | "blocked";
+
 export interface Company {
   /** Stable slug; never reused if a company renames. */
   id: string;
@@ -109,8 +201,13 @@ export interface Company {
   /** Yahoo-form ticker ("278470.KS" / "241710.KQ"). Absent = unlisted. */
   ticker?: string;
   listed: boolean;
-  /** For unlisted names: "filed 2026-03" / "preparing" / "no known plan". */
+  /** For unlisted names: "filed 2026-03" / "preparing" / "no known plan".
+   *  PROSE FOR A HUMAN. Nothing renders off this string — see `ipoState`. */
   ipoStatus?: string;
+  /** The machine-readable listing state. Required on every unlisted company
+   *  the map can actually name; the synthetic unresolved bucket has none
+   *  because it is not a company. */
+  ipoState?: IpoState;
   tier: Tier;
   brands: BrandOwnership[];
   readThrough?: ReadThrough[];
@@ -123,6 +220,14 @@ export interface Company {
   reviewBy?: string;
   /** Coverage priority — 1 = the user's core names, built/verified first. */
   tier1?: boolean;
+  /** The company this one's results roll into, when it has one. */
+  parent?: ParentLink;
+  /** How much of this company the Amazon shelf can see. Declared, not inferred;
+   *  `unassessed` is the honest default for a name nobody has judged yet. */
+  channelMateriality?: ChannelMateriality;
+  /** Why that materiality was assigned — the sentence a reader needs to trust
+   *  it, since the field is a human judgement rather than a measurement. */
+  channelNote?: string;
 }
 
 /** Result of resolving a brand to something investable at a point in time. */
@@ -139,4 +244,14 @@ export interface BrandResolution {
   /** Populated when expression is `none_private`/`ipo_pending` and a listed
    *  ODM/distributor carries the brand. */
   readThrough?: ReadThrough[];
+  /** The listed ANCESTOR whose ticker carries this brand, when the brand's own
+   *  owner is unlisted but rolls up into a listed group. Rendered explicitly so
+   *  a ticker never implies that the owner itself is the listed entity. */
+  via?: Company;
+  /** The UNLISTED ancestor whose filing makes this brand `ipo_pending`, when
+   *  the brand's own owner has no filing of its own. Without it the board
+   *  labels a company with its parent's listing state and offers no way to say
+   *  so: SKIN1004 read IPO PENDING while Craver, its owner, correctly read
+   *  "listing reported" one tab away. */
+  pendingVia?: Company;
 }

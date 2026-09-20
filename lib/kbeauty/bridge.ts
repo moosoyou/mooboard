@@ -4,6 +4,8 @@ import type {
   Company,
   Confidence,
   Expression,
+  ParentLink,
+  ReadThrough,
 } from "./types";
 
 /**
@@ -72,15 +74,111 @@ export function eraCovers(o: BrandOwnership, asOf: string): boolean {
   return true;
 }
 
+/**
+ * Does this read-through apply to THIS brand on THIS date?
+ *
+ * A read-through is stored on the brand OWNER, so without a filter it fans out
+ * to every brand that owner has: "Kolmar manufactures Relief Sun" silently
+ * becomes "Kolmar manufactures Beauty of Joseon, TIRTIR, Round Lab and
+ * Skinfood", and Kolmar's ticker lands on all four as an exposure nobody
+ * disclosed. That is a mis-attribution, which this map treats as worse than no
+ * attribution at all.
+ *
+ * Two deliberate asymmetries:
+ *  · A row with NO `brands` really is company-wide, so it applies to every
+ *    brand — the UI marks it "scope not disclosed" rather than implying a
+ *    precision the disclosure does not have.
+ *  · `skus` narrows the row below brand level but never below the brand it
+ *    names, so it is not consulted here; the UI prints it so the reader can
+ *    see that only one product is covered.
+ */
+export function readThroughCovers(rt: ReadThrough, brand: string, asOf: string): boolean {
+  if (rt.from && asOf < rt.from) return false;
+  if (rt.to && asOf >= rt.to) return false;
+  if (!rt.brands?.length) return true;
+  const want = normalizeBrand(brand);
+  return rt.brands.some((b) => normalizeBrand(b) === want);
+}
+
+/** Is `asOf` inside this parent link's effective window? */
+function parentCovers(p: ParentLink, asOf: string): boolean {
+  if (p.from && asOf < p.from) return false;
+  if (p.to && asOf >= p.to) return false;
+  return true;
+}
+
+/**
+ * Walk up the ownership chain to the first LISTED ancestor.
+ *
+ * Without this an unlisted owner resolved to zero tickers even when a listed
+ * group consolidates it, while an unlisted owner with a 10% equity-method
+ * associate resolved to one — the weaker relation surfaced and the stronger
+ * one dropped. CJ Olive Young is the live case: CJ Corp 001040.KS holds ~51%
+ * and consolidates it, so Bring Green's shelf move really does land in a
+ * reported P&L, and the board was saying it landed in none.
+ *
+ * `consolidated` is AND-ed down the chain: one equity-method link anywhere
+ * attenuates everything below it, because revenue stops flowing at that link
+ * whatever the links beneath it look like.
+ *
+ * `ipoPending` reports an unlisted ancestor with a live filing, so a brand
+ * whose group is about to list is a watch item rather than a flat "private".
+ * The walk is depth-capped: a cycle in hand-maintained data must not hang the
+ * board, and `buildIndex`'s callers cannot detect one.
+ */
+export function listedAncestor(
+  index: UniverseIndex,
+  company: Company,
+  asOf: string,
+):
+  | { company: Company; consolidated: boolean; confidence: Confidence }
+  | { ipoPending: Company; confidence: Confidence }
+  | null {
+  let cur = company;
+  let consolidated = true;
+  let ipoPending: Company | null = null;
+  // The confidence AT THE MOMENT the pending ancestor was reached. Taken then
+  // rather than at the end of the walk, because links traversed after it say
+  // nothing about how well that filing is established.
+  let pendingConfidence: Confidence = "verified";
+  // The chain is only as good as its weakest link: a `verified` parent reached
+  // through an `uncertain` one is uncertain, exactly as a verified company with
+  // an uncertain brand era is. Tracked down the walk rather than read off the
+  // first link, so a two-hop chain cannot launder a weak edge into a strong
+  // answer.
+  let confidence: Confidence = "verified";
+  const seen = new Set<string>([company.id]);
+  for (let hop = 0; hop < 8; hop++) {
+    const link = cur.parent;
+    if (!link || !parentCovers(link, asOf)) break;
+    const up = index.byId.get(link.companyId);
+    // A cycle in hand-maintained data must not hang the board, and no caller
+    // can detect one — so the walk refuses to revisit a company it has seen.
+    if (!up || seen.has(up.id)) break;
+    seen.add(up.id);
+    consolidated = consolidated && link.consolidated;
+    confidence = weakestConfidence(confidence, link.confidence, up.confidence);
+    if (up.listed && up.ticker) return { company: up, consolidated, confidence };
+    if (!ipoPending && up.ipoState === "pending") {
+      ipoPending = up;
+      pendingConfidence = confidence;
+    }
+    cur = up;
+  }
+  return ipoPending ? { ipoPending, confidence: pendingConfidence } : null;
+}
+
 /** How a brand's momentum reaches something buyable. */
 export function expressionOf(company: Company, o: BrandOwnership): Expression {
   if (company.confidence === "unresolved" || o.confidence === "unresolved") return "unresolved";
   if (!company.listed) {
-    // A filed/announced IPO is materially different from a permanently private
-    // owner — it is a watch item, so it gets its own state.
-    const ipo = (company.ipoStatus ?? "").toLowerCase();
-    const pending = ipo.includes("filed") || ipo.includes("preparing") || ipo.includes("announced");
-    return pending ? "ipo_pending" : "none_private";
+    // A filed IPO is materially different from a permanently private owner — it
+    // is a watch item, so it gets its own state. READ FROM THE DECLARED FIELD:
+    // this used to sniff the free-text `ipoStatus` for "filed" / "preparing" /
+    // "announced", which made a sentence written for a human reader decide a
+    // rendered chip. "no announced IPO" rendered as pending; "own Japan listing
+    // plan reported" rendered as no plan at all.
+    return company.ipoState === "pending" ? "ipo_pending" : "none_private";
   }
   // Listed. Non-consolidated stakes (equity-method associates) do NOT put the
   // brand's revenue in the parent's top line — the read-through is attenuated.
@@ -145,8 +243,31 @@ export function resolveBrand(
   )[0];
 
   const { company, ownership } = best;
-  const expression = expressionOf(company, ownership);
-  const readThrough = company.readThrough?.length ? company.readThrough : undefined;
+  // An unlisted owner may still roll up into a listed group. That edge is
+  // STRONGER than any read-through, so it is consulted first and, when it
+  // exists, it — not an ODM contract — decides the expression.
+  const up = company.listed ? null : listedAncestor(index, company, asOf);
+  const via = up && "company" in up ? up : null;
+  const expression: Expression = via
+    ? via.consolidated
+      ? "direct"
+      : "diluted"
+    : up && "ipoPending" in up && company.confidence !== "unresolved"
+      ? "ipo_pending"
+      : expressionOf(company, ownership);
+  // Whose filing it is. An inherited pending state that cannot name its source
+  // is the same drift `ipoState` was added to end.
+  const pendingVia =
+    expression === "ipo_pending" && up && "ipoPending" in up ? up.ipoPending : undefined;
+  // Scoped to the brand being resolved and to the date — see
+  // `readThroughCovers`. An empty result is `undefined`, not an empty array, so
+  // "this owner has read-throughs but none reach this brand" renders the same
+  // as "this owner has none": in both cases there is no disclosed path from
+  // this brand to that ticker, which is the honest answer.
+  const covering = (company.readThrough ?? []).filter((r) =>
+    readThroughCovers(r, ownership.brand, asOf),
+  );
+  const readThrough = covering.length ? covering : undefined;
 
   // Tickers carrying the exposure. For a private owner the direct answer is
   // "none" — but a listed ODM/distributor may still carry it, so surface those
@@ -159,7 +280,9 @@ export function resolveBrand(
   const tickers =
     company.listed && company.ticker
       ? [company.ticker]
-      : (readThrough ?? [])
+      : via
+        ? [via.company.ticker!]
+        : (readThrough ?? [])
           .filter((r) => r.confidence === "verified" || r.confidence === "likely")
           .map((r) => index.byId.get(r.companyId)?.ticker)
           .filter((t): t is string => !!t);
@@ -170,9 +293,42 @@ export function resolveBrand(
     ownership,
     expression,
     tickers,
-    confidence: weakestConfidence(company.confidence, ownership.confidence),
+    // An INHERITED state is only as good as the chain it came down. Reading
+    // the owner's own confidence alone would present "Goodai is preparing to
+    // list, therefore SKIN1004 is a promotion watch" at the strength of the
+    // brand record, while the link that makes the claim true might be the weak
+    // one.
+    confidence: up
+      ? weakestConfidence(company.confidence, ownership.confidence, up.confidence)
+      : weakestConfidence(company.confidence, ownership.confidence),
     readThrough,
+    via: via?.company,
+    pendingVia,
   };
+}
+
+/**
+ * The ticker a reader should actually look at for this brand, and — when that
+ * ticker is NOT the brand's owner — the company it belongs to.
+ *
+ * Every shelf surface used to pick a ticker as `company.listed ? ticker :
+ * undefined`. Once `resolveBrand` began walking the parent chain, a brand
+ * owned by an unlisted company inside a listed group came back with
+ * expression "direct" and no ticker, so the board painted a green DIRECT chip
+ * — tradable — beside nothing to trade. CJ Olive Young's own brands are the
+ * live case: BIOHEAL BOH charts, and 001040.KS is what carries it.
+ *
+ * Returning `via` alongside is the point: the ticker must never imply that the
+ * brand's own owner is the listed entity.
+ */
+export function exposureOf(res: BrandResolution | null | undefined): {
+  ticker?: string;
+  via?: Company;
+} {
+  if (!res) return {};
+  if (res.company.listed && res.company.ticker) return { ticker: res.company.ticker };
+  if (res.via?.ticker) return { ticker: res.via.ticker, via: res.via };
+  return {};
 }
 
 /** Every brand tracked as of a date, flattened — powers the Universe tab. */

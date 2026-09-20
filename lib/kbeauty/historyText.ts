@@ -69,13 +69,20 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
   const channel =
     `Revenue, units or growth. Rank is relative unit velocity in one channel (Amazon ${nodeLabel}, 07:00 KST snapshot), ` +
     `and every count is a floor while bare slots exist — ${main.bareLatest} on the latest ${where(main)} ladder.`;
+  // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
+  // than to this owner. Without it the sentence asserts something the owner's
+  // own record denies: Craver reads "listing reported" on the map while its
+  // brands read "IPO in preparation" here, and the filing is Goodai's.
+  const upstream = o.viaName ? ` via ${o.viaName}` : "";
   const ownership =
     o.expression === "direct"
-      ? ` Consolidated into ${o.ticker ?? "the listed parent"}; still one channel among many.`
+      ? ` Consolidated into ${o.ticker ? `${o.ticker}${upstream}` : "the listed parent"}; still one channel among many.`
       : o.expression === "diluted"
-        ? ` Listed parent, but minority or equity-method: the read-through to ${o.ticker ?? "the ticker"} is attenuated.`
+        ? ` Listed parent, but minority or equity-method: the read-through to ${o.ticker ? `${o.ticker}${upstream}` : "the ticker"} is attenuated.`
         : o.expression === "ipo_pending"
-          ? ` Private with an IPO in preparation: a watch item, not a position.`
+          ? o.pendingViaName
+            ? ` Private; ${o.pendingViaName} is the entity preparing to list, not this owner — a watch item, not a position.`
+            : ` Private with an IPO in preparation: a watch item, not a position.`
           : o.expression === "none_private"
             ? ` Private owner — no tradable expression; an ODM or distributor link is a read-through, never ownership.`
             : ` Parent not established — this brand is unattributed to any company.`;

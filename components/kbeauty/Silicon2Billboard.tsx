@@ -10,7 +10,7 @@ import {
   type RankedBrand,
   type Silicon2Period,
 } from "@/lib/kbeauty/silicon2Ranking";
-import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 
@@ -91,7 +91,9 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         name: string;
         ticker?: string;
         expression: Expression | null;
-        readThrough?: BrandResolution["readThrough"];
+        /** Named when `expression` is ipo_pending because an ANCESTOR filed. */
+        pendingViaName?: string;
+        readThrough?: NonNullable<BrandResolution["readThrough"]>;
         brands: Set<string>;
       }
     >();
@@ -102,12 +104,23 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         key,
         name: r?.company.nameEn ?? "Parent not established",
         // Own ticker only — see the note in the matrix cell.
-        ticker: r?.company.listed ? r.company.ticker : undefined,
+        ticker: exposureOf(r).ticker,
         expression: r?.expression ?? null,
-        readThrough: r?.readThrough,
+        pendingViaName: r?.pendingVia?.nameEn,
+        readThrough: [] as NonNullable<BrandResolution["readThrough"]>,
         brands: new Set<string>(),
       };
       e.brands.add(b);
+      // UNION across the company's brands, not "whichever brand sorted first".
+      // Read-throughs are now scoped per brand, so keeping the first brand's
+      // set put Kolmar's Beauty-of-Joseon row on a company row listing TIRTIR
+      // and Round Lab too — reassembling at the company level exactly the
+      // fan-out the scoping removed one layer down.
+      for (const rt of r?.readThrough ?? []) {
+        const k = `${rt.companyId}|${rt.relation}|${rt.from ?? ""}|${rt.to ?? ""}`;
+        if (!e.readThrough!.some((x) => `${x.companyId}|${x.relation}|${x.from ?? ""}|${x.to ?? ""}` === k))
+          e.readThrough!.push(rt);
+      }
       acc.set(key, e);
     }
     return [...acc.values()]
@@ -194,7 +207,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     // here would show an unlisted owner as though it were
                     // listed — under its manufacturer's code. ODM links are
                     // manufacturing margin, never ownership.
-                    const ticker = res?.company.listed ? res.company.ticker : undefined;
+                    const { ticker } = exposureOf(res);
                     const hue = hueFor(res?.company.id ?? rb.brand);
                     return (
                       <td
@@ -219,8 +232,18 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                               ) : (
                                 <span
                                   className={`rounded-full border px-1 ${EXPRESSION_CHIP[res.expression].cls}`}
+                                  // An inherited pending state names its filer:
+                                  // Craver's own declared state is "listing
+                                  // reported", and a bare chip here reads as
+                                  // though Craver were the one that filed.
+                                  title={
+                                    res.pendingVia
+                                      ? `${res.pendingVia.nameEn} is the entity preparing to list, not ${res.company.nameEn}.`
+                                      : undefined
+                                  }
                                 >
                                   {EXPRESSION_CHIP[res.expression].label}
+                                  {res.pendingVia && ` · via ${res.pendingVia.nameEn}`}
                                 </span>
                               )}
                             </>
@@ -258,8 +281,14 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     {c.expression && (
                       <span
                         className={`rounded-full border px-1.5 py-px text-meta font-semibold ${EXPRESSION_CHIP[c.expression].cls}`}
+                        title={
+                          c.pendingViaName
+                            ? `${c.pendingViaName} is the entity preparing to list, not ${c.name}.`
+                            : undefined
+                        }
                       >
                         {EXPRESSION_CHIP[c.expression].label}
+                        {c.pendingViaName && ` · via ${c.pendingViaName}`}
                       </span>
                     )}
                   </div>
@@ -277,11 +306,29 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                             : rt.relation === "odm"
                               ? "manufactures for it (manufacturing margin)"
                               : "distributes it (distribution margin)";
+                        // This row lists ALL of the owner's ranked brands, so a
+                        // relation disclosed for one of them must print which —
+                        // otherwise the scope is lost at exactly the level
+                        // where the reader is most likely to generalise it.
+                        const scope = [rt.brands?.join(", "), rt.skus?.join(", ")]
+                          .filter(Boolean)
+                          .join(" — ");
                         return (
-                          <p key={`${rt.companyId}-${rt.relation}`} className="text-label text-text-dim">
+                          <p key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`} className="text-label text-text-dim">
                             <span className="text-text-faint">via</span> {via.nameEn}{" "}
                             <span className="num text-accent-2">{via.ticker}</span>
                             <span className="text-text-faint"> — {label}</span>
+                            <span className="text-text-faint">
+                              {scope ? (
+                                <>
+                                  {" · "}
+                                  <span className="text-text-dim">{scope}</span>
+                                  {" only"}
+                                </>
+                              ) : (
+                                " · scope not disclosed"
+                              )}
+                            </span>
                             {!rt.disclosed && <span className="text-accent-3"> · reported, not disclosed</span>}
                           </p>
                         );

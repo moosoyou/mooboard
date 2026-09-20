@@ -9,6 +9,7 @@ import {
   type OwnerRef,
   type SeriesDay,
 } from "../history";
+import { ownerRead } from "../historyText";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -379,5 +380,61 @@ describe("compareWindows — medians, withheld when coverage differs", () => {
     expect(c.bestPrior).toBeNull();
     expect(c.bestLast).toBe(6);
     expect(c.reason).toMatch(/fewer than 4/);
+  });
+});
+
+/**
+ * The owner read-out must never assert what the company's own record denies.
+ * Craver declares `ipoState: "exploring"` — "own Japan listing plan reported" —
+ * yet its brands resolve to `ipo_pending` because GOODAI, its parent, filed.
+ * The sentence said "Private with an IPO in preparation" with no way to name
+ * the filer, so a reader took it as Craver's own listing.
+ */
+describe("ownerRead names the entity a claim actually belongs to", () => {
+  const market = {
+    marketplace: "JP",
+    presenceDays: 10,
+    observed: 10,
+    listingCount: 2,
+    durable: 1,
+    transient: 0,
+    best: 12,
+    slotDays: 20,
+    bareLatest: 3,
+    heroShare: 0.6,
+    boundDays: 10,
+    series: [],
+    breaks: [],
+    listings: [],
+    latestSlots: 2,
+  } as unknown as Parameters<typeof ownerRead>[0]["markets"][string];
+
+  const owner = (extra: Record<string, unknown>) =>
+    ({
+      id: "craver",
+      name: "Craver Corporation",
+      listed: false,
+      brands: ["SKIN1004"],
+      markets: { JP: market },
+      ...extra,
+    }) as unknown as Parameters<typeof ownerRead>[0];
+
+  it("says whose filing it is when the state was inherited", () => {
+    const r = ownerRead(owner({ expression: "ipo_pending", pendingViaName: "GOODAI GLOBAL INC." }), "Beauty · Top 100");
+    expect(r.cannot).toContain("GOODAI GLOBAL INC. is the entity preparing to list, not this owner");
+  });
+
+  it("keeps the plain sentence when the owner filed on its own account", () => {
+    const r = ownerRead(owner({ expression: "ipo_pending" }), "Beauty · Top 100");
+    expect(r.cannot).toContain("Private with an IPO in preparation");
+    expect(r.cannot).not.toContain("not this owner");
+  });
+
+  it("names the ancestor a consolidating ticker belongs to", () => {
+    const r = ownerRead(
+      owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }),
+      "Beauty · Top 100",
+    );
+    expect(r.cannot).toContain("001040.KS via CJ Corp");
   });
 });

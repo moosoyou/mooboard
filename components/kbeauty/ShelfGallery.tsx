@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
-import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
@@ -136,7 +136,7 @@ export function ShelfGallery({
             <span className="num text-data text-text-faint">{all.length}</span>
           </button>
           {roster.map((r) => {
-            const ticker = r.res?.company.listed ? r.res.company.ticker : undefined;
+            const { ticker } = exposureOf(r.res);
             const active = brand === r.brand;
             return (
               <button
@@ -154,8 +154,19 @@ export function ShelfGallery({
                     {ticker ? (
                       <span className="num text-accent-2">{ticker}</span>
                     ) : r.res ? (
-                      <span className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}>
+                      <span
+                        className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
+                        // An inherited pending state names whose filing it is.
+                        // Without it a brand read IPO PENDING while its own
+                        // owner correctly read "listing reported" one tab away.
+                        title={
+                          r.res.pendingVia
+                            ? `${r.res.pendingVia.nameEn} is the entity preparing to list, not ${r.res.company.nameEn}.`
+                            : undefined
+                        }
+                      >
                         {EXPRESSION_CHIP[r.res.expression].label}
+                        {r.res.pendingVia && ` · via ${r.res.pendingVia.nameEn}`}
                       </span>
                     ) : (
                       <span className="text-accent-3">unmapped</span>
@@ -187,9 +198,19 @@ export function ShelfGallery({
               <b className="num text-text">{selected.total}</b> SKUs across{" "}
               <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets ·{" "}
               {selected.res?.company.nameEn ?? "parent not verified"}
-              {selected.res?.company.listed && selected.res.company.ticker ? (
-                <span className="num text-accent-2"> {selected.res.company.ticker}</span>
-              ) : null}
+              {(() => {
+                // `via` is printed, never swallowed: the ticker belongs to a
+                // listed GROUP above an unlisted owner, and a bare ticker here
+                // would read as the owner itself being listed.
+                const { ticker, via } = exposureOf(selected.res);
+                if (!ticker) return null;
+                return (
+                  <>
+                    {via && <span className="text-text-faint"> via</span>}
+                    <span className="num text-accent-2"> {ticker}</span>
+                  </>
+                );
+              })()}
               {" · "}
               {markets
                 .map((m) => `${m} ${selected.byMarket[m] ?? 0}`)
@@ -246,7 +267,7 @@ export function ShelfGallery({
                 <ul className="divide-y divide-border/30">
                   {group.items.map(({ row, res }) => {
                     const tone = rankTone(row.rank);
-                    const ticker = res?.company.listed ? res.company.ticker : undefined;
+                    const { ticker } = exposureOf(res);
                     // Back to the source listing this rank was read from.
                     const href = productUrl(group.market, row.asin);
                     return (

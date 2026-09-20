@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aliasesFrom, attributeTitle } from "@/lib/kbeauty/attribution";
-import { buildIndex, resolveBrand } from "@/lib/kbeauty/bridge";
+import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { buildHistory, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
 import { NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
@@ -59,7 +59,16 @@ export async function GET(req: NextRequest) {
     return {
       id: r.company.id,
       name: r.company.nameEn,
-      ticker: r.company.ticker,
+      // The ticker that actually carries the brand — the owner's own when it
+      // is listed, otherwise the listed ancestor's. Without the fallback an
+      // owner inside a listed group reported `direct` with no ticker at all.
+      ticker: exposureOf(r).ticker,
+      viaName: r.via?.nameEn,
+      // Whose filing makes this owner read IPO PENDING, when it is not its
+      // own. Without it the history tab stated a pending listing for a company
+      // whose declared state is "listing reported", with nothing to say the
+      // filing belongs to its parent.
+      pendingViaName: r.pendingVia?.nameEn,
       listed: r.company.listed,
       expression: r.expression,
       ipoStatus: r.company.ipoStatus,
