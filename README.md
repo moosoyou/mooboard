@@ -171,9 +171,12 @@ tape, catalysts).
   reading as "Kolmar makes everything Beauty of Joseon sells", and
   every company carries a **declared channel materiality** — how much of that
   business this shelf can even see. That last field is what stops an absent
-  name reading as a losing one: 80 of the mapped brands never charted once in
-  57 banked days, and for a duty-free, Olive Young or China-led business that
-  is a fact about the channel, not about the company.
+  name reading as a losing one: **101 of the 125 mapped brands have never
+  charted once** in 57 banked days, and for a duty-free, Olive Young or
+  China-led business that is a fact about the channel, not about the company.
+  Note the direction — widening coverage from 97 brands to 125 raised the
+  number that have charted from 17 to 24 and the number that never have from
+  80 to 101. Breadth is not reach.
   Every charted SKU shows its **ASIN and links to the listing it was read from**,
   so any row can be checked at source. An **Unmapped** tab surfaces Top-100 SKUs
   from **every banked ladder** that match no brand in the map — ranked by

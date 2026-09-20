@@ -323,9 +323,12 @@ async function slotDates(days: number): Promise<string[]> {
  * highest Korean density unreviewed while the queue still read as complete.
  * The node travels with each slot so ranks are never compared across ladders.
  *
- * Dates come from kb_run, not kb_slot. kb_run holds one row per (marketplace,
- * node, date) — ten a day — so N dates cost one small query, whereas asking
- * kb_slot for them means paging 1,000 rows per day just to read a date column.
+ * Dates come from kb_run, not kb_slot. kb_run holds a row per collection
+ * ATTEMPT, so a day is normally 13 rows (one per configured lane) but is more
+ * whenever a lane was re-run — which is why the date bound above matters and
+ * why the dates are de-duplicated below rather than counted. Either way N
+ * dates cost one small query, whereas asking kb_slot for them means paging
+ * 1,000 rows per day just to read a date column.
  */
 export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
   const { data: runRows, error: runErr } = await db()
