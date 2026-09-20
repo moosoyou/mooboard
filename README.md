@@ -130,64 +130,27 @@ tape, catalysts).
   link. Dates are organizer-published and each entry is verified against the
   official page (unverifiable ones are excluded, never estimated); abstracts
   themselves stay in the company-reported catalyst feed.
-- **💄 K-Beauty shelf tracker** — the Amazon **Beauty Top 100**, the
-  **Facial Skin Care Top 100** and the **Makeup Top 100** read daily across six
-  marketplaces (US · UK · DE · FR · ES · **JP**), mapped from **product → brand
-  → company → ticker** so a SKU climbing a shelf lands on something you can
-  actually trade. Makeup is **Japan-only, and that is the finding**: a one-day
-  probe read 0% Korean titles on the US and Spanish makeup ladders against 13%
-  in Japan, where it surfaced rom&nd (iFamily SC) and TIRTIR — neither of which
-  had ever charted anywhere on this board. Colour cosmetics is a category
-  Korean brands win in Asia and not in the West, so a Western makeup lane would
-  spend a hundred requests a day to bank nothing. Japan is
-  the largest export market for Korean cosmetics and writes those brands in
-  **katakana** (メディキューブ, 【イニスフリー】, ANUA(アヌア)), so the matcher reads
-  katakana and the universe map carries a **verified Japanese trade name for 55
-  of its 125 brands** — researched and independently re-checked against each
-  brand's own Japanese channel, never transliterated by hand. Japanese
-  attribution is therefore a lower bound that rises as more names are
-  established; without any of it, Japan would simply have rendered as a market
-  K-beauty has not reached. Reads
-  ladder-first, the way the shelf actually works: take the ranking, identify
-  which ranked SKUs belong to a covered brand, then roll up to the owner.
-  Includes day-over-day **rank movement** (entries, exits, climbs, with a
-  threshold so a ±1 wobble isn't dressed up as a move), a **Shelf history** tab
-  over every banked day — per-market K-beauty backdrop strips, an owner
-  scorecard (where · how much · how durable · how concentrated · did it move ·
-  who owns it) and per-listing **tenure ribbons** with censoring, gaps and
-  coverage printed on the same row as every comparison — an effective-dated
-  **ownership universe** (**68 companies / 125 brands / 34 listed tickers**,
-  confidence-labelled, with ODM / distributor / equity-stake read-throughs kept
-  distinct from ownership), and the **Silicon2 IR brand ranking** (FY2022 →
-  1Q2026) as the coverage anchor. The map is built for the question an analyst
-  actually asks, not for headcount: **parent chains** carry the OPCO → HOLDCO
-  edge with its stake, its consolidation and its look-through, and keep the two
-  apart: Craver consolidates fully into Goodai Global, so every won of SKIN1004
-  revenue flows up, while the look-through economic interest is **45.9%**
-  because the chain runs through a Korean SPC and a Japanese holdco. That
-  number read 51.8% until the review found the middle level, and the arithmetic
-  had been right the whole time. **Read-throughs are scoped to the brands and
-  SKUs they were actually disclosed for**, so "Kolmar makes Relief Sun" stops
-  reading as "Kolmar makes everything Beauty of Joseon sells", and
-  every company carries a **declared channel materiality** — how much of that
-  business this shelf can even see. That last field is what stops an absent
-  name reading as a losing one: **101 of the 125 mapped brands have never
-  charted once** in 57 banked days, and for a duty-free, Olive Young or
-  China-led business that is a fact about the channel, not about the company.
-  Note the direction — widening coverage from 97 brands to 125 raised the
-  number that have charted from 17 to 24 and the number that never have from
-  80 to 101. Breadth is not reach.
-  Every charted SKU shows its **ASIN and links to the listing it was read from**,
-  so any row can be checked at source. An **Unmapped** tab surfaces Top-100 SKUs
-  from **every banked ladder** that match no brand in the map — ranked by
-  evidence, reviewed by hand, never auto-added — which is the only way a brand
-  missing from coverage can announce itself; ranks stay per ladder, since a #5
-  in a category node is not a #5 in all of Beauty. Honest throughout: Amazon
-  server-renders detail for ~60 of 100 slots, so counts are labelled **lower
-  bounds**, and a marketplace that failed to read says "unread", never "empty".
-  Each ladder is fetched **page by page with its own retry**, because the
-  failure that cost Germany and France roughly a third of their days was one
-  page returning HTTP 200 with no ranks in it.
+- **💄 K-Beauty shelf tracker** — the Amazon **Beauty**, **Facial Skin Care**
+  and **Makeup** Top 100s, read daily across six marketplaces (US · UK · DE ·
+  FR · ES · **JP**) as 13 lanes and mapped from **product → brand → company →
+  ticker**, so a SKU climbing a shelf lands on something you can actually trade.
+  Makeup is **Japan-only, and that is the finding**: a probe read 0% Korean
+  titles on the US and Spanish makeup ladders against 13% in Japan. Japan also
+  forced the matcher to read **katakana** (メディキューブ, ANUA(アヌア)), so the map
+  carries a verified Japanese trade name for 55 of its 125 brands. Behind it
+  sits an effective-dated **ownership universe** — **68 companies · 125 brands ·
+  34 listed tickers**, confidence-labelled, with ODM / distributor /
+  equity-stake read-throughs kept distinct from ownership, **parent chains**
+  that keep consolidation apart from economics (Craver consolidates fully into
+  Goodai Global while the look-through interest is **45.9%**, because the chain
+  runs through a Korean SPC and a Japanese holdco), read-throughs **scoped to
+  the brands and SKUs they were actually disclosed for**, and a **declared
+  channel materiality** per company — which is what stops an absent name
+  reading as a losing one, since 101 of the 125 mapped brands have never
+  charted once. Honest throughout: every SKU links to the listing it was read
+  from, Amazon server-renders detail for ~60 of 100 slots so counts are
+  labelled **lower bounds**, and a marketplace that failed to read says
+  "unread", never "empty".
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
@@ -238,9 +201,9 @@ never reach the browser. Display timezone is **KST**.
   your browser** — `localStorage`, plus `IndexedDB` for the per-user trial-change
   history. It never leaves the device.
 - **Banked change-detection** runs **server-side** in Supabase: scheduled jobs
-  bank **trial history** (~6h), **FDA/EMA actions** (~6h), the daily
-  **macro-regime state**, the daily **Amazon shelf ladders** and the daily
-  **pipeline matrix** per company, so material changes — a trial event, a regime
+  bank **trial history** (~6h), **FDA/EMA actions** (~6h), the **macro-regime
+  state** (weekdays), the daily **Amazon shelf ladders** (13 lanes) and the
+  daily **pipeline matrix** per company, so material changes — a trial event, a regime
   flip, a SKU entering a Top 100, a program reaching Phase 3 — are detected
   across the whole covered universe even when no one has the page open. This is
   infrastructure: it holds public registry/market snapshots, never personal data.
@@ -278,6 +241,11 @@ never reach the browser. Display timezone is **KST**.
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
 - **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders; scheduled snapshot jobs)
+- **Vitest** — **885 tests across 77 files**, run with `npm test`. They are
+  weighted toward the places where a wrong answer is worse than no answer:
+  brand attribution, ownership resolution, effective dating, and the honest
+  states. Several exist because a real product was once credited to the wrong
+  ticker, and the test names say which.
 
 ## Getting started
 
@@ -296,7 +264,7 @@ Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xy
 API keys are configured as environment variables (`.env.local` is gitignored and
 never committed). Every push to `main` triggers an automatic redeploy. Six
 server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
-FDA/EMA regulatory actions (6h), macro-regime (daily, post-US-close), the
+FDA/EMA regulatory actions (6h), macro-regime (weekdays, post-US-close), the
 K-Beauty Amazon shelf (daily, 07:00 KST) and pipeline snapshots (daily,
 07:30 KST) — run on a schedule, each guarded by a shared secret. Snapshot tables
 are created out-of-band in Supabase (`scripts/*.sql`).
@@ -361,29 +329,28 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   staying invisible, and a **Shelf history** tab (backdrop strips, owner
   scorecard, tenure ribbons) folded from every banked day.
 - **K-Beauty universe, second pass** — the map rebuilt against what the shelf
-  was actually returning: every brand that had been charting with no owner now
+  was actually returning. Every brand that had been charting with no owner now
   has one (Centellian 24 → Dongkook Pharmaceutical, Erborian → L'Occitane,
-  Mizon → PFD, EQQUALBERRY, JIYU, Arencia, Rael), names that were rendering as
+  Mizon → PFD, plus Arencia, EQQUALBERRY, JIYU and Rael); names rendering as
   unresolved while a listed parent existed were corrected (Cell Fusion C →
-  Wonik Corp), the remaining listed K-beauty issuers were added (Pharma
-  Research, NeoPharm, It's Hanbul, Aekyung, Estée Lauder for Dr.Jart+), and the
+  Wonik Corp); the remaining listed K-beauty issuers were added (Pharma
+  Research, NeoPharm, It's Hanbul, Aekyung, Estée Lauder for Dr.Jart+); and the
   previously empty packaging and retail tiers were opened with Pumtech and CJ
   Olive Young. **68 companies / 125 brands / 34 listed**, up from 44 / 97 / 20,
-  with parent chains, scoped read-throughs and declared channel materiality as
-  new structure rather than new rows.
-- **Two mis-attributions the map could not have caught by reading** — both
-  found by adversarially reviewing the change above, both fixed in the matcher
-  rather than one brand at a time. Every separator used to flatten to a single
-  space, so "SKIN&LAB" and "for Dry Skin, Lab Tested" produced the same needle:
-  CeraVe and Neutrogena titles were one adjacency away from being credited to a
-  Korean private company, and because the longest alias wins, that needle also
-  took slots **away** from COSRX and Abib. Clause punctuation is now a boundary
-  a brand name cannot be assembled across, while the brands that are written
-  with punctuation (Dr.Jart+, ma:nyo, Su:m37, AXIS-Y) still read. Separately, a
-  name can now be declared **unmatchable**: Aekyung really does own a cushion
-  line called LUNA, and FOREO's best-selling device carries the same word, so
-  the ownership fact is recorded and the matcher is denied the key. Losing an
-  attribution beats inventing one.
+  with parent chains, scoped read-throughs, declared channel materiality and a
+  declared listing state as new *structure* rather than new rows.
+- **A matcher that stops guessing** — two live mis-attributions, both found by
+  adversarial review of the pass above and both fixed in the matcher rather
+  than one brand at a time. Every separator used to flatten to a single space,
+  so `SKIN&LAB` and "for Dry Skin, Lab Tested" produced the same needle: CeraVe
+  and Neutrogena titles were one adjacency from a Korean private company, and
+  because the longest alias wins, that needle also took slots **away** from
+  COSRX and Abib. Clause punctuation is now a boundary a brand name cannot be
+  assembled across, while brands written with punctuation (Dr.Jart+, ma:nyo,
+  Su:m37, AXIS-Y) still read. Separately, a name can now be declared
+  **unmatchable** — Aekyung owns a cushion line called LUNA and FOREO's
+  best-selling device carries the same word — so the ownership fact is recorded
+  and the matcher is denied the key. Losing an attribution beats inventing one.
 
 **Planned**
 
