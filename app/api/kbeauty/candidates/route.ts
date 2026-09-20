@@ -6,7 +6,11 @@ import { getCandidateWindow } from "@/lib/kbeauty/shelfStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 25;
+/** The window now spans every banked ladder, so a 30-day read is roughly
+ *  30,000 slot rows paged sequentially at 1,000 a request. Sixty seconds is
+ *  margin over that, not a target — a read that timed out would surface as a
+ *  failed queue, which is honest but useless. */
+export const maxDuration = 60;
 
 const MIN_DAYS = 1;
 const MAX_DAYS = 30;

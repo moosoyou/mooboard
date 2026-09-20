@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCandidates } from "@/lib/kbeauty/useCandidates";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
+import { nodeByKey, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import type { Candidate } from "@/lib/kbeauty/candidates";
 
 /**
@@ -23,9 +24,39 @@ import type { Candidate } from "@/lib/kbeauty/candidates";
  * Signalled-only is the default because the browse node is all of Beauty, not
  * K-beauty: most unrecognised titles are Maybelline and Nivea and are correctly
  * unrecognised. Showing all of them first would bury the finds.
+ *
+ * Every banked ladder is scanned, and each row says which one its rank came
+ * from. A category ladder is a shallower field than all-of-Beauty, so a #5 in
+ * one is not a #5 in the other — the number is never shown without it.
  */
 
 const WINDOWS = [7, 14, 30];
+
+/** A node's name without its "· Top 100" suffix — the suffix is the same on
+ *  every ladder, so repeating it per name only adds noise. */
+function nodeName(node: string): string {
+  return (nodeByKey(node)?.label ?? node).split("·")[0].trim();
+}
+
+/** The ladders a scan covered, each with the number of capture days it
+ *  actually contributed. A ladder that banked one day of a thirty-day window
+ *  must not read like one that banked all thirty. */
+function nodeCoverage(nodes: string[], nodeDays: Record<string, number>): string {
+  const parts = nodes.map((n) => {
+    const d = nodeDays[n] ?? 0;
+    return `${nodeName(n)} (${d} day${d === 1 ? "" : "s"})`;
+  });
+  if (parts.length === 0) return "no ladder";
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** The badge form for the rank cell: one short word, since the cell is 56px
+ *  wide and the full name is on the tooltip. "beauty/face" → "FACE". */
+function shortNode(node: string): string {
+  const leaf = node.split("/").pop() ?? node;
+  return leaf.toUpperCase();
+}
 
 export function UnmappedPanel() {
   const [days, setDays] = useState(7);
@@ -68,9 +99,13 @@ export function UnmappedPanel() {
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-text">Unmapped SKUs</h2>
           <span className="text-label uppercase tracking-wider text-text-faint">
+            {/* DAYS, not captures: a capture is one (marketplace, node, date),
+                so with two ladders across five markets a single day is ten of
+                them. Counting dates and calling them captures was off by an
+                order of magnitude. */}
             {r.dates.length === 0
               ? "no captures banked"
-              : `${r.dates.length} capture${r.dates.length === 1 ? "" : "s"} · ${r.dates[r.dates.length - 1]} → ${r.dates[0]}`}
+              : `${r.dates.length} day${r.dates.length === 1 ? "" : "s"} · ${r.dates[r.dates.length - 1]} → ${r.dates[0]}`}
           </span>
         </div>
 
@@ -82,7 +117,7 @@ export function UnmappedPanel() {
         ) : allBare ? (
           <p className="mt-1 text-data text-down">
             {r.bareSlots} slot{r.bareSlots === 1 ? "" : "s"} were banked across{" "}
-            {r.dates.length} capture{r.dates.length === 1 ? "" : "s"}, but not one carried product
+            {r.dates.length} day{r.dates.length === 1 ? "" : "s"}, but not one carried product
             detail — so nothing could be checked. This is a detail-hydration failure, not an empty
             shelf.
           </p>
@@ -100,10 +135,12 @@ export function UnmappedPanel() {
               </span>
             </p>
             <p className="mt-0.5 text-label text-text-faint">
-              The browse node is all of Beauty, so most unrecognised titles are legitimately not
-              K-beauty. <b className="text-text-dim">Korea</b> or Hangul in a title is evidence; an
-              ingredient like <b className="text-text-dim">centella</b> is only a hint — they are
-              scored differently and never merged.
+              Scanned: {nodeCoverage(r.nodes, r.nodeDays)}. These are general beauty ladders rather
+              than K-beauty ones, so most unrecognised titles are legitimately not K-beauty.{" "}
+              <b className="text-text-dim">Korea</b> or Hangul in a title is evidence; an ingredient
+              like <b className="text-text-dim">centella</b> is only a hint — they are scored
+              differently and never merged. A rank is read within its own ladder and shown with it;
+              ordering never puts one ladder&rsquo;s rank against another&rsquo;s.
             </p>
             {r.bareSlots > 0 && (
               <p className="mt-0.5 text-label text-accent-2">
@@ -180,9 +217,20 @@ function CandidateRow({ c }: { c: Candidate }) {
   const href = productUrl(c.titleMarket, c.asin);
   return (
     <li className="flex items-start gap-3 px-4 py-2.5">
+      {/* Rank, the market it was read in, and — when it is not the root ladder
+          — the ladder itself. A #5 in a category node is not a #5 in all of
+          Beauty, so the number is never shown without the field it is in. */}
       <span className="num mt-0.5 w-14 shrink-0 text-right">
         <span className="block text-sm font-semibold text-text">#{c.bestRank}</span>
         <span className="block text-meta uppercase text-text-faint">{c.bestMarket}</span>
+        {c.bestNode !== ROOT_NODE_KEY && (
+          <span
+            className="block text-meta uppercase leading-tight text-accent-3"
+            title={`Best rank is #${c.bestRank} in the ${nodeName(c.bestNode)} Top 100 — a shallower field than all of Beauty, so the two are not comparable`}
+          >
+            {shortNode(c.bestNode)}
+          </span>
+        )}
       </span>
 
       {c.image ? (
@@ -248,6 +296,13 @@ function CandidateRow({ c }: { c: Candidate }) {
           <span>{c.markets.join(" · ")}</span>
           <span className="num">
             {c.days} day{c.days === 1 ? "" : "s"}
+          </span>
+          {/* Name every row's ladders, not only the sub-node ones. Badging the
+              exception alone made "no badge" a silent code that a SKU charting
+              in BOTH ladders shared with one that only ever charted in the
+              root. */}
+          <span title="Ladders this SKU charted in over the window">
+            {c.nodes.map(nodeName).join(" + ")}
           </span>
         </div>
       </div>

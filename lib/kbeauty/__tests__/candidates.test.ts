@@ -19,6 +19,7 @@ const DALBA = "d'alba Piedmont Trufa Blanca Double Serum Spray Facial Hidratante
 
 const slot = (o: Partial<CandidateSlot> & { asin: string }): CandidateSlot => ({
   marketplace: "US",
+  node: "beauty",
   date: "2026-07-26",
   rank: 50,
   ...o,
@@ -341,5 +342,116 @@ describe("Korea signal — origin claim vs 'inspired by'", () => {
     );
     expect(r.candidates[0].asin).toBe("B0ERBORIAN1");
     expect(r.candidates[1].asin).toBe("B0LOREAL001");
+  });
+});
+
+describe("more than one browse node", () => {
+  it("counts a SKU on two ladders on the same day in one market as ONE sighting", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B1", title: MAYBELLINE, node: "beauty", rank: 10 }),
+        slot({ asin: "B1", title: MAYBELLINE, node: "beauty/face", rank: 4 }),
+      ],
+      isKnown,
+    );
+    const c = r.candidates[0];
+    expect(c.sightings).toBe(1);
+    expect(c.days).toBe(1);
+    expect(c.markets).toEqual(["US"]);
+    expect(c.nodes).toEqual(["beauty", "beauty/face"]);
+    // Two slot rows were still scanned — the slot count is not a SKU count.
+    expect(r.scannedSlots).toBe(2);
+    expect(r.nodes).toEqual(["beauty", "beauty/face"]);
+  });
+
+  it("ranks a SKU by the ROOT ladder when it charts there, never by the easier sub-node", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "B1", title: MAYBELLINE, node: "beauty", rank: 70 }),
+        slot({ asin: "B1", title: MAYBELLINE, node: "beauty/face", rank: 3 }),
+      ],
+      isKnown,
+    );
+    const c = r.candidates[0];
+    expect(c.bestRank).toBe(70);
+    expect(c.bestNode).toBe("beauty");
+  });
+
+  it("ranks a sub-node-only SKU in its own ladder and says which", () => {
+    const r = rankCandidates([slot({ asin: "B1", title: MAYBELLINE, node: "beauty/face", rank: 3 })], isKnown);
+    const c = r.candidates[0];
+    expect(c.bestRank).toBe(3);
+    expect(c.bestNode).toBe("beauty/face");
+    expect(c.nodes).toEqual(["beauty/face"]);
+  });
+
+  it("surfaces a signalled SKU that charts ONLY in the sub-node — the gap this closes", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "KNOWN", title: DALBA, node: "beauty", rank: 5 }),
+        // A real Korean brand the map does not carry. Verified unmapped against
+        // the live universe — a title the map already knows would be filtered
+        // before scoring and would test nothing.
+        slot({ asin: "NEW1", title: "Sungboon Editor Green Tomato Serum, Korean skincare", node: "beauty/face", rank: 12 }),
+      ],
+      isKnown,
+    );
+    expect(r.knownSkus).toBe(1);
+    expect(r.unmappedSkus).toBe(1);
+    expect(r.candidates[0].asin).toBe("NEW1");
+    expect(r.candidates[0].tier).toBe(2);
+    expect(r.candidates[0].bestNode).toBe("beauty/face");
+  });
+
+  it("still reports a single-node scan as one node", () => {
+    const r = rankCandidates([slot({ asin: "B1", title: MAYBELLINE })], isKnown);
+    expect(r.nodes).toEqual(["beauty"]);
+    expect(r.candidates[0].nodes).toEqual(["beauty"]);
+  });
+});
+
+describe("ranks never cross ladders", () => {
+  const strongTitle = "Sungboon Editor Green Tomato Serum, Korean skincare";
+  const otherStrong = "Hanbit Ginseng Glow Serum, Korean skincare 50ml";
+
+  it("does not let an easy sub-node rank outscore a root rank on the same evidence", () => {
+    const r = rankCandidates(
+      [
+        // Identical evidence, markets and days; only the ladder differs.
+        slot({ asin: "SUB", title: strongTitle, node: "beauty/face", rank: 1 }),
+        slot({ asin: "ROOT", title: otherStrong, node: "beauty", rank: 80 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates.map((c) => c.asin)).toEqual(["ROOT", "SUB"]);
+    // The sub-node candidate's #1 contributed nothing to its score.
+    expect(r.candidates.find((c) => c.asin === "SUB")!.score).toBeLessThan(
+      r.candidates.find((c) => c.asin === "ROOT")!.score,
+    );
+  });
+
+  it("still orders two root-ladder candidates by rank", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "LOW", title: strongTitle, node: "beauty", rank: 90 }),
+        slot({ asin: "HIGH", title: otherStrong, node: "beauty", rank: 2 }),
+      ],
+      isKnown,
+    );
+    expect(r.candidates[0].asin).toBe("HIGH");
+  });
+
+  it("reports per-node coverage in days, not mere presence", () => {
+    const r = rankCandidates(
+      [
+        slot({ asin: "A1", title: strongTitle, node: "beauty", date: "2026-09-18" }),
+        slot({ asin: "A1", title: strongTitle, node: "beauty", date: "2026-09-19" }),
+        slot({ asin: "A1", title: strongTitle, node: "beauty", date: "2026-09-20" }),
+        slot({ asin: "A1", title: strongTitle, node: "beauty/face", date: "2026-09-20" }),
+      ],
+      isKnown,
+    );
+    expect(r.nodes).toEqual(["beauty", "beauty/face"]);
+    expect(r.nodeDays).toEqual({ beauty: 3, "beauty/face": 1 });
   });
 });

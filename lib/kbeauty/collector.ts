@@ -18,8 +18,19 @@ import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
  * returning HTTP 200 with a body containing ZERO ranks happened three times
  * (FR and ES on one day, UK the next) and succeeded on retry. Status code is
  * never proof — the parsed slot count is. So every capture is validated before
- * it is allowed to be banked, and a marketplace that fails twice is reported as
- * unread rather than banked as an empty ladder.
+ * it is allowed to be banked, and a marketplace whose pages will not yield a
+ * ladder is reported as unread rather than banked as an empty one.
+ *
+ * WHY THE RETRY IS PER PAGE. The first version retried the whole CAPTURE, which
+ * refetches both pages together — useless against the failure that actually
+ * dominates the log. Over 57 banked days, Germany lost 16 days and France 18,
+ * and 27 of those 34 are "short_ladder: 50/100": page one returned its fifty
+ * ranks and page two returned HTTP 200 with no ladder in the body, so a whole
+ * day of that market was thrown away because of one bad page. Retrying the page
+ * that failed, and only that page, costs one request instead of two and is
+ * aimed at the thing that breaks. A page that returns no ladder answers fast
+ * (it is a valid response, merely empty), so the retries are cheap in
+ * wall-clock; the lane deadline bounds them anyway.
  *
  * POSTURE: direct fetch plus ONE direct retry. No proxy, no unblocker. If
  * Amazon blocks the deploy, the correct outcome is that the lane goes dark and
@@ -47,6 +58,18 @@ export const NODE = ROOT_NODE_KEY;
 export const ROOT_NODE: ShelfNode = NODES[0];
 export const DEPTH = 100;
 const PAGES = [1, 2];
+/** Attempts per PAGE — the unit that actually fails. */
+export const PAGE_ATTEMPTS = 3;
+/** Waits before the 2nd and 3rd attempt at a page. Short: the failure is a
+ *  partial body returned quickly, not a timeout, and a moment is usually
+ *  enough. Measured locally, FR recovered on attempt 2 and ES on attempt 3. */
+const PAGE_BACKOFF_MS = [500, 1500];
+/** Ceiling on one lane's collection, so a market that will not answer cannot
+ *  starve the markets after it. Below the arithmetic worst case (3 attempts ×
+ *  20s + 2s of backoff = 62s) ON PURPOSE: past this the lane has already spent
+ *  more than its share of the run, and the deadline clamps the fetch in
+ *  flight rather than waiting for it. */
+export const LANE_DEADLINE_MS = 55_000;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
@@ -125,7 +148,17 @@ export function parseRating(segment: string): { rating: number; reviews: number 
   return { rating, reviews };
 }
 
-async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs: number): Promise<string | null> {
+/** HTTP statuses that mean "stop asking", not "try again": retrying a block or
+ *  a rate-limit is how a passive read turns into hammering. */
+const DO_NOT_RETRY = new Set([403, 429, 503]);
+
+interface Fetched {
+  html: string | null;
+  /** HTTP status, or null when the request never completed. */
+  status: number | null;
+}
+
+async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs: number): Promise<Fetched> {
   try {
     const res = await fetch(`https://www.${cfg.domain}/gp/bestsellers/${path}/?pg=${pg}`, {
       headers: {
@@ -136,10 +169,10 @@ async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs:
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    return await res.text();
+    if (!res.ok) return { html: null, status: res.status };
+    return { html: await res.text(), status: res.status };
   } catch {
-    return null;
+    return { html: null, status: null };
   }
 }
 
@@ -199,23 +232,105 @@ export interface CollectResult {
   capture: ShelfCapture | null;
   /** Populated when the capture could not be trusted. */
   error?: string;
+  /** Most attempts any single page needed. */
   attempts: number;
-  /** Raw HTML of the pages read on the final attempt, each with its Amazon
-   *  page number — kept so a later parser fix can be replayed against what was
-   *  actually served. A page whose fetch failed is simply absent, by number. */
+  /** Raw HTML of each page as last served, with its Amazon page number — kept
+   *  so a later parser fix can be replayed against what was actually served. A
+   *  page that never answered is simply absent, by number. */
   pages: { page: number; html: string }[];
 }
 
-/** Keep the page number with the HTML; a null fetch leaves a hole by number,
- *  never a renumbering of the pages that did arrive. */
-function numberPages(pages: (string | null)[]): { page: number; html: string }[] {
-  return PAGES.flatMap((page, i) => (pages[i] == null ? [] : [{ page, html: pages[i]! }]));
+interface PageRead {
+  page: number;
+  html: string | null;
+  ladder: [number, string][];
+  detail: Map<string, Partial<ShelfSlot>>;
+  attempts: number;
+  error?: string;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Ranks a page is expected to carry. A page short of this is retried — see
+ *  collectPage for why "non-empty" is the wrong success test. */
+const RANKS_PER_PAGE = DEPTH / PAGES.length;
+
+/**
+ * One page, retried until it yields a FULL page of ranks, or the attempts (or
+ * the lane deadline) run out.
+ *
+ * WHY THE SUCCESS TEST IS A FULL PAGE, NOT A NON-EMPTY ONE. Returning on the
+ * first parse with any ranks at all would give exactly one failure mode a
+ * retry — the page that yields zero — while a page that yields thirty would be
+ * accepted instantly and sink the whole capture at validation, with no retry
+ * left anywhere now that the whole-capture loop is gone. The partial page is a
+ * likelier shape than the empty one, so it is the one that must be retried.
+ *
+ * The BEST attempt is kept rather than the last: a page that never reaches a
+ * full fifty still contributes the most ranks it managed, so a node that
+ * genuinely holds fewer than a hundred products degrades to its real depth
+ * instead of to nothing. The last body seen is returned either way — a failed
+ * page's HTML is the only evidence of why a day is a hole.
+ *
+ * A 403/429/503 is not retried. Those mean "stop asking", and retrying them is
+ * how a passive read becomes hammering.
+ */
+async function collectPage(
+  cfg: MarketConfig,
+  path: string,
+  page: number,
+  timeoutMs: number,
+  deadline: number,
+): Promise<PageRead> {
+  const reasons: string[] = [];
+  let html: string | null = null;
+  let best: { ladder: [number, string][]; detail: Map<string, Partial<ShelfSlot>> } = { ladder: [], detail: new Map() };
+  let attempt = 0;
+  let truncated = false;
+
+  while (attempt < PAGE_ATTEMPTS) {
+    if (Date.now() >= deadline) {
+      truncated = true;
+      break;
+    }
+    if (attempt > 0) {
+      const wait = PAGE_BACKOFF_MS[attempt - 1] ?? PAGE_BACKOFF_MS[PAGE_BACKOFF_MS.length - 1];
+      if (Date.now() + wait >= deadline) {
+        truncated = true;
+        break;
+      }
+      await sleep(wait);
+    }
+    attempt += 1;
+    // Never let one attempt outlive the lane: clamp it to the time remaining.
+    const budget = Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
+    const { html: body, status } = await fetchPage(cfg, path, page, budget);
+    if (body == null) {
+      reasons.push(`attempt ${attempt}: ${status == null ? "no response" : `HTTP ${status}`}`);
+      if (status != null && DO_NOT_RETRY.has(status)) break;
+      continue;
+    }
+    html = body;
+    const parsed = parsePage(body);
+    if (parsed.ladder.length >= RANKS_PER_PAGE) return { page, html, ...parsed, attempts: attempt };
+    if (parsed.ladder.length > best.ladder.length) best = parsed;
+    reasons.push(`attempt ${attempt}: ${parsed.ladder.length} of ${RANKS_PER_PAGE} ranks`);
+  }
+
+  if (truncated) reasons.push(`lane deadline reached after ${attempt} attempt${attempt === 1 ? "" : "s"}`);
+  return {
+    page,
+    html,
+    ladder: best.ladder,
+    detail: best.detail,
+    attempts: attempt,
+    error: `page ${page}: ${reasons.join("; ")}`,
+  };
 }
 
 /**
- * Collect one marketplace for one node: fetch both pages, assemble, validate.
- * One retry on an unusable result — the observed failure mode is a 200 with no
- * ladder, which a retry fixes. Two failures means the lane is dark for this run.
+ * Collect one marketplace for one node: read both pages (each retrying on its
+ * own), assemble, validate.
  *
  * A node with no path for this marketplace is reported as such and never
  * fetched: an unconfigured market is an honest "not collected", not a failure.
@@ -225,46 +340,36 @@ export async function collectMarket(
   date: string,
   timeoutMs = 25_000,
   node: ShelfNode = ROOT_NODE,
+  deadline = Date.now() + LANE_DEADLINE_MS,
 ): Promise<CollectResult> {
   const path = node.paths[cfg.marketplace];
   if (!path)
     return { marketplace: cfg.marketplace, node: node.key, capture: null, error: "not configured for this node", attempts: 0, pages: [] };
 
-  let lastPages: { page: number; html: string }[] = [];
-  const reasons: string[] = [];
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const pages = await Promise.all(PAGES.map((pg) => fetchPage(cfg, path, pg, timeoutMs)));
-    lastPages = numberPages(pages);
-    if (pages.some((p) => p == null)) {
-      reasons.push(`attempt ${attempt}: fetch failed (page ${PAGES.filter((_, i) => pages[i] == null).join(", ")})`);
-      continue;
-    }
+  const reads = await Promise.all(PAGES.map((pg) => collectPage(cfg, path, pg, timeoutMs, deadline)));
+  const pages = reads.flatMap((r) => (r.html == null ? [] : [{ page: r.page, html: r.html }]));
+  const attempts = Math.max(...reads.map((r) => r.attempts), 0);
+  const pageErrors = reads.filter((r) => r.error).map((r) => r.error!);
 
-    const ladder: [number, string][] = [];
-    const detail = new Map<string, Partial<ShelfSlot>>();
-    for (const html of pages) {
-      const parsed = parsePage(html!);
-      ladder.push(...parsed.ladder);
-      for (const [k, v] of parsed.detail) if (!detail.has(k)) detail.set(k, v);
-    }
-    ladder.sort((x, y) => x[0] - y[0]);
-
-    const slots: ShelfSlot[] = ladder.map(([rank, asin]) => ({
-      rank,
-      asin,
-      ...(detail.get(asin) ?? {}),
-    }));
-    const capture: ShelfCapture = {
-      marketplace: cfg.marketplace,
-      node: node.key,
-      date,
-      expectedSlots: DEPTH,
-      slots,
-    };
-    const rejected = validateCapture(capture);
-    if (!rejected) return { marketplace: cfg.marketplace, node: node.key, capture, attempts: attempt, pages: lastPages };
-    // Retry once; the recorded error names what happened on BOTH attempts.
-    reasons.push(`attempt ${attempt}: ${rejected.reason}: ${rejected.detail}`);
+  const ladder: [number, string][] = [];
+  const detail = new Map<string, Partial<ShelfSlot>>();
+  for (const r of reads) {
+    ladder.push(...r.ladder);
+    for (const [k, v] of r.detail) if (!detail.has(k)) detail.set(k, v);
   }
-  return { marketplace: cfg.marketplace, node: node.key, capture: null, error: reasons.join("; "), attempts: 2, pages: lastPages };
+  ladder.sort((x, y) => x[0] - y[0]);
+
+  const capture: ShelfCapture = {
+    marketplace: cfg.marketplace,
+    node: node.key,
+    date,
+    expectedSlots: DEPTH,
+    slots: ladder.map(([rank, asin]) => ({ rank, asin, ...(detail.get(asin) ?? {}) })),
+  };
+  const rejected = validateCapture(capture);
+  if (!rejected) return { marketplace: cfg.marketplace, node: node.key, capture, attempts, pages };
+  // Name the page that failed as well as the ladder-level verdict: "which page
+  // did not answer" is the actionable half, and it was previously lost.
+  const error = [`${rejected.reason}: ${rejected.detail}`, ...pageErrors].join(" · ");
+  return { marketplace: cfg.marketplace, node: node.key, capture: null, error, attempts, pages };
 }
