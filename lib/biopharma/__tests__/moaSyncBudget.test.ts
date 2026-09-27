@@ -198,9 +198,11 @@ describe("dayWindow", () => {
   });
 
   it("does not let a budget that keeps cutting runs short starve the same names", () => {
-    // N = 1,200 is the real unknown count on 2026-09-27, and a multiple of the
-    // 400 window: the window only ever starts at 0, 400 or 800. Cut every run
-    // to its first 150 lookups for 30 days, with no new records to move N.
+    // N = 1,200 is a multiple of the 400 window, so the window only ever starts
+    // at 0, 400 or 800 — the worst case for cutting an alphabetical window. (The
+    // real count was 1,222–1,386 on 2026-09-27 and drifts; see dayWindow.) Cut
+    // every run to its first 150 lookups for 30 days, with no new records to
+    // move N.
     const sorted = names(1_200);
     const reached = new Set<string>();
     const reachedAlphabetically = new Set<string>();
@@ -216,6 +218,22 @@ describe("dayWindow", () => {
     expect(reachedAlphabetically.size).toBe(450);
   });
 
+  it("reaches nearly every name under repeated cuts, whatever the unknown count is", () => {
+    // N drifts from run to run and settles wherever the unresolvable names
+    // leave it, so the order must not depend on N's arithmetic. Every 25th N
+    // from 700 to 1,400 (800 and 1,200 included — the alphabetical order's
+    // worst values), 30 days of runs cut to 150 lookups: the full sweep's worst
+    // was 97.6% reached.
+    for (let n = 700; n <= 1_400; n += 25) {
+      const sorted = names(n);
+      const reached = new Set<string>();
+      for (let d = 0; d < 30; d++) {
+        for (const x of dayWindow(sorted, DAY + d, 400, key).window.slice(0, 150)) reached.add(x);
+      }
+      expect(reached.size / n, `N = ${n}`).toBeGreaterThanOrEqual(0.95);
+    }
+  });
+
   it("still tiles the list when nothing is cut", () => {
     const sorted = names(1_200);
     const reached = new Set<string>();
@@ -229,9 +247,10 @@ describe("budget sizing", () => {
     const yml = fs.readFileSync(path.join(ROOT, ".github/workflows/sync-moa-targets.yml"), "utf8");
     const timeoutMin = Number(yml.match(/timeout-minutes:\s*(\d+)/)?.[1]);
     expect(timeoutMin).toBeGreaterThan(0);
-    // Checkout, setup-node, resume, decide and the PR step: whole successful
-    // runs on 2026-09-25..27 took 1m31–2m22 end to end, lookups included.
-    // Five minutes covers them with room to spare.
+    // Set-up, checkout, setup-node, resume, decide and the PR step took 7–9 s
+    // of step time in total on the four runs measured (2026-09-16, 09-24 and
+    // two on 09-27). Five minutes covers them, the script's 30 s exit backstop
+    // and a slow GitHub API many times over.
     const OTHER_STEPS_MIN = 5;
     expect((LOOKUP_BUDGET_MS + IN_FLIGHT_GRACE_MS) / MIN + OTHER_STEPS_MIN).toBeLessThanOrEqual(timeoutMin);
     // And a grace that outlasts the budget would make the budget meaningless.

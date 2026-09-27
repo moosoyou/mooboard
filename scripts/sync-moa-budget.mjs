@@ -28,14 +28,17 @@
  * and the names it never reached are simply still unknown next run.
  *
  * Sized against `timeout-minutes: 25` in .github/workflows/sync-moa-targets.yml:
- * the script is finished by 15 + 3 = 18 minutes. Around it, checkout, setup-node
- * and the resume step before, the decide step and the PR action after — whole
- * successful runs on 2026-09-25..27, pipeline collection and lookups included,
- * took 1m31–2m22 end to end. That leaves 7 minutes for those steps and headroom.
- * The pipeline collection runs inside this clock too, and is bounded on its own
- * (50 tickers at concurrency 4 × 62.4 s ≈ 13.5 min worst case), so it cannot
- * push the script past the grace. Raise timeout-minutes before raising these;
- * the test checks the two against each other.
+ * the script is finished by 15 + 3 = 18 minutes (plus, at worst, the 30 s exit
+ * backstop at the end of the script). Everything else in the job — set-up,
+ * checkout, setup-node and the resume step before it, the decide step and the PR
+ * action after — took 7–9 s of step time in total on the four runs measured
+ * (2026-09-16, 2026-09-24 and two on 2026-09-27; the PR action is the largest at
+ * 4–5 s). That leaves over 6 minutes of headroom. The pipeline collection runs
+ * inside this clock too: it took 13–61 s on the seven runs measured, and is
+ * bounded on its own (50 tickers at concurrency 4: 13 rounds × 62.4 s ≈ 13.5 min
+ * worst case), so it cannot push the script past the grace. Raise
+ * timeout-minutes before raising these; the test checks the two against each
+ * other.
  */
 export const LOOKUP_BUDGET_MS = 15 * 60_000;
 /** How long lookups still in flight at the budget get before they are abandoned.
@@ -72,14 +75,23 @@ function hash32(s) {
  *
  * The ORDER inside it exists because of the budget. The pool starts lookups in
  * list order, so a run cut short gets through a prefix of whatever it is handed.
- * Handed the window alphabetically, a slow ChEMBL would cut the same tail every
- * time the window came round, and it comes round to the same places: the start
- * is (day × size) mod N, and with N = 1,200 unknowns — the actual count on
- * 2026-09-27, 1,674 scanned less 474 known — that is only ever 0, 400 or 800.
- * Simulated at 150 lookups a day, the alphabetical prefix reaches the same 450
- * names forever. Ordering the window by a hash of (day, key) moves the cut on
- * every visit: the same simulation reaches 1,083 names in 15 days, 1,190 in 30
- * and all 1,200 in 60. Same day, same order, so it stays deterministic.
+ * Handed the window alphabetically, which names a string of cut runs ever
+ * reaches depends on the arithmetic of the start, (day × size) mod N. At
+ * N = 1,200 unknowns the start is only ever 0, 400 or 800, so the same tails are
+ * cut every time: simulated at 150 lookups a day, the alphabetical prefix
+ * reaches the same 450 names forever. N is not fixed — it was 1,386, 1,299 and
+ * 1,261 at the start of the three 2026-09-27 runs, ~1,222 after the last — but
+ * a name ChEMBL does not know is never recorded, so N drifts slowly and settles
+ * wherever the dead ends leave it, which may well be a bad value. Swept over
+ * every N from 700 to 1,400, 30 days of 150-lookup runs leave more than a tenth
+ * of the list unreached at 88 of the 701 values alphabetically (worst: 300 of
+ * 800 reached). Ordering the window by a hash of (day, key) moves the cut on
+ * every visit whatever N is: over the same sweep it never reaches less than
+ * 97.6% (1,365 of 1,398), and at N = 1,200 it reaches 1,083 in 15 days, 1,190 in
+ * 30 and all 1,200 in 60. The price: where the alphabetical sweep does work it
+ * tiles the list and is often a little quicker (1,182 vs 1,135 of 1,261 in 15
+ * days); hashing samples, but never starves. Same day, same order, so it stays
+ * deterministic.
  *
  * @template T
  * @param {readonly T[]} sorted   every unknown, in a stable (sorted) order
