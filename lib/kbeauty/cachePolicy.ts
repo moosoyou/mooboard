@@ -9,6 +9,13 @@
  * feed behind Home's "since last look" tile — was a MISS on every load and
  * paid the full 7-12 s store read each time.
  *
+ * That lag has one visible cost. A visit served the pre-capture copy still
+ * counts as a look on Home's "since last look" tile, so that day's shelf move
+ * is not counted as new on the next visit. A visit between midnight KST and the
+ * 07:00 run already has the same effect, since the tile anchors a capture at
+ * the start of its KST day. Stale-while-revalidate only stretches that window
+ * past the run by that one revalidation's lag.
+ *
  * SUCCESSFUL reads only. A 500 or 503 carrying this header would be served
  * from the edge for fifteen minutes after the store had recovered — an outage
  * outliving its cause.

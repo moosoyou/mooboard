@@ -7,8 +7,9 @@ import { describe, expect, it, vi } from "vitest";
  * the route's `capturedAt` — and a ceiling on how many markets are in flight.
  *
  * A minimal stand-in for the supabase-js query builder: every chain resolves
- * through `respond`, which answers per table/filter after a per-market delay
- * chosen so that the markets FINISH in the reverse of their listed order.
+ * through `respond`, which answers per table/filter after a per-market delay.
+ * By default the delay makes the markets FINISH in the reverse of their listed
+ * order.
  */
 interface Query { table: string; cols: string; eq: Record<string, unknown> }
 const fake = vi.hoisted(() => ({ respond: (_q: Query): Promise<unknown> => Promise.resolve({ data: [], error: null }) }));
@@ -30,32 +31,37 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
   }),
 }));
 
-const { getLatestPair } = await import("../shelfStore.supabase");
+const { getLatestPair, hasBankedData } = await import("../shelfStore.supabase");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Markets in the order the ASIN cache lists them (it is sorted by asin). */
-function world(markets: string[]) {
-  let inFlight = 0;
-  let peak = 0;
+/** Markets in the order the ASIN cache lists them (it is sorted by asin).
+ *  `delayOf` defaults to "first-listed finishes last". */
+function world(markets: string[], delayOf: (m: string) => number = (m) => (markets.length - markets.indexOf(m)) * 5) {
+  // Markets with at least one request open, and how many each has. Counted per
+  // MARKET, not per request: one market has up to two slot reads open at once,
+  // so a raw request count cannot tell six markets from, say, eleven.
+  const open = new Map<string, number>();
+  let peakMarkets = 0;
   fake.respond = async (q) => {
     if (q.table === "kb_asin") {
       const data = markets.map((m, i) => ({ asin: `A${i}`, marketplace: m, title: `title ${m}`, rating: null, reviews: null, image: null }));
       return { data, error: null, count: data.length };
     }
     const m = String(q.eq.marketplace);
-    const delay = (markets.length - markets.indexOf(m)) * 5; // first-listed finishes last
-    inFlight++;
-    peak = Math.max(peak, inFlight);
+    open.set(m, (open.get(m) ?? 0) + 1);
+    peakMarkets = Math.max(peakMarkets, open.size);
     try {
-      await sleep(delay);
+      await sleep(delayOf(m));
       if (q.cols === "capture_date") return { data: [{ capture_date: "2026-09-27" }, { capture_date: "2026-09-26" }], error: null };
       return { data: [{ rank: 1, asin: `A${markets.indexOf(m)}` }], error: null };
     } finally {
-      inFlight--;
+      const left = (open.get(m) ?? 1) - 1;
+      if (left > 0) open.set(m, left);
+      else open.delete(m);
     }
   };
-  return { peak: () => peak };
+  return { peakMarkets: () => peakMarkets };
 }
 
 describe("getLatestPair, read concurrently", () => {
@@ -71,13 +77,20 @@ describe("getLatestPair, read concurrently", () => {
   });
 
   it("bounds how many markets are in flight", async () => {
-    const markets = ["M0", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"];
-    const w = world(markets);
-    const { latest } = await getLatestPair();
+    // Thirteen markets, more than twice the cap of six, all equally slow. The
+    // earlier version of this test staggered the delays and counted requests,
+    // and an uncapped Promise.all peaked at the same 11 as the capped read, so
+    // the test could not catch the regression it is named for. Here the
+    // uncapped read opens all thirteen markets at once; the capped one never
+    // has more than six open.
+    const markets = Array.from({ length: 13 }, (_, i) => `M${String(i).padStart(2, "0")}`);
+    const w = world(markets, () => 5);
+    const { latest, prior } = await getLatestPair();
     expect(Object.keys(latest)).toEqual(markets);
-    // Six markets at once, and at most two slot reads each after their dates.
-    expect(w.peak()).toBeLessThanOrEqual(12);
-    expect(w.peak()).toBeGreaterThan(1);
+    expect(Object.keys(prior)).toEqual(markets);
+    // Exactly six: never more (the cap), and not one at a time either (the
+    // concurrency this change exists for).
+    expect(w.peakMarkets()).toBe(6);
   });
 
   it("still fails loud when one market's read fails", async () => {
@@ -85,5 +98,34 @@ describe("getLatestPair, read concurrently", () => {
     const ok = fake.respond;
     fake.respond = async (q) => (q.eq.marketplace === "UK" && q.cols === "rank,asin" ? { data: null, error: { message: "timeout" } } : ok(q));
     await expect(getLatestPair()).rejects.toThrow(/kb_slot read failed: timeout/);
+  });
+});
+
+/**
+ * The ladders route serves — and edge-caches — its committed fixture when this
+ * probe says nothing is banked. postgrest-js returns a network failure or a
+ * timeout as `{ error }` instead of rejecting, and the probe used to read that
+ * as an empty store, so a store blip became a cached "demo snapshot, collector
+ * not yet run" for every viewer. A failed probe must throw.
+ */
+describe("hasBankedData", () => {
+  it("is true once a slot is banked and false for a genuinely empty store", async () => {
+    fake.respond = async () => ({ data: [{ rank: 1 }], error: null });
+    await expect(hasBankedData()).resolves.toBe(true);
+    fake.respond = async () => ({ data: [], error: null });
+    await expect(hasBankedData()).resolves.toBe(false);
+  });
+
+  it("throws on a failed probe rather than calling the store empty", async () => {
+    fake.respond = async () => ({ data: null, error: { message: "TypeError: fetch failed" } });
+    await expect(hasBankedData()).rejects.toThrow(/kb_slot probe failed: TypeError: fetch failed/);
+  });
+
+  it("throws on PostgREST's transient schema-cache error too — it is a restart, not a missing table", async () => {
+    fake.respond = async () => ({
+      data: null,
+      error: { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." },
+    });
+    await expect(hasBankedData()).rejects.toThrow(/kb_slot probe failed/);
   });
 });

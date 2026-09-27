@@ -52,6 +52,19 @@ describe("ladders route", () => {
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control") ?? "").not.toMatch(/s-maxage|max-age|public/);
   });
+
+  it("answers a failed banked-data probe with the uncached 500, never the cached fixture", async () => {
+    // In production the store is never empty, so a fixture there could only
+    // be a masked store failure — and a cached one would tell every viewer
+    // "demo snapshot, collector not yet run" for fifteen minutes after the
+    // store came back.
+    store.hasBankedData.mockRejectedValue(new Error("kb_slot probe failed: fetch failed"));
+    const res = await ladders();
+    expect(res.status).toBe(500);
+    expect((await res.json()).source).toBeUndefined();
+    expect(res.headers.get("cache-control") ?? "").not.toMatch(/s-maxage|max-age|public/);
+    expect(store.getLatestPair).not.toHaveBeenCalled();
+  });
 });
 
 describe("history route", () => {

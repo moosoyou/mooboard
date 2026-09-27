@@ -9,6 +9,10 @@ const src = (f: string) => fs.readFileSync(path.join(COMPONENTS, f), "utf8");
 describe("todayIso", () => {
   it("is the local calendar date, zero-padded", () => {
     // Local-time constructor: whatever zone the suite runs in, this is 9 Feb.
+    // Off UTC these two also rule out a toISOString() version: 00:05 is still
+    // the previous UTC day east of Greenwich (Seoul, where this suite normally
+    // runs), and 23:59 is already the next one west of it. Under TZ=UTC the two
+    // cannot differ, so there this only checks the formatting.
     expect(todayIso(new Date(2026, 1, 9, 0, 5))).toBe("2026-02-09");
     expect(todayIso(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31");
   });

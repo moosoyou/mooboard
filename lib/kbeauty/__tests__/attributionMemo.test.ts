@@ -50,9 +50,28 @@ describe("brandAttributor — attribution memoized by title", () => {
   });
 
   it("remembers a miss as a miss, not as 'not yet asked'", () => {
-    const attr = brandAttributor(ALIASES);
-    expect(attr("Amazon Basics Cotton Swabs 500 Count")).toBeNull();
-    expect(attr("Amazon Basics Cotton Swabs 500 Count")).toBeNull();
+    // Count passes over the alias table: every pass reads its first entry's
+    // alias once. A memo that stored null as "unknown" would still answer null
+    // — so the return value alone cannot show the miss was remembered.
+    let scans = 0;
+    const [first, ...rest] = ALIASES;
+    const counted: BrandAlias[] = [
+      {
+        get alias() {
+          scans++;
+          return first.alias;
+        },
+        brand: first.brand,
+        needle: first.needle,
+      },
+      ...rest,
+    ];
+    const attr = brandAttributor(counted);
+    const miss = "Amazon Basics Cotton Swabs 500 Count";
+    expect(attr(miss)).toBeNull();
+    expect(scans).toBe(1);
+    expect(attr(miss)).toBeNull();
+    expect(scans).toBe(1);
   });
 
   it("keeps one memo per table, so a different map is never answered from another's", () => {

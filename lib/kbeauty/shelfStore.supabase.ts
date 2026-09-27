@@ -486,7 +486,18 @@ export async function getLatestPair(): Promise<{
  *  between live rows and the committed fixture without guessing. */
 export async function hasBankedData(): Promise<boolean> {
   const { data, error } = await db().from("kb_slot").select("rank").limit(1);
-  if (error) return false;
+  // THROW, never "nothing banked". postgrest-js hands a network failure or a
+  // timeout back as `{ error }` rather than rejecting, and this used to read
+  // any error as an empty store — so a Supabase blip sent the ladders route
+  // down its fixture path: the board announced "demo snapshot, collector not
+  // yet run" and Home's shelf lane read as an all-clear. Now that the route
+  // edge-caches the fixture, that would outlive the blip by fifteen minutes and
+  // more. Thrown, it reaches the route's uncached 500 instead.
+  //
+  // Not `missingSchema` either: its pattern also matches PostgREST's transient
+  // "Could not query the database for the schema cache" (PGRST002, served
+  // while the database restarts), which is exactly the blip above.
+  if (error) throw new Error(`kb_slot probe failed: ${error.message}`);
   return (data ?? []).length > 0;
 }
 

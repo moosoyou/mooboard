@@ -30,9 +30,10 @@ export const maxDuration = 20;
  * Cached at the edge like the history route (see SHELF_CACHE_CONTROL): the
  * rows change once a day, and uncached every load paid the full store read.
  * The fixture carries the same policy; the 500 carries none, so a failed read
- * cannot outlive the failure. One gap remains: `hasBankedData` reads a store
- * error as "nothing banked", so a blip at that first step serves — and now
- * caches — the fixture, which the board at least labels as a demo snapshot.
+ * cannot outlive the failure. That is only safe because the fixture now means
+ * an EMPTY store and nothing else: `hasBankedData` throws on a store error
+ * (it used to answer "nothing banked"), so a blip lands in the uncached 500
+ * below rather than in a cached "demo snapshot" for every viewer.
  */
 function attribute(
   captures: Record<string, ShelfCapture>,
