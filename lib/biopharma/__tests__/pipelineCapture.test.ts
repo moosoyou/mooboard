@@ -173,6 +173,36 @@ describe("planCapture — the transition from the single-page reader", () => {
     expect(nvs3.status).toBe("baseline");
   });
 
+  it("diffs a symbol normally the day after its first-ever capture lands on the switch day", () => {
+    // ZLAB: its query was corrected in the same release, but every legacy read
+    // was empty, so nothing legacy was ever banked. Its switch-day capture is a
+    // plain baseline written by the paged reader, and must be trusted on D+1 —
+    // not re-baselined as a "different sponsor query", and not listed as
+    // legacy noise.
+    const log: EraRun[] = [];
+    let era = pagedEra(log);
+    const azn1 = planCapture({ symbol: "AZN", next: rows(146), coverage: full(502), prior: { captureDate: "2026-09-28", rows: rows(60) }, era });
+    const zlab1 = planCapture({ symbol: "ZLAB", next: rows(7), coverage: full(9), prior: null, era });
+    expect(azn1.status).toBe("rebaseline");
+    expect(zlab1).toMatchObject({ status: "baseline", bank: true, changes: [] });
+    log.push({ symbol: "AZN", captureDate: "2026-09-29", status: azn1.status });
+    log.push({ symbol: "ZLAB", captureDate: "2026-09-29", status: zlab1.status });
+
+    era = pagedEra(log);
+    const zlab2 = planCapture({
+      symbol: "ZLAB",
+      next: [...rows(7), row("Newmab")],
+      coverage: full(10),
+      prior: { captureDate: "2026-09-29", rows: rows(7) },
+      era,
+    });
+    expect(zlab2.status).toBe("ok");
+    expect(zlab2.note).toBeUndefined();
+    expect(zlab2.changes.map((c) => [c.kind, c.asset])).toEqual([["asset_new", "Newmab"]]);
+    log.push({ symbol: "ZLAB", captureDate: "2026-09-30", status: zlab2.status });
+    expect(legacyNoise(pagedEra(log))).toEqual({ symbols: ["AZN"], through: "2026-09-29" });
+  });
+
   it("re-baselines a sponsor whose first paged read was truncated, on its next full read", () => {
     // 09-29: AZN truncated (not banked). The switch is dated by that row alone.
     const era = pagedEra([{ symbol: "AZN", captureDate: "2026-09-29", status: "truncated" }]);

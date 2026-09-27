@@ -29,8 +29,13 @@ import type { PipelineCoverage } from "./pipelineStats";
  *    sponsor query until the same release (see SPONSOR_QUERY_FIXES in
  *    catalystCalendar.ts). GSK's legacy captures hold 3 subsidiary trials and
  *    3 programs; its first correct read holds 162 trials and 119 programs, all
- *    of which a diff would call new. Same treatment: `rebaseline`. (Zai Lab was
- *    never banked — every legacy read was empty — so it simply baselines.)
+ *    of which a diff would call new. Same treatment: `rebaseline`. Zai Lab is
+ *    NOT in SPONSOR_REMAPPED although its query changed too: every legacy read
+ *    was empty (24 `empty` runs, 0 pipeline_program rows, checked 2026-09-28),
+ *    so it has no legacy capture to distrust and simply baselines. Listing it
+ *    would distrust its own switch-day baseline the next day (a switch-day
+ *    capture is vouched for only by a rebaseline — see below), re-baseline it
+ *    with a false "different query" note, and name it as legacy noise forever.
  *
  * HOW A LEGACY CAPTURE IS RECOGNISED WITHOUT A SCHEMA CHANGE. pipeline_run has
  * no reader-version column, and the old reader's captures look like any other.
@@ -72,11 +77,18 @@ export const LEGACY_PAGE_CAP = 200;
 
 /**
  * Tickers whose CT.gov sponsor query changed in the same release as the paged
- * reader. Their legacy captures read a different registry slice, whatever its
- * size. Only consulted for legacy priors, so it is inert once each has been
- * re-baselined; kept rather than deleted so the rule stays explainable.
+ * reader AND that have legacy captures banked under the old query. Those read a
+ * different registry slice, whatever its size. A remapped ticker with no legacy
+ * capture (ZLAB — see header) must not be listed. Only consulted for legacy
+ * priors, so it is inert once each has been re-baselined; kept rather than
+ * deleted so the rule stays explainable.
+ *
+ * It cannot carry a LATER query fix (e.g. a future 207940.KS correction): by
+ * then every prior is a paged capture, which is trusted before this set is
+ * read. A later remap needs a date-keyed rule instead — symbol -> date the
+ * query changed, priors before that date untrusted.
  */
-export const SPONSOR_REMAPPED: ReadonlySet<string> = new Set(["GSK", "ZLAB"]);
+export const SPONSOR_REMAPPED: ReadonlySet<string> = new Set(["GSK"]);
 
 /** Run statuses only the paged reader writes — the evidence the switch happened. */
 export const PAGED_ONLY_STATUSES = ["rebaseline", "truncated"] as const;
@@ -191,8 +203,9 @@ export function planCapture(input: {
 /**
  * The feed's view of the legacy noise already banked. Changes a re-baselined
  * symbol accrued on or before the day the paged reader switched on were diffed
- * between two legacy captures of a registry the legacy page could not hold —
- * random slice against random slice — so none of them is evidence of anything.
+ * between two legacy captures the paged reader refused to trust — random slice
+ * against random slice of a registry the legacy page could not hold, or (GSK)
+ * reads under the wrong sponsor query — so none of them is evidence of anything.
  * They stay in pipeline_change untouched; the feed just stops reading them.
  * Null until the switch has happened (nothing to suppress yet).
  *

@@ -147,8 +147,8 @@ export function PipelineChangesLede({ symbols }: { symbols: string[] }) {
 
       {suppressed && hiddenSymbols.length > 0 && state !== "loading" && state !== "error" && (
         <p className="mt-1.5 text-micro leading-snug text-text-faint">
-          Not shown: {hiddenSymbols.join(", ")} changes through {suppressed.through} — diffs between partial 200-trial
-          registry reads, not pipeline movement.
+          Not shown: {hiddenSymbols.join(", ")} changes through {suppressed.through} — diffs between old registry reads
+          (a partial 200-trial page, or the wrong sponsor query) that had to be re-baselined, not pipeline movement.
         </p>
       )}
     </section>
