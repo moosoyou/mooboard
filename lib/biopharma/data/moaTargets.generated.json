@@ -3,11 +3,11 @@
     "source": "ChEMBL (EMBL-EBI)",
     "endpoint": "https://www.ebi.ac.uk/chembl/api/data",
     "license": "CC BY-SA 3.0",
-    "syncedAt": "2026-09-27T12:11:16.315Z",
+    "syncedAt": "2026-09-27T14:44:40.903Z",
     "universe": "50 biopharma tickers (union of bio-* presets)",
     "assetsScanned": 1674,
-    "assetsResolved": 318,
-    "assetsKnownNoMechanism": 79
+    "assetsResolved": 323,
+    "assetsKnownNoMechanism": 151
   },
   "targets": {
     "177lu-psma-617": {
@@ -942,6 +942,21 @@
       "chemblId": "CHEMBL2028019",
       "targets": []
     },
+    "cc-122": {
+      "asset": "CC-122",
+      "chemblId": "CHEMBL3989934",
+      "targets": []
+    },
+    "cc-92480": {
+      "asset": "CC-92480",
+      "chemblId": "CHEMBL4648616",
+      "targets": []
+    },
+    "cc-97540": {
+      "asset": "CC-97540",
+      "chemblId": "CHEMBL6068475",
+      "targets": []
+    },
     "cediranib": {
       "asset": "cediranib",
       "chemblId": "CHEMBL491473",
@@ -1065,6 +1080,16 @@
         }
       ]
     },
+    "cm310": {
+      "asset": "CM310",
+      "chemblId": "CHEMBL5095324",
+      "targets": []
+    },
+    "cm326": {
+      "asset": "CM326",
+      "chemblId": "CHEMBL6068152",
+      "targets": []
+    },
     "concizumab": {
       "asset": "Concizumab",
       "chemblId": "CHEMBL4297730",
@@ -1155,6 +1180,16 @@
           "targetChemblId": "CHEMBL2364163"
         }
       ]
+    },
+    "csl787": {
+      "asset": "CSL787",
+      "chemblId": "CHEMBL1201599",
+      "targets": []
+    },
+    "csl889": {
+      "asset": "CSL889",
+      "chemblId": "CHEMBL5315017",
+      "targets": []
     },
     "ctl019": {
       "asset": "CTL019",
@@ -1363,6 +1398,11 @@
       "chemblId": "CHEMBL5314670",
       "targets": []
     },
+    "denikitug": {
+      "asset": "Denikitug",
+      "chemblId": "CHEMBL6068108",
+      "targets": []
+    },
     "deucravacitinib": {
       "asset": "Deucravacitinib",
       "chemblId": "CHEMBL4435170",
@@ -1427,6 +1467,19 @@
       "chemblId": "CHEMBL5095236",
       "targets": []
     },
+    "docetaxel": {
+      "asset": "Docetaxel",
+      "chemblId": "CHEMBL3545252",
+      "targets": [
+        {
+          "gene": "TUBB4B",
+          "prefName": "Tubulin",
+          "actionType": "INHIBITOR",
+          "mechanism": "Tubulin inhibitor",
+          "targetChemblId": "CHEMBL2095182"
+        }
+      ]
+    },
     "domvanalimab": {
       "asset": "Domvanalimab",
       "chemblId": "CHEMBL4650392",
@@ -1452,6 +1505,24 @@
           "targetChemblId": "CHEMBL2487"
         }
       ]
+    },
+    "doravirine": {
+      "asset": "Doravirine",
+      "chemblId": "CHEMBL2364608",
+      "targets": [
+        {
+          "gene": "pol",
+          "prefName": "Human immunodeficiency virus type 1 reverse transcriptase",
+          "actionType": "NEGATIVE ALLOSTERIC MODULATOR",
+          "mechanism": "Human immunodeficiency virus type 1 reverse transcriptase negative allosteric modulator",
+          "targetChemblId": "CHEMBL247"
+        }
+      ]
+    },
+    "dp303c": {
+      "asset": "DP303c",
+      "chemblId": "CHEMBL6068184",
+      "targets": []
     },
     "ds-1001b": {
       "asset": "DS-1001b",
@@ -1485,6 +1556,11 @@
           "targetChemblId": "CHEMBL1781"
         }
       ]
+    },
+    "ds-6000a": {
+      "asset": "DS-6000a",
+      "chemblId": "CHEMBL5095329",
+      "targets": []
     },
     "ds-8201a": {
       "asset": "DS-8201a",
@@ -1544,6 +1620,26 @@
           "targetChemblId": "CHEMBL3580522"
         }
       ]
+    },
+    "duvakitug": {
+      "asset": "Duvakitug",
+      "chemblId": "CHEMBL5314733",
+      "targets": []
+    },
+    "e2814": {
+      "asset": "E2814",
+      "chemblId": "CHEMBL6068452",
+      "targets": []
+    },
+    "e7386": {
+      "asset": "E7386",
+      "chemblId": "CHEMBL4297491",
+      "targets": []
+    },
+    "edoxaban": {
+      "asset": "Edoxaban",
+      "chemblId": "CHEMBL1269025",
+      "targets": []
     },
     "efanesoctocog alfa": {
       "asset": "Efanesoctocog alfa",
@@ -1609,6 +1705,11 @@
         }
       ]
     },
+    "elritercept": {
+      "asset": "Elritercept",
+      "chemblId": "CHEMBL5314737",
+      "targets": []
+    },
     "eltrekibart": {
       "asset": "Eltrekibart",
       "chemblId": "CHEMBL5314628",
@@ -1639,6 +1740,11 @@
           "targetChemblId": "CHEMBL2111424"
         }
       ]
+    },
+    "empasiprubart": {
+      "asset": "empasiprubart",
+      "chemblId": "CHEMBL5314673",
+      "targets": []
     },
     "encorafenib": {
       "asset": "Encorafenib",
@@ -1676,6 +1782,16 @@
     "englumafusp alfa": {
       "asset": "Englumafusp alfa",
       "chemblId": "CHEMBL5095378",
+      "targets": []
+    },
+    "enlicitide": {
+      "asset": "Enlicitide",
+      "chemblId": "CHEMBL6068773",
+      "targets": []
+    },
+    "enlicitide decanoate": {
+      "asset": "Enlicitide Decanoate",
+      "chemblId": "CHEMBL6068420",
       "targets": []
     },
     "entrectinib": {
@@ -1750,6 +1866,11 @@
           "targetChemblId": "CHEMBL2095217"
         }
       ]
+    },
+    "ery974": {
+      "asset": "ERY974",
+      "chemblId": "CHEMBL4297948",
+      "targets": []
     },
     "esketamine": {
       "asset": "Esketamine",
@@ -1853,6 +1974,11 @@
           "targetChemblId": "CHEMBL1783"
         }
       ]
+    },
+    "farletuzumab ecteribulin": {
+      "asset": "Farletuzumab ecteribulin",
+      "chemblId": "CHEMBL4802212",
+      "targets": []
     },
     "febuxostat": {
       "asset": "Febuxostat",
@@ -1991,6 +2117,16 @@
         }
       ]
     },
+    "frespaciguat": {
+      "asset": "Frespaciguat",
+      "chemblId": "CHEMBL5944803",
+      "targets": []
+    },
+    "frexalimab": {
+      "asset": "Frexalimab",
+      "chemblId": "CHEMBL5095122",
+      "targets": []
+    },
     "fruquintinib": {
       "asset": "Fruquintinib",
       "chemblId": "CHEMBL4303214",
@@ -2029,6 +2165,11 @@
           "targetChemblId": "CHEMBL3832947"
         }
       ]
+    },
+    "galvokimig": {
+      "asset": "Galvokimig",
+      "chemblId": "CHEMBL5314834",
+      "targets": []
     },
     "garetosmab": {
       "asset": "Garetosmab",
@@ -2100,6 +2241,16 @@
           "targetChemblId": "CHEMBL2058"
         }
       ]
+    },
+    "gocatamig": {
+      "asset": "Gocatamig",
+      "chemblId": "CHEMBL6068123",
+      "targets": []
+    },
+    "golcadomide": {
+      "asset": "Golcadomide",
+      "chemblId": "CHEMBL5095226",
+      "targets": []
     },
     "golimumab": {
       "asset": "Golimumab",
@@ -2225,6 +2376,11 @@
         }
       ]
     },
+    "ibi362": {
+      "asset": "IBI362",
+      "chemblId": "CHEMBL5095358",
+      "targets": []
+    },
     "ibrutinib": {
       "asset": "Ibrutinib",
       "chemblId": "CHEMBL1873475",
@@ -2260,6 +2416,16 @@
           "targetChemblId": "CHEMBL2007625"
         }
       ]
+    },
+    "idrx-42": {
+      "asset": "IDRX-42",
+      "chemblId": "CHEMBL5314917",
+      "targets": []
+    },
+    "ifinatamab deruxtecan": {
+      "asset": "Ifinatamab deruxtecan",
+      "chemblId": "CHEMBL5095331",
+      "targets": []
     },
     "imgn632": {
       "asset": "IMGN632",
@@ -2298,6 +2464,16 @@
           "targetChemblId": "CHEMBL4005"
         }
       ]
+    },
+    "incb000928": {
+      "asset": "INCB000928",
+      "chemblId": "CHEMBL5314579",
+      "targets": []
+    },
+    "incb057643": {
+      "asset": "INCB057643",
+      "chemblId": "CHEMBL4594412",
+      "targets": []
     },
     "inclisiran": {
       "asset": "inclisiran",
@@ -2384,6 +2560,11 @@
         }
       ]
     },
+    "intismeran autogene": {
+      "asset": "Intismeran autogene",
+      "chemblId": "CHEMBL6068256",
+      "targets": []
+    },
     "ipatasertib": {
       "asset": "Ipatasertib",
       "chemblId": "CHEMBL2177390",
@@ -2394,6 +2575,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Serine/threonine-protein kinase AKT inhibitor",
           "targetChemblId": "CHEMBL2111353"
+        }
+      ]
+    },
+    "ipilimumab": {
+      "asset": "Ipilimumab",
+      "chemblId": "CHEMBL1789844",
+      "targets": [
+        {
+          "gene": "CTLA4",
+          "prefName": "Cytotoxic T-lymphocyte protein 4",
+          "actionType": "INHIBITOR",
+          "mechanism": "Cytotoxic T-lymphocyte protein 4 inhibitor",
+          "targetChemblId": "CHEMBL2364164"
         }
       ]
     },
@@ -2439,6 +2633,11 @@
     "jdq443": {
       "asset": "JDQ443",
       "chemblId": "CHEMBL5077861",
+      "targets": []
+    },
+    "jmt101": {
+      "asset": "JMT101",
+      "chemblId": "CHEMBL4650481",
       "targets": []
     },
     "jnj-63723283": {
@@ -2603,6 +2802,11 @@
         }
       ]
     },
+    "linvoseltamab": {
+      "asset": "Linvoseltamab",
+      "chemblId": "CHEMBL5095373",
+      "targets": []
+    },
     "liraglutide": {
       "asset": "Liraglutide",
       "chemblId": "CHEMBL4084119",
@@ -2672,6 +2876,11 @@
           "targetChemblId": "CHEMBL2041"
         }
       ]
+    },
+    "lunsekimig": {
+      "asset": "Lunsekimig",
+      "chemblId": "CHEMBL5314848",
+      "targets": []
     },
     "lurbinectedin": {
       "asset": "Lurbinectedin",
@@ -2825,6 +3034,11 @@
         }
       ]
     },
+    "maridebart cafraglutide": {
+      "asset": "Maridebart Cafraglutide",
+      "chemblId": "CHEMBL5314751",
+      "targets": []
+    },
     "marstacimab": {
       "asset": "marstacimab",
       "chemblId": "CHEMBL3990039",
@@ -2864,6 +3078,11 @@
         }
       ]
     },
+    "metformin": {
+      "asset": "Metformin",
+      "chemblId": "CHEMBL1431",
+      "targets": []
+    },
     "mevrometostat": {
       "asset": "Mevrometostat",
       "chemblId": "CHEMBL4080228",
@@ -2881,6 +3100,11 @@
           "targetChemblId": "CHEMBL4660"
         }
       ]
+    },
+    "mezigdomide": {
+      "asset": "Mezigdomide",
+      "chemblId": "CHEMBL4648616",
+      "targets": []
     },
     "mibavademab": {
       "asset": "Mibavademab",
@@ -2980,6 +3204,26 @@
         }
       ]
     },
+    "mirdametinib": {
+      "asset": "Mirdametinib",
+      "chemblId": "CHEMBL507361",
+      "targets": [
+        {
+          "gene": "MAP2K1",
+          "prefName": "Dual specificity mitogen-activated protein kinase kinase 1",
+          "actionType": "INHIBITOR",
+          "mechanism": "Dual specificity mitogen-activated protein kinase kinase 1 inhibitor",
+          "targetChemblId": "CHEMBL3587"
+        },
+        {
+          "gene": "MAP2K2",
+          "prefName": "Dual specificity mitogen-activated protein kinase kinase 2",
+          "actionType": "INHIBITOR",
+          "mechanism": "Dual specificity mitogen-activated protein kinase kinase 2 inhibitor",
+          "targetChemblId": "CHEMBL2964"
+        }
+      ]
+    },
     "mirikizumab": {
       "asset": "Mirikizumab",
       "chemblId": "CHEMBL3990014",
@@ -3013,6 +3257,11 @@
         }
       ]
     },
+    "mivelsiran": {
+      "asset": "Mivelsiran",
+      "chemblId": "CHEMBL5314850",
+      "targets": []
+    },
     "mobocertinib": {
       "asset": "Mobocertinib",
       "chemblId": "CHEMBL4650319",
@@ -3023,6 +3272,19 @@
           "actionType": "INHIBITOR",
           "mechanism": "Epidermal growth factor receptor erbB1 inhibitor",
           "targetChemblId": "CHEMBL203"
+        }
+      ]
+    },
+    "molnupiravir": {
+      "asset": "Molnupiravir",
+      "chemblId": "CHEMBL4650320",
+      "targets": [
+        {
+          "gene": null,
+          "prefName": "RNA",
+          "actionType": "DISRUPTING AGENT",
+          "mechanism": "RNA disrupting agent",
+          "targetChemblId": "CHEMBL5604041"
         }
       ]
     },
@@ -3045,6 +3307,11 @@
           "targetChemblId": "CHEMBL2058"
         }
       ]
+    },
+    "mrna-0184": {
+      "asset": "mRNA-0184",
+      "chemblId": "CHEMBL6068586",
+      "targets": []
     },
     "mrna-1273": {
       "asset": "mRNA-1273",
@@ -3095,6 +3362,11 @@
           "targetChemblId": "CHEMBL4677"
         }
       ]
+    },
+    "nemtabrutinib": {
+      "asset": "Nemtabrutinib",
+      "chemblId": "CHEMBL4756476",
+      "targets": []
     },
     "nipocalimab": {
       "asset": "Nipocalimab",
@@ -3181,6 +3453,16 @@
         }
       ]
     },
+    "nucresiran": {
+      "asset": "Nucresiran",
+      "chemblId": "CHEMBL6068150",
+      "targets": []
+    },
+    "nusinersen": {
+      "asset": "Nusinersen",
+      "chemblId": "CHEMBL3301572",
+      "targets": []
+    },
     "obinutuzumab": {
       "asset": "Obinutuzumab",
       "chemblId": "CHEMBL1743048",
@@ -3253,6 +3535,11 @@
         }
       ]
     },
+    "olatorepatide": {
+      "asset": "Olatorepatide",
+      "chemblId": "CHEMBL6068153",
+      "targets": []
+    },
     "oleclumab": {
       "asset": "Oleclumab",
       "chemblId": "CHEMBL3990016",
@@ -3310,6 +3597,11 @@
         }
       ]
     },
+    "onc206": {
+      "asset": "ONC206",
+      "chemblId": "CHEMBL4650311",
+      "targets": []
+    },
     "opa-15406": {
       "asset": "OPA-15406",
       "chemblId": "CHEMBL3989968",
@@ -3322,6 +3614,11 @@
           "targetChemblId": "CHEMBL2093863"
         }
       ]
+    },
+    "opevesostat": {
+      "asset": "Opevesostat",
+      "chemblId": "CHEMBL5314533",
+      "targets": []
     },
     "orforglipron": {
       "asset": "Orforglipron",
@@ -3553,6 +3850,11 @@
         }
       ]
     },
+    "petosemtamab": {
+      "asset": "Petosemtamab",
+      "chemblId": "CHEMBL4297781",
+      "targets": []
+    },
     "petrelintide": {
       "asset": "Petrelintide",
       "chemblId": "CHEMBL5314864",
@@ -3654,6 +3956,11 @@
       "chemblId": "CHEMBL6068425",
       "targets": []
     },
+    "pimicotinib": {
+      "asset": "Pimicotinib",
+      "chemblId": "CHEMBL5314535",
+      "targets": []
+    },
     "pirtobrutinib": {
       "asset": "Pirtobrutinib",
       "chemblId": "CHEMBL4650485",
@@ -3700,9 +4007,24 @@
         }
       ]
     },
+    "ponatinib": {
+      "asset": "Ponatinib",
+      "chemblId": "CHEMBL1171837",
+      "targets": []
+    },
     "ponsegromab": {
       "asset": "ponsegromab",
       "chemblId": "CHEMBL4650502",
+      "targets": []
+    },
+    "povetacicept": {
+      "asset": "Povetacicept",
+      "chemblId": "CHEMBL5095306",
+      "targets": []
+    },
+    "povorcitinib": {
+      "asset": "Povorcitinib",
+      "chemblId": "CHEMBL5095079",
       "targets": []
     },
     "pozelimab": {
@@ -3756,6 +4078,11 @@
           "targetChemblId": "CHEMBL2093872"
         }
       ]
+    },
+    "puxitatug samrotecan": {
+      "asset": "Puxitatug Samrotecan",
+      "chemblId": "CHEMBL5314766",
+      "targets": []
     },
     "pyrotinib": {
       "asset": "Pyrotinib",
@@ -3831,6 +4158,11 @@
         }
       ]
     },
+    "raludotatug deruxtecan": {
+      "asset": "Raludotatug deruxtecan",
+      "chemblId": "CHEMBL5095329",
+      "targets": []
+    },
     "ramelteon": {
       "asset": "Ramelteon",
       "chemblId": "CHEMBL1218",
@@ -3887,6 +4219,21 @@
           "targetChemblId": "CHEMBL2364163"
         }
       ]
+    },
+    "regn5093": {
+      "asset": "REGN5093",
+      "chemblId": "CHEMBL5095480",
+      "targets": []
+    },
+    "regn5678": {
+      "asset": "REGN5678",
+      "chemblId": "CHEMBL4594597",
+      "targets": []
+    },
+    "regn7075": {
+      "asset": "REGN7075",
+      "chemblId": "CHEMBL6068437",
+      "targets": []
     },
     "relatlimab": {
       "asset": "Relatlimab",
@@ -4025,6 +4372,11 @@
         }
       ]
     },
+    "riliprubart": {
+      "asset": "riliprubart",
+      "chemblId": "CHEMBL5315038",
+      "targets": []
+    },
     "rilpivirine": {
       "asset": "Rilpivirine",
       "chemblId": "CHEMBL175691",
@@ -4037,6 +4389,11 @@
           "targetChemblId": "CHEMBL247"
         }
       ]
+    },
+    "rilvegostomig": {
+      "asset": "Rilvegostomig",
+      "chemblId": "CHEMBL5314706",
+      "targets": []
     },
     "rilzabrutinib": {
       "asset": "Rilzabrutinib",
@@ -4123,6 +4480,11 @@
         }
       ]
     },
+    "rivoceranib": {
+      "asset": "Rivoceranib",
+      "chemblId": "CHEMBL3186534",
+      "targets": []
+    },
     "ro7046015": {
       "asset": "RO7046015",
       "chemblId": "CHEMBL4298077",
@@ -4177,6 +4539,16 @@
         }
       ]
     },
+    "rosuvastatin": {
+      "asset": "Rosuvastatin",
+      "chemblId": "CHEMBL1496",
+      "targets": []
+    },
+    "rovadicitinib": {
+      "asset": "Rovadicitinib",
+      "chemblId": "CHEMBL5314485",
+      "targets": []
+    },
     "roxadustat": {
       "asset": "Roxadustat",
       "chemblId": "CHEMBL2338329",
@@ -4202,6 +4574,11 @@
           "targetChemblId": "CHEMBL5966"
         }
       ]
+    },
+    "rusfertide": {
+      "asset": "Rusfertide",
+      "chemblId": "CHEMBL4650507",
+      "targets": []
     },
     "ruxolitinib": {
       "asset": "Ruxolitinib",
@@ -4248,6 +4625,21 @@
         }
       ]
     },
+    "sacituzumab tirumotecan": {
+      "asset": "Sacituzumab tirumotecan",
+      "chemblId": "CHEMBL5314875",
+      "targets": []
+    },
+    "salanersen": {
+      "asset": "Salanersen",
+      "chemblId": "CHEMBL6068460",
+      "targets": []
+    },
+    "sar443122": {
+      "asset": "SAR443122",
+      "chemblId": "CHEMBL4861471",
+      "targets": []
+    },
     "sarilumab": {
       "asset": "Sarilumab",
       "chemblId": "CHEMBL2108730",
@@ -4260,6 +4652,11 @@
           "targetChemblId": "CHEMBL2364155"
         }
       ]
+    },
+    "saruparib": {
+      "asset": "Saruparib",
+      "chemblId": "CHEMBL5095220",
+      "targets": []
     },
     "satralizumab": {
       "asset": "Satralizumab",
@@ -4352,6 +4749,11 @@
         }
       ]
     },
+    "selumetinib": {
+      "asset": "Selumetinib",
+      "chemblId": "CHEMBL1614701",
+      "targets": []
+    },
     "semaglutide": {
       "asset": "Semaglutide",
       "chemblId": "CHEMBL2108724",
@@ -4384,6 +4786,21 @@
           "targetChemblId": "CHEMBL5857"
         }
       ]
+    },
+    "setidegrasib": {
+      "asset": "Setidegrasib",
+      "chemblId": "CHEMBL6068173",
+      "targets": []
+    },
+    "sevabertinib": {
+      "asset": "Sevabertinib",
+      "chemblId": "CHEMBL6068074",
+      "targets": []
+    },
+    "shr-1501": {
+      "asset": "SHR-1501",
+      "chemblId": "CHEMBL6068589",
+      "targets": []
     },
     "sibeprenlimab": {
       "asset": "Sibeprenlimab",
@@ -4442,6 +4859,11 @@
         }
       ]
     },
+    "sonesitatug vedotin": {
+      "asset": "Sonesitatug vedotin",
+      "chemblId": "CHEMBL6068297",
+      "targets": []
+    },
     "sotatercept": {
       "asset": "Sotatercept",
       "chemblId": "CHEMBL1743073",
@@ -4478,6 +4900,11 @@
       "chemblId": "CHEMBL6068176",
       "targets": []
     },
+    "surovatamig": {
+      "asset": "Surovatamig",
+      "chemblId": "CHEMBL6068301",
+      "targets": []
+    },
     "surzetoclax": {
       "asset": "Surzetoclax",
       "chemblId": "CHEMBL6068032",
@@ -4495,6 +4922,11 @@
           "targetChemblId": "CHEMBL3307226"
         }
       ]
+    },
+    "suzetrigine": {
+      "asset": "Suzetrigine",
+      "chemblId": "CHEMBL5314487",
+      "targets": []
     },
     "tafamidis": {
       "asset": "Tafamidis",
