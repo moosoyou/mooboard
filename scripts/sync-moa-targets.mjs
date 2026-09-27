@@ -15,6 +15,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { IN_FLIGHT_GRACE_MS, LOOKUP_BUDGET_MS, dayWindow, runWithinBudget } from "./sync-moa-budget.mjs";
 
 const APP = process.env.MOOBOARD_URL || "http://localhost:3000";
 const CHEMBL = "https://www.ebi.ac.uk/chembl/api/data";
@@ -34,6 +35,10 @@ const MIN_RETENTION = 0.75;
  * dictionary fills in over a few days instead of racing a timeout it cannot win,
  * and no single run can be too slow to finish. Nothing is lost to the cap — the
  * remainder is simply still unknown next run.
+ *
+ * A count cannot bound the TIME a run takes, though — a degraded ChEMBL made 400
+ * lookups outlast the job anyway. LOOKUP_BUDGET_MS in sync-moa-budget.mjs is the
+ * clock that does.
  */
 const MAX_NEW_PER_RUN = 400;
 
@@ -49,19 +54,26 @@ const FETCH_TIMEOUT_MS = 20_000;
 /** GET JSON. Returns the body; `null` for a definite 404; and `undefined` when
  *  no answer came back after every retry. The last two are different facts —
  *  "ChEMBL has no such record" versus "ChEMBL did not reply" — and anything that
- *  gets carried forward forever must only ever be built from the first. */
-async function getJson(url, tries = 3) {
+ *  gets carried forward forever must only ever be built from the first.
+ *
+ *  `signal` is the time budget's: once it aborts, the request in flight is
+ *  cancelled and no retry starts, and the answer is `undefined` — no answer,
+ *  which is never recorded. */
+async function getJson(url, signal, tries = 3) {
   for (let i = 0; i < tries; i++) {
+    if (signal?.aborted) return undefined;
     try {
+      const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
       const r = await fetch(url, {
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (r.ok) return await r.json();
       if (r.status === 404) return null;
     } catch {
       /* retry */
     }
+    if (signal?.aborted) return undefined;
     await sleep(400 * (i + 1));
   }
   return undefined;
@@ -107,12 +119,12 @@ function readUniverse() {
 // ── ChEMBL resolution (exact-match only) ──────────────────────────────────
 const targetCache = new Map();
 
-async function resolveMolecule(name) {
+async function resolveMolecule(name, signal) {
   for (const filter of [
     `pref_name__iexact=${enc(name)}`,
     `molecule_synonyms__molecule_synonym__iexact=${enc(name)}`,
   ]) {
-    const j = await getJson(`${CHEMBL}/molecule?${filter}&format=json&limit=1`);
+    const j = await getJson(`${CHEMBL}/molecule?${filter}&format=json&limit=1`, signal);
     const m = j?.molecules?.[0];
     if (m?.molecule_chembl_id) return m.molecule_chembl_id;
   }
@@ -122,10 +134,10 @@ async function resolveMolecule(name) {
 /** A target's gene and name; `null` when ChEMBL has no such target; and
  *  `undefined` when the lookup FAILED — never cached, so a later molecule in the
  *  same run asks again, and the caller can refuse to record a half-read result. */
-async function targetInfo(targetChemblId) {
+async function targetInfo(targetChemblId, signal) {
   if (!targetChemblId) return null;
   if (targetCache.has(targetChemblId)) return targetCache.get(targetChemblId);
-  const j = await getJson(`${CHEMBL}/target/${targetChemblId}?format=json`);
+  const j = await getJson(`${CHEMBL}/target/${targetChemblId}?format=json`, signal);
   if (j === undefined) return undefined;
   let info = null;
   if (j) {
@@ -157,14 +169,14 @@ async function targetInfo(targetChemblId) {
  * design. So nothing was lost yet; this closes the path before it happens.)
  * Returning null leaves the asset unknown, so the next run simply asks again.
  */
-async function targetsForMolecule(chemblId) {
-  const j = await getJson(`${CHEMBL}/mechanism?molecule_chembl_id=${chemblId}&format=json`);
+async function targetsForMolecule(chemblId, signal) {
+  const j = await getJson(`${CHEMBL}/mechanism?molecule_chembl_id=${chemblId}&format=json`, signal);
   if (j === undefined) return null;
   const mechs = j?.mechanisms ?? [];
   const seen = new Set();
   const targets = [];
   for (const m of mechs) {
-    const ti = await targetInfo(m.target_chembl_id);
+    const ti = await targetInfo(m.target_chembl_id, signal);
     // One target that could not be read makes the whole answer partial: it
     // would be recorded with gene: null and carried forward for good. Refuse
     // the molecule for this run instead; it stays unknown and is asked again.
@@ -191,6 +203,9 @@ async function targetsForMolecule(chemblId) {
 }
 
 async function main() {
+  // The time budget's clock starts here, not at the lookups, so a slow pipeline
+  // collection is charged against it too — see LOOKUP_BUDGET_MS.
+  const startedAt = Date.now();
   const tickers = readUniverse();
   console.log(`Universe: ${tickers.length} companies. Collecting pipeline assets from ${APP} …`);
 
@@ -243,17 +258,20 @@ async function main() {
   // makes the order stable, and starting each day's window where the day's
   // number puts it walks the whole list over a few runs, so everything that
   // CAN resolve eventually does. A re-run on the same day reuses that day's
-  // window, so it is still deterministic.
+  // window, so it is still deterministic. (dayWindow also orders the window so
+  // that a run the time budget cuts short does not cut the same names every
+  // time — see there.)
   const sortedUnknown = uniqueAssets
     .filter(([key]) => !(key in records))
     .sort(([a], [b]) => a.localeCompare(b));
   const day = Math.floor(Date.now() / 86_400_000);
-  const windowStart = sortedUnknown.length ? (day * MAX_NEW_PER_RUN) % sortedUnknown.length : 0;
-  const allUnknown = [...sortedUnknown.slice(windowStart), ...sortedUnknown.slice(0, windowStart)];
-  const unknown = allUnknown.slice(0, MAX_NEW_PER_RUN);
-  const deferred = allUnknown.length - unknown.length;
+  const {
+    start: windowStart,
+    window: unknown,
+    deferred,
+  } = dayWindow(sortedUnknown, day, MAX_NEW_PER_RUN, ([key]) => key);
   console.log(
-    `  carried forward ${carried} known assets; ${allUnknown.length} new` +
+    `  carried forward ${carried} known assets; ${sortedUnknown.length} new` +
       (deferred > 0
         ? ` (resolving ${unknown.length} this run from #${windowStart} of the sorted list, ${deferred} deferred to later runs)`
         : "") +
@@ -261,24 +279,50 @@ async function main() {
   );
   let resolved = 0;
   // Only names we do not already know cost network — see CARRY-FORWARD below.
-  await pool(unknown, 8, async ([key, display]) => {
-    const chemblId = await resolveMolecule(display);
-    if (!chemblId) return;
-    const targets = await targetsForMolecule(chemblId);
-    // Lookup failed — leave it unknown so the next run retries, rather than
-    // recording an outage as a fact.
-    if (targets == null) return;
-    // RECORD IT EVEN WITH NO MECHANISM. ChEMBL curates structures long before
-    // mechanisms: orforglipron, imlunestrant and olomorasib are all IN ChEMBL
-    // with zero mechanism records. Dropping them meant re-querying the same dead
-    // ends every run, and losing the one useful fact we had — that the compound
-    // is real and which ChEMBL id it is. An empty `targets` renders exactly as
-    // before (formatTargets returns null, and pickMoa falls through to the
-    // disclosure tier), so the UI is unchanged; what changes is that these are
-    // now a listable queue of assets worth a disclosure citation.
-    records[key] = { asset: display, chemblId, targets };
-    if (targets.length > 0) resolved++;
-  });
+  //
+  // Inside the TIME BUDGET (sync-moa-budget.mjs): past it no lookup starts, and
+  // any still running at the end of the grace is aborted and dropped. Lookups
+  // RETURN what they found instead of writing it into `records` themselves, so
+  // that only answers the pool hands back are recorded — one it abandoned can
+  // never land in the snapshot, however late it settles.
+  const run = await runWithinBudget(
+    unknown,
+    async ([key, display], signal) => {
+      const chemblId = await resolveMolecule(display, signal);
+      if (!chemblId) return null;
+      const targets = await targetsForMolecule(chemblId, signal);
+      // Lookup failed — leave it unknown so the next run retries, rather than
+      // recording an outage as a fact.
+      if (targets == null) return null;
+      // RECORD IT EVEN WITH NO MECHANISM. ChEMBL curates structures long before
+      // mechanisms: orforglipron, imlunestrant and olomorasib are all IN ChEMBL
+      // with zero mechanism records. Dropping them meant re-querying the same dead
+      // ends every run, and losing the one useful fact we had — that the compound
+      // is real and which ChEMBL id it is. An empty `targets` renders exactly as
+      // before (formatTargets returns null, and pickMoa falls through to the
+      // disclosure tier), so the UI is unchanged; what changes is that these are
+      // now a listable queue of assets worth a disclosure citation.
+      return { key, record: { asset: display, chemblId, targets } };
+    },
+    {
+      concurrency: 8,
+      startBy: startedAt + LOOKUP_BUDGET_MS,
+      abandonAt: startedAt + LOOKUP_BUDGET_MS + IN_FLIGHT_GRACE_MS,
+    },
+  );
+  for (const { value } of run.results) {
+    records[value.key] = value.record;
+    if (value.record.targets.length > 0) resolved++;
+  }
+  const budgetCut = run.deferred + run.abandoned;
+  console.log(
+    `  ${run.started} of ${unknown.length} lookups started, ${run.results.length} recorded, ` +
+      `${((Date.now() - startedAt) / 60_000).toFixed(1)} min in` +
+      (budgetCut > 0
+        ? ` — TIME BUDGET (${LOOKUP_BUDGET_MS / 60_000} min) reached: ${run.deferred} deferred by the budget, ` +
+          `${run.abandoned} abandoned in flight and not recorded; all ${budgetCut} stay unknown for a later run`
+        : ""),
+  );
 
   // 3. Write the snapshot — but only if the resolved targets actually changed,
   // so scheduled (daily) runs don't produce no-op commits/redeploys.
@@ -336,12 +380,23 @@ async function main() {
     `\n${nextCount} assets carry a target (${resolved} newly resolved this run) ` +
       `(+${added} new, -${removed} gone, ${prevCount} → ${nextCount}` +
       (deferred > 0 ? `, ${deferred} still unresolved for a later run` : "") +
+      (budgetCut > 0 ? `, ${budgetCut} cut by the time budget` : "") +
       `) → ` +
       `updated ${path.relative(process.cwd(), OUT)}`,
   );
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main().then(
+  () => {
+    // Backstop. An abandoned lookup is aborted, which should end it at once and
+    // let the process exit by itself. If anything still holds it open, exit
+    // anyway: the snapshot is already written, and a process that sits out the
+    // job's timeout gets cancelled before the PR step — banking nothing again.
+    // Unref'd, so it never delays a process that was going to exit anyway.
+    setTimeout(() => process.exit(0), 30_000).unref();
+  },
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);
