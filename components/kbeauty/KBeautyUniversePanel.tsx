@@ -6,6 +6,7 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe"
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
+import { todayIso } from "@/lib/kbeauty/localDate";
 import type {
   BrandOwnership,
   ChannelMateriality,
@@ -113,11 +114,6 @@ const TIER_ORDER: Tier[] = [
 ];
 
 type Filter = "all" | "listed" | "private" | "unverified";
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
