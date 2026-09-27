@@ -256,6 +256,44 @@ describe("honest unknowns", () => {
   });
 });
 
+/**
+ * Two rows re-read against DART, KIPRIS and the brands' own seller-of-record
+ * footers on 2026-09-28, the week their review dates lapsed. Each case is a
+ * claim the earlier data got wrong or left open.
+ */
+describe("rows re-verified from primary records (2026-09-28)", () => {
+  /**
+   * Abib's owner was carried as "contested vs 나로부터 — probably a rename". DART
+   * says otherwise: 나로부터주식회사 has its own 법인등록번호, BRN and founding
+   * date, and a rename keeps the registration number. A future edit must not
+   * revive the rename by swapping the owner's name.
+   */
+  it("Abib belongs to 주식회사 포컴퍼니, and 나로부터 is a different company, not an old name", () => {
+    const r = resolveBrand(idx, "Abib", TODAY)!;
+    expect(r.company.id).toBe("four-company");
+    expect(r.company.nameKo).toBe("주식회사 포컴퍼니");
+    expect(r.company.nameKo).not.toContain("나로부터");
+    expect(r.company.confidence).toBe("verified");
+    expect(r.ownership.confidence).toBe("verified");
+  });
+
+  /**
+   * MBK agreed to buy 40% of AXIS-Y's owner in Aug–Sep 2026 with the founder
+   * keeping 60% and control. A minority stake is neither a parent nor a listing
+   * route, so it must not turn the brand into a pending IPO or give it a
+   * consolidating parent.
+   */
+  it("AXIS-Y stays a founder-controlled private brand while MBK's minority stake is pending", () => {
+    const r = resolveBrand(idx, "AXIS-Y", TODAY)!;
+    expect(r.company.id).toBe("asiamastertrade");
+    expect(r.company.confidence).toBe("verified");
+    expect(r.company.parent).toBeUndefined();
+    expect(r.company.ipoState).toBe("none");
+    expect(r.expression).toBe("none_private");
+    expect(r.tickers).toEqual([]);
+  });
+});
+
 describe("read-through must never masquerade as ownership (UI regression guard)", () => {
   /** A resolution for an UNLISTED owner exposes read-through tickers in
    *  `tickers`, which is correct for "where is the exposure" — but a UI that
