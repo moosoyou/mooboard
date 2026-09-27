@@ -1306,12 +1306,13 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "(e.g. Fourcompany Japan 95%) carried at cost. Private; the largest shareholder is an individual and " +
       "the related-party note names no parent. The 나로부터 'rename' is REFUTED: 나로부터주식회사 " +
       "(Narobooter) is a separate corporation — own 법인등록번호 110111-6969509 vs 110111-6360765 here, own " +
-      "BRN 568-81-01241, founded 2018-12-28 as a pharma wholesaler, no Korean trademarks. A rename keeps " +
-      "the registration number; these differ, so there was never a direction to find. The link rests on " +
-      "three primary records: the abib.com seller-of-record footer ((주)포컴퍼니, 대표자 김민우, BRN " +
-      "232-88-00610), DART (same BRN, established 2017-03-30, 화장품 제조업), and KIPRIS (아비브 in class 03 " +
-      "held by the company). DART's company card still shows CEO 이영민 at a 송파구 address; the audited " +
-      "statements and the footer agree on 김민우 at 언주로 538, so the card is the stale one.",
+      "BRN 568-81-01241, founded 2018-12-28, DART industry 의약품 도매업, no Korean trademarks as applicant " +
+      "or holder. A rename keeps the registration number; these differ, so there was never a direction to " +
+      "find. The link rests on three primary records: the abib.com seller-of-record footer ((주)포컴퍼니, " +
+      "대표자 김민우, BRN 232-88-00610), DART (same BRN, established 2017-03-30, 화장품 제조업), and KIPRIS " +
+      "(아비브 in class 03 held by the company). DART's company card still shows CEO 이영민 at a 송파구 " +
+      "address; the audited statements and the footer agree on 김민우 at 언주로 538, so the card is the " +
+      "stale one.",
     reviewBy: "2026-12-31",
     channelMateriality: "unassessed",
     brands: [
@@ -1361,7 +1362,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     listed: false,
     // A minority investment with the founder keeping control is not a listing
     // route, so the state stays `none` — the same rule as a sale process.
-    ipoStatus: "founder-controlled; MBK Partners 40% minority SPA (Aug 2026), completion unconfirmed — no known plan",
+    ipoStatus: "founder-controlled; MBK 40% minority stake agreed 2026-09-07, completion unconfirmed — no known plan",
     ipoState: "none",
     tier: "brand_owner",
     confidence: "verified",
@@ -1371,11 +1372,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "FY2025 revenue ₩74.0bn (FY2024 ₩40.9bn), OP ₩27.8bn — standalone K-GAAP audit. At 2025-12-31 the " +
       "founder and representative director 위에민 (Maggie Yue; DART: YUE MIN) held 100%. STAKE CHANGE " +
       "PENDING, not done: the company's own 2026-09-07 release says MBK Partners will buy 40% for ~₩172bn " +
-      "(~₩430bn valuation), the founder keeping 60% and control 'following completion' — the SPA itself " +
-      "was reported signed in August. No closing was found as of 2026-09-28, so do not write 60/40 as fact " +
-      "until one is. The brand link rests on three primary records: the axis-y.co.kr seller-of-record " +
-      "footer (아시아마스터트레이드(주), BRN 107-88-01119), DART (same BRN, homepage www.axis-y.com) and " +
-      "KIPRIS (the class-03 AXIS-Y mark is the company's).",
+      "(~₩430bn valuation), the founder keeping 60% and control 'following completion'. The signing date " +
+      "is press-only and conflicting (Hankyung 09-03: SPA signed in August; The Guru 09-08: signed 09-07), " +
+      "so the row dates the deal by the release. No closing was found as of 2026-09-28, so do not write " +
+      "60/40 as fact until one is. The brand link rests on three primary records: the axis-y.co.kr " +
+      "seller-of-record footer (아시아마스터트레이드(주), BRN 107-88-01119), DART (same BRN, homepage " +
+      "www.axis-y.com) and KIPRIS (the class-03 AXIS-Y mark is the company's).",
     reviewBy: "2026-12-31",
     channelMateriality: "unassessed",
     brands: [
