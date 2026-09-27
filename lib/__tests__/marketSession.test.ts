@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { sessionForMarket } from "../marketSession";
-import { EXCHANGE_HOLIDAYS } from "../marketHolidays.generated";
+import { EXCHANGE_HOLIDAYS, APPROXIMATE_YEARS, HOLIDAY_HORIZON } from "../marketHolidays.generated";
 
 const YEAR = new Date().getUTCFullYear();
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -88,9 +88,58 @@ describe("holiday-aware session gate", () => {
 });
 
 describe("CN honesty", () => {
-  it("is labelled approximate (public holidays only, no State-Council swaps)", () => {
-    const s = sessionForMarket("cn", new Date(`${YEAR}-07-15T02:00:00Z`)); // ~10:00 CST, a weekday
+  it("is labelled approximate in a year SSE hasn't published a notice for (rules only)", () => {
+    const year = APPROXIMATE_YEARS.cn[0];
+    expect(year).toBeDefined();
+    const s = sessionForMarket("cn", new Date(`${year}-07-15T02:00:00Z`)); // ~10:00 CST
     expect(s.approx).toBe(true);
     expect(s.label.toLowerCase()).toContain("approx");
+  });
+
+  it("is labelled approximate beyond the generated horizon (no holiday data at all)", () => {
+    for (const id of ["cn", "us"] as const) {
+      const s = sessionForMarket(id, new Date(`${HOLIDAY_HORIZON.end + 1}-07-15T14:00:00Z`));
+      expect(s.approx, id).toBe(true);
+    }
+  });
+});
+
+// Next week's real exchange calendar (Mon 2026-09-28 – Fri 2026-10-02 and the
+// week after). Pinned against the committed file, so skipped once a rebuild
+// rolls the horizon past 2026 (the data tests pin the generator itself).
+describe.skipIf(HOLIDAY_HORIZON.start > 2026)("KRX / SSE 2026 closures in the session gate", () => {
+  it("KR is Closed on Mon 5 Oct (substitute for National Foundation Day, Sat 3 Oct)", () => {
+    const s = sessionForMarket("kr", new Date("2026-10-05T01:00:00Z")); // 10:00 KST
+    expect(s.state).toBe("closed");
+    expect(s.approx).toBeUndefined(); // KRX-published year → exact
+  });
+
+  it("KR is Open the next day (Tue 6 Oct) during hours", () => {
+    expect(sessionForMarket("kr", new Date("2026-10-06T01:00:00Z")).state).toBe("open");
+  });
+
+  it("CN is Closed Mon 5 – Wed 7 Oct (Golden Week) and Open again Thu 8 Oct", () => {
+    for (const day of ["05", "06", "07"]) {
+      const s = sessionForMarket("cn", new Date(`2026-10-${day}T02:00:00Z`)); // 10:00 CST
+      expect(s.state, `2026-10-${day}`).toBe("closed");
+    }
+    const reopen = sessionForMarket("cn", new Date("2026-10-08T02:00:00Z"));
+    expect(reopen.state).toBe("open");
+    expect(reopen.approx).toBeUndefined(); // SSE-published year → no "approx" label
+    expect(reopen.label).toBe("China A-shares: Open");
+  });
+
+  it("CN is Open on Children's Day (Mon 1 Jun) — a partial observance, not a closure", () => {
+    expect(sessionForMarket("cn", new Date("2026-06-01T02:00:00Z")).state).toBe("open");
+  });
+});
+
+describe("TSE hours (afternoon session to 15:30 since 2024-11-05)", () => {
+  // Thu 1 Oct 2026 — an ordinary TSE trading day. JST = UTC+9, no DST.
+  it("is Open at 15:15 JST (the old 15:00 close said Closed)", () => {
+    expect(sessionForMarket("jp", new Date("2026-10-01T06:15:00Z")).state).toBe("open");
+  });
+  it("is Closed at 15:30 JST", () => {
+    expect(sessionForMarket("jp", new Date("2026-10-01T06:30:00Z")).state).toBe("closed");
   });
 });
