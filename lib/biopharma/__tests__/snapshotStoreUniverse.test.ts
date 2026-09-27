@@ -4,10 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * A recording stand-in for the supabase-js query builder over a fake
  * nct_ticker: `.range(from, to)` serves that slice of `table` (ordered the way
  * the chain asked for), and `failAt` makes one page answer with an error.
+ * `maxRows` mimics PostgREST's max-rows ceiling (a page shorter than asked
+ * for), `count` overrides the exact count the server reports (null = the
+ * header went missing).
  */
 type Call = [method: string, ...args: unknown[]];
 let table: { nct_id: string; symbol: string }[] = [];
 let failAt: number | null = null;
+let maxRows = Infinity;
+let count: number | null | undefined;
 let chains: Call[][] = [];
 let configured = true;
 
@@ -29,7 +34,8 @@ function builder(): unknown {
             const ordered = calls.some((c) => c[0] === "order")
               ? [...table].sort((a, b) => a.nct_id.localeCompare(b.nct_id) || a.symbol.localeCompare(b.symbol))
               : table;
-            resolve({ data: ordered.slice(from, to + 1), error: null, count: table.length });
+            const end = Math.min(to + 1, from + maxRows);
+            resolve({ data: ordered.slice(from, end), error: null, count: count === undefined ? table.length : count });
           };
         }
         return (...args: unknown[]) => {
@@ -56,6 +62,8 @@ const nct = (n: number) => `NCT${String(n).padStart(8, "0")}`;
 beforeEach(() => {
   chains = [];
   failAt = null;
+  maxRows = Infinity;
+  count = undefined;
   configured = true;
   // 2,500 association rows (3 pages): every NCT under two tickers, lower-case
   // ids mixed in, as nct_ticker can hold.
@@ -91,6 +99,31 @@ describe("getUniverseNctIds", () => {
     failAt = 1000;
     await expect(createSupabaseSnapshotStore().getUniverseNctIds()).rejects.toThrow(
       /nct_ticker universe read failed at page 2: canceling statement/,
+    );
+  });
+
+  it("reads every row when the server caps a page below the requested size", async () => {
+    // A lowered max-rows ceiling answers range(0, 999) with 400 rows. The next
+    // page must start at row 400, not 1000 — offsetting by page number skipped
+    // rows 400-999 and then stopped at an empty page, a silent partial read.
+    maxRows = 400;
+    const ids = await createSupabaseSnapshotStore().getUniverseNctIds();
+    expect(ids).toHaveLength(1250);
+    expect(chains.map((calls) => (calls.find((c) => c[0] === "range") as [string, number, number])[1])).toEqual([
+      0, 400, 800, 1200, 1600, 2000, 2400,
+    ]);
+  });
+
+  it("throws when the server reports no row count instead of stopping after one page", async () => {
+    count = null;
+    await expect(createSupabaseSnapshotStore().getUniverseNctIds()).rejects.toThrow(/no exact row count/);
+    expect(chains).toHaveLength(1);
+  });
+
+  it("throws on a short read: an empty page before the reported count", async () => {
+    count = table.length + 5;
+    await expect(createSupabaseSnapshotStore().getUniverseNctIds()).rejects.toThrow(
+      /short read: 2500 of 2505 rows/,
     );
   });
 

@@ -340,14 +340,20 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
       //    read as if they were the whole universe; the bank run then quietly
       //    stopped watching every trial on the missing pages. It throws now, and
       //    the cron reports it and falls back to a fresh resolve.
-      // The exact count is the stop condition, not a short page: a page cut at a
-      // lowered max-rows ceiling would otherwise read as the end of the table.
+      // The exact count is the stop condition, not a short page, and each page
+      // starts where the rows actually read so far end — not at page × PAGE. A
+      // lowered max-rows ceiling answers range(0, 999) with fewer rows; offset
+      // by page number, the read skipped the rest of every page and then ended
+      // on an empty one, another silent partial universe. For the same reason
+      // the two ways the count can't be honoured throw rather than return what
+      // was read: no count at all (it was asked for — without it nothing says
+      // where the table ends), and an empty page before the count is reached.
       const ids = new Set<string>();
       const PAGE = 1000;
       const MAX_PAGES = 50;
       let read = 0;
       for (let page = 0; page < MAX_PAGES; page++) {
-        const from = page * PAGE;
+        const from = read;
         const { data, error, count } = await db
           .from(NCT_TICKER)
           .select("nct_id,symbol", { count: "exact" })
@@ -355,10 +361,14 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
           .order("symbol", { ascending: true })
           .range(from, from + PAGE - 1);
         if (error) throw new Error(`${NCT_TICKER} universe read failed at page ${page + 1}: ${error.message}`);
+        if (count == null) throw new Error(`${NCT_TICKER} universe read got no exact row count at page ${page + 1}`);
         const rows = (data as { nct_id: string }[] | null) ?? [];
         read += rows.length;
         for (const r of rows) if (r.nct_id) ids.add(r.nct_id.toUpperCase());
-        if (rows.length === 0 || count == null || read >= count) return [...ids];
+        if (read >= count) return [...ids];
+        if (rows.length === 0) {
+          throw new Error(`${NCT_TICKER} universe short read: ${read} of ${count} rows, then an empty page ${page + 1}`);
+        }
       }
       throw new Error(`${NCT_TICKER} universe read exceeded ${MAX_PAGES * PAGE} rows — refusing to page further`);
     },
