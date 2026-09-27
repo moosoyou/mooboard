@@ -103,9 +103,14 @@ describe("table integrity", () => {
 });
 
 describe("derived movement", () => {
-  it("the first period is all debuts — there is no prior to compare against", () => {
-    expect(rankedBrands("2022").every((b) => b.move === "new")).toBe(true);
+  it("the first period is a baseline, not ten debuts — there is no prior to compare against", () => {
+    expect(rankedBrands("2022").every((b) => b.move === "baseline")).toBe(true);
     expect(rankedBrands("2022").every((b) => b.delta === null)).toBe(true);
+    expect(rankedBrands("2022").some((b) => b.isEntry)).toBe(false);
+  });
+
+  it("still reports a debut in any later period", () => {
+    expect(rankedBrands("2023").some((b) => b.move === "new")).toBe(true);
   });
 
   it("delta is positive when a brand climbs", () => {

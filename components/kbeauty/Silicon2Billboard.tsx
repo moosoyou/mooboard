@@ -13,6 +13,7 @@ import {
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
+import { EXPRESSION_CHIP, railShadow } from "@/lib/kbeauty/signal";
 
 /**
  * Silicon2 "Top 10 Brands by Year" — the same table Silicon2 publishes, with
@@ -33,26 +34,13 @@ const MOVE: Record<RankedBrand["move"], { glyph: string; cls: string }> = {
   up: { glyph: "▲", cls: "text-up" },
   down: { glyph: "▼", cls: "text-down" },
   flat: { glyph: "–", cls: "text-text-faint" },
-  new: { glyph: "NEW", cls: "text-accent-3 font-semibold" },
-  reentry: { glyph: "RE", cls: "text-accent-3" },
+  // The first period has nothing to move against: no glyph at all.
+  baseline: { glyph: "", cls: "" },
+  // Entering the top ten is a move up, as leaving it is a move down.
+  new: { glyph: "NEW", cls: "text-up font-semibold" },
+  reentry: { glyph: "RE", cls: "text-up" },
 };
 
-const EXPRESSION_CHIP: Record<Expression, { label: string; cls: string }> = {
-  direct: { label: "DIRECT", cls: "border-accent-2/50 text-accent-2" },
-  diluted: { label: "DILUTED", cls: "border-accent-2/30 text-accent-2/80" },
-  none_private: { label: "PRIVATE", cls: "border-border text-text-faint" },
-  ipo_pending: { label: "IPO", cls: "border-accent-3/40 text-accent-3" },
-  unresolved: { label: "?", cls: "border-accent-3/50 text-accent-3" },
-};
-
-/** Stable colour per parent so a company's cells are visually traceable
- *  across five years of the matrix. */
-const COMPANY_HUES = [200, 160, 20, 280, 340, 50, 100, 240];
-function hueFor(key: string): number {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return COMPANY_HUES[h % COMPANY_HUES.length];
-}
 
 export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [lens, setLens] = useState<"brand" | "company">("brand");
@@ -105,7 +93,9 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         name: r?.company.nameEn ?? "Parent not established",
         // Own ticker only — see the note in the matrix cell.
         ticker: exposureOf(r).ticker,
-        expression: r?.expression ?? null,
+        // No resolution = the "Parent not established" group, which is a
+        // state with a meaning, not an absence of one.
+        expression: r ? r.expression : "unresolved",
         pendingViaName: r?.pendingVia?.nameEn,
         readThrough: [] as NonNullable<BrandResolution["readThrough"]>,
         brands: new Set<string>(),
@@ -156,7 +146,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
           so an arrow can never disagree with the table it describes.
         </p>
         {unmappedCount > 0 && (
-          <p className="mt-1 text-data text-accent-3">
+          <p className="mt-1 text-data text-caution">
             {unmappedCount} of 21 brands have no established parent yet — shown as “parent not
             verified”, never guessed.
           </p>
@@ -208,12 +198,12 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     // listed — under its manufacturer's code. ODM links are
                     // manufacturing margin, never ownership.
                     const { ticker } = exposureOf(res);
-                    const hue = hueFor(res?.company.id ?? rb.brand);
+                    const rail = railShadow(res ? res.expression : "unresolved");
                     return (
                       <td
                         key={period}
                         className={`px-2 py-1 align-top ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
-                        style={{ boxShadow: `inset 3px 0 0 0 hsl(${hue} 60% 50% / 0.55)` }}
+                        style={{ boxShadow: rail }}
                         onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                       >
                         <div className="flex items-baseline gap-1">
@@ -228,7 +218,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                             <>
                               <span className="truncate text-text-faint">{res.company.nameEn}</span>
                               {ticker ? (
-                                <span className="num text-accent-2">{ticker}</span>
+                                <span className="num text-tradable">{ticker}</span>
                               ) : (
                                 <span
                                   className={`rounded-full border px-1 ${EXPRESSION_CHIP[res.expression].cls}`}
@@ -239,16 +229,16 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                                   title={
                                     res.pendingVia
                                       ? `${res.pendingVia.nameEn} is the entity preparing to list, not ${res.company.nameEn}.`
-                                      : undefined
+                                      : EXPRESSION_CHIP[res.expression].title
                                   }
                                 >
-                                  {EXPRESSION_CHIP[res.expression].label}
+                                  {EXPRESSION_CHIP[res.expression].short}
                                   {res.pendingVia && ` · via ${res.pendingVia.nameEn}`}
                                 </span>
                               )}
                             </>
                           ) : (
-                            <span className="text-accent-3">parent not verified</span>
+                            <span className="text-caution">parent not verified</span>
                           )}
                         </div>
                       </td>
@@ -261,12 +251,12 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         ) : (
           <ul>
             {companies.map((c) => {
-              const hue = hueFor(c.key);
+              const rail = railShadow(c.expression);
               return (
                 <li
                   key={c.key}
                   className={`border-b border-border/50 px-4 py-2 ${c.ticker && onSelect ? "cursor-pointer hover:bg-panel-2/50" : ""}`}
-                  style={{ boxShadow: `inset 3px 0 0 0 hsl(${hue} 60% 50% / 0.55)` }}
+                  style={{ boxShadow: rail }}
                   onClick={c.ticker && onSelect ? () => onSelect(c.ticker!) : undefined}
                 >
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -277,14 +267,14 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                       of top 10
                     </span>
                     <span className="text-sm font-semibold text-text">{c.name}</span>
-                    {c.ticker && <span className="num text-data text-accent-2">{c.ticker}</span>}
+                    {c.ticker && <span className="num text-data text-tradable">{c.ticker}</span>}
                     {c.expression && (
                       <span
                         className={`rounded-full border px-1.5 py-px text-meta font-semibold ${EXPRESSION_CHIP[c.expression].cls}`}
                         title={
                           c.pendingViaName
                             ? `${c.pendingViaName} is the entity preparing to list, not ${c.name}.`
-                            : undefined
+                            : EXPRESSION_CHIP[c.expression].title
                         }
                       >
                         {EXPRESSION_CHIP[c.expression].label}
@@ -316,7 +306,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                         return (
                           <p key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`} className="text-label text-text-dim">
                             <span className="text-text-faint">via</span> {via.nameEn}{" "}
-                            <span className="num text-accent-2">{via.ticker}</span>
+                            <span className="num text-tradable">{via.ticker}</span>
                             <span className="text-text-faint"> — {label}</span>
                             <span className="text-text-faint">
                               {scope ? (
@@ -329,7 +319,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                                 " · scope not disclosed"
                               )}
                             </span>
-                            {!rt.disclosed && <span className="text-accent-3"> · reported, not disclosed</span>}
+                            {!rt.disclosed && <span className="text-caution"> · reported, not disclosed</span>}
                           </p>
                         );
                       })}

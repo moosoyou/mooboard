@@ -70,7 +70,7 @@ export function UnmappedPanel() {
     return (
       <div className="px-4 py-6">
         <p className="text-sm font-semibold text-text">Couldn’t scan for unmapped SKUs</p>
-        <p className="mt-1 text-data text-accent-2">
+        <p className="mt-1 text-data text-caution">
           This is a failed read, not an empty queue — an empty queue would mean nothing is
           unrecognised, which is the opposite of what happened.
         </p>
@@ -115,7 +115,7 @@ export function UnmappedPanel() {
             07:00 KST.
           </p>
         ) : allBare ? (
-          <p className="mt-1 text-data text-down">
+          <p className="mt-1 text-data text-caution">
             {r.bareSlots} slot{r.bareSlots === 1 ? "" : "s"} were banked across{" "}
             {r.dates.length} day{r.dates.length === 1 ? "" : "s"}, but not one carried product
             detail — so nothing could be checked. This is a detail-hydration failure, not an empty
@@ -143,7 +143,7 @@ export function UnmappedPanel() {
               ordering never puts one ladder&rsquo;s rank against another&rsquo;s.
             </p>
             {r.bareSlots > 0 && (
-              <p className="mt-0.5 text-label text-accent-2">
+              <p className="mt-0.5 text-label text-text-dim">
                 {r.bareSlots} slot{r.bareSlots === 1 ? "" : "s"} arrived without product detail and
                 could not be checked at all — this queue is a lower bound.
               </p>
@@ -225,7 +225,7 @@ function CandidateRow({ c }: { c: Candidate }) {
         <span className="block text-meta uppercase text-text-faint">{c.bestMarket}</span>
         {c.bestNode !== ROOT_NODE_KEY && (
           <span
-            className="block text-meta uppercase leading-tight text-accent-3"
+            className="block text-meta uppercase leading-tight text-text-dim"
             title={`Best rank is #${c.bestRank} in the ${nodeName(c.bestNode)} Top 100 — a shallower field than all of Beauty, so the two are not comparable`}
           >
             {shortNode(c.bestNode)}
@@ -273,7 +273,7 @@ function CandidateRow({ c }: { c: Candidate }) {
           {c.strong.map((s) => (
             <span
               key={s}
-              className="rounded-full border border-accent-2/50 px-1.5 text-accent-2"
+              className="rounded-full border border-text-dim/50 px-1.5 text-text"
               title="Evidence the product is Korean"
             >
               {s}

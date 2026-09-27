@@ -9,6 +9,7 @@ import { UnmappedPanel } from "./UnmappedPanel";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
+import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
@@ -91,7 +92,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           ) : ladders.isError ? (
             <div className="px-4 py-6">
               <p className="text-sm font-semibold text-text">Couldn’t load the ladders</p>
-              <p className="mt-1 text-data text-accent-2">
+              <p className="mt-1 text-data text-caution">
                 This is a failed load, not an empty shelf — no SKU counts are shown because none
                 could be read.
               </p>
@@ -134,7 +135,7 @@ function ShelfLedeBar({
   if (state.isError)
     return (
       <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
-        <p className="text-xs text-accent-2">
+        <p className="text-xs text-caution">
           Ladder data couldn’t be loaded — no read is shown rather than a misleading one.
         </p>
       </div>
@@ -158,10 +159,23 @@ function ShelfLedeBar({
             {ticker ? (
               <>
                 {via && <span className="text-text-faint"> via</span>}
-                <span className="num text-accent-2"> {ticker}</span>
+                <span className="num text-tradable"> {ticker}</span>
               </>
             ) : (
-              <span className="text-text-faint"> · not listed</span>
+              <>
+                {" "}
+                <span
+                  className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
+                  title={
+                    res.pendingVia
+                      ? `${res.pendingVia.nameEn} is the entity preparing to list, not ${res.company.nameEn}.`
+                      : EXPRESSION_CHIP[res.expression].title
+                  }
+                >
+                  {EXPRESSION_CHIP[res.expression].label}
+                  {res.pendingVia && ` · via ${res.pendingVia.nameEn}`}
+                </span>
+              </>
             )}
           </>
         )}
@@ -176,13 +190,13 @@ function ShelfLedeBar({
         <p className="mt-0.5 text-label text-text-faint">
           {lede.runnersUp.map((r) => `${r.brand} ${describeMovement(r)}`).join(" · ")}
           {lede.unread.length > 0 && (
-            <span className="text-down">
+            <span className="text-caution">
               {lede.runnersUp.length > 0 ? " · " : ""}
               {lede.unread.join(", ")} unread — excluded from this read
             </span>
           )}
           {lede.noPrior.length > 0 && (
-            <span className="text-accent-3">
+            <span className="text-caution">
               {lede.runnersUp.length > 0 || lede.unread.length > 0 ? " · " : ""}
               {lede.noPrior.join(", ")} — no prior capture, excluded
             </span>

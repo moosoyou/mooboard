@@ -116,7 +116,13 @@ export const SILICON2_TOP10: Record<Silicon2Period, string[]> = {
   ],
 };
 
-export type RankMove = "new" | "up" | "down" | "flat" | "reentry";
+/**
+ * `baseline` is the first period: there is no earlier top ten to compare
+ * against, so nothing moved — it is not ten debuts. It used to be reported as
+ * "new", which read as a neutral label while "new" was grey and as ten upward
+ * entries once "new" took the movement green.
+ */
+export type RankMove = "baseline" | "new" | "up" | "down" | "flat" | "reentry";
 
 export interface RankedBrand {
   brand: string;
@@ -144,9 +150,11 @@ export function rankedBrands(period: Silicon2Period): RankedBrand[] {
     const prevIdx = prior?.indexOf(brand) ?? -1;
     const prevRank = prevIdx >= 0 ? prevIdx + 1 : null;
     const delta = prevRank == null ? null : prevRank - rank;
-    const isEntry = prevRank == null;
+    const isEntry = prior != null && prevRank == null;
     const move: RankMove =
-      prevRank == null
+      prior == null
+        ? "baseline"
+        : prevRank == null
         ? everBefore.has(brand)
           ? "reentry"
           : "new"

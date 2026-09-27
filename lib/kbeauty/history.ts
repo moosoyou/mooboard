@@ -76,10 +76,34 @@ export interface MarketCalendar {
   breaks: ContinuityBreak[];
 }
 
+/**
+ * The days that count toward a market's coverage: the node's window from the
+ * market's declared collection start (see `ShelfNode.since`), or the whole
+ * window when it has none.
+ *
+ * The calendar spans the whole node's window, so a market that joined later
+ * (Japan on the root node, collected from 2026-09-20 while the others go back
+ * to July) otherwise carries weeks of "unread" days that are really days nobody
+ * was collecting it — drawn in the caution colour and counted against its
+ * coverage, a market eight days old looked like it had failed for two months.
+ */
+export function coverageSpan(dates: string[], since: string | undefined): string[] {
+  return since ? dates.filter((d) => d >= since) : dates;
+}
+
 export interface BackdropDay {
   date: string;
   /** Attributed K-brand slots — a FLOOR while `bare` > 0. */
   k: number;
+  /**
+   * The part of `k` whose owner can be bought today — direct or diluted.
+   *
+   * The strip used to draw `k` itself in the colour that means "you can buy
+   * it", but `k` counts private, IPO-pending and unverified owners too: on the
+   * live data half or more of it was not buyable in Germany, the US and Japan.
+   * This is the series that colour actually describes.
+   */
+  kt: number;
   /** Slots with no title yet; their brand is unknowable. */
   bare: number;
   /** Attributed slots among ranks 1–30. Exact only when `top30Complete`. */
@@ -374,6 +398,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
     cal.observed.forEach((d, di) => {
       const ladder = dedupe(caps[d]);
       let k = 0;
+      let kt = 0;
       let bare = 0;
       let k30 = 0;
       let bare30 = 0;
@@ -406,6 +431,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
           expression: "unresolved" as const,
         };
         ownersToday[ref.id] = (ownersToday[ref.id] ?? 0) + 1;
+        if (ref.expression === "direct" || ref.expression === "diluted") kt += 1;
         const o = owners.get(ref.id) ?? { ref, brands: new Set<string>(), markets: new Map<string, MarketAcc>() };
         owners.set(ref.id, o);
         o.brands.add(brand);
@@ -422,7 +448,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
         li.title ??= title;
       }
       bareDay.set(d, minBare);
-      backdrop[m].push({ date: d, k, bare, k30, bare30, top30Complete: bare30 === 0, owners: ownersToday });
+      backdrop[m].push({ date: d, k, kt, bare, k30, bare30, top30Complete: bare30 === 0, owners: ownersToday });
     });
   }
 

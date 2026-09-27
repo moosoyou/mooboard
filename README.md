@@ -150,7 +150,13 @@ tape, catalysts).
   charted once. Honest throughout: every SKU links to the listing it was read
   from, Amazon server-renders detail for ~60 of 100 slots so counts are
   labelled **lower bounds**, and a marketplace that failed to read says
-  "unread", never "empty".
+  "unread", never "empty". Colour carries meaning and nothing else: **blue**
+  is something you can buy (dashed when a listing is only in preparation),
+  **amber** is something not to lean on, green and red are movement, and
+  everything private or merely decorative stays grey. The shelf-history strips
+  draw every K-brand slot in grey with the **buyable share in blue** on top, so
+  a market's Korean presence and the part of it you can own are read side by
+  side.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
@@ -241,7 +247,7 @@ never reach the browser. Display timezone is **KST**.
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
 - **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders; scheduled snapshot jobs)
-- **Vitest** — **885 tests across 77 files**, run with `npm test`. They are
+- **Vitest** — **911 tests across 78 files**, run with `npm test`. They are
   weighted toward the places where a wrong answer is worse than no answer:
   brand attribution, ownership resolution, effective dating, and the honest
   states. Several exist because a real product was once credited to the wrong
@@ -351,6 +357,17 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   **unmatchable** — Aekyung owns a cushion line called LUNA and FOREO's
   best-selling device carries the same word — so the ownership fact is recorded
   and the matcher is denied the key. Losing an attribution beats inventing one.
+- **A colour language for the K-Beauty board** — in dark mode every theme
+  accent was grey, so "IPO pending" and "parent not verified" rendered as the
+  same chip and warnings looked like faint text. The board now spends exactly
+  two new hues, each on one job: blue for tradable exposure (tickers, owners,
+  the buyable share of the shelf, a ring on tradable SKUs) and amber for situational
+  caution (unverified, undisclosed, unread, low coverage). Both were chosen by
+  measurement against the app's own panels, since green and red already sit
+  on most rows: magenta and orange sat too close to the down-red, and every
+  purple collapsed into the blue for a colour-blind reader. Interface state
+  keeps the app accent, so the chrome still matches the other workspaces, and
+  a market that joined a ladder late no longer reads as weeks of failures.
 
 **Planned**
 

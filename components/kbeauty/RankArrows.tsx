@@ -5,7 +5,8 @@ import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
-import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
+import type { BrandResolution } from "@/lib/kbeauty/types";
+import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 
 /**
  * Rank movement — one row per SKU, the move drawn on a 1→100 track.
@@ -28,14 +29,6 @@ import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
  */
 
 const DEPTH = 100;
-
-const EXPRESSION_CHIP: Record<Expression, { label: string; cls: string }> = {
-  direct: { label: "DIRECT", cls: "border-accent-2/50 text-accent-2" },
-  diluted: { label: "DILUTED", cls: "border-accent-2/30 text-accent-2/80" },
-  none_private: { label: "PRIVATE", cls: "border-border text-text-faint" },
-  ipo_pending: { label: "IPO", cls: "border-accent-3/40 text-accent-3" },
-  unresolved: { label: "?", cls: "border-accent-3/50 text-accent-3" },
-};
 
 interface Move {
   asin: string;
@@ -207,7 +200,7 @@ export function RankArrows({
                   </span>
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
-                      <span className="num text-accent-2">{ticker}</span>
+                      <span className="num text-tradable">{ticker}</span>
                     ) : r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
@@ -217,16 +210,16 @@ export function RankArrows({
                         title={
                           r.res.pendingVia
                             ? `${r.res.pendingVia.nameEn} is the entity preparing to list, not ${r.res.company.nameEn}.`
-                            : undefined
+                            : EXPRESSION_CHIP[r.res.expression].title
                         }
                       >
-                        {EXPRESSION_CHIP[r.res.expression].label}
+                        {EXPRESSION_CHIP[r.res.expression].short}
                         {r.res.pendingVia && ` · via ${r.res.pendingVia.nameEn}`}
                       </span>
                     ) : null}
                     {r.up > 0 && <span className="text-up">▲{r.up}</span>}
                     {r.down > 0 && <span className="text-down">▼{r.down}</span>}
-                    {r.entries > 0 && <span className="text-accent-3">+{r.entries}</span>}
+                    {r.entries > 0 && <span className="text-up">+{r.entries}</span>}
                   </span>
                 </span>
                 <span className="num shrink-0 text-sm font-semibold text-text">{movers}</span>
@@ -257,7 +250,7 @@ export function RankArrows({
                 return (
                   <>
                     {via && <span className="text-text-faint"> via</span>}
-                    <span className="num text-accent-2"> {ticker}</span>
+                    <span className="num text-tradable"> {ticker}</span>
                   </>
                 );
               })()}
@@ -268,7 +261,7 @@ export function RankArrows({
             Each row is one SKU on a <b className="text-text">#1 → #100</b> track. Sorted by size of
             move. <span className="text-up">{counts.up} climbing</span> ·{" "}
             <span className="text-down">{counts.down} falling</span> ·{" "}
-            <span className="text-accent-3">{counts.new} new</span>
+            <span className="text-up">{counts.new} new</span>
             {counts.exit > 0 && <span className="text-down"> · {counts.exit} dropped</span>}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
@@ -303,10 +296,10 @@ export function RankArrows({
               {movedOnly ? "Movers only" : "All SKUs"}
             </button>
             {unread.length > 0 && (
-              <span className="ml-2 text-label text-down">{unread.join(", ")} unread — excluded</span>
+              <span className="ml-2 text-label text-caution">{unread.join(", ")} unread — excluded</span>
             )}
             {noPrior.length > 0 && (
-              <span className="ml-2 text-label text-accent-3">
+              <span className="ml-2 text-label text-caution">
                 {noPrior.join(", ")} — no prior capture, movement not shown
               </span>
             )}
@@ -319,7 +312,7 @@ export function RankArrows({
               // "We could not read this market" is not "nothing moved here".
               <div className="px-4 py-6">
                 <p className="text-sm font-semibold text-text">Couldn’t check {market}</p>
-                <p className="mt-1 text-data text-accent-2">
+                <p className="mt-1 text-data text-caution">
                   This capture failed — unread, not unchanged. No movement is shown because none
                   could be observed.
                 </p>
@@ -327,7 +320,7 @@ export function RankArrows({
             ) : market !== "ALL" && noPrior.includes(market) ? (
               <div className="px-4 py-6">
                 <p className="text-sm font-semibold text-text">No prior capture for {market}</p>
-                <p className="mt-1 text-data text-accent-3">
+                <p className="mt-1 text-data text-caution">
                   Movement needs two captures to compare — this market has only one.
                 </p>
               </div>
@@ -384,7 +377,7 @@ export function RankArrows({
 
                     <div className="text-right">
                       {m.kind === "new" ? (
-                        <span className="num text-data font-semibold text-accent-3">NEW #{m.to}</span>
+                        <span className="num text-data font-semibold text-up">NEW #{m.to}</span>
                       ) : m.kind === "exit" ? (
                         <span className="num text-data font-semibold text-down">OUT from #{m.from}</span>
                       ) : (
@@ -421,7 +414,7 @@ function ArrowTrack({ move }: { move: Move }) {
       : move.kind === "down" || move.kind === "exit"
         ? "var(--down)"
         : move.kind === "new"
-          ? "var(--accent-3)"
+          ? "var(--up)"
           : "var(--text-faint)";
 
   const label =
@@ -436,7 +429,7 @@ function ArrowTrack({ move }: { move: Move }) {
       {[25, 50, 75].map((q) => (
         <span key={q} aria-hidden className="absolute top-0 h-full w-px bg-border/50" style={{ left: `${q}%` }} />
       ))}
-      <span aria-hidden className="absolute inset-y-0 left-0 w-[10%] rounded-l-sm bg-accent-2/[0.07]" />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-[10%] rounded-l-sm bg-text/[0.05]" />
 
       {move.from != null && move.to != null && move.from !== move.to && (
         <span
