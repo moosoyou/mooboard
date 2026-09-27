@@ -125,6 +125,12 @@ async function resolveMolecule(name, signal) {
     `molecule_synonyms__molecule_synonym__iexact=${enc(name)}`,
   ]) {
     const j = await getJson(`${CHEMBL}/molecule?${filter}&format=json&limit=1`, signal);
+    // No answer is not "no match". Falling through to the synonym filter when
+    // the pref_name query got no reply can settle on a different molecule than
+    // the pref_name match would have: a synonym can be shared by several
+    // molecules and limit=1 takes whichever comes first. A recorded asset is
+    // never asked again, so leave the name unknown; the next run asks both.
+    if (j === undefined) return null;
     const m = j?.molecules?.[0];
     if (m?.molecule_chembl_id) return m.molecule_chembl_id;
   }
