@@ -199,7 +199,7 @@ never reach the browser. Display timezone is **KST**.
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
 | Amazon Best Sellers | daily Beauty, Facial Skin Care and (Japan) Makeup Top-100 ladders — 13 lanes across 6 marketplaces — for the K-Beauty shelf tracker | public pages, keyless |
-| [Twelve Data](https://twelvedata.com) | reserved fallback | free, 800 req/day |
+| [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
 
@@ -246,7 +246,7 @@ never reach the browser. Display timezone is **KST**.
 - **TanStack Query** — polling, caching, background revalidation
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
-- **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders; scheduled snapshot jobs)
+- **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders, pipeline snapshots; scheduled snapshot jobs)
 - **Vitest** — **911 tests across 78 files**, run with `npm test`. They are
   weighted toward the places where a wrong answer is worse than no answer:
   brand attribution, ownership resolution, effective dating, and the honest
@@ -257,23 +257,78 @@ never reach the browser. Display timezone is **KST**.
 
 ```bash
 npm install
-cp .env.local.example .env.local   # add FINNHUB_API_KEY (optional)
+cp .env.local.example .env.local   # every key is optional locally
 npm run dev                        # http://localhost:3000
 ```
 
 Everything runs with **no keys** out of the box (on simulated/keyless data);
-adding a free Finnhub key turns on live US quotes and news.
+adding a free Finnhub key turns on live US quotes and news. The template lists
+every variable the code reads, each with a one-line purpose; the table under
+[Deployment](#deployment) says which ones production needs.
 
 ## Deployment
 
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
-never committed). Every push to `main` triggers an automatic redeploy. Six
+never committed; the committed `.env.local.example` lists every name, with no
+values). Every push to `main` triggers an automatic redeploy. Six
 server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
 FDA/EMA regulatory actions (6h), macro-regime (weekdays, post-US-close), the
 K-Beauty Amazon shelf (daily, 07:00 KST) and pipeline snapshots (daily,
-07:30 KST) — run on a schedule, each guarded by a shared secret. Snapshot tables
-are created out-of-band in Supabase (`scripts/*.sql`).
+07:30 KST) — run on a schedule, each guarded by a shared secret.
+
+**Environment variables**
+
+All are read server-side only. The three marked **Production** are what the
+crons need, and must be set on the Vercel project's Production environment —
+without them nothing is banked: every cron answers 401 without the secret, and
+without Supabase every write fails (most jobs return 500; the pipeline job
+still answers 200, with a per-symbol error in its summary).
+
+| Variable | Required? | What uses it |
+| --- | --- | --- |
+| `FINNHUB_API_KEY` | optional — set in Production | live US quotes, news, symbol search, earnings/IPO calendar; without it those are simulated and a DEMO banner says so |
+| `SUPABASE_URL` | **Production** | the change-detection store: all six crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change and K-Beauty views read from it |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Production** | the server-only admin key for that store (`server-only` guarded; never reaches the browser) |
+| `CRON_SECRET` | **Production** | Vercel sends it as `Authorization: Bearer …`; every `/api/cron/*` route returns 401 without a match |
+| `BIOPHARMA_LLM_PROVIDER` | optional | `openai`, `anthropic` or `none`; unset picks whichever key below is present (Anthropic first), so use `none` to keep enrichment off while a key is set |
+| `BIOPHARMA_LLM_MODEL` | optional | model override for enrichment and the disclosure script |
+| `OPENAI_API_KEY` | optional | LLM enrichment via OpenAI |
+| `ANTHROPIC_API_KEY` | optional | LLM enrichment via Anthropic; **required** by `npm run sync:moa:disclosures` |
+| `MOOBOARD_URL` | scripts only | base URL the MoA sync scripts read pipelines from (default `http://localhost:3000`; the daily GitHub workflow points it at mooboard.xyz) |
+| `REFRESH_ALL` | scripts only | `sync:moa` — rebuild the ChEMBL dictionary from scratch instead of carrying it forward |
+| `ALLOW_SHRINK` | scripts only | `sync:moa` — override the 75% retention floor, for a drop you have confirmed is genuine |
+| `MOA_DISCLOSURE_LIMIT` | scripts only | `sync:moa:disclosures` — cap assets per run (small test runs) |
+
+The scripts run under plain `node`, which does not load `.env.local`, so pass
+their variables inline. `TWELVEDATA_API_KEY` is **no longer used** — nothing has
+read it since charts moved in-house (June 2026) — and can be deleted from
+existing environments.
+
+**Supabase schema**
+
+Tables are created by hand in the Supabase SQL editor, not by a migration
+runner, and only some have their DDL in the repo:
+
+- `scripts/regulatory-tables.sql` — `regulatory_events`, `regulatory_runs`
+- `scripts/pipeline-tables.sql` — `pipeline_program`, `pipeline_change`, `pipeline_run`
+- `scripts/kbeauty-history.sql` — `kb_asin_obs`, plus the `node` and
+  `captured_at` columns on `kb_run`
+
+The rest were created out-of-band and have **no DDL in the repo**:
+`trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial
+history), `macro_snapshot` and `macro_changes` (macro regime), `kb_slot`,
+`kb_asin` and `kb_run` (Amazon shelf), and the private **`kb-raw`** storage
+bucket (gzipped raw pages). The store modules' header comments
+(`lib/biopharma/snapshotStore.supabase.ts`, `lib/macro/macroStore.supabase.ts`,
+`lib/kbeauty/shelfStore.supabase.ts`, `lib/kbeauty/rawStore.supabase.ts`) sketch
+what they hold, but nothing in the repo recreates them exactly. Recreating those
+tables on a fresh project also means **explicit `service_role` grants**, like
+the block each SQL file ends with — RLS off, `select, insert` (plus `update`
+where the store upserts over existing rows) and `usage, select` on any id
+sequence. This project's default privileges don't auto-grant new tables, so
+without them PostgREST answers "permission denied" (Postgres `42501`) on every
+read and write.
 
 ## Roadmap
 
