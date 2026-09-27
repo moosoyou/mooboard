@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
 /* Dark = pure-black cockpit: #000 base, 3-tier neutral elevation, color reserved
- * for signal (up/down); decorative accents are neutral grey. Light =
- * "Rose Copper Porcelain"; dark is the default, [data-theme="light"] overrides. */
+ * for signal; decorative accents are neutral grey. Light = "Rose Copper
+ * Porcelain"; dark is the default, [data-theme="light"] overrides.
+ *
+ * SIGNAL COLOURS. Four hues carry meaning and nothing else does:
+ *   up / down  — something moved.
+ *   tradable   — you can buy it: a ticker, a listed owner, the buyable share of
+ *                the shelf. A listing in preparation is its dashed, weakest step.
+ *   caution    — don't lean on this: unverified, undisclosed, unread, not
+ *                comparable. Situational only — a standing disclaimer stays
+ *                neutral, or amber is everywhere and stops meaning anything.
+ * Each has three roles: the bare name is the TEXT shade (≥ 4.5:1 on the panel),
+ * `-mark` is for dots, borders and lines (≥ 3:1), `-tint` is a fill.
+ *
+ * Chosen by measurement, not taste. Green and red already sit on most rows, so
+ * a new hue has to stay clear of both: magenta and orange measured too close to
+ * the down-red, and every purple collapsed into the blue for a protanope. Blue
+ * and amber are the pair that clears every check in BOTH themes against these
+ * exact panels, with the existing up/down in play (OKLab ΔE, Machado 2009 CVD
+ * simulation; worst pair ≥ 15 under normal vision). Re-run that check before
+ * changing any of them — a hue that merely looks distinct is not evidence. */
 :root {
   --bg: #000000;
   --panel: #0c0c0c;
@@ -22,6 +40,12 @@
   --chart-grid: rgba(255, 255, 255, 0.05);
   /* Neutral field background (search/forms) — distinct from tinted panels. */
   --input-bg: #161616;
+  --tradable: #6da7ec; /* 7.7:1 on #0c0c0c */
+  --tradable-mark: #3987e5; /* 5.4:1 */
+  --tradable-tint: rgba(57, 135, 229, 0.16);
+  --caution: #e0a800; /* 9.1:1 — one shade serves text and marks */
+  --caution-mark: #e0a800;
+  --caution-tint: rgba(224, 168, 0, 0.12);
 }
 
 [data-theme="light"] {
@@ -43,6 +67,14 @@
   --chart-grid: rgba(183, 107, 89, 0.1);
   /* Neutral near-white field background, less warm than the rosy panels. */
   --input-bg: #fbf7f5;
+  /* Light needs separate TEXT shades: the mark shades read on a porcelain panel
+     as marks (≥ 3:1) but fall short of 4.5:1 as small text. */
+  --tradable: #1c5cab; /* 6.4:1 on #fffaf7 */
+  --tradable-mark: #2a78d6; /* 4.3:1 */
+  --tradable-tint: rgba(42, 120, 214, 0.1);
+  --caution: #7a5100; /* ≥ 5:1 even on a caution chip over the selected-row panel */
+  --caution-mark: #c08400; /* 3.1:1 */
+  --caution-tint: rgba(192, 132, 0, 0.12);
 }
 
 @theme inline {
@@ -60,6 +92,12 @@
   --color-accent-2: var(--accent-2);
   --color-accent-3: var(--accent-3);
   --color-input-bg: var(--input-bg);
+  --color-tradable: var(--tradable);
+  --color-tradable-mark: var(--tradable-mark);
+  --color-tradable-tint: var(--tradable-tint);
+  --color-caution: var(--caution);
+  --color-caution-mark: var(--caution-mark);
+  --color-caution-tint: var(--caution-tint);
   --font-mono: var(--font-geist-mono);
   --font-sans: var(--font-geist-sans);
 }

@@ -6,7 +6,8 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
-import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
+import type { BrandResolution } from "@/lib/kbeauty/types";
+import { EXPRESSION_CHIP, isTradable } from "@/lib/kbeauty/signal";
 
 /**
  * Charting SKUs — pick a brand, see its products.
@@ -22,19 +23,19 @@ import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
  * US that does not exist.
  */
 
-const EXPRESSION_CHIP: Record<Expression, { label: string; cls: string }> = {
-  direct: { label: "DIRECT", cls: "border-accent-2/50 text-accent-2" },
-  diluted: { label: "DILUTED", cls: "border-accent-2/30 text-accent-2/80" },
-  none_private: { label: "PRIVATE", cls: "border-border text-text-faint" },
-  ipo_pending: { label: "IPO", cls: "border-accent-3/40 text-accent-3" },
-  unresolved: { label: "?", cls: "border-accent-3/50 text-accent-3" },
-};
-
-/** Sequential ramp — bright = high rank. Validated on #000000. */
-function rankTone(rank: number) {
-  if (rank <= 10) return { bg: "#a8c8fa", fg: "#04121f" };
-  if (rank <= 50) return { bg: "#5b8def", fg: "#04121f" };
-  return { bg: "#39619f", fg: "#e8f0fc" };
+/**
+ * Rank band as a NEUTRAL ramp — prominent = high rank.
+ *
+ * This used to be a hard-coded blue ramp, identical in both themes, on every
+ * SKU. With blue now meaning "you can buy it", a blue badge on every row would
+ * say that about Biodance and Anua too, and drown out the SKUs it is true of.
+ * The rank band stays readable in lightness alone; the blue ring is reserved for
+ * the ones that are actually tradable.
+ */
+function rankTone(rank: number): string {
+  if (rank <= 10) return "bg-text text-panel";
+  if (rank <= 50) return "bg-text-dim text-panel";
+  return "bg-panel-2 text-text-dim";
 }
 
 interface Item {
@@ -152,7 +153,7 @@ export function ShelfGallery({
                   </span>
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
-                      <span className="num text-accent-2">{ticker}</span>
+                      <span className="num text-tradable">{ticker}</span>
                     ) : r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
@@ -162,14 +163,14 @@ export function ShelfGallery({
                         title={
                           r.res.pendingVia
                             ? `${r.res.pendingVia.nameEn} is the entity preparing to list, not ${r.res.company.nameEn}.`
-                            : undefined
+                            : EXPRESSION_CHIP[r.res.expression].title
                         }
                       >
-                        {EXPRESSION_CHIP[r.res.expression].label}
+                        {EXPRESSION_CHIP[r.res.expression].short}
                         {r.res.pendingVia && ` · via ${r.res.pendingVia.nameEn}`}
                       </span>
                     ) : (
-                      <span className="text-accent-3">unmapped</span>
+                      <span className="text-caution">unmapped</span>
                     )}
                     <span className="num text-text-faint">best #{r.best}</span>
                   </span>
@@ -207,7 +208,7 @@ export function ShelfGallery({
                 return (
                   <>
                     {via && <span className="text-text-faint"> via</span>}
-                    <span className="num text-accent-2"> {ticker}</span>
+                    <span className="num text-tradable"> {ticker}</span>
                   </>
                 );
               })()}
@@ -236,7 +237,7 @@ export function ShelfGallery({
             </div>
           )}
 
-          <p className="mt-1 text-label text-accent-2">
+          <p className="mt-1 text-label text-text-dim">
             Counts are lower bounds — ranks 31–50 and 81–100 arrive without product detail, so a SKU
             sitting there is invisible here.
           </p>
@@ -256,7 +257,7 @@ export function ShelfGallery({
                 </h3>
               )}
               {perMarket[group.market].rejected ? (
-                <p className="px-4 py-3 text-data text-down">
+                <p className="px-4 py-3 text-data text-caution">
                   Couldn’t check {group.market} — unread, not empty.
                 </p>
               ) : group.items.length === 0 ? (
@@ -278,8 +279,10 @@ export function ShelfGallery({
                       >
                         <span className="mt-0.5 flex w-9 shrink-0 flex-col items-center gap-0.5">
                           <span
-                            className="num flex h-7 w-9 items-center justify-center rounded text-sm font-semibold tabular-nums"
-                            style={{ background: tone.bg, color: tone.fg }}
+                            className={`num flex h-7 w-9 items-center justify-center rounded text-sm font-semibold tabular-nums ${tone} ${
+                              isTradable(res?.expression) ? "ring-2 ring-tradable-mark ring-offset-1 ring-offset-panel" : ""
+                            }`}
+                            title={isTradable(res?.expression) ? `Rank ${row.rank} · tradable via ${ticker}` : undefined}
                           >
                             {row.rank}
                           </span>
@@ -293,9 +296,9 @@ export function ShelfGallery({
                               counts as a move. The exact delta stays in the
                               title for anyone who wants it. */}
                           {row.move === "new" ? (
-                            <span className="text-micro font-semibold uppercase text-accent-3">new</span>
+                            <span className="text-micro font-semibold uppercase text-up">new</span>
                           ) : row.move === "reentry" ? (
-                            <span className="text-micro font-semibold uppercase text-accent-3">re</span>
+                            <span className="text-micro font-semibold uppercase text-up">re</span>
                           ) : (row.move === "up" || row.move === "down") && row.delta != null ? (
                             <span
                               className={`num text-meta font-semibold ${row.delta > 0 ? "text-up" : "text-down"}`}
@@ -354,10 +357,26 @@ export function ShelfGallery({
                             {!coverage.has(row.brand!) && (
                               <span className="text-text-faint">outside coverage</span>
                             )}
-                            <span className="text-text-dim">
-                              {res?.company.nameEn ?? "parent not verified"}
-                            </span>
-                            {ticker && <span className="num text-accent-2">{ticker}</span>}
+                            {res ? (
+                              <span className="text-text-dim">{res.company.nameEn}</span>
+                            ) : (
+                              <span className="text-caution">parent not verified</span>
+                            )}
+                            {ticker ? (
+                              <span className="num text-tradable">{ticker}</span>
+                            ) : res ? (
+                              <span
+                                className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
+                                title={
+                                  res.pendingVia
+                                    ? `${res.pendingVia.nameEn} is the entity preparing to list, not ${res.company.nameEn}.`
+                                    : EXPRESSION_CHIP[res.expression].title
+                                }
+                              >
+                                {EXPRESSION_CHIP[res.expression].label}
+                                {res.pendingVia && ` · via ${res.pendingVia.nameEn}`}
+                              </span>
+                            ) : null}
                             {/* Amazon's own primary key, shown so the row can be
                                 checked without trusting anything rendered here. */}
                             <span className="num text-text-faint">{row.asin}</span>

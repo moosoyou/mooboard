@@ -5,6 +5,7 @@ import {
   buildHistory,
   calendarDates,
   compareWindows,
+  coverageSpan,
   type HistoryInput,
   type OwnerRef,
   type SeriesDay,
@@ -436,5 +437,69 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
       "Beauty · Top 100",
     );
     expect(r.cannot).toContain("001040.KS via CJ Corp");
+  });
+});
+
+/**
+ * A market that joined a node late is not a market that failed. Japan joined
+ * the root node on 2026-09-20 while the others go back to July; drawn over the
+ * shared window, its first eight weeks read as "not read" — hatched in the
+ * caution colour and counted against its coverage.
+ *
+ * The start is DECLARED on the node, not inferred from the calendar: a genuinely
+ * failed early day whose run row is missing looks exactly like a day nobody
+ * collected, so inference hid real failures and flattered coverage.
+ */
+describe("coverage span", () => {
+  const dates = ["2026-09-18", "2026-09-19", "2026-09-20", "2026-09-21"];
+
+  it("counts from the declared start", () => {
+    expect(coverageSpan(dates, "2026-09-20")).toEqual(["2026-09-20", "2026-09-21"]);
+  });
+
+  it("is the whole window when the market has no declared start", () => {
+    expect(coverageSpan(dates, undefined)).toEqual(dates);
+  });
+
+  it("declares Japan's late start on the root node and nothing it did not do", async () => {
+    const { collectedSince } = await import("../nodes");
+    expect(collectedSince("beauty", "JP")).toBe("2026-09-20");
+    for (const m of ["US", "UK", "DE", "FR", "ES"]) expect(collectedSince("beauty", m), m).toBeUndefined();
+    // Every market on the newer nodes started with the node itself.
+    for (const m of ["US", "JP"]) expect(collectedSince("beauty/face", m), m).toBeUndefined();
+  });
+});
+
+/**
+ * The strip's blue line is `kt`, not `k`. `k` counts every attributed K-brand
+ * slot whoever owns it; drawn in the colour that means "you can buy it", it
+ * overstated the buyable shelf by half or more in three markets on live data.
+ */
+describe("backdrop — the buyable part of the K-brand count", () => {
+  const withCosrx = (rank: number) =>
+    rank <= 2 ? `medicube item ${rank}` : rank === 3 ? "COSRX snail essence" : `Other brand ${rank}`;
+
+  it("counts only slots whose owner is listed (direct or diluted)", () => {
+    const h = buildHistory(input({ US: { "2026-08-01": ladder("US", "2026-08-01", withCosrx) } }));
+    const day = h.backdrop.US[0];
+    expect(day.k).toBe(3); // medicube ×2 + COSRX
+    expect(day.kt).toBe(2); // COSRX was privately held on this date
+  });
+
+  it("follows ownership through time — the same slot becomes buyable when its owner does", () => {
+    const h = buildHistory(input({ US: { "2026-08-06": ladder("US", "2026-08-06", withCosrx) } }));
+    expect(h.backdrop.US[0].kt).toBe(3); // Amorepacific, listed, owns COSRX from 2026-08-05
+  });
+
+  it("never exceeds the total it is part of", () => {
+    const h = buildHistory(
+      input({
+        US: {
+          "2026-08-01": ladder("US", "2026-08-01", withCosrx),
+          "2026-08-06": ladder("US", "2026-08-06", withCosrx),
+        },
+      }),
+    );
+    for (const d of h.backdrop.US) expect(d.kt).toBeLessThanOrEqual(d.k);
   });
 });

@@ -26,6 +26,22 @@ export interface ShelfNode {
   label: string;
   /** marketplace → path under /gp/bestsellers/ on that site. */
   paths: Record<string, string>;
+  /**
+   * marketplace → the date it began being collected on THIS node, for a market
+   * that joined after the node itself began. Omitted = collected from the
+   * node's first banked day.
+   *
+   * DECLARED, NOT INFERRED. The history panel draws days before this date as
+   * "not yet collected" rather than "not read", and leaves them out of the
+   * market's coverage. That was first inferred from the first observed-or-failed
+   * day in the calendar, and review showed why that is the wrong direction to
+   * err in: a genuinely FAILED early day whose run row is missing (truncated
+   * reads, a store error, the pre-migration schema) is indistinguishable from
+   * a day nobody collected, so inference hid real failures and flattered the
+   * market's coverage. A declared date can only err the other way — forget to
+   * add one and the early days show as unread, which over-warns.
+   */
+  since?: Record<string, string>;
 }
 
 export const ROOT_NODE_KEY = "beauty";
@@ -35,6 +51,8 @@ export const NODES: ShelfNode[] = [
     key: ROOT_NODE_KEY,
     label: "Beauty · Top 100",
     paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty", JP: "beauty" },
+    // The other five go back to 2026-07-26; Japan was added on 2026-09-20.
+    since: { JP: "2026-09-20" },
   },
   {
     key: "beauty/face",
@@ -70,4 +88,9 @@ export const NODES: ShelfNode[] = [
 
 export function nodeByKey(key: string): ShelfNode | undefined {
   return NODES.find((n) => n.key === key);
+}
+
+/** The declared date `marketplace` joined `nodeKey`, if it joined late. */
+export function collectedSince(nodeKey: string, marketplace: string): string | undefined {
+  return nodeByKey(nodeKey)?.since?.[marketplace];
 }

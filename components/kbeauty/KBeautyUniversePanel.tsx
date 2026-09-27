@@ -5,6 +5,7 @@ import { useQuotesAll } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
+import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import type {
   BrandOwnership,
   ChannelMateriality,
@@ -50,11 +51,16 @@ const LISTING_LABEL: Record<IpoState, string> = {
   blocked: "PRIVATE · ROUTE SHUT",
 };
 
+/** Confidence is an ORDERED ladder, so the strong end is neutral and only the
+ *  weak end takes a hue: "verified" is the default a reader should not have to
+ *  notice, "uncertain" is the one they must. Unresolved keeps the caution hue
+ *  and adds a ring, so it is not mistaken for merely uncertain — a hollow dot
+ *  was tried and at 4px its ring rendered as a slightly paler filled dot. */
 const CONFIDENCE_DOT: Record<Confidence, string> = {
-  verified: "bg-accent-2",
-  likely: "bg-accent-2/50",
-  uncertain: "bg-accent-3",
-  unresolved: "bg-text-faint",
+  verified: "bg-text",
+  likely: "bg-text-dim",
+  uncertain: "bg-caution-mark",
+  unresolved: "bg-caution-mark ring-1 ring-caution-mark ring-offset-1 ring-offset-panel",
 };
 
 /**
@@ -67,7 +73,7 @@ const CONFIDENCE_DOT: Record<Confidence, string> = {
 const MATERIALITY: Record<ChannelMateriality, { label: string; cls: string; title: string }> = {
   material: {
     label: "shelf material",
-    cls: "border-accent-2/40 text-accent-2",
+    cls: "border-text-dim/50 text-text",
     title: "Amazon is a channel this company's results can move with.",
   },
   minor: {
@@ -176,6 +182,9 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
   }, [quotesQ.data]);
 
   const stale = useMemo(() => staleCompanies(KBEAUTY_COMPANIES, today), [today]);
+  // The banner says stale mappings are "downgraded"; this is where a reader
+  // can actually find them — their dot drops to the caution step.
+  const staleIds = useMemo(() => new Set(stale.map((c) => c.id)), [stale]);
   const totals = useMemo(
     () => ({
       companies: companies.length,
@@ -231,7 +240,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
         </div>
 
         {(stale.length > 0 || quotesQ.isError || quotesQ.isPartial) && (
-          <p className="mt-2 text-label text-accent-3">
+          <p className="mt-2 text-label text-caution">
             {stale.length > 0 &&
               `${stale.length} mapping${stale.length === 1 ? "" : "s"} past review date — confidence downgraded. `}
             {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
@@ -263,22 +272,32 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                   >
                     <span
                       aria-hidden
-                      className={`mt-1.5 size-1.5 shrink-0 rounded-full ${CONFIDENCE_DOT[company.confidence]}`}
+                      className={`mt-1.5 size-1.5 shrink-0 rounded-full ${CONFIDENCE_DOT[staleIds.has(company.id) ? "uncertain" : company.confidence]}`}
+                      title={staleIds.has(company.id) ? `Past its review date (${company.reviewBy}) — confidence downgraded until re-checked` : `${company.confidence} confidence`}
                     />
-                    <span className="sr-only">{company.confidence} confidence:</span>
+                    <span className="sr-only">
+                      {staleIds.has(company.id) ? "past review date, confidence downgraded:" : `${company.confidence} confidence:`}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="text-sm font-semibold text-text">{company.nameEn}</span>
                         <span className="text-label text-text-faint">{company.nameKo}</span>
                         {company.ticker ? (
-                          <span className="num text-data text-accent-2">{company.ticker}</span>
+                          <span className="num text-data text-tradable">{company.ticker}</span>
                         ) : (
                           <span
                             title={company.ipoStatus}
                             className={`rounded-full border px-1.5 py-px text-meta font-semibold ${
-                              company.ipoState === "pending"
-                                ? "border-accent-3/50 text-accent-3"
-                                : "border-border text-text-faint"
+                              company.confidence === "unresolved"
+                                ? EXPRESSION_CHIP.unresolved.cls
+                                : company.ipoState === "pending"
+                                  ? EXPRESSION_CHIP.ipo_pending.cls
+                                  : company.ipoState === "exploring"
+                                    ? // Reported, not filed: dashed like a pending
+                                      // listing, but neutral — it has not earned
+                                      // the tradable hue.
+                                      "border-dashed border-text-faint text-text-dim"
+                                    : EXPRESSION_CHIP.none_private.cls
                             }`}
                           >
                             {company.confidence === "unresolved"
@@ -318,7 +337,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                           return (
                             <p className="mt-0.5 text-label text-text-dim">
                               <span className="text-text-faint">rolls into</span> {up.nameEn}
-                              {up.ticker && <span className="num text-accent-2"> {up.ticker}</span>}
+                              {up.ticker && <span className="num text-tradable"> {up.ticker}</span>}
                               <span className="text-text-faint">
                                 {" — "}
                                 {p.stakePct != null ? `${p.stakePct}% held, ` : ""}
@@ -374,7 +393,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                                 </span>
                               )}
                               <span className="text-text-faint">via</span> {via.nameEn}{" "}
-                              <span className={`num ${ended ? "text-accent-2/60" : "text-accent-2"}`}>
+                              <span className={`num ${ended ? "text-text-dim" : "text-tradable"}`}>
                                 {via.ticker}
                               </span>
                               <span className="text-text-faint"> — {what}</span>
@@ -397,7 +416,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                                 <span className="text-text-faint"> · {rt.disclosedIn}</span>
                               )}
                               {!rt.disclosed && (
-                                <span className="text-accent-3"> · reported, not disclosed</span>
+                                <span className="text-caution"> · reported, not disclosed</span>
                               )}
                             </p>
                           );
@@ -472,7 +491,7 @@ function BrandChip({ b, inCoverage }: { b: BrandOwnership; inCoverage: boolean }
     <li
       title={[b.note, detail].filter(Boolean).join(" — ") || undefined}
       className={`flex items-baseline gap-1 rounded border px-1.5 py-0.5 text-label ${
-        inCoverage ? "border-accent-2/40 bg-accent-2/[0.06]" : "border-border/60"
+        inCoverage ? "border-text-dim/40 bg-text/[0.05]" : "border-border/60"
       }`}
     >
       <span aria-hidden className={`size-1 rounded-full ${CONFIDENCE_DOT[b.confidence]}`} />
