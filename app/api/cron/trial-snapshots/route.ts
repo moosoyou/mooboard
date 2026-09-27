@@ -30,7 +30,16 @@ export const maxDuration = 300; // banks a few hundred trials, paced to spare CT
 /** CT.gov pacing: deep-fetch in small concurrent batches with a short gap. */
 const DEEP_CONCURRENCY = 5;
 const DEEP_DELAY_MS = 300;
-/** Pipeline resolution is heavy (≤200 studies/sponsor) — keep its fan-out low. */
+/**
+ * Pipeline resolution reads every active trial per sponsor (pipeline.ts pages
+ * CT.gov; AstraZeneca is 502 trials) — keep its fan-out low. The paged read is
+ * lighter than the old single page (fields-limited: 0.3 MB vs 8.5 MB for AZN)
+ * and did NOT grow this universe: measured 2026-09-28, all 2,525 pipeline NCTs
+ * the paged reader surfaces for the covered tickers were already among the
+ * 2,722 cached in nct_ticker, because the resolver only ever upserts and three
+ * weeks of random 200-trial slices had accumulated to the whole registry. So
+ * stamping and deep-fetch load is unchanged by it.
+ */
 const UNIVERSE_CONCURRENCY = 4;
 /** getTrialStamps caps each call at 100 ids; chunk the universe to match. */
 const STAMP_CHUNK = 100;

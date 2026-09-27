@@ -65,6 +65,20 @@ export interface PipelineAsset {
   target?: import("./moaFormat").MoaResult | null;
 }
 
+/**
+ * How much of the sponsor's registry a matrix was built from. `read` counts the
+ * studies CT.gov returned for the sponsor query (before the attribution guard
+ * and aggregation drop anything); `total` is CT.gov's own count for that query.
+ * `truncated` means the reader hit its page/time cap with pages outstanding, so
+ * the matrix is PARTIAL — the UI must say so and the pipeline cron must not
+ * diff it.
+ */
+export interface PipelineCoverage {
+  read: number;
+  total: number | null;
+  truncated: boolean;
+}
+
 export interface PipelineData {
   symbol: string;
   company: string;
@@ -75,6 +89,8 @@ export interface PipelineData {
   phaseCounts: Record<PipelinePhase, number>;
   assets: PipelineAsset[];
   updatedAt: number;
+  /** Set by the live reader; absent on data built elsewhere (tests, fixtures). */
+  coverage?: PipelineCoverage;
 }
 
 /**

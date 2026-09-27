@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PRESETS } from "@/lib/presets";
 import { getPipelineResult } from "@/lib/biopharma/pipeline";
-import { diffPipeline, flattenPipeline } from "@/lib/biopharma/pipelineDiff";
-import { appendChanges, getLatestPrograms, putPrograms, putRun } from "@/lib/biopharma/pipelineStore.supabase";
+import { flattenPipeline } from "@/lib/biopharma/pipelineDiff";
+import { planCapture, type PagedEra } from "@/lib/biopharma/pipelineCapture";
+import {
+  appendChanges,
+  getLatestPrograms,
+  getPagedEra,
+  putPrograms,
+  putRun,
+} from "@/lib/biopharma/pipelineStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,13 +46,27 @@ function universe(): string[] {
  *
  * What is NOT banked, deliberately:
  *   failed     — CT.gov didn't answer; nothing to compare, nothing to store.
+ *   truncated  — the reader hit its page/time cap with pages outstanding. A
+ *                partial matrix; the prior capture stands (pipelineCapture.ts).
  *   empty      — zero programs for a large-cap is a partial read until proven
  *                otherwise; banking it would make tomorrow's real read look
  *                like an entire pipeline appearing overnight.
  *   collapsed  — under half of yesterday's programs on a sizeable pipeline
  *                (see diffPipeline). The prior capture stands.
+ * And what is banked but NOT diffed:
+ *   rebaseline — the prior capture isn't a like-for-like base (a legacy
+ *                single-page read of a sponsor over 200 trials, or a sponsor
+ *                whose query was corrected). Today's read becomes the base.
  * Each is recorded in pipeline_run so the UI can tell "no change" from "not
  * read", and `?dry=1` runs the whole thing without writing.
+ *
+ * Budget: 50 symbols, run sequentially. Measured 57-119s/run (median 67s,
+ * first-to-last pipeline_run row) with the legacy single-page reader over
+ * 09-04..09-27. The paged reader is smaller and faster per sponsor (see
+ * pipeline.ts): all 50 symbols through it took 37s on 2026-09-28 (live CT.gov,
+ * no store writes), every one in a single page. Worst case is still bounded —
+ * no symbol starts after RUN_BUDGET_MS, and one symbol is at most the read cap
+ * (15s) plus target resolution (8s) — so RUN_BUDGET_MS is unchanged.
  */
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
@@ -63,6 +84,17 @@ export async function GET(req: NextRequest) {
   let banked = 0;
   let changed = 0;
 
+  // When the paged reader took over, read once per run. Loud on failure: a
+  // guessed "not yet" would re-baseline sponsors already on the new base and
+  // swallow a day of their movement.
+  let era: PagedEra;
+  try {
+    era = await getPagedEra();
+  } catch (e) {
+    if (!dry) return NextResponse.json({ ok: false, error: `paged-era read failed: ${String(e)}` }, { status: 500 });
+    era = { since: null, rebaselined: new Map() };
+  }
+
   for (const symbol of symbols) {
     if (Date.now() - startedAt > RUN_BUDGET_MS) {
       summary.push({ symbol, status: "skipped", reason: "run budget" });
@@ -76,42 +108,60 @@ export async function GET(req: NextRequest) {
         continue;
       }
       const next = pipeline ? flattenPipeline(symbol, pipeline) : [];
-      if (next.length === 0) {
-        summary.push({ symbol, status: "empty" });
-        if (!dry) await putRun({ symbol, captureDate: date, status: "empty", programs: 0, changes: 0 });
-        continue;
-      }
+      const coverage = pipeline?.coverage ?? null;
+      // A truncated or empty read never reaches the diff, so it needs no prior.
+      const needsPrior = !coverage?.truncated && next.length > 0;
+      const prior = !needsPrior
+        ? null
+        : dry
+          ? await getLatestPrograms(symbol, date).catch(() => null)
+          : await getLatestPrograms(symbol, date);
+      const plan = planCapture({ symbol, next, coverage, prior, era });
+      const read = coverage ? { read: coverage.read, total: coverage.total } : {};
 
-      const prior = dry ? await getLatestPrograms(symbol, date).catch(() => null) : await getLatestPrograms(symbol, date);
-      const diff = diffPipeline(symbol, prior?.rows ?? null, next);
-
-      if (diff.collapsed) {
-        const err = `collapsed: ${next.length} programs vs ${prior?.rows.length ?? 0} prior — not banked`;
-        summary.push({ symbol, status: "collapsed", programs: next.length, prior: prior?.rows.length ?? 0 });
-        if (!dry) await putRun({ symbol, captureDate: date, status: "collapsed", programs: next.length, changes: 0, error: err });
+      if (!plan.bank) {
+        summary.push({
+          symbol,
+          status: plan.status,
+          programs: next.length,
+          ...(prior ? { prior: prior.rows.length } : {}),
+          ...read,
+        });
+        if (!dry) {
+          await putRun({
+            symbol,
+            captureDate: date,
+            status: plan.status,
+            programs: plan.status === "empty" ? 0 : next.length,
+            changes: 0,
+            ...(plan.note ? { error: plan.note } : {}),
+          });
+        }
         continue;
       }
 
       if (!dry) {
         await putPrograms(symbol, date, next);
-        await appendChanges(diff.changes, date, detectedAt);
+        await appendChanges(plan.changes, date, detectedAt);
         await putRun({
           symbol,
           captureDate: date,
-          status: diff.baseline ? "baseline" : "ok",
+          status: plan.status,
           programs: next.length,
-          changes: diff.changes.length,
+          changes: plan.changes.length,
+          ...(plan.note ? { error: plan.note } : {}),
         });
       }
       banked += 1;
-      changed += diff.changes.length;
+      changed += plan.changes.length;
       summary.push({
         symbol,
-        status: diff.baseline ? "baseline" : "ok",
+        status: plan.status,
         programs: next.length,
         prior: prior?.captureDate ?? null,
-        changes: diff.changes.length,
-        high: diff.changes.filter((c) => c.severity === "high").length,
+        changes: plan.changes.length,
+        high: plan.changes.filter((c) => c.severity === "high").length,
+        ...read,
       });
     } catch (e) {
       // One bad symbol must not take the run down: record it and move on.

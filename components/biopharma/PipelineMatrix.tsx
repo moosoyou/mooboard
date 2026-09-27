@@ -181,6 +181,19 @@ export function PipelineMatrix({
         <span>Ph2 <span className="num text-text-dim">{data.phaseCounts["Phase 2"]}</span></span>
         <span>Ph3 <span className="num text-text-dim">{data.phaseCounts["Phase 3"]}</span></span>
         {ph4 > 0 && <span className="text-text-faint">· {ph4} post-marketing (Ph4)</span>}
+        {/* The reader hit its page/time cap: this matrix is built from part of
+            the registry. Say so rather than pass it off as the whole pipeline. */}
+        {data.coverage?.truncated && (
+          <span className="text-caution">
+            Partial — read <span className="num">{data.coverage.read}</span>
+            {data.coverage.total != null && (
+              <>
+                {" "}of <span className="num">{data.coverage.total}</span>
+              </>
+            )}{" "}
+            active trials
+          </span>
+        )}
       </div>
 
       <div className="rounded-lg border border-border">
