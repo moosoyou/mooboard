@@ -193,7 +193,21 @@ async function runPass() {
   // ?mode=resolve (a separate cron), so a slow CT.gov pipeline scan can never
   // starve or 504 banking. A cold/empty cache self-heals by resolving once here
   // (budgeted).
-  let universe = await withTimeout(store.getUniverseNctIds(), STORE_OP_TIMEOUT_MS, [] as string[]);
+  //
+  // A FAILED cache read is not an empty cache. getUniverseNctIds throws on a
+  // page error (it used to return the pages it had read as the whole universe);
+  // the run still falls back to a budgeted resolve, but reports why, so a
+  // store problem can't hide behind a busy-looking run.
+  const cached = await withTimeout(
+    store.getUniverseNctIds().then(
+      (ids) => ({ ids, error: null as string | null }),
+      (e: unknown) => ({ ids: [] as string[], error: String(e).slice(0, 300) }),
+    ),
+    STORE_OP_TIMEOUT_MS,
+    { ids: [] as string[], error: `nct_ticker read timed out after ${STORE_OP_TIMEOUT_MS}ms` },
+  );
+  const universeReadError = cached.error;
+  let universe = cached.ids;
   let associationsUpserted = 0;
   if (universe.length === 0) {
     const resolved = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_BUDGET_MS);
@@ -323,6 +337,7 @@ async function runPass() {
     elapsedMs: Date.now() - startedAt,
     associationsUpserted,
     sponsorsUpserted,
+    universeReadError,
   };
 }
 
