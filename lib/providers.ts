@@ -688,6 +688,72 @@ export async function getMovers(regionId?: string): Promise<Mover[]> {
   });
 }
 
+/**
+ * Finnhub's /calendar/earnings returns at most this many rows per request.
+ * When a window holds more it does NOT error or flag it: it keeps the LATEST
+ * dates and silently drops the EARLIEST. Measured 2026-09-27 on the October
+ * month grid (2026-09-27 → 2026-10-31): exactly 1,500 rows, earliest date
+ * 2026-10-12 — while the five Sun–Sat weeks fetched one at a time held
+ * 94 + 56 + 145 + 588 + 784 = 1,667, so Oct 1 (18), Oct 2 (2), Oct 5–9 (56)
+ * and 17 of Oct 12's 20 were simply gone, with nothing to say so.
+ */
+export const FINNHUB_EARNINGS_ROW_CAP = 1500;
+
+/** Widest window getEarningsCalendar will fan out over, in Sun–Sat weeks. A
+ * month grid spans at most 6 weeks and the Home tile's 11-day window at most
+ * 3; /api/calendar passes from/to straight from the query string, so without
+ * a ceiling one request for a multi-year range would burn hundreds of
+ * Finnhub calls against the free tier's 60/min. Wider asks fail loud. */
+const MAX_EARNINGS_WEEKS = 8;
+
+const DAY_MS = 86_400_000;
+
+/** Strict YYYY-MM-DD → UTC-midnight epoch ms (rejects "2026-02-31" etc.).
+ * Calendar dates are handled as pure UTC dates so the week maths can't be
+ * shifted by the server's timezone or a DST seam. */
+function parseYmdUtc(ymd: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  const ms = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+  if (!Number.isFinite(ms) || utcYmd(ms) !== ymd) {
+    throw new Error("earnings calendar: from/to must be valid YYYY-MM-DD dates");
+  }
+  return ms;
+}
+
+function utcYmd(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** One Finnhub earnings request for [from, to] (inclusive). A response at the
+ * row cap may be truncated, so it is discarded and the window re-fetched as
+ * two halves, recursively; the halves are deterministic, so every caller that
+ * needs the same busy week shares the same fetchJson cache entries. A single
+ * day still at the cap cannot be split further — throw rather than serve a
+ * silently partial day (the route 500s → clients show "unavailable"). */
+async function fetchEarningsWindow(from: string, to: string): Promise<any[]> {
+  const j = await fetchJson(
+    `https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
+    600000,
+  );
+  if (!Array.isArray(j.earningsCalendar)) throw new Error("earnings calendar unavailable");
+  const rows: any[] = j.earningsCalendar;
+  if (rows.length < FINNHUB_EARNINGS_ROW_CAP) return rows;
+
+  const start = parseYmdUtc(from);
+  const days = Math.round((parseYmdUtc(to) - start) / DAY_MS) + 1;
+  if (days <= 1) {
+    throw new Error(
+      `earnings calendar truncated: ${from} alone hits Finnhub's ${FINNHUB_EARNINGS_ROW_CAP}-row cap`,
+    );
+  }
+  const leftEnd = start + (Math.ceil(days / 2) - 1) * DAY_MS;
+  const [left, right] = await Promise.all([
+    fetchEarningsWindow(from, utcYmd(leftEnd)),
+    fetchEarningsWindow(utcYmd(leftEnd + DAY_MS), to),
+  ]);
+  return [...left, ...right];
+}
+
 export async function getEarningsCalendar(
   from: string,
   to: string,
@@ -698,20 +764,63 @@ export async function getEarningsCalendar(
   // as real — the same never-fabricate contract quotes (lastGoodQuote) and
   // candles (empty, never mock) already follow. A 500 lets clients render
   // their honest "earnings feed unavailable" state instead.
-  const j = await fetchJson(
-    `https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
-    600000,
-  );
-  if (!Array.isArray(j.earningsCalendar)) throw new Error("earnings calendar unavailable");
-  return j.earningsCalendar.map((e: any) => ({
-    symbol: e.symbol,
-    date: e.date,
-    hour: e.hour ?? "",
-    epsEstimate: e.epsEstimate ?? null,
-    epsActual: e.epsActual ?? null,
-    revenueEstimate: e.revenueEstimate ?? null,
-    revenueActual: e.revenueActual ?? null,
-  }));
+  const startMs = parseYmdUtc(from);
+  const endMs = parseYmdUtc(to);
+  if (endMs < startMs) return []; // an empty window (Finnhub answers [] too)
+
+  // Never ask Finnhub for more than one Sun–Sat week at a time (see
+  // FINNHUB_EARNINGS_ROW_CAP — a single month-grid call lost the first ~2
+  // weeks). Chunks are WHOLE weeks aligned to Sunday, not [from, to] sliced
+  // at arbitrary offsets: the Calendar grid always asks for whole Sun–Sat
+  // weeks and the Home tile for an arbitrary 11-day ET window, so fetching
+  // the full enclosing weeks and clipping afterwards makes both hit the same
+  // fetchJson cache entries instead of each paying for its own partial weeks.
+  // A week usually fits in one call (October 2026 weeks: 56–784 rows), but
+  // the week of 2026-11-01 already held 1,494 — six under the cap — so the
+  // halving in fetchEarningsWindow is a live path, not a hypothetical one.
+  const firstSunday = startMs - new Date(startMs).getUTCDay() * DAY_MS;
+  const weeks: [string, string][] = [];
+  for (let w = firstSunday; w <= endMs; w += 7 * DAY_MS) {
+    weeks.push([utcYmd(w), utcYmd(w + 6 * DAY_MS)]);
+  }
+  if (weeks.length > MAX_EARNINGS_WEEKS) {
+    throw new Error(
+      `earnings calendar: window spans ${weeks.length} weeks (max ${MAX_EARNINGS_WEEKS})`,
+    );
+  }
+  // Parallel: a 6-week grid is ≤ 6 calls (plus a split for any week at the
+  // cap), each cached 10 min. Any failed week fails the whole request — a
+  // month with a silently missing week is exactly the bug this replaces.
+  const chunks = await Promise.all(weeks.map(([f, t]) => fetchEarningsWindow(f, t)));
+
+  const seen = new Set<string>();
+  const out: EarningsEvent[] = [];
+  for (const rows of chunks) {
+    for (const e of rows) {
+      // Clip the enclosing weeks back to the requested window (validated
+      // YYYY-MM-DD strings compare correctly as strings).
+      if (typeof e?.date !== "string" || e.date < from || e.date > to) continue;
+      // Finnhub repeats some rows within a window (e.g. NCZ on 2026-10-05,
+      // once labelled FY2026 and once FY2027 — identical once mapped).
+      const hour = e.hour ?? "";
+      const key = `${e.date}|${e.symbol}|${hour}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        symbol: e.symbol,
+        date: e.date,
+        hour,
+        epsEstimate: e.epsEstimate ?? null,
+        epsActual: e.epsActual ?? null,
+        revenueEstimate: e.revenueEstimate ?? null,
+        revenueActual: e.revenueActual ?? null,
+      });
+    }
+  }
+  // Finnhub serves each window latest-date-first; keep that order across
+  // chunks so consumers see what a single uncapped call would have returned
+  // (stable sort — within-day order stays Finnhub's).
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 export async function getIpoCalendar(
@@ -719,23 +828,24 @@ export async function getIpoCalendar(
   to: string,
 ): Promise<IpoEvent[]> {
   if (!hasFinnhub) return mockIpos(from, to);
-  try {
-    const j = await fetchJson(
-      `https://finnhub.io/api/v1/calendar/ipo?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
-      600000,
-    );
-    if (!Array.isArray(j.ipoCalendar)) return mockIpos(from, to);
-    return j.ipoCalendar.map((e: any) => ({
-      symbol: e.symbol ?? "",
-      name: e.name ?? "",
-      date: e.date,
-      exchange: e.exchange ?? "",
-      priceRange: e.price ?? "",
-      shares: e.numberOfShares ?? null,
-    }));
-  } catch {
-    return mockIpos(from, to);
-  }
+  // Live mode: fail loud, never fabricate — the contract getEarningsCalendar
+  // adopted in 6bb2114. This used to return mockIpos() on a non-array payload
+  // or any fetch error, so a Finnhub 429/timeout rendered invented listings
+  // ("Helios Robotics", "Northwind AI") as real IPOs for the whole 10-minute
+  // client cache. Throwing lets /api/calendar 500 and the panel say so.
+  const j = await fetchJson(
+    `https://finnhub.io/api/v1/calendar/ipo?from=${from}&to=${to}&token=${FINNHUB_KEY}`,
+    600000,
+  );
+  if (!Array.isArray(j.ipoCalendar)) throw new Error("IPO calendar unavailable");
+  return j.ipoCalendar.map((e: any) => ({
+    symbol: e.symbol ?? "",
+    name: e.name ?? "",
+    date: e.date,
+    exchange: e.exchange ?? "",
+    priceRange: e.price ?? "",
+    shares: e.numberOfShares ?? null,
+  }));
 }
 
 /** Yahoo cookie+crumb (required for the v7 quote endpoint that carries
