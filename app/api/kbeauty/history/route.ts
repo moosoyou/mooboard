@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { aliasesFrom, attributeTitle } from "@/lib/kbeauty/attribution";
+import { aliasesFrom, brandAttributor } from "@/lib/kbeauty/attribution";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { buildHistory, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
@@ -52,7 +52,13 @@ export async function GET(req: NextRequest) {
 
   const aliases = aliasesFrom(KBEAUTY_COMPANIES);
   const idx = buildIndex(KBEAUTY_COMPANIES);
-  const attribute = (title: string) => attributeTitle(title, aliases)?.brand ?? null;
+  // Memoized per title for this request: the fold asks about the same
+  // listings on every banked day, and re-matching each sighting was nearly
+  // all of an uncached read — ~25 s in production. Locally, on the 64-day
+  // root window, the fold went from 5.4 s to 0.09 s and the whole request from
+  // 5.7 s to 0.6 s, with the response byte-identical for every node. See
+  // `brandAttributor`.
+  const attribute = brandAttributor(aliases);
   const resolve = (brand: string, date: string): OwnerRef | null => {
     const r = resolveBrand(idx, brand, date);
     if (!r) return null;
