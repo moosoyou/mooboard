@@ -5,6 +5,7 @@ import { useBiopharmaRegulatory, useBiopharmaRegulatoryMeta } from "@/lib/hooks"
 import { useWatchlists } from "@/lib/useWatchlists";
 import { SEVERITY_DOT, timeAgo } from "@/components/biopharma/trialChange/changeFormat";
 import type { RegulatoryEvent, RegulatoryRunMeta } from "@/lib/biopharma/regulatoryTypes";
+import { regulatoryTruncationNotice, type RegulatoryWindow } from "@/lib/biopharma/regulatoryWindow";
 
 /**
  * Regulatory tab panel: official agency decisions (FDA approvals / label
@@ -18,6 +19,8 @@ import type { RegulatoryEvent, RegulatoryRunMeta } from "@/lib/biopharma/regulat
  *   no-runs-yet    → "bank is empty — first cron run pending" (≠ failure)
  *   empty-window   → "no FDA-published actions banked in this window" (+ CRL note)
  *   events         → lanes
+ *   truncated      → "showing the most recent N" above the lanes (the route
+ *                    hit its per-window cap; lane counts cover only those N)
  * A source with an error run says "couldn't check since {date}" in the strip —
  * the affected lane is NOT hidden, its staleness is disclosed.
  */
@@ -78,6 +81,33 @@ function Lane({ title, events }: { title: string; events: RegulatoryEvent[] }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Shown only when the route reports `truncated`: the window holds more rows
+ * than its server cap let through. Before this existed the 90d view silently
+ * stopped 83 rows short (200 served of 283 banked) and presented its lane
+ * counts as complete. Rendered whether or not the Watchlist filter leaves any
+ * rows — a watched name's decision may be among the ones not served.
+ */
+export function RegulatoryTruncationNotice({
+  shown,
+  total,
+  window,
+  watchOnly,
+}: {
+  shown: number;
+  total: number | null;
+  window: RegulatoryWindow;
+  watchOnly: boolean;
+}) {
+  const { lead, detail } = regulatoryTruncationNotice({ shown, total, window, watchOnly });
+  return (
+    <div role="status" className="rounded-md border border-accent-2/40 bg-panel px-2.5 py-2 text-data text-text-dim">
+      <span className="font-semibold text-accent-2">{lead}</span>
+      {detail}
     </div>
   );
 }
@@ -172,6 +202,14 @@ export function RegulatoryDecisions({ scopeMine = false }: { scopeMine?: boolean
             <div className="px-1 py-2 text-data text-text-faint">
               No agency-published actions banked in this window{watchOnly ? " for your watchlist" : ""}.
             </div>
+          )}
+          {!isLoading && !isError && data?.truncated === true && (
+            <RegulatoryTruncationNotice
+              shown={events.length}
+              total={data.total ?? null}
+              window={window}
+              watchOnly={watchOnly}
+            />
           )}
           {!isLoading && !isError && visible.length > 0 && (
             <>

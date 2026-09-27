@@ -1,41 +1,52 @@
 import { NextResponse } from "next/server";
 import { createSupabaseRegulatoryStore } from "@/lib/biopharma/regulatoryStore.supabase";
-import type { RegulatorySeverity } from "@/lib/biopharma/regulatoryTypes";
+import type { RegulatoryResponse, RegulatorySeverity } from "@/lib/biopharma/regulatoryTypes";
+import { isRegulatoryWindowTruncated, resolveRegulatoryWindow } from "@/lib/biopharma/regulatoryWindow";
 
 /**
  * Open read of the cron-banked regulatory events. Deliberately OPEN (public
  * decisions, no personal data) — so the bounds are SERVER-FIXED and not
- * client-overridable beyond the window/severity filters below: a hard row cap
- * and a fixed max window. The service_role key never leaves the server.
+ * client-overridable beyond the window/severity filters below: a per-window
+ * row cap and a fixed max window (see `regulatoryWindow.ts` for how the caps
+ * were sized). The service_role key never leaves the server.
  *
  * `?window=30d|90d` (default 30d), `?severity=high,medium` (default all).
- * Empty bank → `{ events: [] }` — the client distinguishes "no decisions" from
+ * Response: `{ events, truncated, total }` — `truncated` is true only when the
+ * window held more rows than the cap let through, so the panel can say so
+ * instead of presenting a clipped window as complete.
+ * Empty bank → `events: []` — the client distinguishes "no decisions" from
  * "couldn't check" via the sibling `/meta` route, never from this payload.
+ *
+ * Caching: 15 min at the CDN (per URL, so 30d and 90d cache separately) against
+ * a bank the cron refreshes every 6h. The full 90d window is ~115 KB of JSON /
+ * ~14 KB gzipped at today's 283 rows; the cap bounds it at ~370 KB raw.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 
-const ROW_CAP = 200;
-const WINDOWS: Record<string, number> = { "30d": 30, "90d": 90 };
 const SEVERITIES: RegulatorySeverity[] = ["high", "medium", "low"];
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
-  const windowDays = WINDOWS[params.get("window") ?? "30d"] ?? 30;
+  const { days, cap } = resolveRegulatoryWindow(params.get("window"));
   const severityParam = params.get("severity");
   const severities = severityParam
     ? (severityParam.split(",").filter((s): s is RegulatorySeverity => SEVERITIES.includes(s as RegulatorySeverity)))
     : undefined;
 
-  const since = new Date(Date.now() - windowDays * 86_400_000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const store = createSupabaseRegulatoryStore();
   try {
-    const events = await store.listEvents({ sinceDate: since, severities, limit: ROW_CAP });
-    return NextResponse.json(
-      { events },
-      { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" } },
-    );
+    const { events, total } = await store.listEvents({ sinceDate: since, severities, limit: cap });
+    const body: RegulatoryResponse = {
+      events,
+      truncated: isRegulatoryWindowTruncated(events.length, total, cap),
+      total,
+    };
+    return NextResponse.json(body, {
+      headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
+    });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });
   }
