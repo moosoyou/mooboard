@@ -391,6 +391,10 @@ export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
   });
 }
 
+/** Markets `getLatestPair` reads at once — see the note there. Six are
+ *  configured today, so this is a single batch. */
+const LATEST_PAIR_CONCURRENCY = 6;
+
 /**
  * Read the latest two captures per marketplace, hydrated from the ASIN cache.
  *
@@ -426,33 +430,55 @@ export async function getLatestPair(): Promise<{
         (r) => r.marketplace,
       );
 
-  for (const m of [...new Set(targets)]) {
+  /** Newest-first captures for one marketplace: [latest, prior?]. */
+  const readPair = async (m: string): Promise<ShelfCapture[]> => {
     const dates = await recentDates(m, 2);
-    for (const [i, date] of dates.entries()) {
-      const { data, error } = await db()
-        .from("kb_slot")
-        .select("rank,asin")
-        .eq("marketplace", m)
-        .eq("node", NODE)
-        .eq("capture_date", date)
-        .order("rank", { ascending: true });
-      if (error) throw new Error(`kb_slot read failed: ${error.message}`);
-      const slots: ShelfSlot[] = ((data ?? []) as { rank: number; asin: string }[]).map((r) => ({
-        rank: r.rank,
-        asin: r.asin,
-        ...(cache.get(`${m}|${r.asin}`) ?? {}),
-      }));
-      const capture: ShelfCapture = {
-        marketplace: m,
-        node: NODE,
-        date,
-        expectedSlots: DEPTH,
-        slots,
-      };
-      if (i === 0) latest[m] = capture;
-      else prior[m] = capture;
-    }
+    return Promise.all(
+      dates.map(async (date): Promise<ShelfCapture> => {
+        const { data, error } = await db()
+          .from("kb_slot")
+          .select("rank,asin")
+          .eq("marketplace", m)
+          .eq("node", NODE)
+          .eq("capture_date", date)
+          .order("rank", { ascending: true });
+        if (error) throw new Error(`kb_slot read failed: ${error.message}`);
+        const slots: ShelfSlot[] = ((data ?? []) as { rank: number; asin: string }[]).map((r) => ({
+          rank: r.rank,
+          asin: r.asin,
+          ...(cache.get(`${m}|${r.asin}`) ?? {}),
+        }));
+        return { marketplace: m, node: NODE, date, expectedSlots: DEPTH, slots };
+      }),
+    );
+  };
+
+  // CONCURRENT. One after another this was three round trips per market —
+  // six markets, eighteen serial reads — and the ladders route took 7-12 s on
+  // every load in production. Locally the serial loop was ~590 ms of a
+  // ~680 ms read; concurrent, the whole read is ~290 ms, with identical
+  // output. Markets share nothing but the read-only cache map built above, so
+  // there is no ordering dependency between them, and the two dates of one
+  // market are independent once `recentDates` has named them.
+  //
+  // Bounded anyway: the list comes from the ASIN cache, not from MARKETS, so it
+  // is not fixed at six; at most LATEST_PAIR_CONCURRENCY markets (twice that
+  // in slot reads) are in flight at once.
+  //
+  // Results are ASSIGNED in list order, not completion order. `latest`'s key
+  // order is the payload's market order and the route's `capturedAt` (the
+  // first market's date), so letting whichever market answered first go first
+  // would make both vary from one load to the next.
+  const list = [...new Set(targets)];
+  const pairs: ShelfCapture[][] = [];
+  for (let i = 0; i < list.length; i += LATEST_PAIR_CONCURRENCY) {
+    pairs.push(...(await Promise.all(list.slice(i, i + LATEST_PAIR_CONCURRENCY).map(readPair))));
   }
+  list.forEach((m, k) => {
+    const [newest, older] = pairs[k];
+    if (newest) latest[m] = newest;
+    if (older) prior[m] = older;
+  });
   return { latest, prior };
 }
 

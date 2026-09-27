@@ -5,6 +5,7 @@ import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { buildHistory, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
 import { NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { getHistory, HISTORY_WINDOW_DAYS } from "@/lib/kbeauty/shelfStore.supabase";
+import { SHELF_CACHE_CONTROL } from "@/lib/kbeauty/cachePolicy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,9 +92,7 @@ export async function GET(req: NextRequest) {
       runsTruncated: read.runsTruncated,
       nodes: NODES.map((n) => ({ key: n.key, label: n.label })),
     };
-    return NextResponse.json(payload, {
-      headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
-    });
+    return NextResponse.json(payload, { headers: { "Cache-Control": SHELF_CACHE_CONTROL } });
   } catch (e) {
     // A store failure is a failed load, never an empty shelf. Say so — and say
     // which kind: a store that is not set up is not a store that is down.

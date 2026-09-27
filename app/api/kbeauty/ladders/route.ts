@@ -3,6 +3,7 @@ import { LADDERS_5MK, LADDERS_PRIOR } from "@/lib/kbeauty/fixtures/ladders5mk";
 import { aliasesFrom, attributeTitle } from "@/lib/kbeauty/attribution";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { getLatestPair, hasBankedData } from "@/lib/kbeauty/shelfStore.supabase";
+import { SHELF_CACHE_CONTROL } from "@/lib/kbeauty/cachePolicy";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 
 // Node runtime: both the store and the ladder fixture are server-only, so none
@@ -25,6 +26,13 @@ export const maxDuration = 20;
  * up a brand added to universe.ts later, and that exact staleness once hid 10
  * charting SKUs whose brands were already mapped. Re-attributing on every read
  * makes the map the single source of truth and retro-fits the whole history.
+ *
+ * Cached at the edge like the history route (see SHELF_CACHE_CONTROL): the
+ * rows change once a day, and uncached every load paid the full store read.
+ * The fixture carries the same policy; the 500 carries none, so a failed read
+ * cannot outlive the failure. One gap remains: `hasBankedData` reads a store
+ * error as "nothing banked", so a blip at that first step serves — and now
+ * caches — the fixture, which the board at least labels as a demo snapshot.
  */
 function attribute(
   captures: Record<string, ShelfCapture>,
@@ -50,12 +58,15 @@ export async function GET() {
     if (await hasBankedData()) {
       const { latest, prior } = await getLatestPair();
       if (Object.keys(latest).length > 0) {
-        return NextResponse.json({
-          latest: attribute(latest, aliases),
-          prior: attribute(prior, aliases),
-          source: "banked",
-          capturedAt: Object.values(latest)[0]?.date ?? null,
-        });
+        return NextResponse.json(
+          {
+            latest: attribute(latest, aliases),
+            prior: attribute(prior, aliases),
+            source: "banked",
+            capturedAt: Object.values(latest)[0]?.date ?? null,
+          },
+          { headers: { "Cache-Control": SHELF_CACHE_CONTROL } },
+        );
       }
     }
   } catch (e) {
@@ -64,10 +75,13 @@ export async function GET() {
     return NextResponse.json({ error: `store read failed: ${String(e)}` }, { status: 500 });
   }
 
-  return NextResponse.json({
-    latest: attribute(LADDERS_5MK, aliases),
-    prior: attribute(LADDERS_PRIOR, aliases),
-    source: "fixture",
-    capturedAt: LADDERS_5MK.US?.date ?? null,
-  });
+  return NextResponse.json(
+    {
+      latest: attribute(LADDERS_5MK, aliases),
+      prior: attribute(LADDERS_PRIOR, aliases),
+      source: "fixture",
+      capturedAt: LADDERS_5MK.US?.date ?? null,
+    },
+    { headers: { "Cache-Control": SHELF_CACHE_CONTROL } },
+  );
 }
