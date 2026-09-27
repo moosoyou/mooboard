@@ -46,6 +46,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *  fetch here is the same hazard wearing a cron's clothes. */
 const FETCH_TIMEOUT_MS = 20_000;
 
+/** GET JSON. Returns the body; `null` for a definite 404; and `undefined` when
+ *  no answer came back after every retry. The last two are different facts —
+ *  "ChEMBL has no such record" versus "ChEMBL did not reply" — and anything that
+ *  gets carried forward forever must only ever be built from the first. */
 async function getJson(url, tries = 3) {
   for (let i = 0; i < tries; i++) {
     try {
@@ -60,7 +64,7 @@ async function getJson(url, tries = 3) {
     }
     await sleep(400 * (i + 1));
   }
-  return null;
+  return undefined;
 }
 
 /** Run an async fn over items with bounded concurrency. */
@@ -115,10 +119,14 @@ async function resolveMolecule(name) {
   return null;
 }
 
+/** A target's gene and name; `null` when ChEMBL has no such target; and
+ *  `undefined` when the lookup FAILED — never cached, so a later molecule in the
+ *  same run asks again, and the caller can refuse to record a half-read result. */
 async function targetInfo(targetChemblId) {
   if (!targetChemblId) return null;
   if (targetCache.has(targetChemblId)) return targetCache.get(targetChemblId);
   const j = await getJson(`${CHEMBL}/target/${targetChemblId}?format=json`);
+  if (j === undefined) return undefined;
   let info = null;
   if (j) {
     const genes = [];
@@ -133,13 +141,34 @@ async function targetInfo(targetChemblId) {
   return info;
 }
 
+/**
+ * The molecule's targets — or NULL when the lookup itself failed.
+ *
+ * A failed lookup is not an empty answer. When its retries ran out, `getJson`
+ * used to return the same null as a 404, and this read that as "no mechanisms"
+ * and returned [] — and a target lookup that failed the same way was recorded
+ * with gene: null. It now returns `undefined` for "no answer", and either
+ * lookup failing makes this return null. The caller records empty results on purpose (see RECORD IT EVEN WITH NO
+ * MECHANISM), and a recorded asset is never queried again — so one slow
+ * morning at EMBL-EBI would become "ChEMBL has no mechanism for this drug",
+ * permanently. (Checked against the 2026-09 refresh: all 79 of its empty
+ * records are genuine — 78 have no mechanism in ChEMBL, and Autogene
+ * Cevumeran's only mechanism has no target, which the loop below skips by
+ * design. So nothing was lost yet; this closes the path before it happens.)
+ * Returning null leaves the asset unknown, so the next run simply asks again.
+ */
 async function targetsForMolecule(chemblId) {
   const j = await getJson(`${CHEMBL}/mechanism?molecule_chembl_id=${chemblId}&format=json`);
+  if (j === undefined) return null;
   const mechs = j?.mechanisms ?? [];
   const seen = new Set();
   const targets = [];
   for (const m of mechs) {
     const ti = await targetInfo(m.target_chembl_id);
+    // One target that could not be read makes the whole answer partial: it
+    // would be recorded with gene: null and carried forward for good. Refuse
+    // the molecule for this run instead; it stays unknown and is asked again.
+    if (ti === undefined) return null;
     const key = ti?.gene ?? ti?.prefName ?? m.target_chembl_id;
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -206,12 +235,28 @@ async function main() {
   }
   const records = prev && !refreshAll ? { ...prev } : {};
   const carried = Object.keys(records).length;
-  const allUnknown = uniqueAssets.filter(([key]) => !(key in records));
+  // ROTATE THE WINDOW. A name ChEMBL does not know is never recorded, so it
+  // stays unknown — and the list used to come out in pool-completion order,
+  // which is neither stable nor fair. Dead ends accumulated at the front and
+  // pinned the window: every run spent its lookups on the same unresolvable
+  // names, and most of the ~1,390 unknowns were never reached at all. Sorting
+  // makes the order stable, and starting each day's window where the day's
+  // number puts it walks the whole list over a few runs, so everything that
+  // CAN resolve eventually does. A re-run on the same day reuses that day's
+  // window, so it is still deterministic.
+  const sortedUnknown = uniqueAssets
+    .filter(([key]) => !(key in records))
+    .sort(([a], [b]) => a.localeCompare(b));
+  const day = Math.floor(Date.now() / 86_400_000);
+  const windowStart = sortedUnknown.length ? (day * MAX_NEW_PER_RUN) % sortedUnknown.length : 0;
+  const allUnknown = [...sortedUnknown.slice(windowStart), ...sortedUnknown.slice(0, windowStart)];
   const unknown = allUnknown.slice(0, MAX_NEW_PER_RUN);
   const deferred = allUnknown.length - unknown.length;
   console.log(
     `  carried forward ${carried} known assets; ${allUnknown.length} new` +
-      (deferred > 0 ? ` (resolving ${unknown.length} this run, ${deferred} deferred to the next)` : "") +
+      (deferred > 0
+        ? ` (resolving ${unknown.length} this run from #${windowStart} of the sorted list, ${deferred} deferred to later runs)`
+        : "") +
       (refreshAll ? " (REFRESH_ALL: rebuilding from scratch)" : ""),
   );
   let resolved = 0;
@@ -220,6 +265,9 @@ async function main() {
     const chemblId = await resolveMolecule(display);
     if (!chemblId) return;
     const targets = await targetsForMolecule(chemblId);
+    // Lookup failed — leave it unknown so the next run retries, rather than
+    // recording an outage as a fact.
+    if (targets == null) return;
     // RECORD IT EVEN WITH NO MECHANISM. ChEMBL curates structures long before
     // mechanisms: orforglipron, imlunestrant and olomorasib are all IN ChEMBL
     // with zero mechanism records. Dropping them meant re-querying the same dead

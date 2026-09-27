@@ -5,6 +5,19 @@ name: Refresh ChEMBL target snapshot
 # resolved targets actually differ, so no-op days produce no commit/redeploy.
 # The LLM disclosure tier is intentionally NOT scheduled (run `npm run
 # sync:moa:disclosures` manually).
+#
+# Changes land as a pull request for a human to merge, and the PR is touched ONLY
+# when the snapshot actually changed. That second half used to be false, and cost
+# 34 notification emails on one PR (#3, open 2026-08-21 → merged 2026-09-27):
+#   · Each run started from main's snapshot, not the open PR's. The sync carries
+#     forward what it starts from and adds a bounded batch of new lookups, so an
+#     unmerged PR meant every morning restarted from the same stale file, landed a
+#     slightly different batch, and force-pushed a churned PR — no progress, one
+#     email a day. Now a run resumes from the open PR's snapshot (and the sync
+#     rotates its daily window, so the list actually fills in).
+#   · The PR action decides to push by comparing whole trees, so ANY commit to
+#     main made the next run rebase and force-push the PR even with identical
+#     data. Now the action only runs when the snapshot differs from the PR's.
 
 on:
   schedule:
@@ -21,6 +34,9 @@ permissions:
 # action.yml: v7 / v7 / v8 declare `using: node24`.
 jobs:
   sync:
+    # Only from main. A manual dispatch from another branch would start from
+    # that branch's snapshot while the PR it manages targets main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -30,6 +46,41 @@ jobs:
         with:
           node-version: "22"
 
+      # Start where the last run ended. An open refresh PR holds the newest
+      # snapshot; main only gets it when someone merges. The PR is one commit on
+      # top of the main it was cut from, so resume from it ONLY if main's
+      # snapshot is still exactly what that commit started from. If someone has
+      # changed the snapshot on main since — a manual fix, a REFRESH_ALL rebuild
+      # — the PR is stale: start from main and let this run rebuild the PR. (A
+      # union of the two was tried first; it quietly restored any record main
+      # had deliberately dropped, and put the PR's older date and counts back on
+      # top of main's.) Same-repo PRs only: a fork's branch of the same name is
+      # not ours to resume from.
+      - name: Resume from the open refresh PR, if there is one
+        id: resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: automation/refresh-chembl-target-snapshot
+          SNAPSHOT: lib/biopharma/data/moaTargets.generated.json
+        run: |
+          open=$(gh pr list --head "$BRANCH" --base main --state open \
+            --json isCrossRepository --jq '[.[] | select(.isCrossRepository | not)] | length')
+          if [ "$open" = "0" ]; then
+            echo "state=none" >> "$GITHUB_OUTPUT"
+            echo "No open refresh PR — starting from main's snapshot."
+            exit 0
+          fi
+          git fetch --no-tags --depth=2 origin "$BRANCH"
+          git show FETCH_HEAD:"$SNAPSHOT" > "$RUNNER_TEMP/pr-snapshot.json"
+          if git show FETCH_HEAD~1:"$SNAPSHOT" 2>/dev/null | cmp -s - "$SNAPSHOT"; then
+            cp "$RUNNER_TEMP/pr-snapshot.json" "$SNAPSHOT"
+            echo "state=resumed" >> "$GITHUB_OUTPUT"
+            echo "Resuming from the open PR's snapshot."
+          else
+            echo "state=stale" >> "$GITHUB_OUTPUT"
+            echo "main's snapshot changed since the PR was cut — starting from main; the PR will be rebuilt."
+          fi
+
       # The script reads pipeline assets for every bio-* preset ticker from the live
       # site, then resolves the ones it does not already know against ChEMBL.
       # No npm install needed (node builtins only).
@@ -38,9 +89,31 @@ jobs:
           MOOBOARD_URL: https://mooboard.xyz
         run: node scripts/sync-moa-targets.mjs
 
+      # The PR action compares whole trees, not the file: with a PR open, any
+      # commit to main makes it rebase and force-push the branch — an email —
+      # even when the data is identical. Skip it entirely in that case. With no
+      # PR open, or a stale one, it always runs: that is how a new PR opens, a
+      # stale one is rebuilt, and a merged PR's leftover branch is cleaned up.
+      - name: Decide whether the PR needs touching
+        id: decide
+        env:
+          STATE: ${{ steps.resume.outputs.state }}
+          SNAPSHOT: lib/biopharma/data/moaTargets.generated.json
+        run: |
+          if [ "$STATE" = "resumed" ] && cmp -s "$SNAPSHOT" "$RUNNER_TEMP/pr-snapshot.json"; then
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            echo "Snapshot is identical to the open PR's — leaving the PR alone."
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create pull request if the snapshot changed
+        if: steps.decide.outputs.update == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
+          # Explicit, to match the resume step: left empty, the action uses the
+          # checked-out branch as the base.
+          base: main
           add-paths: lib/biopharma/data/moaTargets.generated.json
           branch: automation/refresh-chembl-target-snapshot
           delete-branch: true
