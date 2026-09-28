@@ -26,6 +26,10 @@ export interface BrandAlias {
   alias: string;
   /** The canonical brand this alias resolves to. */
   brand: string;
+  /** `alias` already run through `normalizeAlias`. `aliasesFrom` fills it so
+   *  the matcher normalizes each alias once per table rather than once per
+   *  title; a hand-built table may omit it and pays the old cost. */
+  needle?: string;
 }
 
 export interface Attribution {
@@ -191,8 +195,13 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
   let best: Attribution | null = null;
   let bestLen = 0;
 
-  for (const { alias, brand } of aliases) {
-    const needle = normalizeAlias(alias);
+  for (const { alias, brand, needle: pre } of aliases) {
+    // Two Unicode normalizations and six regex passes per alias, repeated for
+    // every title: re-normalizing here was about two thirds of the matcher's
+    // cost (the history fold alone went 5.4 s → 1.7 s without it). The table
+    // from `aliasesFrom` carries the result; the fallback is the same
+    // transform, so a hand-built table matches identically.
+    const needle = pre ?? normalizeAlias(alias);
     if (!longEnough(needle)) continue;
     // Padding both sides forces whole-word alignment: " hera " will not match
     // inside " meditherapy ".
@@ -206,6 +215,30 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
     }
   }
   return best;
+}
+
+/**
+ * `attributeTitle(title, aliases)?.brand`, memoized by title for the life of
+ * the returned function. Build one per request, next to the alias table it
+ * closes over, so a change to the map can never be answered from a stale memo.
+ *
+ * WHY. The shelf-history fold attributes every titled slot on every banked
+ * day, and the same listing sits on the ladder day after day: on 2026-09-28
+ * the root node's 64-day window held 26,526 titled slot-days but only 1,109
+ * distinct titles. Re-matching each one against the whole alias table on every
+ * sighting was the bulk of a ~25 s uncached read in production. Attribution is
+ * a pure function of (title, table), so the memo cannot change an answer —
+ * only how many times it is computed.
+ */
+export function brandAttributor(aliases: BrandAlias[]): (title: string) => string | null {
+  const memo = new Map<string, string | null>();
+  return (title) => {
+    const hit = memo.get(title);
+    if (hit !== undefined) return hit;
+    const brand = attributeTitle(title, aliases)?.brand ?? null;
+    memo.set(title, brand);
+    return brand;
+  };
 }
 
 /** Flatten a universe into the alias table this module matches against. */
@@ -231,12 +264,16 @@ export function aliasesFrom(
       const banned = new Set((b.neverMatch ?? []).map((x) => normalizeAlias(x)));
       for (const a of [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]) {
         if (!a) continue;
-        if (banned.has(normalizeAlias(a))) continue;
-        out.push({ alias: a, brand: b.brand });
+        const needle = normalizeAlias(a);
+        if (banned.has(needle)) continue;
+        out.push({ alias: a, brand: b.brand, needle });
         // An apostrophe is a spelling choice, not a word break: listings write
         // "d'alba", "dAlba" and "d alba". Register the split form too so the
         // word-boundary matcher sees all three without loosening boundaries.
-        if (/['’]/.test(a)) out.push({ alias: a.replace(/['’]/g, " "), brand: b.brand });
+        if (/['’]/.test(a)) {
+          const split = a.replace(/['’]/g, " ");
+          out.push({ alias: split, brand: b.brand, needle: normalizeAlias(split) });
+        }
       }
     }
   }

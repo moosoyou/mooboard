@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { todayIso } from "../localDate";
+
+const COMPONENTS = path.resolve(__dirname, "../../../components/kbeauty");
+const src = (f: string) => fs.readFileSync(path.join(COMPONENTS, f), "utf8");
+
+describe("todayIso", () => {
+  it("is the local calendar date, zero-padded", () => {
+    // Local-time constructor: whatever zone the suite runs in, this is 9 Feb.
+    // Off UTC these two also rule out a toISOString() version: 00:05 is still
+    // the previous UTC day east of Greenwich (Seoul, where this suite normally
+    // runs), and 23:59 is already the next one west of it. Under TZ=UTC the two
+    // cannot differ, so there this only checks the formatting.
+    expect(todayIso(new Date(2026, 1, 9, 0, 5))).toBe("2026-02-09");
+    expect(todayIso(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31");
+  });
+});
+
+/**
+ * The Silicon2 billboard resolved ownership at a dead ternary pinned to
+ * 2026-07-25 while the Universe panel used the live date, so the two tabs
+ * could name different owners for one brand. Both now take "today" from one
+ * helper; these guards keep a second copy or a pinned date from creeping back.
+ */
+describe("the ownership as-of on the K-Beauty panels", () => {
+  it("comes from the shared helper in both the billboard and the universe panel", () => {
+    for (const f of ["Silicon2Billboard.tsx", "KBeautyUniversePanel.tsx"]) {
+      const s = src(f);
+      expect(s, f).toMatch(/import \{ todayIso \} from "@\/lib\/kbeauty\/localDate"/);
+      expect(s, f).toMatch(/const today = todayIso\(\);/);
+      expect(s, `${f} pins a date literal`).not.toMatch(/["'`]\d{4}-\d{2}-\d{2}["'`]/);
+    }
+  });
+
+  it("is never re-implemented locally in a component", () => {
+    for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx")))
+      expect(src(f), f).not.toMatch(/function todayIso\b/);
+  });
+});

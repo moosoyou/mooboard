@@ -14,6 +14,7 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, railShadow } from "@/lib/kbeauty/signal";
+import { todayIso } from "@/lib/kbeauty/localDate";
 
 /**
  * Silicon2 "Top 10 Brands by Year" — the same table Silicon2 publishes, with
@@ -59,7 +60,13 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
     el.scrollLeft = el.scrollWidth - el.clientWidth;
   }, [lens]);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
-  const today = SILICON2_SOURCE ? "2026-07-25" : "2026-07-25";
+  // Ownership as of TODAY, exactly as the Universe panel resolves it. This
+  // was a dead ternary pinned to 2026-07-25, the date the map's Silicon2 rows
+  // were verified: every mark here would have kept that day's owner through
+  // any sale or listing after it, while a blue ticker claims the brand can be
+  // bought today. The ranking itself does not move with this date — it is
+  // Silicon2's own table through 2Q26 — only who owns each brand does.
+  const today = todayIso();
 
   /** brand → resolution, computed once. */
   const resolved = useMemo(() => {
