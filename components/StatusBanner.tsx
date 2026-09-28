@@ -19,7 +19,8 @@ export function StatusBanner() {
   });
 
   if (!data || dismissed) return null;
-  // Charts are always live (TradingView); only quotes/news depend on a key.
+  // Only quotes/news depend on the key; charts are keyless (Yahoo Finance /
+  // Hyperliquid via /api/candles), so the banner hides once quotes go live.
   if (data.quotes === "live") return null;
 
   return (
@@ -29,7 +30,8 @@ export function StatusBanner() {
         Quotes &amp; news are simulated. Add a free{" "}
         <code className="rounded bg-black/30 px-1">FINNHUB_API_KEY</code> in{" "}
         <code className="rounded bg-black/30 px-1">.env.local</code> and restart to
-        go live. (Charts are already live via TradingView.)
+        go live. (Charts need no key — they already use real Yahoo Finance /
+        Hyperliquid candles.)
       </span>
       <button
         onClick={() => setDismissed(true)}

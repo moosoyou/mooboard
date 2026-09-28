@@ -35,11 +35,9 @@ import { getSecFilingNews } from "./news/secFilings";
 import { isSearchableSymbol, isTickerLikeQuery, mapYahooSearchQuotes } from "./symbolSearch";
 
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY?.trim();
-const TWELVE_KEY = process.env.TWELVEDATA_API_KEY?.trim();
 const UA = "Mozilla/5.0 (compatible; Mooboard/1.0)";
 
 export const hasFinnhub = !!FINNHUB_KEY;
-export const hasTwelve = !!TWELVE_KEY;
 
 /** Simple in-memory TTL cache to respect free-tier rate limits. */
 const MAX_CACHE_ENTRIES = 500;
