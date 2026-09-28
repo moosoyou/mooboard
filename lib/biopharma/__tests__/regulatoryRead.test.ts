@@ -127,11 +127,13 @@ describe("GET /api/biopharma/regulatory", () => {
     expect(callsOf("in")).toEqual([["in", ["severity", ["high"]]]]);
   });
 
-  it("degrades a failed read to an empty, untruncated payload (the meta route carries the honesty)", async () => {
+  // A failed read used to come back as an empty 200 with the public CDN cache
+  // below — "no decisions" for up to 75 minutes after one Supabase blip.
+  it("answers a failed read with an uncached 500, never an empty window", async () => {
     serve({ data: null, error: { message: "boom" }, count: null });
-    const { res, body } = await read("?window=90d");
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ events: [], truncated: false, total: null });
+    const { res } = await read("?window=90d");
+    expect(res.status).toBe(500);
+    expect(res.headers.get("Cache-Control")).toBeNull();
   });
 
   it("keeps the CDN caching the panel relies on", async () => {

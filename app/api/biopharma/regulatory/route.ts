@@ -15,7 +15,9 @@ import { isRegulatoryWindowTruncated, resolveRegulatoryWindow } from "@/lib/biop
  * window held more rows than the cap let through, so the panel can say so
  * instead of presenting a clipped window as complete.
  * Empty bank → `events: []` — the client distinguishes "no decisions" from
- * "couldn't check" via the sibling `/meta` route, never from this payload.
+ * "couldn't check" via the sibling `/meta` route, never from this payload. A
+ * FAILED read is an uncached 500 (the panel's "Couldn't check"), never an
+ * empty window the CDN would then serve as "no decisions".
  *
  * Caching: 15 min at the CDN (per URL, so 30d and 90d cache separately) against
  * a bank the cron refreshes every 6h. The full 90d window is ~115 KB of JSON /

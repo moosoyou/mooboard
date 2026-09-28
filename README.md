@@ -247,7 +247,7 @@ never reach the browser. Display timezone is **KST**.
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
 - **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders, pipeline snapshots; scheduled snapshot jobs)
-- **Vitest** — **911 tests across 78 files**, run with `npm test`. They are
+- **Vitest** — **1,055 tests across 92 files**, run with `npm test`. They are
   weighted toward the places where a wrong answer is worse than no answer:
   brand attribution, ownership resolution, effective dating, and the honest
   states. Several exist because a real product was once credited to the wrong
@@ -287,7 +287,7 @@ still answers 200, with a per-symbol error in its summary).
 
 | Variable | Required? | What uses it |
 | --- | --- | --- |
-| `FINNHUB_API_KEY` | optional — set in Production | live US quotes, news, symbol search, earnings/IPO calendar; without it those are simulated and a DEMO banner says so |
+| `FINNHUB_API_KEY` | optional — set in Production | live US quotes, news, Finnhub symbol search, earnings/IPO calendar; without it quotes, news and calendars are simulated (a DEMO banner says so) and search falls back to Yahoo alone |
 | `SUPABASE_URL` | **Production** | the change-detection store: all six crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change and K-Beauty views read from it |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Production** | the server-only admin key for that store (`server-only` guarded; never reaches the browser) |
 | `CRON_SECRET` | **Production** | Vercel sends it as `Authorization: Bearer …`; every `/api/cron/*` route returns 401 without a match |

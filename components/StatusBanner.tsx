@@ -30,8 +30,8 @@ export function StatusBanner() {
         Quotes &amp; news are simulated. Add a free{" "}
         <code className="rounded bg-black/30 px-1">FINNHUB_API_KEY</code> in{" "}
         <code className="rounded bg-black/30 px-1">.env.local</code> and restart to
-        go live. (Charts need no key — they already use real Yahoo Finance /
-        Hyperliquid candles.)
+        go live. (Charts need no key — they read Yahoo Finance / Hyperliquid
+        candles directly.)
       </span>
       <button
         onClick={() => setDismissed(true)}

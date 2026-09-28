@@ -21,9 +21,14 @@ import { getSupabaseAdmin } from "./supabaseClient";
  *                   ran_at timestamptz default now(), status text,
  *                   fetched int, new int, error text)
  *
- * Reads degrade quietly ([] when Supabase is unconfigured or a query fails),
- * mirroring the snapshot store. Writes throw on hard failure so the cron can
- * log the per-source error in regulatory_runs instead of a false success.
+ * Unconfigured Supabase reads as an empty bank. A FAILED events query throws:
+ * degrading it to [] made the open route serve "no decisions" with a public
+ * 15-minute CDN cache, so one transient Supabase error read as a quiet quarter
+ * for up to 75 minutes. Thrown, it becomes the route's uncached 500 and the
+ * panel's "Couldn't check" state. The run-log read still degrades quietly — the
+ * meta route treats missing runs as unknown, not as healthy. Writes throw on
+ * hard failure so the cron can log the per-source error in regulatory_runs
+ * instead of a false success.
  */
 
 const EVENTS = "regulatory_events";
@@ -127,33 +132,28 @@ export function createSupabaseRegulatoryStore(): SupabaseRegulatoryStore {
     },
 
     async listEvents({ sinceDate, severities, limit }) {
-      const none = { events: [], total: null };
-      if (!db) return none;
-      try {
-        let q = db
-          .from(EVENTS)
-          .select(
-            "natural_key, agency, action_type, severity, drug_name, generic_name, sponsor, ticker, label, indication_text, decision_date, source_name, source_url",
-            // The exact count rides on the same request (Content-Range) and is
-            // what tells a complete window from a clipped one — a row count
-            // can't, see isRegulatoryWindowTruncated.
-            { count: "exact" },
-          )
-          .gte("decision_date", sinceDate)
-          .order("decision_date", { ascending: false })
-          // decision_date alone is not unique (up to 25 rows share a day), so
-          // the rows at the cap boundary had no defined order and could swap in
-          // and out between requests — 13 rows shared 2026-07-24, the date the
-          // old 200-row cap cut through. natural_key is the table's unique key.
-          .order("natural_key", { ascending: true })
-          .limit(limit);
-        if (severities && severities.length > 0) q = q.in("severity", severities);
-        const { data, error, count } = await q;
-        if (error) return none;
-        return { events: (data ?? []).map((r) => fromRow(r as EventRow)), total: count ?? null };
-      } catch {
-        return none;
-      }
+      if (!db) return { events: [], total: null };
+      let q = db
+        .from(EVENTS)
+        .select(
+          "natural_key, agency, action_type, severity, drug_name, generic_name, sponsor, ticker, label, indication_text, decision_date, source_name, source_url",
+          // The exact count rides on the same request (Content-Range) and is
+          // what tells a complete window from a clipped one — a row count
+          // can't, see isRegulatoryWindowTruncated.
+          { count: "exact" },
+        )
+        .gte("decision_date", sinceDate)
+        .order("decision_date", { ascending: false })
+        // decision_date alone is not unique (up to 25 rows share a day), so
+        // the rows at the cap boundary had no defined order and could swap in
+        // and out between requests — 13 rows shared 2026-07-24, the date the
+        // old 200-row cap cut through. natural_key is the table's unique key.
+        .order("natural_key", { ascending: true })
+        .limit(limit);
+      if (severities && severities.length > 0) q = q.in("severity", severities);
+      const { data, error, count } = await q;
+      if (error) throw new Error(`listEvents: ${error.message}`);
+      return { events: (data ?? []).map((r) => fromRow(r as EventRow)), total: count ?? null };
     },
 
     async putRun(run) {
