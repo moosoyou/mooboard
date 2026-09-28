@@ -51,6 +51,9 @@ create table if not exists public.pipeline_run (
   capture_date date not null,
   ran_at       timestamptz not null default now(),
   status       text not null,          -- ok | error | collapsed | empty | baseline
+                                       -- | rebaseline | truncated (paged reader;
+                                       -- plain text, so no migration needed —
+                                       -- see lib/biopharma/pipelineCapture.ts)
   programs     int not null default 0,
   changes      int not null default 0,
   error        text

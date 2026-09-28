@@ -56,6 +56,14 @@ export function PipelineChangesLede({ symbols }: { symbols: string[] }) {
     return dates.length ? dates.sort().at(-1) : null;
   }, [q.data]);
   const scopeLabel = symbols.length ? `${symbols.length} tracked name${symbols.length === 1 ? "" : "s"}` : "covered universe";
+  // Legacy noise the route filtered out (see pipeline-changes/route.ts), limited
+  // to this scope — named so an absent AZN change reads as a rule, not a gap.
+  const suppressed = q.data?.suppressed ?? null;
+  const hiddenSymbols = suppressed
+    ? symbols.length
+      ? suppressed.symbols.filter((s) => symbols.some((t) => t.trim().toUpperCase() === s))
+      : suppressed.symbols
+    : [];
 
   return (
     <section className="rounded-lg border border-border bg-panel-2/40 px-3 py-2">
@@ -135,6 +143,13 @@ export function PipelineChangesLede({ symbols }: { symbols: string[] }) {
             </button>
           )}
         </>
+      )}
+
+      {suppressed && hiddenSymbols.length > 0 && state !== "loading" && state !== "error" && (
+        <p className="mt-1.5 text-micro leading-snug text-text-faint">
+          Not shown: {hiddenSymbols.join(", ")} changes through {suppressed.through} — diffs between old registry reads
+          (a partial 200-trial page, or the wrong sponsor query) that had to be re-baselined, not pipeline movement.
+        </p>
       )}
     </section>
   );

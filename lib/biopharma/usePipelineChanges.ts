@@ -17,6 +17,9 @@ export interface PipelineChangesPayload {
   /** False until scripts/pipeline-tables.sql has been run — "not set up yet",
    *  which is neither an error nor an empty result. */
   provisioned: boolean;
+  /** Legacy single-page-read noise the feed filters out: these symbols'
+   *  changes captured on or before `through`. Null when nothing is filtered. */
+  suppressed: { symbols: string[]; through: string } | null;
 }
 
 /**

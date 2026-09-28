@@ -58,7 +58,28 @@ const SPONSOR_ALIASES: SponsorTarget[] = [
   { symbol: "1177.HK", company: "Sino Biopharm", sponsorQuery: "Chia Tai Tianqing" },
   { symbol: "TEVA", company: "Teva", sponsorQuery: "Teva" },
 ];
-const OVERRIDE = new Map([...FEATURED, ...SPONSOR_ALIASES].map((t) => [t.symbol, t]));
+/**
+ * Sponsor-query CORRECTIONS: tickers dynamic resolution reaches but resolves to
+ * the wrong registry string. Same override mechanics as SPONSOR_ALIASES, but
+ * deliberately NOT part of COVERED_SPONSOR_TICKERS below — they fix how a ticker
+ * resolves, not which tickers the trial-history cron banks. (Putting GSK in the
+ * covered set would add its 162 active trials to that universe; a separate call.)
+ */
+const SPONSOR_QUERY_FIXES: SponsorTarget[] = [
+  // GSK files under its pre-rebrand legal name. Dynamic resolution turned the
+  // profile name "GSK plc" into the query "GSK", which matches only subsidiaries
+  // that mention GSK in their sponsor string — 3 active trials (IDRX, Bellus,
+  // RAPT), so the pipeline showed 3 assets against peers' 70-90. The registry
+  // holds 162 active trials under "GlaxoSmithKline" (measured 2026-09-27).
+  // ViiV Healthcare (GSK's HIV company, 26 active) files under its own name and
+  // stays out: one query per ticker, and the attribution guard is per name.
+  { symbol: "GSK", company: "GSK", sponsorQuery: "GlaxoSmithKline" },
+  // Abbreviation expansion rewrites "Zai Lab Ltd" to the query "Zai Laboratory",
+  // which matches nothing; the registry's sponsor is "Zai Lab (Shanghai) Co.,
+  // Ltd." — 9 active trials (measured 2026-09-27). Empty every day before this.
+  { symbol: "ZLAB", company: "Zai Lab", sponsorQuery: "Zai Lab" },
+];
+const OVERRIDE = new Map([...FEATURED, ...SPONSOR_ALIASES, ...SPONSOR_QUERY_FIXES].map((t) => [t.symbol, t]));
 
 /**
  * The covered-sponsor ticker universe: featured large-caps + verified sponsor

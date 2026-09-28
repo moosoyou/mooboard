@@ -30,7 +30,16 @@ export const maxDuration = 300; // banks a few hundred trials, paced to spare CT
 /** CT.gov pacing: deep-fetch in small concurrent batches with a short gap. */
 const DEEP_CONCURRENCY = 5;
 const DEEP_DELAY_MS = 300;
-/** Pipeline resolution is heavy (≤200 studies/sponsor) — keep its fan-out low. */
+/**
+ * Pipeline resolution reads every active trial per sponsor (pipeline.ts pages
+ * CT.gov; AstraZeneca is 502 trials) — keep its fan-out low. The paged read is
+ * lighter than the old single page (fields-limited: 0.3 MB vs 8.5 MB for AZN)
+ * and did NOT grow this universe: measured 2026-09-28, all 2,525 pipeline NCTs
+ * the paged reader surfaces for the covered tickers were already among the
+ * 2,722 cached in nct_ticker, because the resolver only ever upserts and three
+ * weeks of random 200-trial slices had accumulated to the whole registry. So
+ * stamping and deep-fetch load is unchanged by it.
+ */
 const UNIVERSE_CONCURRENCY = 4;
 /** getTrialStamps caps each call at 100 ids; chunk the universe to match. */
 const STAMP_CHUNK = 100;
@@ -193,7 +202,21 @@ async function runPass() {
   // ?mode=resolve (a separate cron), so a slow CT.gov pipeline scan can never
   // starve or 504 banking. A cold/empty cache self-heals by resolving once here
   // (budgeted).
-  let universe = await withTimeout(store.getUniverseNctIds(), STORE_OP_TIMEOUT_MS, [] as string[]);
+  //
+  // A FAILED cache read is not an empty cache. getUniverseNctIds throws on a
+  // page error (it used to return the pages it had read as the whole universe);
+  // the run still falls back to a budgeted resolve, but reports why, so a
+  // store problem can't hide behind a busy-looking run.
+  const cached = await withTimeout(
+    store.getUniverseNctIds().then(
+      (ids) => ({ ids, error: null as string | null }),
+      (e: unknown) => ({ ids: [] as string[], error: String(e).slice(0, 300) }),
+    ),
+    STORE_OP_TIMEOUT_MS,
+    { ids: [] as string[], error: `nct_ticker read timed out after ${STORE_OP_TIMEOUT_MS}ms` },
+  );
+  const universeReadError = cached.error;
+  let universe = cached.ids;
   let associationsUpserted = 0;
   if (universe.length === 0) {
     const resolved = await resolveUniverse(COVERED_SPONSOR_TICKERS, startedAt + RESOLVE_BUDGET_MS);
@@ -323,6 +346,7 @@ async function runPass() {
     elapsedMs: Date.now() - startedAt,
     associationsUpserted,
     sponsorsUpserted,
+    universeReadError,
   };
 }
 

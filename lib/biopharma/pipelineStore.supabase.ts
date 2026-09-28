@@ -3,6 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "./supabaseClient";
 import type { PipelineChange, PipelineSeverity, ProgramRow } from "./pipelineDiff";
 import type { PipelinePhase } from "./pipelineStats";
+import { PAGED_ONLY_STATUSES, pagedEra, type EraRun, type PagedEra } from "./pipelineCapture";
 
 /**
  * Server-only store for banked pipelines and their diffs. Schema in
@@ -81,7 +82,9 @@ export interface BankedPipelineChange extends PipelineChange {
 export interface PipelineRun {
   symbol: string;
   captureDate: string;
-  status: "ok" | "error" | "collapsed" | "empty" | "baseline";
+  /** `rebaseline` and `truncated` are written only by the paged reader — see
+   *  pipelineCapture.ts for what they mean and why they date the switch. */
+  status: "ok" | "error" | "collapsed" | "empty" | "baseline" | "rebaseline" | "truncated";
   programs: number;
   changes: number;
   error?: string;
@@ -188,20 +191,63 @@ export async function putRun(run: PipelineRun): Promise<void> {
 }
 
 /**
+ * The run-log evidence of when the paged reader took over (see
+ * pipelineCapture.ts). Only the paged-only statuses are read — a handful of rows
+ * at the switch, then only the rare truncated read. Throws on failure: guessing
+ * "no switch yet" would re-baseline sponsors that are already on the new base.
+ */
+export async function getPagedEra(): Promise<PagedEra> {
+  const rows = await pageAll<{ symbol: string; capture_date: string; status: string }>(`${RUNS} era`, (from, to) =>
+    db()
+      .from(RUNS)
+      .select("symbol,capture_date,status", { count: "exact" })
+      .in("status", [...PAGED_ONLY_STATUSES])
+      .order("capture_date", { ascending: true })
+      .order("symbol", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  const runs: EraRun[] = rows.map((r) => ({ symbol: r.symbol, captureDate: r.capture_date, status: r.status }));
+  return pagedEra(runs);
+}
+
+/**
+ * The PostgREST `or` filter that keeps everything EXCEPT `symbols`' changes
+ * captured on or before `through`. Symbols carry dots ("RO.SW", "600276.SS"),
+ * which are reserved in filter syntax, so every list value is double-quoted.
+ * Verified read-only against the live table 2026-09-28 with the nine symbols
+ * the first paged run is expected to re-baseline (the eight over 200 active
+ * trials, plus GSK) through 09-27: 72 of 5,854 rows remain.
+ */
+export function legacyNoiseFilter(exclude: { symbols: string[]; through: string }): string {
+  const list = exclude.symbols.map((v) => `"${v.replace(/"/g, "")}"`).join(",");
+  return `symbol.not.in.(${list}),capture_date.gt.${exclude.through}`;
+}
+
+/**
  * Banked changes, newest first. Throws on a store failure rather than returning
  * [] — the read route turns that into a 500 so the UI can say "couldn't load"
  * instead of a FALSE "no changes". Only a genuinely empty table yields [].
+ *
+ * `exclude` drops `symbols`' changes captured on or before `through` IN the
+ * query, not after it: the legacy noise is ~400 rows a weekday, so filtering a
+ * fetched page of `limit` would leave it nearly empty while real changes sat
+ * just past the cap.
  */
 export async function listChanges(filter: {
   symbols?: string[];
   since?: string;
   severities?: PipelineSeverity[];
+  exclude?: { symbols: string[]; through: string } | null;
   limit: number;
 }): Promise<BankedPipelineChange[]> {
   let q = db().from(CHANGES).select("*");
   if (filter.symbols?.length) q = q.in("symbol", filter.symbols);
   if (filter.since) q = q.gte("detected_at", filter.since);
   if (filter.severities?.length) q = q.in("severity", filter.severities);
+  if (filter.exclude?.symbols.length) {
+    q = q.or(legacyNoiseFilter(filter.exclude));
+  }
   q = q.order("detected_at", { ascending: false }).order("id", { ascending: false }).limit(filter.limit);
   const { data, error } = await q;
   if (error) throw new Error(`${CHANGES} read failed: ${error.message}`);
@@ -224,20 +270,24 @@ export async function listChanges(filter: {
  * Per-symbol capture history from the run log: latest successful capture date
  * and how many distinct successful captures exist (capped at 2 — the UI only
  * needs to know "none", "one, so no diff yet" or "two or more").
+ *
+ * A `rebaseline` restarts the count. It is banked like a baseline and diffed
+ * against nothing, so a symbol whose only capture since is the rebaseline has
+ * NOT been compared yet — counting the legacy captures before it would let the
+ * UI call that "quiet". `truncated` reads were never banked and never count.
  */
 export async function captureSummary(
   symbols: string[],
 ): Promise<Record<string, { latest: string; captures: number }>> {
-  const out: Record<string, { latest: string; captures: number }> = {};
   // An empty list means the WHOLE covered universe, not "nothing". On a
   // baseline day there are no changes to derive symbols from, and summarising
   // only the symbols that had changes reported 45 fresh baselines as "nothing
   // banked". The run log is the source of truth for what was captured.
-  const rows = await pageAll<{ symbol: string; capture_date: string }>(`${RUNS} summary`, (from, to) => {
+  const rows = await pageAll<{ symbol: string; capture_date: string; status: string }>(`${RUNS} summary`, (from, to) => {
     let q = db()
       .from(RUNS)
-      .select("symbol,capture_date", { count: "exact" })
-      .in("status", ["ok", "baseline"]);
+      .select("symbol,capture_date,status", { count: "exact" })
+      .in("status", ["ok", "baseline", "rebaseline"]);
     if (symbols.length > 0) q = q.in("symbol", symbols);
     return q
       .order("symbol", { ascending: true })
@@ -245,14 +295,27 @@ export async function captureSummary(
       .order("id", { ascending: false })
       .range(from, to);
   });
+  return summarizeCaptures(rows);
+}
+
+/** Pure half of captureSummary — exported for tests. */
+export function summarizeCaptures(
+  rows: { symbol: string; capture_date: string; status: string }[],
+): Record<string, { latest: string; captures: number }> {
+  const out: Record<string, { latest: string; captures: number }> = {};
   const seen = new Map<string, Set<string>>();
+  const restart = new Map<string, string>();
   for (const r of rows) {
     const s = seen.get(r.symbol) ?? new Set<string>();
     s.add(r.capture_date);
     seen.set(r.symbol, s);
     if (!out[r.symbol]) out[r.symbol] = { latest: r.capture_date, captures: 0 };
     if (r.capture_date > out[r.symbol].latest) out[r.symbol].latest = r.capture_date;
+    if (r.status === "rebaseline" && r.capture_date > (restart.get(r.symbol) ?? "")) restart.set(r.symbol, r.capture_date);
   }
-  for (const [sym, dates] of seen) out[sym].captures = Math.min(2, dates.size);
+  for (const [sym, dates] of seen) {
+    const from = restart.get(sym) ?? "";
+    out[sym].captures = Math.min(2, [...dates].filter((d) => d >= from).length);
+  }
   return out;
 }

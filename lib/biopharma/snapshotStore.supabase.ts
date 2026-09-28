@@ -138,7 +138,8 @@ export interface SupabaseSnapshotStore extends SnapshotStore {
    * Distinct covered NCT ids from `nct_ticker` — the CACHED universe. The bank
    * cron reads this (fast) instead of re-resolving the full pipeline cold every
    * run; a separate resolver job refreshes the cache. Paginated past PostgREST's
-   * 1000-row cap; degrades to [] when unconfigured or a query fails.
+   * 1000-row cap on a unique order. [] when unconfigured; THROWS when a page
+   * fails — a partial universe would silently drop trials from banking.
    */
   getUniverseNctIds(): Promise<string[]>;
 }
@@ -330,20 +331,46 @@ export function createSupabaseSnapshotStore(): SupabaseSnapshotStore {
     async getUniverseNctIds() {
       const db = getSupabaseAdmin();
       if (!db) return [];
-      try {
-        const ids = new Set<string>();
-        const PAGE = 1000; // PostgREST default max-rows cap — paginate to get all.
-        for (let offset = 0; ; offset += PAGE) {
-          const { data, error } = await db.from(NCT_TICKER).select("nct_id").range(offset, offset + PAGE - 1);
-          if (error) break;
-          const rows = (data as { nct_id: string }[]) ?? [];
-          for (const r of rows) if (r.nct_id) ids.add(r.nct_id.toUpperCase());
-          if (rows.length < PAGE) break;
+      // The two requirements the K-beauty store's pageAll documents, both of
+      // which this read used to miss (nct_ticker is 2,722 rows = 3 pages):
+      //  - ORDER BY A UNIQUE KEY. Offset paging over an unordered select has no
+      //    stable row order between requests, so a row can land on two pages
+      //    and another on none — silently. (nct_id, symbol) is the primary key.
+      //  - FAIL LOUD. A page error used to `break` and return the pages already
+      //    read as if they were the whole universe; the bank run then quietly
+      //    stopped watching every trial on the missing pages. It throws now, and
+      //    the cron reports it and falls back to a fresh resolve.
+      // The exact count is the stop condition, not a short page, and each page
+      // starts where the rows actually read so far end — not at page × PAGE. A
+      // lowered max-rows ceiling answers range(0, 999) with fewer rows; offset
+      // by page number, the read skipped the rest of every page and then ended
+      // on an empty one, another silent partial universe. For the same reason
+      // the two ways the count can't be honoured throw rather than return what
+      // was read: no count at all (it was asked for — without it nothing says
+      // where the table ends), and an empty page before the count is reached.
+      const ids = new Set<string>();
+      const PAGE = 1000;
+      const MAX_PAGES = 50;
+      let read = 0;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const from = read;
+        const { data, error, count } = await db
+          .from(NCT_TICKER)
+          .select("nct_id,symbol", { count: "exact" })
+          .order("nct_id", { ascending: true })
+          .order("symbol", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw new Error(`${NCT_TICKER} universe read failed at page ${page + 1}: ${error.message}`);
+        if (count == null) throw new Error(`${NCT_TICKER} universe read got no exact row count at page ${page + 1}`);
+        const rows = (data as { nct_id: string }[] | null) ?? [];
+        read += rows.length;
+        for (const r of rows) if (r.nct_id) ids.add(r.nct_id.toUpperCase());
+        if (read >= count) return [...ids];
+        if (rows.length === 0) {
+          throw new Error(`${NCT_TICKER} universe short read: ${read} of ${count} rows, then an empty page ${page + 1}`);
         }
-        return [...ids];
-      } catch {
-        return [];
       }
+      throw new Error(`${NCT_TICKER} universe read exceeded ${MAX_PAGES * PAGE} rows — refusing to page further`);
     },
 
     async getStamps(nctIds) {
