@@ -82,9 +82,10 @@ export interface BankedPipelineChange extends PipelineChange {
 export interface PipelineRun {
   symbol: string;
   captureDate: string;
-  /** `rebaseline` and `truncated` are written only by the paged reader — see
-   *  pipelineCapture.ts for what they mean and why they date the switch. */
-  status: "ok" | "error" | "collapsed" | "empty" | "baseline" | "rebaseline" | "truncated";
+  /** `rebaseline`, `reparse` and `truncated` are written only by the paged
+   *  reader — see pipelineCapture.ts for what they mean and why they date the
+   *  switch. */
+  status: "ok" | "error" | "collapsed" | "empty" | "baseline" | "rebaseline" | "reparse" | "truncated";
   programs: number;
   changes: number;
   error?: string;
@@ -271,10 +272,11 @@ export async function listChanges(filter: {
  * and how many distinct successful captures exist (capped at 2 — the UI only
  * needs to know "none", "one, so no diff yet" or "two or more").
  *
- * A `rebaseline` restarts the count. It is banked like a baseline and diffed
- * against nothing, so a symbol whose only capture since is the rebaseline has
- * NOT been compared yet — counting the legacy captures before it would let the
- * UI call that "quiet". `truncated` reads were never banked and never count.
+ * A `rebaseline` or `reparse` restarts the count. Each is banked like a
+ * baseline and diffed against nothing, so a symbol whose only capture since is
+ * one of them has NOT been compared yet — counting the captures before it would
+ * let the UI call that "quiet". `truncated` reads were never banked and never
+ * count.
  */
 export async function captureSummary(
   symbols: string[],
@@ -287,7 +289,7 @@ export async function captureSummary(
     let q = db()
       .from(RUNS)
       .select("symbol,capture_date,status", { count: "exact" })
-      .in("status", ["ok", "baseline", "rebaseline"]);
+      .in("status", ["ok", "baseline", "rebaseline", "reparse"]);
     if (symbols.length > 0) q = q.in("symbol", symbols);
     return q
       .order("symbol", { ascending: true })
@@ -311,7 +313,8 @@ export function summarizeCaptures(
     seen.set(r.symbol, s);
     if (!out[r.symbol]) out[r.symbol] = { latest: r.capture_date, captures: 0 };
     if (r.capture_date > out[r.symbol].latest) out[r.symbol].latest = r.capture_date;
-    if (r.status === "rebaseline" && r.capture_date > (restart.get(r.symbol) ?? "")) restart.set(r.symbol, r.capture_date);
+    const restarts = r.status === "rebaseline" || r.status === "reparse";
+    if (restarts && r.capture_date > (restart.get(r.symbol) ?? "")) restart.set(r.symbol, r.capture_date);
   }
   for (const [sym, dates] of seen) {
     const from = restart.get(sym) ?? "";

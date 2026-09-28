@@ -64,6 +64,13 @@ describe("summarizeCaptures", () => {
       ]).AZN,
     ).toEqual({ latest: "2026-09-30", captures: 2 });
   });
+
+  it("restarts the count at a reparse too — it is a new base, not a comparison", () => {
+    const legacy = ["2026-09-26", "2026-09-27", "2026-09-28"].map((d) => ({ symbol: "ARGX", capture_date: d, status: "ok" }));
+    expect(summarizeCaptures([...legacy, { symbol: "ARGX", capture_date: "2026-09-29", status: "reparse" }])).toEqual({
+      ARGX: { latest: "2026-09-29", captures: 1 },
+    });
+  });
 });
 
 describe("legacyNoiseFilter", () => {

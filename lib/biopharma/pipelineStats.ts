@@ -117,11 +117,22 @@ export function normalizePhase(phases: string[]): PipelinePhase {
 
 const COMPARATOR_RE = /\b(placebo|saline|standard of care|best supportive|vehicle|sham|matching)\b/i;
 
+/**
+ * Intervention types that carry an experimental asset. CT.gov v2 sends enum
+ * values — DRUG, BIOLOGICAL, GENETIC, COMBINATION_PRODUCT — so the pattern has
+ * to accept the underscore. It was written as "combination product" and never
+ * matched: every drug-device combination was dropped, which is why Halozyme
+ * (its one active Phase 3, XYOSTED, is a COMBINATION_PRODUCT) read as an empty
+ * pipeline, and AZN, Roche, GSK, argenx and Otsuka lost trials too (measured
+ * 2026-09-28). The space form stays accepted for the v1-style labels in fixtures.
+ */
+export const DRUG_TYPE_RE = /drug|biological|combination[ _]product|genetic/i;
+
 /** Pick the experimental asset from a trial's interventions: first drug/biological
  * that isn't a comparator. Returns null for non-drug studies (devices, behavioral). */
 export function pickAsset(interventions: { name: string; type: string }[]): string | null {
   const drugs = interventions.filter(
-    (i) => /drug|biological|combination product|genetic/i.test(i.type ?? "") && i.name && !COMPARATOR_RE.test(i.name),
+    (i) => DRUG_TYPE_RE.test(i.type ?? "") && i.name && !COMPARATOR_RE.test(i.name),
   );
   return drugs[0]?.name?.trim() ?? null;
 }
