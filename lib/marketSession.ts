@@ -5,7 +5,7 @@
  * heatmap region), with neutral wording when the market can't be determined.
  */
 
-import { EXCHANGE_HOLIDAYS, APPROXIMATE_MARKETS } from "./marketHolidays.generated";
+import { EXCHANGE_HOLIDAYS, APPROXIMATE_YEARS, HOLIDAY_HORIZON } from "./marketHolidays.generated";
 
 export type MarketId = "us" | "hk" | "cn" | "kr" | "jp" | "fx" | "crypto" | "commodity";
 
@@ -14,8 +14,10 @@ export interface SessionInfo {
   label: string;
   /** open = trading now, closed = outside hours, na = not applicable/neutral. */
   state: "open" | "closed" | "na";
-  /** True when the holiday calendar for this market is a known approximation
-   * (CN: public holidays only, missing the yearly State-Council swaps). */
+  /** True when the holiday calendar for this market-year is a known
+   * approximation: a CN/KR year the exchange hasn't published a list for yet
+   * (rules miss bridge/substitute/election days), or a date outside the
+   * generated horizon (no holiday data at all). */
   approx?: boolean;
 }
 
@@ -25,10 +27,21 @@ export interface SessionInfo {
 const HOLIDAY_SETS: Partial<Record<MarketId, Set<string>>> = Object.fromEntries(
   Object.entries(EXCHANGE_HOLIDAYS).map(([id, dates]) => [id, new Set(dates)]),
 );
-const APPROX_MARKETS = new Set<string>(APPROXIMATE_MARKETS);
+const APPROX_YEARS: Partial<Record<MarketId, Set<number>>> = Object.fromEntries(
+  Object.entries(APPROXIMATE_YEARS).map(([id, years]) => [id, new Set(years)]),
+);
 
 function isExchangeHoliday(id: MarketId, localDate: string): boolean {
   return HOLIDAY_SETS[id]?.has(localDate) ?? false;
+}
+
+/** Whether the holiday gate for this market-local date is only approximate.
+ * Per YEAR, not per market: CN 2026 comes verbatim from SSE's notice and is
+ * exact, while CN 2027 is rule-derived until SSE publishes in December. */
+function holidaysApprox(id: MarketId, localDate: string): boolean {
+  const year = Number(localDate.slice(0, 4));
+  if (year < HOLIDAY_HORIZON.start || year > HOLIDAY_HORIZON.end) return true; // no data at all
+  return APPROX_YEARS[id]?.has(year) ?? false;
 }
 
 interface MarketDef {
@@ -45,7 +58,10 @@ const EQUITY: Record<"us" | "hk" | "cn" | "kr" | "jp", MarketDef> = {
   hk: { label: "Hong Kong equities", tz: "Asia/Hong_Kong", windows: [[570, 960]] }, // 9:30–16:00
   cn: { label: "China A-shares", tz: "Asia/Shanghai", windows: [[570, 900]] }, // 9:30–15:00
   kr: { label: "Korea equities", tz: "Asia/Seoul", windows: [[540, 930]] }, // 9:00–15:30
-  jp: { label: "Japan equities", tz: "Asia/Tokyo", windows: [[540, 900]] }, // 9:00–15:00
+  // TSE moved the afternoon close from 15:00 to 15:30 on 2024-11-05 (arrowhead
+  // upgrade; 15:25–15:30 is the new closing auction). Morning 9:00–11:30,
+  // afternoon 12:30–15:30 — https://www.jpx.co.jp/english/equities/trading/domestic/01.html
+  jp: { label: "Japan equities", tz: "Asia/Tokyo", windows: [[540, 930]] }, // 9:00–15:30
 };
 
 function localParts(tz: string, now: Date): { wd: string; mins: number; date: string } {
@@ -72,9 +88,9 @@ function equitySession(id: MarketId, m: MarketDef, now: Date): SessionInfo {
   const weekend = wd === "Sat" || wd === "Sun";
   const holiday = isExchangeHoliday(id, date);
   const open = !weekend && !holiday && m.windows.some(([s, e]) => mins >= s && mins < e);
-  const approx = APPROX_MARKETS.has(id);
-  // CN's set is public-holidays-only (no yearly makeup-weekend swaps) — say so
-  // rather than imply false precision.
+  const approx = holidaysApprox(id, date);
+  // A rule-derived CN/KR year misses the bridge/substitute days the exchange
+  // announces later — say so rather than imply false precision.
   const label = `${m.label}: ${open ? "Open" : "Closed"}${approx ? " · holidays approx" : ""}`;
   return { label, state: open ? "open" : "closed", ...(approx ? { approx: true } : {}) };
 }
