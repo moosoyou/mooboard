@@ -67,7 +67,15 @@ export interface RegulatoryRunMeta {
 }
 
 export interface RegulatoryResponse {
+  /** Newest first (decision_date desc, natural_key asc), at most the window's
+   * server cap — see `regulatoryWindow.ts`. */
   events: RegulatoryEvent[];
+  /** True only when the window holds more rows than were served: `events` is
+   * then the most recent slice, and the UI must say so. */
+  truncated: boolean;
+  /** Exact number of banked rows in the window before the cap; null when the
+   * store couldn't report one. */
+  total: number | null;
 }
 
 export interface RegulatoryMetaResponse {

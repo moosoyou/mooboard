@@ -92,8 +92,15 @@ export interface SupabaseRegulatoryStore {
    */
   putEvents(events: RegulatoryEvent[]): Promise<number>;
   /** Read banked events with decision_date >= sinceDate (yyyy-mm-dd), newest
-   * first. Server-fixed cap; optional severity floor. Degrades to []. */
-  listEvents(opts: { sinceDate: string; severities?: RegulatorySeverity[]; limit: number }): Promise<RegulatoryEvent[]>;
+   * first (natural_key breaks date ties). Server-fixed cap; optional severity
+   * floor. `total` is the exact row count for the filter BEFORE the cap (null
+   * if the server didn't report one) — the caller's only honest way to tell a
+   * complete window from a clipped one. Degrades to { events: [], total: null }. */
+  listEvents(opts: {
+    sinceDate: string;
+    severities?: RegulatorySeverity[];
+    limit: number;
+  }): Promise<{ events: RegulatoryEvent[]; total: number | null }>;
   /** Append one ingestion run-log row. Throws on hard failure. */
   putRun(run: { source: string; status: "ok" | "error"; fetched: number; new: number; error: string | null }): Promise<void>;
   /** Latest run per source, for the meta route's freshness states. Degrades to []. */
@@ -120,22 +127,32 @@ export function createSupabaseRegulatoryStore(): SupabaseRegulatoryStore {
     },
 
     async listEvents({ sinceDate, severities, limit }) {
-      if (!db) return [];
+      const none = { events: [], total: null };
+      if (!db) return none;
       try {
         let q = db
           .from(EVENTS)
           .select(
             "natural_key, agency, action_type, severity, drug_name, generic_name, sponsor, ticker, label, indication_text, decision_date, source_name, source_url",
+            // The exact count rides on the same request (Content-Range) and is
+            // what tells a complete window from a clipped one — a row count
+            // can't, see isRegulatoryWindowTruncated.
+            { count: "exact" },
           )
           .gte("decision_date", sinceDate)
           .order("decision_date", { ascending: false })
+          // decision_date alone is not unique (up to 25 rows share a day), so
+          // the rows at the cap boundary had no defined order and could swap in
+          // and out between requests — 13 rows shared 2026-07-24, the date the
+          // old 200-row cap cut through. natural_key is the table's unique key.
+          .order("natural_key", { ascending: true })
           .limit(limit);
         if (severities && severities.length > 0) q = q.in("severity", severities);
-        const { data, error } = await q;
-        if (error) return [];
-        return (data ?? []).map((r) => fromRow(r as EventRow));
+        const { data, error, count } = await q;
+        if (error) return none;
+        return { events: (data ?? []).map((r) => fromRow(r as EventRow)), total: count ?? null };
       } catch {
-        return [];
+        return none;
       }
     },
 
