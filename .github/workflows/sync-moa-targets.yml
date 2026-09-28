@@ -38,6 +38,10 @@ jobs:
     # that branch's snapshot while the PR it manages targets main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # The sync stops itself inside this: LOOKUP_BUDGET_MS + IN_FLIGHT_GRACE_MS in
+    # scripts/sync-moa-budget.mjs (15 + 3 min) leave room for the steps around
+    # it, so a slow ChEMBL ends in a smaller PR, not a cancelled run that banks
+    # nothing. Change the two together; moaSyncBudget.test.ts checks them.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
