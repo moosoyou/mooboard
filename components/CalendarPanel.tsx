@@ -43,7 +43,12 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
 
   const earnings = useEarningsCalendar(grid.from, grid.to);
   const ipos = useIpoCalendar(grid.from, grid.to);
-  const loading = tab === "earnings" ? earnings.isLoading : ipos.isLoading;
+  const activeQuery = tab === "earnings" ? earnings : ipos;
+  const loading = activeQuery.isLoading;
+  // /api/calendar 500s rather than serve mock or silently truncated rows, so
+  // an error must read as "couldn't load" — an empty grid would read as a
+  // quiet month. Errored data (even a stale earlier success) is not shown.
+  const failed = activeQuery.isError;
 
   // `meta` is the per-row detail WITHOUT the leading ticker (the ticker is shown
   // separately). Earnings carries timing/EPS only — the company name is resolved
@@ -146,88 +151,115 @@ export function CalendarPanel({ onSelect }: { onSelect: (s: string) => void }) {
         </div>
       </div>
 
-      {/* Weekday header */}
-      <div className="grid grid-cols-7 border-b border-border">
-        {WEEKDAYS.map((w) => (
-          <div key={w} className="px-2 py-1 text-label uppercase tracking-wider text-text-faint">
-            {w}
-          </div>
-        ))}
-      </div>
-
-      {/* Grid */}
-      <div
-        className="grid flex-1 grid-cols-7 gap-px overflow-y-auto bg-border"
-        style={{ gridAutoRows: "minmax(0, 1fr)" }}
-      >
-        {grid.cells.map((d) => {
-          const key = iso(d);
-          const inMonth = d.getMonth() === grid.month;
-          const isToday = key === todayIso;
-          const events = byDate.get(key) ?? [];
-          const hasEvents = events.length > 0;
-          return (
-            <div
-              key={key}
-              onClick={() => hasEvents && setSelectedDate(key)}
-              aria-current={isToday ? "date" : undefined}
-              className={`relative flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
-                isToday
-                  ? "bg-accent/10 ring-1 ring-inset ring-accent/50"
-                  : inMonth
-                    ? "bg-panel"
-                    : "bg-panel/40"
-              } ${hasEvents ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
-            >
-              <div
-                className={`num text-data ${
-                  isToday
-                    ? "inline-flex h-5 w-5 items-center justify-center self-start rounded-full bg-accent font-bold text-black"
-                    : inMonth
-                      ? "text-text-dim"
-                      : "text-text-faint"
-                }`}
-              >
-                {d.getDate()}
+      {failed ? (
+        // Couldn't load ≠ nothing scheduled: the grid is replaced, not left
+        // empty, so a failed month can never pass for a quiet one (same
+        // discipline as the pipeline and universe-change panes).
+        <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
+          <p className="text-xs text-text-dim">
+            Couldn&apos;t load the {tab === "earnings" ? "earnings" : "IPO"} calendar right now.
+          </p>
+          <p className="mt-1 text-data text-text-faint">
+            {/* One template string: split across JSX text + entities, the
+                space before "this month" was dropped at compile time. */}
+            {`The Finnhub feed failed or came back incomplete — this isn’t “no ${
+              tab === "earnings" ? "reports" : "IPOs"
+            } this month”.`}
+          </p>
+          <button
+            onClick={() => activeQuery.refetch()}
+            disabled={activeQuery.isFetching}
+            className="mt-3 rounded border border-border px-2.5 py-1 text-label uppercase tracking-wider text-text-dim hover:border-border-strong hover:text-text disabled:opacity-50"
+          >
+            {activeQuery.isFetching ? "Retrying…" : "↻ Retry"}
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Weekday header */}
+          <div className="grid grid-cols-7 border-b border-border">
+            {WEEKDAYS.map((w) => (
+              <div key={w} className="px-2 py-1 text-label uppercase tracking-wider text-text-faint">
+                {w}
               </div>
-              <div className="flex flex-col gap-0.5 overflow-hidden">
-                {events.slice(0, 4).map((ev, i) => (
-                  <button
-                    key={`${ev.symbol}-${i}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelect(ev.symbol);
-                    }}
-                    title={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
-                    aria-label={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
-                    className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-label font-semibold hover:brightness-110 ${
-                      tab === "ipo"
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-accent-2 bg-accent-2/15 text-accent-2"
+            ))}
+          </div>
+
+          {/* Grid */}
+          <div
+            className="grid flex-1 grid-cols-7 gap-px overflow-y-auto bg-border"
+            style={{ gridAutoRows: "minmax(0, 1fr)" }}
+          >
+            {grid.cells.map((d) => {
+              const key = iso(d);
+              const inMonth = d.getMonth() === grid.month;
+              const isToday = key === todayIso;
+              const events = byDate.get(key) ?? [];
+              const hasEvents = events.length > 0;
+              return (
+                <div
+                  key={key}
+                  onClick={() => hasEvents && setSelectedDate(key)}
+                  aria-current={isToday ? "date" : undefined}
+                  className={`relative flex min-h-[84px] flex-col gap-0.5 overflow-hidden p-1.5 ${
+                    isToday
+                      ? "bg-accent/10 ring-1 ring-inset ring-accent/50"
+                      : inMonth
+                        ? "bg-panel"
+                        : "bg-panel/40"
+                  } ${hasEvents ? "cursor-pointer hover:bg-panel-2/60" : ""}`}
+                >
+                  <div
+                    className={`num text-data ${
+                      isToday
+                        ? "inline-flex h-5 w-5 items-center justify-center self-start rounded-full bg-accent font-bold text-black"
+                        : inMonth
+                          ? "text-text-dim"
+                          : "text-text-faint"
                     }`}
                   >
-                    {ev.symbol}
-                  </button>
-                ))}
-                {events.length > 4 && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedDate(key);
-                    }}
-                    className="px-1 text-left text-label font-medium text-text-dim hover:text-text"
-                  >
-                    +{events.length - 4} more
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                    {d.getDate()}
+                  </div>
+                  <div className="flex flex-col gap-0.5 overflow-hidden">
+                    {events.slice(0, 4).map((ev, i) => (
+                      <button
+                        key={`${ev.symbol}-${i}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelect(ev.symbol);
+                        }}
+                        title={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
+                        aria-label={`${ev.symbol}${ev.meta ? ` · ${ev.meta}` : ""}`}
+                        className={`num truncate rounded border-l-2 px-1 py-0.5 text-left text-label font-semibold hover:brightness-110 ${
+                          tab === "ipo"
+                            ? "border-accent bg-accent/15 text-accent"
+                            : "border-accent-2 bg-accent-2/15 text-accent-2"
+                        }`}
+                      >
+                        {ev.symbol}
+                      </button>
+                    ))}
+                    {events.length > 4 && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedDate(key);
+                        }}
+                        className="px-1 text-left text-label font-medium text-text-dim hover:text-text"
+                      >
+                        +{events.length - 4} more
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* Day detail overlay */}
-      {selectedDate && (
+      {selectedDate && !failed && (
         <div
           className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onClick={() => setSelectedDate(null)}
