@@ -247,7 +247,7 @@ never reach the browser. Display timezone is **KST**.
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
 - **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders, pipeline snapshots; scheduled snapshot jobs)
-- **Vitest** — **1,055 tests across 92 files**, run with `npm test`. They are
+- **Vitest** — **1,064 tests across 92 files**, run with `npm test`. They are
   weighted toward the places where a wrong answer is worse than no answer:
   brand attribution, ownership resolution, effective dating, and the honest
   states. Several exist because a real product was once credited to the wrong

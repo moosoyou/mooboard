@@ -57,6 +57,9 @@ function universe(): string[] {
  *   rebaseline — the prior capture isn't a like-for-like base (a legacy
  *                single-page read of a sponsor over 200 trials, or a sponsor
  *                whose query was corrected). Today's read becomes the base.
+ *   reparse    — the prior capture predates the combination-product parser
+ *                fix, so it names this sponsor's assets differently. Today's
+ *                read becomes the base; earlier changes stay in the feed.
  * Each is recorded in pipeline_run so the UI can tell "no change" from "not
  * read", and `?dry=1` runs the whole thing without writing.
  *

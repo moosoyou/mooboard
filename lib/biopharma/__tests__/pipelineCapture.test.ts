@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGACY_PAGE_CAP,
+  PARSER_REPARSE,
   isPagedCapture,
   legacyNoise,
   pagedEra,
@@ -276,5 +277,90 @@ describe("legacyNoise", () => {
       { symbol: "GSK", captureDate: "2026-10-01", status: "rebaseline" },
     ]);
     expect(legacyNoise(era)).toEqual({ symbols: ["AZN", "GSK", "PFE"], through: "2026-09-29" });
+  });
+});
+
+describe("planCapture — the combination-product parser fix", () => {
+  const argx = (n: number, start = 0) => rows(n, start).map((r) => ({ ...r, symbol: "ARGX" }));
+  const BEFORE = PARSER_REPARSE.before;
+
+  it("lists only sponsors whose read changed and that have banked history", () => {
+    for (const s of ["JNJ", "4578.T", "ARGX", "MRK.DE"]) expect(PARSER_REPARSE.symbols.has(s), s).toBe(true);
+    // Nothing was ever banked for these, so they baseline on their own.
+    expect(PARSER_REPARSE.symbols.has("HALO")).toBe(false);
+    expect(PARSER_REPARSE.symbols.has("ZLAB")).toBe(false);
+  });
+
+  it("re-parses a listed sponsor under the old cap instead of diffing its old-parser prior", () => {
+    const plan = planCapture({
+      symbol: "ARGX",
+      next: argx(36),
+      coverage: full(44),
+      prior: { captureDate: "2026-09-28", rows: argx(33) },
+      era: NO_ERA,
+    });
+    expect(plan.status).toBe("reparse");
+    expect(plan.bank).toBe(true);
+    expect(plan.changes).toEqual([]);
+    expect(plan.note).toMatch(/combination-product parser fix/);
+  });
+
+  it("lets a legacy re-baseline win for a listed sponsor over the cap — its history is noise anyway", () => {
+    const plan = planCapture({
+      symbol: "AZN",
+      next: rows(310),
+      coverage: full(502),
+      prior: { captureDate: "2026-09-28", rows: rows(137) },
+      era: NO_ERA,
+    });
+    expect(plan.status).toBe("rebaseline");
+  });
+
+  it("diffs a listed sponsor normally once its prior was written by the fixed parser", () => {
+    const era = pagedEra([{ symbol: "ARGX", captureDate: BEFORE, status: "reparse" }]);
+    const plan = planCapture({
+      symbol: "ARGX",
+      next: [...argx(36), ...argx(1, 99)],
+      coverage: full(45),
+      prior: { captureDate: BEFORE, rows: argx(36) },
+      era,
+    });
+    expect(plan.status).toBe("ok");
+    expect(plan.changes.map((c) => c.kind)).toEqual(["asset_new"]);
+  });
+
+  it("never touches a sponsor the fix did not change", () => {
+    const plan = planCapture({
+      symbol: "VRTX",
+      next: rows(20),
+      coverage: full(60),
+      prior: { captureDate: "2026-09-28", rows: rows(20) },
+      era: NO_ERA,
+    });
+    expect(plan.status).toBe("ok");
+  });
+
+  it("vouches for a switch-day reparse, so a sponsor at the cap that crosses it next day is not re-baselined", () => {
+    // JNJ sat at 196 active trials on the switch day. Without the reparse
+    // vouching for that capture, the strictly-after rule would call it legacy,
+    // and crossing 200 the next day would re-baseline it and swallow a day.
+    const era = pagedEra([
+      { symbol: "AZN", captureDate: BEFORE, status: "rebaseline" },
+      { symbol: "JNJ", captureDate: BEFORE, status: "reparse" },
+    ]);
+    expect(isPagedCapture("JNJ", BEFORE, era)).toBe(true);
+    expect(priorTrust("JNJ", BEFORE, 203, era)).toEqual({ trusted: true });
+  });
+
+  it("keeps a re-parsed sponsor's earlier changes in the feed — only re-baselines are legacy noise", () => {
+    const era = pagedEra([
+      { symbol: "AZN", captureDate: BEFORE, status: "rebaseline" },
+      { symbol: "ARGX", captureDate: BEFORE, status: "reparse" },
+      { symbol: "JNJ", captureDate: BEFORE, status: "reparse" },
+    ]);
+    expect(legacyNoise(era)).toEqual({ symbols: ["AZN"], through: BEFORE });
+    // A reparse alone still dates the switch, but suppresses nothing.
+    expect(legacyNoise(pagedEra([{ symbol: "ARGX", captureDate: BEFORE, status: "reparse" }]))).toBeNull();
+    expect(pagedEra([{ symbol: "ARGX", captureDate: BEFORE, status: "reparse" }]).since).toBe(BEFORE);
   });
 });

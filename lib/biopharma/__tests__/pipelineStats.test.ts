@@ -17,6 +17,13 @@ describe("pickAsset", () => {
     expect(pickAsset([{ name: "Placebo", type: "Drug" }, { name: "Tirzepatide", type: "Drug" }])).toBe("Tirzepatide");
     expect(pickAsset([{ name: "Pembrolizumab", type: "Biological" }])).toBe("Pembrolizumab");
   });
+  // CT.gov v2 sends the enum COMBINATION_PRODUCT; the old pattern only knew the
+  // spaced label, so Halozyme's one active Phase 3 (XYOSTED) never counted.
+  it("counts a drug-device combination product, in CT.gov's enum form and the spaced label", () => {
+    expect(pickAsset([{ name: "Testosterone Enanthate", type: "COMBINATION_PRODUCT" }])).toBe("Testosterone Enanthate");
+    expect(pickAsset([{ name: "Efgartigimod PH20 SC", type: "Combination Product" }])).toBe("Efgartigimod PH20 SC");
+    expect(pickAsset([{ name: "Autoinjector", type: "DEVICE" }, { name: "OPF-310", type: "COMBINATION_PRODUCT" }])).toBe("OPF-310");
+  });
   it("returns null for non-drug studies", () => {
     expect(pickAsset([{ name: "Mobile EEG", type: "Device" }])).toBeNull();
     expect(pickAsset([{ name: "Cognitive Therapy", type: "Behavioral" }])).toBeNull();

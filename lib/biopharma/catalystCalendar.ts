@@ -9,6 +9,7 @@ import { catalystStats, filterForwardCalendarRows, startOfUtcDayMs } from "./cat
 import { seedRows, seededLanes } from "./catalystSeed";
 import { resolveCompanyProfile } from "../providers";
 import { distinctiveAnchor, priorityForPhase, shouldQueryCatalysts, sponsorMatches, sponsorQuery } from "./catalystResolve";
+import { DRUG_TYPE_RE } from "./pipelineStats";
 
 interface SponsorTarget {
   symbol: string;
@@ -130,7 +131,9 @@ function timingLabel(raw: string | undefined): string {
 
 function assetFrom(study: ClinicalTrialsStudy): string | null {
   const interventions = study.protocolSection?.armsInterventionsModule?.interventions ?? [];
-  const drug = interventions.find((i) => /drug|biological|combination product/i.test(i.type ?? "")) ?? interventions[0];
+  // Same intervention-type rule as the pipeline matrix (pipelineStats.ts), so a
+  // drug-device combination names the same asset in both places.
+  const drug = interventions.find((i) => DRUG_TYPE_RE.test(i.type ?? "")) ?? interventions[0];
   return drug?.name ?? null;
 }
 

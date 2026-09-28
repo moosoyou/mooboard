@@ -37,6 +37,18 @@ import type { PipelineCoverage } from "./pipelineStats";
  *    capture is vouched for only by a rebaseline — see below), re-baseline it
  *    with a false "different query" note, and name it as legacy noise forever.
  *
+ * 4. ASSET PARSER CHANGED. pickAsset's intervention-type pattern never matched
+ *    CT.gov's COMBINATION_PRODUCT (see DRUG_TYPE_RE in pipelineStats.ts), so
+ *    every drug-device combination was dropped until the fix. Fixing it changes
+ *    what a read yields for the sponsors that run such trials — new assets, and
+ *    renames where a combination is now the first drug listed. Diffed across the
+ *    fix, that is a one-off wave of false "asset new/gone". Those sponsors are
+ *    banked once as `reparse`: a new diff base, no changes. Unlike `rebaseline`,
+ *    it does NOT mark the sponsor's earlier changes as noise — its legacy diffs
+ *    compared like with like (the parser was consistently wrong on both sides),
+ *    so they stay in the feed. When a sponsor needs both, `rebaseline` wins: its
+ *    legacy history is noise for the other reason.
+ *
  * HOW A LEGACY CAPTURE IS RECOGNISED WITHOUT A SCHEMA CHANGE. pipeline_run has
  * no reader-version column, and the old reader's captures look like any other.
  * Nor does a banked capture show the cap it was read at: the attribution guard
@@ -90,8 +102,30 @@ export const LEGACY_PAGE_CAP = 200;
  */
 export const SPONSOR_REMAPPED: ReadonlySet<string> = new Set(["GSK"]);
 
+/**
+ * Tickers whose read changes under the combination-product fix (header, case 4),
+ * with every capture dated before `before` made by the old parser. Measured
+ * 2026-09-28 by reading all 50 covered tickers under both patterns (production
+ * on the old one, the fix locally, same paged reader): programs changed for
+ * JNJ (+1 -2), RO.SW (+3 -2), AZN (+12 -1), GSK (+5 -1), 4578.T (+1), ARGX (+3),
+ * MRK.DE (+1 -1), HALO (0 -> 1) and ZLAB (+1); the other 41 were identical.
+ * HALO and ZLAB are left out for the reason ZLAB is left out of
+ * SPONSOR_REMAPPED: nothing was ever banked for them, so they simply baseline.
+ * AZN, GSK and (while it holds more than 200 trials) RO.SW re-baseline anyway.
+ *
+ * `before` is the first capture date the fixed parser can write: the fix
+ * deployed 2026-09-28 ahead of that evening's 22:30 UTC run, whose capture date
+ * is the KST day, 2026-09-29. A capture on or after it is trusted as usual —
+ * which also means this set cannot carry a LATER parser change; give that its
+ * own date.
+ */
+export const PARSER_REPARSE: { before: string; symbols: ReadonlySet<string> } = {
+  before: "2026-09-29",
+  symbols: new Set(["JNJ", "RO.SW", "AZN", "GSK", "4578.T", "ARGX", "MRK.DE"]),
+};
+
 /** Run statuses only the paged reader writes — the evidence the switch happened. */
-export const PAGED_ONLY_STATUSES = ["rebaseline", "truncated"] as const;
+export const PAGED_ONLY_STATUSES = ["rebaseline", "truncated", "reparse"] as const;
 
 export interface EraRun {
   symbol: string;
@@ -105,25 +139,35 @@ export interface PagedEra {
   since: string | null;
   /** Each re-baselined symbol's FIRST rebaseline capture date. */
   rebaselined: Map<string, string>;
+  /** Each re-parsed symbol's FIRST reparse capture date. Vouches for the
+   *  capture like a rebaseline does, but is never legacy noise. */
+  reparsed?: Map<string, string>;
 }
 
 export function pagedEra(runs: EraRun[]): PagedEra {
   let since: string | null = null;
   const rebaselined = new Map<string, string>();
+  const reparsed = new Map<string, string>();
   for (const r of runs) {
     if (!(PAGED_ONLY_STATUSES as readonly string[]).includes(r.status)) continue;
     if (since == null || r.captureDate < since) since = r.captureDate;
-    if (r.status !== "rebaseline") continue;
-    const first = rebaselined.get(r.symbol);
-    if (first == null || r.captureDate < first) rebaselined.set(r.symbol, r.captureDate);
+    const into = r.status === "rebaseline" ? rebaselined : r.status === "reparse" ? reparsed : null;
+    if (!into) continue;
+    const first = into.get(r.symbol);
+    if (first == null || r.captureDate < first) into.set(r.symbol, r.captureDate);
   }
-  return { since, rebaselined };
+  return { since, rebaselined, reparsed };
 }
 
 /** Was this banked capture made by the paged reader? */
 export function isPagedCapture(symbol: string, captureDate: string, era: PagedEra): boolean {
-  const own = era.rebaselined.get(symbol);
-  if (own != null && captureDate >= own) return true;
+  // A reparse vouches for its own capture exactly as a rebaseline does. Without
+  // it, a reparse landing on the switch day would leave that capture "legacy"
+  // under the strictly-after rule — and a sponsor sitting at the cap (JNJ, 196)
+  // that crossed 200 the next day would be re-baselined as well.
+  for (const own of [era.rebaselined.get(symbol), era.reparsed?.get(symbol)]) {
+    if (own != null && captureDate >= own) return true;
+  }
   return era.since != null && captureDate > era.since;
 }
 
@@ -148,7 +192,7 @@ export function priorTrust(symbol: string, priorDate: string, registryTotal: num
   return { trusted: true };
 }
 
-export type CaptureStatus = "truncated" | "empty" | "baseline" | "rebaseline" | "collapsed" | "ok";
+export type CaptureStatus = "truncated" | "empty" | "baseline" | "rebaseline" | "reparse" | "collapsed" | "ok";
 
 export interface CapturePlan {
   status: CaptureStatus;
@@ -186,6 +230,14 @@ export function planCapture(input: {
   const trust = priorTrust(symbol, prior.captureDate, total, era);
   if (!trust.trusted) {
     return { status: "rebaseline", bank: true, changes: [], note: `rebaseline: ${trust.reason} — banked as the new diff base, not diffed` };
+  }
+  if (PARSER_REPARSE.symbols.has(symbol) && prior.captureDate < PARSER_REPARSE.before) {
+    return {
+      status: "reparse",
+      bank: true,
+      changes: [],
+      note: `reparse: prior capture ${prior.captureDate} predates the combination-product parser fix — banked as the new diff base, not diffed`,
+    };
   }
 
   const diff = diffPipeline(symbol, prior.rows, next);
