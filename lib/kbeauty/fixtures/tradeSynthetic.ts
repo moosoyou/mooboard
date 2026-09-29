@@ -48,10 +48,14 @@ function rand(key: string): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-/** Synthetic destination weights — round numbers, not measured shares. */
+/**
+ * Synthetic destination weights — round numbers, not measured shares. China
+ * starts ahead of the United States and falls behind inside the window, so
+ * the Mix-shift headline's crossover marker has a flip to mark in local dev.
+ */
 const MAJOR: Record<string, { w: number; growth: number }> = {
   US: { w: 0.2, growth: 0.15 },
-  CN: { w: 0.2, growth: -0.12 },
+  CN: { w: 0.3, growth: -0.12 },
   JP: { w: 0.1, growth: 0.05 },
   HK: { w: 0.06, growth: 0.03 },
   TW: { w: 0.02, growth: 0.04 },
