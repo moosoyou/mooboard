@@ -102,6 +102,16 @@ describe("equal weight, rebalanced monthly", () => {
     // After the Feb 29 reset nothing moved, so the drifted weight is still 1/2.
     expect(a.weightNow).toBeCloseTo(0.5, 12);
   });
+
+  it("reports the drifted weight mid-interval, not the one set at the rebalance", () => {
+    // Read on Feb 15: reset Jan 31 at A 120, B 100 (line 110); since then A is
+    // flat and B is +10%, so A's half has drifted to 110 / (2 × 115.5) = 110/231.
+    const mid = run({ sessions: Q1, closedThrough: "2024-02-15", members: [member("A", "2000-01-01", A), member("B", "2000-01-01", B)] });
+    const a = mid.members.find((m) => m.symbol === "A")!;
+    expect(mid.lastRebalance).toBe("2024-01-31");
+    expect(a.weightSet).toBeCloseTo(0.5, 12);
+    expect(a.weightNow).toBeCloseTo(110 / 231, 12);
+  });
 });
 
 describe("contributions add up to the sub-basket's return", () => {
@@ -339,6 +349,31 @@ describe("the ±30% rule", () => {
     expect(levelOn(r2, "new_wave", "2024-03-05")).toBe(130);
   });
 
+  it("keeps a break the member was never held across neutral, and costs it nothing", () => {
+    // Listed Jan 15, halves Jan 22 — inside (Jan 2, Jan 31], an interval that
+    // began before it listed. It first joins at Jan 31, after the break.
+    const L = bars(Q1.filter((d) => d >= "2024-01-15"), (d) => (d >= "2024-01-22" ? 50 : 100));
+    const r4 = run({ sessions: Q1, members: [member("A", "2000-01-01", flat(Q1)), member("L", "2024-01-15", L)] });
+    const l = r4.members.find((m) => m.symbol === "L")!;
+    const f = l.flags.find((x) => x.kind === "break")!;
+    expect(f.caution).toBe(false);
+    expect(f.text).toMatch(/before the member was first held/);
+    expect(l.breaks).toEqual([]);
+    expect(l.joined).toBe("2024-01-31");
+    expect(r4.lines[0].counts.at(-1)).toEqual({ from: "2024-01-31", n: 2 });
+  });
+
+  it("words a break in the month still running as out 'to date', not to a rebalance that has not happened", () => {
+    const open = run({ sessions: Q1, closedThrough: "2024-02-20", members: [member("A", "2000-01-01", A), member("B", "2000-01-01", B)] });
+    expect(open.monthComplete).toBe(false);
+    const f = open.members.find((m) => m.symbol === "A")!.flags.find((x) => x.kind === "break")!;
+    expect(f.caution).toBe(true);
+    expect(f.text).toMatch(/from the 31 Jan 2024 rebalance to date \(the month is still open\)/);
+    expect(f.text).not.toMatch(/20 Feb 2024 one/);
+    // …and the completed month keeps naming its closing rebalance.
+    expect(r.members.find((m) => m.symbol === "A")!.flags.find((x) => x.kind === "break")!.text).toMatch(/to the 29 Feb 2024 one/);
+  });
+
   it("holds a line flat, and says so, when its only member sits an interval out", () => {
     const r3 = run({ sessions: Q1, members: [member("A", "2000-01-01", A)] });
     expect(r3.lines[0].flat).toEqual([{ from: "2024-01-31", to: "2024-02-29" }]);
@@ -401,10 +436,18 @@ describe("periods", () => {
 });
 
 describe("the session clock", () => {
-  it("counts today's close only from 16:00 KST", () => {
-    expect(krxClosedThrough(Date.UTC(2026, 8, 29, 6, 59))).toBe("2026-09-28"); // 15:59 KST
-    expect(krxClosedThrough(Date.UTC(2026, 8, 29, 7, 0))).toBe("2026-09-29"); // 16:00 KST
+  it("counts today's close only from 17:00 KST", () => {
+    expect(krxClosedThrough(Date.UTC(2026, 8, 29, 7, 59))).toBe("2026-09-28"); // 16:59 KST
+    expect(krxClosedThrough(Date.UTC(2026, 8, 29, 8, 0))).toBe("2026-09-29"); // 17:00 KST
     expect(krxClosedThrough(Date.UTC(2026, 8, 28, 20, 0))).toBe("2026-09-28"); // 05:00 KST on the 29th
+  });
+
+  it("does not take a college-entrance-exam day's 16:00 price as its close", () => {
+    // CSAT day (2025-11-13): KRX opened at 10:00 and closed at 16:30, so at
+    // 16:15 the day's bar was still live. The old 16:00 cutoff read it as final.
+    expect(krxClosedThrough(Date.UTC(2025, 10, 13, 7, 15))).toBe("2025-11-12"); // 16:15 KST
+    expect(krxClosedThrough(Date.UTC(2025, 10, 13, 7, 45))).toBe("2025-11-12"); // 16:45 KST, just closed
+    expect(krxClosedThrough(Date.UTC(2025, 10, 13, 8, 0))).toBe("2025-11-13"); // 17:00 KST
   });
 
   it("drops a bar after the closed-through date", () => {

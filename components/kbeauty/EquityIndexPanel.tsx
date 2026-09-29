@@ -49,7 +49,9 @@ export function EquityIndexPanel({ onSelect }: { onSelect?: (symbol: string) => 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       {q.isPending ? (
-        <p className="px-4 py-6 text-xs text-text-dim">Reading daily closes for 14 members and 2 benchmarks…</p>
+        <p className="px-4 py-6 text-xs text-text-dim">
+          Reading daily closes for {BASKET_MEMBERS.length} members and {BENCHMARKS.length} benchmarks…
+        </p>
       ) : q.isError ? (
         <div className="px-4 py-6">
           <p className="text-sm font-semibold text-text">Couldn’t build the index</p>
@@ -192,7 +194,7 @@ function SmallMultiples({ data }: { data: EquityIndexPayload }) {
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-text align-middle" />sub-basket, equal weight</span>
         <span><i className="mr-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />benchmark (KOSPI or KOSDAQ)</span>
-        <span><i className="mr-1 inline-block size-2.5 bg-text/10 align-middle" />fewer than 3 members, before the line reached 3</span>
+        <span><i className="mr-1 inline-block size-2.5 bg-text/10 align-middle" />fewer than 3 members (a line that never has 3 is not shaded; its count is in its title)</span>
       </p>
     </section>
   );
@@ -247,9 +249,11 @@ function IndexChart({
     });
     return out;
   }, [data.dates]);
-  // Thin spans: fewer than 3 members, but only BEFORE the line first reached
-  // 3. A line that never has 3 (Legacy is a pair; Distributors is one name) says
-  // so in its title instead — shading its whole panel would say nothing.
+  // Thin spans: any stretch with fewer than 3 members, on a line that has 3 at
+  // some point — before it first reaches 3, and again if a member sits an
+  // interval out and it drops back. A line that never has 3 (Legacy is a pair;
+  // Distributors is one name) shows its count in its title instead — shading
+  // its whole panel would say nothing.
   const thin = useMemo(() => {
     const reach = line.counts.find((c) => c.n >= 3);
     if (!reach) return [] as { a: number; b: number }[];
@@ -368,9 +372,15 @@ function IndexChart({
   );
 }
 
+/**
+ * Members behind the level on `date`. A level on a rebalance close still
+ * belongs to the interval ENDING there, so a count change takes effect the
+ * session after its `from` — except on the line's base date, where the level
+ * is 100 and the members are the ones that set it (not zero).
+ */
 function countAt(line: LineOut, date: string): number {
   let n = 0;
-  for (const c of line.counts) if (c.from < date) n = c.n;
+  for (const c of line.counts) if (c.from < date || c.from === line.base) n = c.n;
   return n;
 }
 
@@ -613,7 +623,7 @@ function Method({ data }: { data: EquityIndexPayload }) {
           <b className="text-text-dim">Base 100 = {niceDate(data.baseDate)}</b>, the first KRX session of 2021 (declared {INDEX_BASE_DATE}). The All-members line already holds {all?.membersAtBase ?? "—"} members there (the rule asks for at least 3), and the window covers the whole post-2020 export cycle. A sub-basket with no member on that day starts at its first rebalance with one, and its panel’s benchmark is re-based to the same day.
         </li>
         <li>
-          <b className="text-text-dim">Entry from the listing date, no look-ahead.</b> A member is eligible from its first trading day (verified against press reports of that day for every listing after the base) and joins at the first month-end close after it at which the provider has a price. The IPO-day move is therefore never in the index.
+          <b className="text-text-dim">Entry from the listing date, no look-ahead.</b> A member is eligible from its first trading day (for every listing after the base, taken from the universe’s listing record or press reports of that day, and checked against the provider’s first bar) and joins at the first month-end close after it at which the provider has a price. The IPO-day move is therefore never in the index.
         </li>
         <li>
           <b className="text-text-dim">Delisting.</b> A member that stops trading is carried at its last close — what a holder is left with, including a cash takeover price — until the next month-end, then dropped. It stays in every past level: removing it would be survivorship bias.
@@ -622,19 +632,19 @@ function Method({ data }: { data: EquityIndexPayload }) {
           <b className="text-text-dim">Calendar and missing bars.</b> Sessions are KRX sessions: from 2026 the exchange’s published holiday list decides; before that, the days KOSPI or KOSDAQ printed. A bar dated on a holiday is dropped. A missing bar carries the member’s last close. A member with no data is excluded and named above — never silently rescaled.
         </li>
         <li>
-          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%. A larger move between two consecutive closes is an unadjusted split or bonus issue, not a price: that member sits out the one rebalance interval containing it, and the interval is not guessed.
+          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%. A larger move between two consecutive closes is an unadjusted split or bonus issue, not a price: that member sits out the one rebalance interval containing it, and the interval is not guessed. A break inside the month still running takes the member out of that whole month, so the month’s levels from before the break are restated.
         </li>
         <li>
           <b className="text-text-dim">MoM, QoQ, YoY</b> are calendar months and quarters, month-end close to month-end close, ending at the last complete month. <b className="text-text-dim">YTD and 1M–1Y</b> run to the latest close.
         </li>
         <li>
-          <b className="text-text-dim">Hindsight, stated.</b> Membership is today’s classification applied back to each listing date. That removes look-ahead in <i>when</i> a member joins, not in <i>who</i> was chosen: the New-wave basket holds the brand owners that became the export wave, so its early years flatter the thesis.
+          <b className="text-text-dim">Hindsight, stated.</b> Membership is today’s classification applied back to each listing date. That removes look-ahead in <i>when</i> a member joins, not in <i>who</i> was chosen: the New-wave basket holds the brand owners that became the export wave, so its early years flatter the thesis. The universe also holds only companies listed today, so a name that delisted before 2026 is absent — the delisting rule above applies from here on, not to the past.
         </li>
         <li>
           <b className="text-text-dim">All members</b> is every member equal-weighted under the same rule — a price index, not a sector score. Sub-baskets with more members carry more of it (ODM/OEM holds {data.lines.find((l) => l.id === "odm")?.membersNow ?? "—"} of {all?.membersNow ?? "—"}).
         </li>
         <li>
-          One cache miss reads {data.requests} daily histories. Computed {new Date(data.generatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC; closes are final from 16:00 KST.
+          One cache miss reads {data.requests} daily histories. Computed {new Date(data.generatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC; today’s close is used from 17:00 KST (KRX closes at 15:30, and at 16:30 on college-entrance-exam day).
         </li>
       </ul>
     </section>

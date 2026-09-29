@@ -106,8 +106,10 @@ export interface BasketMember {
 }
 
 /** Declared: provider first-trade dates for listings before the base date,
- *  where the exact day cannot move entry; press reports of the first trading
- *  day for every listing after it, because there the day decides the join. */
+ *  where the exact day cannot move entry. For every listing after it, where
+ *  the day decides the join: the universe's listing record or press reports
+ *  of the first trading day, checked against the provider's first bar —
+ *  `listedSource` says which. */
 const BEFORE_BASE = "Provider first-trade date. Precedes the index base, so it cannot move entry.";
 
 export const BASKET_MEMBERS: BasketMember[] = [
@@ -132,8 +134,15 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "new_wave",
     listedOn: "2000-02-11",
     listedSource: BEFORE_BASE,
-    reason: "VT Cosmetics (Reedle Shot) grew through Japanese drugstores and Qoo10, and cosmetics is the dominant segment.",
-    caveat: "The universe notes a laminating line and a residual Cube Ent. stake beside cosmetics.",
+    // The universe records VT as diversified with cosmetics as ONE segment and
+    // gives no segment share, so the reason must not claim "dominant". VT is
+    // a member on its channel evidence; the caveat carries the mix, and when
+    // it weighs most: the New-wave line had two members until iFamily SC
+    // joined at the Oct 2021 month-end, three until Manyo in June 2023.
+    reason: "VT Cosmetics (Reedle Shot) grew through Japanese drugstores and Qoo10 — the channel mark of the wave. Kept on that evidence; see caveat for the company mix.",
+    caveat:
+      "Cosmetics is one segment of a diversified company — GMP laminating and a residual Cube Ent. stake sit beside it, and the universe records no segment share. " +
+      "VT was half of this line from the base to Oct 2021 and a third until June 2023, so that mix weighs most on the early years.",
   },
   {
     companyId: "clio",
@@ -172,7 +181,7 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "legacy",
     listedOn: "2001-04-25",
     listedSource: BEFORE_BASE,
-    reason: "The second major (The History of Whoo, Su:m37, belif, The Face Shop). Kept by declaration despite rule 3 — see caveat.",
+    reason: "The second major (The History of Whoo, Su:m37, belif, The Face Shop). Kept by declaration although Beauty is one of its three divisions — see caveat.",
     caveat: "Beauty is one of three divisions beside Household & Daily Beauty and Refreshment, so this price is only partly a cosmetics read.",
   },
 

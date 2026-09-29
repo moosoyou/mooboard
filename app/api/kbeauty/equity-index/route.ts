@@ -17,18 +17,28 @@ import {
   type MemberIn,
 } from "@/lib/kbeauty/equityIndex";
 import { fetchDailyHistory, type DailyHistory } from "@/lib/kbeauty/yahooDaily";
-import { equityIndexCacheControl } from "@/lib/kbeauty/cachePolicy";
+import { EQUITY_PARTIAL_CACHE_CONTROL, equityIndexCacheControl, equityIndexIsPartial } from "@/lib/kbeauty/cachePolicy";
 import { APPROXIMATE_YEARS, EXCHANGE_HOLIDAYS, HOLIDAY_HORIZON } from "@/lib/marketHolidays.generated";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** 16 histories, four at a time, each ~0.3–1 s; sixty seconds is margin. */
+/**
+ * 16 histories, four at a time, each ~0.3–1 s on a normal day. On a bad day a
+ * read can take two 15 s attempts, and four such reads per worker would run
+ * past this limit — the platform would then kill the route with no body. So
+ * every read shares one budget (`READ_BUDGET_MS`), well inside it: a read
+ * still pending when it runs out fails by name, and the route still answers.
+ */
 export const maxDuration = 60;
+const READ_BUDGET_MS = 45_000;
 
 export interface EquityIndexPayload extends EquityIndexResult {
   generatedAt: string;
   /** Histories requested — the whole cost of one cache miss. */
   requests: number;
+  /** Missing something a complete read would have (`equityIndexIsPartial`):
+   *  cached for minutes, not until the next close, at the edge and in the client. */
+  partial: boolean;
 }
 
 /** Fetched from three weeks before the base, so a member with no bar on the
@@ -70,10 +80,13 @@ async function pooled<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>)
  * One cache miss costs 16 requests (14 members + 2 benchmarks), four at a
  * time, and the edge cache turns every other view into a hit.
  *
- * FAILURE IS LOUD AND PARTIAL FAILURE IS NAMED:
+ * FAILURE IS LOUD AND PARTIAL FAILURE IS NAMED — AND NOT KEPT:
  *  · a member whose history fails is excluded and listed with the reason, and
  *    its sub-basket is computed from the members that remain;
  *  · a failed benchmark leaves its panels without a comparison line, named;
+ *  · either one (or a latest session not yet posted) makes the read partial,
+ *    cached for five minutes rather than until the next close, so a transient
+ *    provider failure heals in minutes;
  *  · no calendar (both benchmarks failed) or no member at all is a 500,
  *    uncached — an index built on nothing is not an empty index.
  */
@@ -84,9 +97,10 @@ export async function GET() {
   const from = new Date(Date.parse(`${INDEX_BASE_DATE}T00:00:00Z`) - FETCH_LEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
 
   const symbols = [...BENCHMARKS.map((b) => b.symbol), ...members.map((m) => m.ticker)];
+  const deadline = now + READ_BUDGET_MS;
   const reads = await pooled(symbols, CONCURRENCY, async (symbol) => {
     try {
-      return { symbol, ok: true as const, history: await fetchDailyHistory(symbol, from, now) };
+      return { symbol, ok: true as const, history: await fetchDailyHistory(symbol, from, now, deadline) };
     } catch (e) {
       return { symbol, ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
@@ -127,8 +141,13 @@ export async function GET() {
       members: memberIn,
       lines,
     });
-    const payload: EquityIndexPayload = { ...result, generatedAt: new Date(now).toISOString(), requests: symbols.length };
-    return NextResponse.json(payload, { headers: { "Cache-Control": equityIndexCacheControl(now) } });
+    // A partial read is still a 200 — its gaps are named on screen — but it is
+    // cached for minutes, not until the next close: see EQUITY_PARTIAL_CACHE_CONTROL.
+    const partial = equityIndexIsPartial(result);
+    const payload: EquityIndexPayload = { ...result, generatedAt: new Date(now).toISOString(), requests: symbols.length, partial };
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": partial ? EQUITY_PARTIAL_CACHE_CONTROL : equityIndexCacheControl(now) },
+    });
   } catch (e) {
     const failed = reads.filter((r) => !r.ok).map((r) => `${r.symbol}: ${r.error}`);
     return NextResponse.json(

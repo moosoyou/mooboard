@@ -1,3 +1,5 @@
+import { KRX_CLOSED_BY_KST_MINUTES, type EquityIndexResult } from "./equityIndex";
+
 /**
  * Edge cache policies for the K-beauty read routes. The equity index's,
  * which follows the KRX close, is at the end of this file.
@@ -29,24 +31,67 @@ export const SHELF_CACHE_CONTROL = "public, s-maxage=900, stale-while-revalidate
  * Edge cache for /api/kbeauty/equity-index — daily closes, which change once a
  * day when KRX closes.
  *
- * Six hours fresh, but never past the next 16:00 KST (when the day's closes
- * are final — see `KRX_CLOSED_BY_KST_MINUTES`): a copy cached at 15:00 holds
+ * Six hours fresh, but never past the next time today's close counts as final
+ * (`KRX_CLOSED_BY_KST_MINUTES`, 17:00 KST): a copy cached at 15:00 holds
  * yesterday's close as its latest, and a flat six hours would keep serving it
- * until 21:00. Floored at five minutes so a request at 15:59 still caches.
- * Six more hours of stale-while-revalidate: a day-old close shown while the
- * refresh runs is labelled with its own as-of date, so it is never mistaken
- * for today's.
+ * until 21:00. Floored at five minutes so a request just before the cutoff
+ * still caches. Six more hours of stale-while-revalidate: a day-old close
+ * shown while the refresh runs is labelled with its own as-of date, so it is
+ * never mistaken for today's.
  *
- * Successful reads only, as with the shelf routes.
+ * COMPLETE reads only. A partial read gets `EQUITY_PARTIAL_CACHE_CONTROL`, and
+ * a 500 gets no cache header at all, as with the shelf routes.
  */
 const EQUITY_MAX_AGE_S = 6 * 3600;
 const EQUITY_MIN_AGE_S = 300;
 export function equityIndexCacheControl(nowMs: number): string {
   const kstMs = nowMs + 9 * 3_600_000;
   const dayStart = Math.floor(kstMs / 86_400_000) * 86_400_000;
-  let close = dayStart + 16 * 3_600_000;
+  let close = dayStart + KRX_CLOSED_BY_KST_MINUTES * 60_000;
   if (close <= kstMs) close += 86_400_000;
   const untilClose = Math.floor((close - kstMs) / 1000);
   const maxAge = Math.max(EQUITY_MIN_AGE_S, Math.min(EQUITY_MAX_AGE_S, untilClose));
   return `public, s-maxage=${maxAge}, stale-while-revalidate=${EQUITY_MAX_AGE_S}`;
+}
+
+/**
+ * Edge cache for a PARTIAL equity index — a 200 that is missing something a
+ * complete read would have (see `equityIndexIsPartial`).
+ *
+ * Five minutes, and no stale-while-revalidate. A partial read is usually a
+ * transient provider failure — one 429 or timeout — but its damage is not
+ * transient: a member whose read failed is out of its sub-basket's WHOLE
+ * history (with Silicon2 gone the Distributors line never starts), and under
+ * the complete-read policy that copy would be served until the next close and
+ * then served stale while it refreshed — up to twelve hours of an outage
+ * outliving its cause. Five minutes still turns a burst of views into one
+ * recompute; no SWR means the first view after it waits for a fresh read
+ * rather than being handed the damaged copy once more. When the failure is
+ * not transient, the cost is sixteen provider reads per five minutes of
+ * traffic — named on screen the whole time, which is the point.
+ */
+export const EQUITY_PARTIAL_CACHE_CONTROL = "public, s-maxage=300";
+
+/**
+ * Is this equity index read missing something a complete read would have?
+ *
+ *  · a member excluded for lack of data (a failed read, or an empty answer);
+ *  · a benchmark with no line (its panels lose their comparison);
+ *  · the latest session not in yet — a published KRX session after `asOf`
+ *    that no benchmark printed, or most members without a bar on `asOf`
+ *    while the indices printed. Both are what a provider still posting the
+ *    day's bars looks like just after the cutoff; cached as complete, the
+ *    read would hold yesterday's close, or carried prices, for hours.
+ *
+ * NOT partial: data flags on history (a ±30% break, a late provider start, a
+ * common gap on a past session). Those are the same on every read, and a
+ * short cache would only re-read the same answer.
+ */
+export function equityIndexIsPartial(r: Pick<EquityIndexResult, "asOf" | "excluded" | "benchmarks" | "calendar">): boolean {
+  return (
+    r.excluded.length > 0 ||
+    r.benchmarks.some((b) => b.error != null) ||
+    r.calendar.unprintedSessions.some((d) => d > r.asOf) ||
+    r.calendar.commonGaps.some((g) => g.date === r.asOf)
+  );
 }

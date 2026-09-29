@@ -18,7 +18,14 @@ export class EquityIndexError extends Error {
  * The K-beauty equity index, computed server-side from daily closes and
  * edge-cached until the next KRX close. Daily data: thirty minutes of client
  * staleness costs nothing a reader could see.
+ *
+ * A PARTIAL read (a member or benchmark missing — see `equityIndexIsPartial`)
+ * goes stale after five minutes instead, matching its edge cache: holding it
+ * for thirty would keep a transient failure on screen long after the route
+ * had healed.
  */
+const STALE_MS = 30 * 60_000;
+const PARTIAL_STALE_MS = 5 * 60_000;
 export function useEquityIndex() {
   return useQuery({
     queryKey: ["kbeauty", "equity-index"],
@@ -30,7 +37,7 @@ export function useEquityIndex() {
       }
       return res.json();
     },
-    staleTime: 30 * 60_000,
+    staleTime: (query) => (query.state.data?.partial ? PARTIAL_STALE_MS : STALE_MS),
     retry: 1,
   });
 }

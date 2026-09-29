@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseYahooChart } from "../yahooDaily";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchDailyHistory, parseYahooChart } from "../yahooDaily";
 
 /**
  * The provider parse. Shapes copied from a live 278470.KS response
@@ -39,5 +39,98 @@ describe("parseYahooChart", () => {
     expect(() => parseYahooChart({ chart: { result: null, error: { description: "No data found, symbol may be delisted" } } })).toThrow(/delisted/);
     expect(() => parseYahooChart({ chart: { result: [], error: null } })).toThrow(/no chart result/);
     expect(() => parseYahooChart(null)).toThrow();
+  });
+});
+
+/**
+ * The read's retry and time budget. A read that fails is named by the route
+ * and excluded from its sub-basket's whole history, so WHICH failures are
+ * retried decides how often a transient blip damages the index.
+ */
+describe("fetchDailyHistory", () => {
+  const fetchMock = vi.fn();
+  const okRes = () => new Response(JSON.stringify(chart()), { status: 200 });
+  const status = (n: number, headers: Record<string, string> = {}) => new Response("{}", { status: n, headers });
+  const T0 = Date.UTC(2026, 8, 29, 12);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+    vi.setSystemTime(T0);
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("retries a 429 once, after a pause — rate limiting is 'not now', not 'never'", async () => {
+    fetchMock.mockResolvedValueOnce(status(429)).mockResolvedValueOnce(okRes());
+    const p = fetchDailyHistory("278470.KS", "2020-12-14", T0);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // still waiting
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).resolves.toMatchObject({ bars: expect.any(Array) });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits the provider's own Retry-After when it is short", async () => {
+    fetchMock.mockResolvedValueOnce(status(429, { "retry-after": "1" })).mockResolvedValueOnce(okRes());
+    const p = fetchDailyHistory("278470.KS", "2020-12-14", T0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(p).resolves.toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not wait out a long Retry-After — it fails by name, once", async () => {
+    fetchMock.mockResolvedValue(status(429, { "retry-after": "120" }));
+    await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0)).rejects.toThrow(/HTTP 429 \(asked to wait 120 s\)/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails a second 429 by name", async () => {
+    fetchMock.mockResolvedValue(status(429));
+    const p = fetchDailyHistory("278470.KS", "2020-12-14", T0);
+    const caught = p.catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(((await caught) as Error).message).toBe("HTTP 429");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry any other 4xx", async () => {
+    fetchMock.mockResolvedValue(status(404));
+    await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0)).rejects.toThrow("HTTP 404");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing, and waits for nothing, past the caller's deadline", async () => {
+    await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0, T0 - 1)).rejects.toThrow(/read budget/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // A 429 whose retry pause would end past the deadline is not retried.
+    fetchMock.mockResolvedValue(status(429));
+    await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0, T0 + 1_500)).rejects.toThrow("HTTP 429");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a timeout that is the budget running out, and does not retry it", async () => {
+    fetchMock.mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0, T0 + 4_000)).rejects.toThrow(/read budget/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The provider's own 15 s timeout, with budget to spare, is retried once.
+    fetchMock.mockClear();
+    const p = fetchDailyHistory("278470.KS", "2020-12-14", T0).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(((await p) as Error).name).toBe("TimeoutError");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("cuts an attempt's timeout to the budget that is left", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    // A fresh Response per call: a body can be read only once.
+    fetchMock.mockImplementation(() => Promise.resolve(okRes()));
+    await fetchDailyHistory("278470.KS", "2020-12-14", T0, T0 + 4_000);
+    expect(timeout).toHaveBeenCalledWith(4_000);
+    await fetchDailyHistory("278470.KS", "2020-12-14", T0);
+    expect(timeout).toHaveBeenLastCalledWith(15_000);
+    timeout.mockRestore();
   });
 });

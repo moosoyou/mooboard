@@ -40,7 +40,9 @@ import type { SubBasket } from "./equityBasket";
  *    adjust. That member is taken out of the ONE rebalance interval containing
  *    the break and put back at the next rebalance, and the panel names it.
  *    The interval's real return is unknown, so it is not guessed: no repair,
- *    no interpolation. Measured on live data: iFamily SC's close fell 51.2% on
+ *    no interpolation. Because the member leaves the whole interval, a break
+ *    inside the month still running restates that month's levels from before
+ *    it — the one place a published level can change, and the panel says so. Measured on live data: iFamily SC's close fell 51.2% on
  *    2024-02-19, the ex-date of a 1:1 bonus issue the provider books as a 2:1
  *    split on 2024-02-28 and never applies across 02-19 — without this rule
  *    the New-wave line would have booked a fake half-loss for one member.
@@ -217,9 +219,19 @@ export const KRX_DAILY_LIMIT = 0.3;
 const LIMIT_TOLERANCE = 0.001;
 /** Beyond this many sessions without a bar, a carried member is flagged. */
 export const STALE_SESSIONS = 5;
-/** The regular session closes at 15:30 KST; the provider's close is final by
- *  16:00. Before it, today's bar is an intraday price and must not be a close. */
-export const KRX_CLOSED_BY_KST_MINUTES = 16 * 60;
+/**
+ * When today's bar counts as a close: 17:00 KST. Before it, today's bar may be
+ * an intraday price and must not be a close.
+ *
+ * The regular session closes at 15:30, but NOT every day: on the college
+ * entrance exam (CSAT) day in November KRX opens an hour late and closes at
+ * 16:30. A 16:00 cutoff read that day's 16:00 price as the close, and the edge
+ * cache (which flips at this same minute) held it for up to twelve hours.
+ * 17:00 clears the latest close KRX keeps with half an hour of margin, without
+ * a list of exam dates to maintain; the cost is that a normal day's close
+ * appears an hour later than it could.
+ */
+export const KRX_CLOSED_BY_KST_MINUTES = 17 * 60;
 
 /* ── date helpers (all on KRX-local YYYY-MM-DD strings) ────────────────── */
 
@@ -256,9 +268,10 @@ export const niceDate = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d
 /**
  * The last KRX-local date whose session has closed at `nowMs`.
  *
- * Korea has no daylight saving, so KST is UTC+9 all year. Before 16:00 KST the
- * provider's bar for today is an intraday price; using it as a close would put
- * a half-session into a daily-close index and restate it at the real close.
+ * Korea has no daylight saving, so KST is UTC+9 all year. Before the cutoff
+ * (`KRX_CLOSED_BY_KST_MINUTES`) the provider's bar for today may be an intraday
+ * price; using it as a close would put a part-session into a daily-close index
+ * and restate it at the real close.
  */
 export function krxClosedThrough(nowMs: number): string {
   const kst = new Date(nowMs + 9 * 3_600_000);
@@ -699,10 +712,18 @@ export function computeEquityIndex(input: IndexInput): EquityIndexResult {
         continue;
       }
       breaks.push({ date: sessions[b.index], move: b.move, outFrom: sessions[iv.s], outTo: sessions[iv.e] });
+      // In the month still running, the interval ends at the latest close, not
+      // at a rebalance — "to the <date> one" would name a rebalance that has
+      // not happened. The member is out of the WHOLE interval, so this month's
+      // levels from before the break are restated too; the Method says so.
+      const open = iv.e === asOf && !complete;
       flags.push({
         kind: "break",
         caution: true,
-        text: `${what}. Out of the basket from the ${niceDate(sessions[iv.s])} rebalance to the ${niceDate(sessions[iv.e])} one; that interval's return is not guessed.`,
+        text:
+          `${what}. Out of the basket from the ${niceDate(sessions[iv.s])} rebalance ` +
+          (open ? "to date (the month is still open)" : `to the ${niceDate(sessions[iv.e])} one`) +
+          "; that interval's return is not guessed.",
       });
     }
     const idle = asOf - p.lastReal;
