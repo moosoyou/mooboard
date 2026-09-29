@@ -154,3 +154,38 @@ export const CAUTION_TEXT = "text-caution";
  * gaps, and the reader should see so before reading the line.
  */
 export const READ_COVERAGE_WARN = 0.8;
+
+/**
+ * Movement — the green/red job — for the Exports tab, where a signed change is
+ * the reading itself rather than a rank arrow.
+ *
+ * Three states, never two: inside ±1% a change is FLAT and grey (the fold's
+ * FLAT_YOY — a move no larger than a revision is allowed to make unflagged is
+ * not a movement), so a +0.3% month cannot light a grid cell green. The grid
+ * cell's background carries the direction (`tint`), so its numbers stay in
+ * the text colours; a lone change in a tile or a readout wears `text`; a bar
+ * in the YoY strip, `fill`, and its legend key, `swatch` (the same shade).
+ *
+ * Complete class strings, not assembled ones — Tailwind only generates a class
+ * it can find written out in the source.
+ */
+export type MovementKey = "up" | "down" | "flat";
+
+export const MOVEMENT_TONE: Record<MovementKey, { text: string; tint: string; fill: string; swatch: string; label: string }> = {
+  up: { text: "text-up", tint: "bg-up/[0.14]", fill: "fill-up", swatch: "bg-up", label: "up" },
+  down: { text: "text-down", tint: "bg-down/[0.14]", fill: "fill-down", swatch: "bg-down", label: "down" },
+  flat: { text: "text-text-dim", tint: "bg-text/[0.07]", fill: "fill-text-faint", swatch: "bg-text-faint", label: "flat, within ±1%" },
+};
+
+/** The text shade for a change, neutral when there is none to show. */
+export function movementText(m: MovementKey | null | undefined): string {
+  return m ? MOVEMENT_TONE[m].text : "text-text-faint";
+}
+
+/**
+ * Hatching for a period that was NOT READ in full — the caution hue, because
+ * the one thing a reader must not do is take the gap for a fall. The CSS form,
+ * for legend keys on the shelf and export tabs (the charts draw the same
+ * stripe as an SVG pattern), so "not read" is keyed the same everywhere.
+ */
+export const UNREAD_HATCH = "repeating-linear-gradient(45deg, var(--caution-mark) 0 1px, transparent 1px 4px)";

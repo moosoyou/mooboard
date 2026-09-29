@@ -42,3 +42,16 @@ export function formatPerKg(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";
   return `$${v.toFixed(1)}/kg`;
 }
+
+/**
+ * Net weight: "71,873 t" · "48.2 t" · "640 kg". Tonnes, because a month of
+ * cosmetics exports is tens of thousands of them and kilograms would be an
+ * eleven-digit number nobody reads.
+ */
+export function formatTonnes(kg: number | null | undefined): string {
+  if (kg == null || !Number.isFinite(kg)) return "—";
+  const t = kg / 1000;
+  if (Math.abs(t) >= 100) return `${Math.round(t).toLocaleString("en-US")} t`;
+  if (Math.abs(t) >= 1) return `${t.toFixed(1)} t`;
+  return `${Math.round(kg)} kg`;
+}

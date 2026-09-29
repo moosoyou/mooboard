@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { EXPRESSION_CHIP, isTradable, markTone, railShadow, READ_COVERAGE_WARN } from "../signal";
+import { EXPRESSION_CHIP, MOVEMENT_TONE, isTradable, markTone, movementText, railShadow, READ_COVERAGE_WARN, UNREAD_HATCH } from "../signal";
+import { FLAT_YOY } from "../trade";
 import type { Expression } from "../types";
 
 const STATES: Expression[] = ["direct", "diluted", "ipo_pending", "none_private", "unresolved"];
@@ -86,6 +87,36 @@ describe("what counts as tradable", () => {
 });
 
 /**
+ * Movement on the Exports tab: green up, red down, and a GREY flat band — a
+ * third state, so a +0.3% month cannot light a cell green.
+ */
+describe("movement tones", () => {
+  it("gives up, down and flat each their own look, in their own hue only", () => {
+    const tints = new Set(Object.values(MOVEMENT_TONE).map((t) => t.tint));
+    expect(tints.size).toBe(3);
+    expect(MOVEMENT_TONE.up.text).toBe("text-up");
+    expect(MOVEMENT_TONE.down.text).toBe("text-down");
+    expect(MOVEMENT_TONE.up.tint).toContain("bg-up");
+    expect(MOVEMENT_TONE.down.tint).toContain("bg-down");
+    for (const k of ["text", "tint", "fill", "swatch"] as const) {
+      expect(MOVEMENT_TONE.flat[k], `flat ${k}`).not.toMatch(/\b(?:text|bg|fill)-(?:up|down)\b|tradable|caution/);
+    }
+    for (const t of Object.values(MOVEMENT_TONE)) expect(`${t.text} ${t.tint} ${t.fill} ${t.swatch}`).not.toMatch(/tradable|caution|accent/);
+    // A legend key is the same shade as the mark it explains.
+    for (const t of Object.values(MOVEMENT_TONE)) expect(t.swatch.replace(/^bg-/, "")).toBe(t.fill.replace(/^fill-/, ""));
+  });
+
+  it("names the flat band by the fold's own threshold", () => {
+    expect(MOVEMENT_TONE.flat.label).toContain(`${Math.round(FLAT_YOY * 100)}%`);
+    expect(movementText(null)).not.toMatch(/up|down/);
+  });
+
+  it("hatches an unread period in the caution hue", () => {
+    expect(UNREAD_HATCH).toContain("--caution-mark");
+  });
+});
+
+/**
  * Regression guards on the components themselves. Cheap, and they catch the
  * exact drift that produced the bug: a local copy of the chip map, or a grey
  * accent standing in for meaning.
@@ -109,6 +140,21 @@ describe("the K-Beauty panels", () => {
       expect(src(f), `${f} colours a ticker with the interface accent`).not.toMatch(
         /text-accent-2[^"`]*">\s*\{[^}]*ticker/,
       );
+    }
+  });
+
+  /**
+   * A trade flow is not something you can buy, so the Exports tab never wears
+   * the tradable blue; and it reaches green/red only through MOVEMENT_TONE, so
+   * the flat band cannot be skipped by a hand-written class.
+   */
+  it("keep the Exports tab off the tradable hue and route its movement colours through signal.ts", () => {
+    const exportsFiles = files.filter((f) => f.startsWith("Exports"));
+    expect(exportsFiles.length, "no Exports components found").toBeGreaterThan(0);
+    for (const f of exportsFiles) {
+      const s = src(f);
+      expect(s, `${f} uses the tradable hue`).not.toMatch(/\b(?:text|bg|fill|stroke|border|ring|outline|from|to|via)-tradable|--tradable|markTone|MARK_TONE|EXPRESSION_CHIP|railShadow/);
+      expect(s, `${f} writes a movement class by hand`).not.toMatch(/\b(?:text|bg|fill|stroke|border)-(?:up|down)\b/);
     }
   });
 
