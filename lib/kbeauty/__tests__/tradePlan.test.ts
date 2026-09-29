@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import { bankAnswer, cellKey, planQueries, queryGroups, queryKey, showsMonth, windows, type LatestMap, type PlannedQuery } from "../tradePlan";
+import { ALL_TRADE_CODES } from "../tradeCodes";
+import { periodRange } from "../tradePeriods";
+
+describe("windows", () => {
+  it("cuts a range into ≤ 12-month windows, newest first", () => {
+    expect(windows("2025-08", "2026-08", 12)).toEqual([
+      ["2025-09", "2026-08"],
+      ["2025-08", "2025-08"],
+    ]);
+    expect(windows("2026-08", "2026-08", 12)).toEqual([["2026-08", "2026-08"]]);
+    expect(windows("2016-09", "2026-08", 12)).toHaveLength(10);
+    expect(windows("2016-09", "2026-08", 12).at(-1)).toEqual(["2016-09", "2017-08"]);
+  });
+});
+
+describe("query groups", () => {
+  it("asks for every line at 10 digits in exact mode", () => {
+    const g = queryGroups(ALL_TRADE_CODES, "exact");
+    expect(g).toHaveLength(34);
+    expect(g.every((x) => x.codes.length === 1 && x.hsSgn === x.codes[0])).toBe(true);
+  });
+
+  it("asks per heading in heading mode, but never pulls the whole of 8543 for one line", () => {
+    const g = queryGroups(ALL_TRADE_CODES, "heading");
+    expect(g.map((x) => x.hsSgn).sort()).toEqual(["3303", "3304", "3305", "3307", "3401", "8543702020"]);
+    expect(g.find((x) => x.hsSgn === "3304")!.codes).toHaveLength(12);
+    expect(g.flatMap((x) => x.codes).sort()).toEqual([...ALL_TRADE_CODES].sort());
+  });
+});
+
+describe("planning", () => {
+  const base = { codes: ["3304991000", "3307904000"], mode: "exact" as const, maxWindowMonths: 12 };
+
+  it("refresh: re-reads the whole trailing window for a partner-line lacking the target month, keeping priority order", () => {
+    const have = new Set(periodRange("2025-08", "2026-08").map((per) => cellKey("WORLD", "3304991000", per)));
+    const plan = planQueries({
+      ...base, partners: ["WORLD", "US"], from: "2025-08", to: "2026-08", strategy: "refresh",
+      has: (p, c, per) => have.has(cellKey(p, c, per)),
+    });
+    expect(plan.map(queryKey)).toEqual([
+      "WORLD:3307904000:2025-09..2026-08",
+      "WORLD:3307904000:2025-08..2025-08",
+      "US:3304991000:2025-09..2026-08",
+      "US:3304991000:2025-08..2025-08",
+      "US:3307904000:2025-09..2026-08",
+      "US:3307904000:2025-08..2025-08",
+    ]);
+  });
+
+  it("refresh: re-asks for a window with a hole even after the target month is in", () => {
+    // The run that took in Aug banked the newest window but failed the older
+    // one; the group is no longer missing Aug, and the hole must still close.
+    const have = new Set(periodRange("2025-09", "2026-08").map((per) => cellKey("US", "3304991000", per)));
+    const plan = planQueries({
+      ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "refresh",
+      has: (p, c, per) => have.has(cellKey(p, c, per)),
+    });
+    expect(plan.map(queryKey)).toEqual(["US:3304991000:2025-08..2025-08"]);
+  });
+
+  it("refresh: nothing is due once the target month is banked everywhere", () => {
+    const plan = planQueries({ ...base, partners: ["WORLD", "US"], from: "2025-08", to: "2026-08", strategy: "refresh", has: () => true });
+    expect(plan).toEqual([]);
+  });
+
+  it("fill: only windows with a missing cell, and never for a line before it existed", () => {
+    const banked = new Set<string>();
+    for (const per of periodRange("2018-09", "2019-08")) banked.add(cellKey("US", "3304991000", per));
+    const plan = planQueries({
+      ...base, partners: ["US"], from: "2018-09", to: "2020-08", strategy: "fill",
+      has: (p, c, per) => banked.has(cellKey(p, c, per)),
+    });
+    // Skincare's 2018-19 window is banked; sheet masks did not exist then.
+    expect(plan.map(queryKey)).toEqual([
+      "US:3304991000:2019-09..2020-08",
+      "US:3307904000:2019-09..2020-08",
+    ]);
+  });
+});
+
+describe("banking an answer", () => {
+  const q: PlannedQuery = { partner: "US", hsSgn: "3304991000", codes: ["3304991000"], from: "2026-06", to: "2026-08" };
+  const row = (period: string, valueUsd: number, qtyKg = 10) => ({ partner: "US", hs10: "3304991000", period, valueUsd, qtyKg });
+
+  it("inserts new cells, and records them as the latest vintage", () => {
+    const latest: LatestMap = new Map();
+    const b = bankAnswer({ query: q, rows: [row("2026-06", 5), row("2026-07", 6), row("2026-08", 7)], publishedThrough: "2026-08", latest, firstSeen: "2026-09-29" });
+    expect(b.insert.map((r) => [r.period, r.value_usd, r.first_seen])).toEqual([
+      ["2026-06", 5, "2026-09-29"],
+      ["2026-07", 6, "2026-09-29"],
+      ["2026-08", 7, "2026-09-29"],
+    ]);
+    expect(b.insert[0]).toMatchObject({ source: "kcs", flow: "export", partner: "US", hs10: "3304991000", qty_kg: 10 });
+    expect(latest.get(cellKey("US", "3304991000", "2026-08"))).toEqual({ value: 7, qty: 10 });
+  });
+
+  it("writes nothing for an unchanged re-read, and a new vintage for a revision", () => {
+    const latest: LatestMap = new Map([
+      [cellKey("US", "3304991000", "2026-06"), { value: 5, qty: 10 }],
+      [cellKey("US", "3304991000", "2026-07"), { value: 6, qty: 10 }],
+      [cellKey("US", "3304991000", "2026-08"), { value: 7, qty: 10 }],
+    ]);
+    const b = bankAnswer({ query: q, rows: [row("2026-06", 5), row("2026-07", 6.5), row("2026-08", 7, 11)], publishedThrough: "2026-08", latest, firstSeen: "2026-10-15" });
+    expect(b.unchanged).toBe(1);
+    expect(b.insert.map((r) => r.period)).toEqual(["2026-07", "2026-08"]);
+    expect(b.insert.every((r) => r.first_seen === "2026-10-15")).toBe(true);
+  });
+
+  it("banks a proven zero for a published month the answer left out — and only for a published month", () => {
+    const latest: LatestMap = new Map();
+    const b = bankAnswer({ query: q, rows: [row("2026-06", 5)], publishedThrough: "2026-07", latest, firstSeen: "2026-08-20" });
+    expect(b.insert.map((r) => [r.period, r.value_usd])).toEqual([
+      ["2026-06", 5],
+      ["2026-07", 0],
+    ]);
+    expect(b.zeroFilled).toBe(1);
+    expect(latest.has(cellKey("US", "3304991000", "2026-08"))).toBe(false);
+  });
+
+  it("never banks a month newer than the publication bound, even if the API returns one", () => {
+    const b = bankAnswer({ query: q, rows: [row("2026-08", 9)], publishedThrough: "2026-07", latest: new Map(), firstSeen: "x" });
+    expect(b.beyondPublished).toBe(1);
+    expect(b.insert.some((r) => r.period === "2026-08")).toBe(false);
+  });
+
+  it("proves no zero before the API's history floor", () => {
+    const b = bankAnswer({ query: q, rows: [], publishedThrough: "2026-08", floor: "2026-08", latest: new Map(), firstSeen: "x" });
+    expect(b.insert.map((r) => r.period)).toEqual(["2026-08"]);
+  });
+
+  it("proves no zero for sheet masks before the line existed", () => {
+    const masks: PlannedQuery = { partner: "US", hsSgn: "3307904000", codes: ["3307904000"], from: "2019-07", to: "2019-12" };
+    const b = bankAnswer({ query: masks, rows: [], publishedThrough: "2026-08", latest: new Map(), firstSeen: "x" });
+    expect(b.insert.map((r) => r.period)).toEqual(["2019-10", "2019-11", "2019-12"]);
+  });
+
+  it("refuses an answer that does not fit the question, rather than misfiling it", () => {
+    const run = (rows: ReturnType<typeof row>[], query = q) => () => bankAnswer({ query, rows, publishedThrough: "2026-08", latest: new Map(), firstSeen: "x" });
+    expect(run([{ ...row("2026-07", 1), hs10: "3304" }])).toThrow(/may aggregate/);
+    expect(run([row("2025-01", 1)])).toThrow(/outside the window/);
+    expect(run([{ ...row("2026-07", 1), partner: "JP" }])).toThrow(/partner JP/);
+    const heading: PlannedQuery = { partner: "US", hsSgn: "3304", codes: ["3304991000", "3304999000"], from: "2026-08", to: "2026-08" };
+    expect(run([{ ...row("2026-08", 1), hs10: "3304" }], heading)).toThrow(/not an expansion/);
+  });
+
+  it("ignores a heading's lines outside the basket, and zero-fills the basket lines it did not return", () => {
+    const heading: PlannedQuery = { partner: "US", hsSgn: "3304", codes: ["3304991000", "3304999000"], from: "2026-08", to: "2026-08" };
+    const b = bankAnswer({
+      query: heading,
+      rows: [row("2026-08", 4), { ...row("2026-08", 9), hs10: "3304100000" }],
+      publishedThrough: "2026-08",
+      latest: new Map(),
+      firstSeen: "x",
+    });
+    expect(b.foreignLines).toBe(1);
+    expect(b.insert.map((r) => [r.hs10, r.value_usd])).toEqual([
+      ["3304991000", 4],
+      ["3304999000", 0],
+    ]);
+  });
+});
+
+describe("the publication test", () => {
+  it("needs positive exports in the month", () => {
+    const r = (period: string, valueUsd: number) => ({ partner: "WORLD", hs10: "3304991000", period, valueUsd, qtyKg: 1 });
+    expect(showsMonth([r("2026-08", 5)], "2026-08")).toBe(true);
+    expect(showsMonth([r("2026-08", 0)], "2026-08")).toBe(false);
+    expect(showsMonth([r("2026-07", 5)], "2026-08")).toBe(false);
+  });
+});

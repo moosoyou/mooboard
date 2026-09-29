@@ -21,3 +21,22 @@
  * outliving its cause.
  */
 export const SHELF_CACHE_CONTROL = "public, s-maxage=900, stale-while-revalidate=3600";
+
+/**
+ * Edge cache for /api/kbeauty/trade — six hours fresh, an hour of
+ * stale-while-revalidate. The feed changes at most once a day (the cron runs
+ * 10:10 KST on the 14th-28th) and a month's figures land once, so six hours
+ * costs at most a morning's lag on release day and makes every other view an
+ * edge hit on a read that folds ~150,000 cells.
+ *
+ * SUCCESSFUL reads only, for the same reason as the shelf routes: a cached 500
+ * would outlive the outage.
+ */
+export const TRADE_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=3600";
+
+/**
+ * The trade route's empty states — "not connected", "nothing banked yet".
+ * Fifteen minutes, not six hours: the moment the key, the SQL and the backfill
+ * land, the tab should say so within the quarter hour, not by the afternoon.
+ */
+export const TRADE_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;

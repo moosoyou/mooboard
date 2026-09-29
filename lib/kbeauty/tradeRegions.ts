@@ -1,0 +1,210 @@
+import type { Period } from "./tradePeriods";
+
+/**
+ * The destinations the Exports tab reads, declared with dated membership.
+ * Client-safe.
+ *
+ * WHY DECLARED AND DATED, like `ShelfNode.since` in nodes.ts. The API takes ONE
+ * partner country per call (cntyCd is required), so a region is a sum of
+ * member calls, and a region total is only true when every member was read
+ * for that month. Membership is therefore a fact the fold needs per MONTH:
+ * a member counts toward a region from its `since` month to its `until` month.
+ * A membership change is a DEFINITION BREAK in the region's series, handled
+ * exactly like a customs code split: any comparison that spans it (a YoY, a
+ * QoQ, a YTD) is withheld, so a country joining a bloc never reads as growth.
+ * Rest of world inherits every region's breaks, since it is World minus all
+ * of them.
+ *
+ * The blocs below are held at a FIXED composition across all history on
+ * purpose (EU-27 as constituted after the UK left, ASEAN as the ten members of
+ * 2015-2025): a trade series is read for its change, and a composition that
+ * moves under it would put a membership event into the growth rate.
+ *
+ * Partner codes are ISO 3166-1 alpha-2, which is what KCS's cntyCd takes (the
+ * docs sample is "US"). The United Kingdom is "GB".
+ *
+ * Rest of world is World (the item-only endpoint, 15101609) minus every named
+ * member — never a sum of unnamed countries, which are not read at all.
+ */
+
+export type RegionKey = "US" | "CN" | "JP" | "HK" | "TW" | "ASEAN" | "EU27" | "UK" | "ME" | "RUCA";
+/** Series keys: the named regions, plus World and Rest of world. */
+export type SeriesKey = RegionKey | "WORLD" | "ROW";
+
+export interface RegionMember {
+  iso2: string;
+  name: string;
+  /** First month the country counts toward the region. Omitted = always. */
+  since?: Period;
+  /** Last month it counts. Omitted = still a member. */
+  until?: Period;
+}
+
+export interface Region {
+  key: RegionKey;
+  label: string;
+  /** Why the region is drawn this way, where it is not obvious — neutral footnote text. */
+  note?: string;
+  members: RegionMember[];
+}
+
+export const WORLD = "WORLD";
+
+export const REGIONS: Region[] = [
+  { key: "US", label: "United States", members: [{ iso2: "US", name: "United States" }] },
+  { key: "CN", label: "China", members: [{ iso2: "CN", name: "China" }] },
+  { key: "JP", label: "Japan", members: [{ iso2: "JP", name: "Japan" }] },
+  {
+    key: "HK",
+    label: "Hong Kong",
+    note: "Kept separate from China: Hong Kong is largely a re-export hub, so its imports are not Hong Kong demand, and folding it into China would move an unknown share of mainland demand in or out by construction.",
+    members: [{ iso2: "HK", name: "Hong Kong" }],
+  },
+  { key: "TW", label: "Taiwan", members: [{ iso2: "TW", name: "Taiwan" }] },
+  {
+    key: "ASEAN",
+    label: "ASEAN-10",
+    note: "The ten members of 2015-2025, held fixed. Timor-Leste, admitted in Oct 2025, stays in Rest of world so the series compares like with like. Singapore is also a regional hub.",
+    members: [
+      { iso2: "BN", name: "Brunei" },
+      { iso2: "KH", name: "Cambodia" },
+      { iso2: "ID", name: "Indonesia" },
+      { iso2: "LA", name: "Laos" },
+      { iso2: "MY", name: "Malaysia" },
+      { iso2: "MM", name: "Myanmar" },
+      { iso2: "PH", name: "Philippines" },
+      { iso2: "SG", name: "Singapore" },
+      { iso2: "TH", name: "Thailand" },
+      { iso2: "VN", name: "Vietnam" },
+    ],
+  },
+  {
+    key: "EU27",
+    label: "EU-27",
+    note: "The post-2020 membership, held fixed across all history, so the UK is never inside it. The Netherlands and Poland are logistics and fulfilment hubs, so member-country splits misattribute demand; only the bloc is shown.",
+    members: [
+      { iso2: "AT", name: "Austria" },
+      { iso2: "BE", name: "Belgium" },
+      { iso2: "BG", name: "Bulgaria" },
+      { iso2: "HR", name: "Croatia" },
+      { iso2: "CY", name: "Cyprus" },
+      { iso2: "CZ", name: "Czechia" },
+      { iso2: "DK", name: "Denmark" },
+      { iso2: "EE", name: "Estonia" },
+      { iso2: "FI", name: "Finland" },
+      { iso2: "FR", name: "France" },
+      { iso2: "DE", name: "Germany" },
+      { iso2: "GR", name: "Greece" },
+      { iso2: "HU", name: "Hungary" },
+      { iso2: "IE", name: "Ireland" },
+      { iso2: "IT", name: "Italy" },
+      { iso2: "LV", name: "Latvia" },
+      { iso2: "LT", name: "Lithuania" },
+      { iso2: "LU", name: "Luxembourg" },
+      { iso2: "MT", name: "Malta" },
+      { iso2: "NL", name: "Netherlands" },
+      { iso2: "PL", name: "Poland" },
+      { iso2: "PT", name: "Portugal" },
+      { iso2: "RO", name: "Romania" },
+      { iso2: "SK", name: "Slovakia" },
+      { iso2: "SI", name: "Slovenia" },
+      { iso2: "ES", name: "Spain" },
+      { iso2: "SE", name: "Sweden" },
+    ],
+  },
+  { key: "UK", label: "United Kingdom", members: [{ iso2: "GB", name: "United Kingdom" }] },
+  {
+    key: "ME",
+    label: "Middle East",
+    note:
+      "The six GCC states, plus Iraq, Jordan and Lebanon — largely supplied through the same Gulf distributors — and Israel. The UAE is also the region's re-export hub, so it overstates Gulf demand and understates its neighbours'; the region is shown as a whole for that reason. Not included (in Rest of world): Iran and Syria, whose sanctions regimes make them unrepresentative; Yemen; Türkiye, which trades on European logistics inside the EU customs union; Egypt and North Africa.",
+    members: [
+      { iso2: "AE", name: "United Arab Emirates" },
+      { iso2: "SA", name: "Saudi Arabia" },
+      { iso2: "KW", name: "Kuwait" },
+      { iso2: "QA", name: "Qatar" },
+      { iso2: "BH", name: "Bahrain" },
+      { iso2: "OM", name: "Oman" },
+      { iso2: "IQ", name: "Iraq" },
+      { iso2: "JO", name: "Jordan" },
+      { iso2: "LB", name: "Lebanon" },
+      { iso2: "IL", name: "Israel" },
+    ],
+  },
+  {
+    key: "RUCA",
+    label: "Russia & Central Asia",
+    note: "Russia and the five Central Asian states, read as one block: since 2022 Kazakhstan and Kyrgyzstan are also routes into Russia, so the country split misattributes demand. Belarus and Armenia, routes too, are in Rest of world.",
+    members: [
+      { iso2: "RU", name: "Russia" },
+      { iso2: "KZ", name: "Kazakhstan" },
+      { iso2: "KG", name: "Kyrgyzstan" },
+      { iso2: "UZ", name: "Uzbekistan" },
+      { iso2: "TJ", name: "Tajikistan" },
+      { iso2: "TM", name: "Turkmenistan" },
+    ],
+  },
+];
+
+export const REST_OF_WORLD = {
+  key: "ROW" as const,
+  label: "Rest of world",
+  note: "World minus every named destination. Shown only when World and every named country were read for the month.",
+};
+
+export const WORLD_SERIES = { key: "WORLD" as const, label: "World" };
+
+export const REGION_KEYS: RegionKey[] = REGIONS.map((r) => r.key);
+export const SERIES_KEYS: SeriesKey[] = ["WORLD", ...REGION_KEYS, "ROW"];
+
+export function regionByKey(key: RegionKey): Region {
+  const r = REGIONS.find((x) => x.key === key);
+  if (!r) throw new Error(`unknown region: ${key}`);
+  return r;
+}
+
+function activeAt(m: RegionMember, period: Period): boolean {
+  return (!m.since || period >= m.since) && (!m.until || period <= m.until);
+}
+
+/** The ISO-2 codes that count toward `region` in `period`. */
+export function membersAt(region: Region, period: Period): string[] {
+  return region.members.filter((m) => activeAt(m, period)).map((m) => m.iso2);
+}
+
+/** Months at which the region's membership changes — a member's `since`, and
+ *  the month after its `until`. */
+export function compositionChanges(region: Region): Period[] {
+  const out = new Set<Period>();
+  for (const m of region.members) {
+    if (m.since) out.add(m.since);
+    if (m.until) out.add(nextMonth(m.until));
+  }
+  return [...out].sort();
+}
+
+function nextMonth(p: Period): Period {
+  const [y, m] = p.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/** Every named country counted in `period`, across all regions. */
+export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): string[] {
+  return regions.flatMap((r) => membersAt(r, period));
+}
+
+/** Every country any region has ever counted — the list the cron reads. */
+export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
+
+const NAME_BY_ISO = new Map(REGIONS.flatMap((r) => r.members.map((m) => [m.iso2, m.name] as const)));
+
+export function partnerName(iso2: string): string {
+  if (iso2 === WORLD) return "World";
+  return NAME_BY_ISO.get(iso2) ?? iso2;
+}
+
+export function seriesLabel(key: SeriesKey): string {
+  if (key === "WORLD") return WORLD_SERIES.label;
+  if (key === "ROW") return REST_OF_WORLD.label;
+  return regionByKey(key).label;
+}

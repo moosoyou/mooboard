@@ -1,0 +1,952 @@
+import {
+  BASES,
+  BASIS_KEYS,
+  COSMETICS_CODES,
+  DEVICE_LINE,
+  DEVICE_PANEL,
+  definitionBreaks,
+  lineExists,
+  lineOf,
+  type BasisKey,
+  type BucketKey,
+} from "./tradeCodes";
+import { calendarShift, type CalendarShift } from "./tradeCalendar";
+import {
+  addMonths,
+  dayMonthLabel,
+  endsQuarter,
+  expectedLatest,
+  kstDate,
+  monthLabel,
+  nextRelease,
+  periodMonth,
+  periodRange,
+  periodYear,
+  quarterKey,
+  releaseDateOf,
+  shortMonth,
+  type Period,
+} from "./tradePeriods";
+import {
+  NAMED_PARTNERS,
+  REGIONS,
+  REST_OF_WORLD,
+  WORLD,
+  WORLD_SERIES,
+  compositionChanges,
+  membersAt,
+  namedPartnersAt,
+  partnerName,
+  type Region,
+  type RegionKey,
+  type SeriesKey,
+} from "./tradeRegions";
+import type { TradeCell, TradeRunRow } from "./tradeTypes";
+
+/**
+ * The Exports fold. Pure, client-safe, and the only place a trade number is
+ * computed.
+ *
+ * TWO LAYERS.
+ *  1. `buildTradePayload` turns banked cells (partner × HS line × month, the
+ *     store's grain) into monthly series per basis × destination × bucket,
+ *     deciding for each month whether the total is TRUE — every member of the
+ *     destination read for every line — or withheld. That runs on the server
+ *     and is what the route returns.
+ *  2. The transforms below it — views, YoY, 3MMA, QoQ, YTD, T12M, shares, the
+ *     quarter-to-date tracker, the grid, the seasonal overlay — are functions
+ *     of a monthly series, computed at READ time. Quarterly, annual, YTD and
+ *     T12M are never stored or pre-computed, so a definition (a fiscal
+ *     quarter, a different guard) changes without refetching anything. The
+ *     route uses them for the headline tiles; the tab calls them for its
+ *     toggles.
+ *
+ * WHAT IS NEVER DONE HERE. No seasonal adjustment (a model with its own
+ * revisions), no composite score, no interpolation of an unread month, no
+ * percentage on a base too small to carry one.
+ */
+
+// ─── Guards and thresholds ──────────────────────────────────────────────────
+
+/**
+ * Small-base guard: no percentage change when the prior base averages under
+ * $1mn a month. A $300k line doubling is a +100% that means nothing next to a
+ * $500mn line growing 8%, and it would be the brightest cell on the grid. The
+ * guard is on the monthly AVERAGE of the base, so a quarter needs $3mn and a
+ * year $12mn — the same bar at every view. The value is still shown.
+ */
+export const SMALL_BASE_USD = 1_000_000;
+
+/** A cell whose latest vintage differs from its first print by more than this
+ *  is flagged as revised. */
+export const REVISION_FLAG = 0.01;
+
+/**
+ * Inside ±1% a YoY is "flat" — grey, not green or red. The same bar as the
+ * revision flag: a move no larger than a revision is allowed to make unflagged
+ * is not a movement.
+ */
+export const FLAT_YOY = REVISION_FLAG;
+
+/** |YoY| at or above this is set in bold on the grid. */
+export const BOLD_YOY = 0.25;
+
+/** Months the route serves by default (seven years: six full seasonal lines
+ *  plus the comparison year behind the first), and the most it will serve. */
+export const DEFAULT_WINDOW_MONTHS = 84;
+export const MAX_WINDOW_MONTHS = 132;
+
+export const SAMPLE_BANNER = "Sample data — not real figures";
+
+/**
+ * The standing caveats — the tab's footer, in NEUTRAL text: they are true of
+ * every month, so they are not a caution (amber is for something about THIS
+ * read). Declared here so the words live beside the numbers they qualify.
+ */
+export const EXPORT_GUARDRAILS: string[] = [
+  "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude Korean brands made abroad.",
+  "Hong Kong is largely a re-export hub; its figure is not Hong Kong demand.",
+  "Hubs — the Netherlands, Poland, the UAE, Singapore — take goods bound elsewhere, so country splits misattribute demand; read the blocs.",
+  "Shipments lead sell-through by roughly one to three months.",
+];
+
+// ─── Payload shapes ─────────────────────────────────────────────────────────
+
+/**
+ * One monthly series, aligned to the payload's `periods`.
+ *
+ * `value[i] === null` means the month is NOT SHOWN, and the sparse maps say
+ * why: `missing[i]` = [members read, members expected] when some destination
+ * member was unread; `notes[i]` for anything else; a month before
+ * `undefinedBefore` has no lines to count. A zero is a zero — read, and
+ * nothing shipped.
+ */
+export interface CellSeries {
+  value: (number | null)[];
+  kg: (number | null)[];
+  missing?: Record<number, [number, number]>;
+  /** First-print value, only where it differs from the latest vintage. */
+  first?: Record<number, number>;
+  notes?: Record<number, string>;
+  undefinedBefore?: Period;
+  /** Months at which the series' definition changes; a comparison across one is withheld. */
+  breaks?: Period[];
+}
+
+export type BucketOrTotal = BucketKey | "total";
+
+export interface BasisCube {
+  key: BasisKey;
+  label: string;
+  note: string;
+  inferred: boolean;
+  buckets: { key: BucketKey; label: string; tooltip: string; codes: { hs10: string; titleKo: string; titleEn: string }[] }[];
+  /** series[destination][bucket | "total"]. */
+  series: Record<SeriesKey, Partial<Record<BucketOrTotal, CellSeries>>>;
+}
+
+export interface DeviceCube {
+  hs10: string;
+  label: string;
+  tooltip: string;
+  excluded: string;
+  notAProxy: string;
+  series: Record<SeriesKey, CellSeries>;
+  /** Per named country, for the top-destinations list. */
+  partners: Record<string, CellSeries>;
+}
+
+export type TradeState =
+  | "fixture"
+  | "not_connected"
+  | "empty"
+  | "current"
+  | "awaiting_release"
+  | "partial"
+  | "fetch_failed"
+  | "stale";
+
+export interface TradeStatus {
+  state: TradeState;
+  /** One sentence for the header strip. Amber is the UI's call; the words are here. */
+  message: string;
+  keyConfigured: boolean;
+  expectedLatest: Period;
+  /** Newest month whose World all-cosmetics total is complete. */
+  latestBanked: Period | null;
+  next: { period: Period; approxDate: string; overdue: boolean } | null;
+  /** 'Korea Customs · FOB USD · monthly · through Aug 2026 · next ≈ 15 Oct'. */
+  header: string;
+  lastRun: TradeRunRow | null;
+}
+
+export interface DestinationInfo {
+  key: SeriesKey;
+  label: string;
+  note?: string;
+  members: { iso2: string; name: string }[];
+}
+
+export interface TradePayload {
+  source: "banked" | "fixture";
+  /** Non-null ONLY for the synthetic fixture — the UI must show it as a banner. */
+  banner: string | null;
+  status: TradeStatus;
+  periods: Period[];
+  bases: Record<BasisKey, BasisCube>;
+  devices: DeviceCube;
+  destinations: DestinationInfo[];
+  /** The headline tiles per basis (World total), pre-computed for the first paint. */
+  tiles: Record<BasisKey, Tiles | null>;
+  /** Set (false) only when the trade tables do not exist yet and no key is
+   *  configured — the feed is simply not connected. */
+  storeProvisioned?: false;
+}
+
+// ─── Layer 1: cells → monthly series ────────────────────────────────────────
+
+export type Index = Map<string, Map<Period, Map<string, TradeCell>>>;
+
+export function indexCells(cells: TradeCell[]): Index {
+  const idx: Index = new Map();
+  for (const c of cells) {
+    let byPeriod = idx.get(c.partner);
+    if (!byPeriod) idx.set(c.partner, (byPeriod = new Map()));
+    let byCode = byPeriod.get(c.period);
+    if (!byCode) byPeriod.set(c.period, (byCode = new Map()));
+    byCode.set(c.hs10, c);
+  }
+  return idx;
+}
+
+interface MemberSum {
+  value: number;
+  kg: number;
+  first: number;
+  read: number;
+  of: number;
+}
+
+/** Sum `codes` (those existing in `period`) over `members`, counting who was read. */
+function sumMembers(idx: Index, members: string[], codes: string[], period: Period): MemberSum | null {
+  const live = codes.filter((c) => lineExists(c, period));
+  if (!live.length) return null;
+  const out: MemberSum = { value: 0, kg: 0, first: 0, read: 0, of: members.length };
+  for (const m of members) {
+    const cells = idx.get(m)?.get(period);
+    let v = 0;
+    let k = 0;
+    let f = 0;
+    let complete = true;
+    for (const c of live) {
+      const cell = cells?.get(c);
+      if (!cell) {
+        complete = false;
+        break;
+      }
+      v += cell.value;
+      k += cell.qty;
+      f += cell.first;
+    }
+    if (!complete) continue;
+    out.read += 1;
+    out.value += v;
+    out.kg += k;
+    out.first += f;
+  }
+  return out;
+}
+
+/**
+ * A series' definition breaks: customs code splits that cut through its lines,
+ * and changes in its destination's membership. A comparison spanning either is
+ * withheld (`compare`), because it would compare two different baskets.
+ */
+function seriesMeta(codes: string[], compositionBreaks: Period[] = []): Pick<CellSeries, "undefinedBefore" | "breaks"> {
+  const starts = codes.map((c) => lineOf(c)?.since);
+  const meta: Pick<CellSeries, "undefinedBefore" | "breaks"> = {};
+  if (starts.length && starts.every(Boolean)) meta.undefinedBefore = (starts as string[]).sort()[0];
+  const breaks = [...new Set([...definitionBreaks(codes).map((b) => b.period), ...compositionBreaks])].sort();
+  if (breaks.length) meta.breaks = breaks;
+  return meta;
+}
+
+function emptySeries(n: number): CellSeries {
+  return { value: Array(n).fill(null), kg: Array(n).fill(null) };
+}
+
+function setSparse<T>(s: CellSeries, key: "missing" | "first" | "notes", i: number, v: T) {
+  const m = ((s as unknown as Record<string, Record<number, T> | undefined>)[key] ??= {});
+  m[i] = v;
+}
+
+/** A destination's series: a month is shown only when EVERY member was read. */
+export function destinationSeries(
+  idx: Index,
+  periods: Period[],
+  codes: string[],
+  membersOf: (p: Period) => string[],
+  compositionBreaks: Period[] = [],
+): CellSeries {
+  const s: CellSeries = { ...emptySeries(periods.length), ...seriesMeta(codes, compositionBreaks) };
+  periods.forEach((p, i) => {
+    const members = membersOf(p);
+    const sum = sumMembers(idx, members, codes, p);
+    if (!sum || !members.length) return;
+    if (sum.read < sum.of) {
+      setSparse(s, "missing", i, [sum.read, sum.of]);
+      return;
+    }
+    // Whole dollars and kilograms: the API's values are integers, and a float
+    // tail on a sum is noise in the payload, not precision.
+    s.value[i] = Math.round(sum.value);
+    s.kg[i] = Math.round(sum.kg);
+    if (Math.abs(sum.first - sum.value) > 0.5) setSparse(s, "first", i, Math.round(sum.first));
+  });
+  return s;
+}
+
+/**
+ * Rest of world = World − every named member. Shown only when World AND every
+ * named member were read; `missing` counts World as one of the members. A
+ * negative remainder is withheld with a note: it means the two endpoints
+ * disagree that month, and no reading of it is safe.
+ */
+export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[], regions: Region[] = REGIONS): CellSeries {
+  const s: CellSeries = { ...emptySeries(periods.length), ...seriesMeta(codes, regions.flatMap(compositionChanges)) };
+  periods.forEach((p, i) => {
+    const world = sumMembers(idx, [WORLD], codes, p);
+    const named = sumMembers(idx, namedPartnersAt(p, regions), codes, p);
+    if (!world || !named) return;
+    const read = world.read + named.read;
+    const of = world.of + named.of;
+    if (read < of) {
+      setSparse(s, "missing", i, [read, of]);
+      return;
+    }
+    const v = world.value - named.value;
+    const k = world.kg - named.kg;
+    if (v < -0.5 || k < -0.5) {
+      setSparse(s, "notes", i, "Named destinations exceed World this month — the two KCS datasets disagree; not shown.");
+      return;
+    }
+    s.value[i] = Math.max(0, Math.round(v));
+    s.kg[i] = Math.max(0, Math.round(k));
+    const f = world.first - named.first;
+    if (Math.abs(f - v) > 0.5) setSparse(s, "first", i, Math.round(f));
+  });
+  return s;
+}
+
+function seriesFor(idx: Index, periods: Period[], key: SeriesKey, codes: string[]): CellSeries {
+  if (key === "ROW") return restOfWorldSeries(idx, periods, codes);
+  if (key === "WORLD") return destinationSeries(idx, periods, codes, () => [WORLD]);
+  const region = REGIONS.find((r) => r.key === key)!;
+  return destinationSeries(idx, periods, codes, (p) => membersAt(region, p), compositionChanges(region));
+}
+
+const SERIES_ORDER: SeriesKey[] = ["WORLD", ...REGIONS.map((r) => r.key), "ROW"];
+
+function basisCube(idx: Index, periods: Period[], basis: BasisKey): BasisCube {
+  const def = BASES[basis];
+  const allCodes = def.buckets.flatMap((b) => b.codes);
+  const series = {} as BasisCube["series"];
+  for (const key of SERIES_ORDER) {
+    const row: Partial<Record<BucketOrTotal, CellSeries>> = {};
+    for (const b of def.buckets) row[b.key] = seriesFor(idx, periods, key, b.codes);
+    row.total = seriesFor(idx, periods, key, allCodes);
+    series[key] = row;
+  }
+  return {
+    key: basis,
+    label: def.label,
+    note: def.note,
+    inferred: def.inferred,
+    buckets: def.buckets.map((b) => ({
+      key: b.key,
+      label: b.label,
+      tooltip: b.tooltip,
+      codes: b.codes.map((c) => {
+        const l = lineOf(c)!;
+        return { hs10: c, titleKo: l.titleKo, titleEn: l.titleEn };
+      }),
+    })),
+    series,
+  };
+}
+
+function deviceCube(idx: Index, periods: Period[]): DeviceCube {
+  const codes = [DEVICE_LINE.hs10];
+  const series = {} as Record<SeriesKey, CellSeries>;
+  for (const key of SERIES_ORDER) series[key] = seriesFor(idx, periods, key, codes);
+  const partners: Record<string, CellSeries> = {};
+  for (const iso2 of NAMED_PARTNERS) partners[iso2] = destinationSeries(idx, periods, codes, () => [iso2]);
+  return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
+}
+
+/** Newest month whose World total on the all-cosmetics basis is complete. */
+export function latestCompleteWorld(cells: TradeCell[]): Period | null {
+  return latestComplete(indexCells(cells));
+}
+
+function latestComplete(idx: Index): Period | null {
+  const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
+  for (const p of months) {
+    const sum = sumMembers(idx, [WORLD], COSMETICS_CODES, p);
+    if (sum && sum.read === 1) return p;
+  }
+  return null;
+}
+
+export interface BuildInput {
+  cells: TradeCell[];
+  runs: TradeRunRow[];
+  now: Date;
+  keyConfigured: boolean;
+  source: "banked" | "fixture";
+  windowMonths?: number;
+  /** The oldest month the caller read. The axis never starts before it: a
+   *  month that was not read must not render as a month of unread members. */
+  since?: Period;
+}
+
+export function buildTradePayload(input: BuildInput): TradePayload {
+  const idx = indexCells(input.cells);
+  const latestBanked = latestComplete(idx);
+  const newestAny = input.cells.reduce<Period | null>((m, c) => (m == null || c.period > m ? c.period : m), null);
+  const end = newestAny;
+  const months = Math.min(MAX_WINDOW_MONTHS, Math.max(13, input.windowMonths ?? DEFAULT_WINDOW_MONTHS));
+  let first = end ? addMonths(end, -(months - 1)) : null;
+  if (first && input.since && first < input.since) first = input.since;
+  const periods = end && first && first <= end ? periodRange(first, end) : [];
+
+  const bases = {} as Record<BasisKey, BasisCube>;
+  const tiles = {} as Record<BasisKey, Tiles | null>;
+  for (const b of BASIS_KEYS) {
+    bases[b] = basisCube(idx, periods, b);
+    tiles[b] = tilesFor(bases[b].series.WORLD.total!, periods);
+  }
+
+  return {
+    source: input.source,
+    banner: input.source === "fixture" ? SAMPLE_BANNER : null,
+    status: tradeStatus({ latestBanked, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source }),
+    periods,
+    bases,
+    devices: deviceCube(idx, periods),
+    destinations: [
+      { key: "WORLD", label: WORLD_SERIES.label, members: [] },
+      ...REGIONS.map((r) => ({ key: r.key, label: r.label, note: r.note, members: r.members.map((m) => ({ iso2: m.iso2, name: m.name })) })),
+      { key: "ROW", label: REST_OF_WORLD.label, note: REST_OF_WORLD.note, members: [] },
+    ],
+    tiles,
+  };
+}
+
+// ─── Status ─────────────────────────────────────────────────────────────────
+
+/** "29 Sep 10:10 KST" from an ISO timestamp. */
+export function kstStamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const k = new Date(d.getTime() + 9 * 3_600_000);
+  const hh = String(k.getUTCHours()).padStart(2, "0");
+  const mm = String(k.getUTCMinutes()).padStart(2, "0");
+  return `${dayMonthLabel(kstDate(d).iso)} ${hh}:${mm} KST`;
+}
+
+/**
+ * What the header says about freshness. The distinction the board exists to
+ * keep: a month KCS has NOT PUBLISHED yet ("Aug not yet published, checked
+ * …") is not a month we FAILED to fetch ("Aug check failed …"), and neither
+ * is a month nobody has checked since it fell due.
+ */
+export function tradeStatus(a: {
+  latestBanked: Period | null;
+  runs: TradeRunRow[];
+  now: Date;
+  keyConfigured: boolean;
+  source: "banked" | "fixture";
+}): TradeStatus {
+  const expected = expectedLatest(a.now);
+  const lastRun = a.runs[0] ?? null;
+  const next = a.latestBanked ? nextRelease(a.latestBanked, a.now) : null;
+  const header = a.latestBanked
+    ? `Korea Customs · FOB USD · monthly · through ${monthLabel(a.latestBanked)} · ${
+        next!.overdue ? `${shortMonth(next!.period)} due ≈ ${dayMonthLabel(next!.approxDate)}` : `next ≈ ${dayMonthLabel(next!.approxDate)}`
+      }`
+    : "Korea Customs · FOB USD · monthly";
+  const base = { keyConfigured: a.keyConfigured, expectedLatest: expected, latestBanked: a.latestBanked, next, header, lastRun };
+  const exp = monthLabel(expected);
+
+  if (a.source === "fixture") {
+    return { ...base, state: "fixture", message: `${SAMPLE_BANNER}. Synthetic series for local development — the live feed is not connected.` };
+  }
+  if (!a.latestBanked) {
+    if (!a.keyConfigured) return { ...base, state: "not_connected", message: "Export feed not connected yet — waiting for the data.go.kr key." };
+    if (lastRun?.status === "error") {
+      return { ...base, state: "fetch_failed", message: `No months banked yet — the last attempt failed (${kstStamp(lastRun.ranAt)}): ${lastRun.note ?? "no detail"}.` };
+    }
+    return { ...base, state: "empty", message: "No months banked yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run." };
+  }
+  if (a.latestBanked >= expected) return { ...base, state: "current", message: `Through ${monthLabel(a.latestBanked)}.` };
+
+  // Behind the release calendar. Which kind of behind?
+  if (!a.keyConfigured) {
+    return { ...base, state: "not_connected", message: `Through ${monthLabel(a.latestBanked)}; the export feed is not connected (no data.go.kr key), so ${exp} will not arrive.` };
+  }
+  const checked = lastRun && lastRun.expectedPeriod === expected ? lastRun : null;
+  if (!checked) {
+    return { ...base, state: "stale", message: `${exp} was due ≈ ${dayMonthLabel(releaseDateOf(expected))} and has not been checked since.` };
+  }
+  if (checked.status === "error" || checked.status === "not_configured") {
+    return { ...base, state: "fetch_failed", message: `${exp} check failed (${kstStamp(checked.ranAt)})${checked.note ? `: ${checked.note}` : ""}.` };
+  }
+  if (checked.newestPeriod != null && checked.newestPeriod < expected) {
+    return { ...base, state: "awaiting_release", message: `${exp} not yet published by Korea Customs (checked ${kstStamp(checked.ranAt)}).` };
+  }
+  return {
+    ...base,
+    state: "partial",
+    message: `${exp} is published but not fully banked yet (last run ${kstStamp(checked.ranAt)}: ${checked.failed} failed, ${checked.requested - checked.ok - checked.failed} left for the next run).`,
+  };
+}
+
+// ─── Layer 2: transforms of one monthly series ──────────────────────────────
+
+export interface WindowValue {
+  value: number | null;
+  kg: number | null;
+  first: number | null;
+  /** Months in the window that have a value. */
+  months: number;
+  len: number;
+  /** The worst member coverage in the window, when some member was unread. */
+  missing?: [number, number];
+}
+
+/** Sum of the `len` months ending at `end`. Null unless every month is shown. */
+export function windowSum(s: CellSeries, end: number, len: number): WindowValue {
+  const out: WindowValue = { value: null, kg: null, first: null, months: 0, len };
+  if (end < 0 || end - len + 1 < 0 || end >= s.value.length) return out;
+  let v = 0;
+  let k = 0;
+  let f = 0;
+  let complete = true;
+  for (let i = end - len + 1; i <= end; i++) {
+    const m = s.missing?.[i];
+    if (m && (!out.missing || m[0] / m[1] < out.missing[0] / out.missing[1])) out.missing = m;
+    const x = s.value[i];
+    if (x == null) {
+      complete = false;
+      continue;
+    }
+    out.months += 1;
+    v += x;
+    k += s.kg[i] ?? 0;
+    f += s.first?.[i] ?? x;
+  }
+  if (!complete) return out;
+  return { ...out, value: v, kg: k, first: f };
+}
+
+export interface Comparison {
+  value: number | null;
+  prior: number | null;
+  /** Fractional change (0.12 = +12%), or null. */
+  pct: number | null;
+  /** The prior base averages under SMALL_BASE_USD a month — value shown, % withheld. */
+  smallBase: boolean;
+  /** The two windows straddle a definition change — % withheld. */
+  broken: boolean;
+}
+
+/** The window of `len` months ending at `end` against the same window `lag` months earlier. */
+export function compare(s: CellSeries, periods: Period[], end: number, len: number, lag: number): Comparison {
+  const cur = windowSum(s, end, len);
+  const prior = windowSum(s, end - lag, len);
+  const out: Comparison = { value: cur.value, prior: prior.value, pct: null, smallBase: false, broken: false };
+  const priorStart = end - lag - len + 1;
+  if (priorStart >= 0 && s.breaks?.some((b) => periods[priorStart] < b && b <= periods[end])) {
+    out.broken = true;
+    return out;
+  }
+  if (cur.value == null || prior.value == null) return out;
+  if (prior.value / len < SMALL_BASE_USD) {
+    out.smallBase = true;
+    return out;
+  }
+  out.pct = cur.value / prior.value - 1;
+  return out;
+}
+
+/** Unit value, $ per kg, for a window. Null without weight. */
+export function perKg(w: { value: number | null; kg: number | null }): number | null {
+  return w.value != null && w.kg != null && w.kg > 0 ? w.value / w.kg : null;
+}
+
+/** Change in $/kg between the two windows, under the same guards as value. */
+export function comparePerKg(s: CellSeries, periods: Period[], end: number, len: number, lag: number): number | null {
+  const c = compare(s, periods, end, len, lag);
+  if (c.pct == null) return null;
+  const a = perKg(windowSum(s, end, len));
+  const b = perKg(windowSum(s, end - lag, len));
+  return a != null && b != null && b > 0 ? a / b - 1 : null;
+}
+
+export interface Revision {
+  first: number;
+  latest: number;
+  pct: number;
+}
+
+/** The window's latest vintage against its first print, when they differ by more than REVISION_FLAG. */
+export function revisionAt(s: CellSeries, end: number, len = 1): Revision | null {
+  const w = windowSum(s, end, len);
+  if (w.value == null || w.first == null || w.first <= 0) return null;
+  const pct = w.value / w.first - 1;
+  return Math.abs(pct) > REVISION_FLAG ? { first: w.first, latest: w.value, pct } : null;
+}
+
+/**
+ * The festival's two months combined, this year against last — the YoY a
+ * calendar shift cannot move. Null until both months are shown.
+ */
+export function pairYoY(s: CellSeries, periods: Period[], shift: CalendarShift): Comparison | null {
+  const i = periods.indexOf(shift.pair[1]);
+  if (i < 0 || periods[i - 1] !== shift.pair[0]) return null;
+  return compare(s, periods, i, 2, 12);
+}
+
+export interface MonthMetrics {
+  period: Period;
+  index: number;
+  value: number | null;
+  kg: number | null;
+  perKg: number | null;
+  missing?: [number, number];
+  note?: string;
+  mom: Comparison;
+  yoy: Comparison;
+  /** YoY of the 3-month sum (≡ of the 3-month average). */
+  yoy3mma: Comparison;
+  perKgYoY: number | null;
+  revised: Revision | null;
+  shift: CalendarShift | null;
+  /** Present when shifted: the two-month combined YoY (null until both months are out). */
+  pairYoY: Comparison | null;
+}
+
+export function monthMetrics(s: CellSeries, periods: Period[], i: number): MonthMetrics {
+  const shift = periods[i] ? calendarShift(periods[i], 1) : null;
+  return {
+    period: periods[i],
+    index: i,
+    value: s.value[i] ?? null,
+    kg: s.kg[i] ?? null,
+    perKg: perKg({ value: s.value[i] ?? null, kg: s.kg[i] ?? null }),
+    missing: s.missing?.[i],
+    note: s.notes?.[i],
+    mom: compare(s, periods, i, 1, 1),
+    yoy: compare(s, periods, i, 1, 12),
+    yoy3mma: compare(s, periods, i, 3, 12),
+    perKgYoY: comparePerKg(s, periods, i, 1, 12),
+    revised: revisionAt(s, i, 1),
+    shift,
+    pairYoY: shift ? pairYoY(s, periods, shift) : null,
+  };
+}
+
+/**
+ * Raw MoM is mostly seasonality, so it is only ever shown against this band:
+ * the min-max of the same calendar month's MoM over up to `years` prior years.
+ * Null with fewer than three prior years — two points are not a band.
+ */
+export function momBand(s: CellSeries, periods: Period[], i: number, years = 5): { min: number; max: number; n: number } | null {
+  const xs: number[] = [];
+  for (let y = 1; y <= years; y++) {
+    const pct = compare(s, periods, i - 12 * y, 1, 1).pct;
+    if (pct != null) xs.push(pct);
+  }
+  if (xs.length < 3) return null;
+  return { min: Math.min(...xs), max: Math.max(...xs), n: xs.length };
+}
+
+/** Index of the newest month with a value, or -1. */
+export function lastShown(s: CellSeries): number {
+  for (let i = s.value.length - 1; i >= 0; i--) if (s.value[i] != null) return i;
+  return -1;
+}
+
+export interface Qtd {
+  /** "2026-Q3". */
+  quarter: string;
+  /** Months of the quarter in (1-3): "n of 3 months". */
+  months: number;
+  of: 3;
+  comparison: Comparison;
+  shift: CalendarShift | null;
+}
+
+/** Quarter-to-date at month `i`: the quarter's months so far against the same months last year. */
+export function qtdAt(s: CellSeries, periods: Period[], i: number): Qtd {
+  const months = ((periodMonth(periods[i]) - 1) % 3) + 1;
+  return {
+    quarter: quarterKey(periods[i]),
+    months,
+    of: 3,
+    comparison: compare(s, periods, i, months, 12),
+    shift: calendarShift(periods[i], months),
+  };
+}
+
+export interface Tiles {
+  latest: MonthMetrics;
+  qtd: Qtd;
+  ytd: Comparison & { months: number };
+  t12m: Comparison;
+}
+
+/** The headline tiles for a series, at its newest shown month. */
+export function tilesFor(s: CellSeries, periods: Period[]): Tiles | null {
+  const i = lastShown(s);
+  if (i < 0) return null;
+  const ytdMonths = periodMonth(periods[i]);
+  return {
+    latest: monthMetrics(s, periods, i),
+    qtd: qtdAt(s, periods, i),
+    ytd: { ...compare(s, periods, i, ytdMonths, 12), months: ytdMonths },
+    t12m: compare(s, periods, i, 12, 12),
+  };
+}
+
+// ─── Views ──────────────────────────────────────────────────────────────────
+
+export type View = "monthly" | "quarterly" | "annual";
+
+export interface ViewPoint {
+  /** "2026-08", "2026-Q3" or "2026". */
+  key: string;
+  label: string;
+  end: number;
+  /** Months in a full period: 1, 3 or 12. */
+  len: number;
+  /** Months of the period with a value — "Q3: 2 of 3 months". */
+  months: number;
+  complete: boolean;
+  value: number | null;
+  kg: number | null;
+  perKg: number | null;
+  yoy: Comparison;
+  /** Against the previous period: MoM or QoQ. Null for annual (that is YoY). */
+  pop: Comparison | null;
+  shift: CalendarShift | null;
+  revised: Revision | null;
+  missing?: [number, number];
+}
+
+/**
+ * The series at a view. A quarter or year is shown only when all its months
+ * are; the trailing partial one is included with `complete: false` and no
+ * value, so the chart can say "Q3: 2 of 3 months" instead of drawing a short
+ * bar that reads as a collapse. A quarter or year that began before the axis
+ * is left out.
+ */
+export function viewPoints(s: CellSeries, periods: Period[], view: View): ViewPoint[] {
+  const out: ViewPoint[] = [];
+  /** `span` = months of the period inside the axis (fewer than `len` only for
+   *  the trailing period). */
+  const point = (end: number, len: number, key: string, label: string, span: number): ViewPoint => {
+    const w = windowSum(s, end, span);
+    const complete = span === len && w.value != null;
+    return {
+      key,
+      label,
+      end,
+      len,
+      months: w.months,
+      complete,
+      value: complete ? w.value : null,
+      kg: complete ? w.kg : null,
+      perKg: complete ? perKg(w) : null,
+      yoy: complete ? compare(s, periods, end, len, 12) : { value: null, prior: null, pct: null, smallBase: false, broken: false },
+      pop: view === "annual" ? null : complete ? compare(s, periods, end, len, len) : null,
+      shift: calendarShift(periods[end], span),
+      revised: complete ? revisionAt(s, end, len) : null,
+      missing: w.missing,
+    };
+  };
+  if (view === "monthly") {
+    periods.forEach((p, i) => out.push(point(i, 1, p, monthLabel(p), 1)));
+    return out;
+  }
+  const len = view === "quarterly" ? 3 : 12;
+  const closes = (p: Period) => (view === "quarterly" ? endsQuarter(p) : periodMonth(p) === 12);
+  periods.forEach((p, i) => {
+    const isLast = i === periods.length - 1;
+    if (!closes(p) && !isLast) return;
+    const span = view === "quarterly" ? ((periodMonth(p) - 1) % 3) + 1 : periodMonth(p);
+    if (i - span + 1 < 0) return;
+    const key = view === "quarterly" ? quarterKey(p) : String(periodYear(p));
+    out.push(point(i, len, key, key, span));
+  });
+  return out;
+}
+
+// ─── Grid, shares, overlays ─────────────────────────────────────────────────
+
+export type Movement = "up" | "down" | "flat";
+
+/** The grid's tint: movement only. */
+export function movementOf(pct: number | null): Movement | null {
+  if (pct == null) return null;
+  if (pct > FLAT_YOY) return "up";
+  if (pct < -FLAT_YOY) return "down";
+  return "flat";
+}
+
+export interface GridWindow {
+  end: number;
+  len: number;
+  label: string;
+}
+
+/**
+ * The window the grid shows at a view: the newest month, complete quarter or
+ * complete year of the World total — or year-to-date.
+ */
+export function gridWindow(world: CellSeries, periods: Period[], view: View | "ytd"): GridWindow | null {
+  const last = lastShown(world);
+  if (last < 0) return null;
+  if (view === "monthly") return { end: last, len: 1, label: monthLabel(periods[last]) };
+  if (view === "ytd") {
+    const len = periodMonth(periods[last]);
+    return { end: last, len, label: `${periodYear(periods[last])} YTD (Jan-${shortMonth(periods[last])})` };
+  }
+  const len = view === "quarterly" ? 3 : 12;
+  for (let i = last; i >= len - 1; i--) {
+    const closes = view === "quarterly" ? endsQuarter(periods[i]) : periodMonth(periods[i]) === 12;
+    if (closes && windowSum(world, i, len).value != null) {
+      return { end: i, len, label: view === "quarterly" ? quarterKey(periods[i]) : String(periodYear(periods[i])) };
+    }
+  }
+  return null;
+}
+
+export interface GridCell {
+  destination: SeriesKey;
+  bucket: BucketOrTotal;
+  value: number | null;
+  yoy: Comparison;
+  movement: Movement | null;
+  bold: boolean;
+  missing?: [number, number];
+  note?: string;
+  /** The bucket's lines did not exist yet in (part of) the window. */
+  notDefined: boolean;
+}
+
+/** Destination × bucket at one window: value and YoY together; tint and weight derived. */
+export function gridAt(cube: BasisCube, periods: Period[], w: GridWindow): GridCell[] {
+  const out: GridCell[] = [];
+  const cols: BucketOrTotal[] = [...cube.buckets.map((b) => b.key), "total"];
+  for (const dest of SERIES_ORDER) {
+    for (const bucket of cols) {
+      const s = cube.series[dest]?.[bucket];
+      if (!s) continue;
+      const win = windowSum(s, w.end, w.len);
+      const yoy = compare(s, periods, w.end, w.len, 12);
+      out.push({
+        destination: dest,
+        bucket,
+        value: win.value,
+        yoy,
+        movement: movementOf(yoy.pct),
+        bold: yoy.pct != null && Math.abs(yoy.pct) >= BOLD_YOY,
+        missing: win.missing,
+        note: s.notes?.[w.end],
+        notDefined: !!s.undefinedBefore && periods[w.end - w.len + 1] < s.undefinedBefore,
+      });
+    }
+  }
+  return out;
+}
+
+export interface Share {
+  share: number | null;
+  prior: number | null;
+  /** Change in percentage points against a year earlier. */
+  pp: number | null;
+}
+
+/** A destination's share of World over the `len` months ending at `end`, and its change in pp over a year. */
+export function shareAt(dest: CellSeries, world: CellSeries, end: number, len = 12): Share {
+  const one = (e: number) => {
+    const a = windowSum(dest, e, len).value;
+    const b = windowSum(world, e, len).value;
+    return a != null && b != null && b > 0 ? a / b : null;
+  };
+  const share = one(end);
+  const prior = one(end - 12);
+  return { share, prior, pp: share != null && prior != null ? (share - prior) * 100 : null };
+}
+
+/**
+ * Share of World by destination as small multiples — trailing-12-month shares
+ * by default, so one lumpy month does not read as a shift. The US-China
+ * crossover is the story this exists to show; stacked areas would need a hue
+ * per destination, which this board does not spend.
+ */
+export function mixShift(cube: BasisCube, periods: Period[], bucket: BucketOrTotal = "total", len = 12): { key: SeriesKey; share: (number | null)[] }[] {
+  const world = cube.series.WORLD[bucket];
+  if (!world) return [];
+  return SERIES_ORDER.filter((k) => k !== "WORLD").map((key) => {
+    const s = cube.series[key][bucket]!;
+    return { key, share: periods.map((_, i) => shareAt(s, world, i, len).share) };
+  });
+}
+
+/**
+ * The seasonal overlay: one Jan-Dec line per calendar year, newest last, for
+ * up to `years` years. The UI draws past years on a grey lightness ramp and
+ * the current year in the text colour — never a hue per year.
+ */
+export function seasonal(s: CellSeries, periods: Period[], years = 6): { year: number; values: (number | null)[]; current: boolean }[] {
+  if (!periods.length) return [];
+  const lastYear = periodYear(periods[periods.length - 1]);
+  const out: { year: number; values: (number | null)[]; current: boolean }[] = [];
+  for (let y = lastYear - years + 1; y <= lastYear; y++) {
+    const values = Array.from({ length: 12 }, (_, m) => {
+      const i = periods.indexOf(`${y}-${String(m + 1).padStart(2, "0")}`);
+      return i < 0 ? null : s.value[i];
+    });
+    if (values.some((v) => v != null)) out.push({ year: y, values, current: y === lastYear });
+  }
+  return out;
+}
+
+export interface Destination {
+  iso2: string;
+  name: string;
+  comparison: Comparison;
+  share: number | null;
+}
+
+/**
+ * Top destinations of the device line over a rolling window, by country.
+ * Only the named countries are read, so a large market outside them shows up
+ * in Rest of world, not here — the UI says so beside the list.
+ */
+export function topDestinations(dev: DeviceCube, periods: Period[], end: number, n = 10, len = 12): Destination[] {
+  const world = windowSum(dev.series.WORLD, end, len).value;
+  return Object.entries(dev.partners)
+    .map(([iso2, s]) => {
+      const c = compare(s, periods, end, len, 12);
+      return { iso2, name: partnerName(iso2), comparison: c, share: c.value != null && world ? c.value / world : null };
+    })
+    .filter((d) => d.comparison.value != null && d.comparison.value > 0)
+    .sort((a, b) => b.comparison.value! - a.comparison.value!)
+    .slice(0, n);
+}
+
+export type { RegionKey, SeriesKey };

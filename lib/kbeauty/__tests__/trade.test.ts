@@ -1,0 +1,590 @@
+import { describe, expect, it } from "vitest";
+import {
+  BOLD_YOY,
+  SAMPLE_BANNER,
+  buildTradePayload,
+  compare,
+  comparePerKg,
+  destinationSeries,
+  gridAt,
+  gridWindow,
+  indexCells,
+  latestCompleteWorld,
+  mixShift,
+  momBand,
+  monthMetrics,
+  movementOf,
+  qtdAt,
+  restOfWorldSeries,
+  revisionAt,
+  seasonal,
+  shareAt,
+  tilesFor,
+  topDestinations,
+  tradeStatus,
+  viewPoints,
+  windowSum,
+  type CellSeries,
+} from "../trade";
+import { ALL_TRADE_CODES, COSMETICS_CODES } from "../tradeCodes";
+import { periodRange, type Period } from "../tradePeriods";
+import { NAMED_PARTNERS, REGIONS, WORLD, type Region } from "../tradeRegions";
+import type { TradeCell, TradeRunRow } from "../tradeTypes";
+import { SYNTHETIC_UNREAD, syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "../fixtures/tradeSynthetic";
+
+/**
+ * The Exports fold. Layer 2 (transforms of one monthly series) is pinned with
+ * hand-built series whose every number can be checked by hand; layer 1 (cells
+ * → series, completeness, Rest of world, code splits) with hand-built cells.
+ */
+
+// ── A series with checkable numbers ─────────────────────────────────────────
+// V(year, month) = $1mn × (year − 2023) × month, so 2024-03 is $3mn, 2025-03
+// $6mn and 2026-03 $9mn: every 2026 month is +50% on 2025, and every 2025
+// month +100% on 2024. Unit value is $20/kg in 2024, $25 in 2025, $30 in 2026.
+const PERIODS = periodRange("2024-01", "2026-12");
+function v(p: Period): number {
+  const [y, m] = p.split("-").map(Number);
+  return 1_000_000 * (y - 2023) * m;
+}
+function kgOf(p: Period): number {
+  const y = Number(p.slice(0, 4));
+  return v(p) / (20 + (y - 2024) * 5);
+}
+function series(through: Period = "2026-08", tweak: (p: Period, val: number) => number | null = (_, x) => x): CellSeries {
+  const value = PERIODS.map((p) => (p <= through ? tweak(p, v(p)) : null));
+  return { value, kg: PERIODS.map((p, i) => (value[i] == null ? null : kgOf(p))) };
+}
+const at = (p: Period) => PERIODS.indexOf(p);
+
+describe("month transforms", () => {
+  const s = series();
+  const m = monthMetrics(s, PERIODS, at("2026-08"));
+
+  it("gives value, kg and $/kg", () => {
+    expect(m.value).toBe(24_000_000);
+    expect(m.kg).toBeCloseTo(800_000);
+    expect(m.perKg).toBeCloseTo(30);
+  });
+
+  it("computes MoM, YoY and YoY of the 3-month average", () => {
+    expect(m.mom.pct).toBeCloseTo(24 / 21 - 1);
+    expect(m.yoy.pct).toBeCloseTo(0.5);
+    expect(m.yoy.prior).toBe(16_000_000);
+    // (18 + 21 + 24) / (12 + 14 + 16)
+    expect(m.yoy3mma.pct).toBeCloseTo(63 / 42 - 1);
+    expect(m.perKgYoY).toBeCloseTo(30 / 25 - 1);
+  });
+
+  it("withholds a comparison whose prior window is off the axis", () => {
+    const early = monthMetrics(s, PERIODS, at("2024-06"));
+    expect(early.yoy.pct).toBeNull();
+    expect(early.yoy.prior).toBeNull();
+    expect(early.mom.pct).toBeCloseTo(6 / 5 - 1);
+  });
+
+  it("computes YTD, T12M and their YoY", () => {
+    const t = tilesFor(s, PERIODS)!;
+    expect(t.latest.period).toBe("2026-08");
+    expect(t.ytd.months).toBe(8);
+    expect(t.ytd.value).toBe(108_000_000); // 3 × (1 + … + 8)
+    expect(t.ytd.pct).toBeCloseTo(0.5);
+    // Sep-Dec 2025 (2 × 42) + Jan-Aug 2026 (108) against Sep-Dec 2024 (42) + Jan-Aug 2025 (72)
+    expect(t.t12m.value).toBe(192_000_000);
+    expect(t.t12m.pct).toBeCloseTo(192 / 114 - 1);
+  });
+
+  it("tracks the quarter to date against the same months last year, n of 3", () => {
+    const q = qtdAt(s, PERIODS, at("2026-08"));
+    expect(q.quarter).toBe("2026-Q3");
+    expect(q.months).toBe(2);
+    expect(q.of).toBe(3);
+    expect(q.comparison.value).toBe(45_000_000); // Jul + Aug 2026
+    expect(q.comparison.prior).toBe(30_000_000); // Jul + Aug 2025
+    expect(q.comparison.pct).toBeCloseTo(0.5);
+    expect(qtdAt(s, PERIODS, at("2026-07")).months).toBe(1);
+    expect(qtdAt(s, PERIODS, at("2026-06")).months).toBe(3);
+  });
+
+  it("takes the tiles at the newest month shown, not the end of the axis", () => {
+    const withGap = series("2026-08", (p, x) => (p === "2026-08" ? null : x));
+    expect(tilesFor(withGap, PERIODS)!.latest.period).toBe("2026-07");
+    expect(tilesFor({ value: PERIODS.map(() => null), kg: PERIODS.map(() => null) }, PERIODS)).toBeNull();
+  });
+});
+
+describe("views, computed from monthly rows at read time", () => {
+  const s = series();
+
+  it("sums complete quarters, with QoQ and the same quarter a year earlier", () => {
+    const q = viewPoints(s, PERIODS, "quarterly");
+    const q2 = q.find((x) => x.key === "2026-Q2")!;
+    expect(q2.complete).toBe(true);
+    expect(q2.value).toBe(45_000_000); // 3 × (4 + 5 + 6)
+    expect(q2.pop!.pct).toBeCloseTo(45 / 18 - 1); // QoQ vs Q1 2026
+    expect(q2.yoy.pct).toBeCloseTo(0.5); // vs Q2 2025
+    expect(q2.perKg).toBeCloseTo(30);
+  });
+
+  it("marks the trailing partial quarter incomplete instead of drawing a short bar", () => {
+    const q = viewPoints(s, PERIODS, "quarterly");
+    const q3 = q.find((x) => x.key === "2026-Q3")!;
+    expect(q3.complete).toBe(false);
+    expect(q3.months).toBe(2);
+    expect(q3.value).toBeNull();
+    expect(q3.yoy.pct).toBeNull();
+    // The axis runs to Dec 2026 with Sep-Dec unpublished; Q4 is not invented.
+    expect(q.find((x) => x.key === "2026-Q4")?.value ?? null).toBeNull();
+  });
+
+  it("sums complete years, and leaves a quarter that began before the axis out", () => {
+    const a = viewPoints(s, PERIODS, "annual");
+    const y2025 = a.find((x) => x.key === "2025")!;
+    expect(y2025.value).toBe(156_000_000); // 2 × 78
+    expect(y2025.yoy.pct).toBeCloseTo(1);
+    expect(y2025.pop).toBeNull();
+    const cut = viewPoints(series(), PERIODS.slice(1), "quarterly"); // axis starts Feb 2024
+    expect(cut.some((x) => x.key === "2024-Q1")).toBe(false);
+  });
+
+  it("keeps one point per month in the monthly view", () => {
+    const mv = viewPoints(s, PERIODS, "monthly");
+    expect(mv).toHaveLength(PERIODS.length);
+    expect(mv[at("2026-08")].pop!.pct).toBeCloseTo(24 / 21 - 1);
+  });
+});
+
+describe("guards", () => {
+  it("shows the value but no % when the prior base averages under $1mn a month", () => {
+    const s: CellSeries = { value: [900_000, 2_000_000], kg: [1, 1] };
+    const c = compare(s, ["2025-01", "2025-02"], 1, 1, 1);
+    expect(c.value).toBe(2_000_000);
+    expect(c.pct).toBeNull();
+    expect(c.smallBase).toBe(true);
+  });
+
+  it("applies the guard to the monthly average of the base, so a quarter needs $3mn", () => {
+    const p = periodRange("2025-01", "2025-06");
+    const s: CellSeries = { value: [900_000, 900_000, 900_000, 1_000_000, 1_000_000, 1_000_000], kg: p.map(() => 1) };
+    expect(compare(s, p, 5, 3, 3).smallBase).toBe(true); // Q1 base $2.7mn
+    const ok: CellSeries = { value: [1_000_000, 1_000_000, 1_000_000, 2_000_000, 2_000_000, 2_000_000], kg: p.map(() => 1) };
+    expect(compare(ok, p, 5, 3, 3).pct).toBeCloseTo(1);
+  });
+
+  it("flags a revision beyond 1% of the first print, and not one within it", () => {
+    const s: CellSeries = { value: [10_000_000, 10_000_000], kg: [1, 1], first: { 0: 9_800_000, 1: 9_950_000 } };
+    expect(revisionAt(s, 0)!.pct).toBeCloseTo(10 / 9.8 - 1);
+    expect(revisionAt(s, 1)).toBeNull();
+    expect(revisionAt({ value: [5], kg: [1] }, 0)).toBeNull();
+  });
+
+  it("withholds a comparison that spans a definition break", () => {
+    const p = periodRange("2019-01", "2020-12");
+    const s: CellSeries = { value: p.map(() => 5_000_000), kg: p.map(() => 1), breaks: ["2019-10"] };
+    const across = compare(s, p, p.indexOf("2020-03"), 1, 12);
+    expect(across.broken).toBe(true);
+    expect(across.pct).toBeNull();
+    expect(compare(s, p, p.indexOf("2020-10"), 1, 12).pct).toBe(0); // both sides after the split
+    // A 3-month window reaching back across it is broken too.
+    expect(compare(s, p, p.indexOf("2020-11"), 3, 12).broken).toBe(true);
+  });
+
+  it("returns null $/kg without weight, and no $/kg change when the value change is withheld", () => {
+    const p = periodRange("2025-01", "2026-01");
+    const s: CellSeries = { value: p.map(() => 500_000), kg: p.map(() => 0) };
+    expect(comparePerKg(s, p, 12, 1, 12)).toBeNull();
+  });
+});
+
+describe("calendar shift", () => {
+  it("flags September 2026 (Chuseok moved in) and offers the Sep-Oct combined YoY", () => {
+    const s = series("2026-10");
+    const sep = monthMetrics(s, PERIODS, at("2026-09"));
+    expect(sep.shift?.festival).toBe("Chuseok");
+    expect(sep.shift?.workdays).toBe(2);
+    expect(sep.shift?.priorWorkdays).toBe(0);
+    expect(sep.shift?.note).toMatch(/understated/);
+    // (27 + 30) / (18 + 20)
+    expect(sep.pairYoY!.pct).toBeCloseTo(57 / 38 - 1);
+    const oct = monthMetrics(s, PERIODS, at("2026-10"));
+    expect(oct.shift?.festival).toBe("Chuseok");
+    expect(oct.shift?.note).toMatch(/flattered/);
+  });
+
+  it("leaves the combined YoY empty until the second month is published", () => {
+    const sep = monthMetrics(series("2026-09"), PERIODS, at("2026-09"));
+    expect(sep.shift).not.toBeNull();
+    expect(sep.pairYoY?.pct ?? null).toBeNull();
+  });
+
+  it("does not flag an ordinary month", () => {
+    expect(monthMetrics(series(), PERIODS, at("2026-06")).shift).toBeNull();
+  });
+});
+
+describe("MoM band", () => {
+  it("needs three prior years of the same month", () => {
+    const p = periodRange("2020-01", "2026-08");
+    const s: CellSeries = { value: p.map((_, i) => 5_000_000 + i * 100_000), kg: p.map(() => 1) };
+    const b = momBand(s, p, p.indexOf("2026-08"))!;
+    expect(b.n).toBe(5);
+    expect(b.min).toBeLessThanOrEqual(b.max);
+    expect(momBand(s, p, p.indexOf("2022-08"))).toBeNull(); // only 2 prior years with a July
+  });
+});
+
+describe("seasonal overlay", () => {
+  it("gives one Jan-Dec line per year, newest marked current", () => {
+    const lines = seasonal(series(), PERIODS, 6);
+    expect(lines.map((l) => l.year)).toEqual([2024, 2025, 2026]);
+    expect(lines[2].current).toBe(true);
+    expect(lines[2].values[7]).toBe(24_000_000);
+    expect(lines[2].values[8]).toBeNull();
+    expect(lines[0].values).toHaveLength(12);
+  });
+});
+
+describe("grid movement", () => {
+  it("tints by direction with a flat band, and bolds |YoY| ≥ 25%", () => {
+    expect(movementOf(0.005)).toBe("flat");
+    expect(movementOf(-0.02)).toBe("down");
+    expect(movementOf(0.3)).toBe("up");
+    expect(movementOf(null)).toBeNull();
+    expect(BOLD_YOY).toBe(0.25);
+  });
+});
+
+// ── Layer 1: cells → series ─────────────────────────────────────────────────
+
+const GRID = periodRange("2019-01", "2020-12");
+
+/** Cells for every named partner and World: `val(partner, hs10, period)`, or
+ *  null to leave the cell unread. World is the sum of partners, plus `row` on
+ *  line `rowCode` (skincare by default) — the Rest-of-world remainder. */
+function cells(
+  val: (partner: string, hs10: string, period: Period) => number | null,
+  opts: { periods?: Period[]; row?: number; rowCode?: string; world?: (period: Period, hs10: string, named: number) => number | null } = {},
+): TradeCell[] {
+  const out: TradeCell[] = [];
+  for (const period of opts.periods ?? GRID) {
+    for (const hs10 of ALL_TRADE_CODES) {
+      let named = 0;
+      for (const partner of NAMED_PARTNERS) {
+        const x = val(partner, hs10, period);
+        if (x == null) continue;
+        named += x;
+        out.push({ partner, hs10, period, value: x, qty: x / 25, first: x, vintages: 1 });
+      }
+      const w = opts.world ? opts.world(period, hs10, named) : named + (hs10 === (opts.rowCode ?? "3304991000") ? (opts.row ?? 0) : 0);
+      if (w != null) out.push({ partner: WORLD, hs10, period, value: w, qty: w / 25, first: w, vintages: 1 });
+    }
+  }
+  return out;
+}
+
+describe("destination totals are shown only when every member was read", () => {
+  const all = cells((p, c) => (c === "3304991000" ? (p === "US" ? 10_000_000 : 1_000_000) : 0), { row: 5_000_000 });
+
+  it("sums a region and a single-country destination", () => {
+    const payload = buildTradePayload({ cells: all, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = payload.periods.indexOf("2020-06");
+    expect(payload.bases.all.series.US.total!.value[i]).toBe(10_000_000);
+    expect(payload.bases.all.series.ASEAN.total!.value[i]).toBe(10_000_000);
+    expect(payload.bases.all.series.EU27.skincare!.value[i]).toBe(27_000_000);
+    // Rest of world = World − all 60 named countries = the 5mn left over.
+    expect(payload.bases.all.series.ROW.total!.value[i]).toBe(5_000_000);
+  });
+
+  it("withholds a region with one member unread, says n of m, and leaves the others alone", () => {
+    const holed = all.filter((c) => !(c.partner === "MY" && c.period === "2020-06" && c.hs10 === "3304991000"));
+    const payload = buildTradePayload({ cells: holed, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = payload.periods.indexOf("2020-06");
+    const asean = payload.bases.all.series.ASEAN;
+    expect(asean.total!.value[i]).toBeNull();
+    expect(asean.total!.missing![i]).toEqual([9, 10]);
+    // Skincare needs Malaysia's skincare line; makeup does not.
+    expect(asean.skincare!.value[i]).toBeNull();
+    expect(asean.makeup!.value[i]).toBe(0);
+    // Rest of world depends on every named member AND World.
+    expect(payload.bases.all.series.ROW.total!.value[i]).toBeNull();
+    expect(payload.bases.all.series.ROW.total!.missing![i]).toEqual([NAMED_PARTNERS.length, NAMED_PARTNERS.length + 1]);
+    expect(payload.bases.all.series.US.total!.value[i]).toBe(10_000_000);
+    expect(payload.bases.all.series.WORLD.total!.value[i]).not.toBeNull();
+  });
+
+  it("banks a zero as a zero: read with nothing shipped is not unread", () => {
+    const payload = buildTradePayload({ cells: all, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = payload.periods.indexOf("2020-06");
+    expect(payload.bases.all.series.US.makeup!.value[i]).toBe(0);
+    expect(payload.bases.all.series.US.makeup!.missing?.[i]).toBeUndefined();
+  });
+
+  it("withholds Rest of world with a note when named countries exceed World", () => {
+    const bad = cells((p, c) => (c === "3304991000" && p === "US" ? 10_000_000 : 0), {
+      world: (period, hs10, named) => (hs10 === "3304991000" && period === "2020-06" ? named - 1_000_000 : named),
+    });
+    const idx = indexCells(bad);
+    const s = restOfWorldSeries(idx, GRID, COSMETICS_CODES);
+    const i = GRID.indexOf("2020-06");
+    expect(s.value[i]).toBeNull();
+    expect(s.notes![i]).toMatch(/exceed World/);
+    expect(s.value[i - 1]).toBe(0);
+  });
+
+  it("carries the first print where a cell was revised", () => {
+    const revised = all.map((c) =>
+      c.partner === "US" && c.hs10 === "3304991000" && c.period === "2020-06" ? { ...c, first: 9_000_000, vintages: 2 } : c,
+    );
+    const payload = buildTradePayload({ cells: revised, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const s = payload.bases.all.series.US.total!;
+    const i = payload.periods.indexOf("2020-06");
+    expect(s.first![i]).toBe(9_000_000);
+    expect(revisionAt(s, i)!.pct).toBeCloseTo(10 / 9 - 1);
+  });
+});
+
+describe("the sheet-mask split (3307904000 from 2019-10)", () => {
+  const masks = cells((p, c) => (p === "US" && (c === "3307904000" || c === "3307909000") ? 2_000_000 : 0), { row: 0 });
+  const payload = buildTradePayload({ cells: masks, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+  const i = (p: Period) => payload.periods.indexOf(p);
+
+  it("leaves Sheet masks empty — not zero, not unread — before the line existed", () => {
+    const s = payload.bases.all.series.US.sheet_masks!;
+    expect(s.undefinedBefore).toBe("2019-10");
+    expect(s.value[i("2019-06")]).toBeNull();
+    expect(s.missing?.[i("2019-06")]).toBeUndefined();
+    expect(s.value[i("2019-10")]).toBe(2_000_000);
+  });
+
+  it("withholds YoY across the split for both sides of it, but not for a basis holding both", () => {
+    const at2020 = i("2020-03");
+    expect(compare(payload.bases.all.series.US.other!, payload.periods, at2020, 1, 12).broken).toBe(true);
+    expect(compare(payload.bases.all.series.US.sheet_masks!, payload.periods, at2020, 1, 12).pct).toBeNull();
+    // MFDS skincare holds both lines: comparable across the split.
+    expect(compare(payload.bases.mfds.series.US.skincare!, payload.periods, at2020, 1, 12).broken).toBe(false);
+    expect(compare(payload.bases.all.series.US.total!, payload.periods, at2020, 1, 12).broken).toBe(false);
+  });
+
+  it("marks the grid cell as not defined for a window before the line existed", () => {
+    const w = { end: i("2019-06"), len: 1, label: "Jun 2019" };
+    const cell = gridAt(payload.bases.all, payload.periods, w).find((c) => c.destination === "US" && c.bucket === "sheet_masks")!;
+    expect(cell.notDefined).toBe(true);
+    expect(cell.value).toBeNull();
+  });
+});
+
+describe("dated membership", () => {
+  it("counts a member only from its since month, and withholds YoY across the change", () => {
+    const region: Region = {
+      key: "ASEAN",
+      label: "Test bloc",
+      members: [{ iso2: "US", name: "A" }, { iso2: "JP", name: "B", since: "2020-01" }],
+    };
+    const c = cells((p, code) => (code === "3304991000" && (p === "US" || p === "JP") ? 3_000_000 : 0));
+    const s = destinationSeries(indexCells(c), GRID, COSMETICS_CODES, (p) => (p >= "2020-01" ? ["US", "JP"] : ["US"]), ["2020-01"]);
+    expect(s.value[GRID.indexOf("2019-12")]).toBe(3_000_000);
+    expect(s.value[GRID.indexOf("2020-01")]).toBe(6_000_000);
+    expect(compare(s, GRID, GRID.indexOf("2020-06"), 1, 12).broken).toBe(true);
+    expect(region.members[1].since).toBe("2020-01");
+  });
+
+  it("holds every declared region at a fixed composition today, so no series carries a membership break", () => {
+    for (const r of REGIONS) for (const m of r.members) expect(m.since ?? m.until ?? null, `${r.key} ${m.iso2}`).toBeNull();
+  });
+});
+
+describe("shares, mix shift and the grid", () => {
+  const p24 = periodRange("2024-01", "2026-08");
+  const c = cells((p, code, period) => {
+    if (code !== "3304991000") return 0;
+    const y = Number(period.slice(0, 4)) - 2023;
+    if (p === "US") return 4_000_000 * y; // grows
+    if (p === "CN") return 12_000_000 / y; // shrinks
+    return 0;
+  }, { periods: p24, row: 4_000_000 });
+  const payload = buildTradePayload({ cells: c, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked" });
+  const cube = payload.bases.all;
+  const last = payload.periods.indexOf("2026-08");
+
+  it("computes a trailing-12-month share of World and its change in pp", () => {
+    const sh = shareAt(cube.series.US.total!, cube.series.WORLD.total!, last);
+    // Sep-Dec 2025 at 8 of 8+6+4=18, Jan-Aug 2026 at 12 of 12+4+4=20
+    const us = 4 * 8 + 8 * 12;
+    const world = 4 * 18 + 8 * 20;
+    expect(sh.share).toBeCloseTo(us / world);
+    expect(sh.pp).not.toBeNull();
+    expect(sh.pp!).toBeGreaterThan(0);
+  });
+
+  it("gives mix-shift shares that sum to one across the destinations and Rest of world", () => {
+    const mix = mixShift(cube, payload.periods);
+    const total = mix.reduce((a, m) => a + (m.share[last] ?? 0), 0);
+    expect(total).toBeCloseTo(1);
+    expect(mix.map((m) => m.key)).not.toContain("WORLD");
+  });
+
+  it("builds destination × bucket cells with value and YoY together", () => {
+    const w = gridWindow(cube.series.WORLD.total!, payload.periods, "monthly")!;
+    expect(w.label).toBe("Aug 2026");
+    const grid = gridAt(cube, payload.periods, w);
+    const us = grid.find((x) => x.destination === "US" && x.bucket === "skincare")!;
+    expect(us.value).toBe(12_000_000);
+    expect(us.yoy.pct).toBeCloseTo(0.5);
+    expect(us.movement).toBe("up");
+    expect(us.bold).toBe(true);
+    const cn = grid.find((x) => x.destination === "CN" && x.bucket === "total")!;
+    expect(cn.movement).toBe("down");
+    const usMakeup = grid.find((x) => x.destination === "US" && x.bucket === "makeup")!;
+    expect(usMakeup.value).toBe(0);
+    expect(usMakeup.yoy.smallBase).toBe(true);
+    expect(usMakeup.movement).toBeNull();
+  });
+
+  it("picks the newest COMPLETE quarter and year for the grid, and YTD on request", () => {
+    expect(gridWindow(cube.series.WORLD.total!, payload.periods, "quarterly")!.label).toBe("2026-Q2");
+    expect(gridWindow(cube.series.WORLD.total!, payload.periods, "annual")!.label).toBe("2025");
+    const ytd = gridWindow(cube.series.WORLD.total!, payload.periods, "ytd")!;
+    expect(ytd.len).toBe(8);
+  });
+});
+
+describe("home beauty devices", () => {
+  it("is a separate panel: never inside a cosmetics total, and ranked by country", () => {
+    const c = cells((p, code) => (code === "8543702020" ? (p === "US" ? 3_000_000 : p === "JP" ? 2_000_000 : 0) : 0), {
+      periods: periodRange("2024-01", "2025-12"),
+      row: 1_000_000,
+      rowCode: "8543702020",
+    });
+    const payload = buildTradePayload({ cells: c, runs: [], now: new Date("2026-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const last = payload.periods.length - 1;
+    expect(payload.bases.all.series.WORLD.total!.value[last]).toBe(0);
+    expect(payload.devices.series.WORLD.value[last]).toBe(6_000_000);
+    const top = topDestinations(payload.devices, payload.periods, last);
+    expect(top.map((d) => d.iso2)).toEqual(["US", "JP"]);
+    expect(top[0].comparison.value).toBe(36_000_000);
+    expect(top[0].share).toBeCloseTo(0.5);
+    expect(payload.devices.excluded).toMatch(/8509\.80/);
+  });
+});
+
+// ── Status ──────────────────────────────────────────────────────────────────
+
+const NOW = new Date("2026-09-29T03:00:00Z"); // 12:00 KST, 29 Sep → Aug 2026 is due
+function run(over: Partial<TradeRunRow>): TradeRunRow {
+  return {
+    ranAt: "2026-09-29T01:10:00.000Z", status: "ok", expectedPeriod: "2026-08", newestPeriod: "2026-08",
+    requested: 10, ok: 10, failed: 0, failedKeys: [], inserted: 5, note: null, ...over,
+  };
+}
+
+describe("feed status", () => {
+  it("says the feed is not connected until the key exists", () => {
+    const s = tradeStatus({ latestBanked: null, runs: [], now: NOW, keyConfigured: false, source: "banked" });
+    expect(s.state).toBe("not_connected");
+    expect(s.message).toBe("Export feed not connected yet — waiting for the data.go.kr key.");
+    expect(s.expectedLatest).toBe("2026-08");
+  });
+
+  it("says nothing is banked yet once the key exists, and names a failed first attempt", () => {
+    expect(tradeStatus({ latestBanked: null, runs: [], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("empty");
+    const failed = tradeStatus({ latestBanked: null, runs: [run({ status: "error", note: "publication probe failed (auth)" })], now: NOW, keyConfigured: true, source: "banked" });
+    expect(failed.state).toBe("fetch_failed");
+    expect(failed.message).toMatch(/probe failed/);
+  });
+
+  it("is current when the expected month is banked, with the header the tab shows", () => {
+    const s = tradeStatus({ latestBanked: "2026-08", runs: [run({})], now: NOW, keyConfigured: true, source: "banked" });
+    expect(s.state).toBe("current");
+    expect(s.header).toBe("Korea Customs · FOB USD · monthly · through Aug 2026 · next ≈ 15 Oct");
+  });
+
+  it("tells 'not yet published' apart from 'fetch failed'", () => {
+    const early = new Date("2026-09-15T03:00:00Z");
+    const waiting = tradeStatus({ latestBanked: "2026-07", runs: [run({ newestPeriod: "2026-07" })], now: early, keyConfigured: true, source: "banked" });
+    expect(waiting.state).toBe("awaiting_release");
+    expect(waiting.message).toBe("Aug 2026 not yet published by Korea Customs (checked 29 Sep 10:10 KST).");
+    expect(waiting.header).toMatch(/Aug due ≈ 15 Sep$/);
+    const failed = tradeStatus({ latestBanked: "2026-07", runs: [run({ status: "error", newestPeriod: null, note: "timeout" })], now: early, keyConfigured: true, source: "banked" });
+    expect(failed.state).toBe("fetch_failed");
+    expect(failed.message).toMatch(/^Aug 2026 check failed \(29 Sep 10:10 KST\): timeout/);
+  });
+
+  it("says published-but-partial, and stale when nobody has checked since the month fell due", () => {
+    const partial = tradeStatus({ latestBanked: "2026-07", runs: [run({ status: "partial", ok: 6, failed: 1 })], now: NOW, keyConfigured: true, source: "banked" });
+    expect(partial.state).toBe("partial");
+    expect(partial.message).toMatch(/1 failed, 3 left/);
+    const stale = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: NOW, keyConfigured: true, source: "banked" });
+    expect(stale.state).toBe("stale");
+    expect(stale.message).toBe("Aug 2026 was due ≈ 15 Sep and has not been checked since.");
+  });
+
+  it("labels the fixture as sample data whatever else is true", () => {
+    const s = tradeStatus({ latestBanked: "2026-08", runs: [], now: NOW, keyConfigured: false, source: "fixture" });
+    expect(s.state).toBe("fixture");
+    expect(s.message).toContain(SAMPLE_BANNER);
+  });
+});
+
+// ── The synthetic fixture through the whole fold ────────────────────────────
+
+describe("synthetic fixture", () => {
+  const through = "2026-08";
+  const fx = syntheticTradeCells({ through });
+  const payload = buildTradePayload({ cells: fx, runs: syntheticRuns(through), now: NOW, keyConfigured: false, source: "fixture" });
+  const last = payload.periods.length - 1;
+
+  it("is deterministic", () => {
+    expect(syntheticTradeCells({ through })).toEqual(fx);
+  });
+
+  it("carries the banner, and only the fixture does", () => {
+    expect(payload.banner).toBe(SAMPLE_BANNER);
+    expect(payload.status.state).toBe("fixture");
+    const banked = buildTradePayload({ cells: fx, runs: [], now: NOW, keyConfigured: true, source: "banked" });
+    expect(banked.banner).toBeNull();
+  });
+
+  it("exercises an unread member in the newest month", () => {
+    expect(payload.bases.all.series.ASEAN.total!.missing![last]).toEqual([9, 10]);
+    expect(payload.bases.all.series.ROW.total!.value[last]).toBeNull();
+    expect(payload.bases.all.series.WORLD.total!.value[last]).not.toBeNull();
+    expect(fx.some((c) => c.partner === SYNTHETIC_UNREAD.partner && c.period === through)).toBe(false);
+  });
+
+  it("exercises a revision and a full set of tiles", () => {
+    const us = payload.bases.all.series.US.skincare!;
+    expect(revisionAt(us, last - 2)).not.toBeNull();
+    for (const b of ["all", "hs3304", "mfds"] as const) {
+      const t = payload.tiles[b]!;
+      expect(t.latest.period).toBe(through);
+      expect(t.latest.yoy.pct).not.toBeNull();
+      expect(t.qtd.months).toBe(2);
+    }
+  });
+
+  it("has no negative values and a World that complete-reads through the last month", () => {
+    expect(fx.every((c) => c.value >= 0 && c.qty >= 0)).toBe(true);
+    expect(latestCompleteWorld(fx)).toBe(through);
+  });
+
+  it("keeps the payload a size the edge can hold comfortably", () => {
+    expect(JSON.stringify(payload).length).toBeLessThan(1_500_000);
+  });
+
+  it("is enabled only by the flag, and never in production", () => {
+    expect(tradeFixtureEnabled({ KB_TRADE_FIXTURE: "1", NODE_ENV: "development" })).toBe(true);
+    expect(tradeFixtureEnabled({ KB_TRADE_FIXTURE: "1", NODE_ENV: "production" })).toBe(false);
+    expect(tradeFixtureEnabled({ KB_TRADE_FIXTURE: "1", NODE_ENV: "development", VERCEL_ENV: "production" })).toBe(false);
+    expect(tradeFixtureEnabled({ NODE_ENV: "development" })).toBe(false);
+  });
+});
+
+describe("window sums", () => {
+  it("report the worst member coverage inside the window", () => {
+    const s: CellSeries = { value: [1, null, 3], kg: [1, null, 1], missing: { 1: [8, 10] } };
+    const w = windowSum(s, 2, 3);
+    expect(w.value).toBeNull();
+    expect(w.months).toBe(2);
+    expect(w.missing).toEqual([8, 10]);
+  });
+});
