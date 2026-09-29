@@ -265,8 +265,9 @@ describe("brands that must never be confused", () => {
 describe("honest unknowns", () => {
   it("unresolved brands carry no ticker and never enter a company roll-up", () => {
     // Cell Fusion C and House of Hur used to sit here and have since been
-    // resolved — to Wonik 032940.KQ and to a Goodai joint venture. A brand
-    // leaving this list is the map improving, so the list is expected to shrink.
+    // resolved — to Wonik 032940.KQ and to House of Hur Korea, a consolidated
+    // Goodai subsidiary. A brand leaving this list is the map improving, so
+    // the list is expected to shrink.
     for (const b of ["B_LAB", "LAKA"]) {
       const r = resolveBrand(idx, b, TODAY)!;
       expect(r.expression, b).toBe("unresolved");
@@ -436,6 +437,108 @@ describe("rows re-verified from primary records (2026-09-29/30)", () => {
       expect(r.expression).toBe("none_private");
     },
   );
+});
+
+/**
+ * Four rows OUTSIDE the October review that the review's checkers proved
+ * wrong, each contradicting a row the review had just re-verified. Fixed from
+ * the checkers' primary reads (DART audits, TONYMOLY's filings, Arencia's
+ * statutory labels) rather than left showing as current until 2027.
+ */
+describe("rows the October checkers corrected outside the review (2026-09-30)", () => {
+  /**
+   * It was described as a JOINT VENTURE with no parent link, so the brand read
+   * PRIVATE. Goodai's audits consolidate it (60.61% → 70.45%), and Goodai is
+   * the listing candidate — so the brand inherits IPO PENDING and must say
+   * whose filing that is.
+   */
+  it("House of Hur rolls into Goodai and inherits its pending listing, naming Goodai", () => {
+    const hoh = KBEAUTY_COMPANIES.find((c) => c.id === "house-of-hur-korea")!;
+    expect(hoh.parent?.companyId).toBe("goodai-global");
+    expect(hoh.parent?.consolidated).toBe(true);
+    // The stake changed inside the link's life, so no single level is stamped
+    // on it (the Craver precedent).
+    expect(hoh.parent?.stakePct).toBeUndefined();
+    // Control dates from the Jan 2022 acquisition. The audit's "deemed
+    // acquired 2023-01-01" is a first-year K-IFRS convention; dating the link
+    // there would read every 2022 day as private.
+    expect(hoh.parent?.from).toBe("2022-01-01");
+    expect(hoh.ipoState).toBe("none");
+    for (const d of ["2022-06-30", "2026-09-30"]) {
+      const r = resolveBrand(idx, "House of Hur", d)!;
+      expect(r.company.id, d).toBe("house-of-hur-korea");
+      expect(r.expression, d).toBe("ipo_pending");
+      expect(r.pendingVia?.id, d).toBe("goodai-global");
+      expect(r.tickers, d).toEqual([]);
+    }
+  });
+
+  /**
+   * The leegeeham row says Leegeehaam consolidates I'm From's owner; this row
+   * had no parent. 38.17% is the register's 38,172 of 100,000 shares — the
+   * consolidated audit's printed 68,172 would imply 68%.
+   */
+  it("Lab & Company rolls into Leegeehaam at 38.17% from FY2025, and I'm From stays private", () => {
+    const lab = KBEAUTY_COMPANIES.find((c) => c.id === "lab-and-company")!;
+    expect(lab.parent).toMatchObject({
+      companyId: "leegeeham", stakePct: 38.17, consolidated: true, from: "2025-01-01",
+    });
+    expect(lab.parent?.note).toMatch(/68,172/);
+    // Leegeehaam is unlisted with no plan, so the new edge changes the
+    // structure a reader sees, not the brand's tradability.
+    const r = resolveBrand(idx, "I'm From", "2026-09-30")!;
+    expect(r.company.id).toBe("lab-and-company");
+    expect(r.expression).toBe("none_private");
+    expect(r.tickers).toEqual([]);
+    expect(r.via).toBeUndefined();
+    expect(r.pendingVia).toBeUndefined();
+  });
+
+  /**
+   * "Runs its own plant" was false and was why Arencia carried no read-through.
+   * TONYMOLY's own filings name Arencia products among its OEM/ODM output from
+   * Q1 2026 (not in FY2025), so that link is verified and dated; Cosmecca and
+   * Kolmar appear only on Arencia's statutory labels, so theirs are `likely`.
+   */
+  it("Arencia reads through to the three listed makers its labels and TONYMOLY's filings name", () => {
+    const arencia = KBEAUTY_COMPANIES.find((c) => c.id === "arencia")!;
+    const tm = arencia.readThrough!.find((x) => x.companyId === "tonymoly")!;
+    expect(tm).toMatchObject({ relation: "odm", confidence: "verified", disclosed: true, from: "2026-01-01" });
+    expect(tm.brands).toEqual(["Arencia"]);
+    expect(tm.skus).toContain("NAD+ Booster Shot");
+    for (const id of ["cosmecca", "kolmar-korea"]) {
+      const rt = arencia.readThrough!.find((x) => x.companyId === id)!;
+      expect(rt.relation, id).toBe("odm");
+      expect(rt.confidence, id).toBe("likely");
+      expect(rt.skus?.length, id).toBeGreaterThan(0);
+    }
+    expect(arencia.revenueNote).not.toMatch(/runs its own plant/i);
+
+    const now = resolveBrand(idx, "Arencia", "2026-09-30")!;
+    expect(now.expression).toBe("none_private");
+    expect([...now.tickers].sort()).toEqual(["161890.KS", "214420.KS", "241710.KQ"]);
+    // Before the first filing that names it, TONYMOLY is not a read-through.
+    const before = resolveBrand(idx, "Arencia", "2025-12-31")!;
+    expect(before.tickers).not.toContain("214420.KS");
+  });
+
+  /**
+   * L&P sold CONTROL of Manyo, not its whole interest (it rolled ₩70bn into
+   * the buyer). But its interest runs UP into a listed company, which is the
+   * opposite of a read-through — so neither row may link the two.
+   */
+  it("L&P's retained Manyo interest is not modelled as a read-through or a parent", () => {
+    const lnp = KBEAUTY_COMPANIES.find((c) => c.id === "lnp-cosmetic")!;
+    const manyo = KBEAUTY_COMPANIES.find((c) => c.id === "manyo")!;
+    expect(lnp.readThrough).toBeUndefined();
+    expect(lnp.parent).toBeUndefined();
+    expect(manyo.parent).toBeUndefined();
+    expect(lnp.revenueNote).toMatch(/36\.63%/);
+    expect(lnp.revenueNote).not.toMatch(/sold out/i);
+    const r = resolveBrand(idx, "Mediheal", "2026-09-30")!;
+    expect(r.company.id).toBe("lnp-cosmetic");
+    expect(r.tickers).toEqual([]);
+  });
 });
 
 /**
