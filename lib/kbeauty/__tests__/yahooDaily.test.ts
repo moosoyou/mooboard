@@ -102,6 +102,12 @@ describe("fetchDailyHistory", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("carries the status, so the route can tell 'no data for this symbol' from a blip", async () => {
+    // Yahoo's answer for a delisted KRX ticker (091990.KQ, checked 2026-09-29).
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ chart: { result: null, error: { code: "Not Found", description: "No data found, symbol may be delisted" } } }), { status: 404 }));
+    await expect(fetchDailyHistory("091990.KQ", "2020-12-14", T0)).rejects.toMatchObject({ message: "HTTP 404", status: 404 });
+  });
+
   it("starts nothing, and waits for nothing, past the caller's deadline", async () => {
     await expect(fetchDailyHistory("278470.KS", "2020-12-14", T0, T0 - 1)).rejects.toThrow(/read budget/);
     expect(fetchMock).not.toHaveBeenCalled();

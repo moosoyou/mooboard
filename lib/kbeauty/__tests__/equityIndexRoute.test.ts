@@ -11,6 +11,17 @@ import type { DailyHistory } from "../yahooDaily";
  */
 const yahoo = vi.hoisted(() => ({ fetchDailyHistory: vi.fn() }));
 vi.mock("@/lib/kbeauty/yahooDaily", () => yahoo);
+/** Declared delistings for one test — no member is delisted today, so the
+ *  real basket is passed through with `delistedAfter` set where asked. */
+const delist = vi.hoisted(() => new Map<string, string>());
+vi.mock("@/lib/kbeauty/equityBasket", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/kbeauty/equityBasket")>();
+  return {
+    ...real,
+    resolvedMembers: (...args: Parameters<typeof real.resolvedMembers>) =>
+      real.resolvedMembers(...args).map((m) => (delist.has(m.companyId) ? { ...m, delistedAfter: delist.get(m.companyId) } : m)),
+  };
+});
 
 const NOW = new Date("2026-09-29T12:00:00Z"); // 21:00 KST — the day's close is final
 const KR = new Set(EXCHANGE_HOLIDAYS.kr);
@@ -36,6 +47,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   yahoo.fetchDailyHistory.mockReset();
+  delist.clear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -83,6 +95,39 @@ describe("equity index route", () => {
     // Distributors had one member: with it gone the line never starts — said, not faked.
     expect(body.lines.find((l: { id: string }) => l.id === "distributor").base).toBeNull();
     expect(body.lines.find((l: { id: string }) => l.id === "new_wave").membersNow).toBe(5);
+  });
+
+  /**
+   * What a delisting does with THIS provider: Yahoo answers a delisted KRX
+   * ticker with HTTP 404 "No data found, symbol may be delisted", so the
+   * member cannot stay in its past levels. It is named as survivorship bias,
+   * and — the answer being permanent — it does not put the read on the
+   * five-minute partial cache forever.
+   */
+  it("names a declared delisting whose history the provider dropped, and caches the read as complete", async () => {
+    delist.set("silicon2", "2026-06-30");
+    const noData = Object.assign(new Error("HTTP 404"), { status: 404 });
+    yahoo.fetchDailyHistory.mockImplementation((s: string) => (s === "257720.KQ" ? Promise.reject(noData) : ok(s)));
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.excluded).toEqual([
+      expect.objectContaining({ symbol: "257720.KQ", gone: true, reason: expect.stringMatching(/no longer serves its history \(HTTP 404\).*every past level.*survivorship/) }),
+    ]);
+    // Silicon2 was the Distributors line: with its history gone the line never starts.
+    expect(body.lines.find((l: { id: string }) => l.id === "distributor").base).toBeNull();
+    expect(body.partial).toBe(false);
+    expect(res.headers.get("cache-control")).toBe(equityIndexCacheControl(NOW.getTime()));
+  });
+
+  it("keeps a 404 for a member NOT declared delisted partial — that is a fault, not a delisting", async () => {
+    const noData = Object.assign(new Error("HTTP 404"), { status: 404 });
+    yahoo.fetchDailyHistory.mockImplementation((s: string) => (s === "257720.KQ" ? Promise.reject(noData) : ok(s)));
+    const res = await get();
+    const body = await res.json();
+    expect(body.excluded[0].gone).toBeUndefined();
+    expect(body.partial).toBe(true);
+    expect(res.headers.get("cache-control")).toBe(EQUITY_PARTIAL_CACHE_CONTROL);
   });
 
   it("names a failed benchmark and keeps the calendar from the other", async () => {
@@ -154,6 +199,12 @@ describe("what makes a read partial", () => {
     expect(equityIndexIsPartial({ ...complete, asOf: "2026-09-28", calendar: { ...complete.calendar, unprintedSessions: ["2026-09-29"] } })).toBe(true);
     expect(equityIndexIsPartial({ ...complete, calendar: { ...complete.calendar, commonGaps: [{ date: "2026-09-29", missing: 12, of: 14 }] } })).toBe(true);
   });
+  it("is NOT a declared delisting the provider no longer serves — every read repeats it", () => {
+    const gone = { symbol: "257720.KQ", companyId: "silicon2", name: "Silicon2", basket: "distributor" as const, reason: "delisted…", gone: true as const };
+    expect(equityIndexIsPartial({ ...complete, excluded: [gone] })).toBe(false);
+    expect(equityIndexIsPartial({ ...complete, excluded: [gone, { ...gone, symbol: "018290.KQ", gone: undefined }] })).toBe(true);
+  });
+
   it("is NOT a flag on history, which every read repeats", () => {
     // 2025-09-19: every stock missing while the indices printed — permanent.
     expect(equityIndexIsPartial({ ...complete, calendar: { ...complete.calendar, commonGaps: [{ date: "2025-09-19", missing: 14, of: 14 }] } })).toBe(false);

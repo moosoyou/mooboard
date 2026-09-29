@@ -75,7 +75,12 @@ export const EQUITY_PARTIAL_CACHE_CONTROL = "public, s-maxage=300";
 /**
  * Is this equity index read missing something a complete read would have?
  *
- *  · a member excluded for lack of data (a failed read, or an empty answer);
+ *  · a member excluded for lack of data (a failed read, or an empty answer) —
+ *    EXCEPT a declared delisting the provider no longer serves (`gone`).
+ *    Yahoo drops delisted KRX tickers for good, so that exclusion is the
+ *    same on every read: a five-minute cache would re-read sixteen histories
+ *    every five minutes of traffic, forever, to get the same answer. It is
+ *    named on screen on every read instead, as survivorship bias;
  *  · a benchmark with no line (its panels lose their comparison);
  *  · the latest session not in yet — a published KRX session after `asOf`
  *    that no benchmark printed, or most members without a bar on `asOf`
@@ -89,7 +94,7 @@ export const EQUITY_PARTIAL_CACHE_CONTROL = "public, s-maxage=300";
  */
 export function equityIndexIsPartial(r: Pick<EquityIndexResult, "asOf" | "excluded" | "benchmarks" | "calendar">): boolean {
   return (
-    r.excluded.length > 0 ||
+    r.excluded.some((x) => !x.gone) ||
     r.benchmarks.some((b) => b.error != null) ||
     r.calendar.unprintedSessions.some((d) => d > r.asOf) ||
     r.calendar.commonGaps.some((g) => g.date === r.asOf)

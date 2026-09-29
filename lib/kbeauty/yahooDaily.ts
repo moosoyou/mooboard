@@ -75,7 +75,12 @@ const RETRY_WAIT_MS = 800;
 const RATE_LIMIT_WAIT_MS = 2_000;
 const RATE_LIMIT_WAIT_CAP_MS = 5_000;
 
-type ReadError = Error & { final?: boolean; waitMs?: number };
+/**
+ * `status`: the provider's HTTP status when it answered with one. The route
+ * reads a 404 as "the provider has no data for this symbol" — Yahoo's answer
+ * for a delisted KRX ticker — which is permanent, unlike a 429 or a timeout.
+ */
+type ReadError = Error & { final?: boolean; waitMs?: number; status?: number };
 
 /** Retry-After in ms (delta-seconds or an HTTP date); `null` when absent or unreadable. */
 function retryAfterMs(h: string | null, nowMs: number): number | null {
@@ -119,6 +124,7 @@ export async function fetchDailyHistory(symbol: string, fromYmd: string, nowMs: 
       const res = await fetch(url, { cache: "no-store", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(budgetCut ? left : TIMEOUT_MS) });
       if (!res.ok) {
         const err: ReadError = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
         if (res.status === 429) {
           const asked = retryAfterMs(res.headers.get("retry-after"), Date.now());
           if (asked != null && asked > RATE_LIMIT_WAIT_CAP_MS) {

@@ -92,11 +92,19 @@ export interface BasketMember {
   /**
    * The LAST session the ticker traded, when it delists. Omitted = listed.
    *
-   * A delisted member stays in every past level — deleting it would be
-   * survivorship bias. From its last close to the next month-end it is carried
-   * at that close (what a holder is left with), then dropped at that
-   * rebalance and its weight shared among the rest. A cash takeover is the
-   * same case: the takeover price is the last close.
+   * From its last close to the next month-end the member is carried at that
+   * close (what a holder is left with), then dropped at that rebalance and
+   * its weight shared among the rest. A cash takeover is the same case: the
+   * takeover price is the last close. The ±30% test is not applied in KRX's
+   * seven-session liquidation window before this date, where the exchange
+   * lifts the limit, so that collapse is booked as the loss it is.
+   *
+   * It stays in every past level ONLY WHILE THE PROVIDER SERVES ITS HISTORY.
+   * Yahoo drops delisted KRX tickers (091990.KQ, delisted Jan 2024, answers
+   * HTTP 404 "No data found, symbol may be delisted"). Once it does, the member
+   * is excluded from every past level and named on screen as survivorship
+   * bias. Only a banked copy of its daily closes, captured before the provider
+   * drops it, would keep it in; this board does not bank them yet.
    */
   delistedAfter?: string;
   /** Why it is in — one line, shown on screen. */

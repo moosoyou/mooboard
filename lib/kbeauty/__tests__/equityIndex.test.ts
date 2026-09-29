@@ -5,6 +5,7 @@ import {
   krxClosedThrough,
   monthComplete,
   PERIOD_IDS,
+  rebaseAt,
   type BenchmarkIn,
   type DailyBar,
   type IndexInput,
@@ -191,6 +192,27 @@ describe("entry from the listing date", () => {
     expect(f.text).toMatch(/31 Jan 2024/);
   });
 
+  it("says nothing about a provider start for a member listed before the fetched window", () => {
+    // Base Jan 8, bars fetched from Jan 2; listed in 2000, provider from Jan 3.
+    // "1 session after the 1 Jan 2000 listing" would be a false count — and
+    // the member is in at the base either way.
+    const V = flat(Q1.filter((d) => d >= "2024-01-03"));
+    const r5 = run({ sessions: Q1, baseDate: "2024-01-08", members: [member("A", "2000-01-01", flat(Q1)), member("V", "2000-01-01", V)] });
+    const v = r5.members.find((m) => m.symbol === "V")!;
+    expect(v.flags.filter((f) => f.kind === "late_provider" || f.kind === "join_delayed")).toEqual([]);
+    expect(v.joined).toBe("2024-01-08");
+  });
+
+  it("names a member listed before the window that has no close at the base", () => {
+    const V = flat(Q1.filter((d) => d >= "2024-01-10"));
+    const r6 = run({ sessions: Q1, baseDate: "2024-01-08", members: [member("A", "2000-01-01", flat(Q1)), member("V", "2000-01-01", V)] });
+    const v = r6.members.find((m) => m.symbol === "V")!;
+    const f = v.flags.find((x) => x.kind === "join_delayed")!;
+    expect(f.caution).toBe(true);
+    expect(f.text).toMatch(/no close until 10 Jan 2024.*missed the 8 Jan 2024 rebalance/);
+    expect(v.joined).toBe("2024-01-31");
+  });
+
   it("keeps a provider start that changes nothing neutral", () => {
     // Listed Feb 12, provider from Feb 13; first month-end is Feb 29 either way.
     const E = flat(Q1.filter((d) => d >= "2024-02-13"), 40);
@@ -320,7 +342,7 @@ describe("the ±30% rule", () => {
 
   it("takes the member out of the one interval containing the break, and back in after", () => {
     const a = r.members.find((m) => m.symbol === "A")!;
-    expect(a.breaks).toEqual([{ date: "2024-02-14", move: -0.5, outFrom: "2024-01-31", outTo: "2024-02-29" }]);
+    expect(a.breaks).toEqual([{ date: "2024-02-14", sessions: 1, move: -0.5, outFrom: "2024-01-31", outTo: "2024-02-29" }]);
     expect(r.lines[0].counts).toEqual([
       { from: "2024-01-02", n: 2 },
       { from: "2024-01-31", n: 1 },
@@ -347,6 +369,52 @@ describe("the ±30% rule", () => {
     const r2 = run({ sessions: Q1, members: [member("U", "2000-01-01", up)] });
     expect(r2.members[0].breaks).toEqual([]);
     expect(levelOn(r2, "new_wave", "2024-03-05")).toBe(130);
+  });
+
+  /**
+   * Two real closes are not always two consecutive sessions: the provider
+   * misses bars (every member lacks 2025-09-19). Over k sessions a real price
+   * can move up to 1.3^k − 1 or down to 0.7^k − 1, so the limit compounds over
+   * the sessions between the bars — a real two-day gain is not a corporate
+   * action because the provider skipped the day in between.
+   */
+  it("compounds the limit over a session the provider has no bar for — a real two-day +40% is a price", () => {
+    // The provider skips Feb 13 for G alone; the real closes go 100 → 118 → 140.
+    const G = bars(Q1, (d) => (d >= "2024-02-14" ? 140 : d >= "2024-02-13" ? 118 : 100)).filter((b) => b.date !== "2024-02-13");
+    const r5 = run({ sessions: Q1, members: [member("G", "2000-01-01", G), member("B", "2000-01-01", flat(Q1))] });
+    const g = r5.members.find((m) => m.symbol === "G")!;
+    expect(g.breaks).toEqual([]);
+    expect(g.flags.some((f) => f.kind === "break")).toBe(false);
+    expect(levelOn(r5, "new_wave", "2024-02-29")).toBe(120); // 100 × (1.4 + 1.0) / 2 — the gain is booked
+    expect(g.returns.mom).toBeCloseTo(0.4, 12); // Jan 31 → Feb 29, not withheld
+    // Kept as a price, and said so — neutrally, since the index holds it as usual.
+    const f = g.flags.find((x) => x.kind === "gap_move")!;
+    expect(f.caution).toBe(false);
+    expect(f.text).toMatch(/\+40\.0% over 2 sessions to 14 Feb 2024 \(no provider bar on 13 Feb 2024\)/);
+  });
+
+  it("still breaks a move beyond the compounded limit, and says over how many sessions", () => {
+    // −60% across one missing session: two limit-down days reach only −51%.
+    const D = bars(Q1, (d) => (d >= "2024-02-14" ? 40 : 100)).filter((b) => b.date !== "2024-02-13");
+    const r6 = run({ sessions: Q1, members: [member("D", "2000-01-01", D), member("B", "2000-01-01", flat(Q1))] });
+    const d = r6.members.find((m) => m.symbol === "D")!;
+    expect(d.breaks).toHaveLength(1);
+    expect(d.breaks[0]).toMatchObject({ date: "2024-02-14", sessions: 2, outFrom: "2024-01-31", outTo: "2024-02-29" });
+    expect(d.breaks[0].move).toBeCloseTo(-0.6, 12);
+    const f = d.flags.find((x) => x.kind === "break")!;
+    expect(f.caution).toBe(true);
+    expect(f.text).toMatch(/−60\.0% over 2 sessions to 14 Feb 2024 \(no provider bar on 13 Feb 2024\), beyond KRX's ±30% daily limit compounded over 2 sessions/);
+  });
+
+  it("puts the compounded limit exactly at two limit days in a row", () => {
+    const across = (close: number) => {
+      const X = bars(Q1, (d) => (d >= "2024-02-14" ? close : 100)).filter((b) => b.date !== "2024-02-13");
+      return run({ sessions: Q1, members: [member("X", "2000-01-01", X)] }).members[0].breaks.length;
+    };
+    expect(across(169)).toBe(0); // 1.3² − 1 = +69%: two limit-up days
+    expect(across(49)).toBe(0); // 0.7² − 1 = −51%: two limit-down days
+    expect(across(171)).toBe(1);
+    expect(across(48)).toBe(1);
   });
 
   it("keeps a break the member was never held across neutral, and costs it nothing", () => {
@@ -405,6 +473,94 @@ describe("a delisting", () => {
     expect(flags.some((f) => f.kind === "stale")).toBe(false);
     expect(flags.find((f) => f.kind === "delisted")?.caution).toBe(false);
     expect(undeclared.members.find((m) => m.symbol === "C")!.flags.some((f) => f.kind === "stale" && f.caution)).toBe(true);
+  });
+
+  /**
+   * What actually happens with this provider. Yahoo drops a delisted KRX
+   * ticker (091990.KQ answers HTTP 404 "No data found, symbol may be
+   * delisted"), and a member with no data can only be excluded — so it falls
+   * out of every past level. That is survivorship bias; the fold must name it
+   * as such, not pass it off as an ordinary failed read.
+   */
+  it("loses a member from every past level once the provider drops its history — and names it survivorship bias", () => {
+    const gone = run({ sessions: Q1, members: [...base, member("C", "2000-01-01", null, { delistedAfter: "2024-02-14", error: "HTTP 404", gone: true })] });
+    expect(gone.excluded).toEqual([
+      expect.objectContaining({
+        symbol: "C",
+        gone: true,
+        reason: expect.stringMatching(/delisted after 14 Feb 2024.*no longer serves its history \(HTTP 404\).*every past level.*survivorship/),
+      }),
+    ]);
+    // Every level is now a run that never held C…
+    expect(gone.lines[0].levels).toEqual(run({ sessions: Q1, members: base }).lines[0].levels);
+    // …where the read that still had C's bars kept its −10% in the past.
+    expect(gone.lines[0].levels).not.toEqual(declared.lines[0].levels);
+  });
+
+  it("does not call a transient failure of a delisted member's read permanent", () => {
+    const blip = run({ sessions: Q1, members: [...base, member("C", "2000-01-01", null, { delistedAfter: "2024-02-14", error: "HTTP 429" })] });
+    expect(blip.excluded[0].gone).toBeUndefined();
+    expect(blip.excluded[0].reason).toMatch(/read failed \(HTTP 429\)/);
+  });
+
+  /**
+   * KRX lifts the price limit in the liquidation-trading window before a
+   * delisting (정리매매, seven sessions). The collapse there is the loss a
+   * holder took; read as a "break", it would sit the member out of that month
+   * and erase the loss from the index.
+   */
+  it("books the liquidation-window collapse as a loss, not a break", () => {
+    // Last trading day Thu 22 Feb; the window is its last seven sessions, 14–22 Feb.
+    const L = bars(Q1, (d) => (d >= "2024-02-20" ? 10 : d >= "2024-02-14" ? 40 : 100)).filter((b) => b.date <= "2024-02-22");
+    const liq = run({ sessions: Q1, members: [...base, member("L", "2000-01-01", L, { delistedAfter: "2024-02-22" })] });
+    const l = liq.members.find((m) => m.symbol === "L")!;
+    expect(l.breaks).toEqual([]);
+    expect(l.flags.some((f) => f.kind === "break")).toBe(false);
+    // Held through February, carried at its last close of 10 to the month-end, then dropped.
+    expect(levelOn(liq, "new_wave", "2024-02-29")).toBe(70); // 100 × (1 + 1 + 0.1) / 3
+    expect(liq.lines[0].counts.at(-1)).toEqual({ from: "2024-02-29", n: 2 });
+    // Undeclared, the same bars read as two corporate actions.
+    const undeclaredL = run({ sessions: Q1, members: [...base, member("L", "2000-01-01", L)] });
+    expect(undeclaredL.members.find((m) => m.symbol === "L")!.breaks.map((b) => b.date)).toEqual(["2024-02-14", "2024-02-20"]);
+  });
+
+  it("applies the limit again before the window opens", () => {
+    // The same −60% one session earlier (13 Feb) is outside the seven sessions.
+    const E = bars(Q1, (d) => (d >= "2024-02-13" ? 40 : 100)).filter((b) => b.date <= "2024-02-22");
+    const early = run({ sessions: Q1, members: [...base, member("E", "2000-01-01", E, { delistedAfter: "2024-02-22" })] });
+    expect(early.members.find((m) => m.symbol === "E")!.breaks.map((b) => b.date)).toEqual(["2024-02-13"]);
+  });
+});
+
+describe("benchmarks", () => {
+  // A moving benchmark with four lead-in sessions before the base.
+  const K = bars(Q1, (_, i) => 1000 + 10 * i);
+  const close = (d: string) => K.find((x) => x.date === d)!.close;
+  const r = run({ sessions: Q1, baseDate: "2024-01-08", benchmarks: [{ symbol: "^KS11", label: "KOSPI", bars: K }], members: [member("A", "2000-01-01", flat(Q1))] });
+  const b = r.benchmarks[0];
+
+  it("re-base to 100 on the base date, not on the first bar fetched", () => {
+    expect(r.dates[0]).toBe("2024-01-08");
+    expect(b.levels![0]).toBe(100);
+    const i = r.dates.indexOf("2024-02-29");
+    expect(b.levels![i]).toBeCloseTo((close("2024-02-29") / close("2024-01-08")) * 100, 2);
+  });
+
+  it("return what their closes say", () => {
+    for (const p of r.periods) {
+      if (p.from == null || p.to == null) continue;
+      expect(b.returns[p.id], p.id).toBeCloseTo(close(p.to) / close(p.from) - 1, 12);
+    }
+  });
+});
+
+describe("rebaseAt — a benchmark re-based at a line's own, later base", () => {
+  it("reads 100 at that base, and nothing before it", () => {
+    expect(rebaseAt([50, 200, null, 300], 1)).toEqual([null, 100, null, 150]);
+  });
+
+  it("draws no comparison when the benchmark has no level at that base", () => {
+    expect(rebaseAt([100, null, 121], 1)).toBeNull();
   });
 });
 

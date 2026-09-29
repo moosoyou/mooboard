@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { EquityIndexError, useEquityIndex, type EquityIndexPayload } from "@/lib/kbeauty/useEquityIndex";
-import { niceDate, PERIOD_IDS, type BenchmarkOut, type LineOut, type MemberRow, type PeriodId } from "@/lib/kbeauty/equityIndex";
+import { niceDate, PERIOD_IDS, rebaseAt, type BenchmarkOut, type LineOut, type MemberRow, type PeriodId } from "@/lib/kbeauty/equityIndex";
 import {
   BASKET_EXCLUSIONS,
   BASKET_MEMBERS,
@@ -111,8 +111,18 @@ function DataNotes({ data }: { data: EquityIndexPayload }) {
   const neutral: string[] = [];
   for (const x of data.excluded) caution.push(`${x.name} ${x.symbol} is excluded — ${x.reason}. Its sub-basket is computed from the members that remain.`);
   for (const b of data.benchmarks) if (b.error) caution.push(`${b.label} is unavailable (${b.error}); panels measured against it show no comparison line.`);
-  if (data.calendar.unprintedSessions.length)
-    caution.push(`KRX sessions with no benchmark print, not added to the calendar: ${data.calendar.unprintedSessions.map(niceDate).join(", ")}.`);
+  // A published session AFTER the latest close is the provider not having
+  // posted that day's bar yet — observed: at 01:07 KST on 30 Sep 2026 the
+  // 29 Sep KOSPI daily bar still had a null close. Worded as that, not as a
+  // session the market skipped. Earlier ones are gaps in the provider's record.
+  const notYet = data.calendar.unprintedSessions.filter((d) => d > data.asOf);
+  const unprinted = data.calendar.unprintedSessions.filter((d) => d <= data.asOf);
+  if (notYet.length)
+    caution.push(
+      `The provider has not posted the ${notYet.map(niceDate).join(", ")} daily bar${notYet.length === 1 ? "" : "s"} for KOSPI or KOSDAQ yet, so the index stands at the ${niceDate(data.asOf)} close.`,
+    );
+  if (unprinted.length)
+    caution.push(`KRX sessions with no benchmark print, not added to the calendar: ${unprinted.map(niceDate).join(", ")}.`);
   for (const m of data.members) for (const f of m.flags) (f.caution ? caution : neutral).push(`${m.name} ${m.symbol}: ${f.text}`);
   for (const g of data.calendar.commonGaps)
     neutral.push(`${niceDate(g.date)}: the provider has no bar for ${g.missing} of ${g.of} members while KOSPI and KOSDAQ printed — last closes carried for that day.`);
@@ -146,12 +156,10 @@ function DataNotes({ data }: { data: EquityIndexPayload }) {
 /* ── small multiples ────────────────────────────────────────────────── */
 
 /** A benchmark re-based to 100 at a line's own base, so each panel compares
- *  like with like even when the line starts later than the index. */
+ *  like with like even when the line starts later than the index. The
+ *  arithmetic is `rebaseAt` in the fold module, pinned by its tests. */
 function rebased(b: BenchmarkOut | undefined, baseI: number): (number | null)[] | null {
-  if (!b?.levels) return null;
-  const at = b.levels[baseI];
-  if (at == null) return null;
-  return b.levels.map((v, i) => (i < baseI || v == null ? null : (v / at) * 100));
+  return b?.levels ? rebaseAt(b.levels, baseI) : null;
 }
 
 function SmallMultiples({ data }: { data: EquityIndexPayload }) {
@@ -505,7 +513,7 @@ function MemberTable({
                   </td>
                 </tr>
                 {rows.map((m) => (
-                  <MemberRowView key={m.symbol} m={m} period={period} onSelect={onSelect} />
+                  <MemberRowView key={m.symbol} m={m} asOf={data.asOf} period={period} onSelect={onSelect} />
                 ))}
               </tbody>
             );
@@ -516,9 +524,22 @@ function MemberTable({
   );
 }
 
-function MemberRowView({ m, period, onSelect }: { m: MemberRow; period: PeriodId; onSelect?: (symbol: string) => void }) {
+function MemberRowView({ m, asOf, period, onSelect }: { m: MemberRow; asOf: string; period: PeriodId; onSelect?: (symbol: string) => void }) {
   const decl = memberDecl.get(m.companyId);
   const cautions = m.flags.filter((f) => f.caution);
+  // Out of this month's basket. Amber only when a data problem put it there —
+  // a caution flag (a break, a delayed join) explains it in the last column.
+  // A rule working as declared (a listing that joins at the next month-end, a
+  // delisting dropped at the rebalance) is stated in neutral text.
+  const notHeld = m.inIndexNow
+    ? null
+    : m.flags.some((f) => f.kind === "delisted")
+      ? { text: "dropped after delisting", caution: false }
+      : cautions.length
+        ? { text: "not held this month", caution: true }
+        : m.joined == null
+          ? { text: "joins at the next month-end", caution: false }
+          : { text: "not held this month", caution: false };
   return (
     <tr className="border-b border-border align-top">
       <td className="px-2 py-1.5">
@@ -531,12 +552,18 @@ function MemberRowView({ m, period, onSelect }: { m: MemberRow; period: PeriodId
           {m.symbol}
         </button>
         <span className="mt-0.5 block whitespace-nowrap font-semibold text-text">{m.name}</span>
-        {!m.inIndexNow && <span className="block text-micro text-caution">not held this month</span>}
+        {notHeld && <span className={`block text-micro ${notHeld.caution ? "text-caution" : "text-text-faint"}`}>{notHeld.text}</span>}
+        {/* A member without a bar on the latest session is carried at its last
+            close, a 0% day. Said on the row, neutrally, so the carry is visible
+            before a stale flag (over five sessions) turns it amber. */}
+        {m.lastBar < asOf && <span className="num block text-micro text-text-faint">last close {shortDate(m.lastBar)}</span>}
       </td>
       <td className={`num px-2 py-1.5 text-right ${moveText(m.returns[period])}`} title={m.returns[period] == null ? "Not listed, or not on one price basis, for the whole period" : undefined}>
         {pct(m.returns[period])}
       </td>
-      <td className={`num px-2 py-1.5 text-right ${moveText(m.contribution[period])}`} title={m.contribution[period] == null ? "Not held during this period" : undefined}>
+      {/* pp prints two decimals, so anything under 0.005pp (0.00005) reads
+          "0.00pp" and must not be coloured as a move. */}
+      <td className={`num px-2 py-1.5 text-right ${moveText(m.contribution[period], 0.00005)}`} title={m.contribution[period] == null ? "Not held during this period" : undefined}>
         {pp(m.contribution[period])}
       </td>
       <td className="num px-2 py-1.5 text-right text-text-dim">
@@ -626,13 +653,13 @@ function Method({ data }: { data: EquityIndexPayload }) {
           <b className="text-text-dim">Entry from the listing date, no look-ahead.</b> A member is eligible from its first trading day (for every listing after the base, taken from the universe’s listing record or press reports of that day, and checked against the provider’s first bar) and joins at the first month-end close after it at which the provider has a price. The IPO-day move is therefore never in the index.
         </li>
         <li>
-          <b className="text-text-dim">Delisting.</b> A member that stops trading is carried at its last close — what a holder is left with, including a cash takeover price — until the next month-end, then dropped. It stays in every past level: removing it would be survivorship bias.
+          <b className="text-text-dim">Delisting.</b> A member that stops trading is carried at its last close — what a holder is left with, including a cash takeover price — until the next month-end, then dropped. In the seven-session liquidation trading window before a delisting, KRX lifts the price limit, so the ±30% rule below is not applied there and that fall is booked as the loss it is. The member stays in every past level only while the provider still serves its history — and Yahoo drops delisted KRX tickers (Celltrion Healthcare, delisted in January 2024, now returns no data). A delisted member whose history is gone is excluded from every past level and named above as survivorship bias; only a banked copy of its closes would fix that, and this board does not bank them yet.
         </li>
         <li>
           <b className="text-text-dim">Calendar and missing bars.</b> Sessions are KRX sessions: from 2026 the exchange’s published holiday list decides; before that, the days KOSPI or KOSDAQ printed. A bar dated on a holiday is dropped. A missing bar carries the member’s last close. A member with no data is excluded and named above — never silently rescaled.
         </li>
         <li>
-          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%. A larger move between two consecutive closes is an unadjusted split or bonus issue, not a price: that member sits out the one rebalance interval containing it, and the interval is not guessed. A break inside the month still running takes the member out of that whole month, so the month’s levels from before the break are restated.
+          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%, so over k sessions a real price moves at most +(1.3<sup>k</sup> − 1) or −(1 − 0.7<sup>k</sup>). A larger move is an unadjusted split or bonus issue, not a price: that member sits out the one rebalance interval containing it, and the interval is not guessed. k counts every session between two closes, including days the provider has no bar for, so a real two-day move across a missing bar is kept as a price and noted. A break inside the month still running takes the member out of that whole month, so the month’s levels from before the break are restated.
         </li>
         <li>
           <b className="text-text-dim">MoM, QoQ, YoY</b> are calendar months and quarters, month-end close to month-end close, ending at the last complete month. <b className="text-text-dim">YTD and 1M–1Y</b> run to the latest close.

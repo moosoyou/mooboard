@@ -83,6 +83,9 @@ async function pooled<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>)
  * FAILURE IS LOUD AND PARTIAL FAILURE IS NAMED — AND NOT KEPT:
  *  · a member whose history fails is excluded and listed with the reason, and
  *    its sub-basket is computed from the members that remain;
+ *  · a member DECLARED delisted whose history the provider no longer serves
+ *    (HTTP 404) is excluded from every past level and named as survivorship
+ *    bias — permanent, so it does not make the read partial;
  *  · a failed benchmark leaves its panels without a comparison line, named;
  *  · either one (or a latest session not yet posted) makes the read partial,
  *    cached for five minutes rather than until the next close, so a transient
@@ -102,13 +105,17 @@ export async function GET() {
     try {
       return { symbol, ok: true as const, history: await fetchDailyHistory(symbol, from, now, deadline) };
     } catch (e) {
-      return { symbol, ok: false as const, error: e instanceof Error ? e.message : String(e) };
+      // A 404 is the provider saying it has no data for the symbol — how Yahoo
+      // answers for a delisted KRX ticker. The fold treats that as permanent
+      // only for a member DECLARED delisted; for a listed member it stays an
+      // ordinary failure, partial and retried in minutes.
+      return { symbol, ok: false as const, error: e instanceof Error ? e.message : String(e), gone: (e as { status?: number })?.status === 404 };
     }
   });
   const read = new Map(reads.map((r) => [r.symbol, r]));
-  const series = (symbol: string): { bars: DailyHistory["bars"] | null; splits?: DailyHistory["splits"]; error?: string } => {
+  const series = (symbol: string): { bars: DailyHistory["bars"] | null; splits?: DailyHistory["splits"]; error?: string; gone?: boolean } => {
     const r = read.get(symbol)!;
-    return r.ok ? { bars: r.history.bars, splits: r.history.splits } : { bars: null, error: r.error };
+    return r.ok ? { bars: r.history.bars, splits: r.history.splits } : { bars: null, error: r.error, gone: r.gone };
   };
 
   const benchmarks: BenchmarkIn[] = BENCHMARKS.map((b) => ({ symbol: b.symbol, label: b.label, ...series(b.symbol) }));
