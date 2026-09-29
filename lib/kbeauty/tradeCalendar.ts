@@ -166,6 +166,24 @@ function pairFor(festival: Festival, year: number): [Period, Period] {
  * of the pair is never shifted, because the festival moved inside it.
  */
 export function calendarShift(end: Period, len = 1): CalendarShift | null {
+  // WHOLE PAIRS ARE SKIPPED BEFORE ANY COUNTING. A window holding both
+  // January and February (a year, Q1, any YTD past February, every trailing
+  // twelve months) still sees Seollal take a different number of WORKING days
+  // from year to year — 4 in 2025 (a temporary holiday on the 27th) against 2
+  // in 2024 (Fri 9 + substitute Mon 12 Feb) — but that is weekend arithmetic
+  // spread over the whole window, a fraction of a percent of its working
+  // days, not the festival changing month. Counting it flagged every 2025
+  // annual, Q1 and T12M figure "calendar-shifted" with advice to read the
+  // Jan-Feb combined YoY the window already is. So a festival counts only when
+  // the window holds exactly one month of one of its pairs.
+  const months = new Set(Array.from({ length: len }, (_, i) => addMonths(end, -i)));
+  const splitsPair = (festival: Festival): boolean => {
+    for (let y = periodYear(addMonths(end, -(len - 1))); y <= periodYear(end); y++) {
+      const [a, b] = pairFor(festival, y);
+      if (months.has(a) !== months.has(b)) return true;
+    }
+    return false;
+  };
   const count = (e: Period): Record<Festival, number> | null => {
     const out: Record<Festival, number> = { Seollal: 0, Chuseok: 0 };
     for (let i = 0; i < len; i++) {
@@ -181,6 +199,7 @@ export function calendarShift(end: Period, len = 1): CalendarShift | null {
   if (!now || !prior) return null;
   let best: CalendarShift | null = null;
   for (const festival of ["Seollal", "Chuseok"] as Festival[]) {
+    if (!splitsPair(festival)) continue;
     const diff = now[festival] - prior[festival];
     if (Math.abs(diff) < MIN_SHIFT_WORKDAYS) continue;
     if (best && Math.abs(diff) <= Math.abs(best.workdays - best.priorWorkdays)) continue;

@@ -96,6 +96,26 @@ describe("calendar-shift flags", () => {
     expect(calendarShift("2026-12", 12)).toBeNull();
   });
 
+  it("never flags it either when the festival took a different number of working days inside the window", () => {
+    // Seollal took 4 working days in 2025 (27 temporary - 30 Jan) and 2 in 2024
+    // (Fri 9 + substitute Mon 12 Feb). That is weekend arithmetic, not a move:
+    // a window holding January AND February compares like with like, so a
+    // year, Q1, a Jan-Aug YTD or a trailing twelve months is not "shifted",
+    // and "read the Jan-Feb combined YoY" would be advice it already follows.
+    expect(festivalWorkdays("2025-01")!.Seollal + festivalWorkdays("2025-02")!.Seollal).toBe(4);
+    expect(festivalWorkdays("2024-01")!.Seollal + festivalWorkdays("2024-02")!.Seollal).toBe(2);
+    expect(calendarShift("2025-12", 12)).toBeNull(); // 2025
+    expect(calendarShift("2025-03", 3)).toBeNull(); // Q1 2025
+    expect(calendarShift("2025-08", 8)).toBeNull(); // YTD Jan-Aug 2025
+    expect(calendarShift("2025-08", 12)).toBeNull(); // Sep 2024 - Aug 2025
+  });
+
+  it("still flags a window holding only one month of a pair it also holds whole", () => {
+    // Jan-Sep 2026 holds Seollal's pair whole (not shifted) and only September
+    // of Chuseok's, which moved into it from October 2025.
+    expect(calendarShift("2026-09", 9)).toMatchObject({ festival: "Chuseok", workdays: 2, priorWorkdays: 0 });
+  });
+
   it("flags a quarter that the move crosses", () => {
     expect(calendarShift("2026-09", 3)?.festival).toBe("Chuseok"); // Q3 2026 gained Chuseok
   });
