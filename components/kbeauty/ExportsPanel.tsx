@@ -104,14 +104,18 @@ function FeedNotReady({ data }: { data: TradePayload }) {
               issued automatically.
             </li>
             <li>
-              Set <code className="num">DATA_GO_KR_SERVICE_KEY</code> in Vercel (Production) and in <code className="num">.env.local</code>.
-            </li>
-            <li>
               Run <code className="num">scripts/kbeauty-trade.sql</code> in the Supabase SQL editor
               {data.storeProvisioned === false ? " — the trade tables do not exist yet" : ""}.
             </li>
             <li>
-              Run <code className="num">npm run backfill:kb-trade</code> once for the history. The scheduled run then refreshes on the 14th–28th of each month, around 10:10 KST.
+              Put the key in <code className="num">.env.local</code> only, run <code className="num">npm run backfill:kb-trade -- --probe</code> and settle the key-day checklist
+              (the dollar unit first) before any scheduled run can bank a figure.
+            </li>
+            <li>
+              Set <code className="num">DATA_GO_KR_SERVICE_KEY</code> in Vercel (Production) and redeploy — a running deployment does not see a new variable.
+            </li>
+            <li>
+              Run <code className="num">npm run backfill:kb-trade</code> once for the history. The scheduled run then refreshes on the 15th–28th of each month, around 10:10 KST.
             </li>
           </ol>
         </>

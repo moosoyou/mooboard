@@ -161,6 +161,22 @@ describe("before the month is published", () => {
     expect(mem.runs[0]).toMatchObject({ expectedPeriod: "2026-08", newestPeriod: "2026-07" });
   });
 
+  it("needs BOTH services to show the month: World out and the US not yet is still the month before", async () => {
+    // The two datasets are separate services; nothing says they publish on the
+    // same day. With World showing Aug and the country service not, the cycle
+    // must not take Aug in — the partners' empty answers would bank as zeros.
+    const kcs = fakeKcs({
+      published: "2026-08",
+      intercept: (q) => (q.partner === "US" && q.from === "2026-08" && q.to === "2026-08" ? [200, tradeBody([])] : null),
+    });
+    const mem = memStore();
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners: ["WORLD", "US"], fetchImpl: kcs.fetchImpl, sleep: noSleep });
+    expect(s.expectedPublished).toBe(false);
+    expect(s.publishedThrough).toBe("2026-07");
+    expect(s.note).toMatch(/Aug 2026 not yet published/);
+    expect(mem.obs.some((r) => r.period === "2026-08")).toBe(false);
+  });
+
   it("refuses to bank anything when neither the due month nor the one before shows exports", async () => {
     const mem = memStore();
     const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners: SMALL, fetchImpl: fakeKcs({ published: "2026-05" }).fetchImpl });

@@ -3,6 +3,7 @@ import { expectedLatest, monthLabel } from "@/lib/kbeauty/tradePeriods";
 import { runTradeRefresh } from "@/lib/kbeauty/tradeRefresh";
 import { DATA_GO_KR_ENV, KCS_API, serviceKey } from "@/lib/kbeauty/tradeSource";
 import { putTradeRun, supabaseTradeStore } from "@/lib/kbeauty/tradeStore.supabase";
+import { missingSchema } from "@/lib/kbeauty/storePaging";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export const maxDuration = 300;
  * 34 lines × 60 partners × 2 windows ≈ 4,000 calls for a fresh month. Latency
  * from Vercel to apis.data.go.kr is unmeasured until key day; IF a call takes
  * ~0.5 s, `KCS_API.concurrency` 4 fits ~1,400 calls in the budget, and a new
- * month lands over two to three daily runs. The schedule (the 14th-28th)
+ * month lands over two to three daily runs. The schedule (the 15th-28th)
  * leaves room for that, each run banks what it read, and a run that could not
  * finish is "partial" with the remainder counted. Heading mode, once verified,
  * needs ~700 calls: one run.
@@ -35,7 +36,7 @@ const RUN_BUDGET_MS = 180_000;
 /**
  * Korea Customs export refresh — the monthly cycle.
  *
- * Runs 10:10 KST daily on the 14th-28th (vercel.json). Each run probes whether
+ * Runs 10:10 KST daily on the 15th-28th (vercel.json). Each run probes whether
  * the month due on the 15th is out; if it is, re-reads the trailing 13 months
  * for every partner and line not yet banked for it (KCS re-states the trailing
  * year every month, and the re-read turns those re-statements into dated
@@ -45,7 +46,10 @@ const RUN_BUDGET_MS = 180_000;
  *
  * NO KEY IS AN HONEST STATE, NOT AN ERROR: until DATA_GO_KR_SERVICE_KEY exists
  * the run writes a `not_configured` run row and answers 200, so the tab can
- * say "waiting for the data.go.kr key" with a date on it.
+ * say "waiting for the data.go.kr key" with a date on it. Without a key, trade
+ * tables that do not exist yet are the same state (the read route agrees): a
+ * merge that lands before scripts/kbeauty-trade.sql is run must not turn
+ * fourteen cron days a month red. Any OTHER store failure stays a 500.
  *
  * Status codes: 200 for a run that did its job (including "not yet published"
  * and a partial run, whose failures are named in the body and the run row);
@@ -75,9 +79,13 @@ export async function GET(req: NextRequest) {
         requested: 0, ok: 0, failed: 0, failedKeys: [], inserted: 0, note,
       });
     } catch (e) {
+      const runError = String(e);
+      if (missingSchema(runError)) {
+        return NextResponse.json({ ok: true, status: "not_configured", note: `${note}; trade tables not provisioned (run scripts/kbeauty-trade.sql)` });
+      }
       // Nothing to bank and the store refused even the run row: that is a
       // misconfigured store, and it must be loud.
-      return NextResponse.json({ ok: false, status: "not_configured", note, runError: String(e) }, { status: 500 });
+      return NextResponse.json({ ok: false, status: "not_configured", note, runError }, { status: 500 });
     }
     return NextResponse.json({ ok: true, status: "not_configured", note });
   }

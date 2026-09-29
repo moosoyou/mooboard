@@ -173,7 +173,11 @@ async function main() {
 
   // Checklist 8: when does each line first show exports? A line that starts
   // after the floor needs a `since` in lib/kbeauty/tradeCodes.ts, or its early
-  // months read as unread members instead of a line that did not exist.
+  // months read as unread members instead of a line that did not exist — AND
+  // a CODE_SPLITS entry naming the line it was carved from. `since` alone
+  // marks only a bucket made entirely of late lines; a bucket or total that
+  // also holds older lines would jump when the new line starts, with no break
+  // flagged and a YoY computed across it.
   if (!args.dry && summary.publishedThrough) {
     try {
       const cells = await m.store.readTradeCells({ since: m.source.KCS_API.historyFloor, partners: ["WORLD"] });
@@ -187,7 +191,7 @@ async function main() {
       for (const code of m.codes.ALL_TRADE_CODES) {
         const first = firstShown.get(code);
         const declared = m.codes.lineOf(code)?.since;
-        const flag = first && oldest && first > oldest && first !== declared ? "  ← starts late: declare `since`?" : "";
+        const flag = first && oldest && first > oldest && first !== declared ? "  ← starts late: declare `since` AND a CODE_SPLITS entry for its predecessor?" : "";
         console.log(`  ${code}  ${first ?? "never"}${declared ? ` (declared since ${declared})` : ""}${flag}`);
       }
     } catch (e) {

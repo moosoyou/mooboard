@@ -14,6 +14,18 @@ describe("export figures are written in USD mn/bn", () => {
     expect(formatUsd(-2_000_000_000)).toBe("−$2.00bn");
   });
 
+  it("picks the unit on the value as printed, so no band rounds into the next one's form", () => {
+    expect(formatUsd(999_600_000)).toBe("$1.00bn"); // not "$1000mn"
+    expect(formatUsd(999_400_000)).toBe("$999mn");
+    expect(formatUsd(99_960_000)).toBe("$100mn"); // not "$100.0mn"
+    expect(formatUsd(99_940_000)).toBe("$99.9mn");
+    expect(formatUsd(996_000)).toBe("$1.0mn"); // not "$1.00mn"
+    expect(formatUsd(994_000)).toBe("$0.99mn");
+    // Something shipped: never printed as a zero.
+    expect(formatUsd(4_000)).toBe("<$0.01mn");
+    expect(formatUsd(5_000)).toBe("$0.01mn");
+  });
+
   it("writes changes with a sign and a true minus, and withheld as a dash", () => {
     expect(formatPct(0.1234)).toBe("+12.3%");
     expect(formatPct(-0.04)).toBe("−4.0%");

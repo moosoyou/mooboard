@@ -26,7 +26,7 @@
     },
     {
       "path": "/api/cron/kbeauty-trade",
-      "schedule": "10 1 14-28 * *"
+      "schedule": "10 1 15-28 * *"
     }
   ]
 }

@@ -12,10 +12,12 @@ import {
 } from "./tradeCodes";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import {
+  CHECK_TIME_KST,
   addMonths,
   dayMonthLabel,
   endsQuarter,
   expectedLatest,
+  firstCheckDue,
   kstDate,
   monthLabel,
   nextRelease,
@@ -489,7 +491,19 @@ export function tradeStatus(a: {
     }
     return { ...base, state: "empty", message: "No months banked yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run." };
   }
-  if (a.latestBanked >= expected) return { ...base, state: "current", message: `Through ${monthLabel(a.latestBanked)}.` };
+  const left = (r: TradeRunRow) => `last run ${kstStamp(r.ranAt)}: ${r.failed} failed, ${r.requested - r.ok - r.failed} left for the next run`;
+  if (a.latestBanked >= expected) {
+    // WORLD IN IS NOT THE CYCLE DONE. `latestBanked` is the World total, which
+    // the plan reads first; the ~60 partners behind it take two or three runs
+    // in exact mode, and until they land the grid, the lede and the mix shift
+    // withhold them "n of m read". Saying "current" in that window put a
+    // neutral all-clear above a board full of amber. A partial run for THIS
+    // expected month is the signal the cycle is still going.
+    if (lastRun && lastRun.expectedPeriod === expected && lastRun.status === "partial") {
+      return { ...base, state: "partial", message: `${exp} World total is in; the destinations are not fully banked yet (${left(lastRun)}).` };
+    }
+    return { ...base, state: "current", message: `Through ${monthLabel(a.latestBanked)}.` };
+  }
 
   // Behind the release calendar. Which kind of behind?
   if (!a.keyConfigured) {
@@ -497,6 +511,19 @@ export function tradeStatus(a: {
   }
   const checked = lastRun && lastRun.expectedPeriod === expected ? lastRun : null;
   if (!checked) {
+    // RELEASE MORNING IS NOT STALE. From midnight KST on the 15th the month is
+    // expected, but the first scheduled run is at 10:10 KST that day; until it
+    // has had time to write its row nobody COULD have checked, and an amber
+    // "not checked" on every release morning would teach readers to ignore
+    // amber. Neutral until then; stale (a caution) only after a scheduled run
+    // should have happened and left no row.
+    if (a.now.getTime() < firstCheckDue(expected)) {
+      return {
+        ...base,
+        state: "awaiting_release",
+        message: `${exp} due ≈ ${dayMonthLabel(releaseDateOf(expected))}; the first scheduled check is at ${CHECK_TIME_KST} KST that day.`,
+      };
+    }
     return { ...base, state: "stale", message: `${exp} was due ≈ ${dayMonthLabel(releaseDateOf(expected))} and has not been checked since.` };
   }
   if (checked.status === "error" || checked.status === "not_configured") {
@@ -505,11 +532,7 @@ export function tradeStatus(a: {
   if (checked.newestPeriod != null && checked.newestPeriod < expected) {
     return { ...base, state: "awaiting_release", message: `${exp} not yet published by Korea Customs (checked ${kstStamp(checked.ranAt)}).` };
   }
-  return {
-    ...base,
-    state: "partial",
-    message: `${exp} is published but not fully banked yet (last run ${kstStamp(checked.ranAt)}: ${checked.failed} failed, ${checked.requested - checked.ok - checked.failed} left for the next run).`,
-  };
+  return { ...base, state: "partial", message: `${exp} is published but not fully banked yet (${left(checked)}).` };
 }
 
 // ─── Layer 2: transforms of one monthly series ──────────────────────────────

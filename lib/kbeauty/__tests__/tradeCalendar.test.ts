@@ -15,6 +15,15 @@ import {
 const dow = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
 describe("the declared Seollal / Chuseok table", () => {
+  it("covers the current year in Seoul — past its last year the flag would vanish without a word", () => {
+    // Outside CALENDAR_YEARS calendarShift() returns null, which reads exactly
+    // like "no shift": a Sep 2028 month moved by Chuseok would go unflagged.
+    // This fails from 1 January of the first undeclared year — the reminder
+    // to add next year's row each December, alongside the KRX closure list.
+    const seoulYear = new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
+    expect(CALENDAR_YEARS.to, `add ${seoulYear}'s Seollal and Chuseok to FESTIVALS in lib/kbeauty/tradeCalendar.ts`).toBeGreaterThanOrEqual(seoulYear);
+  });
+
   it("has one of each festival for every year it claims", () => {
     for (let y = CALENDAR_YEARS.from; y <= CALENDAR_YEARS.to; y++) {
       const rows = FESTIVALS.filter((f) => f.day.startsWith(String(y)));

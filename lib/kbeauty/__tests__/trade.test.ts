@@ -319,6 +319,17 @@ describe("destination totals are shown only when every member was read", () => {
     expect(payload.bases.all.series.US.makeup!.missing?.[i]).toBeUndefined();
   });
 
+  it("withholds Rest of world when World itself was not read, counting World as the missing member", () => {
+    const noWorld = all.filter((c) => !(c.partner === WORLD && c.period === "2020-06" && c.hs10 === "3304991000"));
+    const payload = buildTradePayload({ cells: noWorld, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = payload.periods.indexOf("2020-06");
+    const row = payload.bases.all.series.ROW.total!;
+    expect(row.value[i]).toBeNull();
+    expect(row.missing?.[i]).toEqual([NAMED_PARTNERS.length, NAMED_PARTNERS.length + 1]);
+    // The named destinations were all read and stand.
+    expect(payload.bases.all.series.US.total!.value[i]).toBe(10_000_000);
+  });
+
   it("withholds Rest of world with a note when named countries exceed World", () => {
     const bad = cells((p, c) => (c === "3304991000" && p === "US" ? 10_000_000 : 0), {
       world: (period, hs10, named) => (hs10 === "3304991000" && period === "2020-06" ? named - 1_000_000 : named),
@@ -550,6 +561,39 @@ describe("feed status", () => {
     const stale = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: NOW, keyConfigured: true, source: "banked" });
     expect(stale.state).toBe("stale");
     expect(stale.message).toBe("Aug 2026 was due ≈ 15 Sep and has not been checked since.");
+  });
+
+  it("is partial, not current, while World is in but a run for the month left destinations to read", () => {
+    const partial = tradeStatus({
+      latestBanked: "2026-08",
+      runs: [run({ status: "partial", requested: 4_080, ok: 1_400, failed: 2 })],
+      now: NOW,
+      keyConfigured: true,
+      source: "banked",
+    });
+    expect(partial.state).toBe("partial");
+    expect(partial.message).toBe("Aug 2026 World total is in; the destinations are not fully banked yet (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
+    // The next run finished the cycle.
+    expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "ok" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
+    // A partial run for an OLDER expected month says nothing about this one.
+    expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "partial", expectedPeriod: "2026-07" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
+  });
+
+  it("is neutral on release morning until the first scheduled check has had time to run, then stale", () => {
+    const before = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: new Date("2026-09-15T00:30:00Z"), keyConfigured: true, source: "banked" });
+    expect(before.state).toBe("awaiting_release"); // 09:30 KST on the 15th
+    expect(before.message).toBe("Aug 2026 due ≈ 15 Sep; the first scheduled check is at 10:10 KST that day.");
+    const grace = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: new Date("2026-09-15T02:00:00Z"), keyConfigured: true, source: "banked" });
+    expect(grace.state).toBe("awaiting_release"); // 11:00 KST
+    const after = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: new Date("2026-09-15T02:20:00Z"), keyConfigured: true, source: "banked" });
+    expect(after.state).toBe("stale"); // 11:20 KST, past 10:10 + an hour, and no row
+  });
+
+  it("says a banked feed whose key went missing is not connected, and that the due month will not arrive", () => {
+    const s = tradeStatus({ latestBanked: "2026-06", runs: [run({ expectedPeriod: "2026-07" })], now: NOW, keyConfigured: false, source: "banked" });
+    expect(s.state).toBe("not_connected");
+    expect(s.message).toBe("Through Jun 2026; the export feed is not connected (no data.go.kr key), so Aug 2026 will not arrive.");
+    expect(s.header).toMatch(/through Jun 2026/);
   });
 
   it("labels the fixture as sample data whatever else is true", () => {

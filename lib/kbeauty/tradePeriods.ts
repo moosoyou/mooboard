@@ -119,10 +119,36 @@ export function kstDate(now: Date): { year: number; month: number; day: number; 
  * The dataset description on data.go.kr says "매월 15일경" (around the 15th of
  * every month), and August 2026 was released on 15 Sep 2026 per the trade
  * press. The day the API itself serves a month is UNVERIFIED — which is why the
- * cron polls from the 14th and the board distinguishes "not yet published"
- * from "fetch failed" rather than assuming the 15th.
+ * cron polls daily from the 15th to the 28th and the board distinguishes "not
+ * yet published" from "fetch failed" rather than assuming the 15th.
+ *
+ * (The schedule used to start on the 14th, "to catch an early release". It
+ * could not: on the 14th `expectedLatest` still names the month before, and
+ * the run only ever probes the expected month, so the 14th's run re-checked a
+ * month already banked.)
  */
 export const RELEASE_DAY = 15;
+
+/**
+ * The scheduled run's time of day, KST — vercel.json's "10 1 15-28 * *"
+ * (01:10 UTC). Off the hour and the half hour on purpose, like the other
+ * crons. Kept here because the status line needs it: see `firstCheckDue`.
+ */
+export const CHECK_TIME_KST = "10:10";
+
+/** How long after CHECK_TIME_KST a run is given to have started and written
+ *  its run row (Vercel may start a cron some minutes late; a run lasts up to
+ *  five). */
+export const CHECK_GRACE_MS = 60 * 60_000;
+
+/**
+ * The moment by which the first scheduled check of `period` should have
+ * happened: its release day at CHECK_TIME_KST, plus CHECK_GRACE_MS. Before it,
+ * "not checked yet" is simply the release morning, not a stale feed.
+ */
+export function firstCheckDue(period: Period): number {
+  return Date.parse(`${releaseDateOf(period)}T${CHECK_TIME_KST}:00+09:00`) + CHECK_GRACE_MS;
+}
 
 /**
  * The newest month that SHOULD be published as of `now`: last month once the

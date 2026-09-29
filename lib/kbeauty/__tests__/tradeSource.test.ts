@@ -163,6 +163,20 @@ describe("refusals and errors", () => {
     expect(await kindOf(fetchTrade(q, "k", { fetchImpl: slow }))).toBe("timeout");
     expect((await fetchTrade(q, "k", { fetchImpl: reply(200, US_ROWS) })).rows).toHaveLength(2);
   });
+
+  it("retries a 5xx whose body is an HTML error page — gateway trouble, not a shape to fail on", async () => {
+    const q = { partner: "US", hsSgn: "3304991000", from: "2026-07", to: "2026-07" };
+    const page = "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>";
+    const err = await fetchTrade(q, "k", { fetchImpl: reply(502, page) }).catch((e) => e);
+    expect(err).toBeInstanceOf(TradeApiError);
+    expect(err.kind).toBe("transient");
+    expect(err.status).toBe(502);
+    expect(err.retryable).toBe(true);
+    // The same page with a 200 is still a shape this parser does not know.
+    expect(await kindOf(fetchTrade(q, "k", { fetchImpl: reply(200, page) }))).toBe("parse");
+    // A gateway refusal that explains itself keeps its own kind whatever the status.
+    expect(await kindOf(fetchTrade(q, "k", { fetchImpl: reply(503, gatewayError("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR")) }))).toBe("daily_limit");
+  });
 });
 
 describe("requests", () => {

@@ -49,6 +49,25 @@ describe("planning", () => {
     ]);
   });
 
+  it("refresh: a group holding every month but the target re-reads the older window too — the re-statement lands", () => {
+    // Everything through Jul is banked; only Aug is new. The one-month window
+    // (Aug 2025) has no hole, and is re-read anyway: KCS re-states the whole
+    // trailing year when it publishes Aug, and that re-read is what turns the
+    // re-statement into a vintage.
+    const have = new Set(periodRange("2025-08", "2026-07").map((per) => cellKey("US", "3304991000", per)));
+    const plan = planQueries({
+      ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "refresh",
+      has: (p, c, per) => have.has(cellKey(p, c, per)),
+    });
+    expect(plan.map(queryKey)).toEqual(["US:3304991000:2025-09..2026-08", "US:3304991000:2025-08..2025-08"]);
+    // The backfill's fill rule alone would ask only for the window with the hole.
+    const fill = planQueries({
+      ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "fill",
+      has: (p, c, per) => have.has(cellKey(p, c, per)),
+    });
+    expect(fill.map(queryKey)).toEqual(["US:3304991000:2025-09..2026-08"]);
+  });
+
   it("refresh: re-asks for a window with a hole even after the target month is in", () => {
     // The run that took in Aug banked the newest window but failed the older
     // one; the group is no longer missing Aug, and the hole must still close.

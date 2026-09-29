@@ -33,9 +33,10 @@ const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not
  *  - otherwise a 200 whose `status` says current / not yet published /
  *    fetch failed / partial / not connected / nothing banked.
  *
- * Cached at the edge for six hours on success (TRADE_CACHE_CONTROL); an empty
- * or not-connected answer for fifteen minutes, so the tab notices the day the
- * feed goes live.
+ * Cached at the edge for six hours when the feed is current
+ * (TRADE_CACHE_CONTROL); any other answer — empty, not connected, due,
+ * awaiting release, partial, stale — for fifteen minutes, so the tab notices
+ * the day the feed goes live and the run that banks a new month.
  */
 export async function GET(req: NextRequest) {
   const now = new Date();
@@ -79,6 +80,6 @@ export async function GET(req: NextRequest) {
 
   const payload = buildTradePayload({ cells, runs, now, keyConfigured, source: "banked", windowMonths: months, since });
   return NextResponse.json(payload, {
-    headers: { "Cache-Control": payload.status.latestBanked ? TRADE_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL },
+    headers: { "Cache-Control": payload.status.state === "current" ? TRADE_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL },
   });
 }

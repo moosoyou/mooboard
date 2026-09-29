@@ -7,16 +7,26 @@
  * (Example figures here and in the tests are made up.)
  */
 
-/** "$4.51bn" · "$731mn" · "$48.2mn" · "$4.8mn" · "$0.45mn" · "$0". */
+/**
+ * "$4.51bn" · "$731mn" · "$48.2mn" · "$4.8mn" · "$0.45mn" · "<$0.01mn" · "$0".
+ *
+ * The unit is chosen on the value AS IT WILL PRINT, not the raw value: picked
+ * on the raw value, $999.6mn rounded up to "$1000mn", $99.96mn to "$100.0mn",
+ * and $4k printed "$0.00mn" — a zero for something that shipped. So each band
+ * starts where the band below would round up into it, and a positive value
+ * too small for two decimals says so rather than printing a zero.
+ */
 export function formatUsd(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";
   const sign = v < 0 ? "−" : "";
   const a = Math.abs(v);
   if (a === 0) return "$0";
-  if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(2)}bn`;
-  if (a >= 1e8) return `${sign}$${Math.round(a / 1e6)}mn`;
-  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(1)}mn`;
-  return `${sign}$${(a / 1e6).toFixed(2)}mn`;
+  const mn = a / 1e6;
+  if (mn >= 999.5) return `${sign}$${(a / 1e9).toFixed(2)}bn`;
+  if (mn >= 99.95) return `${sign}$${Math.round(mn)}mn`;
+  if (mn >= 0.995) return `${sign}$${mn.toFixed(1)}mn`;
+  if (mn < 0.005) return `${sign}<$0.01mn`;
+  return `${sign}$${mn.toFixed(2)}mn`;
 }
 
 /** "+12.3%" · "−4.0%" · "0.0%"; "—" when withheld. A true minus sign, so a

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { TRADE_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL } from "../cachePolicy";
 import { SAMPLE_BANNER } from "../trade";
 import { syntheticTradeCells } from "../fixtures/tradeSynthetic";
-import { expectedLatest } from "../tradePeriods";
+import { addMonths, expectedLatest } from "../tradePeriods";
 
 /**
  * The two Exports routes: the read route (/api/kbeauty/trade) and the cron
@@ -51,6 +51,19 @@ describe("read route", () => {
     expect(res.headers.get("cache-control")).toBe(TRADE_CACHE_CONTROL);
     // It asked for enough history to fill the axis.
     expect(store.readTradeCells.mock.calls[0][0].since < expectedLatest(new Date())).toBe(true);
+  });
+
+  it("caches a feed that is behind the release calendar briefly, so the run that banks the month shows", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    // Banked two months short of what is due: not current.
+    const behind = addMonths(expectedLatest(new Date()), -2);
+    store.readTradeCells.mockResolvedValue(syntheticTradeCells({ through: behind, months: 30 }));
+    store.readTradeRuns.mockResolvedValue([]);
+    const res = await read();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.status.state).not.toBe("current");
+    expect(res.headers.get("cache-control")).toBe(TRADE_EMPTY_CACHE_CONTROL);
   });
 
   it("answers 'not connected' — briefly cached — while there is no key and nothing banked", async () => {
@@ -131,6 +144,15 @@ describe("cron route", () => {
     const res = await cron();
     expect(res.status).toBe(500);
     expect((await res.json()).runError).toMatch(/permission denied/);
+  });
+
+  it("without a key and without the trade tables yet: still the honest not_configured state, 200", async () => {
+    store.putTradeRun.mockRejectedValue(new Error('kb_trade_run insert: trade tables not provisioned — run scripts/kbeauty-trade.sql (relation "kb_trade_run" does not exist)'));
+    const res = await cron();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.status).toBe("not_configured");
+    expect(body.note).toMatch(/trade tables not provisioned/);
   });
 
   it("without a key on a dry run: writes nothing", async () => {

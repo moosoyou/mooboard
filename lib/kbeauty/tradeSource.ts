@@ -51,11 +51,23 @@ import { periodFromApi, toYymm, type Period } from "./tradePeriods";
  *     the rows returned appears, or the items exactly fill a <numOfRows> with
  *     no total, the parse fails loud ("truncated") — then add paging here. The
  *     probe asks for a full 12-month window so a default page of 10 shows.
- *  8. Line start dates. The backfill prints each line's first banked month;
- *     a line that starts after the floor gets a `since` in tradeCodes.ts
- *     (only sheet masks, 2019-10, is declared today).
- *  9. Per-second limit (code 23) and latency from Vercel — tune
- *     `concurrency`.
+ *  8. Line start dates. The backfill prints each line's first banked month.
+ *     A line that starts after the floor needs TWO declarations in
+ *     tradeCodes.ts: a `since`, and a CODE_SPLITS entry naming the line it
+ *     was carved from (even one outside the basket) — and that predecessor
+ *     added to the basket where it held the same goods. `since` alone only
+ *     marks a bucket made entirely of late lines; a bucket or total that
+ *     also holds older lines would jump when the new line starts, with no
+ *     break flagged. Only sheet masks (2019-10, from 3307909000) is declared
+ *     today.
+ *  9. Per-second limit (code 23) and latency FROM VERCEL — tune
+ *     `concurrency`. The local --probe proves the key and the shapes, not
+ *     that Vercel's region reaches apis.data.go.kr quickly: once the key is
+ *     live in Production, call /api/cron/kbeauty-trade?dry=1&max=20 with the
+ *     CRON_SECRET and read `elapsedMs` and the outcomes. Exact mode needs
+ *     ~4,000 calls a month inside fourteen 180-second runs; if calls are
+ *     slow, raise `concurrency`, set `preferredRegion` ("icn1") on the cron
+ *     route, or settle checklist 3 and switch to heading mode.
  * ──────────────────────────────────────────────────────────────────────────
  */
 export const KCS_API = {
@@ -344,7 +356,20 @@ export async function fetchTrade(
   // (the recorded 401). Parse any XML body first so the reason survives; a
   // status alone decides only when there is nothing to parse.
   if (text.trim().startsWith("<")) {
-    const parsed = parseTradeXml(text, q.partner);
+    let parsed: ParseResult;
+    try {
+      parsed = parseTradeXml(text, q.partner);
+    } catch (e) {
+      // A 5xx whose body is not a KCS document — a load balancer's HTML error
+      // page, a proxy's "502 Bad Gateway" — is gateway trouble, and gateway
+      // trouble is retried. Read as "parse" it was a do-not-retry failure. A
+      // refusal the gateway DID explain (code 22, 23, …) parses into its own
+      // kind above and is thrown as that, whatever the status.
+      if (e instanceof TradeApiError && e.kind === "parse" && res.status >= 500) {
+        throw new TradeApiError("transient", `HTTP ${res.status}, not a KCS answer: "${text.trim().slice(0, 80)}"`, { status: res.status });
+      }
+      throw e;
+    }
     if (!res.ok) throw new TradeApiError(res.status >= 500 ? "transient" : "bad_request", `HTTP ${res.status} with a normal body`, { status: res.status });
     return parsed;
   }
