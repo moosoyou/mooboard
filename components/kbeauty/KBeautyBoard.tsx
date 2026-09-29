@@ -7,6 +7,7 @@ import { Silicon2Billboard } from "./Silicon2Billboard";
 import { KBeautyUniversePanel } from "./KBeautyUniversePanel";
 import { UnmappedPanel } from "./UnmappedPanel";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
+import { EquityIndexPanel } from "./EquityIndexPanel";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
@@ -14,7 +15,7 @@ import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 
-type Tab = "skus" | "bump" | "history" | "ranking" | "universe" | "unmapped";
+type Tab = "skus" | "bump" | "history" | "ranking" | "equity" | "universe" | "unmapped";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "skus", label: "Charting SKUs" },
@@ -22,6 +23,8 @@ const TABS: { id: Tab; label: string }[] = [
   // The window, where the two tabs above are the latest pair.
   { id: "history", label: "Shelf history" },
   { id: "ranking", label: "Silicon2 brand ranking" },
+  // The listed complex as price indices — the market's read beside the shelf's.
+  { id: "equity", label: "Equity index" },
   { id: "universe", label: "Universe" },
   // Last on purpose: it is the map's maintenance view, not a read of the market.
   { id: "unmapped", label: "Unmapped" },
@@ -77,9 +80,11 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               ? "Last 180 banked days · longevity and trend"
               : tab === "ranking"
                 ? "Annual · Silicon2 IR"
-                : tab === "unmapped"
-                  ? "Brands the map doesn’t know"
-                  : "Coverage map"}
+                : tab === "equity"
+                  ? "Daily closes · KRX · price index"
+                  : tab === "unmapped"
+                    ? "Brands the map doesn’t know"
+                    : "Coverage map"}
         </span>
       </nav>
 
@@ -106,6 +111,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           ))}
         {tab === "history" && <ShelfHistoryPanel onSelect={onSelect} />}
         {tab === "ranking" && <Silicon2Billboard onSelect={onSelect} />}
+        {tab === "equity" && <EquityIndexPanel onSelect={onSelect} />}
         {tab === "universe" && <KBeautyUniversePanel onSelect={onSelect} />}
         {tab === "unmapped" && <UnmappedPanel />}
       </div>

@@ -1,0 +1,36 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import type { EquityIndexPayload } from "@/app/api/kbeauty/equity-index/route";
+
+export type { EquityIndexPayload };
+
+/** A failed index read, carrying the route's own reason and the reads that failed. */
+export class EquityIndexError extends Error {
+  failedReads: string[];
+  constructor(message: string, failedReads: string[] = []) {
+    super(message);
+    this.failedReads = failedReads;
+  }
+}
+
+/**
+ * The K-beauty equity index, computed server-side from daily closes and
+ * edge-cached until the next KRX close. Daily data: thirty minutes of client
+ * staleness costs nothing a reader could see.
+ */
+export function useEquityIndex() {
+  return useQuery({
+    queryKey: ["kbeauty", "equity-index"],
+    queryFn: async (): Promise<EquityIndexPayload> => {
+      const res = await fetch("/api/kbeauty/equity-index");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string; failedReads?: string[] } | null;
+        throw new EquityIndexError(body?.error ?? `equity index request failed: ${res.status}`, body?.failedReads ?? []);
+      }
+      return res.json();
+    },
+    staleTime: 30 * 60_000,
+    retry: 1,
+  });
+}
