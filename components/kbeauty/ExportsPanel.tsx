@@ -257,13 +257,37 @@ function StatusStrip({ status }: { status: TradeStatus }) {
   );
 }
 
+/**
+ * The lede sentence. A calendar-shifted YoY carries its marker inline — the
+ * lede is the one line a reader may take away, and a Sep 2026 "−9%" that is
+ * two lost Chuseok working days must not travel without it.
+ */
 function LedeBar({ lede, basisLabel }: { lede: NonNullable<ReturnType<typeof exportsLede>>; basisLabel: string }) {
   const h = lede.world;
   return (
     <div className="border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
         <b className="font-semibold">{monthLabel(lede.period)}</b> <span className="text-text-dim">{basisLabel}</span> <b className="num font-semibold">{formatUsd(h.usd)}</b>{" "}
-        <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" /> <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy3mma} label="3‑mo YoY" />
+        <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" />
+        {h.shift && (
+          <span className="text-caution" title={h.shift.note}>
+            {" "}
+            (calendar-shifted: {h.shift.festival}
+            {h.pair?.pct != null && (
+              <>
+                ; {shortMonth(h.shift.pair[0])}–{shortMonth(h.shift.pair[1])} combined <DeltaText className="num" d={h.pair} />
+              </>
+            )}
+            )
+          </span>
+        )}{" "}
+        <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy3mma} label="3‑mo YoY" />
+        {h.shift3 && (
+          <span className="text-caution" title={h.shift3.note}>
+            {" "}
+            (calendar-shifted)
+          </span>
+        )}
         {lede.fastest && lede.weakest && (
           <>
             {" "}
@@ -322,6 +346,7 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
           <p>
             {range(addMonths(h.period, -2), h.period)} {h.period.slice(0, 4)} against the same months a year earlier
           </p>
+          {h.shift3 && <p className="text-caution">Calendar-shifted: {h.shift3.note}</p>}
         </Tile>
         <Tile label={`Quarter to date · ${quarterLabel(h.period)}`} value={<DeltaText d={h.qtd.delta} />}>
           <p>

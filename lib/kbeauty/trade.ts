@@ -930,23 +930,66 @@ export interface Destination {
   name: string;
   comparison: Comparison;
   share: number | null;
+  /** The value is complete but some month of the year-earlier window was not
+   *  read, so there is no YoY — the reason, which the UI shows in amber. */
+  priorUnread: boolean;
+}
+
+/** A named country that was not read for some month of the window. */
+export interface UnreadDestination {
+  iso2: string;
+  name: string;
+  /** The months of the window it was not read for, oldest first. */
+  months: Period[];
+}
+
+export interface TopDestinations {
+  /** Countries read for every month of the window, largest first, at most `n`. */
+  ranked: Destination[];
+  /** Countries NOT read for some month of the window — never ranked. */
+  unread: UnreadDestination[];
 }
 
 /**
  * Top destinations of the device line over a rolling window, by country.
  * Only the named countries are read, so a large market outside them shows up
  * in Rest of world, not here — the UI says so beside the list.
+ *
+ * AN UNREAD COUNTRY IS RETURNED, NOT DROPPED. The first version kept only the
+ * countries with a complete window, so a country missing ONE month simply
+ * vanished and everything below it moved up: with the United States' newest
+ * month unread, Japan read as the largest destination and nothing said why.
+ * That is the normal state for a day or two after every release — a new
+ * month is banked over two or three cron runs, partners in region order — so
+ * it was the list most readers would see first. An unread country cannot be
+ * ranked (a partial sum would place it too low, a guess would invent its
+ * rank), so it is listed apart with the months it is missing, and the UI
+ * names it beside the ranking. A month before the line existed is not
+ * "unread" — it has no `missing` entry — so such a window stays out of both.
  */
-export function topDestinations(dev: DeviceCube, periods: Period[], end: number, n = 10, len = 12): Destination[] {
+export function topDestinations(dev: DeviceCube, periods: Period[], end: number, n = 10, len = 12): TopDestinations {
   const world = windowSum(dev.series.WORLD, end, len).value;
-  return Object.entries(dev.partners)
-    .map(([iso2, s]) => {
-      const c = compare(s, periods, end, len, 12);
-      return { iso2, name: partnerName(iso2), comparison: c, share: c.value != null && world ? c.value / world : null };
-    })
-    .filter((d) => d.comparison.value != null && d.comparison.value > 0)
-    .sort((a, b) => b.comparison.value! - a.comparison.value!)
-    .slice(0, n);
+  const ranked: Destination[] = [];
+  const unread: UnreadDestination[] = [];
+  for (const [iso2, s] of Object.entries(dev.partners)) {
+    const months: Period[] = [];
+    for (let i = Math.max(0, end - len + 1); i <= end; i++) if (s.missing?.[i]) months.push(periods[i]);
+    if (months.length) {
+      unread.push({ iso2, name: partnerName(iso2), months });
+      continue;
+    }
+    const c = compare(s, periods, end, len, 12);
+    if (c.value == null || c.value <= 0) continue;
+    ranked.push({
+      iso2,
+      name: partnerName(iso2),
+      comparison: c,
+      share: world ? c.value / world : null,
+      priorUnread: c.prior == null && !c.broken && windowSum(s, end - 12, len).missing != null,
+    });
+  }
+  ranked.sort((a, b) => b.comparison.value! - a.comparison.value!);
+  return { ranked: ranked.slice(0, n), unread };
 }
 
 export type { RegionKey, SeriesKey };

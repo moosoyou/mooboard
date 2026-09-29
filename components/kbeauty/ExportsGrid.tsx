@@ -3,11 +3,11 @@
 import { useMemo } from "react";
 import { gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
-import { WHY_TEXT, coverageText, formatMeasure, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
-import type { Period } from "@/lib/kbeauty/tradePeriods";
+import { WHY_TEXT, coverageText, formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
+import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
-import { Swatch } from "./ExportsBits";
+import { DeltaText, Swatch } from "./ExportsBits";
 
 /**
  * Destination × category at one window — the newest month, the newest
@@ -18,9 +18,14 @@ import { Swatch } from "./ExportsBits";
  * ±1% — and the YoY is set in bold at |YoY| ≥ 25%; the numbers themselves
  * stay in the text colours. A cell that cannot carry a % says why instead of
  * going blank: "small base" (neutral, value still shown), "not comparable"
- * (caution: the definition changed under it), or "n of m read" (caution: a
+ * (caution: the definition changed under it), "prior unread" (caution: the
+ * year-earlier window had an unread member), or "n of m read" (caution: a
  * member of the destination was not read, so the total is withheld — never a
  * partial sum that would read as a fall).
+ *
+ * A window whose festival moved month against a year earlier (Seollal,
+ * Chuseok) gets ONE caution line under its label: every cell shares the
+ * window, so every tint in it carries the same working-day distortion.
  */
 
 export type Pick = { dest: SeriesKey; bucket: BucketOrTotal };
@@ -48,6 +53,7 @@ export function ExportsGrid({
     if (w) for (const c of gridView(cube, periods, w, measure)) m.set(`${c.destination}|${c.bucket}`, c);
     return m;
   }, [cube, periods, w, measure]);
+  const shifted = useMemo(() => (w ? gridShift(cube.series.WORLD.total!, periods, w, measure) : null), [cube, periods, w, measure]);
 
   if (!w) {
     return (
@@ -68,6 +74,20 @@ export function ExportsGrid({
       <p className="mb-2 text-label text-text-faint">
         <b className="font-semibold text-text-dim">{windowLabel}</b> {measure === "usd" ? "value, FOB USD," : "unit value, $ per kg,"} and YoY against {w.len === 1 ? "the same month" : w.len === 3 ? "the same quarter" : "the year"} a year earlier. Click a cell for its series.
       </p>
+      {shifted && (
+        <p className="-mt-1 mb-2 max-w-[120ch] text-label text-caution">
+          Calendar-shifted — every YoY below: {shifted.shift.note}
+          {shifted.pair &&
+            (shifted.pair.pct != null ? (
+              <>
+                {" "}
+                World {shortMonth(shifted.shift.pair[0])}–{shortMonth(shifted.shift.pair[1])} combined: <DeltaText d={shifted.pair} />.
+              </>
+            ) : (
+              ` World ${shortMonth(shifted.shift.pair[0])}–${shortMonth(shifted.shift.pair[1])} combined YoY once both months are out.`
+            ))}
+        </p>
+      )}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[760px] border-collapse text-data">
           <thead>
@@ -138,6 +158,8 @@ export function ExportsGrid({
         <span>small base = prior period under $1mn a month: value shown, no %</span>
         <span>
           <span className="text-caution">n of m read</span> = a member was not read; the total is withheld, not partial
+          {" · "}
+          <span className="text-caution">prior unread</span> = the same for the year-earlier period, so no %
         </span>
         <span>Hong Kong is largely re-export; hubs (NL, PL, UAE, SG) misattribute demand — read the blocs.</span>
       </p>
@@ -180,6 +202,10 @@ function CellBody({ cell, measure }: { cell: GridViewCell; measure: Measure }) {
         <span className="block text-micro text-caution">not comparable</span>
       ) : d.why === "small_base" ? (
         <span className="block text-micro text-text-faint">small base</span>
+      ) : d.why === "unread" ? (
+        // The value is shown, so it is the year-earlier window that had an
+        // unread member — a read gap, amber like every other, not a faint dash.
+        <span className="block text-micro text-caution">prior unread</span>
       ) : (
         <span className="block text-micro text-text-faint">—</span>
       )}

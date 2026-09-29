@@ -460,10 +460,44 @@ describe("home beauty devices", () => {
     expect(payload.bases.all.series.WORLD.total!.value[last]).toBe(0);
     expect(payload.devices.series.WORLD.value[last]).toBe(6_000_000);
     const top = topDestinations(payload.devices, payload.periods, last);
-    expect(top.map((d) => d.iso2)).toEqual(["US", "JP"]);
-    expect(top[0].comparison.value).toBe(36_000_000);
-    expect(top[0].share).toBeCloseTo(0.5);
+    expect(top.ranked.map((d) => d.iso2)).toEqual(["US", "JP"]);
+    expect(top.ranked[0].comparison.value).toBe(36_000_000);
+    expect(top.ranked[0].share).toBeCloseTo(0.5);
+    expect(top.unread).toEqual([]);
     expect(payload.devices.excluded).toMatch(/8509\.80/);
+  });
+
+  // The United States is the largest device buyer here; its newest month is
+  // the one a multi-run cycle has not reached yet.
+  const devCells = cells((p, code) => (code === "8543702020" ? (p === "US" ? 3_000_000 : p === "JP" ? 2_000_000 : p === "CN" ? 1_500_000 : 0) : 0), {
+    periods: periodRange("2024-01", "2025-12"),
+    row: 1_000_000,
+    rowCode: "8543702020",
+  });
+  const now = new Date("2026-01-20T00:00:00Z");
+
+  it("names a country whose newest month was not read instead of ranking the rest up past it", () => {
+    const holed = devCells.filter((c) => !(c.partner === "US" && c.hs10 === "8543702020" && c.period === "2025-12"));
+    const payload = buildTradePayload({ cells: holed, runs: [], now, keyConfigured: true, source: "banked" });
+    const last = payload.periods.indexOf("2025-12");
+    // World itself was read, so the panel still heads Dec 2025.
+    expect(payload.devices.series.WORLD.value[last]).toBe(7_500_000);
+    const top = topDestinations(payload.devices, payload.periods, last);
+    expect(top.ranked.map((d) => d.iso2)).toEqual(["JP", "CN"]);
+    // …and the United States is not silently gone: it is named, with the month.
+    expect(top.unread).toEqual([{ iso2: "US", name: "United States", months: ["2025-12"] }]);
+  });
+
+  it("ranks a country whose year-earlier window had an unread month, and says why it has no YoY", () => {
+    const holed = devCells.filter((c) => !(c.partner === "JP" && c.hs10 === "8543702020" && c.period === "2024-06"));
+    const payload = buildTradePayload({ cells: holed, runs: [], now, keyConfigured: true, source: "banked" });
+    const last = payload.periods.indexOf("2025-12");
+    const jp = topDestinations(payload.devices, payload.periods, last).ranked.find((d) => d.iso2 === "JP")!;
+    expect(jp.comparison.value).toBe(24_000_000);
+    expect(jp.comparison.pct).toBeNull();
+    expect(jp.priorUnread).toBe(true);
+    const us = topDestinations(payload.devices, payload.periods, last).ranked.find((d) => d.iso2 === "US")!;
+    expect(us.priorUnread).toBe(false);
   });
 });
 

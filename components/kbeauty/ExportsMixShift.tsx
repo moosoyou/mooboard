@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { mixShift, shareAt, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
+import { mixShift, shareAt, type BasisCube, type CellSeries, type DestinationInfo } from "@/lib/kbeauty/trade";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
-import { coverageText, crossover, lastIndex, niceTicks, ppMovement, spreadLabels } from "@/lib/kbeauty/tradeView";
+import { coverageText, crossover, lastIndex, niceTicks, ppMovement, shareWithheld, spreadLabels } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
 import { Swatch, useWidth } from "./ExportsBits";
 
@@ -49,7 +49,16 @@ export function ExportsMixShift({ cube, periods, destinations }: { cube: BasisCu
 
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
-      <Headline us={us} cn={cn} periods={periods} usLabel={label("US")} cnLabel={label("CN")} />
+      <Headline
+        us={us}
+        cn={cn}
+        periods={periods}
+        usLabel={label("US")}
+        cnLabel={label("CN")}
+        usSeries={cube.series.US?.total}
+        cnSeries={cube.series.CN?.total}
+        world={cube.series.WORLD.total}
+      />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {others.map((d) => (
           <Multiple key={d.key} dest={d} share={mix.get(d.key) ?? []} cube={cube} periods={periods} />
@@ -59,7 +68,37 @@ export function ExportsMixShift({ cube, periods, destinations }: { cube: BasisCu
   );
 }
 
-function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]; cn: (number | null)[]; periods: Period[]; usLabel: string; cnLabel: string }) {
+/**
+ * Why one side of the headline has no share at index `i`, in words — or null.
+ * A withheld share used to print as a bare "—", which reads as "no exports";
+ * an unread member is a caution and says so.
+ */
+function withheldText(s: CellSeries | undefined, world: CellSeries | undefined, i: number): string | null {
+  if (!s || !world || i < 0) return null;
+  const w = shareWithheld(s, world, i, T12M);
+  if (!w) return null;
+  return w.who === "world" ? `withheld · World ${coverageText(w.missing)}` : `withheld · ${coverageText(w.missing)}`;
+}
+
+function Headline({
+  us,
+  cn,
+  periods,
+  usLabel,
+  cnLabel,
+  usSeries,
+  cnSeries,
+  world,
+}: {
+  us: (number | null)[];
+  cn: (number | null)[];
+  periods: Period[];
+  usLabel: string;
+  cnLabel: string;
+  usSeries?: CellSeries;
+  cnSeries?: CellSeries;
+  world?: CellSeries;
+}) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const flip = crossover(us, cn);
@@ -70,6 +109,20 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
   const usNow = us[end];
   const cnNow = cn[end];
   const ahead = usNow != null && cnNow != null ? (usNow > cnNow ? usLabel : cnLabel) : null;
+  const usWhy = us[at] == null ? withheldText(usSeries, world, at) : null;
+  const cnWhy = cn[at] == null ? withheldText(cnSeries, world, at) : null;
+  // The axis's newest month withheld for BOTH: the lines stop a month early,
+  // and the card must say why rather than quietly heading an older month.
+  const last = periods.length - 1;
+  const lastWhy =
+    end >= 0 && end < last
+      ? [
+          [usLabel, withheldText(usSeries, world, last)],
+          [cnLabel, withheldText(cnSeries, world, last)],
+        ]
+          .filter(([, why]) => why)
+          .map(([who, why]) => `${who} ${why!.replace(/^withheld · /, "")}`)
+      : [];
 
   return (
     <div className="min-w-0 rounded-lg border border-border bg-panel p-3">
@@ -90,12 +143,17 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
       <p className="num mt-1 flex min-h-[1.4em] flex-wrap gap-x-3 text-label" aria-live="polite">
         <b className="font-semibold text-text">{periods[at] ? `12 months to ${monthLabel(periods[at])}` : ""}</b>
         <span className="text-text">
-          <span className="text-text-faint">{usLabel}</span> {pctText(us[at])}
+          <span className="text-text-faint">{usLabel}</span> {usWhy ? <span className="text-caution">{usWhy}</span> : pctText(us[at])}
         </span>
         <span className="text-text-dim">
-          <span className="text-text-faint">{cnLabel}</span> {pctText(cn[at])}
+          <span className="text-text-faint">{cnLabel}</span> {cnWhy ? <span className="text-caution">{cnWhy}</span> : pctText(cn[at])}
         </span>
       </p>
+      {lastWhy.length > 0 && (
+        <p className="text-micro text-caution">
+          {shortMonth(periods[last])} withheld — {lastWhy.join(", ")}; shares to {shortMonth(periods[end])}
+        </p>
+      )}
       <div ref={ref} className="mt-1 w-full" style={{ height: H }}>
         {w != null && w > 0 && end >= first && <HeadlinePlot us={us} cn={cn} periods={periods} first={first} end={end} w={w} at={at} flipAt={flip?.index ?? null} usLabel={usLabel} cnLabel={cnLabel} setHover={setHover} />}
       </div>

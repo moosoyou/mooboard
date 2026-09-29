@@ -9,6 +9,7 @@ import {
   exportsLede,
   formatMeasure,
   formatTick,
+  gridShift,
   gridView,
   headline,
   lastIndex,
@@ -17,6 +18,7 @@ import {
   periodKeyLabel,
   quarterLabel,
   seasonLines,
+  shareWithheld,
   spreadLabels,
 } from "../tradeView";
 import { ALL_TRADE_CODES } from "../tradeCodes";
@@ -182,6 +184,16 @@ describe("headline", () => {
     expect(both.pair!.pct).toBeCloseTo(0.5);
   });
 
+  it("flags the 3-month YoY when its window holds one month of the pair, and not when it holds both", () => {
+    // Jul-Sep 2026 holds September only: Chuseok's two working days count.
+    expect(headline(series("2026-09"), PERIODS, "usd")!.shift3?.festival).toBe("Chuseok");
+    // Aug-Oct 2026 holds both months: the festival moved inside the window.
+    const oct = headline(series("2026-10"), PERIODS, "usd")!;
+    expect(oct.shift?.festival).toBe("Chuseok");
+    expect(oct.shift3).toBeNull();
+    expect(headline(series(), PERIODS, "usd")!.shift3).toBeNull();
+  });
+
   it("is null for a series with nothing shown", () => {
     expect(headline({ value: PERIODS.map(() => null), kg: PERIODS.map(() => null) }, PERIODS, "usd")).toBeNull();
   });
@@ -256,6 +268,75 @@ describe("the grid in a measure", () => {
     expect(mk.value).toBe(0);
     expect(mk.delta.why).toBe("small_base");
     expect(mk.movement).toBeNull();
+  });
+});
+
+describe("the grid's calendar flag", () => {
+  // US skincare only; the numbers do not matter, the window does.
+  const through = (last: Period) =>
+    buildTradePayload({
+      cells: cells((p, code, period) => (code === "3304991000" && p === "US" ? 4_000_000 * yearsIn(period) : 0), periodRange("2024-01", last)),
+      runs: [],
+      now: new Date("2026-11-20T00:00:00Z"),
+      keyConfigured: true,
+      source: "banked",
+    });
+
+  it("flags the Sep 2026 window — Chuseok moved into it — and waits for October's pair", () => {
+    const p = through("2026-09");
+    const cube = p.bases.all;
+    const w = gridWindow(cube.series.WORLD.total!, p.periods, "monthly")!;
+    expect(w.label).toBe("Sep 2026");
+    const f = gridShift(cube.series.WORLD.total!, p.periods, w, "usd")!;
+    expect(f.shift.festival).toBe("Chuseok");
+    expect(f.shift.workdays).toBe(2);
+    expect(f.shift.priorWorkdays).toBe(0);
+    expect(f.shift.note).toMatch(/understated/);
+    expect(f.pair).toEqual({ pct: null, why: "incomplete" });
+    // The quarter holding September (Q3) is shifted the same way.
+    const q = gridWindow(cube.series.WORLD.total!, p.periods, "quarterly")!;
+    expect(q.label).toBe("2026-Q3");
+    expect(gridShift(cube.series.WORLD.total!, p.periods, q, "usd")?.shift.festival).toBe("Chuseok");
+  });
+
+  it("flags Oct 2026 the other way, with the Sep-Oct combined YoY once both are out", () => {
+    const p = through("2026-10");
+    const world = p.bases.all.series.WORLD.total!;
+    const f = gridShift(world, p.periods, gridWindow(world, p.periods, "monthly")!, "usd")!;
+    expect(f.shift.note).toMatch(/flattered/);
+    // US skincare is World here: +50% in both months, so +50% combined.
+    expect(f.pair!.pct).toBeCloseTo(0.5);
+    // In $/kg the flag stays; the combined dollar YoY is not offered.
+    expect(gridShift(world, p.periods, gridWindow(world, p.periods, "monthly")!, "perKg")!.pair).toBeNull();
+  });
+
+  it("leaves an ordinary month and a whole year unflagged", () => {
+    const p = through("2026-08");
+    const world = p.bases.all.series.WORLD.total!;
+    expect(gridShift(world, p.periods, gridWindow(world, p.periods, "monthly")!, "usd")).toBeNull();
+    expect(gridShift(world, p.periods, gridWindow(world, p.periods, "annual")!, "usd")).toBeNull();
+  });
+});
+
+describe("why a share is withheld", () => {
+  const c = cells((p, code) => (code === "3304991000" ? (p === "US" ? 4_000_000 : p === "CN" ? 3_000_000 : 0) : 0), P24, undefined, 3_000_000);
+  const build = (xs: TradeCell[]) => buildTradePayload({ cells: xs, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked", since: "2024-01" });
+
+  it("names the destination's unread month, World's, and nothing when the share is shown or history is short", () => {
+    const ok = build(c);
+    const i = ok.periods.indexOf("2026-08");
+    expect(ok.periods[0]).toBe("2024-01");
+    expect(shareWithheld(ok.bases.all.series.US.total!, ok.bases.all.series.WORLD.total!, i)).toBeNull();
+    // The axis's first eleven months cannot hold twelve: short, not unread.
+    expect(shareWithheld(ok.bases.all.series.US.total!, ok.bases.all.series.WORLD.total!, ok.periods.indexOf("2024-06"))).toBeNull();
+
+    const noUs = build(c.filter((x) => !(x.partner === "US" && x.period === "2026-03"))).bases.all.series;
+    // A month anywhere inside the trailing twelve withholds the share.
+    expect(shareWithheld(noUs.US.total!, noUs.WORLD.total!, i)).toEqual({ who: "destination", missing: [0, 1] });
+    expect(shareWithheld(noUs.CN.total!, noUs.WORLD.total!, i)).toBeNull();
+
+    const noWorld = build(c.filter((x) => !(x.partner === WORLD && x.period === "2026-03"))).bases.all.series;
+    expect(shareWithheld(noWorld.US.total!, noWorld.WORLD.total!, i)).toEqual({ who: "world", missing: [0, 1] });
   });
 });
 

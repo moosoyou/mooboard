@@ -42,8 +42,10 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
 /**
  * A signed change in the movement colours — or, when withheld, the reason in
  * words: "small base" (neutral: the base is simply small), "not comparable"
- * (caution: the definition changed under it) or a dash. The full reason is
- * the tooltip.
+ * (caution: the definition changed under it), "unread" (caution: a member of
+ * one of the two windows was not read — the board's rule is that a read gap
+ * is amber, never a faint dash that reads as "nothing to say") or a dash. The
+ * full reason is the tooltip.
  */
 export function DeltaText({ d, label, className = "" }: { d: Delta; label?: string; className?: string }) {
   const lead = label ? <span className="text-text-faint">{label} </span> : null;
@@ -52,7 +54,15 @@ export function DeltaText({ d, label, className = "" }: { d: Delta; label?: stri
     return (
       <span className={`${className} text-text-faint`} title={title}>
         {lead}
-        {d.why === "small_base" ? "small base" : d.why === "break" ? <span className="text-caution">not comparable</span> : "—"}
+        {d.why === "small_base" ? (
+          "small base"
+        ) : d.why === "break" ? (
+          <span className="text-caution">not comparable</span>
+        ) : d.why === "unread" ? (
+          <span className="text-caution">unread</span>
+        ) : (
+          "—"
+        )}
       </span>
     );
   }

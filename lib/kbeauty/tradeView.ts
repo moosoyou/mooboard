@@ -218,6 +218,8 @@ export interface Headline {
   momBand: { min: number; max: number; n: number } | null;
   yoy: WindowFigure;
   yoy3mma: Delta;
+  /** The three months behind `yoy3mma` split a festival's pair (Sep, Jan). */
+  shift3: CalendarShift | null;
   qtd: WindowFigure & { quarter: string; months: number; of: 3; shift: CalendarShift | null };
   ytd: WindowFigure & { months: number; shift: CalendarShift | null };
   t12m: WindowFigure;
@@ -231,6 +233,18 @@ export interface Headline {
    * withheld: 9 of 10 read" instead of silently showing July as the latest.
    */
   withheldAfter?: { period: Period; missing?: [number, number]; note?: string };
+}
+
+/**
+ * The festival's two months combined, this year against last — the change a
+ * calendar shift cannot move — as a Delta: the % once both months are out,
+ * otherwise why not. USD, because the shift is a count of working days that
+ * moves dollars; the headline, the lede and the grid all read it from here.
+ */
+export function pairDelta(s: CellSeries, periods: Period[], shift: CalendarShift): Delta {
+  const c = pairYoY(s, periods, shift);
+  if (c && c.pct != null) return { pct: c.pct, why: null };
+  return { pct: null, why: c?.broken ? "break" : c?.smallBase ? "small_base" : "incomplete" };
 }
 
 function figure(s: CellSeries, periods: Period[], end: number, len: number, measure: Measure): WindowFigure {
@@ -253,12 +267,7 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
   const qtd = qtdAt(s, periods, i);
   const ytdMonths = periodMonth(periods[i]);
   const shift = calendarShift(periods[i], 1);
-  const pairC = shift ? pairYoY(s, periods, shift) : null;
-  const pair: Delta | null = shift
-    ? pairC && pairC.pct != null
-      ? { pct: pairC.pct, why: null }
-      : { pct: null, why: pairC?.broken ? "break" : pairC?.smallBase ? "small_base" : "incomplete" }
-    : null;
+  const pair: Delta | null = shift ? pairDelta(s, periods, shift) : null;
   const end = s.value.length - 1;
   const withheldAfter =
     i < end && (s.missing?.[end] || s.notes?.[end]) ? { period: periods[end], missing: s.missing?.[end], note: s.notes?.[end] } : undefined;
@@ -273,6 +282,7 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     momBand: measure === "usd" ? momBand(s, periods, i) : null,
     yoy: figure(s, periods, i, 1, measure),
     yoy3mma: deltaOf(s, periods, i, 3, 12, measure),
+    shift3: calendarShift(periods[i], 3),
     qtd: { ...figure(s, periods, i, qtd.months, measure), quarter: qtd.quarter, months: qtd.months, of: 3, shift: qtd.shift },
     ytd: { ...figure(s, periods, i, ytdMonths, measure), months: ytdMonths, shift: calendarShift(periods[i], ytdMonths) },
     t12m: figure(s, periods, i, 12, measure),
@@ -321,6 +331,33 @@ export function gridView(cube: BasisCube, periods: Period[], w: GridWindow, meas
       notDefined: c.notDefined,
     };
   });
+}
+
+export interface WindowShift {
+  shift: CalendarShift;
+  /** World's two festival months combined, YoY, in USD; null in $/kg. */
+  pair: Delta | null;
+}
+
+/**
+ * The grid window's calendar flag — ONE per window, because every cell shares
+ * the window and so the same working days.
+ *
+ * WHY THE GRID NEEDS ITS OWN. The flag used to reach only the headline tiles
+ * and the chart lanes. The grid printed a raw YoY for the same month, and the
+ * next two releases are exactly the case: Chuseok took two working days of
+ * Sep 2026 against none of Sep 2025, and none of Oct 2026 against three of
+ * Oct 2025. So on its first live months the grid would tint every row red
+ * (Sep) and then green (Oct), bold the big moves, and say nothing about why.
+ * Cells keep their raw YoY — no adjustment is invented — and the window says
+ * it is shifted, with the World pair YoY the shift cannot move once both
+ * months are out. A quarter holding one month of the pair (Q3, Q4 around a
+ * Chuseok move) is flagged the same way; a year holds both and never is.
+ */
+export function gridShift(world: CellSeries, periods: Period[], w: GridWindow, measure: Measure): WindowShift | null {
+  const shift = calendarShift(periods[w.end], w.len);
+  if (!shift) return null;
+  return { shift, pair: measure === "usd" ? pairDelta(world, periods, shift) : null };
 }
 
 // ─── Seasonal overlay ───────────────────────────────────────────────────────
@@ -386,6 +423,27 @@ export function ppMovement(pp: number | null): Movement | null {
   if (pp >= FLAT_PP) return "up";
   if (pp <= -FLAT_PP) return "down";
   return "flat";
+}
+
+/**
+ * Why a trailing-window share of World is not shown at `end`, when the reason
+ * is an unread member: the destination's worst coverage inside the window, or
+ * World's. Null when the share is shown — or when it is missing only because
+ * the axis does not yet hold `len` months, which is not a caution.
+ *
+ * The mix-shift headline used to print a bare "—" for the United States or
+ * China in a month one of them was withheld; the reason is the difference
+ * between "not read yet" and "no exports", and the board's rule is that
+ * unread says so, in amber.
+ */
+export function shareWithheld(dest: CellSeries, world: CellSeries, end: number, len = 12): { who: "destination" | "world"; missing: [number, number] } | null {
+  if (end - len + 1 < 0) return null;
+  const d = windowSum(dest, end, len);
+  const w = windowSum(world, end, len);
+  if (d.value != null && w.value != null) return null;
+  if (d.missing) return { who: "destination", missing: d.missing };
+  if (w.missing) return { who: "world", missing: w.missing };
+  return null;
 }
 
 /** Newest index with a value in `xs`, or -1. */
