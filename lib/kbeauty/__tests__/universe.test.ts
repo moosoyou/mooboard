@@ -3,10 +3,12 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "../universe";
 import {
   allBrandsAsOf,
   buildIndex,
+  eraCovers,
   normalizeBrand,
   resolveBrand,
   staleCompanies,
 } from "../bridge";
+import { aliasesFrom, attributeTitle } from "../attribution";
 import type { Confidence } from "../types";
 import { silicon2Universe } from "../silicon2Ranking";
 
@@ -117,9 +119,34 @@ describe("COSRX — the stake that decides direct vs diluted", () => {
     expect(cosrx().ownership.consolidated).toBe(true);
   });
 
-  it("carries the AUDITED 90.2%, never the 93.2% SPA-basis figure", () => {
-    expect(cosrx().ownership.stakePct).toBe(90.2);
-    expect(cosrx().ownership.stakePct).not.toBe(93.2);
+  /**
+   * The stake moved 90.2% → 90.30% when Amorepacific bought 5,500
+   * option-exercise shares on 2025-04-30, and it moved as a NEW ERA. Editing
+   * the first era in place would have re-dated that purchase to May 2024, so
+   * every banked day in between would read a level that was not yet true.
+   */
+  it("carries the audited 90.2% until the option-share purchase, and 90.3% after", () => {
+    expect(resolveBrand(idx, "COSRX", "2024-12-31")!.ownership.stakePct).toBe(90.2);
+    expect(resolveBrand(idx, "COSRX", "2025-04-30")!.ownership.stakePct).toBe(90.2);
+    expect(cosrx().ownership.stakePct).toBe(90.3);
+    // The same company, consolidated, on both sides of the boundary.
+    for (const d of ["2024-12-31", TODAY]) {
+      expect(resolveBrand(idx, "COSRX", d)!.company.id, d).toBe("amorepacific");
+      expect(resolveBrand(idx, "COSRX", d)!.expression, d).toBe("direct");
+    }
+  });
+
+  it("never carries the 93.2% SPA-basis figure in any era", () => {
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "COSRX");
+    expect(eras.length).toBeGreaterThan(0);
+    for (const e of eras) expect(e.stakePct, `${e.from}`).not.toBe(93.2);
+  });
+
+  it("has exactly one era on the boundary date, so the lookup never has to pick", () => {
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "COSRX");
+    const onBoundary = eras.filter((e) => eraCovers(e, "2025-05-01"));
+    expect(onBoundary).toHaveLength(1);
+    expect(onBoundary[0].stakePct).toBe(90.3);
   });
 });
 
@@ -291,6 +318,129 @@ describe("rows re-verified from primary records (2026-09-28)", () => {
     expect(r.company.ipoState).toBe("none");
     expect(r.expression).toBe("none_private");
     expect(r.tickers).toEqual([]);
+  });
+});
+
+/**
+ * The October review: 18 rows re-read against DART/KIND filings, KIPRIS and
+ * brand seller-of-record footers, each claim checked a second time before it
+ * was written. The cases below are the ones where the old row was WRONG, not
+ * merely thin — each is a date or name a future edit could quietly revert.
+ */
+describe("rows re-verified from primary records (2026-09-29)", () => {
+  /**
+   * The row was one 100% era from 2025-01-01 — a date no filing carries — so
+   * every day before 2025 resolved to no owner for a brand LG H&H controlled
+   * from 2022, and Jan–Jul 2025 read 100% when it was 65%.
+   */
+  it("The Creme Shop reads 65% from the 2022 purchase and 100% only from Aug 2025", () => {
+    expect(resolveBrand(idx, "The Creme Shop", "2022-06-08")).toBeNull();
+    for (const d of ["2022-06-09", "2024-12-31", "2025-07-31"]) {
+      const r = resolveBrand(idx, "The Creme Shop", d)!;
+      expect(r.company.id, d).toBe("lg-hnh");
+      expect(r.ownership.stakePct, d).toBe(65);
+      expect(r.expression, d).toBe("direct");
+    }
+    for (const d of ["2025-08-01", TODAY, "2026-09-29"]) {
+      expect(resolveBrand(idx, "The Creme Shop", d)!.ownership.stakePct, d).toBe(100);
+    }
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "The Creme Shop");
+    expect(eras.filter((e) => eraCovers(e, "2025-08-01"))).toHaveLength(1);
+  });
+
+  /**
+   * The row said 2022-08-02: the board resolved on 2024-08-02 (a year typo),
+   * and that was the DECISION anyway — the deal closed 2024-10-08. Before the
+   * closing, AMUSE belonged to Snow Corp, which this map does not carry, so
+   * the honest answer on those dates is "we cannot say", not Shinsegae.
+   */
+  it("AMUSE belongs to Shinsegae International only from the 2024-10-08 closing", () => {
+    for (const d of ["2022-08-02", "2024-08-02", "2024-10-07"]) {
+      expect(resolveBrand(idx, "AMUSE", d), d).toBeNull();
+    }
+    expect(resolveBrand(idx, "AMUSE", "2024-10-08")!.company.id).toBe("shinsegae-intl");
+  });
+
+  /** A rename keeps the slug; the name a screen would search for does not. */
+  it("the renamed CosLeaguer Global keeps its slug and ticker, and carries the new names", () => {
+    const c = KBEAUTY_COMPANIES.find((x) => x.id === "seoulligare")!;
+    expect(c.nameKo).toBe("주식회사 코스리거글로벌");
+    expect(c.nameEn).toBe("CosLeaguer Global");
+    expect(c.ticker).toBe("043710.KQ");
+    const r = resolveBrand(idx, "beplain", TODAY)!;
+    expect(r.company.id).toBe("seoulligare");
+    expect(r.ownership.stakePct).toBe(85.94);
+  });
+});
+
+/**
+ * New matcher keys from the October review. Each was run over every banked
+ * title (1,465 on 2026-09-29) with HEAD's matcher and the new one: 0 gained,
+ * 0 lost, 0 moved, and none of the 14 new needles occurs in any banked title.
+ * That corpus check is what licenses a new key; these cases only pin that each
+ * key lands on the brand it was added for.
+ */
+describe("keys added in the October review attribute to their own brand", () => {
+  const ALIASES = aliasesFrom(KBEAUTY_COMPANIES);
+  const owner = (title: string) => {
+    const brand = attributeTitle(title, ALIASES)?.brand;
+    return brand ? resolveBrand(idx, brand, "2026-09-29")?.company.id : undefined;
+  };
+
+  it.each([
+    ["GLAM.D Bio Enzyme 30 sticks", "apr"],
+    ["글램디바이오 효소 30포", "apr"],
+    ["The Whoo Cheongidan Radiant Essence", "lg-hnh"],
+    ["더후 천기단 화현 에센스", "lg-hnh"],
+    ["힐링버드 울트라 프로틴 노워시 트리트먼트", "clio"],
+    ["아워비건 어성초 토너", "manyo"],
+    ["Nuse Care Lip Cheek Balm", "ifamily-sc"],
+    ["RDRD Barrier Cream 50ml", "ifamily-sc"],
+    ["TUNE9 Clean Sun Cream", "tonymoly"],
+    ["BONCEPT Collagen Pad 60 pads", "tonymoly"],
+  ])("%s → %s", (title, companyId) => {
+    expect(owner(title)).toBe(companyId);
+  });
+
+  /**
+   * Why both glam.D trade names are registered: the matcher pads each needle
+   * with spaces, and one Hangul syllable running into the next is not a word
+   * boundary, so the old key can never fire inside the new one-token name.
+   */
+  it("the old 글램디 key alone cannot read the renamed 글램디바이오", () => {
+    const oldOnly = [{ alias: "글램디", brand: "glam.D" }];
+    expect(attributeTitle("글램디바이오 효소 30포", oldOnly)).toBeNull();
+  });
+});
+
+/**
+ * A row past its `reviewBy` has its confidence badge downgraded and is counted
+ * in the Universe panel's "past review date" strip. That is the right thing to
+ * show when a row is flagged ON PURPOSE — but a row that lapses because nobody
+ * looked reads identically, and the board cannot tell a reader which it is.
+ * So lapsing is a decision: a row may be past review on the first of October
+ * only if it is named below, with the reason.
+ */
+describe("no row lapses by accident", () => {
+  const GATE = "2026-10-01";
+  /** id → why the row is deliberately left past its review date. Empty now:
+   *  every row is either re-verified or dated after the gate. */
+  const DELIBERATELY_FLAGGED: Record<string, string> = {};
+
+  it(`no row is past its reviewBy on ${GATE} unless it is deliberately flagged`, () => {
+    const lapsed = staleCompanies(KBEAUTY_COMPANIES, GATE)
+      .map((c) => c.id)
+      .filter((id) => !(id in DELIBERATELY_FLAGGED));
+    expect(lapsed).toEqual([]);
+  });
+
+  it("every deliberate flag names a real row that really is past review, with a reason", () => {
+    const stale = new Set(staleCompanies(KBEAUTY_COMPANIES, GATE).map((c) => c.id));
+    for (const [id, why] of Object.entries(DELIBERATELY_FLAGGED)) {
+      expect(KBEAUTY_COMPANIES.some((c) => c.id === id), id).toBe(true);
+      expect(stale.has(id), `${id} is flagged but not stale — drop the flag`).toBe(true);
+      expect(why.trim(), id).not.toBe("");
+    }
   });
 });
 
