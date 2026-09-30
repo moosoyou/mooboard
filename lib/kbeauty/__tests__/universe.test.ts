@@ -3,10 +3,12 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "../universe";
 import {
   allBrandsAsOf,
   buildIndex,
+  eraCovers,
   normalizeBrand,
   resolveBrand,
   staleCompanies,
 } from "../bridge";
+import { aliasesFrom, attributeTitle } from "../attribution";
 import type { Confidence } from "../types";
 import { silicon2Universe } from "../silicon2Ranking";
 
@@ -117,9 +119,34 @@ describe("COSRX — the stake that decides direct vs diluted", () => {
     expect(cosrx().ownership.consolidated).toBe(true);
   });
 
-  it("carries the AUDITED 90.2%, never the 93.2% SPA-basis figure", () => {
-    expect(cosrx().ownership.stakePct).toBe(90.2);
-    expect(cosrx().ownership.stakePct).not.toBe(93.2);
+  /**
+   * The stake moved 90.2% → 90.30% when Amorepacific bought 5,500
+   * option-exercise shares on 2025-04-30, and it moved as a NEW ERA. Editing
+   * the first era in place would have re-dated that purchase to May 2024, so
+   * every banked day in between would read a level that was not yet true.
+   */
+  it("carries the audited 90.2% until the option-share purchase, and 90.3% after", () => {
+    expect(resolveBrand(idx, "COSRX", "2024-12-31")!.ownership.stakePct).toBe(90.2);
+    expect(resolveBrand(idx, "COSRX", "2025-04-30")!.ownership.stakePct).toBe(90.2);
+    expect(cosrx().ownership.stakePct).toBe(90.3);
+    // The same company, consolidated, on both sides of the boundary.
+    for (const d of ["2024-12-31", TODAY]) {
+      expect(resolveBrand(idx, "COSRX", d)!.company.id, d).toBe("amorepacific");
+      expect(resolveBrand(idx, "COSRX", d)!.expression, d).toBe("direct");
+    }
+  });
+
+  it("never carries the 93.2% SPA-basis figure in any era", () => {
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "COSRX");
+    expect(eras.length).toBeGreaterThan(0);
+    for (const e of eras) expect(e.stakePct, `${e.from}`).not.toBe(93.2);
+  });
+
+  it("has exactly one era on the boundary date, so the lookup never has to pick", () => {
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "COSRX");
+    const onBoundary = eras.filter((e) => eraCovers(e, "2025-05-01"));
+    expect(onBoundary).toHaveLength(1);
+    expect(onBoundary[0].stakePct).toBe(90.3);
   });
 });
 
@@ -160,14 +187,45 @@ describe("Goodai group — romanization, chain depth, and the consolidation seam
     expect(r.ownership.brandKo ?? "").not.toBe("스킨천사");
   });
 
-  it("TIRTIR consolidates from Mar 2025, not from the Apr 2024 minority stake", () => {
+  /**
+   * `from` is the audit's DEEMED ACQUISITION date. It used to be the first of
+   * the month, which credited March 2025 to Goodai when Q1 2025 was not
+   * consolidated at all.
+   */
+  it("TIRTIR consolidates from 2025-03-31, not from the Apr 2024 joint-venture stake", () => {
     // Before consolidation the brand must not resolve into Goodai's roll-up.
     expect(resolveBrand(idx, "TIRTIR", "2024-06-01")).toBeNull();
+    expect(resolveBrand(idx, "TIRTIR", "2025-03-30")).toBeNull();
+    expect(resolveBrand(idx, "TIRTIR", "2025-03-31")!.company.id).toBe("goodai-global");
     expect(resolveBrand(idx, "TIRTIR", TODAY)!.company.id).toBe("goodai-global");
   });
 
-  it("TIRTIR's stake stays flagged uncertain while sources conflict (75% vs 100%)", () => {
-    expect(resolveBrand(idx, "TIRTIR", TODAY)!.ownership.confidence).toBe("uncertain");
+  /**
+   * The "75% vs 100%" conflict this used to pin as `uncertain` is resolved by
+   * the FY2025 audit: both are true, on different bases. Goodai HOLDS 75% of
+   * the shares and a shareholder agreement over the rest sets its CONTROLLING
+   * interest at 100%, so no minority interest is booked. The field carries
+   * the 75% held; a future edit to 100% should be a decision, not a drift.
+   */
+  it("TIRTIR is verified at 75% held and consolidated, with the 100% control basis in the note", () => {
+    const o = resolveBrand(idx, "TIRTIR", TODAY)!.ownership;
+    expect(o.confidence).toBe("verified");
+    expect(o.stakePct).toBe(75);
+    expect(o.consolidated).toBe(true);
+    expect(o.note).toMatch(/75%/);
+    expect(o.note).toMatch(/100%/);
+  });
+
+  it("Goodai's 2024–25 acquisitions resolve only from their deemed acquisition dates", () => {
+    for (const [brand, from, before] of [
+      ["iUNIK", "2024-09-30", "2024-09-29"],
+      ["Round Lab", "2025-08-31", "2025-08-30"],
+      ["Skinfood", "2025-08-31", "2025-08-30"],
+      ["Dr.nineteen", "2025-09-30", "2025-09-29"],
+    ] as const) {
+      expect(resolveBrand(idx, brand, before), `${brand} before ${from}`).toBeNull();
+      expect(resolveBrand(idx, brand, from)?.company.id, `${brand} on ${from}`).toBe("goodai-global");
+    }
   });
 
   it("LAKA is no longer a Goodai brand", () => {
@@ -207,8 +265,9 @@ describe("brands that must never be confused", () => {
 describe("honest unknowns", () => {
   it("unresolved brands carry no ticker and never enter a company roll-up", () => {
     // Cell Fusion C and House of Hur used to sit here and have since been
-    // resolved — to Wonik 032940.KQ and to a Goodai joint venture. A brand
-    // leaving this list is the map improving, so the list is expected to shrink.
+    // resolved — to Wonik 032940.KQ and to House of Hur Korea, a consolidated
+    // Goodai subsidiary. A brand leaving this list is the map improving, so
+    // the list is expected to shrink.
     for (const b of ["B_LAB", "LAKA"]) {
       const r = resolveBrand(idx, b, TODAY)!;
       expect(r.expression, b).toBe("unresolved");
@@ -291,6 +350,303 @@ describe("rows re-verified from primary records (2026-09-28)", () => {
     expect(r.company.ipoState).toBe("none");
     expect(r.expression).toBe("none_private");
     expect(r.tickers).toEqual([]);
+  });
+});
+
+/**
+ * The October review: every row due by 2026-10-31 (39 of them) re-read against
+ * DART/KIND filings, KIPRIS and brand seller-of-record footers, each claim
+ * checked a second time before it was written (first pass 2026-09-29, second
+ * 2026-09-30). The cases below are the ones where the old row was WRONG, not
+ * merely thin — each is a date, basis or name a future edit could quietly
+ * revert.
+ */
+describe("rows re-verified from primary records (2026-09-29/30)", () => {
+  /**
+   * The row was one 100% era from 2025-01-01 — a date no filing carries — so
+   * every day before 2025 resolved to no owner for a brand LG H&H controlled
+   * from 2022, and Jan–Jul 2025 read 100% when it was 65%.
+   */
+  it("The Creme Shop reads 65% from the 2022 purchase and 100% only from Aug 2025", () => {
+    expect(resolveBrand(idx, "The Creme Shop", "2022-06-08")).toBeNull();
+    for (const d of ["2022-06-09", "2024-12-31", "2025-07-31"]) {
+      const r = resolveBrand(idx, "The Creme Shop", d)!;
+      expect(r.company.id, d).toBe("lg-hnh");
+      expect(r.ownership.stakePct, d).toBe(65);
+      expect(r.expression, d).toBe("direct");
+    }
+    for (const d of ["2025-08-01", TODAY, "2026-09-29"]) {
+      expect(resolveBrand(idx, "The Creme Shop", d)!.ownership.stakePct, d).toBe(100);
+    }
+    const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter((b) => b.brand === "The Creme Shop");
+    expect(eras.filter((e) => eraCovers(e, "2025-08-01"))).toHaveLength(1);
+  });
+
+  /**
+   * The row said 2022-08-02: the board resolved on 2024-08-02 (a year typo),
+   * and that was the DECISION anyway — the deal closed 2024-10-08. Before the
+   * closing, AMUSE belonged to Snow Corp, which this map does not carry, so
+   * the honest answer on those dates is "we cannot say", not Shinsegae.
+   */
+  it("AMUSE belongs to Shinsegae International only from the 2024-10-08 closing", () => {
+    for (const d of ["2022-08-02", "2024-08-02", "2024-10-07"]) {
+      expect(resolveBrand(idx, "AMUSE", d), d).toBeNull();
+    }
+    expect(resolveBrand(idx, "AMUSE", "2024-10-08")!.company.id).toBe("shinsegae-intl");
+  });
+
+  /** A rename keeps the slug; the name a screen would search for does not. */
+  it("the renamed CosLeaguer Global keeps its slug and ticker, and carries the new names", () => {
+    const c = KBEAUTY_COMPANIES.find((x) => x.id === "seoulligare")!;
+    expect(c.nameKo).toBe("주식회사 코스리거글로벌");
+    expect(c.nameEn).toBe("CosLeaguer Global");
+    expect(c.ticker).toBe("043710.KQ");
+    const r = resolveBrand(idx, "beplain", TODAY)!;
+    expect(r.company.id).toBe("seoulligare");
+    expect(r.ownership.stakePct).toBe(85.94);
+  });
+
+  /**
+   * Control passed in late November 2024 (both FY2025 audits deem the
+   * acquisition 2024-11-30), not on the 2024-12-28 the row carried. And the
+   * look-through is stated on ONE basis: 44.8% on issued shares. 45.9% is the
+   * common-share basis the audits use for profit; both are consistent, and
+   * the note names each so neither is mistaken for a rival figure.
+   */
+  it("Craver's parent link is dated from the 2024-11-30 control date, 44.8% look-through", () => {
+    const craver = KBEAUTY_COMPANIES.find((c) => c.id === "craver")!;
+    expect(craver.parent?.from).toBe("2024-11-30");
+    expect(craver.parent?.lookThroughPct).toBe(44.8);
+    expect(craver.parent?.confidence).toBe("verified");
+    expect(craver.parent?.note).toMatch(/45\.9%/);
+  });
+
+  /**
+   * Where Silicon2 holds a stake in a brand's owner AND buys the brand to
+   * resell — and BOTH companies disclose the identical purchase figure — the
+   * distribution link is its own read-through. It is the larger of the two
+   * (87% of Oneand's revenue) and used to live only in a code comment.
+   */
+  it.each(["Pyunkang Yul", "heimish", "BENTON"])(
+    "%s carries Silicon2's equity stake AND its disclosed distribution link, one ticker",
+    (brand) => {
+      const r = resolveBrand(idx, brand, TODAY)!;
+      const rel = new Set((r.readThrough ?? []).filter((x) => x.companyId === "silicon2").map((x) => x.relation));
+      expect([...rel].sort()).toEqual(["distributor", "equity_stake"]);
+      expect(r.tickers).toEqual(["257720.KQ"]);
+      expect(r.expression).toBe("none_private");
+    },
+  );
+});
+
+/**
+ * Four rows OUTSIDE the October review that the review's checkers proved
+ * wrong, each contradicting a row the review had just re-verified. Fixed from
+ * the checkers' primary reads (DART audits, TONYMOLY's filings, Arencia's
+ * statutory labels) rather than left showing as current until 2027.
+ */
+describe("rows the October checkers corrected outside the review (2026-09-30)", () => {
+  /**
+   * It was described as a JOINT VENTURE with no parent link, so the brand read
+   * PRIVATE. Goodai's audits consolidate it (60.61% → 70.45%), and Goodai is
+   * the listing candidate — so the brand inherits IPO PENDING and must say
+   * whose filing that is.
+   */
+  it("House of Hur rolls into Goodai and inherits its pending listing, naming Goodai", () => {
+    const hoh = KBEAUTY_COMPANIES.find((c) => c.id === "house-of-hur-korea")!;
+    expect(hoh.parent?.companyId).toBe("goodai-global");
+    expect(hoh.parent?.consolidated).toBe(true);
+    // The stake changed inside the link's life, so no single level is stamped
+    // on it (the Craver precedent).
+    expect(hoh.parent?.stakePct).toBeUndefined();
+    // Control dates from the Jan 2022 acquisition. The audit's "deemed
+    // acquired 2023-01-01" is a first-year K-IFRS convention; dating the link
+    // there would read every 2022 day as private.
+    expect(hoh.parent?.from).toBe("2022-01-01");
+    expect(hoh.ipoState).toBe("none");
+    for (const d of ["2022-06-30", "2026-09-30"]) {
+      const r = resolveBrand(idx, "House of Hur", d)!;
+      expect(r.company.id, d).toBe("house-of-hur-korea");
+      expect(r.expression, d).toBe("ipo_pending");
+      expect(r.pendingVia?.id, d).toBe("goodai-global");
+      expect(r.tickers, d).toEqual([]);
+    }
+  });
+
+  /**
+   * The leegeeham row says Leegeehaam consolidates I'm From's owner; this row
+   * had no parent. 38.17% is the register's 38,172 of 100,000 shares — the
+   * consolidated audit's printed 68,172 would imply 68%.
+   */
+  it("Lab & Company rolls into Leegeehaam at 38.17% from FY2025, and I'm From stays private", () => {
+    const lab = KBEAUTY_COMPANIES.find((c) => c.id === "lab-and-company")!;
+    expect(lab.parent).toMatchObject({
+      companyId: "leegeeham", stakePct: 38.17, consolidated: true, from: "2025-01-01",
+    });
+    expect(lab.parent?.note).toMatch(/68,172/);
+    // Leegeehaam is unlisted with no plan, so the new edge changes the
+    // structure a reader sees, not the brand's tradability.
+    const r = resolveBrand(idx, "I'm From", "2026-09-30")!;
+    expect(r.company.id).toBe("lab-and-company");
+    expect(r.expression).toBe("none_private");
+    expect(r.tickers).toEqual([]);
+    expect(r.via).toBeUndefined();
+    expect(r.pendingVia).toBeUndefined();
+  });
+
+  /**
+   * "Runs its own plant" was false and was why Arencia carried no read-through.
+   * TONYMOLY's own filings name Arencia products among its OEM/ODM output from
+   * Q1 2026 (not in FY2025), so that link is verified and dated; Cosmecca and
+   * Kolmar appear only on Arencia's statutory labels, so theirs are `likely`.
+   */
+  it("Arencia reads through to the three listed makers its labels and TONYMOLY's filings name", () => {
+    const arencia = KBEAUTY_COMPANIES.find((c) => c.id === "arencia")!;
+    const tm = arencia.readThrough!.find((x) => x.companyId === "tonymoly")!;
+    expect(tm).toMatchObject({ relation: "odm", confidence: "verified", disclosed: true, from: "2026-01-01" });
+    expect(tm.brands).toEqual(["Arencia"]);
+    expect(tm.skus).toContain("NAD+ Booster Shot");
+    for (const id of ["cosmecca", "kolmar-korea"]) {
+      const rt = arencia.readThrough!.find((x) => x.companyId === id)!;
+      expect(rt.relation, id).toBe("odm");
+      expect(rt.confidence, id).toBe("likely");
+      expect(rt.skus?.length, id).toBeGreaterThan(0);
+    }
+    expect(arencia.revenueNote).not.toMatch(/runs its own plant/i);
+
+    const now = resolveBrand(idx, "Arencia", "2026-09-30")!;
+    expect(now.expression).toBe("none_private");
+    expect([...now.tickers].sort()).toEqual(["161890.KS", "214420.KS", "241710.KQ"]);
+    // Before the first filing that names it, TONYMOLY is not a read-through.
+    const before = resolveBrand(idx, "Arencia", "2025-12-31")!;
+    expect(before.tickers).not.toContain("214420.KS");
+  });
+
+  /**
+   * L&P sold CONTROL of Manyo, not its whole interest (it rolled ₩70bn into
+   * the buyer). But its interest runs UP into a listed company, which is the
+   * opposite of a read-through — so neither row may link the two.
+   */
+  it("L&P's retained Manyo interest is not modelled as a read-through or a parent", () => {
+    const lnp = KBEAUTY_COMPANIES.find((c) => c.id === "lnp-cosmetic")!;
+    const manyo = KBEAUTY_COMPANIES.find((c) => c.id === "manyo")!;
+    expect(lnp.readThrough).toBeUndefined();
+    expect(lnp.parent).toBeUndefined();
+    expect(manyo.parent).toBeUndefined();
+    expect(lnp.revenueNote).toMatch(/36\.63%/);
+    expect(lnp.revenueNote).not.toMatch(/sold out/i);
+    const r = resolveBrand(idx, "Mediheal", "2026-09-30")!;
+    expect(r.company.id).toBe("lnp-cosmetic");
+    expect(r.tickers).toEqual([]);
+  });
+});
+
+/**
+ * New matcher keys from the October review. Each was run over every banked
+ * title with main's matcher and the new one (see the commit for the counts):
+ * that corpus check is what licenses a new key. These cases only pin that each
+ * key lands on the brand it was added for — and that the names deliberately
+ * denied to the matcher stay denied.
+ */
+describe("keys added in the October review attribute to their own brand", () => {
+  const ALIASES = aliasesFrom(KBEAUTY_COMPANIES);
+  const owner = (title: string) => {
+    const brand = attributeTitle(title, ALIASES)?.brand;
+    return brand ? resolveBrand(idx, brand, "2026-09-29")?.company.id : undefined;
+  };
+
+  it.each([
+    ["GLAM.D Bio Enzyme 30 sticks", "apr"],
+    ["글램디바이오 효소 30포", "apr"],
+    ["The Whoo Cheongidan Radiant Essence", "lg-hnh"],
+    ["더후 천기단 화현 에센스", "lg-hnh"],
+    ["힐링버드 울트라 프로틴 노워시 트리트먼트", "clio"],
+    ["아워비건 어성초 토너", "manyo"],
+    ["Nuse Care Lip Cheek Balm", "ifamily-sc"],
+    ["RDRD Barrier Cream 50ml", "ifamily-sc"],
+    ["TUNE9 Clean Sun Cream", "tonymoly"],
+    ["BONCEPT Collagen Pad 60 pads", "tonymoly"],
+    ["포맨트 시그니처 퍼퓸 샴푸", "apr"],
+    ["엔디와이 로고 후드", "apr"],
+    ["NERDY Logo Hoodie", "apr"],
+    ["달바 시그니처 미스트 세럼", "dalba-global"],
+    ["비거너리 효소 30포", "dalba-global"],
+    ["LG Pra.L Derma LED Mask", "lg-hnh"],
+    ["프라엘 더마쎄라 부스터", "lg-hnh"],
+    ["iUNIK Tea Tree Relief Serum 50ml", "goodai-global"],
+    ["아이유닉 센텔라 세럼", "goodai-global"],
+    ["닥터나인틴 리페어 크림", "goodai-global"],
+    ["IDENEL Hydro Mask 5 sheets", "craver"],
+    ["프롬랩스 탈모 샴푸", "the-founders"],
+    ["jmella In France Hair Perfume Shampoo", "gp-club"],
+    ["제이멜라 퍼퓸 샴푸", "gp-club"],
+    ["Dear.A Cream Shampoo 500ml", "the-pure-lab"],
+    ["디어에이 크림 샴푸", "the-pure-lab"],
+    ["프리모먼트 바디워시", "the-pure-lab"],
+  ])("%s → %s", (title, companyId) => {
+    expect(owner(title)).toBe(companyId);
+  });
+
+  /** The longer Korean name wins over the parent brand's 달바 — same company,
+   *  so no ticker moves, but the line the slot belongs to is now named. */
+  it("달바 시그니처 lands on d'Alba Signature, not on d'Alba", () => {
+    expect(attributeTitle("달바 시그니처 미스트 세럼", ALIASES)?.brand).toBe("d'Alba Signature");
+    expect(attributeTitle("달바 화이트 트러플 미스트", ALIASES)?.brand).toBe("d'Alba");
+  });
+
+  /**
+   * Real names the matcher is DENIED, on the Beyond/LUNA rule. NDY is a bare
+   * three-letter acronym for an apparel line; "free moment" is an ordinary
+   * English phrase. 포멘트 was a misspelled key that never matched anything
+   * and is gone — the brand's own spelling, 포맨트, replaced it.
+   */
+  it.each([
+    "NDY Crew Neck Sweatshirt",
+    "A free moment of calm: lavender bath salts",
+    "포멘트 시그니처 퍼퓸",
+  ])("does not attribute %s", (title) => {
+    expect(owner(title)).toBeUndefined();
+  });
+
+  /**
+   * Why both glam.D trade names are registered: the matcher pads each needle
+   * with spaces, and one Hangul syllable running into the next is not a word
+   * boundary, so the old key can never fire inside the new one-token name.
+   */
+  it("the old 글램디 key alone cannot read the renamed 글램디바이오", () => {
+    const oldOnly = [{ alias: "글램디", brand: "glam.D" }];
+    expect(attributeTitle("글램디바이오 효소 30포", oldOnly)).toBeNull();
+  });
+});
+
+/**
+ * A row past its `reviewBy` has its confidence badge downgraded and is counted
+ * in the Universe panel's "past review date" strip. That is the right thing to
+ * show when a row is flagged ON PURPOSE — but a row that lapses because nobody
+ * looked reads identically, and the board cannot tell a reader which it is.
+ * So lapsing is a decision: a row may be past review on the first of October
+ * only if it is named below, with the reason.
+ */
+describe("no row lapses by accident", () => {
+  const GATE = "2026-10-01";
+  /** id → why the row is deliberately left past its review date. Empty now:
+   *  every row is either re-verified or dated after the gate. */
+  const DELIBERATELY_FLAGGED: Record<string, string> = {};
+
+  it(`no row is past its reviewBy on ${GATE} unless it is deliberately flagged`, () => {
+    const lapsed = staleCompanies(KBEAUTY_COMPANIES, GATE)
+      .map((c) => c.id)
+      .filter((id) => !(id in DELIBERATELY_FLAGGED));
+    expect(lapsed).toEqual([]);
+  });
+
+  it("every deliberate flag names a real row that really is past review, with a reason", () => {
+    const stale = new Set(staleCompanies(KBEAUTY_COMPANIES, GATE).map((c) => c.id));
+    for (const [id, why] of Object.entries(DELIBERATELY_FLAGGED)) {
+      expect(KBEAUTY_COMPANIES.some((c) => c.id === id), id).toBe(true);
+      expect(stale.has(id), `${id} is flagged but not stale — drop the flag`).toBe(true);
+      expect(why.trim(), id).not.toBe("");
+    }
   });
 });
 
@@ -500,8 +856,9 @@ describe("an equity stake is held in the issuer, not in one of its brands", () =
  * Silicon2's TOCOBO holding was cut 32.52% → 14.70%, and the surviving row was
  * dated `from` the cut — so once read-throughs began filtering by date, every
  * as-of date before it resolved to no relation at all rather than to the
- * larger one. The other Silicon2 rows date from when the relationship STARTED,
- * where absence before the date is correct.
+ * larger one. Benton's stake RISING (22.48% → 25%) is the same shape in the
+ * other direction. Pyunkang's and Oneand's rows date from when the
+ * relationship STARTED, where absence before the date is correct.
  */
 describe("a changed stake keeps both eras", () => {
   const picton = KBEAUTY_COMPANIES.find((c) => c.id === "picton")!;
@@ -515,11 +872,40 @@ describe("a changed stake keeps both eras", () => {
     expect(after?.tickers).toEqual(["257720.KQ"]);
   });
 
-  it("does not let the two eras overlap", () => {
+  /**
+   * The boundary is the CLOSING — the shares moved on 2025-11-20 — not the
+   * 2025-10-17 board resolution, the same decision-vs-closing rule the AMUSE
+   * date follows. Dating it from the board meeting read five weeks of a stake
+   * Silicon2 still held as already sold.
+   */
+  it("does not let the two eras overlap, and cuts over on the 2025-11-20 transfer", () => {
     const rows = picton.readThrough!.filter((r) => r.companyId === "silicon2");
     expect(rows).toHaveLength(2);
-    const onCut = rows.filter((r) => (!r.from || "2025-10-17" >= r.from) && (!r.to || "2025-10-17" < r.to));
+    const onCut = rows.filter((r) => (!r.from || "2025-11-20" >= r.from) && (!r.to || "2025-11-20" < r.to));
     expect(onCut, "exactly one era covers the boundary date").toHaveLength(1);
+    expect(resolveBrand(idx, "TOCOBO", "2025-10-17")?.readThrough?.[0].stakePct).toBe(32.52);
+    expect(resolveBrand(idx, "TOCOBO", "2025-11-19")?.readThrough?.[0].stakePct).toBe(32.52);
+    expect(resolveBrand(idx, "TOCOBO", "2025-11-20")?.readThrough?.[0].stakePct).toBe(14.7);
+  });
+
+  /**
+   * Benton was carried as 25% "since 2016". Silicon2's own Q3 2021 report
+   * shows 580,000 shares (22.48% at 2021-01-01) until a second tranche on
+   * 2021-01-05. The earlier level is observed only at 2021-01-01, so that era
+   * is `likely`, not `verified` — an inferred percentage says so.
+   */
+  it("Benton reads 22.48% before the 2021-01-05 tranche and 25% after, one era per day", () => {
+    const stake = (d: string) =>
+      resolveBrand(idx, "BENTON", d)?.readThrough?.find((x) => x.relation === "equity_stake");
+    expect(stake("2020-06-01")?.stakePct).toBe(22.48);
+    expect(stake("2020-06-01")?.confidence).toBe("likely");
+    expect(stake("2021-01-04")?.stakePct).toBe(22.48);
+    expect(stake("2021-01-05")?.stakePct).toBe(25);
+    expect(stake(TODAY)?.confidence).toBe("verified");
+    expect(stake("2016-11-24")).toBeUndefined();
+    const benton = KBEAUTY_COMPANIES.find((c) => c.id === "benton")!;
+    const eq = benton.readThrough!.filter((r) => r.relation === "equity_stake");
+    expect(eq.filter((r) => (!r.from || "2021-01-05" >= r.from) && (!r.to || "2021-01-05" < r.to))).toHaveLength(1);
   });
 });
 
@@ -633,9 +1019,9 @@ describe("listing state is declared, and the prose agrees with it", () => {
   it("keeps a reported listing plan distinct from no plan at all", () => {
     const craver = KBEAUTY_COMPANIES.find((c) => c.id === "craver")!;
     expect(craver.ipoState).toBe("exploring");
-    const declined = KBEAUTY_COMPANIES.find((c) => c.id === "the-founders")!;
-    expect(declined.ipoState).toBe("none");
-    expect(craver.ipoState).not.toBe(declined.ipoState);
+    const noPlan = KBEAUTY_COMPANIES.find((c) => c.id === "the-founders")!;
+    expect(noPlan.ipoState).toBe("none");
+    expect(craver.ipoState).not.toBe(noPlan.ipoState);
   });
 
   /** And the other one: a route that was shut is not a route never taken. */

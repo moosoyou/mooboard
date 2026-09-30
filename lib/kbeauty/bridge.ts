@@ -277,15 +277,24 @@ export function resolveBrand(
   // EXCLUDED here: it still renders in the readThrough list with its weak
   // confidence, but it must not put a ticker in the primary field where it
   // would read as an established exposure.
+  //
+  // A SET, not a list: one listed company can carry the same brand twice
+  // over — Silicon2 both holds an equity stake in heimish's owner and
+  // distributes heimish, disclosed as two relations — and "which tickers
+  // carry this exposure" must name 257720.KQ once, not once per relation.
   const tickers =
     company.listed && company.ticker
       ? [company.ticker]
       : via
         ? [via.company.ticker!]
-        : (readThrough ?? [])
-          .filter((r) => r.confidence === "verified" || r.confidence === "likely")
-          .map((r) => index.byId.get(r.companyId)?.ticker)
-          .filter((t): t is string => !!t);
+        : [
+          ...new Set(
+            (readThrough ?? [])
+              .filter((r) => r.confidence === "verified" || r.confidence === "likely")
+              .map((r) => index.byId.get(r.companyId)?.ticker)
+              .filter((t): t is string => !!t),
+          ),
+        ];
 
   return {
     brand: ownership.brand,

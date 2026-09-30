@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuotesAll } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { todayIso } from "@/lib/kbeauty/localDate";
+import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type {
   BrandOwnership,
   ChannelMateriality,
@@ -260,11 +261,24 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
               const isOpen = open.has(company.id) || brands.length <= 3;
               const chg = company.ticker ? quoteBy.get(company.ticker) : undefined;
               return (
-                <article key={company.id} className="border-b border-border/40">
+                // `relative` contains the row's sr-only label. It is absolutely
+                // positioned, and with no positioned ancestor it escaped the
+                // scroll container: 68 of them stretched the DOCUMENT to ~12,500px
+                // on a phone, so tapping a note toggle scrolled the whole page.
+                <article key={company.id} className="relative border-b border-border/40">
                   {/* ── Owner header ─────────────────────────────────────── */}
                   <div
                     className={`flex items-start gap-2 px-4 py-2 ${company.ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
-                    onClick={company.ticker && onSelect ? () => onSelect(company.ticker!) : undefined}
+                    // Not from a note's text or the end of a drag-select:
+                    // those are reading, and leaving the board loses the
+                    // reader's place (see rowSelect).
+                    onClick={
+                      company.ticker && onSelect
+                        ? (e) => {
+                            if (clickSelectsRow(e.target as Element, window.getSelection())) onSelect(company.ticker!);
+                          }
+                        : undefined
+                    }
                   >
                     <span
                       aria-hidden
@@ -331,7 +345,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                           if (!up) return null;
                           const p = company.parent!;
                           return (
-                            <p className="mt-0.5 text-label text-text-dim">
+                            <NotedLine note={p.note} className="mt-0.5 text-label text-text-dim">
                               <span className="text-text-faint">rolls into</span> {up.nameEn}
                               {up.ticker && <span className="num text-tradable"> {up.ticker}</span>}
                               <span className="text-text-faint">
@@ -343,7 +357,7 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                                   : ""}
                                 {p.from ? ` · since ${p.from}` : ""}
                               </span>
-                            </p>
+                            </NotedLine>
                           );
                         })()}
 
@@ -379,8 +393,9 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                           // of them dead, first appeared as if both were true.
                           const ended = !!rt.to && today >= rt.to;
                           return (
-                            <p
+                            <NotedLine
                               key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`}
+                              note={rt.note}
                               className={`mt-0.5 text-label ${ended ? "text-text-faint/80" : "text-text-dim"}`}
                             >
                               {ended && (
@@ -414,15 +429,11 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
                               {!rt.disclosed && (
                                 <span className="text-caution"> · reported, not disclosed</span>
                               )}
-                            </p>
+                            </NotedLine>
                           );
                         })}
 
-                      {company.revenueNote && (
-                        <p className="mt-0.5 line-clamp-2 text-label leading-snug text-text-faint">
-                          {company.revenueNote}
-                        </p>
-                      )}
+                      {company.revenueNote && <RevenueNote text={company.revenueNote} />}
                     </div>
 
                     <div className="shrink-0 text-right">
@@ -470,6 +481,122 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
           </section>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The disclosure toggles below are INTERFACE STATE, so they take accent-2 when
+ * hovered or open, like the filter chips — never a signal hue. They are real
+ * buttons rather than `title` tooltips: a tooltip cannot be read on a phone,
+ * and these notes carry the corrections the rows exist for (a share basis, a
+ * control date, which filing a link rests on). Each one stops propagation,
+ * because a listed owner's header row selects its ticker on click — and the
+ * note bodies they open carry ROW_NOTE for the same reason: a tap on the text,
+ * or a drag to copy a filing number out of it, must not leave the board.
+ */
+const TOGGLE_CLS =
+  "rounded-sm px-1 text-meta uppercase tracking-wider text-text-faint transition-colors " +
+  "hover:text-accent-2 aria-expanded:text-accent-2 " +
+  "focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2";
+
+/**
+ * A company's revenue note, clamped to two lines with a "more" control when —
+ * and only when — the text actually runs past them. Measured rather than
+ * guessed from a character count: the cut moves with the panel's width, and a
+ * row whose note fits must not carry a control that expands nothing.
+ */
+function RevenueNote({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, text]);
+
+  return (
+    <div {...ROW_NOTE} className="mt-0.5">
+      <p
+        ref={ref}
+        id={id}
+        className={`cursor-auto text-label leading-snug text-text-faint ${open ? "" : "line-clamp-2"}`}
+      >
+        {text}
+      </p>
+      {(overflows || open) && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((o) => !o);
+          }}
+          className={`-ml-1 mt-px ${TOGGLE_CLS}`}
+        >
+          {open ? "less" : "more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A parent or read-through line with its note one tap away, on the line it
+ * explains. The line keeps its one-row density; the note opens beneath it,
+ * indented under a rule so it reads as that line's footnote.
+ */
+function NotedLine({
+  note,
+  className,
+  children,
+}: {
+  note?: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={className}>
+      <p>
+        {children}
+        {/* A real space, not a margin, so copied text does not run the line
+            into the control's label. */}
+        {note && " "}
+        {note && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen((o) => !o);
+            }}
+            className={TOGGLE_CLS}
+          >
+            {open ? "hide note" : "note"}
+          </button>
+        )}
+      </p>
+      {note && (
+        <p
+          {...ROW_NOTE}
+          id={id}
+          hidden={!open}
+          className="mb-1 mt-0.5 cursor-auto border-l border-border pl-2 leading-snug text-text-faint"
+        >
+          {note}
+        </p>
+      )}
     </div>
   );
 }
