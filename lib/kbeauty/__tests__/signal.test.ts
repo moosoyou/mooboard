@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { EXPRESSION_CHIP, MOVEMENT_TONE, isTradable, markTone, movementText, railShadow, READ_COVERAGE_WARN, UNREAD_HATCH } from "../signal";
+import { EXPRESSION_CHIP, MOVEMENT_TONE, isTradable, markTone, moveText, movementText, railShadow, READ_COVERAGE_WARN, TICKER_CHIP, UNREAD_HATCH } from "../signal";
 import { FLAT_YOY } from "../trade";
 import type { Expression } from "../types";
 
@@ -83,6 +83,23 @@ describe("what counts as tradable", () => {
   it("warns on coverage at a stated threshold", () => {
     expect(READ_COVERAGE_WARN).toBeGreaterThan(0.5);
     expect(READ_COVERAGE_WARN).toBeLessThan(1);
+  });
+});
+
+describe("tickers and returns", () => {
+  it("draws a buyable ticker exactly like the DIRECT ownership chip", () => {
+    expect(TICKER_CHIP).toBe(EXPRESSION_CHIP.direct.cls);
+    expect(TICKER_CHIP).toContain("tradable");
+  });
+
+  it("paints a return green or red only when it shows as a move", () => {
+    expect(moveText(0.012)).toBe("text-up");
+    expect(moveText(-0.012)).toBe("text-down");
+    // Rounds to 0.0% at one decimal: a coloured "+0.0%" claims a move nobody can see.
+    expect(moveText(0.0004)).toBe("text-text-dim");
+    expect(moveText(-0.0004)).toBe("text-text-dim");
+    expect(moveText(null)).toBe("text-text-dim");
+    expect(moveText(Number.NaN)).toBe("text-text-dim");
   });
 });
 
@@ -173,6 +190,32 @@ describe("the K-Beauty panels", () => {
         expect(FAILURE.test(m[1]), `${f}: text-down on "${m[1].trim().slice(0, 60)}"`).toBe(false);
       }
     }
+  });
+});
+
+/**
+ * The equity index draws four sub-baskets as SMALL MULTIPLES in the neutral
+ * colour, not as four hues: the hue space beside green and red holds blue and
+ * amber, and both already mean something. A signal-coloured stroke on a line
+ * there would claim the line is a move, a buy or a warning.
+ */
+describe("the equity index panel", () => {
+  const src = fs.readFileSync(path.join(COMPONENTS, "EquityIndexPanel.tsx"), "utf8");
+
+  it("draws its lines and benchmarks without a signal hue", () => {
+    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
+    expect(src).toMatch(/stroke-text-faint/); // the grey benchmark
+    expect(src).toMatch(/strokeDasharray/); // … dashed
+  });
+
+  it("colours returns only through moveText, so the flat rule holds everywhere", () => {
+    expect(src).not.toMatch(/["'`\s]text-(up|down)\b/);
+    expect(src).toMatch(/moveText\(/);
+  });
+
+  it("chips its member tickers with the shared ticker chip", () => {
+    expect(src).toMatch(/TICKER_CHIP/);
+    expect(src).not.toMatch(/const TICKER_CHIP\b/);
   });
 });
 

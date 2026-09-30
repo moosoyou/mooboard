@@ -189,3 +189,20 @@ export function movementText(m: MovementKey | null | undefined): string {
  * stripe as an SVG pattern), so "not read" is keyed the same everywhere.
  */
 export const UNREAD_HATCH = "repeating-linear-gradient(45deg, var(--caution-mark) 0 1px, transparent 1px 4px)";
+
+/**
+ * A ticker you can buy outright — the equity index's member chips. The same
+ * look as the DIRECT ownership state, deliberately: a listed company's own
+ * ticker IS direct exposure to it, so the two must never drift apart.
+ */
+export const TICKER_CHIP = EXPRESSION_CHIP.direct.cls;
+
+/**
+ * Movement text for a return: green up, red down, neutral when flat or
+ * unknown. Anything that rounds to 0.0% at one decimal is flat — a "+0.0%" in
+ * green claims a move the reader cannot see.
+ */
+export function moveText(v: number | null | undefined, flat = 0.0005): string {
+  if (v == null || !Number.isFinite(v) || Math.abs(v) < flat) return "text-text-dim";
+  return v > 0 ? "text-up" : "text-down";
+}
