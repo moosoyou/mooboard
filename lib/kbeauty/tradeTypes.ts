@@ -1,0 +1,49 @@
+import type { Period } from "./tradePeriods";
+
+/**
+ * Shapes shared by the trade store, the fold, the routes and the client.
+ * Client-safe: types only.
+ */
+
+/** One cell's latest vintage, as the store serves it. */
+export interface TradeCell {
+  /** ISO-2, or "WORLD". */
+  partner: string;
+  hs10: string;
+  period: Period;
+  /** FOB US dollars, latest vintage. */
+  value: number;
+  /** Net kilograms, latest vintage. */
+  qty: number;
+  /** Value as first printed — equal to `value` for a cell never revised. */
+  first: number;
+  /** How many vintages the cell has; 1 = never revised. */
+  vintages: number;
+}
+
+/**
+ *  ok              every due call answered
+ *  partial         some calls failed or were left for the next run (named)
+ *  error           nothing could be read (the publication probe failed, the key
+ *                  was refused, every call failed) or nothing could be banked
+ *  not_configured  no DATA_GO_KR_SERVICE_KEY — the honest state until the key
+ *                  exists, recorded so the board can say so
+ *  up_to_date      the newest published month was already banked; nothing due
+ */
+export type TradeRunStatus = "ok" | "partial" | "error" | "not_configured" | "up_to_date";
+
+export interface TradeRunRow {
+  ranAt: string;
+  status: TradeRunStatus;
+  /** The month that should have been published when the run started. */
+  expectedPeriod: Period | null;
+  /** The newest month the run found published (the publication probe). */
+  newestPeriod: Period | null;
+  requested: number;
+  ok: number;
+  failed: number;
+  /** Each failed query, named: "US:3304991000:2025-09..2026-08 (timeout)". */
+  failedKeys: string[];
+  inserted: number;
+  note: string | null;
+}

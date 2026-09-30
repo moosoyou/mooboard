@@ -21,3 +21,27 @@
  * outliving its cause.
  */
 export const SHELF_CACHE_CONTROL = "public, s-maxage=900, stale-while-revalidate=3600";
+
+/**
+ * Edge cache for /api/kbeauty/trade — six hours fresh, an hour of
+ * stale-while-revalidate. The feed changes at most once a day (the cron runs
+ * 10:10 KST on the 15th-28th) and a month's figures land once, so six hours
+ * makes every view of a CURRENT feed an edge hit on a read that folds
+ * ~150,000 cells. Only a current feed gets it: while a month is due, not yet
+ * published or half banked, the route uses the fifteen-minute policy below,
+ * or a release-morning "first check at 10:10" would still be served at 3pm,
+ * hours after the run had banked the month.
+ *
+ * SUCCESSFUL reads only, for the same reason as the shelf routes: a cached 500
+ * would outlive the outage.
+ */
+export const TRADE_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=3600";
+
+/**
+ * The trade route's empty and in-between states — "not connected", "nothing
+ * banked yet", and any feed that is not current (due, awaiting release,
+ * partial, stale). Fifteen minutes, not six hours: the moment the key, the SQL
+ * and the backfill land, or a scheduled run banks the new month, the tab
+ * should say so within the quarter hour, not by the afternoon.
+ */
+export const TRADE_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;

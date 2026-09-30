@@ -18,7 +18,7 @@ import { collectedSince, NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking";
 import type { Expression } from "@/lib/kbeauty/types";
-import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN, UNREAD_HATCH } from "@/lib/kbeauty/signal";
 
 /**
  * Shelf history — longevity and trend over every banked day.
@@ -62,7 +62,7 @@ const nice = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const label = (m: string) => MARKET_LABEL[m] ?? m;
 /** An unread day is a caution — the one place on this chart that must not be read. */
-const HATCH = "repeating-linear-gradient(45deg, var(--caution-mark) 0 1px, transparent 1px 4px)";
+const HATCH = UNREAD_HATCH;
 
 /** A listing's title without its brand prefix, whatever the brand's word count. */
 function shortTitle(li: ListingTenure): string {

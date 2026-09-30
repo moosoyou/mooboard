@@ -5,6 +5,7 @@ import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
 import { DEPTH, NODE } from "./collector";
 import { MARKETS } from "./marketplaces";
+import { MAX_PAGES, PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
 
 /**
  * Supabase-backed store for the Amazon shelf.
@@ -41,61 +42,19 @@ function db() {
   return client;
 }
 
-/**
+/*
  * PostgREST caps an unbounded select at 1000 rows and reports the truncation
- * NOWHERE — no error, no flag, just fewer rows than exist. Verified against
- * this project: a 2,502-row table returns 1,000.
+ * nowhere, so every read here that can outgrow the ceiling pages through it
+ * (`pageAll`, lib/kbeauty/storePaging.ts — shared with the trade store; read
+ * its two requirements before adding a caller).
  *
  * kb_asin passed 338 rows after a single capture day and grows with every new
  * product, so an unbounded read of it was a silent-failure timer: past 1,000
  * ASINs, hydration would quietly stop finding titles and brand counts would
- * simply drift down with nothing to indicate why. Anything that can outgrow the
- * ceiling pages through it.
+ * simply drift down with nothing to indicate why. For kb_slot the unique key
+ * is the whole of (capture_date, marketplace, node, rank): ordering by
+ * capture_date alone is NOT enough, since 500 rows share a date.
  */
-const PAGE_SIZE = 1000;
-/** ~50k rows. Not a real ceiling for this data — a backstop so a paging bug
- *  fails loudly instead of looping forever. */
-const MAX_PAGES = 50;
-
-/**
- * Page a select to completion.
- *
- * TWO REQUIREMENTS ON EVERY CALLER, both learned the hard way:
- *
- * 1. ORDER BY A UNIQUE KEY. Offset paging over an unordered — or
- *    non-uniquely-ordered — select has no stable row order between requests, so
- *    Postgres may return a row on two pages and never return another. That
- *    silently duplicates and drops rows, which is the same invisible-corruption
- *    class the paging was added to fix. Ordering by `capture_date` alone is NOT
- *    enough: 500 rows share a date.
- *
- * 2. REQUEST AN EXACT COUNT. `batch.length < PAGE_SIZE` cannot distinguish "end
- *    of data" from "PostgREST truncated this page at its max-rows ceiling". If
- *    that ceiling were ever lowered below PAGE_SIZE, the loop would stop on page
- *    one and report a partial read as complete. The server-reported total is the
- *    only authority on whether everything arrived.
- */
-async function pageAll<T>(
-  label: string,
-  run: (
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count: number | null }>,
-): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const from = page * PAGE_SIZE;
-    const { data, error, count } = await run(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`${label} failed: ${error.message}`);
-    const batch = data ?? [];
-    out.push(...batch);
-    // An empty page always terminates, so a null count degrades to "stop when
-    // the server stops sending" rather than looping.
-    if (batch.length === 0) return out;
-    if (count == null || out.length >= count) return out;
-  }
-  throw new Error(`${label} exceeded ${MAX_PAGES * PAGE_SIZE} rows — refusing to page further`);
-}
 
 export interface ShelfRun {
   marketplace: string;
@@ -106,12 +65,6 @@ export interface ShelfRun {
   error?: string;
   /** Browse node the run read. Defaults to the root node for older callers. */
   node?: string;
-}
-
-/** True when a Postgres/PostgREST error says a column or table is not there
- *  yet — the out-of-band SQL in scripts/kbeauty-history.sql has not been run. */
-function missingSchema(message: string): boolean {
-  return /does not exist|could not find|schema cache|42P01|42703/i.test(message);
 }
 
 /**
