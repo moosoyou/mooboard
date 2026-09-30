@@ -2,9 +2,11 @@
  * Backfill Korea Customs exports into kb_trade_obs — ten years by default —
  * and, with --probe, settle the key-day checklist (lib/kbeauty/tradeSource.ts).
  *
- * Run locally, with the data.go.kr key INLINE. Scripts run under plain node,
- * which does not read .env.local by itself; --env-file-if-exists loads the
- * Supabase config from it, and an inline variable wins over the file:
+ * Run locally with the data.go.kr key in .env.local (or inline, which wins over
+ * the file). Scripts run under plain node, which does not read .env.local by
+ * itself; the npm script's --env-file-if-exists loads the key and the Supabase
+ * config from it. The examples pass the key inline; with it in .env.local,
+ * drop the prefix:
  *
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --probe
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade
@@ -141,7 +143,7 @@ async function main() {
   const m = await loadModules();
   const key = m.source.serviceKey();
   if (!key) {
-    console.error("DATA_GO_KR_SERVICE_KEY is not set — pass it inline: DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade");
+    console.error("DATA_GO_KR_SERVICE_KEY is not set — put it in .env.local or pass it inline: DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade");
     process.exit(1);
   }
   if (args.probe) return probe(m, key);

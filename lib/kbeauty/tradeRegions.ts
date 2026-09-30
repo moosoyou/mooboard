@@ -16,8 +16,8 @@ import type { Period } from "./tradePeriods";
  * of them.
  *
  * The blocs below are held at a FIXED composition across all history on
- * purpose (EU-27 as constituted after the UK left, ASEAN as the ten members of
- * 2015-2025): a trade series is read for its change, and a composition that
+ * purpose (EU-27 as constituted after the UK left, ASEAN as the ten members
+ * before Timor-Leste joined in Oct 2025): a trade series is read for its change, and a composition that
  * moves under it would put a membership event into the growth rate.
  *
  * Partner codes are ISO 3166-1 alpha-2, which is what KCS's cntyCd takes (the
@@ -64,7 +64,7 @@ export const REGIONS: Region[] = [
   {
     key: "ASEAN",
     label: "ASEAN-10",
-    note: "The ten members of 2015-2025, held fixed. Timor-Leste, admitted in Oct 2025, stays in Rest of world so the series compares like with like. Singapore is also a regional hub.",
+    note: "The ten members before Timor-Leste joined (26 Oct 2025), held fixed across all history; Timor-Leste stays in Rest of world so the series compares like with like. Singapore is also a regional hub.",
     members: [
       { iso2: "BN", name: "Brunei" },
       { iso2: "KH", name: "Cambodia" },
@@ -81,7 +81,7 @@ export const REGIONS: Region[] = [
   {
     key: "EU27",
     label: "EU-27",
-    note: "The post-2020 membership, held fixed across all history, so the UK is never inside it. The Netherlands and Poland are logistics and fulfilment hubs, so member-country splits misattribute demand; only the bloc is shown.",
+    note: "The post-2020 membership, held fixed across all history, so the UK is never inside it. The Netherlands and Poland are logistics and fulfilment hubs, so member-country splits misattribute demand; the grid shows only the bloc.",
     members: [
       { iso2: "AT", name: "Austria" },
       { iso2: "BE", name: "Belgium" },
@@ -117,7 +117,7 @@ export const REGIONS: Region[] = [
     key: "ME",
     label: "Middle East",
     note:
-      "The six GCC states, plus Iraq, Jordan and Lebanon — largely supplied through the same Gulf distributors — and Israel. The UAE is also the region's re-export hub, so it overstates Gulf demand and understates its neighbours'; the region is shown as a whole for that reason. Not included (in Rest of world): Iran and Syria, whose sanctions regimes make them unrepresentative; Yemen; Türkiye, which trades on European logistics inside the EU customs union; Egypt and North Africa.",
+      "The six GCC states plus Iraq, Jordan, Lebanon and Israel. The UAE is a re-export hub: its own figure overstates UAE demand and understates its neighbours', which is why the grid shows only the region. Whatever the UAE re-exports beyond the region is still counted here. In Rest of world: Iran and Syria (under sanctions), Yemen, Türkiye (in a customs union with the EU, not a member), and Egypt and North Africa.",
     members: [
       { iso2: "AE", name: "United Arab Emirates" },
       { iso2: "SA", name: "Saudi Arabia" },

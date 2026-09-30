@@ -29,7 +29,8 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
  *
  * STATES, never collapsed into one another: loading; a failed load (caution —
  * not an empty feed); a store not set up; a feed not connected yet (neutral:
- * a known configuration state, with what turns it on); nothing banked yet;
+ * a known configuration state; a development build also lists what turns it
+ * on); nothing banked yet;
  * and the board, whose header says whether the newest month is current, not
  * yet published by Korea Customs, or failed to fetch. The dev-only synthetic
  * fixture renders under a sticky "Sample data — not real figures" banner that
@@ -45,6 +46,14 @@ const VIEW_OPTIONS: { key: View; label: string }[] = [
   { key: "quarterly", label: "Quarterly" },
   { key: "annual", label: "Annual" },
 ];
+/**
+ * Setup steps (Supabase SQL, env files, npm scripts) are an operator's
+ * runbook. A development build shows them; the public site says only what
+ * state the feed is in — a reader cannot act on them, and an analyst could
+ * take "register at data.go.kr" as something asked of them.
+ */
+const SHOW_SETUP = process.env.NODE_ENV !== "production";
+
 const MEASURE_OPTIONS: { key: Measure; label: string; title: string }[] = [
   { key: "usd", label: "USD", title: "Value, FOB US dollars" },
   { key: "perKg", label: "$ per kg", title: "Unit value: dollars ÷ net kilograms over the same period. It moves with the product mix as much as with price." },
@@ -62,7 +71,13 @@ export function ExportsPanel() {
         <div className="px-4 py-6">
           <p className="text-sm font-semibold text-text">Trade store not provisioned</p>
           <p className="mt-1 max-w-[80ch] text-data text-caution">
-            A data.go.kr key is set but the trade tables are not — a configuration state, not an empty feed. Run <code className="num">scripts/kbeauty-trade.sql</code> in Supabase, then reload.
+            {SHOW_SETUP ? (
+              <>
+                A data.go.kr key is set but the trade tables are not — a configuration state, not an empty feed. Run <code className="num">scripts/kbeauty-trade.sql</code> in Supabase, then reload.
+              </>
+            ) : (
+              "The export store is not set up yet — a configuration state, not an empty feed."
+            )}
           </p>
           <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
         </div>
@@ -95,7 +110,10 @@ function FeedNotReady({ data }: { data: TradePayload }) {
         Rest of world, split into Skincare, Functional &amp; sun care, Makeup, Sheet masks and Other cosmetics, with home beauty devices on a panel of their own. Nothing on it is
         estimated or filled in the meantime.
       </p>
-      {s.state === "not_connected" && (
+      {s.state === "not_connected" && !SHOW_SETUP && (
+        <p className="mt-2 text-data text-text-dim">Figures will appear once the Korea Customs feed is connected and its history has been loaded.</p>
+      )}
+      {s.state === "not_connected" && SHOW_SETUP && (
         <>
           <p className="mt-3 text-micro uppercase tracking-wider text-text-faint">What turns it on</p>
           <ol className="mt-1 list-decimal space-y-1 pl-5 text-data text-text-dim">
@@ -108,8 +126,8 @@ function FeedNotReady({ data }: { data: TradePayload }) {
               {data.storeProvisioned === false ? " — the trade tables do not exist yet" : ""}.
             </li>
             <li>
-              Put the key in <code className="num">.env.local</code> only, run <code className="num">npm run backfill:kb-trade -- --probe</code> and settle the key-day checklist
-              (the dollar unit first) before any scheduled run can bank a figure.
+              Put the key in <code className="num">.env.local</code> only, run <code className="num">npm run backfill:kb-trade -- --probe</code> and settle the key-day checklist in{" "}
+              <code className="num">lib/kbeauty/tradeSource.ts</code> (the dollar unit first) before any scheduled run can bank a figure.
             </li>
             <li>
               Set <code className="num">DATA_GO_KR_SERVICE_KEY</code> in Vercel (Production) and redeploy — a running deployment does not see a new variable.
@@ -123,7 +141,9 @@ function FeedNotReady({ data }: { data: TradePayload }) {
       {s.lastRun && (
         <p className="mt-3 text-label text-text-faint">
           Last run {kstStamp(s.lastRun.ranAt)} · {s.lastRun.status.replace(/_/g, " ")}
-          {s.lastRun.note ? ` · ${s.lastRun.note}` : ""}
+          {/* A not-configured run's note names the missing env variable —
+              operator detail, kept off the public site. */}
+          {s.lastRun.note && (SHOW_SETUP || s.lastRun.status !== "not_configured") ? ` · ${s.lastRun.note}` : ""}
         </p>
       )}
     </div>
@@ -328,7 +348,7 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
               </span>
             )}
           </p>
-          {h.revised && <p className="text-caution">Revised {pctSigned(h.revised.pct)} since first print ({formatUsd(h.revised.first)}).</p>}
+          {h.revised && <p className="text-caution">Revised {pctSigned(h.revised.pct)} since first banked ({formatUsd(h.revised.first)}).</p>}
           {h.withheldAfter && (
             <p className="text-caution">
               {monthLabel(h.withheldAfter.period)} withheld{h.withheldAfter.missing ? ` — ${coverageText(h.withheldAfter.missing)}` : h.withheldAfter.note ? ` — ${h.withheldAfter.note}` : ""}.
@@ -399,8 +419,10 @@ function Footer({ data }: { data: TradePayload }) {
       <p className="mt-3 max-w-[120ch]">
         <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
         dollars and net kilograms, confirmed monthly figures released around the 15th of the following month. Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes
-        only), the definition behind MOTIE’s monthly cosmetics figure; home beauty devices (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are
-        summed from the monthly rows when you read them. No seasonal adjustment. A revision to a published month is kept as a new vintage; R marks one above 1%.
+        only); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices
+        (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment. A revision
+        within the 13 months re-read each cycle is kept as a new vintage (R marks one above 1%); older months are not re-read. For months loaded by the initial backfill, the
+        comparison starts from that read, not KCS’s first release.
       </p>
       {run && data.source === "banked" && (
         <p className="mt-2">

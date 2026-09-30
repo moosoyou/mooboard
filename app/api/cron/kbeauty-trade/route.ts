@@ -38,9 +38,10 @@ const RUN_BUDGET_MS = 180_000;
  *
  * Runs 10:10 KST daily on the 15th-28th (vercel.json). Each run probes whether
  * the month due on the 15th is out; if it is, re-reads the trailing 13 months
- * for every partner and line not yet banked for it (KCS re-states the trailing
- * year every month, and the re-read turns those re-statements into dated
- * vintages); if it is not, it finishes the previous month's cycle or records
+ * for every partner and line not yet banked for it (KCS re-states data through
+ * the previous month every month; this run re-reads the trailing 13 months, so
+ * those re-statements land as dated vintages — an older month's re-statement
+ * is not re-read); if it is not, it finishes the previous month's cycle or records
  * "not yet published". After a month is fully banked, the remaining days of
  * the window cost two probe calls each.
  *

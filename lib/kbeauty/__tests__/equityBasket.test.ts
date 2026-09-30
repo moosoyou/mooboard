@@ -62,7 +62,7 @@ describe("members", () => {
     expect(new Set(SUB_BASKETS.map((b) => b.id)).size).toBe(SUB_BASKETS.length);
   });
 
-  it("include the names the brief named, in the basket it named", () => {
+  it("keep the declared members in their declared sub-baskets", () => {
     const at = (id: string) => BASKET_MEMBERS.find((m) => m.companyId === id)?.basket;
     expect(["apr", "dalba-global", "vt", "clio", "ifamily-sc", "manyo"].map(at)).toEqual(Array(6).fill("new_wave"));
     expect(["amorepacific", "lg-hnh"].map(at)).toEqual(["legacy", "legacy"]);
@@ -122,7 +122,7 @@ describe("one ticker per parent chain", () => {
 });
 
 describe("no diluted exposure in the headline", () => {
-  it("excludes the side-business cosmetics names the brief named", () => {
+  it("excludes the names whose K-beauty business is one of several (Hugel, Pharma Research, CJ Corp)", () => {
     for (const id of ["hugel", "pharma-research", "cj-corp"]) {
       expect(BASKET_EXCLUSIONS.find((x) => x.companyId === id)?.rule, id).toBe("diluted");
     }

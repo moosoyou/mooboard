@@ -24,9 +24,12 @@ import type { Company } from "./types";
  *      the child's.
  *   3. No diluted exposure in the headline. "Diluted" (the universe's own
  *      word, see `Expression`) covers an equity-method stake, and a company
- *      whose cosmetics line is a side business beside something else —
- *      pharma, aesthetics, fashion, household goods, industrial, a
- *      conglomerate. Its price is mostly a read on that something else.
+ *      whose K-beauty business is one of several — pharma, aesthetics,
+ *      fashion and imported luxury, household goods, industrial, a
+ *      conglomerate — so its price is partly or mostly a read on the others.
+ *      Cosmetics can be a large share and the company still be out: Shinsegae
+ *      International's cosmetics line is mostly imported luxury, and its one
+ *      mapped K-beauty brand is ~4% of the company.
  *   4. Established evidence only. A member whose brand link the universe
  *      rates `uncertain`, or whose K-beauty exposure is too new to size, waits.
  *   5. It must fit one of the four declared sub-baskets. Four lines are
@@ -56,7 +59,8 @@ export const SUB_BASKETS: SubBasketDef[] = [
     label: "New-wave brand owners",
     rule:
       "Listed brand owners whose core brands grew through online and multi-brand retail — Olive Young, " +
-      "Amazon, Qoo10, Japanese and US drugstores — rather than owned road-shop chains and China duty-free.",
+      "Amazon, Qoo10, Japanese and US drugstores — rather than owned road-shop chains and China duty-free. " +
+      "Chosen in 2026, so its early years flatter the thesis (see Method).",
   },
   {
     id: "legacy",
@@ -127,7 +131,7 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "new_wave",
     listedOn: "2024-02-27",
     listedSource: "KOSPI IPO 2024-02-27 (universe revenue note); provider first bar is the same day.",
-    reason: "medicube and APRILSKIN are sold direct online and on Amazon in all six marketplaces the board reads — the clearest case of the wave.",
+    reason: "medicube holds 60+ listings across all six Amazon marketplaces the board reads, and APR sells its brands direct through its own sites — the clearest case of the wave.",
     caveat: "Includes a beauty-device business (AGE-R) alongside cosmetics.",
   },
   {
@@ -135,44 +139,54 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "new_wave",
     listedOn: "2025-05-22",
     listedSource: "KOSPI listing 2025-05-22 (universe; press reports of the first trading day). The provider's first bar is 2025-05-23.",
-    reason: "d'Alba grew through online and export channels; overseas was 45% of FY2024 sales.",
+    reason: "d'Alba grew through online and export channels; exports were 62.7% of FY2025 sales (45.6% in FY2024).",
   },
   {
     companyId: "vt",
     basket: "new_wave",
     listedOn: "2000-02-11",
     listedSource: BEFORE_BASE,
-    // The universe records VT as diversified with cosmetics as ONE segment and
-    // gives no segment share, so the reason must not claim "dominant". VT is
-    // a member on its channel evidence; the caveat carries the mix, and when
-    // it weighs most: the New-wave line had two members until iFamily SC
-    // joined at the Oct 2021 month-end, three until Manyo in June 2023.
-    reason: "VT Cosmetics (Reedle Shot) grew through Japanese drugstores and Qoo10 — the channel mark of the wave. Kept on that evidence; see caveat for the company mix.",
+    // VT is a member on its channel evidence (the universe's Amazon JP
+    // ladders). The universe now puts cosmetics at ~94% of revenue (H1 2026;
+    // 93.6% in FY2025), but it records the segment mix only from FY2025, and
+    // VT consolidated Cube Entertainment (bought Feb 2020, press) until a
+    // 2024-07-22 partial sale. The caveat carries that and when it weighs
+    // most: the New-wave line had two members until iFamily SC joined at the
+    // Oct 2021 month-end, three until Manyo in June 2023.
+    reason: "VT Cosmetics (Reedle Shot) charts on both Japanese ladders the board reads — the market that made this ticker visible (universe).",
     caveat:
-      "Cosmetics is one segment of a diversified company — GMP laminating and a residual Cube Ent. stake sit beside it, and the universe records no segment share. " +
-      "VT was half of this line from the base to Oct 2021 and a third until June 2023, so that mix weighs most on the early years.",
+      "Cosmetics is about 94% of revenue today (H1 2026; 93.6% in FY2025), with GMP laminating most of the rest. Until a 2024-07-22 partial sale " +
+      "VT also consolidated Cube Entertainment (a stake bought in Feb 2020, per press), so part of its earlier price was an entertainment read — and VT " +
+      "was half of this line from the base to Oct 2021 and a third until June 2023, so that weighs most on the early years. The universe records the " +
+      "segment mix only from FY2025.",
   },
   {
     companyId: "clio",
     basket: "new_wave",
     listedOn: "2016-11-09",
     listedSource: BEFORE_BASE,
-    reason: "CLIO, peripera and goodal sell through Olive Young, Japanese drugstores and online rather than an owned store chain.",
+    reason:
+      "CLIO, peripera and goodal: online and health-and-beauty stores were 66% of Q1 2023 sales after it closed its own Club Clio chain; 42% of H1 2026 sales exported.",
+    caveat:
+      "Ran its own Club Clio store chain (100+ stores in 2018) until H1 2022 (IB Tomato, 2023-06-30) — inside this line's early years, when CLIO was half of it (to Oct 2021) and then a third.",
   },
   {
     companyId: "ifamily-sc",
     basket: "new_wave",
     listedOn: "2021-10-28",
     listedSource: "KOSDAQ listing 2021-10-28 (press reports of the first trading day); provider first bar is the same day.",
-    reason: "rom&nd is a single-brand colour line that grew through Olive Young and Japanese Qoo10 and variety stores.",
+    reason:
+      "rom&nd is the main line of its four brands (cosmetics ~95% of H1 2026 sales), a colour brand that charts on the Japanese makeup ladder; &nd by rom&nd launched with Japan's Lawson convenience stores in 2023-03.",
   },
   {
     companyId: "manyo",
     basket: "new_wave",
     listedOn: "2023-06-08",
     listedSource: "KOSDAQ listing 2023-06-08 (press reports of the first trading day). The provider's first bar is 2023-06-12.",
-    reason: "ma:nyo grew through Olive Young, Amazon and Japan; a single-category skincare owner.",
-    caveat: "PEF-controlled (KL&Partners, 51.87%, closed 2025-04-30).",
+    reason:
+      "A single-category skincare owner whose route to market is Olive Young at home and export abroad (Japan moving from online to offline, US Costco and Ulta placements planned for 2024 — press, Asiae CORE 2024-04-24); its Amazon presence is not yet assessed.",
+    caveat:
+      "Controlled since 2025-04-30 by K-Beauty Holdings, a KL&Partners-led acquisition vehicle (51.82% at 2026-06-30); the seller, L&P Cosmetic, rolled into that vehicle and kept ~19% look-through at closing (its current share is not disclosed).",
   },
 
   // ── Legacy majors ────────────────────────────────────────────────────
@@ -181,8 +195,8 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "legacy",
     listedOn: "2006-06-29",
     listedSource: BEFORE_BASE,
-    reason: "The operating company: Laneige, Sulwhasoo and COSRX sit here, not in the holding company.",
-    caveat: "COSRX consolidates only from 2024-05-01, so returns across that date are partly inorganic.",
+    reason: "The operating company that owns Laneige, Sulwhasoo and COSRX (Holdings consolidates it, but only ~34% of its profit is attributable to Holdings).",
+    caveat: "COSRX is consolidated only from 2024-05-01 (control 2024-04-30), so reported revenue growth across that date is partly inorganic — FY2024 carries an 8-month stub.",
   },
   {
     companyId: "lg-hnh",
@@ -190,7 +204,8 @@ export const BASKET_MEMBERS: BasketMember[] = [
     listedOn: "2001-04-25",
     listedSource: BEFORE_BASE,
     reason: "The second major (The History of Whoo, Su:m37, belif, The Face Shop). Kept by declaration although Beauty is one of its three divisions — see caveat.",
-    caveat: "Beauty is one of three divisions beside Household & Daily Beauty and Refreshment, so this price is only partly a cosmetics read.",
+    caveat:
+      "Beauty is one of three divisions beside Home Care & Daily Beauty (HDB) and Refreshment — 36.9% of FY2025 revenue, 49.1% of H1 2026 partly by re-segmentation — so this price is only partly a cosmetics read.",
   },
 
   // ── ODM/OEM ──────────────────────────────────────────────────────────
@@ -199,7 +214,8 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "odm",
     listedOn: "2014-04-07",
     listedSource: BEFORE_BASE,
-    reason: "The largest cosmetics ODM, and the only listed one that names its customers (Anua, medicube, numbuzin).",
+    reason:
+      "Global #1 cosmetics ODM by ODM-segment revenue (its own filing's measure); its quarterly IR deck names Korean customers in a rotating list — Q2'26: medicube, Anua, Jung Saem Mool, Biodance.",
   },
   {
     companyId: "kolmar-korea",
@@ -221,15 +237,18 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "odm",
     listedOn: "2021-05-17",
     listedSource: "KOSDAQ listing 2021-05-17 (press reports of the first trading day); provider first bar is the same day.",
-    reason: "Colour-cosmetics ODM; its customer links (rom&nd, 3CE, CLIO) are press-reported, not disclosed.",
+    reason:
+      "Colour-cosmetics ODM; CLIO discloses it as its second-largest supplier (₩11.2bn, H1 2026) and its own filings name Amorepacific; links to rom&nd, 3CE and AMUSE are press-reported only.",
   },
   {
     companyId: "genic",
     basket: "odm",
     listedOn: "2011-08-03",
     listedSource: BEFORE_BASE,
-    reason: "Mask-sheet ODM with a disclosed supply contract for Biodance's Bio-Collagen mask.",
-    caveat: "Small cap; the Biodance contract is its one disclosed customer link, and it is not the sole supplier.",
+    reason:
+      "Hydrogel-mask ODM (OEM/ODM 88% of H1'26 sales); its filings list Biodance's Bio-Collagen Real Deep Mask among products of its hydrogel R&D, and the supply relationship itself is press-reported.",
+    caveat:
+      "Small cap and concentrated: one unnamed customer was 70% of H1'26 revenue. The Biodance link is not a disclosed contract, and Genic is not Biodance's sole supplier. Consolidated by Soulbrain Holdings (036830.KQ) since 2024-07-15.",
   },
 
   // ── Distributors ─────────────────────────────────────────────────────
@@ -238,7 +257,8 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "distributor",
     listedOn: "2021-09-29",
     listedSource: "KOSDAQ listing 2021-09-29 (press reports of the first trading day). The provider's first bar is 2021-10-01.",
-    reason: "Exports and distributes other companies' K-beauty brands (StyleKorean); Q3'25 revenue was 34.0% Europe, 24.3% North America.",
+    reason:
+      "Exports and distributes other companies' K-beauty brands — wholesale was 94.3% of H1 2026 revenue (it also runs StyleKorean); by the H1 2026 filing, EU 33.3% + UK 9.2% of revenue against US 18.0% + Canada 2.2%.",
     caveat: "One member: this line is Silicon2's own price, rebased — not a basket.",
   },
 ];
@@ -248,7 +268,7 @@ export type ExclusionRule = "not_krx" | "same_chain" | "diluted" | "unestablishe
 export const EXCLUSION_RULE_LABEL: Record<ExclusionRule, string> = {
   not_krx: "Not KRX-listed",
   same_chain: "Same parent chain as a member",
-  diluted: "Diluted — cosmetics is a side business",
+  diluted: "Diluted — K-beauty is one business among others",
   unestablished: "Exposure not yet established",
   no_sub_basket: "Fits no declared sub-basket",
 };
@@ -268,7 +288,7 @@ export const BASKET_EXCLUSIONS: BasketExclusion[] = [
   { companyId: "estee-lauder", rule: "not_krx", reason: "US-listed in USD, and Dr.Jart+ is a rounding error in Estée Lauder's P&L (universe)." },
 
   // Rule 2 — one ticker per parent chain
-  { companyId: "amorepacific-holdings", rule: "same_chain", chainOf: "amorepacific", reason: "Holding company above Amorepacific Corp; the operating company, where the main brands sit, is the member." },
+  { companyId: "amorepacific-holdings", rule: "same_chain", chainOf: "amorepacific", reason: "Holding company that consolidates Amorepacific Corp and directly owns Innisfree, Etude and espoir; one ticker per chain keeps the operating company, so those brands are outside the index." },
   { companyId: "cosmax-bti", rule: "same_chain", chainOf: "cosmax", reason: "Holding company above Cosmax 192820.KS, which is the member." },
   { companyId: "kolmar-holdings", rule: "same_chain", chainOf: "kolmar-korea", reason: "Holding company above Kolmar Korea 161890.KS (26.31% held), which is the member." },
   { companyId: "englewood-lab", rule: "same_chain", chainOf: "cosmecca", reason: "Consolidated by Cosmecca Korea since 2018-06-08 (now 66.67%), so it is already inside Cosmecca's results." },
@@ -277,21 +297,21 @@ export const BASKET_EXCLUSIONS: BasketExclusion[] = [
   // Rule 3 — diluted
   { companyId: "hugel", rule: "diluted", reason: "A botulinum-toxin and filler company; Wellage is a small in-house cosmetics line." },
   { companyId: "pharma-research", rule: "diluted", reason: "A PDRN/PN medical-aesthetics company; the Rejuran cosmetics line is a fraction of the P&L (universe)." },
-  { companyId: "dongkook", rule: "diluted", reason: "A pharmaceutical company; cosmetics is about 30% of consolidated revenue (universe, 1Q26), so a move there is ~0.3x at the group line." },
+  { companyId: "dongkook", rule: "diluted", reason: "A pharmaceutical company whose cosmetics arm is now its largest business line but ~30% of consolidated revenue (universe, 1Q26), so a move there is ~0.3x at the group line." },
   { companyId: "cj-corp", rule: "diluted", reason: "A food, logistics and entertainment conglomerate whose beauty exposure is one unlisted retailer (CJ Olive Young, ~51%)." },
-  { companyId: "shinsegae-intl", rule: "diluted", reason: "A fashion and lifestyle group; AMUSE is the only brand the universe maps to it." },
+  { companyId: "shinsegae-intl", rule: "diluted", reason: "Fashion plus cosmetics: cosmetics is 43.2% of H1 2026 continuing sales, but mostly imported luxury fragrance and makeup (Diptyque, Byredo, Hermès perfume) beside own lines such as VIDIVICI; AMUSE, the one K-beauty brand the universe maps, was ~9% of that line, ~4% of the company." },
   { companyId: "aekyung", rule: "diluted", reason: "Household and personal care (2080, Kerasys) sits beside cosmetics, and control changed hands in 2025-26 (universe)." },
   { companyId: "wonik", rule: "diluted", reason: "An industrial group; Cell Fusion C reaches it through a subsidiary, CMS Lab (universe)." },
   { companyId: "vitzrosys", rule: "diluted", reason: "A power-systems and IT company; its K-beauty link is an 18.90% equity-method stake in PFD plus APAC distribution rights." },
 
   // Rule 4 — not established
   { companyId: "outin-futures", rule: "unestablished", reason: "The link to Neogen Dermalogy rests on secondary sources only (universe confidence: uncertain)." },
-  { companyId: "seoulligare", rule: "unestablished", reason: "A pharmaceutical company until it consolidated beplain on 2025-12-26 (86%); the post-deal revenue mix is not yet in the universe. Revisit after FY2026 results." },
+  { companyId: "seoulligare", rule: "unestablished", reason: "Consolidated beplain only from 2025-12-26 (85.94% look-through). Cosmetics was 85.6% of H1 2026 revenue, the rest toxin/filler distribution — but that is one half-year of post-deal results, and part of the cosmetics line is ODM (its Sihwa plant, running since 2025-04) rather than brand, so neither the exposure nor its sub-basket is settled. Revisit after FY2026 results." },
 
   // Rule 5 — no declared sub-basket
-  { companyId: "its-hanbul", rule: "no_sub_basket", reason: "A China-era brand house (It's Skin) far below major scale; equal-weighted beside Amorepacific it would turn Legacy majors into a small-cap line." },
-  { companyId: "able-cnc", rule: "no_sub_basket", reason: "A road-shop-era brand house (MISSHA, A'PIEU) under PE control — neither a major nor part of the online wave." },
-  { companyId: "tonymoly", rule: "no_sub_basket", reason: "A road-shop-era brand house — neither a major nor part of the online wave." },
+  { companyId: "its-hanbul", rule: "no_sub_basket", reason: "A China-era brand house (It's Skin) that consolidates NeoPharm, where the group's profit sits (universe); far below major scale — equal-weighted beside Amorepacific it would turn Legacy majors into a small-cap line." },
+  { companyId: "able-cnc", rule: "no_sub_basket", reason: "A road-shop-era brand house (MISSHA, A'PIEU; IMM PE-controlled) whose core brands grew through its own brand-store (road-shop) chain — the opposite of the New-wave rule. On 2025-12-11 it resolved to close every own store and exit duty-free for export and overseas online (69.8% of H1 2026 separate sales exported); too recent to reclassify. Revisit after FY2026 results." },
+  { companyId: "tonymoly", rule: "no_sub_basket", reason: "A road-shop-era brand house whose core brand grew through its own brand-store (road-shop) chain; it also owns an ODM subsidiary (Megacos) that makes SKUs for medicube and others, and its Daiso-channel brand BONCEPT has been in Japan's Welcia drugstores only since 2026-03 — so it fits neither New-wave nor the ODM rule cleanly." },
   { companyId: "pumtech", rule: "no_sub_basket", reason: "A packaging supplier (pumps, tubes). It makes containers, not formulas, so it is not an ODM." },
 ];
 

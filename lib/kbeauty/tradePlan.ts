@@ -107,8 +107,9 @@ export interface PlanInput {
    * is missing, so an interrupted backfill resumes where it stopped.
    * `refresh` (the monthly cycle): the same, AND when a partner-group lacks a
    * banked cell for `to` — a month not yet taken in — EVERY window of
-   * [from..to] is re-read, so KCS's re-statement of the trailing year lands
-   * as vintages. The fill rule is kept inside refresh on purpose: without it,
+   * [from..to] is re-read, so KCS's re-statements (it re-states data through
+   * the previous month every month) land as vintages for the months in that
+   * range; a month older than `from` is not re-read. The fill rule is kept inside refresh on purpose: without it,
    * a window that failed on the run that banked the new month would never be
    * asked for again (the group is no longer "missing `to`"), leaving a
    * permanent hole that reads as an unread member.

@@ -137,17 +137,18 @@ tape, catalysts).
   Makeup is **Japan-only, and that is the finding**: a probe read 0% Korean
   titles on the US and Spanish makeup ladders against 13% in Japan. Japan also
   forced the matcher to read **katakana** (メディキューブ, ANUA(アヌア)), so the map
-  carries a verified Japanese trade name for 55 of its 125 brands. Behind it
-  sits an effective-dated **ownership universe** — **68 companies · 125 brands ·
+  carries a verified Japanese trade name for 55 of its 136 brands. Behind it
+  sits an effective-dated **ownership universe** — **68 companies · 136 brands ·
   34 listed tickers**, confidence-labelled, with ODM / distributor /
   equity-stake read-throughs kept distinct from ownership, **parent chains**
   that keep consolidation apart from economics (Craver consolidates fully into
-  Goodai Global while the look-through interest is **45.9%**, because the chain
+  Goodai Global while the look-through interest is **44.8%** of issued shares
+  (45.9% on the common-share basis its audits use for profit), because the chain
   runs through a Korean SPC and a Japanese holdco), read-throughs **scoped to
   the brands and SKUs they were actually disclosed for**, and a **declared
   channel materiality** per company — which is what stops an absent name
-  reading as a losing one, since 101 of the 125 mapped brands have never
-  charted once. Honest throughout: every SKU links to the listing it was read
+  reading as a losing one, since most of the 136 mapped brands have never
+  charted once (101 of 125 at the 2026-09-20 review). Honest throughout: every SKU links to the listing it was read
   from, Amazon server-renders detail for ~60 of 100 slots so counts are
   labelled **lower bounds**, and a marketplace that failed to read says
   "unread", never "empty". Colour carries meaning and nothing else: **blue**
@@ -156,7 +157,10 @@ tape, catalysts).
   everything private or merely decorative stays grey. The shelf-history strips
   draw every K-brand slot in grey with the **buyable share in blue** on top, so
   a market's Korean presence and the part of it you can own are read side by
-  side.
+  side. Two macro tabs sit beside the shelf: **Exports** (Korea Customs monthly
+  cosmetics exports by destination and category) and an **Equity index** (the
+  listed K-beauty names as four equal-weight sub-baskets against KOSPI and
+  KOSDAQ).
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
@@ -194,11 +198,12 @@ never reach the browser. Display timezone is **KST**.
 | --- | --- | --- |
 | [Finnhub](https://finnhub.io/register) | US quotes, news (incl. crypto), symbol search, earnings/IPO calendar | free, 60 req/min |
 | [Hyperliquid](https://hyperliquid.xyz) | crypto + tradfi-perp quotes/candles, funding & open interest, crypto heatmap | free, keyless |
-| Yahoo Finance | charts (ex-crypto), international/FX quotes, commodity futures, market caps, and the per-sector screener behind the US + APAC heatmaps | free, keyless |
+| Yahoo Finance | charts (ex-crypto), international/FX quotes, commodity futures, market caps, and the per-sector screener behind the US + APAC heatmaps, and the daily KRX closes (plus KOSPI/KOSDAQ) behind the K-Beauty equity index | free, keyless |
 | Naver Finance | full-depth **KOSPI / KOSDAQ** heatmap with sector classification | free, keyless |
 | [ClinicalTrials.gov](https://clinicaltrials.gov) | global trial data for the catalyst calendar, pipeline matrix, and trial-change tracking | free, keyless |
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
 | Amazon Best Sellers | daily Beauty, Facial Skin Care and (Japan) Makeup Top-100 ladders — 13 lanes across 6 marketplaces — for the K-Beauty shelf tracker | public pages, keyless |
+| [Korea Customs via data.go.kr](https://www.data.go.kr/data/15100475/openapi.do) | monthly cosmetics exports by HSK10 line × country (15100475) and World (15101609) for the K-Beauty Exports tab | free key (`DATA_GO_KR_SERVICE_KEY`), 10,000 calls/day |
 | [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
@@ -208,8 +213,9 @@ never reach the browser. Display timezone is **KST**.
   history. It never leaves the device.
 - **Banked change-detection** runs **server-side** in Supabase: scheduled jobs
   bank **trial history** (~6h), **FDA/EMA actions** (~6h), the **macro-regime
-  state** (weekdays), the daily **Amazon shelf ladders** (13 lanes) and the
-  daily **pipeline matrix** per company, so material changes — a trial event, a regime
+  state** (weekdays), the daily **Amazon shelf ladders** (13 lanes), the
+  daily **pipeline matrix** per company, and the monthly **Korea Customs
+  export** cells (15th–28th, once a data.go.kr key is set), so material changes — a trial event, a regime
   flip, a SKU entering a Top 100, a program reaching Phase 3 — are detected
   across the whole covered universe even when no one has the page open. This is
   infrastructure: it holds public registry/market snapshots, never personal data.
@@ -246,8 +252,8 @@ never reach the browser. Display timezone is **KST**.
 - **TanStack Query** — polling, caching, background revalidation
 - **lightweight-charts** — in-house charting with custom indicators
 - **react-resizable-panels** — persistent, drag-resizable layout
-- **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders, pipeline snapshots; scheduled snapshot jobs)
-- **Vitest** — **1,064 tests across 92 files**, run with `npm test`. They are
+- **Supabase** — server-side change-detection store (trial history, FDA/EMA actions, macro regime, Amazon shelf ladders, Korea Customs exports, pipeline snapshots; scheduled snapshot jobs)
+- **Vitest** — **1,432 tests across 108 files**, run with `npm test`. They are
   weighted toward the places where a wrong answer is worse than no answer:
   brand attribution, ownership resolution, effective dating, and the honest
   states. Several exist because a real product was once credited to the wrong
@@ -271,11 +277,13 @@ every variable the code reads, each with a one-line purpose; the table under
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
 never committed; the committed `.env.local.example` lists every name, with no
-values). Every push to `main` triggers an automatic redeploy. Six
+values). Every push to `main` triggers an automatic redeploy. Seven
 server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
 FDA/EMA regulatory actions (6h), macro-regime (weekdays, post-US-close), the
-K-Beauty Amazon shelf (daily, 07:00 KST) and pipeline snapshots (daily,
-07:30 KST) — run on a schedule, each guarded by a shared secret.
+K-Beauty Amazon shelf (daily, 07:00 KST), pipeline snapshots (daily,
+07:30 KST) and K-Beauty exports (10:10 KST daily on the 15th–28th, the retry
+window after Korea Customs' release around the 15th) — run on a schedule, each
+guarded by a shared secret.
 
 **Environment variables**
 
@@ -283,14 +291,20 @@ All are read server-side only. The three marked **Production** are what the
 crons need, and must be set on the Vercel project's Production environment —
 without them nothing is banked: every cron answers 401 without the secret, and
 without Supabase every write fails (most jobs return 500; the pipeline job
-still answers 200, with a per-symbol error in its summary).
+still answers 200, with a per-symbol error in its summary). With Supabase
+configured, the exports cron is the exception: with no `DATA_GO_KR_SERVICE_KEY`
+it answers 200 `not_configured`, and records a run row once
+`scripts/kbeauty-trade.sql` has been run (before that, it skips the row).
+Without Supabase it returns 500 like the others.
 
 | Variable | Required? | What uses it |
 | --- | --- | --- |
 | `FINNHUB_API_KEY` | optional — set in Production | live US quotes, news, Finnhub symbol search, earnings/IPO calendar; without it quotes, news and calendars are simulated (a DEMO banner says so) and search falls back to Yahoo alone |
-| `SUPABASE_URL` | **Production** | the change-detection store: all six crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change and K-Beauty views read from it |
+| `SUPABASE_URL` | **Production** | the change-detection store: all seven crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change, K-Beauty shelf and K-Beauty Exports views read from it |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Production** | the server-only admin key for that store (`server-only` guarded; never reaches the browser) |
 | `CRON_SECRET` | **Production** | Vercel sends it as `Authorization: Bearer …`; every `/api/cron/*` route returns 401 without a match |
+| `DATA_GO_KR_SERVICE_KEY` | optional — set in Production once the Exports tab goes live | the Korea Customs export feed (data.go.kr datasets 15100475 and 15101609), read by the monthly cron and `npm run backfill:kb-trade`; without it the cron records a "not configured" run and the Exports tab says the feed is not connected |
+| `KB_TRADE_FIXTURE` | local development only | `1` serves a synthetic export series under a "Sample data — not real figures" banner; ignored in production builds and on Vercel Production |
 | `BIOPHARMA_LLM_PROVIDER` | optional | `openai`, `anthropic` or `none`; unset picks whichever key below is present (Anthropic first), so use `none` to keep enrichment off while a key is set |
 | `BIOPHARMA_LLM_MODEL` | optional | model override for enrichment and the disclosure script |
 | `OPENAI_API_KEY` | optional | LLM enrichment via OpenAI |
@@ -300,8 +314,9 @@ still answers 200, with a per-symbol error in its summary).
 | `ALLOW_SHRINK` | scripts only | `sync:moa` — override the 75% retention floor, for a drop you have confirmed is genuine |
 | `MOA_DISCLOSURE_LIMIT` | scripts only | `sync:moa:disclosures` — cap assets per run (small test runs) |
 
-The scripts run under plain `node`, which does not load `.env.local`, so pass
-their variables inline. `TWELVEDATA_API_KEY` is **no longer used** — nothing has
+The MoA scripts run under plain `node`, which does not load `.env.local`, so
+pass their variables inline. `npm run backfill:kb-trade` loads `.env.local`
+itself (`--env-file-if-exists`), and an inline value still overrides it. `TWELVEDATA_API_KEY` is **no longer used** — nothing has
 read it since charts moved in-house (June 2026) — and can be deleted from
 existing environments.
 
@@ -314,6 +329,8 @@ runner, and only some have their DDL in the repo:
 - `scripts/pipeline-tables.sql` — `pipeline_program`, `pipeline_change`, `pipeline_run`
 - `scripts/kbeauty-history.sql` — `kb_asin_obs`, plus the `node` and
   `captured_at` columns on `kb_run`
+- `scripts/kbeauty-trade.sql` — `kb_trade_obs`, `kb_trade_run`, and the views
+  `kb_trade_latest` (ad-hoc queries) and `kb_trade_packed` (what the app reads)
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial
@@ -400,6 +417,22 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   Olive Young. **68 companies / 125 brands / 34 listed**, up from 44 / 97 / 20,
   with parent chains, scoped read-throughs, declared channel materiality and a
   declared listing state as new *structure* rather than new rows.
+- **K-Beauty universe, October review** — the 39 rows due by Oct 31 re-read
+  against primary sources (filings and audits on DART/KIND, KIPRIS, company
+  sites) and four more corrected from primary filings, with the share basis
+  stated on each stake re-read; 11 brands added from filings and KIPRIS
+  trademark records (**68 companies / 136 brands / 34 listed**).
+- **K-Beauty Exports** — Korea Customs monthly cosmetics exports (FOB USD, net
+  kg) for World, ten destinations and Rest of world × Skincare / Functional &
+  sun care / Makeup / Sheet masks / Other cosmetics, with home beauty devices
+  on their own panel; YoY, 3-month YoY, QTD, YTD and T12M computed at read
+  time; Seollal/Chuseok calendar-shift and >1% revision flags; says "not
+  connected" until the data.go.kr key is set.
+- **K-Beauty equity index** — four declared equal-weight sub-baskets (New-wave
+  brand owners, Legacy majors, ODM/OEM, Distributors; 14 KRX members, monthly
+  rebalance, base 100 = 2021-01-04) as price indices on Yahoo daily closes,
+  each against KOSPI or KOSDAQ with the other index's return printed beside
+  it, and every excluded listed company named with its rule.
 - **A matcher that stops guessing** — two live mis-attributions, both found by
   adversarial review of the pass above and both fixed in the matcher rather
   than one brand at a time. Every separator used to flatten to a single space,
@@ -435,7 +468,7 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   Care ladders in the scorecard as their history accrues.
 - **K-consumer expansion** — extending the K-Beauty shelf engine beyond beauty
   (food, wellness, household) and beyond Amazon, and carrying the declared
-  channel-materiality judgement from the 31 companies still marked
+  channel-materiality judgement from the 32 companies still marked
   `unassessed` through to the whole map.
 - **Unusual-volume detection** around catalyst dates, and **catalyst-weighted
   watchlists** by therapeutic area, modality, and clinical stage.

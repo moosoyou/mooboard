@@ -15,7 +15,9 @@ export interface TradeCell {
   value: number;
   /** Net kilograms, latest vintage. */
   qty: number;
-  /** Value as first printed — equal to `value` for a cell never revised. */
+  /** Value as first banked (the earliest vintage this store holds — for a
+   *  backfilled month, the backfill's read, not KCS's first release); equal to
+   *  `value` for a cell never revised since. */
   first: number;
   /** How many vintages the cell has; 1 = never revised. */
   vintages: number;

@@ -314,7 +314,7 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
       {p.revised && (
         <span className="text-caution">
-          revised {formatPct(p.revised.pct)} since first print ({formatUsd(p.revised.first)} → {formatUsd(p.revised.latest)})
+          revised {formatPct(p.revised.pct)} since first banked ({formatUsd(p.revised.first)} → {formatUsd(p.revised.latest)})
         </span>
       )}
     </p>
@@ -344,7 +344,7 @@ function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure
       </span>
       {any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
-      {any((p) => !!p.revised) && <span className="text-caution">R revised more than 1% since first print</span>}
+      {any((p) => !!p.revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
       {any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
       {any((p) => !!p.missing || !!p.note) && (
         <span>

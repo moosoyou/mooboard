@@ -86,7 +86,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
                 : tab === "ranking"
                 ? "Annual · Silicon2 IR"
                 : tab === "equity"
-                  ? "Daily closes · KRX · price index"
+                  ? "Daily KRX closes · Yahoo · price index"
                   : tab === "unmapped"
                     ? "Brands the map doesn’t know"
                     : "Coverage map"}

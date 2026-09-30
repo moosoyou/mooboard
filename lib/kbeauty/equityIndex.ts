@@ -7,7 +7,7 @@ import type { SubBasket } from "./equityBasket";
  * clock (the caller passes `closedThrough`), so every rule below is pinned by
  * a test with hand-built bars.
  *
- * THE METHOD, which the panel prints verbatim in its footnote:
+ * THE METHOD, which the panel's Method section paraphrases:
  *
  *  · PRICE, NOT TOTAL RETURN. Closes as the provider reports them: adjusted
  *    for splits, not for dividends. KOSPI and KOSDAQ are price indices too, so
@@ -19,8 +19,9 @@ import type { SubBasket } from "./equityBasket";
  *    holdings drift with price. Level on day t inside an interval that began
  *    at rebalance R:  L_t = L_R × mean_i( P_i,t / P_i,R ).
  *
- *  · MEMBERSHIP IS DECIDED AT THE REBALANCE, from what was knowable then. A
- *    member is eligible from its declared first trading day and joins at the
+ *  · WHEN A MEMBER JOINS IS DECIDED AT THE REBALANCE, from what was knowable
+ *    then (WHO is a member is a 2026 classification — see HINDSIGHT in
+ *    equityBasket.ts). A member is eligible from its declared first trading day and joins at the
  *    first rebalance on or after it at which the provider has a close; a
  *    delisted member is carried at its last close and dropped at the next
  *    rebalance. Past levels are never recomputed without a member that left —
@@ -34,8 +35,11 @@ import type { SubBasket } from "./equityBasket";
  *
  *  · THE CALENDAR is KRX sessions: from 2026 the exchange's published holiday
  *    list (lib/marketHolidays.generated.ts) decides; before its horizon, a
- *    session is a weekday on which KOSPI or KOSDAQ printed. A bar dated on a
- *    weekend or a published holiday is dropped.
+ *    session is a weekday on which KOSPI or KOSDAQ printed. (Checked
+ *    2026-09-30: the provider has no index bar for two real KRX sessions,
+ *    2022-01-03 and 2022-05-09, so those two are missing from the calendar;
+ *    neither is a month-end.) A bar dated on a weekend or a published holiday
+ *    is dropped.
  *
  *  · A MISSING BAR carries the member's last close (a zero return that day,
  *    which is what a holder of a halted stock sees). A member with no data at
@@ -44,9 +48,13 @@ import type { SubBasket } from "./equityBasket";
  *  · THE ±30% RULE. KRX caps a stock's daily move at ±30% of the prior close
  *    (since 2015-06-15), so over k sessions a real price can move at most
  *    1.3^k − 1 up or 0.7^k − 1 down. A larger move between two real closes k
- *    sessions apart is not a price — it is a split, bonus issue or
- *    consolidation the provider did not adjust. k counts EVERY KRX session
- *    between the two bars, including ones the provider has no bar for: a
+ *    sessions apart is treated as not a price — a split, bonus issue or
+ *    consolidation the provider did not adjust. (The rare real exception is
+ *    KRX's re-listing auction after a split or merger halt, which is not bound
+ *    by ±30% of the prior close; it would be dropped as a break, and named.)
+ *    k counts EVERY session in the calendar between the two bars (before 2026
+ *    that calendar lacks the two sessions noted above), including ones the
+ *    provider has no member bar for: a
  *    missing bar is a provider gap, not a session the stock did not trade.
  *    (Checked: across Samsung Electronics' 2018 split halt the provider serves
  *    the halted sessions as flat, zero-volume bars, so a halt never widens the
@@ -510,7 +518,8 @@ function prepare(sessions: string[], m: MemberIn): Prepared | Excluded {
 /**
  * May this member be held over the interval (s, e]?
  *
- * Decided at the rebalance close `s`, from what was knowable then — except
+ * Decided at the rebalance close `s`, from what was knowable then about
+ * listing and prices (membership itself is a 2026 classification) — except
  * for a limit break inside the interval, which is a DATA repair rather than a
  * selection: the alternative is booking a price move that never happened.
  */

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuotesAll } from "@/lib/hooks";
-import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
@@ -199,8 +199,12 @@ export function KBeautyUniversePanel({ onSelect }: { onSelect?: (symbol: string)
       <header className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-text">K-Beauty · Universe</h2>
-          <span className="text-label uppercase tracking-wider text-text-faint">
-            {totals.companies} companies · {totals.brands} brands · reviewed {UNIVERSE_REVIEWED_ON}
+          <span
+            className="text-label uppercase tracking-wider text-text-faint"
+            title={`${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.`}
+          >
+            {totals.companies} companies · {totals.brands} brands · full review {UNIVERSE_REVIEWED_ON} ·{" "}
+            {UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}
           </span>
         </div>
         <p className="mt-1 text-data leading-snug text-text-dim">

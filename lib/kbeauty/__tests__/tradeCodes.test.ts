@@ -14,8 +14,9 @@ import {
 import { NAMED_PARTNERS, REGIONS, REST_OF_WORLD, WORLD, compositionChanges, membersAt, namedPartnersAt, type Region } from "../tradeRegions";
 
 /**
- * KCII's 2025 basket, transcribed by hand from kcii_hs10_2025.json (the
- * institute's own HS10 table, read 2026-09-28) — CODES ONLY. If this list and
+ * KCII's 2025 basket, transcribed by hand from the Korea Cosmetic Industry
+ * Institute's HS10 export table (https://www.kcii.re.kr/trade/item_list?type=export&year=2025,
+ * read 2026-09-28) — CODES ONLY. If this list and
  * tradeCodes.ts disagree, one of them was edited without the other.
  */
 const KCII_BASKET_2025 = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON } from "../universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "../universe";
 import {
   allBrandsAsOf,
   buildIndex,
@@ -66,6 +66,10 @@ describe("structural integrity", () => {
    */
   it("nothing is already stale on the day the map was reviewed", () => {
     expect(staleCompanies(KBEAUTY_COMPANIES, UNIVERSE_REVIEWED_ON).map((c) => c.nameEn)).toEqual([]);
+  });
+
+  it("nothing is stale on the day of the October pass the header also names", () => {
+    expect(staleCompanies(KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED.on).map((c) => c.nameEn)).toEqual([]);
   });
 
   it("no two companies claim the same brand on the same date", () => {
@@ -440,12 +444,12 @@ describe("rows re-verified from primary records (2026-09-29/30)", () => {
 });
 
 /**
- * Four rows OUTSIDE the October review that the review's checkers proved
- * wrong, each contradicting a row the review had just re-verified. Fixed from
- * the checkers' primary reads (DART audits, TONYMOLY's filings, Arencia's
- * statutory labels) rather than left showing as current until 2027.
+ * Four rows OUTSIDE the October review that primary sources contradicted, each
+ * against a row the review had just re-verified. Fixed from those primary reads
+ * (DART audits, TONYMOLY's filings, Arencia's statutory labels) rather than
+ * left showing as current until 2027.
  */
-describe("rows the October checkers corrected outside the review (2026-09-30)", () => {
+describe("rows outside the October review, corrected from primary filings (2026-09-30)", () => {
   /**
    * It was described as a JOINT VENTURE with no parent link, so the brand read
    * PRIVATE. Goodai's audits consolidate it (60.61% → 70.45%), and Goodai is

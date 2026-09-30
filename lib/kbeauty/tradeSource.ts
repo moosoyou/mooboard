@@ -58,8 +58,9 @@ import { periodFromApi, toYymm, type Period } from "./tradePeriods";
  *     added to the basket where it held the same goods. `since` alone only
  *     marks a bucket made entirely of late lines; a bucket or total that
  *     also holds older lines would jump when the new line starts, with no
- *     break flagged. Only sheet masks (2019-10, from 3307909000) is declared
- *     today.
+ *     break flagged. Only sheet masks (from 3307909000) is declared today,
+ *     at 2019-10 — the month of the first customs ruling to the new line, not
+ *     a published start date. Confirm it from the first banked month.
  *  9. Per-second limit (code 23) and latency FROM VERCEL — tune
  *     `concurrency`. The local --probe proves the key and the shapes, not
  *     that Vercel's region reaches apis.data.go.kr quickly: once the key is

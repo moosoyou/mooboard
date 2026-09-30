@@ -11,8 +11,9 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
 
 /**
  * Home beauty devices — HSK 8543702020, customs' own household beauty-device
- * line — on a panel of its own, never inside a cosmetics total (MOTIE's
- * cosmetics figure is the 33-line basket; a device is not a cosmetic).
+ * line — on a panel of its own, never inside a cosmetics total (the 33-line
+ * basket summed to within ~$1mn of MOTIE's MTI 2273 total for 2025, MOTIE
+ * release 2026-05-06, code list not checked; a device is not a cosmetic).
  *
  * Same bars, line and YoY strip as the cosmetics series, and a top-destination
  * list over a rolling twelve months — rolling, because a single month of a
@@ -113,6 +114,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
               {top.unread.length > 0 && <UnreadNote unread={top.unread} />}
               <p className="mt-2 text-micro text-text-faint">
                 Countries are read one by one only for the named destinations; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve months.
+                Hubs (Hong Kong, the Netherlands, Poland, the UAE, Singapore) take goods bound elsewhere; a hub’s rank is not its demand.
               </p>
             </div>
           </div>

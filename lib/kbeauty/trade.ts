@@ -79,8 +79,11 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  */
 export const SMALL_BASE_USD = 1_000_000;
 
-/** A cell whose latest vintage differs from its first print by more than this
- *  is flagged as revised. */
+/** A cell whose latest vintage differs from its first BANKED vintage by more
+ *  than this is flagged as revised. The first banked vintage is the first read
+ *  this store holds — for a month loaded by the initial backfill, that read,
+ *  not KCS's original release — so no flag on history does not mean "never
+ *  revised". */
 export const REVISION_FLAG = 0.01;
 
 /**
@@ -109,7 +112,7 @@ export const EXPORT_GUARDRAILS: string[] = [
   "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude Korean brands made abroad.",
   "Hong Kong is largely a re-export hub; its figure is not Hong Kong demand.",
   "Hubs — the Netherlands, Poland, the UAE, Singapore — take goods bound elsewhere, so country splits misattribute demand; read the blocs.",
-  "Shipments lead sell-through by roughly one to three months.",
+  "Shipments are not sell-through: they reach shelves after transit and distributor and retailer stocking, an unmeasured lag, so a month's exports are not that month's demand.",
 ];
 
 // ─── Payload shapes ─────────────────────────────────────────────────────────
@@ -127,7 +130,7 @@ export interface CellSeries {
   value: (number | null)[];
   kg: (number | null)[];
   missing?: Record<number, [number, number]>;
-  /** First-print value, only where it differs from the latest vintage. */
+  /** First-banked value, only where it differs from the latest vintage. */
   first?: Record<number, number>;
   notes?: Record<number, string>;
   undefinedBefore?: Period;
@@ -489,7 +492,16 @@ export function tradeStatus(a: {
     if (lastRun?.status === "error") {
       return { ...base, state: "fetch_failed", message: `No months banked yet — the last attempt failed (${kstStamp(lastRun.ranAt)}): ${lastRun.note ?? "no detail"}.` };
     }
-    return { ...base, state: "empty", message: "No months banked yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run." };
+    // The npm command is an operator's hint; the public site states the
+    // condition only (a reader cannot run the backfill).
+    return {
+      ...base,
+      state: "empty",
+      message:
+        process.env.NODE_ENV === "production"
+          ? "No months loaded yet."
+          : "No months banked yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run.",
+    };
   }
   const left = (r: TradeRunRow) => `last run ${kstStamp(r.ranAt)}: ${r.failed} failed, ${r.requested - r.ok - r.failed} left for the next run`;
   if (a.latestBanked >= expected) {
@@ -623,7 +635,7 @@ export interface Revision {
   pct: number;
 }
 
-/** The window's latest vintage against its first print, when they differ by more than REVISION_FLAG. */
+/** The window's latest vintage against its first banked vintage, when they differ by more than REVISION_FLAG. */
 export function revisionAt(s: CellSeries, end: number, len = 1): Revision | null {
   const w = windowSum(s, end, len);
   if (w.value == null || w.first == null || w.first <= 0) return null;

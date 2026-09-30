@@ -7,13 +7,16 @@ import type { Period } from "./tradePeriods";
  * disagree about what a bucket contains.
  *
  * THE BASKET IS KCII's 33 HSK10 LINES (the Korea Cosmetic Industry Institute's
- * export basket, 2025 edition, transcribed from kcii.re.kr on 2026-09-28). It
- * is also what MOTIE's monthly 화장품 headline equals, which is why the home
- * beauty device line is kept OUT of it: adding a device code would make our
+ * export basket, 2025 edition, transcribed from kcii.re.kr on 2026-09-28). In
+ * 2025 its codes summed to within ~$1mn of MOTIE's MTI 2273 (cosmetics) total
+ * (MOTIE release 2026-05-06); MOTIE's MTI-to-HSK code list was not checked, so
+ * that is a match of totals, not a published equivalence. The home beauty
+ * device line is kept OUT of the basket: adding a device code would make our
  * "cosmetics" a number nobody else publishes.
  *
- * THE BUCKETS ARE THE USER'S, with the customs-ruling finding that decides the
- * shape (verified 2026-09-28 against ~45 re-fetched 관세평가분류원 rulings):
+ * THE BUCKETS follow customs classification rulings (the Korea Customs Service
+ * classification office, 관세평가분류원, on unipass.customs.go.kr; ~45 rulings
+ * re-read on 2026-09-28). The finding that decides the shape:
  * 3304999000 — titled only "기타" (other) — is the FUNCTIONAL line. Every
  * sunscreen (all SPF is 기능성 in Korea), SPF cushions/BB/CC, whitening or
  * anti-wrinkle skincare, functional hydrogel masks and eye patches are ruled
@@ -21,7 +24,9 @@ import type { Period } from "./tradePeriods";
  * product without a functional claim goes to 3304991000. So 3304999000 is
  * never labelled "Other" — KITA uses "기타 화장품" for HS 3307, and calling
  * the functional line "other" would file the faster-growing of the two
- * skincare lines (2025, per the research) under miscellany.
+ * skincare lines (2025, in KCII's export table) under miscellany. Exporters
+ * declare their own codes, so each bucket is what was DECLARED under its
+ * lines, not a product audit.
  *
  * NOTHING HERE IS A NUMBER. Values live in the store, never in the repo — KCII
  * forbids redistribution of its tables, and the basket's code list is all that
@@ -45,8 +50,13 @@ export interface HsLine {
 }
 
 /**
- * The 33 lines, in HS order. `since` is declared only where it is VERIFIED:
- * 3307904000 (sheet masks) was split out of 3307909000 in 2019-10. Whether
+ * The 33 lines, in HS order. `since` is declared only for the one known split:
+ * 3307904000 (sheet masks) was carved out of 3307909000 in 2019 — believed
+ * 2019-10, bracketed by customs rulings of 2019-04-18 (a nonwoven mask still
+ * ruled to 3307.90-9000) and 2019-10-29 (the first to 3307.90-4000). A ruling
+ * date proves the line existed by then, not that it started then; key-day
+ * checklist 8 (tradeSource.ts) confirms the month from the first banked month,
+ * and `since` stays "2019-10" until then. Whether
  * other lines were created or renumbered at the HS 2017 / HS 2022 revisions is
  * UNVERIFIED until a key exists — the backfill prints each line's first banked
  * month so any late `since` can be declared here (key-day checklist,
@@ -80,7 +90,7 @@ export const COSMETICS_LINES: HsLine[] = [
   { hs10: "3307302000", titleKo: "그 밖의 목욕용 제품류", titleEn: "Other bath preparations" },
   { hs10: "3307901000", titleKo: "제모제", titleEn: "Depilatories" },
   { hs10: "3307904000", titleKo: "마스크 팩", titleEn: "Sheet masks", since: "2019-10" },
-  { hs10: "3307909000", titleKo: "기타 (3307.90)", titleEn: "Other preparations of 3307.90 (held fabric sheet masks until 2019-09)" },
+  { hs10: "3307909000", titleKo: "기타 (3307.90)", titleEn: "Other preparations of 3307.90 (held fabric sheet masks until the 2019 split)" },
   { hs10: "3401111000", titleKo: "약용비누", titleEn: "Medicated soap" },
   { hs10: "3401119000", titleKo: "기타 (화장용 비누)", titleEn: "Other toilet soap" },
   { hs10: "3401191090", titleKo: "기타 (3401.19 비누)", titleEn: "Other soap in bars (3401.19)" },
@@ -91,8 +101,9 @@ export const COSMETICS_LINES: HsLine[] = [
 /**
  * 가정용 미용기기 — customs' own home beauty device series (LED masks, electric
  * skin massagers, scalp devices, home IPL/RF hair removal, ultrasonic
- * lifting). A SEPARATE PANEL, never inside any cosmetics total: MOTIE's
- * 화장품 equals the 33-line basket, and a device is not a cosmetic.
+ * lifting). A SEPARATE PANEL, never inside any cosmetics total: the 33-line
+ * basket summed to within ~$1mn of MOTIE's MTI 2273 total for 2025 (MOTIE
+ * release 2026-05-06; code list not checked), and a device is not a cosmetic.
  *
  * Deliberately NOT added, though each holds devices: 8509.80-9000 (motorised
  * devices — FOREO-type brushes, motorised RF/EMS/LED, microneedling pens — a
@@ -150,7 +161,7 @@ export const CODE_SPLITS: CodeSplit[] = [
     period: "2019-10",
     from: "3307909000",
     to: "3307904000",
-    note: "Fabric sheet masks got their own line (3307904000) in Oct 2019; before that they sat inside 3307909000.",
+    note: "Fabric sheet masks got their own line (3307904000) in late 2019 (first customs ruling to it: Oct 2019); before that they sat inside 3307909000.",
   },
 ];
 
@@ -186,7 +197,7 @@ const OTHER_ALL = [
 const SKINCARE: Bucket = {
   key: "skincare",
   label: "Skincare",
-  tooltip: "3304991000 기초화장용 제품류 + 3304993000 어린이용 제품류 — skincare without a functional (MFDS 기능성) claim.",
+  tooltip: "3304991000 기초화장용 제품류 + 3304993000 어린이용 제품류 — skincare declared without a functional (MFDS 기능성) claim.",
   codes: ["3304991000", "3304993000"],
 };
 
@@ -194,14 +205,15 @@ const FUNCTIONAL: Bucket = {
   key: "functional",
   label: "Functional & sun care",
   tooltip:
-    "3304999000 (titled 기타). Per customs rulings: sunscreens, SPF cushions/BB/CC, whitening or anti-wrinkle skincare, functional hydrogel masks and eye patches — and some injectables (HA fillers, PLLA, PN boosters).",
+    "3304999000 (titled 기타). Per customs rulings: sunscreens, SPF cushions/BB/CC, whitening or anti-wrinkle skincare, functional hydrogel masks and eye patches — and some injectables (HA fillers, PLLA, PN boosters). " +
+    "It is the leftover ‘other’ line of 3304.99 and exporters declare the code themselves, so it also holds whatever else is declared there, and a functional product declared as plain skincare sits in Skincare.",
   codes: ["3304999000"],
 };
 
 const MAKEUP_BUCKET: Bucket = {
   key: "makeup",
   label: "Makeup",
-  tooltip: "3304.10 lip, 3304.20 eye, 3304.30 nail, 3304.91 powders and 3304992000 메이크업용 제품류.",
+  tooltip: "3304.10 lip, 3304.20 eye, 3304.30 nail, 3304.91 face and other powders (baby powder, 3304912000, is not in the basket) and 3304992000 메이크업용 제품류.",
   codes: MAKEUP,
 };
 
@@ -209,7 +221,8 @@ export const BASES: Record<BasisKey, Basis> = {
   all: {
     key: "all",
     label: "All cosmetics",
-    note: "KCII's 33-line basket — the definition behind MOTIE's monthly cosmetics headline.",
+    note:
+      "KCII's 33-line export basket. In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
     inferred: false,
     buckets: [
       SKINCARE,
@@ -218,13 +231,14 @@ export const BASES: Record<BasisKey, Basis> = {
       {
         key: "sheet_masks",
         label: "Sheet masks",
-        tooltip: "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. The line exists from Oct 2019.",
+        tooltip: "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. The line exists from late 2019 (first customs ruling to it: Oct 2019; the exact start month is confirmed from the data once the feed is connected).",
         codes: ["3307904000"],
       },
       {
         key: "other",
         label: "Other cosmetics",
-        tooltip: "Perfume (3303), hair (3305), shaving, deodorant, bath and other 3307 lines, and soap and skin cleansers (3401).",
+        tooltip:
+          "Perfume (3303), hair (3305), shaving, deodorant, bath, depilatory and other 3307.90 preparations (room fragrances and contact-lens solutions are not in the basket), and soap and skin cleansers (3401).",
         codes: OTHER_ALL,
       },
     ],
@@ -232,7 +246,8 @@ export const BASES: Record<BasisKey, Basis> = {
   hs3304: {
     key: "hs3304",
     label: "HS 3304",
-    note: "Beauty, make-up and skin-care preparations only — the heading most trade reporting quotes.",
+    note:
+      "The basket's HS heading 3304 lines only: beauty, make-up and skin-care preparations, including sunscreens and nail products (baby powder, 3304912000, is not in the basket). Perfume, hair, sheet masks and other 3307 lines, and soap are left out.",
     inferred: false,
     buckets: [SKINCARE, FUNCTIONAL, MAKEUP_BUCKET],
   },
@@ -240,7 +255,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "mfds",
     label: "MFDS basis",
     note:
-      "Skincare as the Ministry of Food and Drug Safety groups it: plain and functional skincare plus masks. Our inference from the published totals (it matched MFDS's 2025 skincare figure to within $6k); MFDS does not publish its code list.",
+      "Skincare as the Ministry of Food and Drug Safety groups it: plain and functional skincare, sheet masks, and the residual 3307.90 line (3307909000, ‘other’, which also holds cosmetic wipes and other preparations not elsewhere specified). Our inference from the published totals (it matched MFDS's 2025 skincare figure to within $6k); MFDS does not publish its code list.",
     inferred: true,
     buckets: [
       {

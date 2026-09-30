@@ -169,7 +169,18 @@ function SmallMultiples({ data }: { data: EquityIndexPayload }) {
     () =>
       data.lines.map((line) => {
         const baseI = line.base ? data.dates.indexOf(line.base) : -1;
-        return { line, baseI, bench: baseI >= 0 ? rebased(bench.get(line.benchmark), baseI) : null };
+        // The OTHER index over the same span, printed beside the panel's own:
+        // KOSPI and KOSDAQ diverged sharply in 2026, so one benchmark alone
+        // lets the choice of index decide how the line reads.
+        const other = BENCHMARKS.find((b) => b.symbol !== line.benchmark);
+        const alt = baseI >= 0 && other ? rebased(bench.get(other.symbol), baseI) : null;
+        const altLast = alt?.[data.dates.length - 1] ?? null;
+        return {
+          line,
+          baseI,
+          bench: baseI >= 0 ? rebased(bench.get(line.benchmark), baseI) : null,
+          alt: other && altLast != null ? { label: other.label, since: altLast / 100 - 1 } : null,
+        };
       }),
     [data.lines, data.dates, bench],
   );
@@ -191,12 +202,13 @@ function SmallMultiples({ data }: { data: EquityIndexPayload }) {
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Sub-baskets against their market</h3>
         <p className="text-label text-text-faint">
-          Log scale, shared by every panel. Each panel’s benchmark is the exchange most of its members list on, re-based to the panel’s own start. Hover a panel to read every panel on the same day.
+          Log scale, shared by every panel. Each panel’s dashed line is the exchange most of its members list on, re-based to the panel’s own start; the other index’s return over the same
+          span is printed beside it, because KOSPI and KOSDAQ diverged sharply in 2026. Hover a panel to read every panel on the same day.
         </p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {panels.map((p) => (
-          <IndexChart key={p.line.id} data={data} line={p.line} baseI={p.baseI} bench={p.bench} domain={domain} hover={hover} setHover={setHover} />
+          <IndexChart key={p.line.id} data={data} line={p.line} baseI={p.baseI} bench={p.bench} alt={p.alt} domain={domain} hover={hover} setHover={setHover} />
         ))}
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
@@ -213,6 +225,7 @@ function IndexChart({
   line,
   baseI,
   bench,
+  alt,
   domain,
   hover,
   setHover,
@@ -221,6 +234,8 @@ function IndexChart({
   line: LineOut;
   baseI: number;
   bench: (number | null)[] | null;
+  /** The other benchmark's return over the panel's own span. */
+  alt: { label: string; since: number } | null;
   domain: { lo: number; hi: number };
   hover: number | null;
   setHover: (i: number | null) => void;
@@ -310,6 +325,11 @@ function IndexChart({
           <>
             since {shortDate(line.base)}: <b className={`num font-semibold ${moveText(line.sinceBase)}`}>{pct(line.sinceBase)}</b> · {benchLabel}{" "}
             <b className={`num font-semibold ${moveText(benchSince)}`}>{pct(benchSince)}</b>
+            {alt && (
+              <>
+                {" "}· {alt.label} <span className={`num ${moveText(alt.since)}`}>{pct(alt.since)}</span>
+              </>
+            )}
           </>
         ) : (
           "not started — no member has a close yet"
@@ -513,7 +533,7 @@ function MemberTable({
                   </td>
                 </tr>
                 {rows.map((m) => (
-                  <MemberRowView key={m.symbol} m={m} asOf={data.asOf} period={period} onSelect={onSelect} />
+                  <MemberRowView key={m.symbol} m={m} asOf={data.asOf} baseDate={data.baseDate} period={period} onSelect={onSelect} />
                 ))}
               </tbody>
             );
@@ -524,7 +544,19 @@ function MemberTable({
   );
 }
 
-function MemberRowView({ m, asOf, period, onSelect }: { m: MemberRow; asOf: string; period: PeriodId; onSelect?: (symbol: string) => void }) {
+function MemberRowView({
+  m,
+  asOf,
+  baseDate,
+  period,
+  onSelect,
+}: {
+  m: MemberRow;
+  asOf: string;
+  baseDate: string;
+  period: PeriodId;
+  onSelect?: (symbol: string) => void;
+}) {
   const decl = memberDecl.get(m.companyId);
   const cautions = m.flags.filter((f) => f.caution);
   // Out of this month's basket. Amber only when a data problem put it there —
@@ -572,7 +604,13 @@ function MemberRowView({ m, asOf, period, onSelect }: { m: MemberRow; asOf: stri
       </td>
       <td className="num whitespace-nowrap px-2 py-1.5 text-text-dim">
         {m.joined ? shortDate(m.joined) : "—"}
-        <span className="block text-micro text-text-faint">{shortDate(m.listedOn)}</span>
+        {/* Before the base the date is the provider's first-trade date, which
+            is not always the listing date (VT's is Feb 2000; KRX-fed daily
+            data has its bars from 1996). It cannot move entry, so the row says
+            only that it precedes the base; the source is in the tooltip. */}
+        <span className="block text-micro text-text-faint" title={decl?.listedSource}>
+          {m.listedOn < baseDate ? "before base" : shortDate(m.listedOn)}
+        </span>
       </td>
       <td className="min-w-[32ch] max-w-[52ch] px-2 py-1.5">
         {decl && <span className="block text-micro leading-snug text-text-faint">{decl.reason}</span>}
@@ -650,22 +688,22 @@ function Method({ data }: { data: EquityIndexPayload }) {
           <b className="text-text-dim">Base 100 = {niceDate(data.baseDate)}</b>, the first KRX session of 2021 (declared {INDEX_BASE_DATE}). The All-members line already holds {all?.membersAtBase ?? "—"} members there (the rule asks for at least 3), and the window covers the whole post-2020 export cycle. A sub-basket with no member on that day starts at its first rebalance with one, and its panel’s benchmark is re-based to the same day.
         </li>
         <li>
-          <b className="text-text-dim">Entry from the listing date, no look-ahead.</b> A member is eligible from its first trading day (for every listing after the base, taken from the universe’s listing record or press reports of that day, and checked against the provider’s first bar) and joins at the first month-end close after it at which the provider has a price. The IPO-day move is therefore never in the index.
+          <b className="text-text-dim">Entry from the listing date — no look-ahead in timing.</b> A member is eligible from its first trading day (for every listing after the base, taken from the universe’s listing record or press reports of that day, and checked against the provider’s first bar) and joins at the first month-end close after it at which the provider has a price. The IPO-day move is therefore never in the index. Who is in is a 2026 choice; see Hindsight below.
         </li>
         <li>
           <b className="text-text-dim">Delisting.</b> A member that stops trading is carried at its last close — what a holder is left with, including a cash takeover price — until the next month-end, then dropped. In the seven-session liquidation trading window before a delisting, KRX lifts the price limit, so the ±30% rule below is not applied there and that fall is booked as the loss it is. The member stays in every past level only while the provider still serves its history — and Yahoo drops delisted KRX tickers (Celltrion Healthcare, delisted in January 2024, now returns no data). A delisted member whose history is gone is excluded from every past level and named above as survivorship bias; only a banked copy of its closes would fix that, and this board does not bank them yet.
         </li>
         <li>
-          <b className="text-text-dim">Calendar and missing bars.</b> Sessions are KRX sessions: from 2026 the exchange’s published holiday list decides; before that, the days KOSPI or KOSDAQ printed. A bar dated on a holiday is dropped. A missing bar carries the member’s last close. A member with no data is excluded and named above — never silently rescaled.
+          <b className="text-text-dim">Calendar and missing bars.</b> Sessions are KRX sessions: from 2026 the exchange’s published holiday list decides; before that, the days the provider has a KOSPI or KOSDAQ close for — checked on 30 Sep 2026, it lacks two real sessions, 3 Jan and 9 May 2022, which the index therefore skips (neither is a month-end). A bar dated on a holiday is dropped. A missing bar carries the member’s last close. A member with no data is excluded and named above — never silently rescaled.
         </li>
         <li>
-          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%, so over k sessions a real price moves at most +(1.3<sup>k</sup> − 1) or −(1 − 0.7<sup>k</sup>). A larger move is an unadjusted split or bonus issue, not a price: that member sits out the one rebalance interval containing it, and the interval is not guessed. k counts every session between two closes, including days the provider has no bar for, so a real two-day move across a missing bar is kept as a price and noted. A break inside the month still running takes the member out of that whole month, so the month’s levels from before the break are restated.
+          <b className="text-text-dim">The ±30% rule.</b> KRX caps a daily move at ±30%, so over k sessions a real price moves at most +(1.3<sup>k</sup> − 1) or −(1 − 0.7<sup>k</sup>). A larger move is treated as an unadjusted split or bonus issue, not a price (the rare real exception, KRX’s re-listing auction after a split or merger halt, would also be dropped, and named): that member sits out the one rebalance interval containing it, and the interval is not guessed. k counts every session in that calendar between two closes, including days the provider has no member bar for (the two 2022 sessions the calendar lacks are not counted), so a real two-day move across a missing bar is kept as a price and noted. A break inside the month still running takes the member out of that whole month, so the month’s levels from before the break are restated.
         </li>
         <li>
           <b className="text-text-dim">MoM, QoQ, YoY</b> are calendar months and quarters, month-end close to month-end close, ending at the last complete month. <b className="text-text-dim">YTD and 1M–1Y</b> run to the latest close.
         </li>
         <li>
-          <b className="text-text-dim">Hindsight, stated.</b> Membership is today’s classification applied back to each listing date. That removes look-ahead in <i>when</i> a member joins, not in <i>who</i> was chosen: the New-wave basket holds the brand owners that became the export wave, so its early years flatter the thesis. The universe also holds only companies listed today, so a name that delisted before 2026 is absent — the delisting rule above applies from here on, not to the past.
+          <b className="text-text-dim">Hindsight, stated.</b> Membership is today’s classification applied back to each listing date. That removes look-ahead in <i>when</i> a member joins, not in <i>who</i> was chosen: the New-wave basket holds the brand owners that became the export wave, so its early years flatter the thesis. The universe maps companies as they stand today, so a KRX cosmetics name that delisted before 2026 is not in it — the delisting rule above applies from here on, not to the past.
         </li>
         <li>
           <b className="text-text-dim">All members</b> is every member equal-weighted under the same rule — a price index, not a sector score. Sub-baskets with more members carry more of it (ODM/OEM holds {data.lines.find((l) => l.id === "odm")?.membersNow ?? "—"} of {all?.membersNow ?? "—"}).
