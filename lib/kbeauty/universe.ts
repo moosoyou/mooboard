@@ -2131,8 +2131,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ],
     readThrough: [
       {
-        companyId: "genic", relation: "odm", confidence: "likely", disclosed: true,
-        brands: ["Biodance"], skus: ["Bio-Collagen Real Deep Mask"],
+        companyId: "genic", relation: "odm", confidence: "likely", disclosed: false,
+        // Company-level only: an undisclosed (press-reported) link carries no
+        // brand or SKU scope — see "an undisclosed link carries no brand scope".
         disclosedIn: "Genic H1 2026 half-year report, R&D table (product mention only)",
         note:
           "Genic's filings list the Bio-Collagen Real Deep Mask among products of its hydrogel R&D; no supply " +

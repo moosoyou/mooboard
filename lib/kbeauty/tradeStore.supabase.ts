@@ -15,7 +15,7 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  *                  inserts only a new cell or a changed value, so KCS's
  *                  monthly re-statements become dated vintages.
  *  kb_trade_packed a read view: the latest vintage of every cell, with its
- *                  first print, packed one row per (partner, month) with the
+ *                  first banked vintage, packed one row per (partner, month) with the
  *                  lines as a JSON object. That is ~60 rows a month instead of
  *                  ~2,000 — the difference between a five-page read and a
  *                  150-page one — and it bakes in NO definition: no bucket, no
@@ -52,7 +52,7 @@ function isPackedCell(v: unknown): v is PackedCell {
 }
 
 /**
- * Every cell's latest vintage (with its first print) for months in
+ * Every cell's latest vintage (with its first banked vintage) for months in
  * [since..until], optionally for some partners only.
  *
  * Paged on (partner, period), which is unique within one source and flow —

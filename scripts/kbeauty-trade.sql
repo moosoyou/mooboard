@@ -12,7 +12,7 @@
 --                  shipped" and "never read" stay different things.
 -- kb_trade_latest  the latest vintage of every cell.
 -- kb_trade_packed  the read view the app pages through: latest vintage plus
---                  first print, one row per (partner, month) with the lines as
+--                  first banked vintage, one row per (partner, month) with the lines as
 --                  a JSON object. No bucket, region or sum is baked in — every
 --                  definition lives in TypeScript and applies at read time.
 -- kb_trade_run     one row per cron or backfill run, naming every failed call.

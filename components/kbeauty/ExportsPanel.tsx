@@ -79,7 +79,7 @@ export function ExportsPanel() {
               "The export store is not set up yet — a configuration state, not an empty feed."
             )}
           </p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
+          {SHOW_SETUP && <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>}
         </div>
       ) : q.isError ? (
         <div className="px-4 py-6">

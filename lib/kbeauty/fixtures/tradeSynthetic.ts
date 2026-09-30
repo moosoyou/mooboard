@@ -15,7 +15,7 @@ import type { TradeCell, TradeRunRow } from "../tradeTypes";
  * It deliberately exercises the states the board must render honestly:
  *  - Malaysia unread in the newest month → ASEAN-10 "9 of 10 read" and Rest of
  *    world withheld for that month.
- *  - US skincare revised 4% since first print, two months back.
+ *  - US skincare revised 4% since its first banked vintage, two months back.
  *  - Sheet masks absent before 2019-10, their value inside 3307909000 until
  *    then (the real split's shape, with made-up numbers).
  *  - Small Central Asian lines under the $1mn small-base guard.

@@ -51,9 +51,8 @@ describe("planning", () => {
 
   it("refresh: a group holding every month but the target re-reads the older window too — the re-statement lands", () => {
     // Everything through Jul is banked; only Aug is new. The one-month window
-    // (Aug 2025) has no hole, and is re-read anyway: KCS re-states the whole
-    // trailing year when it publishes Aug, and that re-read is what turns the
-    // re-statement into a vintage.
+    // (Aug 2025) has no hole, and is re-read anyway: the refresh re-reads the trailing
+    // year so that any restatement KCS has made since lands as a new vintage.
     const have = new Set(periodRange("2025-08", "2026-07").map((per) => cellKey("US", "3304991000", per)));
     const plan = planQueries({
       ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "refresh",
