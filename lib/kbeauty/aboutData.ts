@@ -11,7 +11,7 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
  * how often and how late it arrives, and what it cannot say.
  *
  * FACTS ONLY, AND ONLY FACTS THE CODE ALREADY STANDS ON. Every sentence here
- * restates something a module, a route or a memory note established — the
+ * restates something a module or a route established — the
  * collector schedule, the cache policy, the guardrails the Exports tab prints,
  * the Silicon2 source note. Where a number exists as a constant it is read
  * from the constant (markets, ladders, review dates, the history minimum), and
@@ -70,13 +70,13 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
     feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its cross-check",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
-      "Each listing is matched to a brand by exact name against the universe map, then to the company that owns it and the ticker that carries it.",
+      "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
     cadence:
-      "Read once a day at 07:00 KST; the board's reads are cached for up to 15 minutes. " +
+      "Read once a day at 07:00 KST; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. " +
       `History covers up to the last ${SHELF_HISTORY_WINDOW_DAYS} banked days. A day that failed to read stays a gap — never filled in.`,
     limits: [
-      "A rank is one marketplace's sales velocity at the moment of the read — not revenue, units or market share.",
-      "Amazon renders full detail for about 60 of the 100 slots; the rest are bare (rank and ASIN, no title), so brand counts are floors, not totals.",
+      "A rank orders a listing's recent unit sales against the others on one marketplace at the moment of the read — not revenue, a unit count or market share.",
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive bare (rank and ASIN, no title). A bare slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so brand counts are floors, and the Overview says how many untitled slots are left.",
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       `Amazon Japan often answers the collector with its automated-access check. Those days show as failed, not empty, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
@@ -85,7 +85,7 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports; Companies (market growth at each company's mix); the Overview's Demand and Companies tiles and its cross-check",
+    feeds: "Exports; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own.",
@@ -121,7 +121,7 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "Daily closes of the listed K-beauty names on KRX and of the KOSPI (^KS11) and KOSDAQ (^KQ11) indices, from Yahoo's keyless chart endpoint. The map's day-change figures for Korean tickers are Yahoo quotes. " +
       `USD/KRW (${FX_SYMBOL}): the mean of its daily closes over a filing period's months converts every company revenue figure from KRW to USD.`,
     cadence:
-      "A close counts as final from 17:00 KST, and reads are cached until then, at most six hours. The provider sometimes posts a day's bar late; the read then stands at the previous close and says so. " +
+      "A close counts as final from 17:00 KST, and reads are cached until then (at most six hours); an older copy, labelled with its own close date, may show while it refreshes. The provider sometimes posts a day's bar late; the read then stands at the previous close and says so. " +
       "Quotes on the map refresh every minute while it is open and may be delayed.",
     limits: [
       "Split-adjusted, not dividend-adjusted, because KOSPI and KOSDAQ are price indices.",
@@ -136,12 +136,12 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
     feeds: "The universe map behind every company, brand and ticker on the board — Reference profiles and the map search",
     measures:
       "Who owns each brand and whose results it lands in: ownership eras, stakes and consolidation, parent chains, listings and listing plans, and ODM, distributor and equity-stake links scoped to the brands they were disclosed for. " +
-      "Read by hand from DART filings, audit reports and IR materials; each record links its source.",
+      "Read from DART filings, audit reports and IR materials; each record links its source.",
     cadence:
       `Curated, not fetched. Full review ${UNIVERSE_REVIEWED_ON}; ${UNIVERSE_REVERIFIED.reread} rows re-read against primary filings and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on ${UNIVERSE_REVERIFIED.on}. ` +
       "Every company carries a review-by date. A filing describes a period that has already closed, so a change of control can reach the map after it happens.",
     limits: [
-      "Human-curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",
+      "Curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",
       "A relation that was reported but not disclosed is marked so, and is never shown with the weight of a disclosed one.",
       "Channel materiality — how much of a company the Amazon shelf can see — is a declared judgement, not a measurement.",
     ],
@@ -156,12 +156,12 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "Each line is mapped to the Korea Customs export regions it sells into, or to none (domestic sales, overseas plants), and compared in the company's own customs categories; an ODM's Korea entity is compared with total cosmetics exports to the World, and Cosmecca's Englewood Lab Korea with exports to the United States. " +
       "Amounts are KRW as filed, converted to USD at each period's average USD/KRW.",
     cadence:
-      "Curated, not fetched: transcribed by a researcher and re-derived from the same filings by a second reader on 2026-10-01. " +
+      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; every record links its sources. " +
       "Half-yearly for most names, quarterly for APR and CLIO. The H1 2026 half-year reports used here were filed on DART on 11–14 August 2026, about six weeks after the half ended; a record stands until the next filing is read. " +
-      "In between, the quarter-so-far market reading moves with each month of exports, and once the quarter is reported the banked export vintages rebuild exactly what that reading said beforehand.",
+      "In between, the quarter-so-far market reading moves with each month of exports. Every export figure is kept as a dated vintage, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
-      "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line with no disclosed destination is compared with a stand-in (proxy).",
+      "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",
       "Some amounts are derived — by subtraction, or from rounded shares for VT — rather than printed, and several regional splits are IR-deck or management figures, unaudited; each line and record says which.",
       "iFamily SC discloses no regional split, so it has no market comparison; an ODM's overseas plants make and sell locally and are listed without one.",
       "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.",

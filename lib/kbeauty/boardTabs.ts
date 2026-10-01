@@ -10,11 +10,12 @@
  * evidence, and a Reference drawer for everything that is lookup rather than
  * reading:
  *
- *  · Overview  — one screen across every source (filled by the next step).
+ *  · Overview  — one screen across every source, the default tab.
  *  · Shelf     — every Amazon and distributor-ranking view, as views of ONE
  *                tab, because they read the same thing at different lengths
  *                of time: today's ladder, the move since the prior capture,
- *                the banked window, and a distributor's annual book.
+ *                the banked window, and a distributor's book (yearly, then
+ *                by results deck).
  *  · Exports   — Korea Customs, monthly.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
@@ -78,11 +79,11 @@ export interface ShelfViewDef {
 export const SHELF_VIEWS: readonly ShelfViewDef[] = [
   { id: "today", label: "Today", title: "Charting SKUs — the K-beauty listings on the latest captured ladders" },
   { id: "movement", label: "Movement", title: "Rank movement — each listing's move since the prior capture" },
-  { id: "history", label: "History", title: "Shelf history — longevity and trend over every banked day" },
+  { id: "history", label: "History", title: "Shelf history — longevity and trend over the last 180 banked days" },
   {
     id: "ranking",
     label: "Distributor ranking",
-    title: "Silicon2 brand ranking — brands by their weight in one listed distributor's book, annual",
+    title: "Silicon2 brand ranking — brands by their weight in one listed distributor's book, by year to 2025, then by results deck",
   },
 ];
 
@@ -91,7 +92,7 @@ export const DEFAULT_SHELF_VIEW: ShelfView = "today";
 /**
  * The views that read the latest PAIR of captures. The one-line shelf lede
  * describes exactly that pair, so it sits above these two and not above the
- * banked window or the distributor's annual table, which it does not describe.
+ * banked window or the distributor's ranking table, which it does not describe.
  */
 export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["today", "movement"]);
 

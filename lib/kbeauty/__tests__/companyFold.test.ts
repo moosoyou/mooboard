@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { driverById, type CategoryBasis } from "../companyDrivers";
 import {
+  COMPANIES_METHOD,
   EXCESS_PERIODS,
   MIX_NOTE_PP,
   SMALL_LINE_KRW_MN_PER_MONTH,
@@ -12,6 +13,7 @@ import {
   monthRuns,
   nowcast,
   nowcastAsOf,
+  odmComparator,
   quarterMonths,
   sparkWindow,
   stockExcess,
@@ -337,7 +339,9 @@ describe("the ODM path", () => {
     for (const id of ["asia", "us", "korea_other", "elimination"]) expect(f.lines.find((l) => l.id === id)!.compared, id).toBe(false);
     expect(f.mix!.coverage.prior).toBeCloseTo(783_233.6 / 1_212_134.8, 12);
     expect(f.mix!.company.usd.growth).toBeCloseTo(941_655.4 / 783_233.6 - 1, 12);
-    expect(f.readsAs!.text).toMatch(/^Cosmax's Korea-entity revenue rose 20\.2% in USD \(H1 2026 against H1 2025\); Korea's exports in its categories to the same destinations/);
+    // No destination match is claimed: an ODM's comparator is total cosmetics exports to the World.
+    expect(f.readsAs!.text).toMatch(/^Cosmax's Korea-entity revenue rose 20\.2% in USD \(H1 2026 against H1 2025\); Korea's total cosmetics exports to the World, at its H1 2025 mix, /);
+    expect(f.readsAs!.text).not.toMatch(/same destinations/);
   });
 
   it("World growth equals the growth of every named partner plus Rest of world", () => {
@@ -381,7 +385,7 @@ describe("the templated sentence", () => {
     const d = testDriver([line("us", ["US"], 1_000_000, 1_500_000), line("korea", [], 1_000_000, 1_000_000)]);
     const f = foldCompany({ driver: d, market: ctxOf({ region: { US: 1.2 } }), fx: { current: fxAt(1500, H1_26), prior: fxAt(1400, H1_25) } });
     expect(f.readsAs!.text).toBe(
-      "Test Co's revenue in its export-linked regions rose 40.0% in USD (H1 2026 against H1 2025); Korea's exports to those regions in its categories, at its H1 2025 mix, rose 20.0% — a difference of +20.0pp.",
+      "Test Co's compared revenue (the lines with an export comparator) rose 40.0% in USD (H1 2026 against H1 2025); Korea's exports to those lines' regions in its categories, at its H1 2025 mix, rose 20.0% — a difference of +20.0pp.",
     );
     expect(f.readsAs!.limit).toMatch(/^Covers 50% of H1 2025 revenue\. Exports are Korea-reported shipments, not the company's sales/);
     expect(f.readsAs!.text).not.toMatch(/outperform|beat|strong|weak|good|bad/i);
@@ -719,5 +723,24 @@ describe("month runs", () => {
     expect(monthRuns(["2026-04", "2026-05", "2026-06", "2025-04", "2025-05", "2025-06"])).toBe("Apr–Jun 2025, Apr–Jun 2026");
     expect(monthRuns(["2025-12", "2026-01"])).toBe("Dec 2025–Jan 2026");
     expect(monthRuns(["2026-02"])).toBe("Feb 2026");
+  });
+});
+
+describe("the ODM comparator in words", () => {
+  it("names the World for an ODM compared only by its Korea parent, and Cosmecca's US line where it has one", () => {
+    expect(odmComparator(driverById("cosmax")!)).toBe("Korea's total cosmetics exports to the World");
+    expect(odmComparator(driverById("cosmecca")!)).toBe("Korea's total cosmetics exports to the World (and, for Englewood Lab Korea, to the United States)");
+  });
+});
+
+describe("the method as printed", () => {
+  it("weights by the COMPARED prior revenue, as the fold does, and reads its thresholds from the constants", () => {
+    const text = COMPANIES_METHOD.join(" ");
+    expect(text).toContain("by its share of the compared revenue in the PRIOR period");
+    expect(text).not.toContain("share of the company's revenue");
+    expect(text).toContain(`more than ${MIX_NOTE_PP}pp`);
+    expect(SMALL_LINE_KRW_MN_PER_MONTH).toBe(1_000);
+    expect(text).toContain("A line under ₩1bn a month");
+    expect(text).not.toMatch(/equity index/);
   });
 });

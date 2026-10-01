@@ -1,0 +1,25 @@
+/**
+ * The two thresholds the Companies fold decides with and the Companies tab
+ * prints, in a module of their own so a client component can print them
+ * without importing the fold — which would pull the declared revenue records
+ * (companyDrivers.ts) into the browser bundle. companyFold.ts re-exports both;
+ * the text that states them interpolates these constants, so changing one
+ * cannot leave the sentence behind.
+ */
+
+/**
+ * Small-base guard for a company line: no growth rate when the prior period
+ * averages under ₩1bn a month (₩6bn a half, ₩3bn a quarter) — about the same
+ * bar as the export grid's $1mn a month. VT's Europe line grew from ₩1.8bn to
+ * ₩11.9bn in a half: "+571%" would be the loudest number on the page and
+ * mean the least. The values are still shown, and the line still counts in
+ * the mix — its CONTRIBUTION (its increment over the whole compared base) is
+ * a fair number even where its own rate is not.
+ */
+export const SMALL_LINE_KRW_MN_PER_MONTH = 1_000;
+
+/** The small-base bar as printed: "₩1bn". */
+export const SMALL_LINE_LABEL = `₩${(SMALL_LINE_KRW_MN_PER_MONTH / 1_000).toLocaleString("en-US", { maximumFractionDigits: 2 })}bn`;
+
+/** The current-weight mix is mentioned only when it differs from the base-weight mix by more than this (pp). */
+export const MIX_NOTE_PP = 5;

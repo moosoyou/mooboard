@@ -120,7 +120,7 @@ describe("the shelf's 30-day change", () => {
     expect(c).toMatchObject({ delta: null, why: "thin", caution: true, detail: "no ladder read" });
   });
 
-  it(`calls a change flat within ±${FLAT_SLOTS} slot, inclusive at the edge`, () => {
+  it(`calls a change flat when it is under ${FLAT_SLOTS} slot either way, exclusive at the edge (exactly ${FLAT_SLOTS} is up)`, () => {
     expect(shelfDirection(FLAT_SLOTS)).toBe("up");
     expect(shelfDirection(-FLAT_SLOTS)).toBe("down");
     expect(shelfDirection(FLAT_SLOTS - 0.01)).toBe("flat");
@@ -195,7 +195,7 @@ describe("exports for the Overview", () => {
     expect(recentMonths(c.cube, c.periods, 19, 3).map((x) => x.period)).toEqual(["2026-06", "2026-07", "2026-08"]);
   });
 
-  it(`calls an export change flat within ±${FLAT_YOY * 100}%, exclusive at the edge`, () => {
+  it(`calls an export change flat within ±${FLAT_YOY * 100}%, inclusive at the edge`, () => {
     expect(exportsDirection(0.2)).toBe("up");
     expect(exportsDirection(-0.2)).toBe("down");
     expect(exportsDirection(FLAT_YOY)).toBe("flat");

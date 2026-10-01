@@ -48,7 +48,7 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  *
  * Not `useSearchParams`: on a prerendered route it forces the tree up to the
  * nearest Suspense boundary to render on the client, and the dashboard is
- * deliberately path-only (see the routing notes). The server snapshot is
+ * deliberately path-only (as components/Dashboard.tsx routes it). The server snapshot is
  * "off", so the flag can only ever ADD the maintainers' tab after load —
  * never render one into a reader's HTML.
  */

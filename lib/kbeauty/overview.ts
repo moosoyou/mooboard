@@ -208,7 +208,10 @@ export const MARKET_NAME: Record<string, string> = {
   JP: "Japan",
 };
 
-// ─── Exports: the Demand tile and the cross-check's export column ───────────
+// ─── Exports: the Exports tile and the cross-check's export column ──────────
+// (The read is still called `demandRead` / `DemandRead` in code; on screen the
+// tile is "Exports", because shipments leaving Korea are not demand — see
+// EXPORT_GUARDRAILS in trade.ts.)
 
 export interface DemandRead {
   lede: Lede;
@@ -224,7 +227,7 @@ export function demandRead(cube: BasisCube, periods: Period[], destinations: Des
 }
 
 /**
- * The newest `n` months of a series ending at `end`, for the Demand tile's
+ * The newest `n` months of a series ending at `end`, for the Exports tile's
  * small bar strip. A month that is not shown stays null — drawn as a gap,
  * never as a zero bar.
  */
@@ -310,7 +313,7 @@ export interface CrossMarketDef {
   amazon: string[];
 }
 
-/** The five markets the cross-check reads, in the order the task fixed. */
+/** The five markets the cross-check reads, in a fixed display order: US, Japan, EU-27, UK, then China (no Amazon marketplace read). */
 export const CROSS_MARKETS: CrossMarketDef[] = [
   { key: "US", label: "United States", region: "US", amazon: ["US"] },
   { key: "JP", label: "Japan", region: "JP", amazon: ["JP"] },

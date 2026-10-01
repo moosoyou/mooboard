@@ -9,6 +9,7 @@ import {
 } from "./companyDrivers";
 import { niceDate, type EquityIndexResult, type PeriodId } from "./equityIndex";
 import type { FxAverage } from "./fx";
+import { MIX_NOTE_PP, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
 import { SMALL_BASE_USD, destinationSeries, indexCells, latestComplete, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
 import { addMonths, makePeriod, monthLabel, periodRange, periodYear, quarterKey, type Period } from "./tradePeriods";
@@ -54,25 +55,20 @@ import type { TradeCell, TradeVintage } from "./tradeTypes";
  * THE NOWCAST is the same market arithmetic for the running quarter so far
  * (n of 3 months) at the company's CURRENT disclosed mix — the latest mix is
  * the best guess at the quarter being reported next. Its track record needs
- * no table: the store is append-only and vintaged, so `nowcastAsOf(date)`
- * rebuilds exactly what the banked vintages said on any past date.
+ * no table for the MARKET side: the store is append-only and vintaged, so
+ * `nowcastAsOf(date)` rebuilds exactly what the banked export vintages said
+ * on any past date. The WEIGHTS are not vintaged — they come from the driver
+ * record passed in — so once a record moves to a newer filing (APR and CLIO
+ * to 3Q26, the others to their next regional disclosure), a past day's
+ * reading is reproduced only when the record as it stood that day is passed.
  */
 
 // ─── Guards ─────────────────────────────────────────────────────────────────
 
-/**
- * Small-base guard for a company line: no growth rate when the prior period
- * averages under ₩1bn a month (₩6bn a half, ₩3bn a quarter) — about the same
- * bar as the export grid's $1mn a month. VT's Europe line grew from ₩1.8bn to
- * ₩11.9bn in a half: "+571%" would be the loudest number on the page and
- * mean the least. The values are still shown, and the line still counts in
- * the mix — its CONTRIBUTION (its increment over the whole compared base) is
- * a fair number even where its own rate is not.
- */
-export const SMALL_LINE_KRW_MN_PER_MONTH = 1_000;
-
-/** The current-weight mix is mentioned only when it differs from the base-weight mix by more than this (pp). */
-export const MIX_NOTE_PP = 5;
+// The small-base guard (SMALL_LINE_KRW_MN_PER_MONTH) and the current-weight
+// note threshold (MIX_NOTE_PP) live in companyRules.ts, with their reasons,
+// so the client can print them without importing this fold.
+export { MIX_NOTE_PP, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL };
 
 // ─── Formatting for the templated sentences ─────────────────────────────────
 
@@ -499,11 +495,39 @@ function foldMix(
   };
 }
 
+/** Region names that read with "the" in a sentence ("exports to the United States"). */
+const WITH_THE = new Set<SeriesKey>(["US", "UK", "ME", "WORLD"]);
+const regionsInSentence = (keys: SeriesKey[]) => keys.map((k) => (k === "ROW" ? "the rest of the world" : WITH_THE.has(k) ? `the ${seriesLabel(k)}` : seriesLabel(k))).join(" + ");
+
+/**
+ * What an ODM's compared lines are set against, in words, BUILT FROM THE
+ * LINES (as companiesView.odmNote and overviewText.odmClause are): the rule is
+ * the Korea entity against total cosmetics exports to the World, with no
+ * destination match — an ODM's own destinations are mostly undisclosed by
+ * design — and a line that departs from it is named (Cosmecca's Englewood Lab
+ * Korea, against exports to the United States). Every ODM's categories are
+ * all cosmetics (companyDrivers tests pin it), hence "total cosmetics".
+ */
+export function odmComparator(driver: CompanyDriver): string {
+  const cmp = driver.lines.filter(isCompared);
+  const isWorld = (l: RevenueLine) => l.regions.length === 1 && l.regions[0] === WORLD;
+  const off = cmp.filter((l) => !isWorld(l));
+  const short = (label: string) => label.split(" (")[0].split(",")[0].trim();
+  const offText = off.map((l) => `for ${short(l.label)}, to ${regionsInSentence(l.regions)}`).join("; ");
+  if (!off.length) return "Korea's total cosmetics exports to the World";
+  if (off.length === cmp.length) return `Korea's total cosmetics exports (${offText})`;
+  return `Korea's total cosmetics exports to the World (and, ${offText})`;
+}
+
 function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["readsAs"] {
   if (!mix || mix.marketGrowth == null || mix.company.usd.growth == null || mix.outgrowthPp == null) return null;
   const odm = driver.kind === "odm";
-  const who = odm ? `${driver.name}'s Korea-entity revenue` : `${driver.name}'s revenue in its export-linked regions`;
-  const where = odm ? "Korea's exports in its categories to the same destinations" : "Korea's exports to those regions in its categories";
+  // "Compared revenue", not "revenue in its export-linked regions": an
+  // export-linked line with no comparator (Silicon2's Canada and Other
+  // countries, d'Alba's Canada) is outside these numbers, so the label must
+  // name the set the number is about. The limit says how much it covers.
+  const who = odm ? `${driver.name}'s Korea-entity revenue` : `${driver.name}'s compared revenue (the lines with an export comparator)`;
+  const where = odm ? odmComparator(driver) : "Korea's exports to those lines' regions in its categories";
   const text =
     `${who} ${moved(mix.company.usd.growth)} in USD (${driver.current.label} against ${driver.prior.label}); ` +
     `${where}, at its ${driver.prior.label} mix, ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
@@ -756,7 +780,9 @@ export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
  * What the nowcast said at the end of `date` (KST), rebuilt from the banked
  * vintages — the post-results track record, with no table of its own. Pass
  * `quarter` to pin the quarter being reported (a results date after the next
- * month's release would otherwise land on the following quarter).
+ * month's release would otherwise land on the following quarter). The market
+ * side is exact; the weights are `driver`'s, so pass the record as it stood
+ * on `date` to reproduce what was shown then (see the header).
  */
 export function nowcastAsOf(driver: CompanyDriver, vintages: TradeVintage[], date: string, quarter?: string): NowcastFold & { asOf: string } {
   const n = nowcast(driver, marketContext(cellsAsOf(vintages, date)), quarter);
@@ -904,13 +930,13 @@ export function stockExcess(result: EquityIndexResult | null, driver: CompanyDri
 export const COMPANIES_METHOD: string[] = [
   "Compared revenue growth is the growth of the revenue lines with an export comparator — for an ODM, its Korea entity — not of total revenue, which is shown beside it. It is in USD: KRW revenue converted at the average USD/KRW daily close over the same months (Yahoo KRW=X); KRW growth is shown alongside.",
   "Market growth is the change in Korea Customs exports (FOB USD) over the same months a year apart, to the export regions each revenue line maps to, in the company's own customs categories — weighted by its disclosed category split where it has one, otherwise the categories summed.",
-  "Market growth at mix weights each compared line by its share of the company's revenue in the PRIOR period (base-period weights). The current-period-weight figure is shown only as a note when it differs by more than 5pp.",
+  `Market growth at mix weights each compared line by its share of the compared revenue in the PRIOR period (base-period weights). The current-period-weight figure is shown only as a note when it differs by more than ${MIX_NOTE_PP}pp.`,
   "Outgrowth = compared revenue USD growth − market growth, in percentage points; with base-period weights the lines' contributions add up exactly to the compared totals.",
   "A line that spans several export regions is compared to their sum, so the sum's own country mix stands in for the company's — flagged as composite.",
   "A line whose markets were not fully read is withheld and named, never estimated, and the mix is withheld with it.",
-  "A line under ₩1bn a month in the prior period shows its values but no growth rate (small base); it still counts in the mix.",
+  `A line under ${SMALL_LINE_LABEL} a month in the prior period shows its values but no growth rate (small base); it still counts in the mix.`,
   "The nowcast is quarter-so-far market growth at the company's latest disclosed mix (current-period weights) — a market reading, not a revenue estimate.",
-  "Excess return is the share price change minus its own exchange index's change (KOSPI for .KS, KOSDAQ for .KQ), in percentage points: split-adjusted closes, not dividend-adjusted, the same price basis as the equity index.",
+  "Excess return is the share price change minus its own exchange index's change (KOSPI for .KS, KOSDAQ for .KQ), in percentage points: split-adjusted closes, not dividend-adjusted, the same price basis as the Overview's K-beauty equal-weight line.",
 ];
 
 export type CacheKind = "complete" | "exports" | "provider";

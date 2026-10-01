@@ -159,7 +159,8 @@ tape, catalysts).
   a market's Korean presence and the part of it you can own are read side by
   side. **Four tabs and a drawer**, one tab per kind of evidence:
   **Overview** (the default — one tile per source, each on its own as-of date
-  with a templated *Reads as* line printed beside its limit, and a cross-check
+  with a templated *Reads as* line printed beside its limit; only the
+  Companies tile combines two sources, under the rule its tab prints — and a cross-check
   by market that says only whether the export and shelf directions agree or
   diverge: never weighed, no composite score) · **Shelf** (one
   tab, four views: *Today*'s charting SKUs, *Movement* since the prior
@@ -168,11 +169,13 @@ tape, catalysts).
   days — the fewest its 7-vs-7 comparisons need — so a thin one such as the
   Japan makeup ladder is named and held back rather than shown as findings) ·
   **Exports** (Korea Customs monthly cosmetics exports by destination and
-  category) · **Companies** (each listed name's *compared* revenue growth —
+  category) · **Companies** (each of the 14 core listed names' *compared* revenue growth —
   the lines its filing ties to export regions, or an ODM's Korea entity, with
   the filing's total printed beside it — split into market growth at its mix
   (Korea Customs exports in its own categories to those regions, at its
-  prior-period mix) and outgrowth in pp; a comparison with any destination
+  prior-period mix; for an ODM, its Korea entity against Korea's total
+  cosmetics exports to the World, and Cosmecca's Englewood Lab Korea against
+  those to the United States) and outgrowth in pp; a comparison with any destination
   unread is withheld and named, never estimated; and each share price against
   its own exchange index. It replaces the Equity index tab, whose route and
   fold stay). The

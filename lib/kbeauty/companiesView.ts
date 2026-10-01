@@ -1,6 +1,6 @@
 import type { CompanyKind } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
-import type { FxAverage } from "./fx";
+import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { WORLD } from "./tradeRegions";
 
@@ -29,7 +29,8 @@ import { WORLD } from "./tradeRegions";
  * a reader's eye lands on the comparison, not on a column of greens in a
  * market that is up 40% for everyone.
  *
- * AMBER IS SITUATIONAL (kbeauty-color-language): a withheld or unavailable
+ * AMBER IS SITUATIONAL (the board's colour rules: tokens in app/globals.css,
+ * roles in lib/kbeauty/signal.ts): a withheld or unavailable
  * market, a comparison that is composite-only, figures derived from rounded
  * shares, a weak export link, a price or FX read that failed or carries a
  * corporate-action break. A standing property of the method — a small base,
@@ -149,7 +150,7 @@ const RAMP_LO = 0.3;
  * The latest disclosed period's revenue by line, as a bar. One neutral hue in
  * a lightness ramp, in the order the company discloses its lines — a region
  * is not given a colour of its own, because the board has no hues to spare
- * beside green, red, blue and amber (kbeauty-color-language). Lines in the
+ * beside green, red, blue and amber (lib/kbeauty/signal.ts). Lines in the
  * market comparison are filled; lines outside it (domestic sales, overseas
  * plants, revenue with no export region) are outlined, so the bar also shows
  * how much of the business the comparison covers.
@@ -470,7 +471,9 @@ export function readsAs(e: CompanyEntry): { text: string; limit: string | null }
   }
   const m = f.mix;
   const odm = e.record.kind === "odm";
-  const who = odm ? `${f.name}'s Korea-entity revenue` : `${f.name}'s revenue in its export-linked regions`;
+  // Same label as the fold's sentence: the compared lines, not every
+  // export-linked one (a line with no comparator is outside the number).
+  const who = odm ? `${f.name}'s Korea-entity revenue` : `${f.name}'s compared revenue (the lines with an export comparator)`;
   const own = m?.company.usd.growth != null ? `${who} ${moved(m.company.usd.growth)} in USD (${span}).` : `${who}: USD growth is not available.`;
   if (!m || !m.comparedLines) return { text: `${own} No line has an export comparator.`, limit: null };
   if (m.marketGrowth == null) {
@@ -510,7 +513,9 @@ export function contributionTotals(f: CompanyFold): ContributionTotals | null {
 /** "₩1,481.6 per US$ — H1 2026: mean of 128 daily closes (Yahoo KRW=X)". */
 export function fxText(f: FxAverage | null, label: string): { text: string; caution: boolean } {
   if (!f || f.rate == null) return { text: `${label}: withheld — ${f?.withheld ?? "not read"}`, caution: true };
-  const dropped = f.dropped.length ? ` ${f.dropped.length} close${f.dropped.length === 1 ? "" : "s"} more than 8% from the month's median dropped.` : "";
+  const dropped = f.dropped.length
+    ? ` ${f.dropped.length} close${f.dropped.length === 1 ? "" : "s"} more than ${Math.round(SPIKE_GUARD * 100)}% from the month's median dropped.`
+    : "";
   return {
     text: `${label}: ₩${f.rate.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} per US$, mean of ${f.closes} daily closes (Yahoo ${f.symbol}).${dropped}`,
     caution: false,
@@ -518,7 +523,7 @@ export function fxText(f: FxAverage | null, label: string): { text: string; caut
 }
 
 /**
- * The ODM rule in words, for an ODM's card (stated to the user 2026-10-01),
+ * The ODM rule in words, for an ODM's card (the board's stated default),
  * BUILT FROM THE COMPARED LINES rather than fixed: the rule is the Korea
  * entity against World exports, but Cosmecca also compares Englewood Lab
  * Korea — an Incheon plant shipping to its US customers — with exports to
@@ -531,10 +536,10 @@ export function odmNote(f: CompanyFold): string {
   const plants = "Overseas plants make and sell locally, so they are listed without an export comparison.";
   const world = (l: LineFold) => l.regions.length === 1 && l.regions[0].key === WORLD;
   if (cmp.every(world)) {
-    return `ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (its customers are mostly Korean brand owners whose destinations it does not see). ${plants}`;
+    return `ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (most sales go to brand owners whose onward destinations are not disclosed). ${plants}`;
   }
   const parts = cmp.map((l) => `${shortLineLabel(l.label)} with ${world(l) ? "Korea's total cosmetics exports to the World" : `total cosmetics exports to ${regionsPhrase(l.regions)}`}`);
-  const why = cmp.some(world) ? " The World stands in where the customers are mostly Korean brand owners whose destinations the ODM does not see." : "";
+  const why = cmp.some(world) ? " The World stands in where most sales go to brand owners whose onward destinations are not disclosed." : "";
   return `ODM: only the Korea ${cmp.length === 1 ? "entity is" : "entities are"} compared — ${parts.join("; ")}.${why} ${plants}`;
 }
 
@@ -544,7 +549,7 @@ export const COMPANIES_IDENTITY = "Compared revenue growth = market growth at it
 /** One sentence of method for the tab header. */
 export const COMPANIES_LEDE =
   "Compared revenue is the part of a company's revenue that has an export comparator — the lines its filing ties to export regions, or for an ODM its Korea entity — not its total revenue. " +
-  "Its growth over the latest disclosed period, in USD, is split into market growth at its mix (Korea Customs exports in the company's own categories to the regions that revenue comes from, weighted by its prior-period regional mix) and outgrowth, the difference in percentage points. " +
+  "Its growth over the latest disclosed period, in USD, is split into market growth at its mix (Korea Customs exports in the company's own categories to the regions that revenue comes from, weighted by its prior-period regional mix; for an ODM, its Korea entity against Korea's total cosmetics exports to the World, and Cosmecca's Englewood Lab Korea against those to the United States) and outgrowth, the difference in percentage points. " +
   "Total revenue growth is printed beside it, for checking against reported results.";
 
 // ─── Sparkline geometry ─────────────────────────────────────────────────────

@@ -310,7 +310,7 @@ describe("the driver card's sentence", () => {
   it("says what is withheld and that nothing is estimated, with the numbers that are in", () => {
     const e = by(PARTIAL, "silicon2");
     const t = readsAs(e).text;
-    expect(t).toMatch(/^Silicon2's revenue in its export-linked regions rose \d+\.\d% in USD \(H1 2026 against H1 2025\)\. /);
+    expect(t).toMatch(/^Silicon2's compared revenue \(the lines with an export comparator\) rose \d+\.\d% in USD \(H1 2026 against H1 2025\)\. /);
     expect(t).toMatch(/Market growth at its H1 2025 mix is withheld until every destination behind EU has been read; nothing is estimated in the meantime\.$/);
   });
 
@@ -375,7 +375,7 @@ describe("the ODM note on the card", () => {
   it("states the World rule for an ODM whose only compared line is its Korea parent", () => {
     for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
       expect(odmNote(by(FULL, id).fold), id).toBe(
-        "ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (its customers are mostly Korean brand owners whose destinations it does not see). Overseas plants make and sell locally, so they are listed without an export comparison.",
+        "ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (most sales go to brand owners whose onward destinations are not disclosed). Overseas plants make and sell locally, so they are listed without an export comparison.",
       );
     }
   });
@@ -387,7 +387,7 @@ describe("the ODM note on the card", () => {
       ["englewood_korea", ["US"]],
     ]);
     expect(odmNote(f)).toBe(
-      "ODM: only the Korea entities are compared — Korea parent with Korea's total cosmetics exports to the World; Englewood Lab Korea with total cosmetics exports to the United States. The World stands in where the customers are mostly Korean brand owners whose destinations the ODM does not see. Overseas plants make and sell locally, so they are listed without an export comparison.",
+      "ODM: only the Korea entities are compared — Korea parent with Korea's total cosmetics exports to the World; Englewood Lab Korea with total cosmetics exports to the United States. The World stands in where most sales go to brand owners whose onward destinations are not disclosed. Overseas plants make and sell locally, so they are listed without an export comparison.",
     );
   });
 

@@ -23,7 +23,8 @@ import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN, UNREAD_HATCH } from "@/l
 import { BrandList, CompanyName } from "./ReferenceLinks";
 
 /**
- * Shelf history — longevity and trend over every banked day.
+ * Shelf history — longevity and trend over the banked window (the last 180
+ * banked days).
  *
  * The other tabs read the latest pair; this one reads the window. Three
  * layers, each one answerable from raw ranks: the K-beauty backdrop per market

@@ -21,7 +21,7 @@ import { createContext, useContext, type ReactNode } from "react";
  * no profile to open, and a button that opens "no match" would promise one.
  *
  * Hover and focus take accent-2: opening a drawer is interface state, never
- * a signal hue (see kbeauty-color-language).
+ * a signal hue (see the colour rules in lib/kbeauty/signal.ts).
  */
 
 export interface ReferenceApi {

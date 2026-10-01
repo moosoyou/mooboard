@@ -20,8 +20,10 @@ import type { ShelfCapture } from "@/lib/kbeauty/shelf";
  * brand ranking) and they read the same question at different lengths of
  * time: what is on the ladder today, how it moved since the last capture, how
  * it has held over the banked window, and how a distributor ranks the brands
- * in its annual book. The views are the old components, unchanged in
- * behaviour; only where they are reached from moved.
+ * in its book (yearly to 2025, then by results deck). The views are the old
+ * components; besides where they are reached from, the one change is that
+ * History holds back a ladder until one of its markets has MIN_HISTORY_DAYS
+ * banked days (historyNodes.ts).
  */
 export function ShelfPanel({
   view,
@@ -69,13 +71,13 @@ export function ShelfPanel({
                 : ""
             : view === "history"
               ? "Last 180 banked days · longevity and trend"
-              : "Annual · Silicon2 IR"}
+              : "Yearly, then quarterly · Silicon2 IR"}
         </span>
       </div>
 
       {/* The lede describes the latest PAIR of captures, so it sits above the
           two views that read that pair — not above the banked window or the
-          distributor's annual table, which it does not describe. */}
+          distributor's ranking table, which it does not describe. */}
       {latestPair && <ShelfLedeBar latest={latest} prior={prior} state={ladders} />}
 
       <div className="min-h-0 flex-1">

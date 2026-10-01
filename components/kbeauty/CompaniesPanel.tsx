@@ -3,6 +3,7 @@
 import { Fragment, useId, useMemo, useState } from "react";
 import { useCompanies, type CompaniesPayload } from "@/lib/kbeauty/useCompanies";
 import type { CompanyEntry, LineFold } from "@/lib/kbeauty/companyFold";
+import { SMALL_LINE_LABEL } from "@/lib/kbeauty/companyRules";
 import {
   COMPANIES_IDENTITY,
   COMPANIES_LEDE,
@@ -696,7 +697,7 @@ function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
             <p className="text-label text-text-faint">None recorded.</p>
           )}
           <p className="mt-2 text-micro text-text-faint">
-            Confidence: {r.confidence === "likely" ? <span className="text-caution">derived from rounded shares</span> : r.confidence === "not_disclosed" ? "no regional split disclosed" : "verified against the filings"} ·
+            Confidence: {r.confidence === "likely" ? <span className="text-caution">derived from rounded shares</span> : r.confidence === "not_disclosed" ? "no regional split disclosed" : "verified against the cited sources"} ·
             re-derived {niceDate(r.reviewed)} ·{" "}
             <CompanyName id={e.companyId} className="text-text-dim">
               open the company profile
@@ -823,7 +824,7 @@ function regionsText(l: LineFold): string {
 
 /** Growth in USD with KRW alongside — or why there is no rate. */
 function GrowthText({ l }: { l: LineFold }) {
-  if (l.smallBase) return <span className="text-text-faint" title="Under ₩1bn a month in the prior period: values shown, no growth rate.">small base</span>;
+  if (l.smallBase) return <span className="text-text-faint" title={`Under ${SMALL_LINE_LABEL} a month in the prior period: values shown, no growth rate.`}>small base</span>;
   if (l.krw.growth == null) return <span className="text-text-faint">—</span>;
   return (
     <span className="num whitespace-nowrap">

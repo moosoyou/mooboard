@@ -68,11 +68,13 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  * Overview — the board's default tab: one screen across every source the
  * board reads, for a reader who has a minute.
  *
- *  · FIVE TILES, one per source, each with its OWN as-of date — Demand
- *    (Korea Customs exports, monthly), Shelf (Amazon K-brand slots, daily),
- *    Brands (the latest pair of captures), Stocks (the equity index's
- *    All-members line, KRX closes) and Companies (revenue against markets,
- *    half-yearly filings). Each carries a "Reads as" sentence from a fixed
+ *  · FIVE TILES, one per source, each with its OWN as-of date — Exports
+ *    (Korea Customs, monthly; called "demand" in the code's identifiers, but
+ *    shipments are not demand, so never on screen), Shelf (Amazon K-brand
+ *    slots, daily), Brands (the latest pair of captures), Stocks (the K-beauty
+ *    equal-weight line, KRX closes) and Companies (filed revenue against
+ *    export markets, half-yearly filings — the one tile that combines two
+ *    sources, under the rule its tab prints). Each carries a "Reads as" sentence from a fixed
  *    template (lib/kbeauty/overviewText.ts — never generated text), always
  *    with its limit, and amber chips where its coverage is thin. Each links
  *    to the tab or view it summarises.
@@ -132,8 +134,8 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
       <header className="border-b border-border px-4 py-2">
         <h2 className="text-sm font-semibold text-text">Overview</h2>
         <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-dim">
-          What each source says, on its own clock and as-of date. Every “Reads as” line is a fixed template with its limit; sources sit side by side, never blended — there is
-          no composite score.
+          What each source says, on its own clock and as-of date. Every “Reads as” line is a fixed template with its limit. Sources are not netted into a score; only the
+          Companies tile combines two (exports weighted by each company’s filed revenue mix), under the rule printed on that tab — there is no composite score.
         </p>
       </header>
 
@@ -167,10 +169,10 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
           <Chips chips={companies ? companiesChips(companies) : []} />
         </Tile>
 
-        {/* ── Demand ── */}
+        {/* ── Exports ── */}
         <Tile
-          kicker="Demand"
-          source="Korea Customs exports"
+          kicker="Exports"
+          source="Korea Customs, FOB USD"
           asOf={demand ? `through ${monthLabel(demand.lede.period)}` : undefined}
           asOfTitle={trade.data?.status.header}
           open={go("exports")}
@@ -195,7 +197,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
                 <Stat label="3-month YoY">
                   <DeltaText className="num" d={demand.lede.world.yoy3mma} />
                 </Stat>
-                <Stat label="Fastest, 3-month">
+                <Stat label="Highest 3-month YoY">
                   {demand.lede.fastest ? (
                     <>
                       <span className="text-text-dim">{demand.lede.fastest.label}</span> <DeltaText className="num" d={{ pct: demand.lede.fastest.pct, why: null }} />
@@ -219,7 +221,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
           asOf={markets ? newest(markets) : undefined}
           asOfTitle="Newest ladder read; a market read on an earlier day says so in its row."
           open={go("shelf", "history")}
-          openLabel="Shelf history"
+          openLabel="Shelf · History"
         >
           {history.isPending ? (
             <Pending what="the banked ladders" />
@@ -243,7 +245,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
           asOf={brands?.latestDate ? (brands.priorDate ? `${dayMonthLabel(brands.priorDate)} → ${dayMonthLabel(brands.latestDate)}` : dayMonthLabel(brands.latestDate)) : undefined}
           asOfTitle={ladders.data?.source === "fixture" ? "Demo snapshot — the collector has not run" : "Each market's latest capture against its prior one"}
           open={go("shelf", "movement")}
-          openLabel="Rank movement"
+          openLabel="Shelf · Movement"
         >
           {ladders.isPending ? (
             <Pending what="the ladders" />
@@ -262,13 +264,13 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
         </Tile>
 
         {/* ── Stocks ── */}
-        <Tile kicker="Stocks" source="equity index, All members" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
+        <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
           {eq.isPending ? (
             <Pending what="daily closes" />
           ) : eq.isError ? (
-            <Failed what="the equity index" message={eq.error.message} />
+            <Failed what="the K-beauty price line" message={eq.error.message} />
           ) : !stocks ? (
-            <p className="text-xs text-text-dim">The All-members line is not in this read.</p>
+            <p className="text-xs text-text-dim">The K-beauty equal-weight line is not in this read.</p>
           ) : (
             <>
               <StocksFigures s={stocks} />
@@ -415,7 +417,7 @@ const newest = (ms: ShelfMarketRead[]) => {
   return d ? `${dayMonthLabel(d)} ${d.slice(0, 4)}` : undefined;
 };
 
-/* ── demand ─────────────────────────────────────────────────────────── */
+/* ── exports (identifiers say "demand") ─────────────────────────────── */
 
 /**
  * World exports, the last 24 months, as plain bars: neutral, because a bar's
@@ -458,7 +460,7 @@ function ShelfTable({ markets }: { markets: ShelfMarketRead[] }) {
       <thead>
         <tr className="border-b border-border text-micro uppercase tracking-wider text-text-faint">
           <th scope="col" className="py-1 pr-2 font-semibold">Market</th>
-          <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Attributed K-brand slots of the top 100 on the latest read day — a floor while bare slots exist">
+          <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Attributed K-brand slots of the top 100 on the latest read day — a floor">
             K-brand slots
           </th>
           <th scope="col" className="py-1 pr-2 text-right font-semibold" title={SHELF_RULE}>
@@ -478,7 +480,7 @@ function ShelfTable({ markets }: { markets: ShelfMarketRead[] }) {
             </th>
             <td className="num py-0.5 pr-2 text-right text-text">
               {m.latest ? (
-                <span title={`${m.latest.k} attributed (a floor) · ${m.latest.bare} bare, so at most ${m.latest.k + m.latest.bare} · ${m.latest.kt} with a listed owner you can buy`}>
+                <span title={`${m.latest.k} attributed · ${m.latest.bare} bare (untitled) — a floor: untitled slots and brands the map does not know are not counted · ${m.latest.kt} with a listed owner you can buy`}>
                   {m.latest.k}
                   {m.latest.bare > 0 && <span className="text-micro text-text-faint"> +{m.latest.bare} bare</span>}
                 </span>
@@ -681,10 +683,10 @@ function CompanyGroups({ r }: { r: CompaniesRead }) {
   const withheldWhys = [...new Set(r.withheld.map((w) => w.why))];
   return (
     <div className="space-y-1.5 text-data">
-      <Group label="Faster than their markets" empty="none">
+      <Group label="Compared revenue growth above their markets" empty="none">
         {r.faster.length ? withPp(r.faster) : null}
       </Group>
-      <Group label="Slower than their markets" empty="none">
+      <Group label="Compared revenue growth below their markets" empty="none">
         {r.slower.length ? withPp(r.slower) : null}
       </Group>
       {r.level.length > 0 && <Group label="Level, to one decimal">{withPp(r.level)}</Group>}

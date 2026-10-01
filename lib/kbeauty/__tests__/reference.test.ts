@@ -310,6 +310,9 @@ describe("About the data", () => {
     expect(amazon.cadence).toContain("07:00 KST");
     expect(SHELF_CACHE_CONTROL).toContain("s-maxage=900");
     expect(amazon.cadence).toContain("15 minutes");
+    // A stale copy can be served while it revalidates; the text says how old.
+    expect(SHELF_CACHE_CONTROL).toContain("stale-while-revalidate=3600");
+    expect(amazon.cadence).toContain("a copy up to an hour older may be shown while it refreshes");
     expect(SHELF_HISTORY_WINDOW_DAYS).toBe(HISTORY_WINDOW_DAYS);
     expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
   });
@@ -331,6 +334,8 @@ describe("About the data", () => {
     const maxAge = Number(/s-maxage=(\d+)/.exec(equityIndexCacheControl(Date.UTC(2026, 9, 1, 0, 0)))![1]);
     expect(maxAge).toBeLessThanOrEqual(6 * 3600);
     expect(yahoo.cadence).toContain("at most six hours");
+    expect(equityIndexCacheControl(Date.UTC(2026, 9, 1, 0, 0))).toContain("stale-while-revalidate=");
+    expect(yahoo.cadence).toContain("an older copy, labelled with its own close date, may show while it refreshes");
     expect(read("lib/hooks.ts")).toMatch(/refetchInterval: 60_000/);
   });
 
@@ -338,7 +343,7 @@ describe("About the data", () => {
     const feeds = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!.feeds;
     expect(feeds("revenue")).toBe("Companies; the Overview's Companies tile");
     expect(feeds("yahoo")).toMatch(/^Companies .*USD\/KRW for every company figure.*the Overview's Stocks and Companies tiles/);
-    expect(feeds("customs")).toMatch(/Companies .*the Overview's Demand and Companies tiles and its cross-check/);
+    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its cross-check/);
     expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its cross-check/);
   });
 
@@ -354,7 +359,10 @@ describe("About the data", () => {
     expect(rev.measures).toContain("H1 2026 against H1 2025, except APR and CLIO, which disclose regions by quarter (2Q26 against 2Q25)");
     expect(rev.cadence).toContain("quarterly for APR and CLIO");
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01"]));
-    expect(rev.cadence).toContain("re-derived from the same filings by a second reader on 2026-10-01");
+    expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
+    // The track record is not on the board, and only the market side is exact.
+    expect(rev.cadence).toContain("That comparison against reported results is not yet shown on the board.");
+    expect(rev.cadence).not.toMatch(/rebuild exactly what/);
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))

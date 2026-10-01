@@ -1,7 +1,7 @@
 import { andList } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
-import type { ShelfHistory } from "./history";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, type ShelfHistory } from "./history";
 import {
   FLAT_SLOTS,
   SHELF_LOOKBACK_DAYS,
@@ -42,15 +42,17 @@ import { WHY_TEXT, coverageText } from "./tradeView";
  *  · Every "Reads as" sentence travels with its LIMIT — what the number is
  *    not — because the Overview is the screen most likely to be quoted
  *    without the tab behind it.
- *  · Verbs, not verdicts: "rose", "fell", "faster than", "slower than",
- *    "agree", "diverge". Never strong, weak, outperform, beat, healthy — the
- *    reader decides what a difference means.
+ *  · Verbs, not verdicts: "rose", "fell", "above", "below", "highest",
+ *    "lowest", "agree", "diverge" — and a verb the number beside it cannot
+ *    contradict ("grew faster" over a revenue that fell is out). Never strong,
+ *    weak, outperform, beat, healthy — the reader decides what a difference
+ *    means.
  *  · A withheld number is named as withheld, with why, never smoothed over:
  *    "8 are withheld until every destination behind them has been read"
  *    rather than a sentence about the six that remain as if they were all.
- *  · Thresholds are stated where they decide a word (the ±1% and ±1-slot
- *    flat bands, the 0.0pp split), so a reader can check the sentence
- *    against the numbers beside it.
+ *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
+ *    flat bands, the 0.0pp split), read from the constants that decide them,
+ *    so a reader can check the sentence against the numbers beside it.
  */
 
 export interface ReadsAs {
@@ -80,7 +82,7 @@ export function slots(delta: number): string {
   return `${delta > 0 ? "+" : "−"}${s}`;
 }
 
-// ─── Demand (Korea Customs exports) ─────────────────────────────────────────
+// ─── Exports (Korea Customs; the Exports tile — identifiers say "demand") ────
 
 const EXPORTS_LIMIT = "FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands";
 
@@ -99,7 +101,7 @@ export function demandText(d: DemandRead): ReadsAs {
   const readIn = destinations - lede.withheld.length;
   text +=
     lede.fastest && lede.weakest
-      ? ` Of ${readIn} destinations read in full, ${lede.fastest.label} grew fastest on the 3-month measure (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} slowest (${formatPct(lede.weakest.pct)}).`
+      ? ` Of ${readIn} destinations read in full, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}).`
       : ` Fewer than two destinations have a 3-month YoY for ${mon}, so none is named fastest.`;
   const w = lede.withheld.length;
   const limit = w ? `${EXPORTS_LIMIT}. ${plural(w, "destination")} not read in full for ${mon} ${isAre(w)} not ranked.` : `${EXPORTS_LIMIT}.`;
@@ -113,7 +115,7 @@ const STATUS_CHIP: Partial<Record<TradeStatus["state"], string>> = {
   not_connected: "Feed not connected",
 };
 
-/** The Demand tile's caution chips: a feed state worth a caution, withheld destinations, a newest month not shown. */
+/** The Exports tile's caution chips: a feed state worth a caution, withheld destinations, a newest month not shown. */
 export function demandChips(d: DemandRead | null, status: TradeStatus | null): QualityChip[] {
   const out: QualityChip[] = [];
   const st = status ? STATUS_CHIP[status.state] : undefined;
@@ -141,12 +143,12 @@ export function demandChips(d: DemandRead | null, status: TradeStatus | null): Q
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only). Flat within ±${FLAT_SLOTS} slot. Withheld when a window has fewer than 4 days read, the ladder was reshuffled between them, or the bare-slot means differ by 2.5 or more.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only). Flat when the change is under ${FLAT_SLOTS} slot either way. Withheld when a window has fewer than ${WINDOW_OK_DAYS} days read, the ladder was reshuffled between them, or the bare-slot means differ by ${BARE_TOLERANCE} or more.`;
 
 export function shelfText(markets: ShelfMarketRead[]): ReadsAs {
   const read = markets.filter((m) => m.latest);
   const maxBare = Math.max(0, ...read.map((m) => m.latest!.bare));
-  const limit = `A floor: untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank is unit velocity on one Amazon node, not sales.`;
+  const limit = `A floor: untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
   if (!read.length) return { text: "No Amazon ladder has been read on this node yet.", limit };
   const ks = read.map((m) => m.latest!.k);
   const lo = Math.min(...ks);
@@ -168,7 +170,7 @@ export function shelfText(markets: ShelfMarketRead[]): ReadsAs {
   const parts: string[] = [];
   if (rose.length) parts.push(`rose in ${names(rose)}`);
   if (fell.length) parts.push(`fell in ${names(fell)}`);
-  if (flat.length) parts.push(`held within ±${FLAT_SLOTS} in ${names(flat)}`);
+  if (flat.length) parts.push(`moved less than ${FLAT_SLOTS} slot in ${names(flat)}`);
   if (parts.length) {
     text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}`;
     text += out.length ? `; ${names(out)} ${isAre(out.length)} not compared.` : ".";
@@ -204,7 +206,7 @@ export function shelfChips(markets: ShelfMarketRead[]): QualityChip[] {
 export function brandsText(b: BrandsRead): ReadsAs {
   const left = [...b.unread, ...b.noPrior];
   const limit =
-    `Day over day on one Amazon node. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank is unit velocity, not sales.` +
+    `Day over day on one Amazon node. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.` +
     (left.length ? ` ${andList(left)} left out of this pair.` : "");
   if (b.baseline) return { text: "No marketplace has two usable captures in a row, so there is no movement to read yet.", limit };
   if (!b.lede) return { text: "No mapped brand moved between the last two captures.", limit };
@@ -227,7 +229,7 @@ export function brandsChips(b: BrandsRead): QualityChip[] {
   return out;
 }
 
-// ─── Stocks (the equity index's All-members line) ───────────────────────────
+// ─── Stocks (the K-beauty equal-weight line; the equity fold's "all" line) ──
 
 const PERIOD_PHRASE: Record<StockPeriod, string> = {
   "1m": "over the last month",
@@ -254,7 +256,7 @@ export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs 
   return { text, limit };
 }
 
-// ─── Companies (faster / slower than their markets) ─────────────────────────
+// ─── Companies (compared revenue growth above / below their markets) ────────
 
 const WITHHELD_CLAUSE: Record<string, (names: string, n: number) => string> = {
   unread: (_names, n) => ` ${n === 1 ? "One is" : `${n} are`} withheld until every destination behind ${n === 1 ? "it" : "them"} is read — nothing is estimated.`,
@@ -271,7 +273,9 @@ export function companiesText(r: CompaniesRead): ReadsAs {
   else if (!cmp.length) text = `None of the ${r.total} companies can be compared with their markets today.`;
   else {
     text =
-      `${cmp.length} of ${r.total} companies can be compared with their markets today: ${r.faster.length} grew faster than exports in their categories to their regions, ${r.slower.length} slower` +
+      // Split by the sign of outgrowth only, so the wording must not say
+      // "grew": a name whose revenue fell less than its market is "above".
+      `${cmp.length} of ${r.total} companies can be compared with their markets today: ${r.faster.length} with compared revenue growth above market growth at their mix (positive outgrowth), ${r.slower.length} below` +
       (r.level.length ? `, ${r.level.length} level to one decimal` : "") +
       ".";
   }
@@ -285,7 +289,7 @@ export function companiesText(r: CompaniesRead): ReadsAs {
 
   const [main, ...others] = r.periods;
   let limit = main ? `Latest filing, USD: ${main.label}${others.length ? ` (${others.map((o) => `${andList(o.names)}: ${o.label}`).join("; ")})` : ""}.` : "";
-  // The names are split faster/slower by the growth of their COMPARED lines,
+  // The names are split above/below by the growth of their COMPARED lines,
   // not their total revenue — APR's Korea line and an ODM's overseas plants
   // sit outside it — so a reader checking a name against its reported total
   // must be told which revenue this is before the two numbers disagree.
@@ -335,7 +339,7 @@ export const WITHHELD_SHORT: Record<string, string> = {
 
 // ─── The cross-check ────────────────────────────────────────────────────────
 
-export const AGREEMENT_RULE = `Each side is up, down or flat — exports flat within ±${Math.round(FLAT_YOY * 100)}%, the shelf within ±${FLAT_SLOTS} slot. The same direction reads "agree", different directions "diverge"; a missing side, or Amazon markets in one row pointing different ways, reads "n/a". Nothing is weighed, netted or summed into a score.`;
+export const AGREEMENT_RULE = `Each side is up, down or flat — exports flat within ±${Math.round(FLAT_YOY * 100)}%, the shelf flat when it moved less than ${FLAT_SLOTS} slot either way. The same direction reads "agree", different directions "diverge"; a missing side, or Amazon markets in one row pointing different ways, reads "n/a". Nothing is weighed, netted or summed into a score.`;
 
 const NA_TEXT: Record<NaReason, string> = {
   exports_unavailable: "exports not loaded",
@@ -365,8 +369,11 @@ export function exportsCellText(row: CrossRow): { text: string; title: string; c
 
 /**
  * The two clocks, stated under the cross-check. Different lengths, different
- * lags, non-overlapping windows — so a match of directions is a match of
- * directions, and the sentence says so.
+ * lags — and NOT disjoint: the earlier shelf window ends 30 days before the
+ * newest read, so for about three weeks of each monthly cycle it falls inside
+ * the newest export month — so a match of directions is a match of
+ * directions, and the sentence says so without claiming the windows are
+ * separate.
  */
 export function clocksText(exportsPeriod: Period | null, shelfLatest: string | null): string {
   const ex = exportsPeriod
@@ -375,7 +382,7 @@ export function clocksText(exportsPeriod: Period | null, shelfLatest: string | n
   const sh = shelfLatest
     ? ` The shelf is daily: the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(shelfLatest)} against the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(addDays(shelfLatest, -SHELF_LOOKBACK_DAYS))}.`
     : " The shelf is daily, read as 7-day means 30 days apart.";
-  return `${ex}${sh} The windows do not overlap, so "agree" is a match of directions, not a measured link between the two.`;
+  return `${ex}${sh} The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.`;
 }
 
 // ─── What changed since you last looked ─────────────────────────────────────

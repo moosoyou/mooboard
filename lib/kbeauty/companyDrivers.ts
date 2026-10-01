@@ -20,10 +20,11 @@ import type { SeriesKey } from "./tradeRegions";
  * IR management accounting), some only in IR decks, some only in DART notes,
  * and several restate their prior year onto a new taxonomy. No parser could
  * decide which cut to use; a person did, and wrote down why. Every amount
- * here was transcribed by a researcher and RE-DERIVED by a skeptic from the
- * same filings (workflow wf_7dee6df2-792 and its prior-year extension,
- * 2026-10-01); every correction the skeptic made is applied below and the
- * line notes say where a figure is derived rather than printed.
+ * here was transcribed from the filings and then RE-DERIVED independently
+ * from the same filings in a second pass (current period and prior-year
+ * comparatives, 2026-10-01); every correction that pass made is applied
+ * below, and the line notes say where a figure is derived rather than
+ * printed.
  *
  * UNITS. KRW millions throughout, as filed (thousand-won and won figures
  * divided down; IR ₩bn figures multiplied up). USD conversion happens in the
@@ -35,15 +36,19 @@ import type { SeriesKey } from "./tradeRegions";
  *                isolate (named in `outside`), compared to that region alone.
  *                North America → United States is the usual case: Canada sits
  *                in Rest of world, which cannot be split.
- *  · partial     the line is one member of a wider export region and is
- *                compared to the whole region (Silicon2's UAE → Middle East).
+ *  · partial     the line is part of a wider export region (one or a few of
+ *                its members) and is compared to the whole region (Silicon2's
+ *                UAE → Middle East); anything the line holds outside that
+ *                region is named in `outside`.
  *  · composite   the line spans several export regions and the company does
  *                not say in what proportions, so they are SUMMED — the sum's
  *                own country mix stands in for the company's. Flagged on
  *                screen: an unweighted China + Japan sum is China-heavy
  *                whatever the company's own split is.
- *  · proxy       no destination is disclosed for the line; it is compared to
- *                a stand-in (an ODM's Korea entity against World exports).
+ *  · proxy       where the line's sales finally go abroad is not disclosed —
+ *                an ODM sells to brand owners who export onward, or its own
+ *                export share is not given — so it is compared to a stand-in
+ *                (an ODM's Korea entity against World exports).
  *  · none        no export comparison.
  *
  * REST OF WORLD IS SUMMED ONLY WHERE IT IS MOST OF THE LINE. Rest of world is
@@ -52,15 +57,22 @@ import type { SeriesKey } from "./tradeRegions";
  * added it to every composite that held one minor non-named country (Canada
  * inside "North America", Norway inside "Europe"), which would have made a
  * North America comparator mostly NOT North America. So it is summed only
- * into "Other"-type lines whose disclosed content is mostly outside the named
- * regions (APR "Other", d'Alba "Others", VT "Other overseas"); everywhere
- * else the uncompared remainder is named in `outside`. The skeptic applied
- * the same rule to Silicon2's Canada and Manyo's India, and it is applied
- * here to every line, which is why d'Alba's Canada has no comparator either.
+ * into lines the company itself defines as "other", whose disclosed country
+ * lists name Rest-of-world countries ALONGSIDE named regions — APR "Other"
+ * (the Middle East, Latin America), d'Alba "Others" (Australia, India, CIS,
+ * the Middle East, Latin America), VT "Other overseas" (Southeast Asia,
+ * Mongolia, India, the Middle East, Latin America, Oceania, Canada, Mexico) —
+ * and each is compared with the named regions it lists plus Rest of world.
+ * None discloses how much of the line falls in Rest of world, so the sum's
+ * own mix stands in (they are flagged composite). Everywhere else the
+ * uncompared remainder is named in `outside`. The second pass applied the
+ * same rule to Silicon2's Canada and Manyo's India, and it is applied here to
+ * every line, which is why d'Alba's Canada has no comparator either.
  *
  * THE ODM RULE (stated to the user 2026-10-01): an ODM's Korea entity is
- * compared with ALL cosmetics exports to the WORLD — its customers are Korean
- * brand owners whose destinations it does not see — and its overseas plants
+ * compared with ALL cosmetics exports to the WORLD — most of its sales go to
+ * brand owners whose onward export destinations are not disclosed — and its
+ * overseas plants
  * are local-market lines with no export comparison (made and sold abroad).
  * ONE EXCEPTION, and every sentence about the rule must name it rather than
  * call each ODM World-only: Cosmecca's Englewood Lab Korea is an Incheon
@@ -70,7 +82,9 @@ import type { SeriesKey } from "./tradeRegions";
  * built from the compared lines' regions for that reason.
  * C&C International carries Makeup exports as a SECONDARY, labelled context
  * comparison (98% of its revenue is colour cosmetics); Genic's mask-specialist
- * basket is recorded in its rationale but not used, pending the user's call.
+ * basket is recorded in its rationale but not used. Whether to depart from the
+ * ODM default for Genic is an open decision for the board's owner — the card
+ * says only that the basket is not used, so every ODM is read on one rule.
  *
  * NO COMPOSITE SCORE, NO VERDICT. The fold returns numbers and templated
  * sentences; whether an outgrowth is good news is the reader's call.
@@ -85,9 +99,9 @@ export type Confidence = "verified" | "likely" | "not_disclosed";
 export const MAPPING_NOTE: Record<LineMapping, string> = {
   direct: "The line is one of the export regions.",
   approximate: "The line is one export region plus minor countries that cannot be isolated; compared to that region alone.",
-  partial: "The line is one member of a wider export region; compared to the whole region.",
+  partial: "The line is part of a wider export region (one or a few of its members); compared to the whole region.",
   composite: "The line spans several export regions in undisclosed proportions; they are summed, so the sum's own country mix stands in for the company's.",
-  proxy: "No destination is disclosed for the line; compared to a stand-in series.",
+  proxy: "Where the line's sales finally go abroad is not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given); compared to a stand-in series.",
   none: "No export comparison.",
 };
 
@@ -186,7 +200,7 @@ export interface CompanyDriver {
 const ALL_BUCKETS: BucketKey[] = ["skincare", "functional", "makeup", "sheet_masks", "other"];
 
 const ODM_RATIONALE =
-  "The ODM rule: the Korea entity is compared with Korea's total cosmetics exports to the World. Its customers are mostly Korean brand owners whose export destinations it does not see, so no narrower region or category is defensible.";
+  "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note.";
 
 const dart = (rcpNo: string) => `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${rcpNo}`;
 
@@ -371,7 +385,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "direct",
         regions: ["JP"],
         exportLinked: true,
-        note: "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), largely cross-border online, which keeps the customs link fairly clean.",
+        note: "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), so transfer pricing is a small factor. Sold both online (Qoo10, Rakuten and Amazon: up an average 4% in 2Q) and offline (Matsumoto Kiyoshi and AEON Mall: +88% in 2Q), per the company's 2Q26 call notes; how customs attributes small-parcel exports by country is not verified (see caveats).",
       },
       {
         id: "us",
@@ -551,7 +565,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: false,
-        derived: "28% / 25% of IR domestic sales",
+        derived: "28% / 25% of total revenue (deck pie), scaled to the exact IR domestic total (÷34% / ÷33%)",
         note: "Domestic.",
       },
       {
@@ -562,7 +576,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: false,
-        derived: "6% / 8% of IR domestic sales",
+        derived: "6% / 8% of total revenue (deck pie), scaled to the exact IR domestic total (÷34% / ÷33%)",
         note: "The deck counts duty-free as domestic.",
       },
       {
@@ -573,8 +587,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "direct",
         regions: ["JP"],
         exportLinked: true,
-        derived: "29% / 41% of IR overseas sales",
-        note: "About half of this line is the parent's sales to its own Japan subsidiary, VT JAPAN, at transfer price: ₩28.45bn in H1 2026 vs ₩40.79bn in H1 2025 (separate note 27; −30.2%). Other Japan sales fell about 16% (derived). So most of the decline is intercompany sell-in, which follows distributor inventory: it fits a customs comparison but says less about Japanese demand. Whole-% rounding leaves a range of about −26% to −21%.",
+        derived: "29% / 41% of total revenue (deck pie), scaled to the exact IR overseas total (÷66% / ÷67%)",
+        note: "About half of this line is the parent's sales to its own Japan subsidiary, VT JAPAN, at transfer price: ₩28.45bn in H1 2026 vs ₩40.79bn in H1 2025 (separate note 27; −30.2%). Other Japan sales fell about 19% (derived from this line: ₩28.9bn vs ₩35.6bn; whole-% rounding allows about −21% to −11%). So most of the decline is intercompany sell-in, which follows distributor inventory: it fits a customs comparison but says less about Japanese demand. For the whole line, whole-% rounding leaves a range of about −26% to −21%.",
       },
       {
         id: "us",
@@ -584,7 +598,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "direct",
         regions: ["US"],
         exportLinked: true,
-        derived: "9% / 9% of IR overseas sales",
+        derived: "9% / 9% of total revenue (deck pie), scaled to the exact IR overseas total (÷66% / ÷67%)",
         note: "Rounding leaves the growth rate essentially undetermined (about −4% to +21%). VT COSMETICS US INC was set up on 2026-06-18, so H1 US sales were direct exports or marketplace sales.",
       },
       {
@@ -595,7 +609,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "partial",
         regions: ["RUCA"],
         exportLinked: true,
-        derived: "8% of IR overseas sales; prior implied from the disclosed +261%",
+        derived: "8% of total revenue (deck pie), scaled to the exact IR overseas total (÷66%); prior implied from the disclosed +261%",
+        outside: "Possibly Egypt, Côte d'Ivoire, South Africa, Kenya and Tanzania (the deck's Russia/CIS/Africa group), in Rest of world",
         note: "The label widened from Russia to Russia/CIS; whether the group changed is not stated, nor whether the African countries on the deck's map sit here or in Other overseas.",
       },
       {
@@ -606,7 +621,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["EU27", "UK"],
         exportLinked: true,
-        derived: "6% of IR overseas sales; prior implied from the disclosed +571%",
+        derived: "6% of total revenue (deck pie), scaled to the exact IR overseas total (÷66%); prior implied from the disclosed +571%",
         outside: "Ukraine, Moldova, Albania, Switzerland, Norway and other non-EU Europe, in Rest of world",
         note: "The deck's country list includes the UK and several non-EU countries.",
       },
@@ -618,7 +633,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["CN", "HK", "TW"],
         exportLinked: true,
-        derived: "4% / 5% of IR overseas sales",
+        derived: "4% / 5% of total revenue (deck pie), scaled to the exact IR overseas total (÷66% / ÷67%)",
         note: "No sub-split. Rounding leaves the growth rate undetermined (about −31% to +8%).",
       },
       {
@@ -629,7 +644,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["ASEAN", "ME", "ROW"],
         exportLinked: true,
-        derived: "10% / 9% of IR overseas sales",
+        derived: "10% / 9% of total revenue (deck pie), scaled to the exact IR overseas total (÷66% / ÷67%)",
         note: "Southeast Asia, Mongolia, India, the Middle East (2Q26 growth +546% disclosed), Latin America and Oceania — and Canada and Mexico, which the deck's North America group lists but its pie leaves out of 'United States'.",
       },
       {
@@ -673,6 +688,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       "Every regional amount is derived from whole-% shares, so regional growth rates are indicative only, except Japan (range about 5pp) and the two disclosed rates (Europe, Russia/CIS).",
       "Separate, not consolidated: consolidated growth is not like-for-like either, because VT JAPAN went from a 20.3% associate (through 3Q25) to a 100% subsidiary.",
       "IR overseas grew 4.4% while DART separate foreign revenue grew 9.6%; the basis gap is unexplained.",
+      "The deck's own p.11 (as of 2026-06-30) prints Europe 7% and Other overseas 9% against p.10's 6% and 10%; p.10, the half-year review, is used.",
       "Cross-border online sales may ship under simplified declarations, which could affect customs attribution; not verified.",
       "Made in Korea by ODMs (Cosmecca Korea and subsidiary ENC), so exports leave Korea.",
     ],
@@ -745,7 +761,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         exportLinked: true,
         outside: "Africa and non-EU Europe, in Rest of world",
         weakLink: "EMEA and Other together hold at least ₩3.03bn of the 2Q25 Korean duty-free sales (derived), so EMEA's link to exports is low-confidence.",
-        note: "No country split.",
+        note: "No country split, and the deck does not define EMEA; Russia & Central Asia is included on the assumption that any CIS sales are booked here (not disclosed).",
       },
       {
         id: "other",
@@ -792,7 +808,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ],
     confidence: "verified",
     caveats: [
-      "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period with both years on one basis.",
+      "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period printed for both years on the new taxonomy. On a coarser common split (1Q26 + 2Q26 decks), 1H reads North America +43.4%, Asia −21.0%, and Greater China + EMEA + Other + duty-free +5.9%.",
       "Duty-free sits inside IR overseas, so IR overseas growth (+1.3%) differs from DART foreign growth (+3.9%).",
       "No own factories: made in Korea by ODMs (Cosmax, C&C International, Kolmar Korea, Intercos Korea, Coco), so exports leave Korea.",
       "A customer at 35.7% of H1 2026 revenue is unnamed.",
@@ -823,7 +839,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: true,
-        note: "Composition changed: H1 2026 adds overseas online consignment (6% of revenue, counted 'from this half'), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. The largest customer fell from ₩47.6bn to ₩33.8bn (−29.0%), matching the fall in indirect exports through Korean distributors.",
+        note: "Composition changed: H1 2026 adds overseas online consignment (6% of revenue, counted 'from this half'), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. The largest customer fell from ₩47.6bn to ₩33.8bn (−29.0%, ₩13.8bn), about three quarters of the ₩18.0bn derived fall in indirect exports through Korean distributors.",
       },
       {
         id: "domestic",
@@ -1010,7 +1026,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "direct",
         regions: ["EU27"],
         exportLinked: true,
-        note: "Exact bloc. Silicon2 ships to its own EU hubs (Netherlands, Poland) as exporter of record, so hub routing can put the customs destination in a different member state than the customer — the bloc total is unaffected.",
+        note: "Exact bloc. Silicon2 ships to its own EU hubs (Netherlands, Poland) as exporter of record, so hub routing can put the customs destination in a different member state than the customer; the bloc total is unaffected only if hub stock is sold on inside the EU, which is not disclosed.",
       },
       {
         id: "us",
@@ -1081,7 +1097,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "partial",
         regions: ["ASEAN"],
         exportLinked: true,
-        note: "One member of ASEAN-10. Almost the same size as the Korea line; do not swap them.",
+        // Almost the same size as the Korea line: do not swap them when transcribing.
+        note: "One member of ASEAN-10.",
       },
       {
         id: "other",
@@ -1441,7 +1458,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: [],
         exportLinked: false,
         derived: "Note 34 domestic row less the parent",
-        note: "Not like-for-like: excluding two entities gone in 2026 and a holding company's one-off revenue, ₩77.1bn vs ₩68.2bn (+13.0%). Mostly containers (Cosmax Neo) and raw materials, not finished cosmetics.",
+        note: "Not like-for-like: excluding two entities gone in 2026 and holding company 코스맥스이스트 (₩14.5bn in H1 2025, ₩0.16bn in H1 2026), ₩77.1bn vs ₩68.2bn (+13.0%). Mostly containers, from Cosmax Neo (코스맥스네오), and raw materials, not finished cosmetics.",
       },
       {
         id: "asia",
@@ -1451,7 +1468,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Local-market line: made and sold abroad. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%), Hong Kong ₩26.4bn vs ₩24.8bn, ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn.",
+        note: "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%), Hong Kong ₩26.4bn vs ₩24.8bn, ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn.",
       },
       {
         id: "us",
@@ -1486,7 +1503,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     confidence: "verified",
     caveats: [
       "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
-      "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its US entities.",
+      "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩56.7bn vs ₩37.4bn: ₩22.6bn to the US entities, ₩34.2bn to the Asian ones).",
       "The group's 'exports' figure in II.4 includes overseas subsidiaries' cross-border sales, so it is not exports from Korea.",
     ],
     reviewed: REVIEWED,
@@ -1555,7 +1572,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Not like-for-like: the perimeter changed (Kolmar UX consolidated during H1 2025, Kolmask in 2026, MOD Materials sold in 2026).",
+        note: "Not like-for-like: the perimeter changed. Kolmar UX (콜마유엑스) was consolidated during H1 2025 and Kolmask (콜마스크) in 2026; MOD Materials (엠오디머티어리얼즈) was sold in 2026.",
       },
       {
         id: "cosmetics_elim",
@@ -1770,7 +1787,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ],
     categories: {
       groups: [{ id: "all", label: "All cosmetics", buckets: ALL_BUCKETS, compared: true }],
-      rationale: `${ODM_RATIONALE} Kept as the default although C&C is a colour specialist (makeup 98.9% of revenue); Makeup exports are carried beside it as a labelled context comparison.`,
+      rationale: `${ODM_RATIONALE} For C&C the premise is weakest: its direct exports, with destinations disclosed for both years, were a third of parent revenue in H1 2026 (₩44.3bn of ₩132.7bn, ₩32.1bn of it to the Americas; see the parent line). The World default is kept so every ODM is read on one rule, although C&C is also a colour specialist (makeup 98.9% of revenue); Makeup exports are carried beside it as a labelled context comparison.`,
     },
     secondary: {
       label: "Makeup exports (context)",
@@ -1816,12 +1833,12 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the same customer under a different label in the H1 2025 report) — the press links it to Biodance; the filing does not name it.",
+        note: "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the same customer under a different label in the H1 2025 report); the filing does not name it.",
       },
     ],
     categories: {
       groups: [{ id: "all", label: "All cosmetics", buckets: ALL_BUCKETS, compared: true }],
-      rationale: `${ODM_RATIONALE} Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks are declared under 3304.99 (Skincare, or Functional with a claim), not the sheet-mask line; a Skincare + Functional & sun care + Sheet masks basket would fit better, and is held back until the user decides whether to depart from the ODM default.`,
+      rationale: `${ODM_RATIONALE} Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks are declared under 3304.99 (Skincare, or Functional with a claim), not the sheet-mask line; a Skincare + Functional & sun care + Sheet masks basket would fit Genic better; it is not used, so every ODM is read on one rule.`,
     },
     sources: [
       { what: "Separate and consolidated revenue; regional note; customer A with its prior-period comparative", url: dart("20260813001174"), where: "H1 2026 half-year report: income statement, note 4(3), note 4(5)" },
@@ -1830,7 +1847,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ],
     confidence: "verified",
     caveats: [
-      "More than 92% of revenue is booked in Korea, mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
+      "About 92% of revenue is booked in Korea (92.6% in H1 2026, 91.6% in H1 2025), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
       "The regional note's foreign rows are below II.4 export sales in both periods (by ₩0.43bn and ₩0.28bn); the filing does not explain the gap.",
       "No IR deck: the filing is the only source.",
     ],

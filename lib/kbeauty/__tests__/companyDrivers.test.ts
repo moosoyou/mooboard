@@ -277,3 +277,59 @@ describe("verification corrections", () => {
     expect(m.lines.find((l) => l.id === "other")!.regions).not.toContain("ME");
   });
 });
+
+/**
+ * The derivation notes the card prints under each line ("Derived: …") must
+ * describe the arithmetic the amounts actually come from, or a reader
+ * checking a line against them cannot make it tie.
+ */
+describe("what the derivation notes say", () => {
+  it("VT: each share is of TOTAL revenue (the deck's pie), scaled to its side's exact IR total", () => {
+    const vt = driverById("vt")!;
+    // Deck p.10: exact domestic / overseas ₩mn, and the sides' whole-% shares of the pie.
+    const side = {
+      domestic: { current: 69_134, prior: 60_254, pctCur: 34, pctPrior: 33 },
+      overseas: { current: 130_433, prior: 124_889, pctCur: 66, pctPrior: 67 },
+    };
+    for (const l of vt.lines.filter((x) => x.id !== "reconciliation")) {
+      expect(l.derived, l.id).toMatch(/of total revenue \(deck pie\), scaled to the exact IR (domestic|overseas) total/);
+      expect(l.derived, l.id).not.toMatch(/of IR (domestic|overseas) sales/);
+      const s = /IR domestic/.test(l.derived!) ? side.domestic : side.overseas;
+      // "28% / 25% of …" gives both periods; "8% of …" only the current one (its prior is implied from a disclosed rate).
+      const both = /^(\d+)% \/ (\d+)%/.exec(l.derived!);
+      const cur = Number(both ? both[1] : /^(\d+)%/.exec(l.derived!)![1]);
+      expect(l.current, l.id).toBeCloseTo((cur / s.pctCur) * s.current, 0);
+      if (both) expect(l.prior, l.id).toBeCloseTo((Number(both[2]) / s.pctPrior) * s.prior, 0);
+    }
+  });
+
+  it("VT: the 'other Japan sales' figure is the one this line's own amounts give", () => {
+    const jp = driverById("vt")!.lines.find((l) => l.id === "japan")!;
+    const vtJapan = { current: 28_450, prior: 40_790 }; // separate note 27, sales to VT JAPAN
+    const other = (jp.current - vtJapan.current) / (jp.prior - vtJapan.prior) - 1;
+    expect(Math.round(other * 100)).toBe(-19);
+    expect(jp.note).toContain("Other Japan sales fell about 19%");
+  });
+
+  it("VT: Russia/CIS names the deck's African countries it may hold outside the region", () => {
+    const ru = driverById("vt")!.lines.find((l) => l.id === "russia_cis")!;
+    expect(ru.regions).toEqual(["RUCA"]);
+    expect(ru.outside).toMatch(/Egypt.*Tanzania.*Rest of world/);
+  });
+});
+
+describe("what the public text does not claim", () => {
+  it("no line note, caveat or rationale names an unnamed customer or a pending internal decision", () => {
+    all((d) => {
+      const text = [...d.lines.map((l) => l.note), ...d.caveats, d.categories.rationale].join(" ");
+      expect(text, d.companyId).not.toMatch(/Biodance;|links it to Biodance|the user|do not swap/);
+    });
+  });
+
+  it("the ODM rationale states the rule as a default, without claiming no other comparison is defensible", () => {
+    for (const d of COMPANY_DRIVERS.filter((x) => x.kind === "odm")) {
+      expect(d.categories.rationale, d.companyId).toMatch(/^The ODM rule, the board's default:/);
+      expect(d.categories.rationale, d.companyId).not.toMatch(/no narrower region or category is defensible|does not see/);
+    }
+  });
+});

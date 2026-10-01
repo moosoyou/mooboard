@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EquityIndexResult } from "../equityIndex";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import {
   companiesRead,
   demandRead,
@@ -177,7 +178,7 @@ describe("the Demand tile's sentence", () => {
   it("states the month, both YoYs and the two ends of the destinations read in full", () => {
     const r = demandText(demand());
     expect(r.text).toBe(
-      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of 11 destinations read in full, United States grew fastest on the 3-month measure (+49.0%), Taiwan slowest (−7.1%).",
+      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of 11 destinations read in full, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
     expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands.");
   });
@@ -214,7 +215,7 @@ describe("the Demand tile's sentence", () => {
   it("reads a real cube end to end, and a real Chuseok shift", () => {
     const c = cube({ WORLD: 1.3, US: 1.2, JP: 0.9 }, { unread: { UK: { from: "2026-08", missing: [0, 1] } } });
     expect(demandText(demandRead(c.cube, c.periods, c.destinations)!).text).toBe(
-      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of 10 destinations read in full, United States grew fastest on the 3-month measure (+20.0%), Japan slowest (−10.0%).",
+      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of 10 destinations read in full, United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
     );
     const oct = cube({ WORLD: 1.3 }, { to: "2026-10" });
     expect(demandText(demandRead(oct.cube, oct.periods, oct.destinations)!).text).toContain("Calendar-shifted by Chuseok; Sep–Oct combined +30.0%.");
@@ -268,9 +269,9 @@ describe("the Shelf tile's sentence", () => {
   it("gives the range across markets, then which way each moved over 30 days, and who is not compared", () => {
     const r = shelfText(six);
     expect(r.text).toBe(
-      "Mapped Korean brands held 9 (UK) to 20 (Spain) of the top 100 Beauty ranks on the latest ladders. Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and held within ±1 in France; US and Japan are not compared.",
+      "Mapped Korean brands held 9 (UK) to 20 (Spain) of the top 100 Beauty ranks on the latest ladders. Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France; US and Japan are not compared.",
     );
-    expect(r.limit).toBe("A floor: untitled slots (up to 2 on a latest ladder) and brands the map does not know are not counted. Rank is unit velocity on one Amazon node, not sales.");
+    expect(r.limit).toBe("A floor: untitled slots (up to 2 on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.");
   });
 
   it("names every market at a tied end, and a single uncompared market in the singular", () => {
@@ -291,9 +292,14 @@ describe("the Shelf tile's sentence", () => {
   it("states its rule with the thresholds that decide it", () => {
     expect(SHELF_RULE).toContain("7 days to the newest read day");
     expect(SHELF_RULE).toContain("30 days earlier");
-    expect(SHELF_RULE).toContain("Flat within ±1 slot");
-    expect(SHELF_RULE).toContain("fewer than 4 days read");
-    expect(SHELF_RULE).toContain("differ by 2.5 or more");
+    // The band as the code draws it: a change of exactly 1 slot is "up" (shelfDirection).
+    expect(SHELF_RULE).toContain("Flat when the change is under 1 slot either way");
+    expect(SHELF_RULE).not.toContain("±1 slot");
+    // Read from the constants that decide them, so the text cannot drift.
+    expect(WINDOW_OK_DAYS).toBe(4);
+    expect(BARE_TOLERANCE).toBe(2.5);
+    expect(SHELF_RULE).toContain(`fewer than ${WINDOW_OK_DAYS} days read`);
+    expect(SHELF_RULE).toContain(`differ by ${BARE_TOLERANCE} or more`);
   });
 });
 
@@ -378,7 +384,7 @@ describe("the Companies tile's sentence", () => {
   it("counts the compared, the faster and the slower, names what is withheld and why, and states the periods", () => {
     const r = companiesText(companies());
     expect(r.text).toBe(
-      "5 of 14 companies can be compared with their markets today: 2 grew faster than exports in their categories to their regions, 3 slower. 8 are withheld until every destination behind them is read — nothing is estimated. iFamily SC discloses no regional split.",
+      "5 of 14 companies can be compared with their markets today: 2 with compared revenue growth above market growth at their mix (positive outgrowth), 3 below. 8 are withheld until every destination behind them is read — nothing is estimated. iFamily SC discloses no regional split.",
     );
     expect(r.limit).toBe(
       "Latest filing, USD: H1 2026 vs H1 2025 (APR Corp and CLIO Cosmetics: 2Q26 vs 2Q25). Growth is of each company's compared revenue lines, not its total revenue. " +
@@ -400,7 +406,7 @@ describe("the Companies tile's sentence", () => {
         ],
       }),
     );
-    expect(r.text).toContain("6 of 14 companies can be compared with their markets today: 2 grew faster than exports in their categories to their regions, 3 slower, 1 level to one decimal.");
+    expect(r.text).toContain("6 of 14 companies can be compared with their markets today: 2 with compared revenue growth above market growth at their mix (positive outgrowth), 3 below, 1 level to one decimal.");
     expect(r.text).toContain(" One is withheld until every destination behind it is read — nothing is estimated.");
     expect(r.text).toContain(" B and C have no USD growth (the USD/KRW average is not available).");
     expect(r.text).toContain(" For one, Korea Customs exports could not be read.");
@@ -488,15 +494,15 @@ describe("the cross-check's words", () => {
 
   it("states the two clocks, with or without the dates", () => {
     expect(clocksText("2026-08", "2026-10-01")).toBe(
-      'Exports are monthly: the three months to Aug 2026 against the same three a year earlier, published about 15 days after each month ends. The shelf is daily: the 7 days to 1 Oct against the 7 days to 1 Sep. The windows do not overlap, so "agree" is a match of directions, not a measured link between the two.',
+      'Exports are monthly: the three months to Aug 2026 against the same three a year earlier, published about 15 days after each month ends. The shelf is daily: the 7 days to 1 Oct against the 7 days to 1 Sep. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
     );
     expect(clocksText(null, null)).toBe(
-      'Exports are monthly, published about 15 days after each month ends. The shelf is daily, read as 7-day means 30 days apart. The windows do not overlap, so "agree" is a match of directions, not a measured link between the two.',
+      'Exports are monthly, published about 15 days after each month ends. The shelf is daily, read as 7-day means 30 days apart. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
     );
   });
 
   it("states the agreement rule with its flat bands, and refuses a score", () => {
-    expect(AGREEMENT_RULE).toContain("exports flat within ±1%, the shelf within ±1 slot");
+    expect(AGREEMENT_RULE).toContain("exports flat within ±1%, the shelf flat when it moved less than 1 slot either way");
     expect(AGREEMENT_RULE).toContain('"agree"');
     expect(AGREEMENT_RULE).toContain('"diverge"');
     expect(AGREEMENT_RULE).toContain('"n/a"');
@@ -634,7 +640,8 @@ describe("what changed since you last looked", () => {
 
     it("reads a real payload into a sentence with no verdict in it", () => {
       const r = companiesText(companiesRead(PARTIAL));
-      expect(r.text).toMatch(/^\d+ of 14 companies can be compared with their markets today: \d+ grew faster than exports in their categories to their regions, \d+ slower\./);
+      expect(r.text).toMatch(/^\d+ of 14 companies can be compared with their markets today: \d+ with compared revenue growth above market growth at their mix \(positive outgrowth\), \d+ below\./);
+      expect(r.text).not.toMatch(/grew faster|grew fastest/);
       // Built from the real lines: Cosmecca's Englewood Lab Korea is named with its US comparison.
       const cm = [...companiesRead(FULL).faster, ...companiesRead(FULL).slower, ...companiesRead(FULL).level].find((c) => c.companyId === "cosmecca")!;
       expect(cm.offWorld).toEqual([{ line: "Englewood Lab Korea", regions: "the United States" }]);
