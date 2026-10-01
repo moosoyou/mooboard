@@ -1,0 +1,362 @@
+import { describe, expect, it } from "vitest";
+import { COMPANY_DRIVERS } from "../companyDrivers";
+import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
+import {
+  COMPANIES_LEDE,
+  ODM_NOTE,
+  andList,
+  contributionTotals,
+  fxText,
+  krwMn,
+  marketCell,
+  marketCellOf,
+  mixBar,
+  mixCell,
+  mixLegend,
+  nowcastCell,
+  ppNum,
+  quarterName,
+  readsAs,
+  rowCautions,
+  rowModel,
+  shortLineLabel,
+  sparkGeometry,
+  usdMn,
+} from "../companiesView";
+import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
+import type { FxAverage } from "../fx";
+import { KBEAUTY_COMPANIES } from "../universe";
+import { fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
+
+/**
+ * The Companies tab's render rules, pinned on REAL folds: the 14 declared
+ * companies run through the data layer's own fold over the synthetic customs
+ * cells (companyFixtures.ts), complete and with one destination unread.
+ */
+
+const NOW = new Date("2026-10-02T12:00:00Z");
+const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, ROW: 1.25 } } as const;
+const SPANS = [...new Map(COMPANY_DRIVERS.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
+const fxMap = (rate: (label: string) => number | null = () => 1400) =>
+  new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(rate(s.label), s, rate(s.label) == null ? "the USD/KRW read failed (HTTP 429)" : undefined)]));
+
+const ret = { mom: null, qoq: null, ytd: 0.1, yoy: null, "1m": 0.01, "3m": 0.03, "6m": null, "1y": 0.2 };
+const PRICES = {
+  asOf: "2026-10-01",
+  periods: PERIOD_IDS.map((id) => ({ id, label: id, detail: "", from: "2025-10-01", to: "2026-10-01" })),
+  members: COMPANY_DRIVERS.map((d) => ({ symbol: d.ticker, returns: ret, flags: [] })),
+  benchmarks: [
+    { symbol: "^KS11", label: "KOSPI", returns: ret, levels: [] },
+    { symbol: "^KQ11", label: "KOSDAQ", returns: ret, levels: [] },
+  ],
+  excluded: [],
+} as unknown as EquityIndexResult;
+
+function payload(opts: { skip?: Parameters<typeof syntheticCells>[3]; fx?: Map<string, FxAverage>; prices?: CompaniesParts["prices"] } = {}): CompaniesPayload {
+  const ctx = marketContext(syntheticCells("2025-01", "2026-08", GROWTH, opts.skip));
+  return buildCompaniesPayload({
+    now: NOW,
+    drivers: COMPANY_DRIVERS,
+    exports: { ctx, source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+    fx: opts.fx ?? fxMap(),
+    prices: opts.prices ?? { result: PRICES, failed: [] },
+  });
+}
+const by = (p: CompaniesPayload, id: string): CompanyEntry => p.companies.find((c) => c.companyId === id)!;
+
+const FULL = payload();
+// Germany unread for May 2026: every line mapped to EU-27 is withheld.
+const PARTIAL = payload({ skip: (partner, _hs, period) => partner === "DE" && period === "2026-05" });
+
+/**
+ * Words that pass judgement. Whole words only: the data layer's limit sentence
+ * rightly says exports "include other companies' goods and miss output made
+ * abroad", which is a statement of coverage, not a verdict on the company;
+ * and an ODM's plants "make and sell locally", which is not advice.
+ */
+const VERDICT = /outperform|underperform|\bbeats?\b|\bstrong(er)?\b|\bweak(er)?\b(?! export link)|\bgood\b|\bbad\b|\bwinners?\b|\blosers?\b|\b(?:buy|sell|hold) (?:rating|call|signal)\b|\bscore\b|\brating\b/i;
+
+describe("formatting", () => {
+  it("prints company money, held in USD millions, in USD mn/bn", () => {
+    expect(usdMn(511.6)).toBe("$512mn");
+    expect(usdMn(1234.5)).toBe("$1.23bn");
+    expect(usdMn(48.04)).toBe("$48.0mn");
+    expect(usdMn(null)).toBe("—");
+  });
+
+  it("prints KRW millions as filed, as bn or tn", () => {
+    expect(krwMn(767_533)).toBe("₩767.5bn");
+    expect(krwMn(2_311_700)).toBe("₩2.31tn");
+    expect(krwMn(-209_278)).toBe("−₩209.3bn");
+    expect(krwMn(880)).toBe("₩880mn");
+  });
+
+  it("names quarters the way the board does, and lists in English", () => {
+    expect(quarterName("2026-Q3")).toBe("Q3 2026");
+    expect(quarterName(null)).toBe("—");
+    expect(andList(["Europe"])).toBe("Europe");
+    expect(andList(["Europe", "Other"])).toBe("Europe and Other");
+    expect(andList(["A", "B", "C"])).toBe("A, B and C");
+    expect(ppNum(-11.23)).toBe("−11.2");
+  });
+
+  it("shortens a disclosed label to its English head for a legend", () => {
+    expect(shortLineLabel("Korea (한국)")).toBe("Korea");
+    expect(shortLineLabel("Korea parent, Cosmax Inc. (코스맥스㈜, separate)")).toBe("Korea parent");
+    expect(shortLineLabel("Asia: Japan, Southeast Asia (아시아)")).toBe("Asia");
+    expect(shortLineLabel("Non-cosmetics segments: pharma (HK inno.N), food, packaging (Yonwoo)")).toBe("Non-cosmetics segments");
+    expect(shortLineLabel("ASEAN (in 기타 국가; company factsheet)")).toBe("ASEAN");
+    expect(shortLineLabel("Greater China / North Asia")).toBe("Greater China / North Asia");
+    expect(shortLineLabel("EMEA")).toBe("EMEA");
+  });
+});
+
+describe("the revenue mix bar", () => {
+  it("draws every company's latest period as shares of its positive lines, in declared order", () => {
+    for (const e of FULL.companies) {
+      const bar = mixBar(e.fold);
+      expect(bar.period, e.companyId).toBe(e.fold.current.label);
+      expect(bar.segments.reduce((s, x) => s + x.share, 0), e.companyId).toBeCloseTo(1, 9);
+      const declared = e.fold.lines.filter((l) => l.krw.current > 0).map((l) => l.id);
+      expect(bar.segments.map((s) => s.id), e.companyId).toEqual(declared);
+    }
+  });
+
+  it("fills compared lines on a lightness ramp, darkest first, and outlines the rest", () => {
+    const bar = mixBar(by(FULL, "apr").fold);
+    const cmp = bar.segments.filter((s) => s.compared);
+    expect(cmp.map((s) => s.id)).toEqual(["north_america", "europe", "asia", "other"]);
+    for (let i = 1; i < cmp.length; i++) expect(cmp[i].opacity!).toBeLessThan(cmp[i - 1].opacity!);
+    expect(bar.segments.find((s) => s.id === "korea")).toMatchObject({ compared: false, opacity: null });
+    expect(bar.comparedShare).toBeCloseTo(1 - 63_315 / 767_533, 9);
+  });
+
+  it("says, in USD, what a negative line it cannot draw was", () => {
+    const bar = mixBar(by(FULL, "cosmax").fold);
+    expect(bar.segments.some((s) => s.id === "elimination")).toBe(false);
+    expect(bar.grossNote).toMatch(/^Shares of the positive lines' gross sum; inter-segment elimination \(−\$\d+mn\) cannot be drawn as a share and is left out\.$/);
+    expect(mixBar(by(FULL, "apr").fold).grossNote).toBeNull();
+  });
+
+  it("names the largest segments in a one-line legend and counts the rest", () => {
+    const leg = mixLegend(mixBar(by(FULL, "dalba-global").fold));
+    expect(leg.top.map((s) => s.short)).toEqual(["Korea", "Japan", "United States"]);
+    expect(leg.more).toBe(mixBar(by(FULL, "dalba-global").fold).segments.length - 3);
+  });
+});
+
+describe("market cells", () => {
+  const read = (over: Partial<MarketRead>): MarketRead => ({ growth: null, weighted: false, groups: [], ...over });
+
+  it("print a rate when there is one", () => {
+    expect(marketCellOf(read({ growth: 0.268 }))).toMatchObject({ value: 0.268, text: "+26.8%", caution: false });
+  });
+
+  it("are amber when a read gap, a missing feed or a code change withholds them — and neutral for a small base", () => {
+    const w = (kind: "unread" | "unavailable" | "definition_break" | "small_base") => marketCellOf(read({ withheld: { kind, text: `why ${kind}`, gaps: ["EU-27: 26 of 27 read in May 2026"] } }));
+    expect(w("unread")).toMatchObject({ text: "withheld", caution: true, title: "why unread", gaps: ["EU-27: 26 of 27 read in May 2026"] });
+    expect(w("unavailable")).toMatchObject({ text: "not available", caution: true });
+    expect(w("definition_break")).toMatchObject({ text: "not comparable", caution: true });
+    expect(w("small_base")).toMatchObject({ text: "small base", caution: false });
+  });
+
+  it("say why a line is not compared, neutrally", () => {
+    const korea = by(FULL, "apr").fold.lines.find((l) => l.id === "korea")!;
+    expect(marketCell(korea)).toMatchObject({ text: "not compared", caution: false });
+    const canada = by(FULL, "silicon2").fold.lines.find((l) => l.id === "canada")!;
+    expect(marketCell(canada)).toMatchObject({ text: "no comparator", caution: false });
+    expect(marketCell(canada).title).toMatch(/no export region represents it/);
+  });
+});
+
+describe("the row", () => {
+  it("prints the identity's three numbers from the fold, unchanged", () => {
+    const e = by(FULL, "cosmax");
+    const m = mixCell(e);
+    expect(m.state).toBe("ok");
+    expect(m.marketGrowth).toBe(e.fold.mix!.marketGrowth);
+    expect(m.outgrowthPp).toBe(e.fold.mix!.outgrowthPp);
+    expect(m.weights).toBe("at H1 2025 mix");
+    expect(m.linesText).toBe("1 of 1 line read");
+    expect(m.caution).toBe(false);
+    const g = rowModel(e).companyGrowth;
+    expect(g.usd).toBe(e.fold.mix!.company.usd.growth);
+    expect(g.scope).toMatch(/^\d+% of H1 2025 revenue$/);
+    // company growth = market growth at its mix + outgrowth, exactly.
+    expect(g.usd! * 100).toBeCloseTo(m.marketGrowth! * 100 + m.outgrowthPp!, 9);
+  });
+
+  it("withholds the mix in amber, counting the lines read and naming every gap", () => {
+    const e = by(PARTIAL, "silicon2");
+    const m = mixCell(e);
+    expect(m).toMatchObject({ state: "withheld", marketGrowth: null, outgrowthPp: null, reason: "Withheld", caution: true });
+    const cmp = e.fold.lines.filter((l) => l.compared);
+    const read = cmp.filter((l) => l.market?.growth != null).length;
+    expect(read).toBeLessThan(cmp.length);
+    expect(m.linesText).toBe(`${read} of ${cmp.length} lines read`);
+    expect(m.title).toMatch(/EU-27: 26 of 27 read in May 2026/);
+    // The company's own growth is still there: it is not what was unread.
+    expect(rowModel(e).companyGrowth.usd).not.toBeNull();
+  });
+
+  it("is neutral, not amber, for a company that discloses no regional split", () => {
+    const e = by(FULL, "ifamily-sc");
+    expect(mixCell(e)).toMatchObject({ state: "not_disclosed", reason: "Regional split not disclosed", caution: false });
+    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "total revenue", usd: e.fold.total.usd.growth });
+    expect(nowcastCell(e.nowcast)).toMatchObject({ caution: false, sub: "no regional mix to weigh", value: null });
+    expect(rowCautions(e)).toEqual([]);
+  });
+
+  it("says when the market is in but USD growth is not, in amber", () => {
+    const p = payload({ fx: fxMap((label) => (label === "H1 2025" ? null : 1400)) });
+    const e = by(p, "cosmax");
+    expect(mixCell(e)).toMatchObject({ state: "no_usd", caution: true, outgrowthPp: null });
+    expect(rowCautions(e).map((c) => c.label)).toContain("FX withheld");
+    expect(rowModel(e).companyGrowth.reason).toBe("USD/KRW average not available");
+  });
+});
+
+describe("the quarter-so-far cell", () => {
+  it("reads its markets at the latest mix, with how many months are in", () => {
+    const c = nowcastCell(by(FULL, "cosmax").nowcast);
+    expect(c).toMatchObject({ head: "Q3 2026 so far", sub: "its markets · 2 of 3 months", caution: false });
+    expect(c.value).toBe(by(FULL, "cosmax").nowcast!.marketGrowth);
+    expect(c.title).toMatch(/A market reading, not a revenue estimate\./);
+  });
+
+  it("is withheld in amber when a line's newest months are not fully read", () => {
+    // Germany unread for July 2026, inside Q3.
+    const p = payload({ skip: (partner, _hs, period) => partner === "DE" && period === "2026-07" });
+    const c = nowcastCell(by(p, "silicon2").nowcast);
+    expect(c.caution).toBe(true);
+    expect(c.value).toBeNull();
+    expect(c.sub).toMatch(/^withheld · \d+ of \d+ lines read · 2 of 3 months$/);
+    expect(c.title).toMatch(/EU-27/);
+  });
+
+  it("is amber when exports could not be read at all", () => {
+    expect(nowcastCell(null, "Export store could not be read: boom")).toMatchObject({ caution: true, sub: "exports not available", title: "Export store could not be read: boom" });
+  });
+});
+
+describe("row cautions — situational only", () => {
+  it("flag VT's derived shares, LG H&H's weak export links and CLIO's weak EMEA link", () => {
+    expect(rowCautions(by(FULL, "vt")).map((c) => c.label)).toContain("Derived shares");
+    expect(rowCautions(by(FULL, "lg-hnh")).map((c) => c.label)).toContain("2 weak export links");
+    expect(rowCautions(by(FULL, "clio")).map((c) => c.label)).toContain("Weak export link");
+  });
+
+  it("flag nothing for an ODM read in full: the World proxy is the stated method, not a caution", () => {
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(rowCautions(by(FULL, id)), id).toEqual([]);
+  });
+
+  it("flag a comparison that is composite only", () => {
+    const d = testDriver([line("a", ["JP", "CN"], 10_000, 12_000), line("b", ["EU27", "UK"], 10_000, 11_000), line("korea", [], 10_000, 10_000)]);
+    const p = buildCompaniesPayload({
+      now: NOW,
+      drivers: [d],
+      exports: { ctx: marketContext(syntheticCells("2025-01", "2026-08", GROWTH)), source: "banked", banner: null, state: "current", message: "", behind: false, readFailed: false },
+      fx: fxMap(),
+      prices: { result: null, failed: [] },
+    });
+    const labels = rowCautions(p.companies[0]).map((c) => c.label);
+    expect(labels).toContain("Composite only");
+    expect(labels).toContain("Price not read");
+  });
+
+  it("flag a price read that failed, or a price caution from the fold", () => {
+    const p = payload({ prices: { result: null, error: "no KRX session calendar", failed: [] } });
+    expect(rowCautions(by(p, "apr"))).toContainEqual({ label: "Price not read", title: "no KRX session calendar" });
+    const flagged = { ...PRICES, members: PRICES.members.map((m) => (m.symbol === "114840.KQ" ? { ...m, flags: [{ kind: "break", caution: true, text: "An unadjusted corporate action." }] } : m)) } as unknown as EquityIndexResult;
+    expect(rowCautions(by(payload({ prices: { result: flagged, failed: [] } }), "ifamily-sc"))).toContainEqual({ label: "Price data note", title: "An unadjusted corporate action." });
+  });
+});
+
+describe("the driver card's sentence", () => {
+  it("is the fold's own sentence when every number is in", () => {
+    expect(readsAs(by(FULL, "cosmax"))).toEqual(by(FULL, "cosmax").fold.readsAs);
+  });
+
+  it("says what is withheld and that nothing is estimated, with the numbers that are in", () => {
+    const e = by(PARTIAL, "silicon2");
+    const t = readsAs(e).text;
+    expect(t).toMatch(/^Silicon2's revenue in its export-linked regions rose \d+\.\d% in USD \(H1 2026 against H1 2025\)\. /);
+    expect(t).toMatch(/Market growth at its H1 2025 mix is withheld until every destination behind EU has been read; nothing is estimated in the meantime\.$/);
+  });
+
+  it("says plainly that iFamily SC discloses no regional split", () => {
+    expect(readsAs(by(FULL, "ifamily-sc")).text).toMatch(/^iFamily SC discloses no regional revenue split, so there is no mix to weigh exports by\. Its total revenue (rose|fell) /);
+  });
+
+  it("never carries a verdict word, for any company, complete or partial", () => {
+    for (const p of [FULL, PARTIAL]) {
+      for (const e of p.companies) {
+        const r = readsAs(e);
+        expect(`${r.text} ${r.limit ?? ""}`, e.companyId).not.toMatch(VERDICT);
+      }
+    }
+    expect(COMPANIES_LEDE).not.toMatch(VERDICT);
+    expect(ODM_NOTE).not.toMatch(VERDICT);
+  });
+
+  it("states the method's identity in the tab header", () => {
+    expect(COMPANIES_LEDE).toMatch(/market growth at its mix/);
+    expect(COMPANIES_LEDE).toMatch(/outgrowth, the difference in percentage points/);
+    expect(ODM_NOTE).toMatch(/World/);
+  });
+});
+
+describe("the card's sum row", () => {
+  it("prints the fold's own totals, which the lines' contributions add up to", () => {
+    for (const e of FULL.companies.filter((c) => c.fold.mix?.comparedLines)) {
+      const t = contributionTotals(e.fold)!;
+      const cmp = e.fold.lines.filter((l) => l.compared);
+      const sum = (k: "companyPp" | "marketPp" | "outgrowthPp") => cmp.reduce((s, l) => s + l.contribution![k]!, 0);
+      expect(sum("companyPp"), e.companyId).toBeCloseTo(t.companyPp!, 9);
+      expect(sum("marketPp"), e.companyId).toBeCloseTo(t.marketPp!, 9);
+      expect(sum("outgrowthPp"), e.companyId).toBeCloseTo(t.outgrowthPp!, 9);
+    }
+    expect(contributionTotals(by(FULL, "ifamily-sc").fold)).toBeNull();
+  });
+
+  it("keeps the company side and withholds the market side when a line is unread", () => {
+    const t = contributionTotals(by(PARTIAL, "silicon2").fold)!;
+    expect(t.companyPp).not.toBeNull();
+    expect(t.marketPp).toBeNull();
+    expect(t.outgrowthPp).toBeNull();
+  });
+});
+
+describe("FX text", () => {
+  it("names the rate, the closes behind it and the source — or the reason it is withheld, in amber", () => {
+    const s = SPANS[0];
+    expect(fxText(fxAt(1481.558, s), "H1 2026")).toEqual({ text: "H1 2026: ₩1,481.6 per US$, mean of 120 daily closes (Yahoo KRW=X).", caution: false });
+    expect(fxText(fxAt(null, s, "the period has not ended"), "H1 2026")).toEqual({ text: "H1 2026: withheld — the period has not ended", caution: true });
+    expect(fxText(null, "H1 2026").caution).toBe(true);
+  });
+});
+
+describe("the sparkline's geometry", () => {
+  it("keeps the 100 start line in view and puts both ends on the same x", () => {
+    const g = sparkGeometry([100, 110, 120], [100, 105, 103], 100, 30);
+    expect(g.stock.startsWith("M")).toBe(true);
+    expect(g.index!.startsWith("M")).toBe(true);
+    expect(g.y100).toBeGreaterThanOrEqual(0);
+    expect(g.y100).toBeLessThanOrEqual(30);
+    expect(g.end.stockY!).toBeLessThan(g.end.indexY!); // higher value, higher on screen
+  });
+
+  it("lifts the pen over a gap, and survives a flat line or a missing index", () => {
+    const g = sparkGeometry([null, 100, 100, null, 100], null, 100, 30);
+    expect(g.stock.match(/M/g)).toHaveLength(2);
+    expect(g.index).toBeNull();
+    expect(Number.isFinite(g.y100)).toBe(true);
+  });
+});
+
+describe("every row can open its Reference profile", () => {
+  it("because every declared company is in the universe map", () => {
+    const ids = new Set(KBEAUTY_COMPANIES.map((c) => c.id));
+    for (const d of COMPANY_DRIVERS) expect(ids.has(d.companyId), d.companyId).toBe(true);
+  });
+});

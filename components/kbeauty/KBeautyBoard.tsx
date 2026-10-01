@@ -134,7 +134,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {tab === "overview" && <OverviewPanel />}
           {tab === "shelf" && <ShelfPanel view={shelfView} setView={setShelfView} onSelect={onSelect} />}
           {tab === "exports" && <ExportsPanel />}
-          {tab === "companies" && <CompaniesPanel />}
+          {tab === "companies" && <CompaniesPanel onSelect={onSelect} />}
           {tab === "unmapped" && <UnmappedPanel />}
         </div>
       </div>

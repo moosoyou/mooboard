@@ -220,6 +220,50 @@ describe("the equity index panel", () => {
 });
 
 /**
+ * The Companies tab: blue only for the ticker, green/red only for a
+ * DIFFERENCE (outgrowth, excess return) and only through `moveText`, amber
+ * only where a read is situationally weak — decided in companiesView.ts, not
+ * by a hand-written class. The sparkline and the revenue mix bar are
+ * neutral: a stock line in a signal hue would claim a move, a region in a
+ * hue would claim a meaning the board has no hue left for.
+ */
+describe("the Companies panel", () => {
+  const src = fs.readFileSync(path.join(COMPONENTS, "CompaniesPanel.tsx"), "utf8");
+  const view = fs.readFileSync(path.join(ROOT, "lib/kbeauty/companiesView.ts"), "utf8");
+
+  it("chips its tickers with the shared ticker chip, and spends blue nowhere else", () => {
+    expect(src).toMatch(/TICKER_CHIP/);
+    expect(src).not.toMatch(/const TICKER_CHIP\b/);
+    expect(src).not.toMatch(/\b(?:text|bg|fill|stroke|border|ring|outline)-tradable|--tradable|markTone|MARK_TONE|railShadow/);
+  });
+
+  it("draws the sparkline and the mix bar without a signal hue", () => {
+    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
+    expect(src).not.toMatch(/var\(--(up|down|tradable|caution)/);
+    expect(src).toMatch(/className="stroke-text"/); // the stock
+    expect(src).toMatch(/stroke-text-faint[^>]*strokeDasharray/); // its index, dashed grey
+    expect(src).toMatch(/color-mix\(in srgb, var\(--text\)/); // the bar's one-grey ramp
+  });
+
+  it("colours differences only through moveText, and never writes a movement class by hand", () => {
+    expect(src).toMatch(/moveText\(/);
+    expect(src).not.toMatch(/["'`\s]text-(up|down)\b/);
+    expect(view).not.toMatch(/text-(up|down)\b/);
+  });
+
+  it("keeps interface state on accent-2 and never colours a number with it", () => {
+    expect(src).toMatch(/accent-2/);
+    expect(src).not.toMatch(/text-accent-2[^"`]*"[^>]*>\s*\{(?:pct|pp|usdMn)\(/);
+  });
+
+  it("decides caution in the view module, so the rules are tested", () => {
+    for (const k of ["caution: true", "caution: false"]) expect(view).toContain(k);
+    // The panel reads the flag; it does not invent one from a value.
+    expect(src).not.toMatch(/text-caution[^}]*(?:< 0|> 0)/);
+  });
+});
+
+/**
  * The accessibility claims in globals.css, computed rather than asserted.
  * Text shades must clear WCAG 4.5:1 on the panel they sit on and mark shades
  * 3:1, in BOTH themes — light mode needs its own darker text shades precisely
