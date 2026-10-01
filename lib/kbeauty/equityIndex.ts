@@ -140,6 +140,13 @@ export interface IndexInput {
   benchmarks: BenchmarkIn[];
   members: MemberIn[];
   lines: LineDef[];
+  /**
+   * Also return each member's daily closes (`MemberRow.series`). Off by
+   * default: the equity-index route serves five years of sessions and does
+   * not draw members one by one, so it would ship ~20k numbers nobody reads.
+   * The Companies route turns it on to draw each stock against its own index.
+   */
+  memberSeries?: boolean;
 }
 
 export type PeriodId = "mom" | "qoq" | "ytd" | "yoy" | "1m" | "3m" | "6m" | "1y";
@@ -188,6 +195,22 @@ export interface MemberRow {
   /** `sessions`: how many KRX sessions the move spans (1 = consecutive closes). */
   breaks: { date: string; sessions: number; move: number; outFrom: string; outTo: string }[];
   flags: MemberFlag[];
+  /** Only with `IndexInput.memberSeries`. */
+  series?: MemberSeries;
+}
+
+/**
+ * A member's closes on the index's own basis, for drawing it against a
+ * benchmark: the carried close on every session of `dates` (null before its
+ * first close on or after listing), and EVERY ±30% break the fold found —
+ * including ones before the member was first held, which `breaks` leaves out
+ * because they cost the index nothing. A chart that rebases across a break
+ * would draw an unadjusted split as a price move, so a caller starts after
+ * the last break inside its window.
+ */
+export interface MemberSeries {
+  closes: (number | null)[];
+  breakDates: string[];
 }
 
 export interface LineOut {
@@ -914,6 +937,7 @@ export function computeEquityIndex(input: IndexInput): EquityIndexResult {
       lastBar: sessions[p.lastReal],
       breaks,
       flags,
+      ...(input.memberSeries ? { series: { closes: slice(p.carried), breakDates: p.breaks.map((b) => sessions[b.index]) } } : {}),
     };
   });
 

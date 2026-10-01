@@ -13,11 +13,13 @@ import {
   nowcast,
   nowcastAsOf,
   quarterMonths,
+  sparkWindow,
   stockExcess,
+  stockSpark,
   trackRecordMonths,
   type CompaniesParts,
 } from "../companyFold";
-import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
+import { PERIOD_IDS, computeEquityIndex, type DailyBar, type EquityIndexResult, type MemberIn } from "../equityIndex";
 import { BASES } from "../tradeCodes";
 import { NAMED_PARTNERS } from "../tradeRegions";
 import type { TradeVintage } from "../tradeTypes";
@@ -485,6 +487,96 @@ describe("stock against its own index", () => {
 
   it("uses only periods the price fold defines", () => {
     for (const id of EXCESS_PERIODS) expect(PERIOD_IDS).toContain(id);
+  });
+});
+
+/**
+ * The 1Y sparkline, on a real price fold: weekdays Jan 2025 to Mar 2026, so
+ * the 1Y window (5 Mar 2025 to 5 Mar 2026) sits inside the fetched history.
+ */
+describe("the 1Y sparkline", () => {
+  const days: string[] = [];
+  for (let t = Date.parse("2025-01-02T00:00:00Z"); t <= Date.parse("2026-03-05T00:00:00Z"); t += 86_400_000) {
+    const w = new Date(t).getUTCDay();
+    if (w !== 0 && w !== 6) days.push(new Date(t).toISOString().slice(0, 10));
+  }
+  const series = (f: (d: string, i: number) => number, from = ""): DailyBar[] => days.filter((d) => d >= from).map((d, i) => ({ date: d, close: f(d, i) }));
+  const mem = (symbol: string, bars: DailyBar[], listedOn = "2000-01-01"): MemberIn => ({ symbol, companyId: symbol, name: symbol, basket: "new_wave", listedOn, bars });
+  const i0 = days.indexOf("2025-03-05");
+  // A steady climb from the window's first session: +0.4 a session for UP,
+  // +0.1% of the start a session for KOSPI — never near the ±30% limit.
+  const ramp = (start: number, step: number) => (_: string, i: number) => (i < i0 ? start : start + (i - i0) * step);
+  const fold = (memberSeries = true, kospi: DailyBar[] | null = series(ramp(1000, 1))) =>
+    computeEquityIndex({
+      baseDate: days[0],
+      closedThrough: days[days.length - 1],
+      holidays: { dates: new Set(), horizon: { start: 2030, end: 2030 } },
+      // KOSDAQ is read in every case, so the session calendar always exists.
+      benchmarks: [
+        { symbol: "^KS11", label: "KOSPI", bars: kospi },
+        { symbol: "^KQ11", label: "KOSDAQ", bars: series(() => 900) },
+      ],
+      members: [
+        mem("UP.KS", series(ramp(100, 0.4))),
+        // An unadjusted 2:1 on 2025-09-01, inside the window.
+        mem("BRK.KS", series((d) => (d >= "2025-09-01" ? 50 : 100))),
+        // Lists on 2025-06-02, inside the window.
+        mem("NEW.KS", series(() => 100, "2025-06-02"), "2025-06-02"),
+      ],
+      lines: [{ id: "all", label: "All", basket: null, minMembersAtBase: 1, benchmark: "^KS11" }],
+      memberSeries,
+    });
+  const r = fold();
+
+  it("spans the 1Y excess period, start to latest close", () => {
+    const w = sparkWindow(r)!;
+    expect(w.dates[0]).toBe(r.periods.find((p) => p.id === "1y")!.from);
+    expect(w.dates.at(-1)).toBe(r.asOf);
+  });
+
+  it("rebases the stock and its index to 100 on the first session, so the end gap is the 1Y excess", () => {
+    const sp = stockSpark(r, "UP.KS", "^KS11")!;
+    expect(sp.from).toBe(sparkWindow(r)!.dates[0]);
+    expect(sp.stock[0]).toBe(100);
+    expect(sp.index![0]).toBe(100);
+    const n = sparkWindow(r)!.dates.length - 1;
+    expect(sp.stock.at(-1)).toBeCloseTo(100 + n * 0.4, 1);
+    expect(sp.index!.at(-1)).toBeCloseTo(100 + n * 0.1, 1);
+    const m = r.members.find((x) => x.symbol === "UP.KS")!;
+    const b = r.benchmarks[0];
+    expect(sp.stock.at(-1)! - sp.index!.at(-1)!).toBeCloseTo((m.returns["1y"]! - b.returns["1y"]!) * 100, 1);
+    expect(sp.startNote).toBeUndefined();
+  });
+
+  it("starts after a break inside the year, in the caution hue, rather than draw a split as a crash", () => {
+    const sp = stockSpark(r, "BRK.KS", "^KS11")!;
+    expect(sp.from).toBe("2025-09-01");
+    expect(sp.stock[sparkWindow(r)!.dates.indexOf("2025-09-01")]).toBe(100);
+    expect(sp.stock[0]).toBeNull();
+    expect(Math.min(...sp.stock.filter((v): v is number => v != null))).toBe(100);
+    expect(sp.startNote).toMatchObject({ caution: true });
+    expect(sp.startNote!.text).toMatch(/1 Sep 2025.*±30%/);
+  });
+
+  it("starts at the first close of a listing inside the year, neutrally", () => {
+    const sp = stockSpark(r, "NEW.KS", "^KS11")!;
+    expect(sp.from).toBe("2025-06-02");
+    expect(sp.startNote).toMatchObject({ caution: false });
+  });
+
+  it("draws the stock alone when its index was not read, and nothing without member closes", () => {
+    const sp = stockSpark(fold(true, null), "UP.KS", "^KS11")!;
+    expect(sp.index).toBeNull();
+    expect(sp.stock[0]).toBe(100);
+    expect(stockSpark(fold(false), "UP.KS", "^KS11")).toBeNull();
+    expect(stockSpark(null, "UP.KS", "^KS11")).toBeNull();
+    expect(stockSpark(r, "NOPE.KS", "^KS11")).toBeNull();
+  });
+
+  it("rides on the stock excess, and the payload names the window once", () => {
+    const apr = { ...driverById("apr")!, ticker: "UP.KS" };
+    expect(stockExcess(r, apr).spark?.from).toBe(sparkWindow(r)!.dates[0]);
+    expect(stockExcess(null, apr, "no calendar").spark).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ import {
   type MonthSpan,
   type RevenueLine,
 } from "./companyDrivers";
-import type { EquityIndexResult, PeriodId } from "./equityIndex";
+import { niceDate, type EquityIndexResult, type PeriodId } from "./equityIndex";
 import type { FxAverage } from "./fx";
 import { SMALL_BASE_USD, destinationSeries, indexCells, latestComplete, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
@@ -792,7 +792,74 @@ export interface StockExcess {
   }[];
   /** Situational flags from the price fold (an unadjusted corporate action, a stale price). */
   cautions: string[];
+  /** The stock against its index over the 1Y window, both 100 at its start; null when not drawable. */
+  spark: StockSpark | null;
   error?: string;
+}
+
+/**
+ * The 1Y sparkline: the stock and its own exchange index, both rebased to 100
+ * on the first session drawn, on the sessions of `CompaniesPayload.prices.spark`.
+ * Drawn on the same carried closes the excess returns come from, so the gap
+ * between the two lines at the right-hand end is the 1Y excess (to the
+ * rounding of the drawn levels, one decimal).
+ */
+export interface StockSpark {
+  /** First session drawn: the 1Y start, or later — see `startNote`. */
+  from: string;
+  /** Aligned to the window's dates; null before `from`. */
+  stock: (number | null)[];
+  /** Null when the index was not read: the stock is still drawn, alone. */
+  index: (number | null)[] | null;
+  /**
+   * Why the line starts after the window does. A listing inside the year is
+   * neutral (the rule working); a ±30% break is a caution, since the year
+   * before it cannot be drawn on the same basis — rebasing across it would
+   * show an unadjusted split as a crash.
+   */
+  startNote?: { text: string; caution: boolean };
+}
+
+/** The sessions of the 1Y excess period, start to latest close, or null when the fold does not define one. */
+export function sparkWindow(result: EquityIndexResult | null): { from: number; to: number; dates: string[] } | null {
+  const p = result?.periods.find((x) => x.id === "1y");
+  if (!result?.dates || !p?.from || !p.to) return null;
+  const from = result.dates.indexOf(p.from);
+  const to = result.dates.indexOf(p.to);
+  if (from < 0 || to <= from) return null;
+  return { from, to, dates: result.dates.slice(from, to + 1) };
+}
+
+/** Fewer sessions than this and there is no line worth drawing. */
+const SPARK_MIN_SESSIONS = 5;
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+export function stockSpark(result: EquityIndexResult | null, ticker: string, benchSymbol: string): StockSpark | null {
+  const w = sparkWindow(result);
+  const m = result?.members.find((x) => x.symbol === ticker);
+  const closes = m?.series?.closes;
+  if (!w || !result || !m || !closes) return null;
+  let s = w.from;
+  let startNote: StockSpark["startNote"];
+  while (s <= w.to && closes[s] == null) s++;
+  if (s > w.to) return null;
+  if (s > w.from) startNote = { text: `Drawn from ${niceDate(result.dates[s])}, its first close inside the year.`, caution: false };
+  const breaks = m.series!.breakDates.map((d) => result.dates.indexOf(d)).filter((i) => i > s && i <= w.to);
+  if (breaks.length) {
+    s = Math.max(...breaks);
+    startNote = {
+      text: `Drawn from ${niceDate(result.dates[s])}: the close moved beyond KRX's ±30% daily limit that day — an unadjusted corporate action — so the months before it are not on the same basis.`,
+      caution: true,
+    };
+  }
+  if (w.to - s + 1 < SPARK_MIN_SESSIONS) return null;
+  const range = Array.from({ length: w.to - w.from + 1 }, (_, k) => w.from + k);
+  const base = closes[s]!;
+  const stock = range.map((i) => (i < s || closes[i] == null ? null : round1((closes[i]! / base) * 100)));
+  const bl = result.benchmarks.find((b) => b.symbol === benchSymbol)?.levels ?? null;
+  const bBase = bl?.[s];
+  const index = bl && bBase != null && bBase > 0 ? range.map((i) => (i < s || bl[i] == null ? null : round1((bl[i]! / bBase) * 100))) : null;
+  return { from: result.dates[s], stock, index, ...(startNote ? { startNote } : {}) };
 }
 
 /**
@@ -805,7 +872,7 @@ export interface StockExcess {
  */
 export function stockExcess(result: EquityIndexResult | null, driver: CompanyDriver, failure?: string): StockExcess {
   const benchmark = EXCHANGE_BENCHMARK[driver.exchange];
-  const out: StockExcess = { ticker: driver.ticker, exchange: driver.exchange, benchmark, asOf: result?.asOf ?? null, periods: [], cautions: [] };
+  const out: StockExcess = { ticker: driver.ticker, exchange: driver.exchange, benchmark, asOf: result?.asOf ?? null, periods: [], cautions: [], spark: stockSpark(result, driver.ticker, benchmark.symbol) };
   if (!result) return { ...out, error: failure ?? "the price fold did not run" };
   const defs = result.periods.filter((p) => EXCESS_PERIODS.includes(p.id));
   const member = result.members.find((m) => m.symbol === driver.ticker);
@@ -881,7 +948,13 @@ export interface CompaniesPayload {
     latestBanked: Period | null;
   };
   fx: FxAverage[];
-  prices: { asOf: string | null; failed: string[]; error?: string };
+  prices: {
+    asOf: string | null;
+    failed: string[];
+    error?: string;
+    /** The sessions every company's `stock.spark` is aligned to: the 1Y window. Null when no price fold ran. */
+    spark: { from: string; to: string; dates: string[] } | null;
+  };
   companies: CompanyEntry[];
 }
 
@@ -956,7 +1029,15 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
     method: COMPANIES_METHOD,
     exports: { source: ex.source, banner: ex.banner, state: ex.state, message: ex.message, latestBanked: ex.ctx?.latestComplete ?? null },
     fx: [...fxSeen].map((k) => fx.get(k)).filter((f): f is FxAverage => !!f),
-    prices: { asOf: prices.result?.asOf ?? null, failed: prices.failed, ...(prices.error ? { error: prices.error } : {}) },
+    prices: {
+      asOf: prices.result?.asOf ?? null,
+      failed: prices.failed,
+      ...(prices.error ? { error: prices.error } : {}),
+      spark: (() => {
+        const w = sparkWindow(prices.result);
+        return w ? { from: w.dates[0], to: w.dates[w.dates.length - 1], dates: w.dates } : null;
+      })(),
+    },
     companies,
   };
 }

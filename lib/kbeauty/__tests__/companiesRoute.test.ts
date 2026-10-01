@@ -111,6 +111,14 @@ describe("companies route", () => {
     const clio = body.companies.find((c: { companyId: string }) => c.companyId === "clio");
     expect(clio.stock.benchmark.symbol).toBe("^KQ11");
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "ifamily-sc").fold.disclosure).toBe("not_disclosed");
+    // The 1Y sparkline: one window for the payload, every company drawn on it.
+    expect(body.prices.spark.to).toBe("2026-10-02");
+    expect(body.prices.spark.dates[0]).toBe(body.prices.spark.from);
+    expect(body.prices.spark.from).toBe(apr.stock.periods.find((p: { id: string }) => p.id === "1y").from);
+    for (const c of body.companies) {
+      expect(c.stock.spark.stock, c.companyId).toHaveLength(body.prices.spark.dates.length);
+      expect(c.stock.spark.index, c.companyId).toHaveLength(body.prices.spark.dates.length);
+    }
   });
 
   it("reads a finished period's USD/KRW average once per server instance", async () => {

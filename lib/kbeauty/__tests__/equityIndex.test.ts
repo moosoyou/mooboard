@@ -71,6 +71,7 @@ function run(p: Partial<IndexInput> & { sessions: string[]; members: MemberIn[] 
     benchmarks: p.benchmarks ?? [bench(p.sessions)],
     members: p.members,
     lines: p.lines ?? LINES,
+    memberSeries: p.memberSeries,
   });
 }
 const levelOn = (r: ReturnType<typeof run>, id: string, d: string) => r.lines.find((l) => l.id === id)!.levels[r.dates.indexOf(d)];
@@ -446,6 +447,50 @@ describe("the ±30% rule", () => {
     const r3 = run({ sessions: Q1, members: [member("A", "2000-01-01", A)] });
     expect(r3.lines[0].flat).toEqual([{ from: "2024-01-31", to: "2024-02-29" }]);
     expect(levelOn(r3, "new_wave", "2024-02-29")).toBe(100);
+  });
+});
+
+/**
+ * The Companies tab draws each stock against its own index, so it asks the
+ * fold for each member's closes. Opt-in: the equity-index route would ship
+ * five years of every member's closes for nothing.
+ */
+describe("member series, on request", () => {
+  // H halves on Jan 22, before it is first held (it lists Jan 15 and joins
+  // Jan 31): `breaks` leaves that out because it costs the index nothing, but
+  // a chart rebased across it would draw a crash.
+  const H = bars(Q1.filter((d) => d >= "2024-01-15"), (d) => (d >= "2024-01-22" ? 50 : 100));
+  const A = bars(Q1, (d, i) => 100 + i);
+  const members = [member("A", "2000-01-01", A), member("H", "2024-01-15", H)];
+
+  it("is absent unless asked for", () => {
+    const r = run({ sessions: Q1, members });
+    expect(r.members.every((m) => m.series === undefined)).toBe(true);
+  });
+
+  it("carries each member's close on every session of `dates`, null before its first close", () => {
+    const r = run({ sessions: Q1, members, memberSeries: true });
+    const a = r.members.find((m) => m.symbol === "A")!;
+    const h = r.members.find((m) => m.symbol === "H")!;
+    expect(a.series!.closes).toHaveLength(r.dates.length);
+    expect(a.series!.closes[0]).toBe(100);
+    expect(a.series!.closes.at(-1)).toBe(100 + Q1.length - 1);
+    expect(h.series!.closes[r.dates.indexOf("2024-01-12")]).toBeNull();
+    expect(h.series!.closes[r.dates.indexOf("2024-01-15")]).toBe(100);
+  });
+
+  it("names every break, including one before the member was first held", () => {
+    const r = run({ sessions: Q1, members, memberSeries: true });
+    const h = r.members.find((m) => m.symbol === "H")!;
+    expect(h.breaks).toEqual([]);
+    expect(h.series!.breakDates).toEqual(["2024-01-22"]);
+  });
+
+  it("changes nothing else", () => {
+    const off = run({ sessions: Q1, members });
+    const on = run({ sessions: Q1, members, memberSeries: true });
+    expect(on.lines).toEqual(off.lines);
+    expect(on.members.map(({ series: _s, ...m }) => m)).toEqual(off.members);
   });
 });
 

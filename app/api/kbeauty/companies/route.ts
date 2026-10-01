@@ -237,6 +237,8 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
       benchmarks,
       members: memberIn,
       lines: [{ id: "all", label: "All members", basket: null, minMembersAtBase: 1, benchmark: "^KS11" }],
+      // Each member's closes, for the 1Y stock-vs-its-index sparkline.
+      memberSeries: true,
     });
   } catch (e) {
     priceError = e instanceof Error ? e.message : String(e);
