@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
 import {
+  COMPANIES_IDENTITY,
   COMPANIES_LEDE,
-  ODM_NOTE,
   andList,
+  comparedGrowthLabel,
+  companyGrowthCell,
   contributionTotals,
   fxText,
   krwMn,
@@ -14,9 +16,11 @@ import {
   mixCell,
   mixLegend,
   nowcastCell,
+  odmNote,
   ppNum,
   quarterName,
   readsAs,
+  regionsPhrase,
   rowCautions,
   rowModel,
   shortLineLabel,
@@ -100,6 +104,19 @@ describe("formatting", () => {
     expect(ppNum(-11.23)).toBe("−11.2");
   });
 
+  it("names export regions for a sentence, with the article where English needs one", () => {
+    expect(regionsPhrase([{ key: "US", label: "United States" }])).toBe("the United States");
+    expect(regionsPhrase([{ key: "JP", label: "Japan" }])).toBe("Japan");
+    expect(
+      regionsPhrase([
+        { key: "EU27", label: "EU-27" },
+        { key: "UK", label: "United Kingdom" },
+        { key: "ME", label: "Middle East" },
+        { key: "ROW", label: "Rest of world" },
+      ]),
+    ).toBe("EU-27, the United Kingdom, the Middle East and the rest of the world");
+  });
+
   it("shortens a disclosed label to its English head for a legend", () => {
     expect(shortLineLabel("Korea (한국)")).toBe("Korea");
     expect(shortLineLabel("Korea parent, Cosmax Inc. (코스맥스㈜, separate)")).toBe("Korea parent");
@@ -181,7 +198,8 @@ describe("the row", () => {
     expect(m.caution).toBe(false);
     const g = rowModel(e).companyGrowth;
     expect(g.usd).toBe(e.fold.mix!.company.usd.growth);
-    expect(g.scope).toMatch(/^\d+% of H1 2025 revenue$/);
+    expect(g.scope).toMatch(/^Korea entity · \d+% of H1 2025 revenue$/);
+    expect(g.total).toBe(e.fold.total.usd.growth);
     // company growth = market growth at its mix + outgrowth, exactly.
     expect(g.usd! * 100).toBeCloseTo(m.marketGrowth! * 100 + m.outgrowthPp!, 9);
   });
@@ -202,7 +220,9 @@ describe("the row", () => {
   it("is neutral, not amber, for a company that discloses no regional split", () => {
     const e = by(FULL, "ifamily-sc");
     expect(mixCell(e)).toMatchObject({ state: "not_disclosed", reason: "Regional split not disclosed", caution: false });
-    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "total revenue", usd: e.fold.total.usd.growth });
+    // No compared revenue, so no figure in the compared-growth column: the
+    // total sits on its own faint line, never in the column's place.
+    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "no regional split", usd: null, krw: null, total: e.fold.total.usd.growth, reason: null });
     expect(nowcastCell(e.nowcast)).toMatchObject({ caution: false, sub: "no regional mix to weigh", value: null });
     expect(rowCautions(e)).toEqual([]);
   });
@@ -296,13 +316,81 @@ describe("the driver card's sentence", () => {
       }
     }
     expect(COMPANIES_LEDE).not.toMatch(VERDICT);
-    expect(ODM_NOTE).not.toMatch(VERDICT);
+    for (const e of FULL.companies.filter((c) => c.record.kind === "odm")) expect(odmNote(e.fold), e.companyId).not.toMatch(VERDICT);
   });
 
   it("states the method's identity in the tab header", () => {
     expect(COMPANIES_LEDE).toMatch(/market growth at its mix/);
     expect(COMPANIES_LEDE).toMatch(/outgrowth, the difference in percentage points/);
-    expect(ODM_NOTE).toMatch(/World/);
+    expect(COMPANIES_IDENTITY).toBe("Compared revenue growth = market growth at its mix + outgrowth");
+  });
+});
+
+describe("compared revenue, never called the company's growth", () => {
+  it("prints the compared lines' growth with the filing's total beside it — they differ when a line is left out", () => {
+    // APR's Korea line has no export comparator, so its compared growth is not
+    // its total growth: the cell must carry both, labelled apart.
+    const e = by(FULL, "apr");
+    const g = companyGrowthCell(e);
+    expect(g.usd).toBe(e.fold.mix!.company.usd.growth);
+    expect(g.total).toBe(e.fold.total.usd.growth);
+    expect(g.usd).not.toBeCloseTo(g.total!, 3);
+    expect(g.scope).toMatch(/^\d+% of 2Q25 revenue$/);
+    expect(g.basis).toMatch(/^The 4 compared lines together, \d+% of 2Q25 revenue: the revenue the market comparison covers, not total revenue\.$/);
+    expect(comparedGrowthLabel(e)).toBe("Compared revenue growth");
+  });
+
+  it("says Korea entity for an ODM — plural for Cosmecca, which compares two", () => {
+    expect(companyGrowthCell(by(FULL, "cosmax")).basis).toMatch(/^The Korea entity only \(1 compared line\), \d+% of H1 2025 revenue/);
+    expect(comparedGrowthLabel(by(FULL, "cosmax"))).toBe("Korea-entity revenue growth");
+    expect(companyGrowthCell(by(FULL, "cosmecca")).scope).toMatch(/^Korea entities · \d+% of H1 2025 revenue$/);
+    expect(comparedGrowthLabel(by(FULL, "cosmecca"))).toBe("Korea entities' revenue growth");
+  });
+
+  it("keeps the FX reason for a withheld rate, and the total on its own line", () => {
+    const p = payload({ fx: fxMap((label) => (label === "H1 2025" ? null : 1400)) });
+    const g = companyGrowthCell(by(p, "cosmax"));
+    expect(g).toMatchObject({ usd: null, total: null, reason: "USD/KRW average not available" });
+  });
+
+  it("states in the lede that compared revenue is not total revenue", () => {
+    expect(COMPANIES_LEDE).toMatch(/^Compared revenue is the part of a company's revenue that has an export comparator/);
+    expect(COMPANIES_LEDE).toMatch(/not its total revenue/);
+    expect(COMPANIES_LEDE).toMatch(/Total revenue growth is printed beside it/);
+    expect(`${COMPANIES_IDENTITY} ${COMPANIES_LEDE}`).not.toMatch(/company growth|Company growth/);
+  });
+});
+
+describe("the ODM note on the card", () => {
+  it("states the World rule for an ODM whose only compared line is its Korea parent", () => {
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
+      expect(odmNote(by(FULL, id).fold), id).toBe(
+        "ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (its customers are mostly Korean brand owners whose destinations it does not see). Overseas plants make and sell locally, so they are listed without an export comparison.",
+      );
+    }
+  });
+
+  it("names Cosmecca's US comparison — the note never says World-only above a line compared with the United States", () => {
+    const f = by(FULL, "cosmecca").fold;
+    expect(f.lines.filter((l) => l.compared).map((l) => [l.id, l.regions.map((r) => r.key)])).toEqual([
+      ["parent", ["WORLD"]],
+      ["englewood_korea", ["US"]],
+    ]);
+    expect(odmNote(f)).toBe(
+      "ODM: only the Korea entities are compared — Korea parent with Korea's total cosmetics exports to the World; Englewood Lab Korea with total cosmetics exports to the United States. The World stands in where the customers are mostly Korean brand owners whose destinations the ODM does not see. Overseas plants make and sell locally, so they are listed without an export comparison.",
+    );
+  });
+
+  it("builds the note from the lines for any mixed-region ODM", () => {
+    const d = testDriver([line("parent", ["WORLD"], 10_000, 12_000, "proxy", { label: "Korea parent, Test (separate)" }), line("jp", ["JP"], 5_000, 5_500, "proxy", { label: "Tokyo export plant (Korea)" }), line("plant", [], 3_000, 3_000)], { kind: "odm" });
+    const p = buildCompaniesPayload({
+      now: NOW,
+      drivers: [d],
+      exports: { ctx: marketContext(syntheticCells("2025-01", "2026-08", GROWTH)), source: "banked", banner: null, state: "current", message: "", behind: false, readFailed: false },
+      fx: fxMap(),
+      prices: { result: null, failed: [] },
+    });
+    expect(odmNote(p.companies[0].fold)).toMatch(/^ODM: only the Korea entities are compared — Korea parent with Korea's total cosmetics exports to the World; Tokyo export plant with total cosmetics exports to Japan\. /);
   });
 });
 

@@ -4,9 +4,10 @@ import { Fragment, useId, useMemo, useState } from "react";
 import { useCompanies, type CompaniesPayload } from "@/lib/kbeauty/useCompanies";
 import type { CompanyEntry, LineFold } from "@/lib/kbeauty/companyFold";
 import {
+  COMPANIES_IDENTITY,
   COMPANIES_LEDE,
   KIND_LABEL,
-  ODM_NOTE,
+  comparedGrowthLabel,
   contributionTotals,
   excess,
   fxText,
@@ -15,6 +16,7 @@ import {
   marketCellOf,
   mixBar,
   mixLegend,
+  odmNote,
   pct,
   pp,
   ppNum,
@@ -37,10 +39,12 @@ import { CompanyName } from "./ReferenceLinks";
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
  *
- *  · its REVENUE against its MARKETS — company growth = market growth at its
- *    mix + outgrowth (the driver framing agreed 2026-10-01), where "market"
- *    is Korea Customs exports in the company's own categories to the regions
- *    its revenue comes from, weighted by its disclosed regional mix;
+ *  · its REVENUE against its MARKETS — compared revenue growth = market
+ *    growth at its mix + outgrowth (the driver framing agreed 2026-10-01),
+ *    where "compared revenue" is the lines with an export comparator (an
+ *    ODM's Korea entity), never relabelled as the company's total, and
+ *    "market" is Korea Customs exports in the company's own categories to
+ *    the regions that revenue comes from, weighted by its disclosed mix;
  *  · its SHARE PRICE against ITS OWN exchange index — .KS against KOSPI, .KQ
  *    against KOSDAQ — never a basket average.
  *
@@ -89,7 +93,7 @@ export function CompaniesPanel({ onSelect }: { onSelect?: (symbol: string) => vo
     <div className="h-full overflow-y-auto">
       <header className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-text">Companies</h2>
-        <p className="mt-1 text-data font-semibold text-text">Company growth = market growth at its mix + outgrowth</p>
+        <p className="mt-1 text-data font-semibold text-text">{COMPANIES_IDENTITY}</p>
         <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">
           {COMPANIES_LEDE} Each share price is set against its own exchange index: KOSPI for .KS tickers, KOSDAQ for .KQ. Numbers, not verdicts; there is no score.
         </p>
@@ -139,9 +143,9 @@ function Loaded({ data, onSelect }: { data: CompaniesPayload; onSelect?: (symbol
                 Revenue mix
                 <span className="block font-normal normal-case tracking-normal">latest disclosed period</span>
               </th>
-              <th scope="col" className="py-2 pr-3 text-right font-semibold">
-                Company growth
-                <span className="block font-normal normal-case tracking-normal">USD, YoY</span>
+              <th scope="col" className="py-2 pr-3 text-right font-semibold" title="Growth of the revenue lines with an export comparator (an ODM's Korea entity), not total revenue. Total revenue growth is the faint last line.">
+                Compared revenue growth
+                <span className="block font-normal normal-case tracking-normal">USD, YoY · share of revenue</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
                 Market growth at its mix
@@ -364,6 +368,7 @@ function TableRows(p: RowProps) {
   );
 }
 
+/** Compared revenue growth, its scope, and the filing's total growth faint beneath — never the total in its place. */
 function GrowthCell({ g }: { g: RowModel["companyGrowth"] }) {
   return (
     <div title={g.basis}>
@@ -371,9 +376,10 @@ function GrowthCell({ g }: { g: RowModel["companyGrowth"] }) {
       {g.reason ? (
         <span className="block text-micro text-caution">{g.reason}</span>
       ) : (
-        <span className="num block text-micro text-text-faint">KRW {pct(g.krw)}</span>
+        g.krw != null && <span className="num block text-micro text-text-faint">KRW {pct(g.krw)}</span>
       )}
       <span className="block text-micro leading-tight text-text-faint">{g.scope}</span>
+      <span className="num block text-micro leading-tight text-text-faint">total {pct(g.total)}</span>
     </div>
   );
 }
@@ -507,7 +513,7 @@ function CompanyCard(p: RowProps) {
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2">
         <div>
-          <span className="block text-micro text-text-faint">Company growth</span>
+          <span className="block text-micro text-text-faint">Compared growth</span>
           <GrowthCell g={row.companyGrowth} />
         </div>
         <div>
@@ -607,7 +613,7 @@ function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
 
       <Section title={`Revenue lines as disclosed · ${f.current.label} vs ${f.prior.label}`}>
         <p className="max-w-[110ch] text-label leading-snug text-text-faint">{r.basis}</p>
-        {odm && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{ODM_NOTE}</p>}
+        {odm && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{odmNote(f)}</p>}
         <LinesTable e={e} totals={totals} />
       </Section>
 
@@ -710,7 +716,7 @@ function Identity({ e }: { e: CompanyEntry }) {
       {m && m.comparedLines > 0 ? (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-data">
           <span>
-            <span className="text-text-faint">Company growth </span>
+            <span className="text-text-faint">{comparedGrowthLabel(e)} </span>
             <span className="num font-semibold text-text">{pct(m.company.usd.growth)}</span>
           </span>
           <span className="text-text-faint">=</span>

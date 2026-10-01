@@ -62,6 +62,12 @@ import type { SeriesKey } from "./tradeRegions";
  * compared with ALL cosmetics exports to the WORLD — its customers are Korean
  * brand owners whose destinations it does not see — and its overseas plants
  * are local-market lines with no export comparison (made and sold abroad).
+ * ONE EXCEPTION, and every sentence about the rule must name it rather than
+ * call each ODM World-only: Cosmecca's Englewood Lab Korea is an Incheon
+ * plant exporting to Englewood's US customers, so it is compared with
+ * all-cosmetics exports to the United States. The Overview limit
+ * (overviewText.odmClause) and the card note (companiesView.odmNote) are
+ * built from the compared lines' regions for that reason.
  * C&C International carries Makeup exports as a SECONDARY, labelled context
  * comparison (98% of its revenue is colour cosmetics); Genic's mask-specialist
  * basket is recorded in its rationale but not used, pending the user's call.

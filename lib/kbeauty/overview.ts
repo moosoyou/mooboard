@@ -1,4 +1,4 @@
-import { mixCell } from "./companiesView";
+import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import type { EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type ShelfHistory } from "./history";
@@ -10,7 +10,7 @@ import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
 import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
 import { dayMonthLabel, type Period } from "./tradePeriods";
-import type { RegionKey, SeriesKey } from "./tradeRegions";
+import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
 /**
  * The Overview's numbers — one screen across every source the board reads,
@@ -589,6 +589,14 @@ export interface CompanyGroupEntry {
   /** Outgrowth in pp (compared names only). */
   pp: number | null;
   period: string;
+  /**
+   * Compared lines whose comparator is NOT the World total, by short label and
+   * region names. For a brand owner that is every compared line; for an ODM it
+   * is the exception to the World rule — Cosmecca's Englewood Lab Korea, an
+   * Incheon export plant compared with exports to the United States — which
+   * the tile's limit must name rather than call every ODM World-only.
+   */
+  offWorld: { line: string; regions: string }[];
 }
 
 export interface CompaniesRead {
@@ -622,7 +630,10 @@ export function companiesRead(p: CompaniesPayload): CompaniesRead {
   const periods = new Map<string, string[]>();
   for (const e of p.companies) {
     const f = e.fold;
-    const base: CompanyGroupEntry = { companyId: e.companyId, name: f.name, kind: e.record.kind, pp: null, period: `${f.current.label} vs ${f.prior.label}` };
+    const offWorld = f.lines
+      .filter((l) => l.compared && !(l.regions.length === 1 && l.regions[0].key === WORLD))
+      .map((l) => ({ line: shortLineLabel(l.label), regions: regionsPhrase(l.regions) }));
+    const base: CompanyGroupEntry = { companyId: e.companyId, name: f.name, kind: e.record.kind, pp: null, period: `${f.current.label} vs ${f.prior.label}`, offWorld };
     periods.set(base.period, [...(periods.get(base.period) ?? []), f.name]);
     const c = mixCell(e);
     if (c.state === "ok") {

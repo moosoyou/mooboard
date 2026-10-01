@@ -15,6 +15,7 @@ import {
   type BrandsRead,
   MARKET_NAME,
   type CompaniesRead,
+  type CompanyGroupEntry,
   type CrossRow,
   type DemandRead,
   type NaReason,
@@ -284,11 +285,34 @@ export function companiesText(r: CompaniesRead): ReadsAs {
 
   const [main, ...others] = r.periods;
   let limit = main ? `Latest filing, USD: ${main.label}${others.length ? ` (${others.map((o) => `${andList(o.names)}: ${o.label}`).join("; ")})` : ""}.` : "";
-  const odm = cmp.filter((c) => c.kind === "odm").length;
-  if (cmp.length && odm === cmp.length) limit += ` ${cmp.length === 1 ? "The compared name is an ODM" : `All ${cmp.length} compared are ODMs`}, set against total cosmetics exports to the World.`;
-  else if (odm) limit += ` ${odm === 1 ? "The ODM among them is" : `The ${odm} ODMs among them are`} set against total cosmetics exports to the World.`;
-  limit += " Outgrowth = company − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.";
+  // The names are split faster/slower by the growth of their COMPARED lines,
+  // not their total revenue — APR's Korea line and an ODM's overseas plants
+  // sit outside it — so a reader checking a name against its reported total
+  // must be told which revenue this is before the two numbers disagree.
+  if (cmp.length) limit += " Growth is of each company's compared revenue lines, not its total revenue.";
+  limit += odmClause(cmp);
+  limit += " Outgrowth = compared revenue growth − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.";
   return { text, limit: limit.trim() };
+}
+
+/**
+ * What an ODM's comparison is, built from the compared lines rather than
+ * from the rule as stated: the rule (Korea entity against World exports) is
+ * the default, and a line that departs from it is named — Cosmecca's
+ * Englewood Lab Korea, an Incheon plant shipping to US customers, is set
+ * against exports to the United States, so "every ODM against the World"
+ * would be a sentence the number beside it does not follow.
+ */
+function odmClause(cmp: CompanyGroupEntry[]): string {
+  const odms = cmp.filter((c) => c.kind === "odm");
+  if (!odms.length) return "";
+  const n = odms.length;
+  // Every ODM's Korea parent is compared with the World (companyDrivers
+  // tests pin it), so an off-World line is a second Korea entity.
+  const whose = n > 1 ? "their Korea entities" : odms[0].offWorld.length ? "its Korea entities" : "its Korea entity";
+  const lead = n === cmp.length ? `${n === 1 ? "The compared name is an ODM" : `All ${n} compared are ODMs`},` : n === 1 ? "The ODM among them is" : `The ${n} ODMs among them are`;
+  const off = odms.flatMap((c) => c.offWorld.map((l) => `${c.name}'s ${l.line} against exports to ${l.regions}`));
+  return ` ${lead} read by ${whose} only and set against total cosmetics exports to the World${off.length ? ` (${andList(off)})` : ""}.`;
 }
 
 export function companiesChips(r: CompaniesRead): QualityChip[] {

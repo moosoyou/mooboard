@@ -131,10 +131,12 @@ function stocks(over: { all?: number | null; ks?: number | null; kq?: number | n
   };
 }
 
-const co = (id: string, name: string, pp: number | null, kind = "odm", period = "H1 2026 vs H1 2025"): CompanyGroupEntry => ({ companyId: id, name, kind, pp, period });
+const co = (id: string, name: string, pp: number | null, kind = "odm", period = "H1 2026 vs H1 2025", offWorld: CompanyGroupEntry["offWorld"] = []): CompanyGroupEntry => ({ companyId: id, name, kind, pp, period, offWorld });
+/** Cosmecca as the live payload has it: its Incheon plant is compared with US exports, not the World. */
+const COSMECCA_US = [{ line: "Englewood Lab Korea", regions: "the United States" }];
 function companies(over: Partial<CompaniesRead> = {}): CompaniesRead {
   return {
-    faster: [co("cosmecca", "Cosmecca Korea", 27.2), co("genic", "Genic", 51)],
+    faster: [co("cosmecca", "Cosmecca Korea", 27.2, "odm", undefined, COSMECCA_US), co("genic", "Genic", 51)],
     slower: [co("cosmax", "Cosmax", -11.2), co("kolmar", "Kolmar Korea", -3.4), co("cnc", "C&C International", -28.1)],
     level: [],
     withheld: ["APR Corp", "d'Alba Global", "VT Co.", "CLIO Cosmetics", "Manyo Factory", "Silicon2", "Amorepacific Corp", "LG H&H"].map((n, i) => ({ ...co(`w${i}`, n, null, "brand"), why: "unread" as const })),
@@ -379,7 +381,9 @@ describe("the Companies tile's sentence", () => {
       "5 of 14 companies can be compared with their markets today: 2 grew faster than exports in their categories to their regions, 3 slower. 8 are withheld until every destination behind them is read — nothing is estimated. iFamily SC discloses no regional split.",
     );
     expect(r.limit).toBe(
-      "Latest filing, USD: H1 2026 vs H1 2025 (APR Corp and CLIO Cosmetics: 2Q26 vs 2Q25). All 5 compared are ODMs, set against total cosmetics exports to the World. Outgrowth = company − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.",
+      "Latest filing, USD: H1 2026 vs H1 2025 (APR Corp and CLIO Cosmetics: 2Q26 vs 2Q25). Growth is of each company's compared revenue lines, not its total revenue. " +
+        "All 5 compared are ODMs, read by their Korea entities only and set against total cosmetics exports to the World (Cosmecca Korea's Englewood Lab Korea against exports to the United States). " +
+        "Outgrowth = compared revenue growth − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.",
     );
   });
 
@@ -403,7 +407,9 @@ describe("the Companies tile's sentence", () => {
     expect(r.text).toContain(" For E, a customs code change makes the market comparison not comparable.");
     expect(r.text).toContain(" For F, a market line has no growth rate (small base).");
     expect(r.text).toContain(" N1 and N2 disclose no regional split. N3 has no export comparator.");
-    expect(r.limit).toContain("The 5 ODMs among them are set against total cosmetics exports to the World.");
+    expect(r.limit).toContain(
+      "The 5 ODMs among them are read by their Korea entities only and set against total cosmetics exports to the World (Cosmecca Korea's Englewood Lab Korea against exports to the United States).",
+    );
   });
 
   it("handles the singular cases and the empty ones", () => {
@@ -412,15 +418,26 @@ describe("the Companies tile's sentence", () => {
     expect(fx1).toContain(" N and M have no export comparator.");
     expect(companiesText(companies({ withheld: [w2("unavailable", "u1"), w2("unavailable", "u2")] })).text).toContain(" For 2, Korea Customs exports could not be read.");
     const one = companiesText(companies({ faster: [co("g", "Genic", 51)], slower: [], periods: [{ label: "H1 2026 vs H1 2025", names: ["Genic"] }] }));
-    expect(one.limit).toBe("Latest filing, USD: H1 2026 vs H1 2025. The compared name is an ODM, set against total cosmetics exports to the World. Outgrowth = company − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.");
-    const brandOnly = companiesText(companies({ faster: [co("a", "A", 1, "brand")], slower: [co("o", "O", -1, "odm")] }));
-    expect(brandOnly.limit).toContain("The ODM among them is set against");
+    expect(one.limit).toBe(
+      "Latest filing, USD: H1 2026 vs H1 2025. Growth is of each company's compared revenue lines, not its total revenue. The compared name is an ODM, read by its Korea entity only and set against total cosmetics exports to the World. Outgrowth = compared revenue growth − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.",
+    );
+    const brandOnly = companiesText(companies({ faster: [co("a", "A", 1, "brand", undefined, [{ line: "Japan", regions: "Japan" }])], slower: [co("o", "O", -1, "odm")] }));
+    expect(brandOnly.limit).toContain(" The ODM among them is read by its Korea entity only and set against total cosmetics exports to the World. ");
     expect(companiesText(companies({ faster: [], slower: [] })).text).toMatch(/^None of the 14 companies can be compared with their markets today\./);
     expect(companiesText(companies({ faster: [], slower: [] })).limit).not.toContain("ODM");
     expect(companiesText({ faster: [], slower: [], level: [], withheld: [], notCompared: [], total: 0, periods: [] })).toEqual({
       text: "No company records are loaded.",
-      limit: "Outgrowth = company − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.",
+      limit: "Outgrowth = compared revenue growth − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.",
     });
+  });
+
+  it("names an ODM's off-World comparison from its lines, never calling every ODM World-only", () => {
+    const one = companiesText(companies({ faster: [co("x", "X Co", 1, "odm", undefined, [{ line: "Tokyo plant", regions: "Japan" }])], slower: [] }));
+    expect(one.limit).toContain(" The compared name is an ODM, read by its Korea entities only and set against total cosmetics exports to the World (X Co's Tokyo plant against exports to Japan). ");
+    const two = companiesText(
+      companies({ faster: [co("x", "X Co", 1, "odm", undefined, [{ line: "Tokyo plant", regions: "Japan" }]), co("y", "Y Co", 2, "odm", undefined, COSMECCA_US)], slower: [] }),
+    );
+    expect(two.limit).toContain("(X Co's Tokyo plant against exports to Japan and Y Co's Englewood Lab Korea against exports to the United States)");
   });
 
   it("chips the withheld count with every name and reason", () => {
@@ -618,6 +635,10 @@ describe("what changed since you last looked", () => {
     it("reads a real payload into a sentence with no verdict in it", () => {
       const r = companiesText(companiesRead(PARTIAL));
       expect(r.text).toMatch(/^\d+ of 14 companies can be compared with their markets today: \d+ grew faster than exports in their categories to their regions, \d+ slower\./);
+      // Built from the real lines: Cosmecca's Englewood Lab Korea is named with its US comparison.
+      const cm = [...companiesRead(FULL).faster, ...companiesRead(FULL).slower, ...companiesRead(FULL).level].find((c) => c.companyId === "cosmecca")!;
+      expect(cm.offWorld).toEqual([{ line: "Englewood Lab Korea", regions: "the United States" }]);
+      expect(companiesText(companiesRead(FULL)).limit).toContain("set against total cosmetics exports to the World (Cosmecca Korea's Englewood Lab Korea against exports to the United States).");
       expect(r.text).toContain("iFamily SC discloses no regional split.");
       expect(`${r.text} ${r.limit}`).not.toMatch(VERDICT);
     });

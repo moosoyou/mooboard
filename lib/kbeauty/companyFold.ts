@@ -902,10 +902,10 @@ export function stockExcess(result: EquityIndexResult | null, driver: CompanyDri
 
 /** Stated on screen beside the numbers. */
 export const COMPANIES_METHOD: string[] = [
-  "Company growth is in USD: KRW revenue converted at the average USD/KRW daily close over the same months (Yahoo KRW=X); KRW growth is shown alongside.",
+  "Compared revenue growth is the growth of the revenue lines with an export comparator — for an ODM, its Korea entity — not of total revenue, which is shown beside it. It is in USD: KRW revenue converted at the average USD/KRW daily close over the same months (Yahoo KRW=X); KRW growth is shown alongside.",
   "Market growth is the change in Korea Customs exports (FOB USD) over the same months a year apart, to the export regions each revenue line maps to, in the company's own customs categories — weighted by its disclosed category split where it has one, otherwise the categories summed.",
   "Market growth at mix weights each compared line by its share of the company's revenue in the PRIOR period (base-period weights). The current-period-weight figure is shown only as a note when it differs by more than 5pp.",
-  "Outgrowth = company USD growth − market growth, in percentage points; with base-period weights the lines' contributions add up exactly to the company totals.",
+  "Outgrowth = compared revenue USD growth − market growth, in percentage points; with base-period weights the lines' contributions add up exactly to the compared totals.",
   "A line that spans several export regions is compared to their sum, so the sum's own country mix stands in for the company's — flagged as composite.",
   "A line whose markets were not fully read is withheld and named, never estimated, and the mix is withheld with it.",
   "A line under ₩1bn a month in the prior period shows its values but no growth rate (small base); it still counts in the mix.",

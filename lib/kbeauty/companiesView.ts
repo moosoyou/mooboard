@@ -2,6 +2,7 @@ import type { CompanyKind } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import type { FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
+import { WORLD } from "./tradeRegions";
 
 /**
  * The Companies tab's render logic — what each cell SAYS and whether it wears
@@ -13,10 +14,17 @@ import { formatPct, formatPp, formatUsd } from "./tradeFormat";
  *
  * THE TAB'S ONE IDEA, stated in its header and nowhere contradicted:
  *
- *     company growth = market growth at its mix + outgrowth
+ *     compared revenue growth = market growth at its mix + outgrowth
  *
  * so the three numbers sit side by side in the table, in that order, and the
- * driver card shows the same identity line by line. Growth rates are printed
+ * driver card shows the same identity line by line. "Compared revenue" is
+ * the lines with an export comparator — for an ODM its Korea entity — and
+ * NOT the company's total: APR's compared growth differs from its filed
+ * total because its Korea line is left out. So the label never says
+ * "company growth", and the filing's total growth is printed faint beside
+ * it, for a reader checking the cell against reported results.
+ *
+ * Growth rates are printed
  * neutral; colour goes to the DIFFERENCES — outgrowth and excess return — so
  * a reader's eye lands on the comparison, not on a column of greens in a
  * market that is up 40% for everyone.
@@ -91,6 +99,14 @@ const moved = (g: number) => {
 export function andList(xs: string[]): string {
   if (xs.length <= 1) return xs.join("");
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+/** Region names that read with "the" in a sentence ("exports to the United States"). */
+const WITH_THE = new Set(["US", "UK", "ME", "WORLD"]);
+
+/** A line's export regions for a sentence: "the United States", "EU-27, the United Kingdom and the Middle East". */
+export function regionsPhrase(regions: { key: string; label: string }[]): string {
+  return andList(regions.map((r) => (r.key === "ROW" ? "the rest of the world" : WITH_THE.has(r.key) ? `the ${r.label}` : r.label)));
 }
 
 // ─── The revenue mix bar ────────────────────────────────────────────────────
@@ -230,13 +246,15 @@ export interface MixCell {
 }
 
 export interface CompanyGrowthCell {
-  /** USD growth, fractional — of the compared lines, or of total revenue when nothing is compared. */
+  /** USD growth of the compared lines (an ODM's Korea entity), fractional; null when nothing is compared or USD is withheld. */
   usd: number | null;
   krw: number | null;
-  /** Short, for the cell: "77% of 2Q25 revenue" / "total revenue". */
+  /** Short, for the cell: "77% of 2Q25 revenue" / "Korea entity · 64% of H1 2025 revenue" / "no regional split". */
   scope: string;
-  /** Full, for the tooltip: "The 4 compared lines, 77% of 2Q25 revenue". */
+  /** Full, for the tooltip. */
   basis: string;
+  /** The filing's total revenue growth, USD — never in the identity, printed faint beside it. */
+  total: number | null;
   reason: string | null;
 }
 
@@ -267,27 +285,52 @@ function linesIn(fold: CompanyFold): { n: number; of: number; text: string } {
   return { n, of: cmp.length, text: `${n} of ${cmp.length} line${cmp.length === 1 ? "" : "s"} ${allRead ? "read" : "with a market rate"}` };
 }
 
+const FX_REASON = "USD/KRW average not available";
+
+/**
+ * The compared revenue's growth, never relabelled as the company's: a column
+ * that printed APR's compared lines (+158.9%) under "Company growth" beside a
+ * filed total of +118.4% would hand a PM a number that disagrees with the
+ * filing under a label that says it should not. A company with nothing
+ * compared (iFamily SC) gets no growth figure in this column at all — only
+ * its total, on the faint line — so the column never mixes two meanings.
+ */
 export function companyGrowthCell(e: CompanyEntry): CompanyGrowthCell {
   const f = e.fold;
-  if (!f.mix) {
+  const total = f.total.usd.growth;
+  const n = f.mix?.comparedLines ?? 0;
+  if (!f.mix || !n) {
+    const none = !f.mix;
     return {
-      usd: f.total.usd.growth,
-      krw: f.total.krw.growth,
-      scope: "total revenue",
-      basis: "Total revenue: no line has a market comparison.",
-      reason: f.total.usd.growth == null ? "USD/KRW average not available" : null,
+      usd: null,
+      krw: null,
+      scope: none ? "no regional split" : "no compared line",
+      basis: `${none ? "No regional revenue split is disclosed" : "No line has an export comparator"}, so no revenue is compared. Total revenue growth is shown for reference.`,
+      total,
+      reason: total == null ? FX_REASON : null,
     };
   }
   const usd = f.mix.company.usd.growth;
-  const n = f.mix.comparedLines;
   const share = `${Math.round(f.mix.coverage.prior * 100)}% of ${f.prior.label} revenue`;
+  const odm = e.record.kind === "odm";
+  const lines = `${n} compared line${n === 1 ? "" : "s"}`;
   return {
     usd,
     krw: f.mix.company.krw.growth,
-    scope: n ? share : "no compared line",
-    basis: n ? `The ${n} compared line${n === 1 ? "" : "s"} together, ${share}: the revenue the market comparison covers.` : "No line has an export comparator.",
-    reason: usd == null ? "USD/KRW average not available" : null,
+    scope: odm ? `${n === 1 ? "Korea entity" : "Korea entities"} · ${share}` : share,
+    basis: `${odm ? `The Korea ${n === 1 ? "entity" : "entities"} only (${lines})` : `The ${lines} together`}, ${share}: the revenue the market comparison covers, not total revenue.`,
+    total,
+    reason: usd == null ? FX_REASON : null,
   };
+}
+
+/**
+ * The identity's first term, named for what it is: "Korea-entity revenue
+ * growth" for an ODM, "Compared revenue growth" otherwise.
+ */
+export function comparedGrowthLabel(e: CompanyEntry): string {
+  if (e.record.kind !== "odm") return "Compared revenue growth";
+  return (e.fold.mix?.comparedLines ?? 0) > 1 ? "Korea entities' revenue growth" : "Korea-entity revenue growth";
 }
 
 export function mixCell(e: CompanyEntry): MixCell {
@@ -466,17 +509,34 @@ export function fxText(f: FxAverage | null, label: string): { text: string; caut
 }
 
 /**
- * The ODM rule in words, for an ODM's card (stated to the user 2026-10-01).
- * The record's own category rationale repeats why World and all cosmetics;
- * this says what it means for the lines, which is what the reader is looking
- * at when it is shown.
+ * The ODM rule in words, for an ODM's card (stated to the user 2026-10-01),
+ * BUILT FROM THE COMPARED LINES rather than fixed: the rule is the Korea
+ * entity against World exports, but Cosmecca also compares Englewood Lab
+ * Korea — an Incheon plant shipping to its US customers — with exports to
+ * the United States, and a fixed "only the Korea entity, against the World"
+ * would sit directly above a line whose "Compared with" column says United
+ * States. The record's own category rationale repeats why all cosmetics.
  */
-export const ODM_NOTE =
-  "ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (its customers are mostly Korean brand owners whose destinations it does not see). Overseas plants make and sell locally, so they are listed without an export comparison.";
+export function odmNote(f: CompanyFold): string {
+  const cmp = f.lines.filter((l) => l.compared);
+  const plants = "Overseas plants make and sell locally, so they are listed without an export comparison.";
+  const world = (l: LineFold) => l.regions.length === 1 && l.regions[0].key === WORLD;
+  if (cmp.every(world)) {
+    return `ODM: only the Korea entity is compared, with Korea's total cosmetics exports to the World (its customers are mostly Korean brand owners whose destinations it does not see). ${plants}`;
+  }
+  const parts = cmp.map((l) => `${shortLineLabel(l.label)} with ${world(l) ? "Korea's total cosmetics exports to the World" : `total cosmetics exports to ${regionsPhrase(l.regions)}`}`);
+  const why = cmp.some(world) ? " The World stands in where the customers are mostly Korean brand owners whose destinations the ODM does not see." : "";
+  return `ODM: only the Korea ${cmp.length === 1 ? "entity is" : "entities are"} compared — ${parts.join("; ")}.${why} ${plants}`;
+}
+
+/** The identity, as the tab header states it. */
+export const COMPANIES_IDENTITY = "Compared revenue growth = market growth at its mix + outgrowth";
 
 /** One sentence of method for the tab header. */
 export const COMPANIES_LEDE =
-  "Each company's revenue growth over its latest disclosed period, in USD, is split into market growth at its mix — Korea Customs exports in its own categories to the regions its revenue comes from, weighted by its prior-period regional mix — and outgrowth, the difference in percentage points.";
+  "Compared revenue is the part of a company's revenue that has an export comparator — the lines its filing ties to export regions, or for an ODM its Korea entity — not its total revenue. " +
+  "Its growth over the latest disclosed period, in USD, is split into market growth at its mix (Korea Customs exports in the company's own categories to the regions that revenue comes from, weighted by its prior-period regional mix) and outgrowth, the difference in percentage points. " +
+  "Total revenue growth is printed beside it, for checking against reported results.";
 
 // ─── Sparkline geometry ─────────────────────────────────────────────────────
 
