@@ -194,32 +194,6 @@ describe("the K-Beauty panels", () => {
 });
 
 /**
- * The equity index draws four sub-baskets as SMALL MULTIPLES in the neutral
- * colour, not as four hues: the hue space beside green and red holds blue and
- * amber, and both already mean something. A signal-coloured stroke on a line
- * there would claim the line is a move, a buy or a warning.
- */
-describe("the equity index panel", () => {
-  const src = fs.readFileSync(path.join(COMPONENTS, "EquityIndexPanel.tsx"), "utf8");
-
-  it("draws its lines and benchmarks without a signal hue", () => {
-    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
-    expect(src).toMatch(/stroke-text-faint/); // the grey benchmark
-    expect(src).toMatch(/strokeDasharray/); // … dashed
-  });
-
-  it("colours returns only through moveText, so the flat rule holds everywhere", () => {
-    expect(src).not.toMatch(/["'`\s]text-(up|down)\b/);
-    expect(src).toMatch(/moveText\(/);
-  });
-
-  it("chips its member tickers with the shared ticker chip", () => {
-    expect(src).toMatch(/TICKER_CHIP/);
-    expect(src).not.toMatch(/const TICKER_CHIP\b/);
-  });
-});
-
-/**
  * The Companies tab: blue only for the ticker, green/red only for a
  * DIFFERENCE (outgrowth, excess return) and only through `moveText`, amber
  * only where a read is situationally weak — decided in companiesView.ts, not

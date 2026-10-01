@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { OverviewPanel } from "./OverviewPanel";
 import { ShelfPanel } from "./ShelfPanel";
 import { ExportsPanel } from "./ExportsPanel";
@@ -38,9 +38,9 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  * header button or any company or brand name on the board — and, behind
  * `?maint=1`, the Unmapped review queue the map is curated from.
  *
- * The Equity index tab is gone from the bar (Companies replaces it); its
- * route, fold and panel stay, because the Overview's stocks tile and the
- * Companies tab are built on them.
+ * The Equity index tab is gone (Companies replaces it, and its sub-basket
+ * panel with it); its route, fold and hook stay, because the Overview's
+ * stocks tile and the Companies tab are built on them.
  */
 
 /**
@@ -73,6 +73,21 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   const [ref, dispatch] = useReducer(referenceReducer, INITIAL_REFERENCE);
   const tabs = visibleTabs(maint);
 
+  // At 375px the strip scrolls, and a tab opened from an Overview tile link
+  // (Companies, the last) can be the active one while sitting off-screen.
+  // Scroll the STRIP only — not scrollIntoView, which would also move the
+  // page vertically when the header is out of view.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const btn = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !btn) return;
+    const n = nav.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    if (b.left < n.left) nav.scrollLeft -= n.left - b.left;
+    else if (b.right > n.right) nav.scrollLeft += b.right - n.right;
+  }, [tab]);
+
   const api = useMemo<ReferenceApi>(() => {
     const idx = universeIndex(KBEAUTY_COMPANIES);
     // Today first — the drawer is the CURRENT map — then the date the name
@@ -97,7 +112,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               tabs and the button need ~480px at desktop spacing, so a phone
               gets tighter spacing — enough for the last tab to show its first
               letters as the cue that the strip scrolls. */}
-          <nav aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             {tabs.map((t) => (
               <button
                 key={t.id}

@@ -158,15 +158,24 @@ tape, catalysts).
   draw every K-brand slot in grey with the **buyable share in blue** on top, so
   a market's Korean presence and the part of it you can own are read side by
   side. **Four tabs and a drawer**, one tab per kind of evidence:
-  **Overview** (the default — one screen across every source) · **Shelf** (one
+  **Overview** (the default — one tile per source, each on its own as-of date
+  with a templated *Reads as* line printed beside its limit, and a cross-check
+  by market that says only whether the export and shelf directions agree or
+  diverge: never weighed, no composite score) · **Shelf** (one
   tab, four views: *Today*'s charting SKUs, *Movement* since the prior
   capture, *History* over the banked window, and the Silicon2 *Distributor
   ranking*; a ladder joins History only once one of its markets has 14 banked
   days — the fewest its 7-vs-7 comparisons need — so a thin one such as the
   Japan makeup ladder is named and held back rather than shown as findings) ·
   **Exports** (Korea Customs monthly cosmetics exports by destination and
-  category) · **Companies** (the listed names, each against its own exchange
-  index; it replaces the Equity index tab, whose route and fold stay). The
+  category) · **Companies** (each listed name's *compared* revenue growth —
+  the lines its filing ties to export regions, or an ODM's Korea entity, with
+  the filing's total printed beside it — split into market growth at its mix
+  (Korea Customs exports in its own categories to those regions, at its
+  prior-period mix) and outgrowth in pp; a comparison with any destination
+  unread is withheld and named, never estimated; and each share price against
+  its own exchange index. It replaces the Equity index tab, whose route and
+  fold stay). The
   **Reference** drawer opens from the board header or by clicking any company
   or brand **name** — a ticker still opens the price chart — and holds each
   company's profile (owner chain, brands, listing, confidence, sources, review

@@ -131,6 +131,14 @@ export interface MixBar {
   comparedShare: number;
   /** Set when a negative line (an elimination) is left out of the bar. */
   grossNote: string | null;
+  /**
+   * The line under the bar: "H1 2026 revenue", or with ", shares before
+   * eliminations" when a negative line is left out — the bar's shares are
+   * then of the gross, not of reported revenue, and differ from the driver
+   * card's (Cosmax's Korea parent is 56% of the H1 2026 bar, 64% of revenue), so
+   * the difference cannot be left to a tooltip.
+   */
+  caption: string;
 }
 
 /** Lightness ramp for compared segments, darkest first. */
@@ -166,6 +174,7 @@ export function mixBar(fold: CompanyFold, which: "current" | "prior" = "current"
     period: fold[which].label,
     segments,
     comparedShare: gross > 0 ? cmp.reduce((s, l) => s + l.krw[which], 0) / gross : 0,
+    caption: `${fold[which].label} revenue${neg.length ? ", shares before eliminations" : ""}`,
     grossNote: neg.length
       ? `Shares of the positive lines' gross sum; ${andList(neg.map((l) => shortLineLabel(l.label).toLowerCase()))} (${negUsd}) cannot be drawn as a share and ${neg.length === 1 ? "is" : "are"} left out.`
       : null,

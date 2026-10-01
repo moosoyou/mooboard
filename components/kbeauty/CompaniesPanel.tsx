@@ -492,7 +492,9 @@ function MixBarView({ bar, compact = false }: { bar: MixBarModel; compact?: bool
         ))}
         {legend.more > 0 && <span>+{legend.more} more</span>}
       </p>
-      <p className="text-micro text-text-faint">{bar.period} revenue</p>
+      <p className="text-micro text-text-faint" title={bar.grossNote ?? undefined}>
+        {bar.caption}
+      </p>
     </div>
   );
 }

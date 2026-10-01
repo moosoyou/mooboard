@@ -155,6 +155,16 @@ describe("the revenue mix bar", () => {
     expect(mixBar(by(FULL, "apr").fold).grossNote).toBeNull();
   });
 
+  it("says under the bar when its shares are of the gross, before eliminations", () => {
+    const cosmax = mixBar(by(FULL, "cosmax").fold);
+    expect(cosmax.caption).toBe("H1 2026 revenue, shares before eliminations");
+    // Not the driver card's share of revenue — which is why the caption says so.
+    const parent = cosmax.segments.find((s) => s.id === "parent")!;
+    expect(Math.round(parent.share * 100)).toBe(56);
+    expect(Math.round(by(FULL, "cosmax").fold.lines.find((l) => l.id === "parent")!.share.current * 100)).toBe(64);
+    expect(mixBar(by(FULL, "apr").fold).caption).toBe("2Q26 revenue");
+  });
+
   it("names the largest segments in a one-line legend and counts the rest", () => {
     const leg = mixLegend(mixBar(by(FULL, "dalba-global").fold));
     expect(leg.top.map((s) => s.short)).toEqual(["Korea", "Japan", "United States"]);

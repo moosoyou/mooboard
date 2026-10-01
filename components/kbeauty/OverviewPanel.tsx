@@ -298,7 +298,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
         />
       </div>
 
-      <CrossCheck rows={rows} exportsPeriod={demand?.lede.period ?? null} shelfLatest={markets ? newestIso(markets) : null} />
+      <CrossCheck rows={rows} pending={trade.isPending || history.isPending} exportsPeriod={demand?.lede.period ?? null} shelfLatest={markets ? newestIso(markets) : null} />
     </div>
   );
 }
@@ -780,7 +780,13 @@ function ChangesTile({
 
 /* ── cross-check ────────────────────────────────────────────────────── */
 
-function CrossCheck({ rows, exportsPeriod, shelfLatest }: { rows: CrossRow[]; exportsPeriod: string | null; shelfLatest: string | null }) {
+/**
+ * While either feed is still loading, the rows are not drawn: a side that
+ * has not arrived yet would otherwise read "not loaded" in amber — a
+ * failure claimed of a read still in flight. Amber is kept for a read that
+ * settled and failed.
+ */
+function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: CrossRow[]; pending: boolean; exportsPeriod: string | null; shelfLatest: string | null }) {
   return (
     <section className="border-t border-border px-4 pb-5 pt-4">
       <header className="mb-2">
@@ -790,76 +796,82 @@ function CrossCheck({ rows, exportsPeriod, shelfLatest }: { rows: CrossRow[]; ex
         </p>
       </header>
 
-      {/* md and up: a table. */}
-      <table className="hidden w-full border-collapse text-left md:table">
-        <caption className="sr-only">Export growth and Amazon shelf change by market, and whether their directions agree</caption>
-        <thead>
-          <tr className="border-b border-border align-bottom text-micro font-semibold uppercase tracking-wider text-text-faint">
-            <th scope="col" className="py-1.5 pr-3 font-semibold">Market</th>
-            <th scope="col" className="py-1.5 pr-3 text-right font-semibold">
-              Exports
-              <span className="block font-normal normal-case tracking-normal">3-month YoY{exportsPeriod ? `, to ${monthLabel(exportsPeriod)}` : ""}</span>
-            </th>
-            <th scope="col" className="py-1.5 pr-3 font-semibold">
-              Amazon K-brand slots
-              <span className="block font-normal normal-case tracking-normal">30-day change, of 100</span>
-            </th>
-            <th scope="col" className="py-1.5 pr-3 font-semibold">
-              Brands charting
-              <span className="block font-normal normal-case tracking-normal">latest ladder</span>
-            </th>
-            <th scope="col" className="py-1.5 font-semibold">Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.def.key} className="border-b border-border/60 align-top text-data">
-              <th scope="row" className="py-1.5 pr-3 font-normal text-text">
-                {r.def.label}
-                {r.def.amazon.length > 1 && <span className="block text-micro text-text-faint">Amazon {r.def.amazon.map((m) => r.shelf.find((c) => c.market === m)?.label ?? m).join(", ")}</span>}
-              </th>
-              <td className="py-1.5 pr-3 text-right">
-                <ExportsCell r={r} />
-              </td>
-              <td className="py-1.5 pr-3">
-                <ShelfCells r={r} />
-              </td>
-              <td className="py-1.5 pr-3">
-                <BrandsCells r={r} />
-              </td>
-              <td className="py-1.5">
-                <ReadCell r={r} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {pending ? (
+        <Pending what="exports and the Amazon shelf" />
+      ) : (
+        <>
+          {/* md and up: a table. */}
+          <table className="hidden w-full border-collapse text-left md:table">
+            <caption className="sr-only">Export growth and Amazon shelf change by market, and whether their directions agree</caption>
+            <thead>
+              <tr className="border-b border-border align-bottom text-micro font-semibold uppercase tracking-wider text-text-faint">
+                <th scope="col" className="py-1.5 pr-3 font-semibold">Market</th>
+                <th scope="col" className="py-1.5 pr-3 text-right font-semibold">
+                  Exports
+                  <span className="block font-normal normal-case tracking-normal">3-month YoY{exportsPeriod ? `, to ${monthLabel(exportsPeriod)}` : ""}</span>
+                </th>
+                <th scope="col" className="py-1.5 pr-3 font-semibold">
+                  Amazon K-brand slots
+                  <span className="block font-normal normal-case tracking-normal">30-day change, of 100</span>
+                </th>
+                <th scope="col" className="py-1.5 pr-3 font-semibold">
+                  Brands charting
+                  <span className="block font-normal normal-case tracking-normal">latest ladder</span>
+                </th>
+                <th scope="col" className="py-1.5 font-semibold">Read</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.def.key} className="border-b border-border/60 align-top text-data">
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-text">
+                    {r.def.label}
+                    {r.def.amazon.length > 1 && <span className="block text-micro text-text-faint">Amazon {r.def.amazon.map((m) => r.shelf.find((c) => c.market === m)?.label ?? m).join(", ")}</span>}
+                  </th>
+                  <td className="py-1.5 pr-3 text-right">
+                    <ExportsCell r={r} />
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    <ShelfCells r={r} />
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    <BrandsCells r={r} />
+                  </td>
+                  <td className="py-1.5">
+                    <ReadCell r={r} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
-      {/* Below md: one card per market. */}
-      <div className="space-y-2 md:hidden">
-        {rows.map((r) => (
-          <div key={r.def.key} className="rounded-lg border border-border bg-panel p-2.5 text-data">
-            <div className="flex items-baseline justify-between gap-2">
-              <b className="font-semibold text-text">{r.def.label}</b>
-              <ReadCell r={r} />
-            </div>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              <dt className="text-micro uppercase tracking-wider text-text-faint">Exports, 3-mo</dt>
-              <dd>
-                <ExportsCell r={r} />
-              </dd>
-              <dt className="text-micro uppercase tracking-wider text-text-faint">Amazon, 30-day</dt>
-              <dd>
-                <ShelfCells r={r} />
-              </dd>
-              <dt className="text-micro uppercase tracking-wider text-text-faint">Brands</dt>
-              <dd>
-                <BrandsCells r={r} />
-              </dd>
-            </dl>
+          {/* Below md: one card per market. */}
+          <div className="space-y-2 md:hidden">
+            {rows.map((r) => (
+              <div key={r.def.key} className="rounded-lg border border-border bg-panel p-2.5 text-data">
+                <div className="flex items-baseline justify-between gap-2">
+                  <b className="font-semibold text-text">{r.def.label}</b>
+                  <ReadCell r={r} />
+                </div>
+                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt className="text-micro uppercase tracking-wider text-text-faint">Exports, 3-mo</dt>
+                  <dd>
+                    <ExportsCell r={r} />
+                  </dd>
+                  <dt className="text-micro uppercase tracking-wider text-text-faint">Amazon, 30-day</dt>
+                  <dd>
+                    <ShelfCells r={r} />
+                  </dd>
+                  <dt className="text-micro uppercase tracking-wider text-text-faint">Brands</dt>
+                  <dd>
+                    <BrandsCells r={r} />
+                  </dd>
+                </dl>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-dim">
         <span className="font-semibold">Two clocks.</span> {clocksText(exportsPeriod, shelfLatest)}
