@@ -1,0 +1,962 @@
+import {
+  MAPPING_NOTE,
+  type CategoryBasis,
+  type CompanyDriver,
+  type Exchange,
+  type LineMapping,
+  type MonthSpan,
+  type RevenueLine,
+} from "./companyDrivers";
+import type { EquityIndexResult, PeriodId } from "./equityIndex";
+import type { FxAverage } from "./fx";
+import { SMALL_BASE_USD, destinationSeries, indexCells, latestComplete, restOfWorldSeries, type CellSeries, type Index } from "./trade";
+import { BASES, type BucketKey } from "./tradeCodes";
+import { addMonths, makePeriod, monthLabel, periodRange, periodYear, quarterKey, type Period } from "./tradePeriods";
+import { REGIONS, WORLD, compositionChanges, membersAt, seriesLabel, type SeriesKey } from "./tradeRegions";
+import type { TradeCell, TradeVintage } from "./tradeTypes";
+
+/**
+ * The Companies fold: each company's growth against the growth of the export
+ * markets its revenue comes from. Pure and client-safe — declared records
+ * (companyDrivers.ts), banked customs cells, USD/KRW averages and daily closes
+ * in; numbers and templated sentences out. No clock, no I/O.
+ *
+ * THE IDENTITY IT EXISTS TO SHOW (the driver framing agreed 2026-10-01):
+ *
+ *     company growth  =  market growth at its mix  +  outgrowth
+ *
+ * over the company's export-linked revenue lines, in USD, region by region.
+ *  · company growth: a line's revenue this period against the same months a
+ *    year earlier, converted at each period's average USD/KRW (KRW growth is
+ *    carried alongside, so a reader can see how much is currency);
+ *  · market growth: Korea Customs exports (FOB USD) over the SAME months to the
+ *    export regions the line maps to, summed, in the company's own customs
+ *    categories — weighted by the company's disclosed category split where it
+ *    has one, else the categories summed;
+ *  · market growth at mix: Σ over compared lines of the line's share of the
+ *    compared PRIOR-period revenue × the line's market growth. Base-period
+ *    weights, stated on screen: the mix the company started from, so that
+ *    winning share in a fast market is outgrowth, not a reweighting. With
+ *    those weights the identity is exact line by line — a line contributes
+ *    w·g to company growth and w·m to the mix, and w·(g − m) to outgrowth —
+ *    which the tests pin. The current-period-weight mix is computed too and
+ *    surfaces only as a note, when it differs by more than MIX_NOTE_PP;
+ *  · outgrowth: company USD growth − market growth, in percentage points.
+ *
+ * WHAT IS NEVER DONE. A line whose market was not fully read — any member of
+ * any mapped region unread for any month of either window — has its market
+ * growth WITHHELD and named, never estimated; the mix is then withheld too,
+ * rather than recomputed over the lines that remain (that would be a
+ * different mix wearing the same name). No composite score, no regression on
+ * a handful of quarters, no verdict: "outgrowth" is a difference, and the
+ * sentences say "difference".
+ *
+ * THE NOWCAST is the same market arithmetic for the running quarter so far
+ * (n of 3 months) at the company's CURRENT disclosed mix — the latest mix is
+ * the best guess at the quarter being reported next. Its track record needs
+ * no table: the store is append-only and vintaged, so `nowcastAsOf(date)`
+ * rebuilds exactly what the banked vintages said on any past date.
+ */
+
+// ─── Guards ─────────────────────────────────────────────────────────────────
+
+/**
+ * Small-base guard for a company line: no growth rate when the prior period
+ * averages under ₩1bn a month (₩6bn a half, ₩3bn a quarter) — about the same
+ * bar as the export grid's $1mn a month. VT's Europe line grew from ₩1.8bn to
+ * ₩11.9bn in a half: "+571%" would be the loudest number on the page and
+ * mean the least. The values are still shown, and the line still counts in
+ * the mix — its CONTRIBUTION (its increment over the whole compared base) is
+ * a fair number even where its own rate is not.
+ */
+export const SMALL_LINE_KRW_MN_PER_MONTH = 1_000;
+
+/** The current-weight mix is mentioned only when it differs from the base-weight mix by more than this (pp). */
+export const MIX_NOTE_PP = 5;
+
+// ─── Formatting for the templated sentences ─────────────────────────────────
+
+const signed = (x: number, digits = 1) => {
+  const r = Number(x.toFixed(digits));
+  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(digits)}`;
+};
+export const fmtPct = (x: number) => `${signed(x * 100)}%`;
+export const fmtPp = (x: number) => `${signed(x)}pp`;
+const verb = (x: number) => (Number((x * 100).toFixed(1)) > 0 ? "rose" : Number((x * 100).toFixed(1)) < 0 ? "fell" : "was unchanged");
+const moved = (x: number) => (verb(x) === "was unchanged" ? "was unchanged" : `${verb(x)} ${fmtPct(x).replace(/^[+−]/, "")}`);
+
+// ─── Market context ─────────────────────────────────────────────────────────
+
+/** Banked cells indexed once, with series built on demand and kept. */
+export interface MarketContext {
+  idx: Index;
+  periods: Period[];
+  at: Map<Period, number>;
+  /** Newest month whose World all-cosmetics total is complete. */
+  latestComplete: Period | null;
+  cache: Map<string, CellSeries>;
+}
+
+export function marketContext(cells: TradeCell[]): MarketContext {
+  const idx = indexCells(cells);
+  let first: Period | null = null;
+  let last: Period | null = null;
+  for (const c of cells) {
+    if (first == null || c.period < first) first = c.period;
+    if (last == null || c.period > last) last = c.period;
+  }
+  const periods = first && last ? periodRange(first, last) : [];
+  return { idx, periods, at: new Map(periods.map((p, i) => [p, i])), latestComplete: latestComplete(idx), cache: new Map() };
+}
+
+const ALL_BUCKET_DEFS = BASES.all.buckets;
+
+/** The HS lines of `buckets` on the all-cosmetics basis, sorted. */
+export function codesFor(buckets: BucketKey[]): string[] {
+  const set = new Set(buckets);
+  return ALL_BUCKET_DEFS.filter((b) => set.has(b.key))
+    .flatMap((b) => b.codes)
+    .sort();
+}
+
+function seriesOf(ctx: MarketContext, key: SeriesKey, codes: string[]): CellSeries {
+  const k = `${key}|${codes.join(",")}`;
+  let s = ctx.cache.get(k);
+  if (!s) {
+    if (key === "ROW") s = restOfWorldSeries(ctx.idx, ctx.periods, codes);
+    else if (key === "WORLD") s = destinationSeries(ctx.idx, ctx.periods, codes, () => [WORLD]);
+    else {
+      const region = REGIONS.find((r) => r.key === key);
+      if (!region) throw new Error(`unknown export region: ${key}`);
+      s = destinationSeries(ctx.idx, ctx.periods, codes, (p) => membersAt(region, p), compositionChanges(region));
+    }
+    ctx.cache.set(k, s);
+  }
+  return s;
+}
+
+/**
+ * "Apr–Jun 2025, Apr–Jun 2026" — consecutive months collapsed into runs, so a
+ * gap list names a half-year of unread months in one phrase, not six.
+ */
+export function monthRuns(months: Period[]): string {
+  const xs = [...new Set(months)].sort();
+  const runs: [Period, Period][] = [];
+  for (const p of xs) {
+    const last = runs[runs.length - 1];
+    if (last && addMonths(last[1], 1) === p) last[1] = p;
+    else runs.push([p, p]);
+  }
+  return runs
+    .map(([a, b]) => {
+      if (a === b) return monthLabel(a);
+      const [ma, ya] = monthLabel(a).split(" ");
+      return ya === monthLabel(b).split(" ")[1] ? `${ma}\u2013${monthLabel(b)}` : `${monthLabel(a)}\u2013${monthLabel(b)}`;
+    })
+    .join(", ");
+}
+
+/**
+ * Sum of `codes` over `keys` for `months`, or — when any month of any key is
+ * not shown — the holes, by key and by why ("11 of 27 read", "not banked").
+ */
+function readMonths(ctx: MarketContext, keys: SeriesKey[], codes: string[], months: Period[]): { value: number | null; holes: Map<SeriesKey, Map<string, Period[]>> } {
+  let v = 0;
+  const holes = new Map<SeriesKey, Map<string, Period[]>>();
+  for (const key of keys) {
+    const s = seriesOf(ctx, key, codes);
+    for (const p of months) {
+      const i = ctx.at.get(p);
+      const x = i == null ? null : s.value[i];
+      if (x != null) {
+        v += x;
+        continue;
+      }
+      const miss = i == null ? undefined : s.missing?.[i];
+      const note = i == null ? undefined : s.notes?.[i];
+      const why = miss
+        ? `${miss[0]} of ${miss[1]} read`
+        : (note ?? (s.undefinedBefore && p < s.undefinedBefore ? `lines not defined before ${monthLabel(s.undefinedBefore)}` : "not banked"));
+      let byWhy = holes.get(key);
+      if (!byWhy) holes.set(key, (byWhy = new Map()));
+      byWhy.set(why, [...(byWhy.get(why) ?? []), p]);
+    }
+  }
+  return { value: holes.size ? null : v, holes };
+}
+
+/** One line per destination: "EU-27: 11 of 27 read in Apr–Jun 2025, Apr–Jun 2026". */
+function holeLines(...reads: { holes: Map<SeriesKey, Map<string, Period[]>> }[]): string[] {
+  const merged = new Map<SeriesKey, Map<string, Period[]>>();
+  for (const r of reads) {
+    for (const [key, byWhy] of r.holes) {
+      let m = merged.get(key);
+      if (!m) merged.set(key, (m = new Map()));
+      for (const [why, ps] of byWhy) m.set(why, [...(m.get(why) ?? []), ...ps]);
+    }
+  }
+  return [...merged].map(([key, byWhy]) => `${seriesLabel(key)}: ${[...byWhy].map(([why, ps]) => `${why} in ${monthRuns(ps)}`).join("; ")}`);
+}
+
+function spansBreak(ctx: MarketContext, keys: SeriesKey[], codes: string[], from: Period, to: Period): boolean {
+  return keys.some((key) => (seriesOf(ctx, key, codes).breaks ?? []).some((b) => from < b && b <= to));
+}
+
+// ─── Market growth ──────────────────────────────────────────────────────────
+
+export type WithheldKind = "unavailable" | "unread" | "definition_break" | "small_base";
+
+export interface Withheld {
+  kind: WithheldKind;
+  /** One sentence, neutral. */
+  text: string;
+  /** Each unread destination with its months, "EU-27: Apr 2026 (26 of 27 read)". */
+  gaps?: string[];
+}
+
+export interface GroupRead {
+  id: string;
+  label: string;
+  /** Share of the compared weights, when weighted. */
+  weight: number | null;
+  growth: number | null;
+  /** USD over the window. */
+  current: number | null;
+  prior: number | null;
+  withheld?: Withheld;
+}
+
+export interface MarketRead {
+  /** Fractional (0.12 = +12%), or null when withheld. */
+  growth: number | null;
+  weighted: boolean;
+  groups: GroupRead[];
+  withheld?: Withheld;
+}
+
+const regionWords = (keys: SeriesKey[]) => keys.map(seriesLabel).join(" + ");
+
+/** Export growth for one set of regions and buckets: `cur` months against `prior` months. */
+function groupGrowth(ctx: MarketContext, keys: SeriesKey[], buckets: BucketKey[], cur: Period[], prior: Period[]): Omit<GroupRead, "id" | "label" | "weight"> {
+  const codes = codesFor(buckets);
+  const p = readMonths(ctx, keys, codes, prior);
+  const c = readMonths(ctx, keys, codes, cur);
+  // A definition change first: a line that did not exist yet in the earlier
+  // window is a different basket, not an unread one, and must not be
+  // reported as a gap the next cron run could fill.
+  if (spansBreak(ctx, keys, codes, prior[0], cur[cur.length - 1])) {
+    return {
+      growth: null,
+      current: c.value,
+      prior: p.value,
+      withheld: { kind: "definition_break", text: `A customs code or region definition changes between the two windows for ${regionWords(keys)}.` },
+    };
+  }
+  const gaps = holeLines(p, c);
+  if (gaps.length) {
+    return {
+      growth: null,
+      current: c.value,
+      prior: p.value,
+      withheld: { kind: "unread", text: `Not every destination in ${regionWords(keys)} was read for every month compared.`, gaps },
+    };
+  }
+  if (p.value! / prior.length < SMALL_BASE_USD) {
+    return {
+      growth: null,
+      current: c.value,
+      prior: p.value,
+      withheld: { kind: "small_base", text: `Exports to ${regionWords(keys)} in these categories averaged under $1mn a month in the earlier window.` },
+    };
+  }
+  return { growth: c.value! / p.value! - 1, current: c.value, prior: p.value };
+}
+
+/**
+ * A line's market growth in the company's categories. Groups with disclosed
+ * weights are weighted (by `which` period's weights); otherwise the compared
+ * groups' buckets are pooled and summed.
+ */
+export function marketGrowth(
+  ctx: MarketContext,
+  keys: SeriesKey[],
+  cats: CategoryBasis,
+  cur: Period[],
+  prior: Period[],
+  which: "prior" | "current",
+): MarketRead {
+  const groups = cats.groups.filter((g) => g.compared && g.buckets.length);
+  const weighted = groups.length > 1 && groups.every((g) => g.weight);
+  if (!weighted) {
+    const buckets = [...new Set(groups.flatMap((g) => g.buckets))];
+    const r = groupGrowth(ctx, keys, buckets, cur, prior);
+    return {
+      growth: r.growth,
+      weighted: false,
+      groups: [{ id: groups.map((g) => g.id).join("+"), label: groups.map((g) => g.label).join(" + "), weight: null, ...r }],
+      withheld: r.withheld,
+    };
+  }
+  const total = groups.reduce((s, g) => s + g.weight![which], 0);
+  const reads: GroupRead[] = groups.map((g) => ({ id: g.id, label: g.label, weight: g.weight![which] / total, ...groupGrowth(ctx, keys, g.buckets, cur, prior) }));
+  const bad = reads.filter((r) => r.withheld);
+  if (bad.length) {
+    const first = bad.find((r) => r.withheld!.kind === "unread")?.withheld ?? bad[0].withheld!;
+    // Groups read different lines, so one destination can be "11 of 27 read"
+    // for one group and "10 of 27" for another. Name each destination once,
+    // at its coverage across ALL the compared categories — the worst of them.
+    const codes = codesFor([...new Set(groups.flatMap((g) => g.buckets))]);
+    const gaps = first.kind === "unread" ? holeLines(readMonths(ctx, keys, codes, prior), readMonths(ctx, keys, codes, cur)) : [];
+    return {
+      growth: null,
+      weighted: true,
+      groups: reads,
+      withheld: { kind: first.kind, text: first.text, gaps: gaps.length ? gaps : [...new Set(bad.flatMap((r) => r.withheld!.gaps ?? []))] },
+    };
+  }
+  return { growth: reads.reduce((s, r) => s + r.weight! * r.growth!, 0), weighted: true, groups: reads };
+}
+
+// ─── Company fold ───────────────────────────────────────────────────────────
+
+export interface Money {
+  current: number;
+  prior: number;
+  growth: number | null;
+}
+
+export interface UsdMoney {
+  current: number | null;
+  prior: number | null;
+  growth: number | null;
+}
+
+export interface Contribution {
+  /** Line increment over the compared prior base, USD, pp. Σ = company growth of the compared lines. */
+  companyPp: number | null;
+  /** Prior-share × market growth, pp. Σ = market growth at mix. */
+  marketPp: number | null;
+  outgrowthPp: number | null;
+}
+
+export interface LineFold {
+  id: string;
+  label: string;
+  mapping: LineMapping;
+  mappingNote: string;
+  regions: { key: SeriesKey; label: string }[];
+  outside?: string;
+  weakLink?: string;
+  derived?: string;
+  note: string;
+  exportLinked: boolean;
+  /** In the market comparison. */
+  compared: boolean;
+  /** Export-linked but not compared: why. */
+  notCompared?: string;
+  krw: Money;
+  usd: UsdMoney;
+  /** Of the company's total revenue. */
+  share: { prior: number; current: number };
+  smallBase: boolean;
+  market: MarketRead | null;
+  outgrowthPp: number | null;
+  contribution: Contribution | null;
+}
+
+export interface MixFold {
+  /** Always base-period weights; the current-weight variant is a note. */
+  weights: "prior";
+  weightsLabel: string;
+  comparedLines: number;
+  marketGrowth: number | null;
+  /** The compared lines together. */
+  company: { krw: Money; usd: UsdMoney };
+  outgrowthPp: number | null;
+  /** Compared lines' share of total revenue. */
+  coverage: { prior: number; current: number };
+  /** Share of the compared prior revenue on composite mappings. */
+  compositeShare: number;
+  /** Compared categories' share of the declared category weights (when weighted). */
+  categoryCoverage: { prior: number; current: number } | null;
+  withheld: { lineId: string; label: string; reason: string }[];
+  currentWeights: { marketGrowth: number | null; differencePp: number | null; note: string | null };
+}
+
+export type CompanyState = "complete" | "partial";
+
+export interface CompanyFold {
+  companyId: string;
+  name: string;
+  ticker: string;
+  exchange: Exchange;
+  current: MonthSpan;
+  prior: MonthSpan;
+  disclosure: "regional" | "not_disclosed";
+  state: CompanyState;
+  gaps: string[];
+  fx: { current: FxAverage | null; prior: FxAverage | null };
+  total: { krw: Money; usd: UsdMoney };
+  lines: LineFold[];
+  mix: MixFold | null;
+  secondary: { label: string; note: string; markets: { lineId: string; market: MarketRead }[]; mix: MixFold | null } | null;
+  /** Deterministic sentence and its limit, or null when the numbers are not all there. */
+  readsAs: { text: string; limit: string } | null;
+}
+
+export interface FoldInput {
+  driver: CompanyDriver;
+  /** Null when the export store could not be read or is not connected. */
+  market: MarketContext | null;
+  /** Why `market` is null. */
+  marketUnavailable?: string;
+  fx: { current: FxAverage | null; prior: FxAverage | null };
+}
+
+const growthOf = (cur: number, prior: number) => (prior > 0 ? cur / prior - 1 : null);
+const rateOf = (fx: FxAverage | null) => (fx?.rate != null && fx.rate > 0 ? fx.rate : null);
+
+function months(span: MonthSpan): Period[] {
+  return periodRange(span.from, span.to);
+}
+
+export function isCompared(line: RevenueLine): boolean {
+  return line.exportLinked && line.mapping !== "none" && line.regions.length > 0;
+}
+
+function money(cur: number, prior: number): Money {
+  return { current: cur, prior, growth: growthOf(cur, prior) };
+}
+
+function usdOf(cur: number, prior: number, fx: FoldInput["fx"]): UsdMoney {
+  const rc = rateOf(fx.current);
+  const rp = rateOf(fx.prior);
+  const c = rc ? cur / rc : null;
+  const p = rp ? prior / rp : null;
+  return { current: c, prior: p, growth: c != null && p != null && p > 0 ? c / p - 1 : null };
+}
+
+/**
+ * The mix over `lines` (compared lines only), given each line's market read at
+ * base and at current category weights.
+ */
+function foldMix(
+  driver: CompanyDriver,
+  lines: { line: RevenueLine; base: MarketRead; now: MarketRead }[],
+  fx: FoldInput["fx"],
+  cats: CategoryBasis,
+): { mix: MixFold; contributions: Map<string, Contribution> } {
+  const priorSum = lines.reduce((s, x) => s + x.line.prior, 0);
+  const curSum = lines.reduce((s, x) => s + x.line.current, 0);
+  const krw = money(curSum, priorSum);
+  const usd = usdOf(curSum, priorSum, fx);
+  const withheld = lines
+    .filter((x) => x.base.withheld)
+    .map((x) => ({ lineId: x.line.id, label: x.line.label, reason: x.base.withheld!.text }));
+  const contributions = new Map<string, Contribution>();
+  let market: number | null = withheld.length || priorSum <= 0 ? null : 0;
+  for (const x of lines) {
+    const w = priorSum > 0 ? x.line.prior / priorSum : 0;
+    const lu = usdOf(x.line.current, x.line.prior, fx);
+    const companyPp = lu.current != null && lu.prior != null && usd.prior != null && usd.prior > 0 ? ((lu.current - lu.prior) / usd.prior) * 100 : null;
+    const marketPp = x.base.growth != null ? w * x.base.growth * 100 : null;
+    contributions.set(x.line.id, { companyPp, marketPp, outgrowthPp: companyPp != null && marketPp != null ? companyPp - marketPp : null });
+    if (market != null) market += w * x.base.growth!;
+  }
+  let nowMix: number | null = withheld.length || curSum <= 0 || lines.some((x) => x.now.growth == null) ? null : 0;
+  if (nowMix != null) for (const x of lines) nowMix += (x.line.current / curSum) * x.now.growth!;
+  const diffPp = market != null && nowMix != null ? (nowMix - market) * 100 : null;
+  const groups = cats.groups;
+  const weightedCats = groups.some((g) => g.weight);
+  const catShare = (which: "prior" | "current") => {
+    const all = groups.reduce((s, g) => s + (g.weight?.[which] ?? 0), 0);
+    const cmp = groups.filter((g) => g.compared && g.buckets.length).reduce((s, g) => s + (g.weight?.[which] ?? 0), 0);
+    return all > 0 ? cmp / all : 0;
+  };
+  const composite = lines.filter((x) => x.line.mapping === "composite").reduce((s, x) => s + x.line.prior, 0);
+  return {
+    contributions,
+    mix: {
+      weights: "prior",
+      weightsLabel: `${driver.prior.label} revenue shares`,
+      comparedLines: lines.length,
+      marketGrowth: market,
+      company: { krw, usd },
+      outgrowthPp: market != null && usd.growth != null ? (usd.growth - market) * 100 : null,
+      coverage: { prior: priorSum / driver.total.prior, current: curSum / driver.total.current },
+      compositeShare: priorSum > 0 ? composite / priorSum : 0,
+      categoryCoverage: weightedCats ? { prior: catShare("prior"), current: catShare("current") } : null,
+      withheld,
+      currentWeights: {
+        marketGrowth: nowMix,
+        differencePp: diffPp,
+        note:
+          diffPp != null && Math.abs(diffPp) > MIX_NOTE_PP
+            ? `At ${driver.current.label} revenue shares the market growth would be ${fmtPct(nowMix!)} (${fmtPp(diffPp)} against the ${driver.prior.label} mix): the company's regional mix moved between the two periods.`
+            : null,
+      },
+    },
+  };
+}
+
+function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["readsAs"] {
+  if (!mix || mix.marketGrowth == null || mix.company.usd.growth == null || mix.outgrowthPp == null) return null;
+  const odm = driver.kind === "odm";
+  const who = odm ? `${driver.name}'s Korea-entity revenue` : `${driver.name}'s revenue in its export-linked regions`;
+  const where = odm ? "Korea's exports in its categories to the same destinations" : "Korea's exports to those regions in its categories";
+  const text =
+    `${who} ${moved(mix.company.usd.growth)} in USD (${driver.current.label} against ${driver.prior.label}); ` +
+    `${where}, at its ${driver.prior.label} mix, ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
+  const composite = mix.compositeShare > 0 ? ` ${Math.round(mix.compositeShare * 100)}% of it maps to several export regions summed in undisclosed proportions.` : "";
+  // APR's devices sit inside every regional line but have no export
+  // comparator: say how much of the business the categories cover.
+  const cc = mix.categoryCoverage;
+  const cats = cc && cc.prior < 0.95 ? ` The compared categories are ${Math.round(cc.prior * 100)}% of ${driver.prior.label} revenue by business; the rest has no export comparator.` : "";
+  const limit =
+    `Covers ${Math.round(mix.coverage.prior * 100)}% of ${driver.prior.label} revenue.${composite}${cats} ` +
+    "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.";
+  return { text, limit };
+}
+
+/** One company's driver fold. */
+export function foldCompany(input: FoldInput): CompanyFold {
+  const { driver, market, fx } = input;
+  const cur = months(driver.current);
+  const prior = months(driver.prior);
+  const nMonths = prior.length;
+  const disclosed = driver.regionalSplit === "disclosed";
+  const gaps: string[] = [];
+  for (const [label, f] of [
+    [driver.current.label, fx.current],
+    [driver.prior.label, fx.prior],
+  ] as const) {
+    if (rateOf(f) == null) gaps.push(`USD/KRW average for ${label}: ${f?.withheld ?? "not read"}.`);
+  }
+
+  const reads = new Map<string, { base: MarketRead; now: MarketRead }>();
+  if (disclosed) {
+    for (const line of driver.lines.filter(isCompared)) {
+      if (!market) {
+        const w: Withheld = { kind: "unavailable", text: input.marketUnavailable ?? "Korea Customs exports are not available." };
+        const r: MarketRead = { growth: null, weighted: false, groups: [], withheld: w };
+        reads.set(line.id, { base: r, now: r });
+        continue;
+      }
+      const base = marketGrowth(market, line.regions, driver.categories, cur, prior, "prior");
+      const weighted = driver.categories.groups.some((g) => g.weight);
+      const now = weighted ? marketGrowth(market, line.regions, driver.categories, cur, prior, "current") : base;
+      reads.set(line.id, { base, now });
+    }
+  }
+  if (disclosed && !market) gaps.push(`Korea Customs exports: ${input.marketUnavailable ?? "not available"}.`);
+
+  const compared = driver.lines.filter((l) => disclosed && isCompared(l));
+  const { mix, contributions } = disclosed
+    ? foldMix(
+        driver,
+        compared.map((line) => ({ line, ...reads.get(line.id)! })),
+        fx,
+        driver.categories,
+      )
+    : { mix: null, contributions: new Map<string, Contribution>() };
+  if (mix && market) for (const w of mix.withheld) gaps.push(`${w.label}: market growth withheld — ${w.reason}${(reads.get(w.lineId)!.base.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
+
+  const lines: LineFold[] = driver.lines.map((line) => {
+    const usd = usdOf(line.current, line.prior, fx);
+    // A negative or zero base (an elimination, a reconciliation) has no
+    // growth rate anyway; "small base" is for a real line that is tiny.
+    const smallBase = line.prior > 0 && line.prior / nMonths < SMALL_LINE_KRW_MN_PER_MONTH;
+    const isCmp = compared.includes(line);
+    const m = reads.get(line.id)?.base ?? null;
+    const krw = money(line.current, line.prior);
+    if (smallBase) {
+      krw.growth = null;
+      usd.growth = null;
+    }
+    return {
+      id: line.id,
+      label: line.label,
+      mapping: line.mapping,
+      mappingNote: MAPPING_NOTE[line.mapping],
+      regions: line.regions.map((k) => ({ key: k, label: seriesLabel(k) })),
+      ...(line.outside ? { outside: line.outside } : {}),
+      ...(line.weakLink ? { weakLink: line.weakLink } : {}),
+      ...(line.derived ? { derived: line.derived } : {}),
+      note: line.note,
+      exportLinked: line.exportLinked,
+      compared: isCmp,
+      ...(line.exportLinked && !isCmp
+        ? { notCompared: disclosed ? "Exported, but no export region represents it." : "No destination is disclosed for this revenue." }
+        : {}),
+      krw,
+      usd,
+      share: { prior: line.prior / driver.total.prior, current: line.current / driver.total.current },
+      smallBase,
+      market: isCmp ? m : null,
+      outgrowthPp: isCmp && usd.growth != null && m?.growth != null ? (usd.growth - m.growth) * 100 : null,
+      contribution: isCmp ? contributions.get(line.id) ?? null : null,
+    };
+  });
+
+  let secondary: CompanyFold["secondary"] = null;
+  if (driver.secondary && disclosed) {
+    const sec = driver.secondary;
+    const markets = compared.map((line) => {
+      const base: MarketRead = market
+        ? marketGrowth(market, line.regions, sec.categories, cur, prior, "prior")
+        : { growth: null, weighted: false, groups: [], withheld: { kind: "unavailable", text: input.marketUnavailable ?? "Korea Customs exports are not available." } };
+      return { line, base, now: base };
+    });
+    secondary = {
+      label: sec.label,
+      note: sec.note,
+      markets: markets.map((x) => ({ lineId: x.line.id, market: x.base })),
+      mix: foldMix(driver, markets, fx, sec.categories).mix,
+    };
+  }
+
+  const totalUsd = usdOf(driver.total.current, driver.total.prior, fx);
+  return {
+    companyId: driver.companyId,
+    name: driver.name,
+    ticker: driver.ticker,
+    exchange: driver.exchange,
+    current: driver.current,
+    prior: driver.prior,
+    disclosure: disclosed ? "regional" : "not_disclosed",
+    state: gaps.length ? "partial" : "complete",
+    gaps,
+    fx,
+    total: { krw: money(driver.total.current, driver.total.prior), usd: totalUsd },
+    lines,
+    mix,
+    secondary,
+    readsAs: readsAs(driver, mix),
+  };
+}
+
+// ─── Nowcast ────────────────────────────────────────────────────────────────
+
+export interface NowcastFold {
+  companyId: string;
+  /** "2026-Q3", or null when nothing is banked. */
+  quarter: string | null;
+  months: number;
+  of: 3;
+  monthsIn: Period[];
+  /** Always the company's latest disclosed mix. */
+  weights: "current";
+  weightsLabel: string;
+  marketGrowth: number | null;
+  lines: { id: string; label: string; weight: number; market: MarketRead }[];
+  state: "ok" | "partial" | "no_data" | "not_disclosed";
+  gaps: string[];
+  note: string;
+}
+
+/** "2026-Q3" → its three months. */
+export function quarterMonths(q: string): Period[] {
+  const m = /^(\d{4})-Q([1-4])$/.exec(q);
+  if (!m) throw new Error(`not a quarter: ${q}`);
+  const start = makePeriod(Number(m[1]), (Number(m[2]) - 1) * 3 + 1);
+  return [start, addMonths(start, 1), addMonths(start, 2)];
+}
+
+/**
+ * Quarter-so-far market growth at the company's current mix: the months of
+ * `quarter` (default: the quarter of the newest complete World month) that
+ * are banked, against the same months a year earlier.
+ */
+export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: string): NowcastFold {
+  const q = quarter ?? (ctx.latestComplete ? quarterKey(ctx.latestComplete) : null);
+  const base = {
+    companyId: driver.companyId,
+    quarter: q,
+    of: 3 as const,
+    weights: "current" as const,
+    weightsLabel: `${driver.current.label} revenue shares`,
+  };
+  if (driver.regionalSplit === "not_disclosed") {
+    return { ...base, months: 0, monthsIn: [], marketGrowth: null, lines: [], state: "not_disclosed", gaps: [], note: "No regional split is disclosed, so there is no mix to weigh exports by." };
+  }
+  const monthsIn = q && ctx.latestComplete ? quarterMonths(q).filter((p) => p <= ctx.latestComplete!) : [];
+  if (!q || !monthsIn.length) {
+    return {
+      ...base,
+      months: 0,
+      monthsIn: [],
+      marketGrowth: null,
+      lines: [],
+      state: "no_data",
+      gaps: [],
+      note: q ? `No month of ${q} is banked yet.` : "No month is banked yet.",
+    };
+  }
+  const prior = monthsIn.map((p) => addMonths(p, -12));
+  const compared = driver.lines.filter(isCompared);
+  const curSum = compared.reduce((s, l) => s + l.current, 0);
+  const lines = compared.map((line) => ({
+    id: line.id,
+    label: line.label,
+    weight: curSum > 0 ? line.current / curSum : 0,
+    market: marketGrowth(ctx, line.regions, driver.categories, monthsIn, prior, "current"),
+  }));
+  const bad = lines.filter((l) => l.market.withheld);
+  const gaps = bad.map((l) => `${l.label}: ${l.market.withheld!.text}${(l.market.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
+  const span = monthsIn.length === 1 ? monthLabel(monthsIn[0]) : `${monthLabel(monthsIn[0])} to ${monthLabel(monthsIn[monthsIn.length - 1])}`;
+  return {
+    ...base,
+    months: monthsIn.length,
+    monthsIn,
+    marketGrowth: bad.length || !lines.length ? null : lines.reduce((s, l) => s + l.weight * l.market.growth!, 0),
+    lines,
+    state: bad.length ? "partial" : "ok",
+    gaps,
+    note:
+      `${q} so far: ${monthsIn.length} of 3 months (${span}) against the same months of ${periodYear(prior[0])}, ` +
+      `weighted by ${driver.current.label} revenue shares — the latest disclosed mix. A market reading, not a revenue estimate.`,
+  };
+}
+
+/**
+ * The months the track-record read needs for `date`: the pinned quarter, or
+ * the six months up to `date` (the running quarter as of then lies inside
+ * them) — each with the same month a year earlier.
+ */
+export function trackRecordMonths(date: string, quarter?: string): Period[] {
+  const recent = quarter ? quarterMonths(quarter) : [-5, -4, -3, -2, -1, 0].map((n) => addMonths(date.slice(0, 7), n));
+  return [...new Set([...recent, ...recent.map((p) => addMonths(p, -12))])].sort();
+}
+
+/**
+ * The cells as the store held them at the end of KST day `date`: for each
+ * cell, its latest vintage first seen on or before `date`; `first` is its
+ * earliest vintage and `vintages` how many it had by then. A cell first read
+ * after `date` is absent — unread, exactly as the board saw it.
+ */
+export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
+  const by = new Map<string, TradeVintage[]>();
+  for (const v of vintages) {
+    if (v.firstSeen > date) continue;
+    const k = `${v.partner}|${v.hs10}|${v.period}`;
+    const xs = by.get(k);
+    if (xs) xs.push(v);
+    else by.set(k, [v]);
+  }
+  const out: TradeCell[] = [];
+  for (const xs of by.values()) {
+    xs.sort((a, b) => (a.firstSeen < b.firstSeen ? -1 : a.firstSeen > b.firstSeen ? 1 : 0));
+    const last = xs[xs.length - 1];
+    out.push({ partner: last.partner, hs10: last.hs10, period: last.period, value: last.value, qty: last.qty, first: xs[0].value, vintages: xs.length });
+  }
+  return out;
+}
+
+/**
+ * What the nowcast said at the end of `date` (KST), rebuilt from the banked
+ * vintages — the post-results track record, with no table of its own. Pass
+ * `quarter` to pin the quarter being reported (a results date after the next
+ * month's release would otherwise land on the following quarter).
+ */
+export function nowcastAsOf(driver: CompanyDriver, vintages: TradeVintage[], date: string, quarter?: string): NowcastFold & { asOf: string } {
+  const n = nowcast(driver, marketContext(cellsAsOf(vintages, date)), quarter);
+  if (n.state === "no_data") n.note = `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+  return { asOf: date, ...n };
+}
+
+// ─── Stock against its own index ────────────────────────────────────────────
+
+export const EXCESS_PERIODS: PeriodId[] = ["1m", "3m", "ytd", "1y"];
+
+export const EXCHANGE_BENCHMARK: Record<Exchange, { symbol: "^KS11" | "^KQ11"; label: string }> = {
+  KOSPI: { symbol: "^KS11", label: "KOSPI" },
+  KOSDAQ: { symbol: "^KQ11", label: "KOSDAQ" },
+};
+
+export interface StockExcess {
+  ticker: string;
+  exchange: Exchange;
+  benchmark: { symbol: string; label: string };
+  asOf: string | null;
+  periods: {
+    id: PeriodId;
+    label: string;
+    detail: string;
+    from: string | null;
+    to: string | null;
+    /** Price change, fractional. */
+    stock: number | null;
+    index: number | null;
+    /** stock − index, percentage points. */
+    excessPp: number | null;
+  }[];
+  /** Situational flags from the price fold (an unadjusted corporate action, a stale price). */
+  cautions: string[];
+  error?: string;
+}
+
+/**
+ * Each ticker against ITS OWN exchange's index: .KS against KOSPI, .KQ against
+ * KOSDAQ — the board measures a stock against the market it trades in, not
+ * a basket average. Returns come from the equity-index fold run on the same
+ * reads, so the price basis is identical: split-adjusted closes, not dividend-
+ * adjusted (both indices are price indices), the ±30% break rule, carried
+ * gaps. Excess is a plain difference in percentage points.
+ */
+export function stockExcess(result: EquityIndexResult | null, driver: CompanyDriver, failure?: string): StockExcess {
+  const benchmark = EXCHANGE_BENCHMARK[driver.exchange];
+  const out: StockExcess = { ticker: driver.ticker, exchange: driver.exchange, benchmark, asOf: result?.asOf ?? null, periods: [], cautions: [] };
+  if (!result) return { ...out, error: failure ?? "the price fold did not run" };
+  const defs = result.periods.filter((p) => EXCESS_PERIODS.includes(p.id));
+  const member = result.members.find((m) => m.symbol === driver.ticker);
+  const bench = result.benchmarks.find((b) => b.symbol === benchmark.symbol);
+  const excluded = result.excluded.find((x) => x.symbol === driver.ticker);
+  const error = excluded ? `Price history not usable: ${excluded.reason}` : !member ? "No price history was read." : bench?.error ? `${benchmark.label} not read: ${bench.error}` : undefined;
+  out.periods = EXCESS_PERIODS.map((id) => {
+    const d = defs.find((p) => p.id === id);
+    const s = member?.returns[id] ?? null;
+    const b = bench && !bench.error ? bench.returns[id] : null;
+    return {
+      id,
+      label: d?.label ?? id,
+      detail: d?.detail ?? "",
+      from: d?.from ?? null,
+      to: d?.to ?? null,
+      stock: s,
+      index: b,
+      excessPp: s != null && b != null ? (s - b) * 100 : null,
+    };
+  });
+  out.cautions = (member?.flags ?? []).filter((f) => f.caution).map((f) => f.text);
+  return error ? { ...out, error } : out;
+}
+
+// ─── The route's payload ────────────────────────────────────────────────────
+
+/** Stated on screen beside the numbers. */
+export const COMPANIES_METHOD: string[] = [
+  "Company growth is in USD: KRW revenue converted at the average USD/KRW daily close over the same months (Yahoo KRW=X); KRW growth is shown alongside.",
+  "Market growth is the change in Korea Customs exports (FOB USD) over the same months a year apart, to the export regions each revenue line maps to, in the company's own customs categories — weighted by its disclosed category split where it has one, otherwise the categories summed.",
+  "Market growth at mix weights each compared line by its share of the company's revenue in the PRIOR period (base-period weights). The current-period-weight figure is shown only as a note when it differs by more than 5pp.",
+  "Outgrowth = company USD growth − market growth, in percentage points; with base-period weights the lines' contributions add up exactly to the company totals.",
+  "A line that spans several export regions is compared to their sum, so the sum's own country mix stands in for the company's — flagged as composite.",
+  "A line whose markets were not fully read is withheld and named, never estimated, and the mix is withheld with it.",
+  "A line under ₩1bn a month in the prior period shows its values but no growth rate (small base); it still counts in the mix.",
+  "The nowcast is quarter-so-far market growth at the company's latest disclosed mix (current-period weights) — a market reading, not a revenue estimate.",
+  "Excess return is the share price change minus its own exchange index's change (KOSPI for .KS, KOSDAQ for .KQ), in percentage points: split-adjusted closes, not dividend-adjusted, the same price basis as the equity index.",
+];
+
+export type CacheKind = "complete" | "exports" | "provider";
+
+export interface CompanyEntry {
+  companyId: string;
+  record: CompanyDriver;
+  fold: CompanyFold;
+  nowcast: NowcastFold | null;
+  stock: StockExcess;
+  state: CompanyState;
+  /** Everything missing for this company, named. */
+  gaps: string[];
+}
+
+export interface FeedGap {
+  source: "exports" | "fx" | "prices";
+  text: string;
+}
+
+export interface CompaniesPayload {
+  generatedAt: string;
+  state: CompanyState;
+  /** Feed-level gaps; each company carries its own line-level ones. */
+  gaps: FeedGap[];
+  /** Which policy cached this answer (see `companiesCacheControl`). */
+  cacheKind: CacheKind;
+  method: string[];
+  exports: {
+    source: "banked" | "fixture" | "unavailable";
+    /** Non-null only for the synthetic fixture — the UI must show it as a banner. */
+    banner: string | null;
+    state: string;
+    message: string;
+    latestBanked: Period | null;
+  };
+  fx: FxAverage[];
+  prices: { asOf: string | null; failed: string[]; error?: string };
+  companies: CompanyEntry[];
+}
+
+export interface CompaniesParts {
+  now: Date;
+  drivers: CompanyDriver[];
+  exports: {
+    ctx: MarketContext | null;
+    source: "banked" | "fixture" | "unavailable";
+    banner: string | null;
+    state: string;
+    message: string;
+    /** The feed itself is behind (not "current"). */
+    behind: boolean;
+    /** The store READ failed (a provider-class failure, cached briefly). */
+    readFailed: boolean;
+    /** Why `ctx` is null, for the per-company gap. */
+    unavailable?: string;
+  };
+  /** By `${from}..${to}`. */
+  fx: Map<string, FxAverage>;
+  prices: { result: EquityIndexResult | null; error?: string; failed: string[] };
+  /** Pin the nowcast quarter ("2026-Q3"); default: the running quarter. */
+  quarter?: string;
+}
+
+export const spanKey = (s: { from: Period; to: Period }) => `${s.from}..${s.to}`;
+
+export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
+  const { drivers, exports: ex, fx, prices } = parts;
+  const companies: CompanyEntry[] = drivers.map((driver) => {
+    const fold = foldCompany({
+      driver,
+      market: ex.ctx,
+      marketUnavailable: ex.unavailable,
+      fx: { current: fx.get(spanKey(driver.current)) ?? null, prior: fx.get(spanKey(driver.prior)) ?? null },
+    });
+    const nc = ex.ctx ? nowcast(driver, ex.ctx, parts.quarter) : null;
+    const stock = stockExcess(prices.result, driver, prices.error);
+    const gaps = [
+      ...fold.gaps,
+      ...(nc?.gaps ?? []).map((g) => `Nowcast — ${g}`),
+      ...(stock.error ? [`Share price: ${stock.error}`] : []),
+    ];
+    return { companyId: driver.companyId, record: driver, fold, nowcast: nc, stock, state: gaps.length ? "partial" : "complete", gaps };
+  });
+
+  const gaps: FeedGap[] = [];
+  if (ex.behind || !ex.ctx) gaps.push({ source: "exports", text: ex.message });
+  const fxSeen = new Set<string>();
+  for (const d of drivers) {
+    for (const s of [d.current, d.prior]) {
+      const k = spanKey(s);
+      if (fxSeen.has(k)) continue;
+      fxSeen.add(k);
+      const f = fx.get(k);
+      if (f?.rate == null) gaps.push({ source: "fx", text: `USD/KRW average for ${s.label}: ${f?.withheld ?? "not read"}.` });
+    }
+  }
+  if (prices.error) gaps.push({ source: "prices", text: `Share prices: ${prices.error}` });
+  for (const f of prices.failed) gaps.push({ source: "prices", text: `Price read failed — ${f}` });
+
+  const providerFailed = ex.readFailed || gaps.some((g) => g.source === "fx" || g.source === "prices");
+  const anyPartial = companies.some((c) => c.state === "partial") || gaps.length > 0;
+  const cacheKind: CacheKind = providerFailed ? "provider" : anyPartial ? "exports" : "complete";
+
+  return {
+    generatedAt: parts.now.toISOString(),
+    state: anyPartial ? "partial" : "complete",
+    gaps,
+    cacheKind,
+    method: COMPANIES_METHOD,
+    exports: { source: ex.source, banner: ex.banner, state: ex.state, message: ex.message, latestBanked: ex.ctx?.latestComplete ?? null },
+    fx: [...fxSeen].map((k) => fx.get(k)).filter((f): f is FxAverage => !!f),
+    prices: { asOf: prices.result?.asOf ?? null, failed: prices.failed, ...(prices.error ? { error: prices.error } : {}) },
+    companies,
+  };
+}

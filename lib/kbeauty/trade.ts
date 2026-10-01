@@ -394,7 +394,8 @@ export function latestCompleteWorld(cells: TradeCell[]): Period | null {
   return latestComplete(indexCells(cells));
 }
 
-function latestComplete(idx: Index): Period | null {
+/** `latestCompleteWorld` on an index already built. */
+export function latestComplete(idx: Index): Period | null {
   const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
   for (const p of months) {
     const sum = sumMembers(idx, [WORLD], COSMETICS_CODES, p);

@@ -47,7 +47,7 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
   }),
 }));
 
-const { OBS_CHUNK, putTradeObs, putTradeRun, readTradeCells, readTradeRuns } = await import("../tradeStore.supabase");
+const { OBS_CHUNK, putTradeObs, putTradeRun, readTradeCells, readTradeRuns, readTradeVintages } = await import("../tradeStore.supabase");
 
 beforeEach(() => {
   fake.calls = [];
@@ -122,6 +122,50 @@ describe("readTradeCells", () => {
   it("refuses a cell it does not recognise", async () => {
     fake.respond = async () => ({ data: [{ partner: "US", period: "2026-08", cells: { "3304991000": [1, 2] } }], error: null, count: 1 });
     await expect(readTradeCells({ since: "2026-01" })).rejects.toThrow(/unexpected cell shape/);
+  });
+});
+
+describe("readTradeVintages", () => {
+  it("pages every vintage on the table's primary key, filtered to the months and lines asked", async () => {
+    const table = Array.from({ length: 1_500 }, (_, i) => ({
+      hs10: "3304991000",
+      partner: `P${String(Math.floor(i / 10)).padStart(3, "0")}`,
+      period: "2026-07",
+      value_usd: String(1000 + i), // numeric columns may arrive as strings
+      qty_kg: 5,
+      first_seen: i % 2 ? "2026-10-02" : "2026-10-01",
+    }));
+    fake.respond = async (c) => {
+      const [a, z] = (c as Call).range!;
+      return { data: table.slice(a, z + 1), error: null, count: table.length };
+    };
+    const rows = await readTradeVintages({ periods: ["2026-07", "2025-07"], codes: ["3304991000"] });
+    expect(rows).toHaveLength(1_500);
+    expect(rows[1]).toEqual({ partner: "P000", hs10: "3304991000", period: "2026-07", value: 1001, qty: 5, firstSeen: "2026-10-02" });
+    const calls = fake.calls as Call[];
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      expect(c.table).toBe("kb_trade_obs");
+      expect(c.count).toBe("exact");
+      expect(c.eq).toEqual({ source: "kcs", flow: "export" });
+      expect(c.in).toEqual({ period: ["2026-07", "2025-07"], hs10: ["3304991000"] });
+      expect(c.order).toEqual(["partner", "period", "hs10", "first_seen"]);
+    }
+  });
+
+  it("asks nothing for no months", async () => {
+    expect(await readTradeVintages({ periods: [] })).toEqual([]);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("refuses a value that is not a non-negative number", async () => {
+    fake.respond = async () => ({ data: [{ hs10: "3304991000", partner: "US", period: "2026-07", value_usd: "n/a", qty_kg: 1, first_seen: "2026-10-01" }], error: null, count: 1 });
+    await expect(readTradeVintages({ periods: ["2026-07"] })).rejects.toThrow(/unexpected value/);
+  });
+
+  it("names the SQL to run when the table does not exist", async () => {
+    fake.respond = async () => ({ data: null, error: { message: 'relation "public.kb_trade_obs" does not exist' }, count: null });
+    await expect(readTradeVintages({ periods: ["2026-07"] })).rejects.toThrow(/run scripts\/kbeauty-trade\.sql/);
   });
 });
 
