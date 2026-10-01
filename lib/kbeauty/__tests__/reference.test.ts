@@ -25,6 +25,8 @@ import {
   type ReferenceState,
 } from "../reference";
 import { ABOUT_THE_DATA, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { COMPANY_DRIVERS } from "../companyDrivers";
+import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { EXPORT_GUARDRAILS } from "../trade";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
@@ -288,7 +290,7 @@ describe("the drawer's wiring", () => {
 
 describe("About the data", () => {
   it("has one entry per source, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings"]);
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -330,6 +332,59 @@ describe("About the data", () => {
     expect(maxAge).toBeLessThanOrEqual(6 * 3600);
     expect(yahoo.cadence).toContain("at most six hours");
     expect(read("lib/hooks.ts")).toMatch(/refetchInterval: 60_000/);
+  });
+
+  it("says where each source is read, the Companies tab and the Overview tiles included", () => {
+    const feeds = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!.feeds;
+    expect(feeds("revenue")).toBe("Companies; the Overview's Companies tile");
+    expect(feeds("yahoo")).toMatch(/^Companies .*USD\/KRW for every company figure.*the Overview's Stocks and Companies tiles/);
+    expect(feeds("customs")).toMatch(/Companies .*the Overview's Demand and Companies tiles and its cross-check/);
+    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its cross-check/);
+  });
+
+  /** The Companies tab's revenue dataset, restated from companyDrivers.ts: each fact pinned to the records. */
+  it("states the company revenue records as companyDrivers.ts declares them", () => {
+    const rev = ABOUT_THE_DATA.find((s) => s.id === "revenue")!;
+    expect(COMPANY_DRIVERS).toHaveLength(14);
+    expect(rev.measures).toContain("each of the 14 core listed names");
+    const byPeriod: Record<string, string[]> = {};
+    for (const d of COMPANY_DRIVERS) (byPeriod[`${d.current.label} against ${d.prior.label}`] ??= []).push(d.companyId);
+    expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "H1 2026 against H1 2025"]);
+    expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr", "clio"]);
+    expect(rev.measures).toContain("H1 2026 against H1 2025, except APR and CLIO, which disclose regions by quarter (2Q26 against 2Q25)");
+    expect(rev.cadence).toContain("quarterly for APR and CLIO");
+    expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01"]));
+    expect(rev.cadence).toContain("re-derived from the same filings by a second reader on 2026-10-01");
+    // A DART receipt number starts with its filing date.
+    const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
+      .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
+      .map((x) => /rcpNo=(\d{8})/.exec(x.url)![1])
+      .sort();
+    expect(filed.length).toBeGreaterThanOrEqual(10);
+    expect([filed[0], filed[filed.length - 1]]).toEqual(["20260811", "20260814"]);
+    expect(rev.cadence).toContain("filed on DART on 11–14 August 2026, about six weeks after the half ended");
+    expect(COMPANY_DRIVERS.filter((d) => d.confidence === "likely").map((d) => d.companyId)).toEqual(["vt"]);
+    expect(rev.limits.join(" ")).toContain("from rounded shares for VT");
+    expect(COMPANY_DRIVERS.filter((d) => d.regionalSplit === "not_disclosed").map((d) => d.companyId)).toEqual(["ifamily-sc"]);
+    expect(rev.limits.join(" ")).toContain("iFamily SC discloses no regional split");
+    // The one ODM line not compared with the World is the one the text names.
+    const offWorld = COMPANY_DRIVERS.filter((d) => d.kind === "odm").flatMap((d) =>
+      d.lines.filter((l) => l.exportLinked && l.mapping !== "none" && l.regions.join() !== "WORLD").map((l) => `${d.companyId}:${l.id}:${l.regions.join("+")}`),
+    );
+    expect(offWorld).toEqual(["cosmecca:englewood_korea:US"]);
+    expect(rev.measures).toContain("Cosmecca's Englewood Lab Korea with exports to the United States");
+  });
+
+  it("states the USD/KRW averaging rules as fx.ts has them", () => {
+    const yahoo = ABOUT_THE_DATA.find((s) => s.id === "yahoo")!;
+    expect(FX_SYMBOL).toBe("KRW=X");
+    expect(yahoo.measures).toContain("USD/KRW (KRW=X): the mean of its daily closes over a filing period's months converts every company revenue figure from KRW to USD.");
+    expect(MIN_CLOSES_PER_MONTH).toBe(15);
+    expect(SPIKE_GUARD).toBe(0.08);
+    const limits = yahoo.limits.join(" ");
+    expect(limits).toContain("withheld until the period has ended, and when any of its months has fewer than 15 closes");
+    expect(limits).toContain("more than 8% from its month's median is dropped");
+    expect(limits).toContain("not the Bank of Korea's fixing");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {
