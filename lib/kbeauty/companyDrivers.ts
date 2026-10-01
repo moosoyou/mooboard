@@ -385,7 +385,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "direct",
         regions: ["JP"],
         exportLinked: true,
-        note: "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), so transfer pricing is a small factor. Sold both online (Qoo10, Rakuten and Amazon: up an average 4% in 2Q) and offline (Matsumoto Kiyoshi and AEON Mall: +88% in 2Q), per the company's 2Q26 call notes; how customs attributes small-parcel exports by country is not verified (see caveats).",
+        note: "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), so transfer pricing is a small factor. Sold both online (Qoo10, Rakuten and Amazon: up an average 4% in 2Q) and offline (+88% in 2Q, which the company attributes to expansion at Matsumoto Kiyoshi and AEON Mall), per the company's 2Q26 call notes; how customs attributes small-parcel exports by country is not verified (see caveats).",
       },
       {
         id: "us",
@@ -546,7 +546,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     kind: "brand",
     current: H1_26,
     prior: H1_25,
-    // The skeptic's optional method fix, applied: each side's share-derived
+    // The second check's optional method fix, applied: each side's share-derived
     // lines are scaled to that side's exact IR total (domestic and overseas
     // separately) so they tie, instead of share × total revenue. Europe and
     // Russia/CIS priors stay implied from the DISCLOSED growth rates, because
@@ -1627,7 +1627,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     // Both Korean entities are compared NET of the sales between them and to
     // the rest of the group (separate note 26-1): the parent sells inputs to
     // Englewood Lab Korea, which exports to the US, so comparing both gross
-    // lines with exports counts ₩14.78bn twice. The skeptic's corrected
+    // lines with exports counts ₩14.78bn twice. The second check's corrected
     // figures: parent +84.0% (not +74.2%), Englewood Lab Korea −17.4% (not
     // −6.0%, matching Englewood's own −17.4% USD export decline).
     basis:

@@ -196,7 +196,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-text-dim align-middle" />attributed K-brand slots (floor)</span>
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
-        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />upper bound: floor + bare slots</span>
+        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border align-middle" style={{ background: HATCH }} />capture failed or not read</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
       </p>
@@ -256,7 +256,7 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
     if (b.bare) bars.push(<rect key={`b${d}`} x={x(i) - 1.6} y={y(b.k + b.bare)} width={3.2} height={Math.max(0, y(b.k) - y(b.k + b.bare))} className="fill-text/10" />);
     hits.push(
       <rect key={`h${d}`} x={x(i) - 2} y={PADT} width={4} height={H - PADT - PADB} fill="transparent">
-        <title>{`${label(market)} · ${nice(d)}\n${b.k} attributed K-brand slots (floor)\n${b.kt} of them with a listed owner you can buy\n${b.bare} bare → upper bound ${b.k + b.bare}\nTop-30: ${b.k30} attributed${b.top30Complete ? " (exact)" : ` (${b.bare30} untitled in the top 30)`}`}</title>
+        <title>{`${label(market)} · ${nice(d)}\n${b.k} attributed K-brand slots (floor)\n${b.kt} of them with a listed owner you can buy\n${b.bare} bare (untitled) → floor + bare ${b.k + b.bare}, not a ceiling\nTop-30: ${b.k30} attributed${b.top30Complete ? " (exact)" : ` (${b.bare30} untitled in the top 30)`}`}</title>
       </rect>,
     );
   });

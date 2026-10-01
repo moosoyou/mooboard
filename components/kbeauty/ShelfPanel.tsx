@@ -70,7 +70,7 @@ export function ShelfPanel({
                 ? `${Object.keys(latest ?? {}).length} marketplaces · demo snapshot, collector not yet run`
                 : ""
             : view === "history"
-              ? "Last 180 banked days · longevity and trend"
+              ? "Up to 180 days of banked reads · longevity and trend"
               : "Yearly, then quarterly · Silicon2 IR"}
         </span>
       </div>

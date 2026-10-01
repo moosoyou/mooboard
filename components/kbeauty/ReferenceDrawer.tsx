@@ -468,7 +468,7 @@ function About() {
   return (
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
-        One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing nothing is filled in, and a figure derived rather than printed says so, and how.
+        One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing, no figure is estimated in its place, and a figure derived rather than printed says so, and how.
       </p>
       <div className="mt-3 space-y-4">
         {ABOUT_THE_DATA.map((s) => (
