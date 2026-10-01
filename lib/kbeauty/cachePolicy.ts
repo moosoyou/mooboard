@@ -124,3 +124,38 @@ export function equityIndexIsPartial(r: Pick<EquityIndexResult, "asOf" | "exclud
     r.calendar.commonGaps.some((g) => g.date === r.asOf)
   );
 }
+
+/**
+ * Edge cache for /api/kbeauty/companies, which joins three feeds with three
+ * clocks: declared filings (change by commit), Korea Customs months (at most
+ * once a day, around the 15th) and daily closes (once a day at the KRX close).
+ * The answer is only as fresh as its fastest feed, so each state borrows the
+ * policy of the feed that set it:
+ *
+ *  · complete — every price, FX and export read in, every line compared:
+ *    the equity index's policy, fresh until the next KRX close, at most six
+ *    hours (also the trade route's current-feed policy);
+ *  · exports partial — the feed is not current, or a line's markets are not
+ *    fully read (the normal state for a day or two after each release, and
+ *    for the whole of a backfill): the trade route's fifteen minutes, so the
+ *    run that banks the missing partners shows within the quarter hour;
+ *  · provider partial — a price, FX or store READ failed: five minutes and
+ *    no stale-while-revalidate, as for a partial equity index, so a transient
+ *    429 heals in minutes instead of being served for hours.
+ *
+ * A 500 carries no cache header.
+ */
+export function companiesCacheControl(nowMs: number, kind: "complete" | "exports" | "provider"): string {
+  if (kind === "provider") return EQUITY_PARTIAL_CACHE_CONTROL;
+  if (kind === "exports") return TRADE_EMPTY_CACHE_CONTROL;
+  return equityIndexCacheControl(nowMs);
+}
+
+/**
+ * The companies route's track-record mode (`?asOf=YYYY-MM-DD`): what the
+ * banked vintages said on a PAST day can no longer change — the store is
+ * append-only and each vintage is dated by the KST day it was read — so a day,
+ * plus a day stale. Today's answer can still gain vintages and gets the
+ * fifteen-minute policy.
+ */
+export const COMPANIES_ASOF_PAST_CACHE_CONTROL = "public, s-maxage=86400, stale-while-revalidate=86400";

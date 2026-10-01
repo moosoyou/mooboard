@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import { missingSchema, pageAll } from "./storePaging";
 import { FLOW, SOURCE, type ObsRow } from "./tradePlan";
 import type { Period } from "./tradePeriods";
-import type { TradeCell, TradeRunRow } from "./tradeTypes";
+import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
 
 /**
  * Supabase-backed store for the Exports tab. Tables and views are created
@@ -89,6 +89,55 @@ export async function readTradeCells(q: { since: Period; until?: Period; partner
     }
   }
   return out;
+}
+
+/** Vintage rows per read: ~11 months × ~60 partners × 33 lines is ~22k rows,
+ *  ~22 pages; this is the backstop, not a target. */
+const MAX_VINTAGE_PAGES = 80;
+
+/**
+ * Every banked VINTAGE (not just the latest) of the cells in `periods`,
+ * optionally for some lines and partners only — what `nowcastAsOf` needs to
+ * rebuild what the board knew on a past date. Read from kb_trade_obs itself,
+ * because the packed view keeps only the first and latest vintage.
+ *
+ * Paged on (partner, period, hs10, first_seen), which is the table's primary
+ * key within one source and flow, so offset paging can neither repeat nor
+ * drop a row. A row that is not a finite non-negative number throws.
+ */
+export async function readTradeVintages(q: { periods: Period[]; codes?: string[]; partners?: string[] }): Promise<TradeVintage[]> {
+  if (!q.periods.length) return [];
+  const rows = await pageAll<{ hs10: string; partner: string; period: string; value_usd: unknown; qty_kg: unknown; first_seen: string }>(
+    "kb_trade_obs vintage read",
+    (from, to) => {
+      let b = db()
+        .from("kb_trade_obs")
+        .select("hs10,partner,period,value_usd,qty_kg,first_seen", { count: "exact" })
+        .eq("source", SOURCE)
+        .eq("flow", FLOW)
+        .in("period", q.periods);
+      if (q.codes?.length) b = b.in("hs10", q.codes);
+      if (q.partners?.length) b = b.in("partner", q.partners);
+      return b
+        .order("partner", { ascending: true })
+        .order("period", { ascending: true })
+        .order("hs10", { ascending: true })
+        .order("first_seen", { ascending: true })
+        .range(from, to);
+    },
+    MAX_VINTAGE_PAGES,
+  ).catch((e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    throw missingSchema(message) ? new Error(`${message} — trade tables not provisioned: run scripts/kbeauty-trade.sql`) : e;
+  });
+  return rows.map((r) => {
+    const value = Number(r.value_usd);
+    const qty = Number(r.qty_kg);
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(qty) || qty < 0) {
+      throw new Error(`kb_trade_obs: unexpected value for ${r.partner} ${r.hs10} ${r.period} ${r.first_seen}: ${JSON.stringify([r.value_usd, r.qty_kg])}`);
+    }
+    return { partner: r.partner, hs10: r.hs10, period: r.period, value, qty, firstSeen: String(r.first_seen).slice(0, 10) };
+  });
 }
 
 /** Rows per insert. Well under PostgREST's request limits, and small enough
