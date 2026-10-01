@@ -7,6 +7,7 @@ import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
+import { BrandName, CompanyName } from "./ReferenceLinks";
 
 /**
  * Rank movement — one row per SKU, the move drawn on a 1→100 track.
@@ -243,7 +244,11 @@ export function RankArrows({
 
           {selected && (
             <p className="mt-0.5 text-data text-text-dim">
-              {selected.res?.company.nameEn ?? "parent not verified"}
+              {selected.res ? (
+                <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
+              ) : (
+                "parent not verified"
+              )}
               {(() => {
                 const { ticker, via } = exposureOf(selected.res);
                 if (!ticker) return null;
@@ -349,7 +354,7 @@ export function RankArrows({
                           {m.market}
                         </span>
                         {!brand && (
-                          <span className="truncate text-data font-semibold text-text">{m.brand}</span>
+                          <BrandName brand={m.brand} asOf={captures[m.market]?.date} className="truncate text-data font-semibold text-text" />
                         )}
                       </div>
                       {/* Links to the listing this move was measured on.

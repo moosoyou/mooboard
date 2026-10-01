@@ -1,0 +1,345 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { KBEAUTY_COMPANIES } from "../universe";
+import { buildIndex } from "../bridge";
+import {
+  byTier,
+  companySources,
+  focusWrap,
+  foldSearch,
+  INITIAL_REFERENCE,
+  mapGroups,
+  mapTotals,
+  matchesFilter,
+  ownedCompanies,
+  ownerChain,
+  referenceReducer,
+  reviewPast,
+  searchMap,
+  targetForBrand,
+  targetForCompany,
+  TIER_ORDER,
+  universeIndex,
+  type ReferenceAction,
+  type ReferenceState,
+} from "../reference";
+import { ABOUT_THE_DATA, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { EXPORT_GUARDRAILS } from "../trade";
+import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
+import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
+import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
+import { MIN_HISTORY_DAYS } from "../historyNodes";
+import type { Company } from "../types";
+
+const TODAY = "2026-10-02";
+const ROOT = path.resolve(__dirname, "../../..");
+const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8");
+const groups = mapGroups(KBEAUTY_COMPANIES, TODAY);
+const idx = universeIndex(KBEAUTY_COMPANIES);
+const company = (id: string) => KBEAUTY_COMPANIES.find((c) => c.id === id)!;
+const run = (actions: ReferenceAction[], from: ReferenceState = INITIAL_REFERENCE) => actions.reduce(referenceReducer, from);
+
+/* ── the map ─────────────────────────────────────────────────────────── */
+
+describe("the map the drawer searches", () => {
+  /** Pinned at the date of the October review; update with the map. */
+  it("is the whole universe: 68 companies and 136 current brands, 34 listed", () => {
+    expect(mapTotals(groups)).toEqual({ companies: 68, brands: 136, listed: 34, privateNamed: 33 });
+  });
+
+  it("counts each filter chip with the same predicate that filters the list", () => {
+    const t = mapTotals(groups);
+    expect(groups.filter((g) => matchesFilter(g, "listed"))).toHaveLength(t.listed);
+    expect(groups.filter((g) => matchesFilter(g, "private"))).toHaveLength(t.privateNamed);
+    expect(searchMap(groups, "", "private")).toHaveLength(t.privateNamed);
+  });
+
+  it("keeps the synthetic unresolved bucket out of Private and in Needs verify", () => {
+    const bucket = groups.find((g) => g.company.confidence === "unresolved")!;
+    expect(bucket).toBeDefined();
+    expect(matchesFilter(bucket, "private")).toBe(false);
+    expect(matchesFilter(bucket, "unverified")).toBe(true);
+  });
+
+  it("returns every company on an empty search — scrolled, never cut", () => {
+    expect(searchMap(groups, "", "all")).toHaveLength(68);
+    expect(searchMap(groups, "   ", "all")).toHaveLength(68);
+  });
+});
+
+describe("searching the map", () => {
+  const ids = (q: string, f: Parameters<typeof searchMap>[2] = "all") => searchMap(groups, q, f).map((h) => h.company.id);
+
+  it("finds an owner by a brand's English, Korean or Japanese name, and says which brand matched", () => {
+    for (const q of ["cosrx", "COSRX", "코스알엑스"]) {
+      const hits = searchMap(groups, q, "all");
+      expect(hits.map((h) => h.company.id), q).toEqual(["amorepacific"]);
+      expect(hits[0].matchedBrands, q).toEqual(["COSRX"]);
+    }
+    expect(ids("ダルバ")).toEqual(["dalba-global"]);
+  });
+
+  it("finds a company by its name, Korean name or ticker", () => {
+    expect(ids("goodai")).toContain("goodai-global");
+    expect(ids("090430")).toEqual(["amorepacific"]);
+    expect(ids(company("amorepacific").nameKo)).toContain("amorepacific");
+  });
+
+  it("folds punctuation, spacing and diacritics, so the ways people type a name all meet", () => {
+    expect(ids("rom&nd")).toEqual(["ifamily-sc"]);
+    expect(ids("romnd")).toEqual(["ifamily-sc"]);
+    expect(ids("Mise en scene")).toEqual(["amorepacific"]);
+    expect(ids("mise-en-scène")).toEqual(["amorepacific"]);
+    expect(foldSearch("Dr. Jart+")).toBe("drjart");
+    // The recomposition matters: NFD alone would turn Hangul into jamo.
+    expect(foldSearch("코스알엑스")).toBe("코스알엑스");
+  });
+
+  it("applies the filter on top of the query, and finds nothing for nonsense", () => {
+    expect(ids("cosrx", "private")).toEqual([]);
+    expect(ids("cosrx", "listed")).toEqual(["amorepacific"]);
+    expect(ids("zzzz-no-such-brand")).toEqual([]);
+  });
+
+  it("groups by tier in declared order, biggest portfolios first", () => {
+    const tiers = byTier(searchMap(groups, "", "all"));
+    expect(tiers.map(([t]) => t)).toEqual(TIER_ORDER.filter((t) => tiers.some(([x]) => x === t)));
+    for (const [, list] of tiers)
+      for (let i = 1; i < list.length; i++) expect(list[i - 1].brands.length).toBeGreaterThanOrEqual(list[i].brands.length);
+  });
+});
+
+/* ── a profile ───────────────────────────────────────────────────────── */
+
+describe("a company's profile", () => {
+  it("walks the owner chain to the top, nearest parent first", () => {
+    expect(ownerChain(company("craver"), KBEAUTY_COMPANIES).map((s) => s.company.id)).toEqual(["goodai-global"]);
+    expect(ownerChain(company("amorepacific"), KBEAUTY_COMPANIES).map((s) => s.company.id)).toEqual(["amorepacific-holdings"]);
+    // The link carries the economics, not only the name.
+    expect(ownerChain(company("craver"), KBEAUTY_COMPANIES)[0].link.lookThroughPct).toBe(44.8);
+    expect(ownerChain(company("amorepacific-holdings"), KBEAUTY_COMPANIES)).toEqual([]);
+  });
+
+  it("survives a cycle and a dangling parent", () => {
+    const a = { id: "a", parent: { companyId: "b", consolidated: true, confidence: "verified" } } as Company;
+    const b = { id: "b", parent: { companyId: "a", consolidated: true, confidence: "verified" } } as Company;
+    const c = { id: "c", parent: { companyId: "nowhere", consolidated: true, confidence: "verified" } } as Company;
+    expect(ownerChain(a, [a, b]).map((s) => s.company.id)).toEqual(["b"]);
+    expect(ownerChain(c, [c])).toEqual([]);
+  });
+
+  it("lists what a company owns in the map", () => {
+    expect(ownedCompanies("goodai-global", KBEAUTY_COMPANIES).map((c) => c.id).sort()).toEqual(["craver", "house-of-hur-korea"]);
+  });
+
+  it("names whose document each source is and which facts rest on it, once per document", () => {
+    const s = companySources(company("amorepacific"), KBEAUTY_COMPANIES);
+    expect(s.length).toBeGreaterThan(0);
+    expect(new Set(s.map((x) => x.href)).size).toBe(s.length);
+    expect(s[0].label).toBe("dart.fss.or.kr");
+    expect(s[0].supports).toContain("company record");
+  });
+
+  it("downgrades a record past its review date, as the map does", () => {
+    const c = { ...company("amorepacific"), reviewBy: "2026-09-30" };
+    expect(reviewPast(c, TODAY)).toBe(true);
+    expect(reviewPast({ ...c, reviewBy: "2026-12-31" }, TODAY)).toBe(false);
+    expect(reviewPast({ ...c, reviewBy: undefined }, TODAY)).toBe(false);
+  });
+});
+
+/* ── opening the drawer ──────────────────────────────────────────────── */
+
+describe("the ways the drawer opens", () => {
+  it("starts closed, set to the map", () => {
+    expect(INITIAL_REFERENCE.open).toBe(false);
+    expect(INITIAL_REFERENCE.section).toBe("search");
+  });
+
+  it("from the header button: opens on the map when nothing is picked", () => {
+    const s = run([{ type: "open" }]);
+    expect(s.open).toBe(true);
+    expect(s.section).toBe("search");
+  });
+
+  it("from a company name: opens that company's profile", () => {
+    const s = run([{ type: "open_target", target: targetForCompany("amorepacific", KBEAUTY_COMPANIES) }]);
+    expect(s).toMatchObject({ open: true, section: "profile", companyId: "amorepacific", brand: null });
+  });
+
+  it("from a brand name: opens the OWNER's profile with the brand highlighted, whatever spelling was clicked", () => {
+    for (const name of ["COSRX", "cosrx", "코스알엑스"]) {
+      const s = run([{ type: "open_target", target: targetForBrand(name, [TODAY], idx) }]);
+      expect(s, name).toMatchObject({ open: true, section: "profile", companyId: "amorepacific", brand: "COSRX" });
+    }
+    // A private brand opens its private owner, not a read-through ticker.
+    expect(targetForBrand("SKIN1004", [TODAY], idx)).toEqual({ section: "profile", companyId: "craver", brand: "SKIN1004" });
+  });
+
+  it("from a brand whose ownership era has ended: falls back to the date the row was read on", () => {
+    // No brand on the live map has a fully ended era (COSRX and The Creme
+    // Shop changed stake, not owner), so the case is built: a brand sold out
+    // of the map on 2025-01-01, clicked on a row read in 2024.
+    const sold = {
+      id: "seller",
+      nameKo: "셀러",
+      nameEn: "Seller Co",
+      listed: false,
+      tier: "brand_owner",
+      confidence: "verified",
+      brands: [{ brand: "Soldbrand", from: "2020-01-01", to: "2025-01-01", confidence: "verified" }],
+    } as Company;
+    const local = buildIndex([sold]);
+    expect(targetForBrand("Soldbrand", [TODAY], local)).toEqual({ section: "search", query: "Soldbrand" });
+    expect(targetForBrand("Soldbrand", [TODAY, "2024-06-01"], local)).toEqual({ section: "profile", companyId: "seller", brand: "Soldbrand" });
+  });
+
+  it("from a name the map does not carry: opens the search on that name, which then says no match", () => {
+    const s = run([{ type: "filter", filter: "listed" }, { type: "open_target", target: targetForBrand("Maybelline", [TODAY], idx) }]);
+    expect(s).toMatchObject({ open: true, section: "search", query: "Maybelline", filter: "all" });
+    expect(searchMap(groups, s.query, s.filter)).toEqual([]);
+    expect(targetForCompany("no-such-co", KBEAUTY_COMPANIES)).toEqual({ section: "search", query: "no-such-co" });
+  });
+
+  it("from a row in the search list: shows that profile without closing", () => {
+    const s = run([{ type: "open" }, { type: "query", query: "goodai" }, { type: "show_company", companyId: "goodai-global" }]);
+    expect(s).toMatchObject({ open: true, section: "profile", companyId: "goodai-global", query: "goodai" });
+  });
+
+  it("closes without forgetting, so the header button returns the reader to where they were", () => {
+    const opened = run([{ type: "open_target", target: targetForCompany("craver", KBEAUTY_COMPANIES) }, { type: "section", section: "about" }]);
+    const closed = referenceReducer(opened, { type: "close" });
+    expect(closed.open).toBe(false);
+    expect(referenceReducer(closed, { type: "open" })).toEqual({ ...opened, open: true });
+  });
+});
+
+describe("the drawer's focus trap", () => {
+  it("wraps Tab at the last element and Shift+Tab at the first", () => {
+    expect(focusWrap(4, 5, false)).toBe(0);
+    expect(focusWrap(0, 5, true)).toBe(4);
+  });
+
+  it("lets the browser move focus anywhere in between", () => {
+    expect(focusWrap(2, 5, false)).toBeNull();
+    expect(focusWrap(2, 5, true)).toBeNull();
+    expect(focusWrap(4, 5, true)).toBeNull();
+  });
+
+  it("pulls focus back in from outside the dialog", () => {
+    expect(focusWrap(-1, 5, false)).toBe(0);
+    expect(focusWrap(-1, 5, true)).toBe(4);
+    expect(focusWrap(-1, 0, false)).toBeNull();
+  });
+});
+
+/**
+ * The drawer and the name links have no DOM harness (the suite runs in node),
+ * so the accessibility contract and the open paths are guarded in the source.
+ */
+describe("the drawer's wiring", () => {
+  const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+  const links = read("components/kbeauty/ReferenceLinks.tsx");
+
+  it("is a modal dialog: labelled, Escape closes, Tab is trapped, focus returns to the opener", () => {
+    expect(drawer).toMatch(/role="dialog"/);
+    expect(drawer).toMatch(/aria-modal="true"/);
+    expect(drawer).toMatch(/aria-labelledby=\{titleId\}/);
+    expect(drawer).toMatch(/e\.key === "Escape"[\s\S]{0,120}dispatch\(\{ type: "close" \}\)/);
+    expect(drawer).toMatch(/focusWrap\(i, els\.length, e\.shiftKey\)/);
+    expect(drawer).toMatch(/opener\.focus\(\)/);
+    expect(drawer).toMatch(/aria-label="Close Reference"/);
+  });
+
+  it("is a full-screen sheet on a phone and a side panel from sm up", () => {
+    expect(drawer).toMatch(/fixed inset-0/);
+    expect(drawer).toMatch(/h-full w-full[^"]*sm:max-w-xl/);
+  });
+
+  it("has the three sections", () => {
+    expect(drawer).toMatch(/<Profile /);
+    expect(drawer).toMatch(/<Search /);
+    expect(drawer).toMatch(/<About /);
+  });
+
+  it("opens from a name with a real button that does not also fire the row's ticker click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(2);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand)\(/g)).toHaveLength(2);
+  });
+
+  it("is reachable from company and brand names on every shelf view and the lede", () => {
+    for (const f of ["ShelfPanel.tsx", "ShelfGallery.tsx", "RankArrows.tsx", "ShelfHistoryPanel.tsx", "Silicon2Billboard.tsx", "UniverseRows.tsx"]) {
+      const s = read(`components/kbeauty/${f}`);
+      expect(s, f).toMatch(/from "\.\/ReferenceLinks"/);
+      expect(s, f).toMatch(/<(CompanyName|BrandName|BrandList)\b/);
+    }
+  });
+
+  it("keeps tickers on the price chart: a ticker never opens the drawer", () => {
+    for (const f of ["ShelfGallery.tsx", "RankArrows.tsx", "Silicon2Billboard.tsx"]) {
+      const s = read(`components/kbeauty/${f}`);
+      expect(s, f).toMatch(/onSelect\(ticker\)|onSelect\(c\.ticker!\)/);
+    }
+  });
+});
+
+/* ── About the data ──────────────────────────────────────────────────── */
+
+describe("About the data", () => {
+  it("has one entry per source, each with what it measures, its cadence and lag, and its limits", () => {
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings"]);
+    for (const s of ABOUT_THE_DATA) {
+      expect(s.measures.length, s.id).toBeGreaterThan(40);
+      expect(s.cadence.length, s.id).toBeGreaterThan(40);
+      expect(s.limits.length, s.id).toBeGreaterThan(0);
+    }
+  });
+
+  /** Each fact the text states and the code decides, pinned to the code. */
+  it("states the shelf's ladders, schedule, cache and window as the code has them", () => {
+    const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
+    expect(SHELF_LANES).toBe(13);
+    expect(amazon.measures).toContain("13 ladders");
+    expect(amazon.measures).toContain("Makeup in JP only");
+    const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
+    // 22:00 UTC = 07:00 KST.
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-shelf")?.schedule).toBe("0 22 * * *");
+    expect(amazon.cadence).toContain("07:00 KST");
+    expect(SHELF_CACHE_CONTROL).toContain("s-maxage=900");
+    expect(amazon.cadence).toContain("15 minutes");
+    expect(SHELF_HISTORY_WINDOW_DAYS).toBe(HISTORY_WINDOW_DAYS);
+    expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
+  });
+
+  it("states the exports schedule as the cron has it, and carries the Exports tab's own guardrails", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
+    // 01:10 UTC on the 15th–28th = 10:10 KST.
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-trade")?.schedule).toBe("10 1 15-28 * *");
+    expect(customs.cadence).toContain("15th to the 28th at about 10:10 KST");
+    for (const g of EXPORT_GUARDRAILS) expect(customs.limits).toContain(g);
+    expect(read("app/api/cron/kbeauty-trade/route.ts")).toMatch(/trailing 13 months/);
+  });
+
+  it("states the price cut-off and cache as the code has them", () => {
+    const yahoo = ABOUT_THE_DATA.find((s) => s.id === "yahoo")!;
+    expect(KRX_CLOSED_BY_KST_MINUTES).toBe(17 * 60);
+    expect(yahoo.cadence).toContain("17:00 KST");
+    const maxAge = Number(/s-maxage=(\d+)/.exec(equityIndexCacheControl(Date.UTC(2026, 9, 1, 0, 0)))![1]);
+    expect(maxAge).toBeLessThanOrEqual(6 * 3600);
+    expect(yahoo.cadence).toContain("at most six hours");
+    expect(read("lib/hooks.ts")).toMatch(/refetchInterval: 60_000/);
+  });
+
+  it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {
+    const s2 = ABOUT_THE_DATA.find((s) => s.id === "silicon2")!;
+    expect(s2.limits.join(" ")).toMatch(/not an Amazon rank and not market share/);
+    expect(s2.measures).toMatch(/21 brands, 2022 to 2Q2026/);
+  });
+
+  it("makes no composite score and no forecast", () => {
+    const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
+    expect(all).not.toMatch(/\bscore\b|forecast|predict/);
+  });
+});

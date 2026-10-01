@@ -25,8 +25,8 @@ describe("todayIso", () => {
  * helper; these guards keep a second copy or a pinned date from creeping back.
  */
 describe("the ownership as-of on the K-Beauty panels", () => {
-  it("comes from the shared helper in both the billboard and the universe panel", () => {
-    for (const f of ["Silicon2Billboard.tsx", "KBeautyUniversePanel.tsx"]) {
+  it("comes from the shared helper in both the billboard and the Reference drawer (the map's new home)", () => {
+    for (const f of ["Silicon2Billboard.tsx", "ReferenceDrawer.tsx"]) {
       const s = src(f);
       expect(s, f).toMatch(/import \{ todayIso \} from "@\/lib\/kbeauty\/localDate"/);
       expect(s, f).toMatch(/const today = todayIso\(\);/);

@@ -1,0 +1,140 @@
+import { EXPORT_GUARDRAILS } from "./trade";
+import { MARKETS } from "./marketplaces";
+import { NODES } from "./nodes";
+import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
+import { UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
+import { MIN_HISTORY_DAYS } from "./historyNodes";
+
+/**
+ * "About the data" — one entry per source the board reads: what it measures,
+ * how often and how late it arrives, and what it cannot say.
+ *
+ * FACTS ONLY, AND ONLY FACTS THE CODE ALREADY STANDS ON. Every sentence here
+ * restates something a module, a route or a memory note established — the
+ * collector schedule, the cache policy, the guardrails the Exports tab prints,
+ * the Silicon2 source note. Where a number exists as a constant it is read
+ * from the constant (markets, ladders, review dates, the history minimum), and
+ * the ones that cannot be — the cron times in vercel.json, the 180-day history
+ * window in the server-only store, the 17:00 KST close cutoff — are pinned by
+ * lib/kbeauty/__tests__/reference.test.ts, so this text cannot drift from what
+ * the code does. No new claims: a limit nobody measured is not written here.
+ */
+
+export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings";
+
+export interface DataSourceNote {
+  id: DataSourceId;
+  name: string;
+  /** Where on the board it is read. */
+  feeds: string;
+  measures: string;
+  /** Cadence and lag. */
+  cadence: string;
+  limits: string[];
+}
+
+const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** "Beauty and Facial skin care in US, UK, DE, FR, ES and JP; Makeup in JP only" — from NODES. */
+function ladderSentence(): string {
+  const all = MARKETS.map((m) => m.marketplace);
+  const everywhere = NODES.filter((n) => all.every((m) => n.paths[m]));
+  const partial = NODES.filter((n) => !all.every((m) => n.paths[m]));
+  const name = (label: string) => label.split("·")[0].trim();
+  const parts = [`${listJoin(everywhere.map((n) => name(n.label)))} in ${listJoin(all)}`];
+  for (const n of partial) {
+    const ms = all.filter((m) => n.paths[m]);
+    parts.push(`${name(n.label)} in ${listJoin(ms)}${ms.length === 1 ? " only" : ""}`);
+  }
+  return parts.join("; ");
+}
+
+/** Lanes the collector reads a day: one per node × marketplace path. */
+export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths).length, 0);
+
+/** Days of banked shelf history the History view reads (HISTORY_WINDOW_DAYS in
+ *  the server-only store; pinned equal by the test). */
+export const SHELF_HISTORY_WINDOW_DAYS = 180;
+
+export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
+  {
+    id: "amazon",
+    name: "Amazon best-seller ladders",
+    feeds: "Shelf — Today, Movement and History",
+    measures:
+      `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
+      "Each listing is matched to a brand by exact name against the universe map, then to the company that owns it and the ticker that carries it.",
+    cadence:
+      "Read once a day at 07:00 KST; the board's reads are cached for up to 15 minutes. " +
+      `History covers up to the last ${SHELF_HISTORY_WINDOW_DAYS} banked days. A day that failed to read stays a gap — never filled in.`,
+    limits: [
+      "A rank is one marketplace's sales velocity at the moment of the read — not revenue, units or market share.",
+      "Amazon renders full detail for about 60 of the 100 slots; the rest are bare (rank and ASIN, no title), so brand counts are floors, not totals.",
+      "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
+      `Amazon Japan often answers the collector with its automated-access check. Those days show as failed, not empty, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
+      "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
+    ],
+  },
+  {
+    id: "customs",
+    name: "Korea Customs exports",
+    feeds: "Exports",
+    measures:
+      "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
+      "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own.",
+    cadence:
+      "Monthly. Confirmed figures are released around the 15th of the following month; the board checks daily from the 15th to the 28th at about 10:10 KST. " +
+      "The 13 most recent months are re-read each cycle, and a revision is kept as a new vintage.",
+    limits: [
+      ...EXPORT_GUARDRAILS,
+      "A destination is withheld for a month when any of its member countries is unread — while the history load is incomplete, some months show as withheld rather than as a smaller number.",
+      "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged.",
+    ],
+  },
+  {
+    id: "silicon2",
+    name: "Silicon2 brand ranking",
+    feeds: "Shelf — Distributor ranking",
+    measures:
+      `The "${SILICON2_SOURCE.title}" table from the investor-relations deck of ${SILICON2_SOURCE.company} (${SILICON2_SOURCE.ticker}), a listed K-beauty export distributor: ` +
+      `brands ranked by their weight in its own distribution book — ${silicon2Universe().length} brands, ${SILICON2_PERIODS[0]} to ${SILICON2_PERIODS[SILICON2_PERIODS.length - 1]}.`,
+    cadence:
+      "Transcribed by hand from each results deck; the latest column is from the 2Q26 results deck of 2026-08-13. Each new deck replaces its current-period column; earlier columns are kept.",
+    limits: [
+      "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon ladder, and the other way round.",
+      "Ranks only, no values: a move of one place says nothing about how large the change was.",
+      "Movement is derived from consecutive ranks, never copied from the slide's arrows.",
+    ],
+  },
+  {
+    id: "yahoo",
+    name: "Yahoo Finance prices",
+    feeds: "Companies, and the day's change on the Reference map",
+    measures:
+      "Daily closes of the listed K-beauty names on KRX and of the KOSPI (^KS11) and KOSDAQ (^KQ11) indices, from Yahoo's keyless chart endpoint. The map's day-change figures for Korean tickers are Yahoo quotes.",
+    cadence:
+      "A close counts as final from 17:00 KST, and reads are cached until then, at most six hours. The provider sometimes posts a day's bar late; the read then stands at the previous close and says so. " +
+      "Quotes on the map refresh every minute while it is open and may be delayed.",
+    limits: [
+      "Split-adjusted, not dividend-adjusted, because KOSPI and KOSDAQ are price indices.",
+      "A day with no bar from the provider carries the last close, and is named where it changes a read.",
+      "A move beyond KRX's ±30% daily limit is treated as a data break (an unadjusted corporate action), not a return.",
+    ],
+  },
+  {
+    id: "filings",
+    name: "Company filings (DART) and IR materials",
+    feeds: "The universe map behind every company, brand and ticker on the board — Reference profiles and the map search",
+    measures:
+      "Who owns each brand and whose results it lands in: ownership eras, stakes and consolidation, parent chains, listings and listing plans, and ODM, distributor and equity-stake links scoped to the brands they were disclosed for. " +
+      "Read by hand from DART filings, audit reports and IR materials; each record links its source.",
+    cadence:
+      `Curated, not fetched. Full review ${UNIVERSE_REVIEWED_ON}; ${UNIVERSE_REVERIFIED.reread} rows re-read against primary filings and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on ${UNIVERSE_REVERIFIED.on}. ` +
+      "Every company carries a review-by date. A filing describes a period that has already closed, so a change of control can reach the map after it happens.",
+    limits: [
+      "Human-curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",
+      "A relation that was reported but not disclosed is marked so, and is never shown with the weight of a disclosed one.",
+      "Channel materiality — how much of a company the Amazon shelf can see — is a declared judgement, not a measurement.",
+    ],
+  },
+];

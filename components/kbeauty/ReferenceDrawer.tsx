@@ -1,0 +1,503 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { useQuotesAll } from "@/lib/hooks";
+import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
+import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
+import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
+import { todayIso } from "@/lib/kbeauty/localDate";
+import { ABOUT_THE_DATA } from "@/lib/kbeauty/aboutData";
+import {
+  byTier,
+  companySources,
+  focusWrap,
+  mapGroups,
+  mapTotals,
+  ownedCompanies,
+  ownerChain,
+  REFERENCE_SECTIONS,
+  reviewPast,
+  searchMap,
+  TIER_LABEL,
+  type MapFilter,
+  type MapGroup,
+  type ReferenceAction,
+  type ReferenceState,
+} from "@/lib/kbeauty/reference";
+import { CompanyName } from "./ReferenceLinks";
+import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRows";
+
+/**
+ * The Reference drawer — the universe map as a lookup that opens over the
+ * board instead of a tab the reader has to leave the market for.
+ *
+ * Opened from the board header's "Reference" button and from any company or
+ * brand NAME on the board (ReferenceLinks.tsx); a TICKER still opens the price
+ * chart. Three sections: the company profile, a search over the whole map,
+ * and "About the data". State and every rule that decides what opens where
+ * live in lib/kbeauty/reference.ts, pinned by its tests.
+ *
+ * ACCESSIBLE AS A MODAL DIALOG: `role="dialog"` with `aria-modal`, focus moved
+ * in on open and returned to the control that opened it on close, Tab and
+ * Shift+Tab wrapped inside (`focusWrap`), Escape closes from anywhere. On a
+ * phone it is a full-screen sheet; from `sm` up a right-hand panel.
+ */
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function ReferenceDrawer({
+  state,
+  dispatch,
+  onSelect,
+}: {
+  state: ReferenceState;
+  dispatch: Dispatch<ReferenceAction>;
+  onSelect?: (symbol: string) => void;
+}) {
+  // Portalled to <body>: a fixed overlay inside the board would be clipped
+  // by any ancestor that ever gains a transform. Only ever rendered after a
+  // click, so `document` exists.
+  if (!state.open || typeof document === "undefined") return null;
+  return createPortal(<Dialog state={state} dispatch={dispatch} onSelect={onSelect} />, document.body);
+}
+
+function Dialog({
+  state,
+  dispatch,
+  onSelect,
+}: {
+  state: ReferenceState;
+  dispatch: Dispatch<ReferenceAction>;
+  onSelect?: (symbol: string) => void;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const close = () => dispatch({ type: "close" });
+  const today = todayIso();
+
+  // Focus in on open; back to whatever opened it on close. Read on mount:
+  // at that moment the opener still holds focus.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    (state.section === "search" ? searchRef.current : closeRef.current)?.focus();
+    return () => {
+      if (opener && document.contains(opener)) opener.focus();
+    };
+    // Mount/unmount only: the drawer remounts on every open, and a section
+    // change inside it must not pull focus back to the top.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Escape closes from anywhere; Tab is wrapped inside the panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        dispatch({ type: "close" });
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const els = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+      const i = els.indexOf(document.activeElement as HTMLElement);
+      const to = focusWrap(i, els.length, e.shiftKey);
+      if (to != null) {
+        e.preventDefault();
+        els[to].focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dispatch]);
+
+  // A new profile or section starts at its top, not wherever the last one
+  // was scrolled to.
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [state.section, state.companyId]);
+
+  const groups = useMemo(() => mapGroups(KBEAUTY_COMPANIES, today), [today]);
+  const stale = useMemo(() => new Set(staleCompanies(KBEAUTY_COMPANIES, today).map((c) => c.id)), [today]);
+  const coverage = useMemo(() => new Set(silicon2Universe()), []);
+  const tickers = useMemo(() => [...new Set(KBEAUTY_COMPANIES.map((c) => c.ticker).filter((t): t is string => !!t))], []);
+  // Chunked, not truncated: the map passed the quote endpoint's 30-symbol
+  // ceiling the day it reached 34 listed issuers.
+  const quotesQ = useQuotesAll(tickers);
+  const quoteBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, q.changePct])), [quotesQ.data]);
+
+  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers };
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-black/60" onClick={close} aria-hidden />
+      <aside
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative flex h-full w-full flex-col overflow-hidden bg-panel shadow-2xl sm:max-w-xl sm:border-l sm:border-border-strong"
+      >
+        <header className="shrink-0 border-b border-border px-4 pb-2 pt-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id={titleId} className="text-sm font-semibold text-text">
+                K-Beauty · Reference
+              </h2>
+              <p className="mt-0.5 text-label text-text-faint">Who owns what, on what evidence — and what each data source can and cannot say.</p>
+            </div>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={close}
+              aria-label="Close Reference"
+              className="shrink-0 rounded border border-border px-2 py-1 text-text-faint hover:border-border-strong hover:text-text focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+            >
+              ✕
+            </button>
+          </div>
+          <div role="group" aria-label="Reference sections" className="mt-2 flex flex-wrap gap-1">
+            {REFERENCE_SECTIONS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={state.section === s.id}
+                onClick={() => dispatch({ type: "section", section: s.id })}
+                className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors ${
+                  state.section === s.id ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
+          {state.section === "profile" && <Profile ctx={ctx} />}
+          {state.section === "search" && <Search ctx={ctx} searchRef={searchRef} />}
+          {state.section === "about" && <About />}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+interface SectionCtx {
+  state: ReferenceState;
+  dispatch: Dispatch<ReferenceAction>;
+  onSelect?: (symbol: string) => void;
+  today: string;
+  groups: MapGroup[];
+  stale: Set<string>;
+  coverage: Set<string>;
+  quoteBy: Map<string, number>;
+  quotesQ: ReturnType<typeof useQuotesAll>;
+  tickers: string[];
+}
+
+/* ── Company profile ──────────────────────────────────────────────── */
+
+function Profile({ ctx }: { ctx: SectionCtx }) {
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy } = ctx;
+  const headingId = useId();
+  // From the map's own list, not the search groups: a brand that opened on
+  // the owner true when it charted can land on a company with no CURRENT
+  // brand, which the search grouping leaves out — it still has a profile.
+  const company = KBEAUTY_COMPANIES.find((x) => x.id === state.companyId);
+  const g = company
+    ? (groups.find((x) => x.company.id === company.id) ?? { company, brands: company.brands.filter((b) => eraCovers(b, today)) })
+    : null;
+  if (!g) {
+    return (
+      <div className="px-4 py-6">
+        <p className="text-sm font-semibold text-text">No company picked</p>
+        <p className="mt-1 max-w-[60ch] text-data text-text-dim">
+          Search the map, or click any company or brand name on the board to open its profile here. A ticker opens its price chart instead.
+        </p>
+        <button
+          type="button"
+          onClick={() => dispatch({ type: "section", section: "search" })}
+          className="mt-3 rounded border border-border px-2 py-0.5 text-label uppercase tracking-wider text-text-dim hover:border-accent-2/50 hover:text-text"
+        >
+          Search the map
+        </button>
+      </div>
+    );
+  }
+  const c = g.company;
+  const chain = ownerChain(c, KBEAUTY_COMPANIES);
+  const owns = ownedCompanies(c.id, KBEAUTY_COMPANIES);
+  const sources = companySources(c, KBEAUTY_COMPANIES);
+  const past = reviewPast(c, today);
+  const materiality = MATERIALITY[c.channelMateriality ?? "unassessed"];
+  // The clicked brand, when the drawer was opened from a brand name and the
+  // brand is still in this company's current set.
+  const highlight = state.brand && g.brands.some((b) => b.brand === state.brand) ? [state.brand] : [];
+
+  return (
+    <section aria-labelledby={headingId} className="px-4 py-3">
+      {state.brand && (
+        <p className="mb-1 text-label text-text-faint">
+          Opened from <b className="font-semibold text-text-dim">{state.brand}</b>
+          {highlight.length === 0 && " — not among this company's current brands"}
+        </p>
+      )}
+      <OwnerRow
+        company={c}
+        brands={g.brands}
+        today={today}
+        stale={stale.has(c.id)}
+        change={c.ticker ? quoteBy.get(c.ticker) : undefined}
+        coverage={coverage}
+        onSelect={onSelect}
+        profile
+        highlight={highlight}
+        headingId={headingId}
+      />
+
+      <dl className="mt-3 grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-border pt-3 text-data">
+        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Owner chain</dt>
+        <dd className="text-text-dim">
+          {chain.length === 0 ? (
+            <span>{c.listed ? "Listed itself; no parent in the map." : "No parent in the map."}</span>
+          ) : (
+            <ol className="space-y-0.5">
+              {chain.map((s, i) => (
+                <li key={s.company.id}>
+                  <span className="text-text-faint">{i === 0 ? "rolls into" : "which rolls into"}</span>{" "}
+                  <CompanyName id={s.company.id} className="text-text">
+                    {s.company.nameEn}
+                  </CompanyName>
+                  {s.company.ticker && (
+                    <>
+                      {" "}
+                      <TickerButton ticker={s.company.ticker} onSelect={onSelect} />
+                    </>
+                  )}
+                  <span className="text-text-faint">
+                    {" — "}
+                    {s.link.stakePct != null ? `${s.link.stakePct}% held, ` : ""}
+                    {s.link.consolidated ? "consolidated" : "equity-method"}
+                    {s.link.lookThroughPct != null && s.link.lookThroughPct !== s.link.stakePct ? ` · ${s.link.lookThroughPct}% look-through` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </dd>
+
+        {owns.length > 0 && (
+          <>
+            <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Owns, in the map</dt>
+            <dd className="text-text-dim">
+              {owns.map((o, i) => (
+                <span key={o.id}>
+                  {i > 0 && " · "}
+                  <CompanyName id={o.id} className="text-text">
+                    {o.nameEn}
+                  </CompanyName>
+                  {o.parent?.stakePct != null && <span className="num text-text-faint"> {o.parent.stakePct}%</span>}
+                </span>
+              ))}
+            </dd>
+          </>
+        )}
+
+        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Listing</dt>
+        <dd className="text-text-dim">
+          {c.ticker ? (
+            <>
+              <TickerButton ticker={c.ticker} onSelect={onSelect} /> <span className="text-text-faint">— opens the price chart</span>
+            </>
+          ) : c.confidence === "unresolved" ? (
+            "Not a company — the brands whose parent could not be established."
+          ) : (
+            <>
+              {LISTING_LABEL[c.ipoState ?? "none"].toLowerCase()}
+              {c.ipoStatus && <span className="text-text-faint"> — {c.ipoStatus}</span>}
+            </>
+          )}
+        </dd>
+
+        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Confidence</dt>
+        <dd className="text-text-dim">
+          {c.confidence}
+          {past && <span className="text-caution"> — past its review date, shown as uncertain until re-checked</span>}
+        </dd>
+
+        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Review by</dt>
+        <dd className={`num ${past ? "text-caution" : "text-text-dim"}`}>{c.reviewBy ?? "no date set"}</dd>
+
+        {c.confidence !== "unresolved" && (
+          <>
+            <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Amazon channel</dt>
+            <dd className="text-text-dim">
+              {materiality.label}
+              <span className="block text-label text-text-faint">{c.channelNote ?? materiality.title}</span>
+            </dd>
+          </>
+        )}
+
+        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Sources</dt>
+        <dd className="text-text-dim">
+          {sources.length === 0 ? (
+            <span className="text-text-faint">No company-level source linked; brand sources sit on the brand chips above.</span>
+          ) : (
+            <ul className="space-y-0.5">
+              {sources.map((s) => (
+                <li key={s.href}>
+                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-accent-2">
+                    {s.label}
+                  </a>
+                  <span className="text-text-faint"> — {s.supports.join("; ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
+/* ── Search the map ───────────────────────────────────────────────── */
+
+function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTMLInputElement | null> }) {
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers } = ctx;
+  const totals = useMemo(() => mapTotals(groups), [groups]);
+  const hits = useMemo(() => searchMap(groups, state.query, state.filter), [groups, state.query, state.filter]);
+  const tiers = useMemo(() => byTier(hits), [hits]);
+  const narrowed = state.query.trim() !== "" || state.filter !== "all";
+  const filters: [MapFilter, string][] = [
+    ["all", `All ${totals.companies}`],
+    ["listed", `Listed ${totals.listed}`],
+    ["private", `Private ${totals.privateNamed}`],
+    ["unverified", "Needs verify"],
+  ];
+
+  return (
+    <section aria-label="Search the map">
+      <div className="border-b border-border px-4 py-3">
+        <p
+          className="text-label uppercase tracking-wider text-text-faint"
+          title={`${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.`}
+        >
+          {totals.companies} companies · {totals.brands} brands · full review {UNIVERSE_REVIEWED_ON} ·{" "}
+          {UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}
+        </p>
+        <label className="mt-2 block">
+          <span className="sr-only">Search companies, brands and tickers</span>
+          <input
+            ref={searchRef}
+            type="search"
+            value={state.query}
+            onChange={(e) => dispatch({ type: "query", query: e.target.value })}
+            placeholder="Company, brand, Korean name or ticker"
+            className="w-full rounded border border-border bg-bg px-2 py-1 text-data text-text placeholder:text-text-faint focus:border-accent-2/60 focus:outline-none"
+          />
+        </label>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {filters.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={state.filter === id}
+              onClick={() => dispatch({ type: "filter", filter: id })}
+              className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors ${
+                state.filter === id ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-label text-text-faint">
+          Grouped by <b className="text-text-dim">owner</b>, brands nested underneath. A name opens its profile; a ticker opens its price chart.
+        </p>
+        {(stale.size > 0 || quotesQ.isError || quotesQ.isPartial) && (
+          <p className="mt-1 text-label text-caution">
+            {stale.size > 0 && `${stale.size} mapping${stale.size === 1 ? "" : "s"} past review date — confidence downgraded. `}
+            {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
+            {quotesQ.isPartial &&
+              `Prices unavailable for ${quotesQ.missing.length} of ${tickers.length} names — those rows show no change (the map itself is unaffected).`}
+          </p>
+        )}
+      </div>
+
+      {/* Never a silent cut: the count says how much of the map is on screen. */}
+      <p className="px-4 pt-2 text-label text-text-faint" aria-live="polite">
+        {hits.length === 0
+          ? `No company or brand in the map matches${state.query.trim() ? ` “${state.query.trim()}”` : ""}${state.filter !== "all" ? " under this filter" : ""}.`
+          : narrowed
+            ? `${hits.length} of ${totals.companies} companies`
+            : `All ${totals.companies} companies`}
+      </p>
+
+      {tiers.map(([tier, list]) => (
+        <section key={tier} className="mt-1">
+          <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-label font-semibold uppercase tracking-wider text-text-dim">
+            {TIER_LABEL[tier]}
+            <span className="num ml-2 font-normal text-text-faint">{list.length}</span>
+          </h3>
+          {list.map((h) => (
+            <OwnerRow
+              key={h.company.id}
+              company={h.company}
+              brands={h.brands}
+              today={today}
+              stale={stale.has(h.company.id)}
+              change={h.company.ticker ? quoteBy.get(h.company.ticker) : undefined}
+              coverage={coverage}
+              onSelect={onSelect}
+              onOpen={(id) => dispatch({ type: "show_company", companyId: id })}
+              highlight={h.matchedBrands}
+            />
+          ))}
+        </section>
+      ))}
+    </section>
+  );
+}
+
+/* ── About the data ───────────────────────────────────────────────── */
+
+function About() {
+  return (
+    <section aria-label="About the data" className="px-4 py-3">
+      <p className="max-w-[70ch] text-data text-text-dim">
+        One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Nothing here is estimated.
+      </p>
+      <div className="mt-3 space-y-4">
+        {ABOUT_THE_DATA.map((s) => (
+          <article key={s.id} className="rounded border border-border p-3">
+            <h3 className="text-sm font-semibold text-text">{s.name}</h3>
+            <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
+            <dl className="mt-2 space-y-2 text-data">
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Measures</dt>
+                <dd className="mt-0.5 text-text-dim">{s.measures}</dd>
+              </div>
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Cadence and lag</dt>
+                <dd className="mt-0.5 text-text-dim">{s.cadence}</dd>
+              </div>
+              <div>
+                <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Limits</dt>
+                <dd className="mt-0.5">
+                  <ul className="list-disc space-y-0.5 pl-4 text-text-dim">
+                    {s.limits.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            </dl>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
