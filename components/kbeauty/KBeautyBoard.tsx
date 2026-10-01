@@ -131,7 +131,15 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
         </div>
 
         <div className="min-h-0 flex-1">
-          {tab === "overview" && <OverviewPanel />}
+          {tab === "overview" && (
+            <OverviewPanel
+              onOpen={(t, v) => {
+                if (v) setShelfView(v);
+                setTab(t);
+              }}
+              onSelect={onSelect}
+            />
+          )}
           {tab === "shelf" && <ShelfPanel view={shelfView} setView={setShelfView} onSelect={onSelect} />}
           {tab === "exports" && <ExportsPanel />}
           {tab === "companies" && <CompaniesPanel onSelect={onSelect} />}

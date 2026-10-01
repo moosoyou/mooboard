@@ -1,0 +1,797 @@
+import { mixCell } from "./companiesView";
+import type { CompaniesPayload } from "./companyFold";
+import type { EquityIndexResult } from "./equityIndex";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type ShelfHistory } from "./history";
+import { MARKETS } from "./marketplaces";
+import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
+import { READ_COVERAGE_WARN } from "./signal";
+import { brandMovements, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
+import type { ShelfCapture } from "./shelf";
+import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
+import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
+import { dayMonthLabel, type Period } from "./tradePeriods";
+import type { RegionKey, SeriesKey } from "./tradeRegions";
+
+/**
+ * The Overview's numbers — one screen across every source the board reads,
+ * derived from the payloads the four tabs already fetch. Pure and
+ * client-safe: payloads in, small read models out. No clock (callers pass
+ * `nowMs`), no I/O, no storage (the panel owns localStorage; this module
+ * only decides what a stored record MEANS).
+ *
+ * WHAT THE OVERVIEW IS NOT. It is not a fifth source and it computes no new
+ * kind of number: every figure here is one a tab already shows, or a mean or
+ * a difference of ones it shows, under a rule stated beside it. Above all it
+ * has NO COMPOSITE SCORE. The sources run on different clocks (monthly
+ * customs with a ~15-day lag, daily Amazon captures, KRX closes, half-yearly
+ * filings) and measure different things (shipments, rank, price, revenue);
+ * a weighted blend of them would be a number nobody could falsify. The
+ * cross-check says only whether two DIRECTIONS match, never by how much, and
+ * never which one is right.
+ *
+ * The sentences that go with these numbers are lib/kbeauty/overviewText.ts —
+ * kept apart so the wording is pinned by its own tests and cannot drift from
+ * the arithmetic it describes.
+ */
+
+// ─── Shelf: K-brand slots per market and their 30-day change ────────────────
+
+/**
+ * The one ladder the Overview reads: Amazon Beauty · Top 100, the root node.
+ * It is the only node with months of banked history in five markets (the
+ * face and makeup ladders began on 2026-09-20), so it is the only one a
+ * 30-day comparison can be made on. The ladders route reads the same node,
+ * so the Shelf and Brands tiles describe one ladder.
+ */
+export const SHELF_NODE = ROOT_NODE_KEY;
+
+/** Calendar days in each of the two windows the 30-day change compares. */
+export const SHELF_WINDOW_DAYS = 7;
+/** How far back the earlier window ends, in calendar days. */
+export const SHELF_LOOKBACK_DAYS = 30;
+
+/**
+ * Inside ±1 slot a 30-day change is FLAT — grey, and "flat" in the
+ * cross-check. One slot of a hundred is one point of share, and the 7-day
+ * means it is measured on still move by about that much from day-to-day
+ * reshuffling at the edges of the ladder (a listing sliding between rank 100
+ * and 101). It is the shelf's counterpart of the exports' ±1% flat band.
+ */
+export const FLAT_SLOTS = 1;
+
+/** A market whose newest read day is this many days behind the node's newest is stale. */
+export const SHELF_STALE_DAYS = 3;
+
+export type ShelfWhy = "not_collected" | "thin" | "break" | "bare";
+
+export interface ShelfWindow {
+  from: string;
+  to: string;
+  /** Days READ inside the window (failed and unread days are not counted). */
+  days: number;
+  /** Mean attributed K-brand slots per read day — a floor. Null with no day read. */
+  k: number | null;
+  /** Mean bare (untitled) slots per read day — the floor's slack. */
+  bare: number | null;
+}
+
+export interface ShelfChange {
+  /** Mean slots now minus mean slots then (= points of the top 100). Null when withheld. */
+  delta: number | null;
+  why: ShelfWhy | null;
+  /** The reason in words, for a tooltip and the cross-check. */
+  detail: string | null;
+  /** Situational — amber. "Not collected that far back" is a standing fact, not a caution. */
+  caution: boolean;
+  now: ShelfWindow;
+  then: ShelfWindow;
+}
+
+export interface ShelfMarketRead {
+  market: string;
+  label: string;
+  /** The market's newest READ day. Null when no ladder for it was ever read. */
+  latest: { date: string; k: number; kt: number; bare: number } | null;
+  /** Days read of the days the market has been collected on this node. */
+  coverage: { read: number; span: number; since?: string; low: boolean };
+  /** Calendar days the market's newest read day trails the node's newest day. */
+  lagDays: number;
+  change: ShelfChange;
+  /** Mapped brands holding at least one slot on the latest read day — a floor too. */
+  brands: string[];
+}
+
+const DAY_MS = 86_400_000;
+export const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+
+function windowOf(days: BackdropDay[], from: string, to: string): ShelfWindow {
+  const inside = days.filter((d) => d.date >= from && d.date <= to);
+  return { from, to, days: inside.length, k: mean(inside.map((d) => d.k)), bare: mean(inside.map((d) => d.bare)) };
+}
+
+/**
+ * The 30-day change in a market's K-brand slots: the mean over the 7
+ * calendar days ending on its newest read day, against the mean over the 7
+ * days ending 30 days before that. Means of days READ — a failed day is
+ * never a zero, and is never interpolated.
+ *
+ * Withheld, with the reason, when:
+ *  · the market was not collected on this node that far back (its declared
+ *    `since`, or the bank simply does not reach) — neutral: a standing fact;
+ *  · either window has fewer than WINDOW_OK_DAYS of its 7 days read — amber;
+ *  · a continuity break (a reshuffle, or turnover hidden by a gap) falls
+ *    between the two windows — amber: the ladder itself changed;
+ *  · the two windows' bare-slot means differ by BARE_TOLERANCE or more —
+ *    amber. The count is a FLOOR while bare slots exist, and recent days are
+ *    systematically less hydrated than old ones (titles arrive after the
+ *    rank), so a falling count beside a rising bare count is the artefact,
+ *    not the market. The same tolerance the Shelf tab's 7-vs-7 uses, so the
+ *    two never disagree about what is comparable.
+ */
+export function shelfChange(days: BackdropDay[], cal: Pick<MarketCalendar, "days" | "breaks">, since?: string): ShelfChange {
+  const last = days[days.length - 1]?.date;
+  const empty: ShelfWindow = { from: "", to: "", days: 0, k: null, bare: null };
+  if (!last) return { delta: null, why: "thin", detail: "no ladder read", caution: true, now: empty, then: empty };
+  const now = windowOf(days, addDays(last, -(SHELF_WINDOW_DAYS - 1)), last);
+  const thenTo = addDays(last, -SHELF_LOOKBACK_DAYS);
+  const then = windowOf(days, addDays(thenTo, -(SHELF_WINDOW_DAYS - 1)), thenTo);
+  const out = (delta: number | null, why: ShelfWhy | null, detail: string | null, caution: boolean): ShelfChange => ({ delta, why, detail, caution, now, then });
+
+  const bankStart = cal.days[0]?.date;
+  if ((since && since > then.from) || !bankStart || bankStart > then.from) {
+    const from = since && since > (bankStart ?? "") ? since : bankStart;
+    return out(null, "not_collected", from ? `collected only since ${dayMonthLabel(from)}` : "not collected 30 days earlier", false);
+  }
+  if (now.days < WINDOW_OK_DAYS || then.days < WINDOW_OK_DAYS) {
+    return out(null, "thin", `${then.days} and ${now.days} of ${SHELF_WINDOW_DAYS} days read in the two windows (at least ${WINDOW_OK_DAYS} needed)`, true);
+  }
+  const brk = cal.breaks.find((b) => b.date > then.from && b.date <= now.to);
+  if (brk) {
+    return out(null, "break", brk.kind === "reshuffle" ? `the ladder was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
+  }
+  if (Math.abs(now.bare! - then.bare!) >= BARE_TOLERANCE) {
+    return out(null, "bare", `bare slots ${then.bare!.toFixed(1)} → ${now.bare!.toFixed(1)} a day, so the floor moved on its own`, true);
+  }
+  return out(now.k! - then.k!, null, null, false);
+}
+
+/** up / down / flat for a 30-day slot change; null when withheld. */
+export function shelfDirection(delta: number | null): Direction | null {
+  if (delta == null || !Number.isFinite(delta)) return null;
+  if (delta >= FLAT_SLOTS) return "up";
+  if (delta <= -FLAT_SLOTS) return "down";
+  return "flat";
+}
+
+/**
+ * Every market configured on the Overview's node, in the collector's order,
+ * with its latest read, its coverage, its 30-day change and the brands on its
+ * latest ladder. A configured market with no ladder read at all is RETURNED
+ * (latest null), not dropped — dropping it would read as "no K-brands there".
+ */
+export function shelfMarkets(h: ShelfHistory): ShelfMarketRead[] {
+  const node = nodeByKey(h.node || SHELF_NODE);
+  const configured = MARKETS.map((m) => m.marketplace).filter((m) => !node || m in node.paths);
+  const order = [...configured, ...h.markets.filter((m) => !configured.includes(m))];
+  const windowLast = h.window.last;
+  return order.map((m): ShelfMarketRead => {
+    const label = MARKET_NAME[m] ?? m;
+    const since = node?.since?.[m];
+    const days = h.backdrop[m] ?? [];
+    const cal = h.calendar[m];
+    const span = coverageSpan(h.window.dates, since).length;
+    const read = cal?.observed.length ?? 0;
+    const lastDay = days[days.length - 1];
+    const brands = new Set<string>();
+    for (const o of h.owners) for (const l of o.markets[m]?.listings ?? []) if (l.onLatest) brands.add(l.brand);
+    return {
+      market: m,
+      label,
+      latest: lastDay ? { date: lastDay.date, k: lastDay.k, kt: lastDay.kt, bare: lastDay.bare } : null,
+      coverage: { read, span, ...(since ? { since } : {}), low: span > 0 && read / span < READ_COVERAGE_WARN },
+      lagDays: lastDay && windowLast ? daysBetween(lastDay.date, windowLast) : 0,
+      change: cal ? shelfChange(days, cal, since) : shelfChange([], { days: [], breaks: [] }, since),
+      brands: [...brands].sort((a, b) => a.localeCompare(b)),
+    };
+  });
+}
+
+/** Country names for the marketplaces — the Overview names markets, not storefronts. */
+export const MARKET_NAME: Record<string, string> = {
+  US: "US",
+  UK: "UK",
+  DE: "Germany",
+  FR: "France",
+  ES: "Spain",
+  JP: "Japan",
+};
+
+// ─── Exports: the Demand tile and the cross-check's export column ───────────
+
+export interface DemandRead {
+  lede: Lede;
+  /** Destinations the lede considers (every named region and Rest of world). */
+  destinations: number;
+}
+
+/** The Exports tab's own lede, on the all-cosmetics basis — the Overview adds no export arithmetic of its own. */
+export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): DemandRead | null {
+  const lede = exportsLede(cube, periods, destinations);
+  if (!lede) return null;
+  return { lede, destinations: destinations.filter((d) => d.key !== "WORLD").length };
+}
+
+/**
+ * The newest `n` months of a series ending at `end`, for the Demand tile's
+ * small bar strip. A month that is not shown stays null — drawn as a gap,
+ * never as a zero bar.
+ */
+export function recentMonths(cube: BasisCube, periods: Period[], end: number, n = 24): { period: Period; value: number | null }[] {
+  const s = cube.series.WORLD.total;
+  const out: { period: Period; value: number | null }[] = [];
+  for (let i = Math.max(0, end - n + 1); i <= end; i++) out.push({ period: periods[i], value: s?.value[i] ?? null });
+  return out;
+}
+
+export interface RegionRead {
+  key: SeriesKey;
+  /** 3-month YoY: the three months to `period` against the same three a year earlier. */
+  pct: number | null;
+  why: Why | null;
+  /** Worst member coverage inside either window, when a member was unread. */
+  missing?: [number, number];
+  period: Period;
+}
+
+/**
+ * A region's 3-month YoY at month `end` — the measure the Exports lede ranks
+ * destinations on, under the fold's guards (complete months only, small base,
+ * definition breaks). The month is World's newest, so every row of the
+ * cross-check is read for the same three months.
+ */
+export function regionRead(cube: BasisCube, periods: Period[], key: SeriesKey, end: number): RegionRead {
+  const s = cube.series[key]?.total;
+  if (!s) return { key, pct: null, why: "no_prior", period: periods[end] };
+  const d = deltaOf(s, periods, end, 3, 12, "usd");
+  const missing = windowSum(s, end, 3).missing ?? windowSum(s, end - 12, 3).missing;
+  return { key, pct: d.pct, why: d.why, ...(missing ? { missing } : {}), period: periods[end] };
+}
+
+// ─── Directions and the agreement rule ──────────────────────────────────────
+
+export type Direction = "up" | "down" | "flat";
+
+/** up / down / flat for an export growth rate, on the fold's own ±1% flat band (FLAT_YOY). */
+export function exportsDirection(pct: number | null): Direction | null {
+  if (pct == null || !Number.isFinite(pct)) return null;
+  if (pct > FLAT_YOY) return "up";
+  if (pct < -FLAT_YOY) return "down";
+  return "flat";
+}
+
+/**
+ * One shelf direction for a row read on several Amazon marketplaces (EU-27 is
+ * Germany, France and Spain): theirs when every market with a comparable read
+ * points the same way, "mixed" when they do not, null when none is
+ * comparable. Never an average — three markets' slot counts are three
+ * ladders, and averaging them would invent a fourth.
+ */
+export function combineDirections(dirs: (Direction | null)[]): Direction | "mixed" | null {
+  const known = dirs.filter((d): d is Direction => d != null);
+  if (!known.length) return null;
+  return known.every((d) => d === known[0]) ? known[0] : "mixed";
+}
+
+export type AgreementState = "agree" | "diverge" | "na";
+
+/**
+ * THE AGREEMENT RULE, the only judgement the cross-check makes:
+ *  · agree — both directions are the same (up and up, down and down, flat and flat);
+ *  · diverge — both are known and differ;
+ *  · n/a — either is unknown (withheld, not read, no marketplace) or the
+ *    shelf markets themselves point different ways.
+ * It says nothing about size, lag or cause, and it is never summed across
+ * markets into a count of agreements.
+ */
+export function agreement(exports: Direction | null, shelf: Direction | "mixed" | null): AgreementState {
+  if (exports == null || shelf == null || shelf === "mixed") return "na";
+  return exports === shelf ? "agree" : "diverge";
+}
+
+// ─── The cross-check by market ──────────────────────────────────────────────
+
+export interface CrossMarketDef {
+  key: string;
+  label: string;
+  region: RegionKey;
+  /** Amazon marketplaces read for this market; empty = exports only. */
+  amazon: string[];
+}
+
+/** The five markets the cross-check reads, in the order the task fixed. */
+export const CROSS_MARKETS: CrossMarketDef[] = [
+  { key: "US", label: "United States", region: "US", amazon: ["US"] },
+  { key: "JP", label: "Japan", region: "JP", amazon: ["JP"] },
+  { key: "EU27", label: "EU-27", region: "EU27", amazon: ["DE", "FR", "ES"] },
+  { key: "UK", label: "United Kingdom", region: "UK", amazon: ["UK"] },
+  // No Amazon marketplace is read for China (Amazon closed its China
+  // marketplace in 2019); the row is there so the largest-but-one export
+  // destination is not silently missing from the comparison.
+  { key: "CN", label: "China", region: "CN", amazon: [] },
+];
+
+export interface CrossShelf {
+  market: string;
+  label: string;
+  delta: number | null;
+  direction: Direction | null;
+  detail: string | null;
+  caution: boolean;
+  /** Brands on the latest ladder; null when the market has no read ladder. */
+  brands: number | null;
+  date: string | null;
+}
+
+export type NaReason = "exports_unavailable" | "exports_withheld" | "no_amazon" | "shelf_unavailable" | "shelf_withheld" | "shelf_mixed";
+
+export interface CrossRow {
+  def: CrossMarketDef;
+  /** Null when the export payload is not available at all. */
+  exports: (RegionRead & { direction: Direction | null }) | null;
+  shelf: CrossShelf[];
+  /** Null when the shelf payload is not available at all. */
+  shelfDirection: Direction | "mixed" | null;
+  read: AgreementState;
+  /** Why the read is n/a — first reason wins, exports before shelf. */
+  naReason: NaReason | null;
+}
+
+/**
+ * The cross-check rows. Either payload may be missing (loading, failed); the
+ * rows are still built, with the missing side n/a and named, so a slow feed
+ * never hides the other side's numbers.
+ */
+export function crossCheck(
+  trade: { cube: BasisCube; periods: Period[]; end: number } | null,
+  shelf: ShelfMarketRead[] | null,
+  markets: CrossMarketDef[] = CROSS_MARKETS,
+): CrossRow[] {
+  const byMarket = new Map((shelf ?? []).map((m) => [m.market, m]));
+  return markets.map((def) => {
+    const ex = trade ? regionRead(trade.cube, trade.periods, def.region, trade.end) : null;
+    const exports = ex ? { ...ex, direction: exportsDirection(ex.pct) } : null;
+    const cells: CrossShelf[] = shelf
+      ? def.amazon.map((m) => {
+          const r = byMarket.get(m);
+          return {
+            market: m,
+            label: MARKET_NAME[m] ?? m,
+            delta: r?.change.delta ?? null,
+            direction: shelfDirection(r?.change.delta ?? null),
+            detail: r ? r.change.detail : "no ladder read",
+            caution: r ? r.change.caution : true,
+            brands: r?.latest ? r.brands.length : null,
+            date: r?.latest?.date ?? null,
+          };
+        })
+      : [];
+    const shelfDirectionOf = shelf ? combineDirections(cells.map((c) => c.direction)) : null;
+    const read = agreement(exports?.direction ?? null, shelfDirectionOf);
+    let naReason: NaReason | null = null;
+    if (read === "na") {
+      if (!exports) naReason = "exports_unavailable";
+      else if (exports.direction == null) naReason = "exports_withheld";
+      else if (!def.amazon.length) naReason = "no_amazon";
+      else if (!shelf) naReason = "shelf_unavailable";
+      else if (shelfDirectionOf === "mixed") naReason = "shelf_mixed";
+      else naReason = "shelf_withheld";
+    }
+    return { def, exports, shelf: cells, shelfDirection: shelfDirectionOf, read, naReason };
+  });
+}
+
+// ─── Brands: the shelf lede, at Overview length ─────────────────────────────
+
+export interface BrandsRead {
+  /** The Shelf tab's own lede; null on a quiet day or with no usable prior. */
+  lede: ShelfLede | null;
+  /** No market had a usable prior capture — movement is unobserved, not zero. */
+  baseline: boolean;
+  /** Brands with at least one SKU new or returning to a ladder, most entries first. */
+  entrants: { brand: string; entries: number; markets: string[] }[];
+  /** The largest single-SKU climb, when one cleared the move threshold. */
+  climb: { brand: string; ranks: number } | null;
+  unread: string[];
+  noPrior: string[];
+  /** Newest and prior capture dates across the markets read. */
+  latestDate: string | null;
+  priorDate: string | null;
+}
+
+/**
+ * The Brands tile: the latest-pair movement the Shelf tab's lede reads
+ * (brandMovements / shelfLede, unchanged), cut three ways — who moved most by
+ * the lede's own order, who entered a ladder, and the largest single climb.
+ * Entrants keep the lede's ASIN-level guard: an SKU is "new" only when its
+ * ASIN was absent from the prior ladder entirely, so a listing that merely
+ * gained a title is not an entry.
+ */
+export function brandsRead(latest: Record<string, ShelfCapture>, prior?: Record<string, ShelfCapture>): BrandsRead {
+  const { movements, baseline, unread, noPrior } = brandMovements(latest, prior);
+  const lede = shelfLede(latest, prior);
+  const entrants = movements
+    .filter((m) => m.entries > 0)
+    .map((m) => ({ brand: m.brand, entries: m.entries, markets: m.markets }))
+    .sort((a, b) => b.entries - a.entries || a.brand.localeCompare(b.brand));
+  const best = movements.reduce<BrandMovement | null>((b, m) => (m.bestClimb > (b?.bestClimb ?? 0) ? m : b), null);
+  const dates = Object.values(latest).map((c) => c.date).sort();
+  const priorDates = Object.values(prior ?? {}).map((c) => c.date).sort();
+  return {
+    lede,
+    baseline,
+    entrants,
+    climb: best && best.bestClimb > 0 ? { brand: best.brand, ranks: best.bestClimb } : null,
+    unread,
+    noPrior,
+    latestDate: dates[dates.length - 1] ?? null,
+    priorDate: priorDates[priorDates.length - 1] ?? null,
+  };
+}
+
+// ─── Stocks: the equity index's All-members line ────────────────────────────
+
+export const STOCK_PERIODS = ["1m", "3m", "ytd", "1y"] as const;
+export type StockPeriod = (typeof STOCK_PERIODS)[number];
+
+export interface StocksRead {
+  asOf: string;
+  /** Members in the line at the latest close, by exchange. */
+  members: { n: number; kospi: number; kosdaq: number };
+  rows: { id: "all" | "^KS11" | "^KQ11"; label: string; returns: Record<StockPeriod, number | null>; error?: string }[];
+  periods: { id: StockPeriod; label: string; detail: string; from: string | null }[];
+  /** All-members return minus each index's, in pp, per period. */
+  vs: { kospi: Record<StockPeriod, number | null>; kosdaq: Record<StockPeriod, number | null> };
+  /** Situational gaps in this read (amber). */
+  cautions: { label: string; title: string }[];
+  /** The last year rebased to 100, for the tile's sparkline. */
+  spark: { dates: string[]; all: (number | null)[]; kospi: (number | null)[] | null; kosdaq: (number | null)[] | null } | null;
+}
+
+const rebase = (xs: (number | null)[]): (number | null)[] => {
+  const b = xs.find((x) => x != null && x > 0);
+  return b == null ? xs.map(() => null) : xs.map((x) => (x == null ? null : (100 * x) / b));
+};
+
+/**
+ * The All-members line of the equity index against BOTH exchange indices.
+ * Its members sit on both (the declared benchmark is wherever most of them
+ * list, which today is KOSDAQ), so showing one index would hide how far the
+ * other one moved. Excess is in percentage points, a difference, never a
+ * ratio and never a score.
+ */
+export function stocksRead(r: EquityIndexResult): StocksRead | null {
+  const all = r.lines.find((l) => l.id === "all");
+  if (!all) return null;
+  const pick = (ret: Record<string, number | null>) =>
+    Object.fromEntries(STOCK_PERIODS.map((p) => [p, ret[p] ?? null])) as Record<StockPeriod, number | null>;
+  const ks = r.benchmarks.find((b) => b.symbol === "^KS11");
+  const kq = r.benchmarks.find((b) => b.symbol === "^KQ11");
+  const allRet = pick(all.returns);
+  const diff = (b: typeof ks) =>
+    Object.fromEntries(STOCK_PERIODS.map((p) => {
+      const a = allRet[p];
+      const x = b?.returns[p];
+      return [p, a != null && x != null ? (a - x) * 100 : null];
+    })) as Record<StockPeriod, number | null>;
+  const inNow = r.members.filter((m) => m.inIndexNow);
+  const cautions: StocksRead["cautions"] = [];
+  const notYet = r.calendar.unprintedSessions.filter((d) => d > r.asOf);
+  if (notYet.length) cautions.push({ label: "Latest close not posted", title: `The provider has not posted the ${notYet.join(", ")} bar for KOSPI or KOSDAQ yet, so the line stands at the ${r.asOf} close.` });
+  for (const b of r.benchmarks) if (b.error) cautions.push({ label: `${b.label} not read`, title: `${b.label}: ${b.error}` });
+  const failed = r.excluded.filter((x) => !x.gone);
+  if (failed.length) cautions.push({ label: `${failed.length} member${failed.length === 1 ? "" : "s"} not read`, title: failed.map((x) => `${x.name}: ${x.reason}`).join("\n") });
+  const gone = r.excluded.filter((x) => x.gone);
+  if (gone.length) cautions.push({ label: "Survivorship", title: gone.map((x) => `${x.name}: ${x.reason}`).join("\n") });
+
+  const p1y = r.periods.find((p) => p.id === "1y");
+  let spark: StocksRead["spark"] = null;
+  const from = p1y?.from ? r.dates.indexOf(p1y.from) : -1;
+  const to = r.dates.indexOf(r.asOf);
+  if (from >= 0 && to > from) {
+    const cut = (xs: (number | null)[] | null | undefined) => (xs ? rebase(xs.slice(from, to + 1)) : null);
+    spark = { dates: r.dates.slice(from, to + 1), all: cut(all.levels)!, kospi: cut(ks?.levels), kosdaq: cut(kq?.levels) };
+  }
+  return {
+    asOf: r.asOf,
+    members: { n: inNow.length, kospi: inNow.filter((m) => m.symbol.endsWith(".KS")).length, kosdaq: inNow.filter((m) => m.symbol.endsWith(".KQ")).length },
+    rows: [
+      { id: "all", label: "K-beauty, all members", returns: allRet },
+      { id: "^KS11", label: "KOSPI", returns: pick(ks?.returns ?? {}), ...(ks?.error ? { error: ks.error } : {}) },
+      { id: "^KQ11", label: "KOSDAQ", returns: pick(kq?.returns ?? {}), ...(kq?.error ? { error: kq.error } : {}) },
+    ],
+    periods: STOCK_PERIODS.map((id) => {
+      const p = r.periods.find((x) => x.id === id);
+      return { id, label: p?.label ?? id.toUpperCase(), detail: p?.detail ?? "", from: p?.from ?? null };
+    }),
+    vs: { kospi: diff(ks), kosdaq: diff(kq) },
+    cautions,
+    spark,
+  };
+}
+
+/**
+ * SVG paths for several rebased lines on ONE linear scale that includes 100,
+ * so the start line is always in view and the end gaps read as the
+ * differences the table prints. A null breaks the line (never bridged).
+ * `w`/`h` are viewBox units.
+ */
+export function sparkPaths(lines: ((number | null)[] | null)[], w: number, h: number, pad = 2): { paths: (string | null)[]; y100: number } {
+  const vals = [100, ...lines.flatMap((l) => l ?? [])].filter((v): v is number => v != null && Number.isFinite(v));
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  if (hi - lo < 1e-9) {
+    lo -= 1;
+    hi += 1;
+  }
+  const n = Math.max(1, ...lines.map((l) => l?.length ?? 0));
+  const x = (i: number) => pad + (n <= 1 ? 0 : (i / (n - 1)) * (w - 2 * pad));
+  const y = (v: number) => pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad);
+  const paths = lines.map((l) => {
+    if (!l) return null;
+    let d = "";
+    let pen = false;
+    l.forEach((v, i) => {
+      if (v == null || !Number.isFinite(v)) {
+        pen = false;
+        return;
+      }
+      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
+    });
+    return d || null;
+  });
+  return { paths, y100: y(100) };
+}
+
+/**
+ * A line's change from the last close ON OR BEFORE `sinceDate` to the newest
+ * close — the "since you last looked" return. Null when no session closed
+ * after `sinceDate`, or the line has no level at either end.
+ */
+export function returnSince(dates: string[], levels: (number | null)[] | null | undefined, sinceDate: string, asOf: string): { from: string; to: string; sessions: number; pct: number } | null {
+  if (!levels) return null;
+  const end = dates.indexOf(asOf);
+  if (end < 0) return null;
+  let base = -1;
+  for (let i = end; i >= 0; i--) {
+    if (dates[i] <= sinceDate) {
+      base = i;
+      break;
+    }
+  }
+  if (base < 0 || base === end) return null;
+  const a = levels[base];
+  const b = levels[end];
+  if (a == null || b == null || a <= 0) return null;
+  return { from: dates[base], to: dates[end], sessions: end - base, pct: b / a - 1 };
+}
+
+// ─── Companies: faster / slower than their markets ──────────────────────────
+
+export type WithheldWhy = "unread" | "unavailable" | "not_comparable" | "no_rate" | "fx";
+
+export interface CompanyGroupEntry {
+  companyId: string;
+  name: string;
+  kind: string;
+  /** Outgrowth in pp (compared names only). */
+  pp: number | null;
+  period: string;
+}
+
+export interface CompaniesRead {
+  /** Outgrowth that prints above 0.0pp — the Companies tab colours it green. */
+  faster: CompanyGroupEntry[];
+  /** Outgrowth that prints below 0.0pp — red there. */
+  slower: CompanyGroupEntry[];
+  /** Outgrowth that prints as 0.0pp. */
+  level: CompanyGroupEntry[];
+  withheld: (CompanyGroupEntry & { why: WithheldWhy })[];
+  /** No regional split disclosed, or no export comparator for any line. */
+  notCompared: (CompanyGroupEntry & { why: "not_disclosed" | "no_lines" })[];
+  total: number;
+  /** "H1 2026 vs H1 2025" → company names, most common first. */
+  periods: { label: string; names: string[] }[];
+}
+
+/**
+ * The companies fold, grouped for one sentence. Classification is the
+ * Companies tab's own (`mixCell`), so the tile can never call a company
+ * compared that the tab withholds. Groups keep the DECLARED order of the
+ * companies, never sorted by outgrowth: a sort is a league table, and the
+ * Companies tab refuses one for the same reason.
+ *
+ * The split is the sign of the outgrowth AS PRINTED (one decimal), the rule
+ * the tab's colours follow (`moveText`): a name the tab shows green is
+ * "faster" here, red is "slower", and a printed 0.0pp is neither.
+ */
+export function companiesRead(p: CompaniesPayload): CompaniesRead {
+  const out: CompaniesRead = { faster: [], slower: [], level: [], withheld: [], notCompared: [], total: p.companies.length, periods: [] };
+  const periods = new Map<string, string[]>();
+  for (const e of p.companies) {
+    const f = e.fold;
+    const base: CompanyGroupEntry = { companyId: e.companyId, name: f.name, kind: e.record.kind, pp: null, period: `${f.current.label} vs ${f.prior.label}` };
+    periods.set(base.period, [...(periods.get(base.period) ?? []), f.name]);
+    const c = mixCell(e);
+    if (c.state === "ok") {
+      const pp = c.outgrowthPp!;
+      const printed = Number(pp.toFixed(1));
+      (printed > 0 ? out.faster : printed < 0 ? out.slower : out.level).push({ ...base, pp });
+    } else if (c.state === "not_disclosed" || c.state === "no_lines") {
+      out.notCompared.push({ ...base, why: c.state });
+    } else if (c.state === "no_usd") {
+      out.withheld.push({ ...base, why: "fx" });
+    } else {
+      const kinds = f.lines.filter((l) => l.compared && l.market?.growth == null).map((l) => l.market?.withheld?.kind);
+      const why: WithheldWhy = kinds.every((k) => k === "unread")
+        ? "unread"
+        : kinds.includes("unavailable")
+          ? "unavailable"
+          : kinds.includes("definition_break")
+            ? "not_comparable"
+            : kinds.includes("unread")
+              ? "unread"
+              : "no_rate";
+      out.withheld.push({ ...base, why });
+    }
+  }
+  out.periods = [...periods].map(([label, names]) => ({ label, names })).sort((a, b) => b.names.length - a.names.length);
+  return out;
+}
+
+// ─── "What changed since you last looked": the visit record ────────────────
+
+/** The localStorage key — per browser, never sent anywhere. */
+export const VISIT_KEY = "mooboard:kbeauty:overview:v1";
+
+/**
+ * Two opens of the Overview less than this apart are ONE visit: a reload, or
+ * a hop to another tab and back, must not reset "since you last looked" to a
+ * few seconds ago and empty the list the reader was in the middle of.
+ */
+export const SESSION_GAP_MS = 30 * 60_000;
+
+/** With no visit on record in this browser, the list covers this many days. */
+export const DEFAULT_WINDOW_DAYS = 7;
+
+/**
+ * What the Overview remembers of the board as the reader last saw it — only
+ * what a dated feed cannot answer by itself: which export month was newest
+ * and which destinations were withheld, and which companies were compared.
+ * (Shelf captures and KRX closes are dated, so their "since" is computed
+ * from the dates, and needs nothing stored.)
+ */
+export interface OverviewSnapshot {
+  exports?: { latest: Period; withheld: SeriesKey[] };
+  companies?: { compared: string[]; withheld: string[]; periods: Record<string, string> };
+}
+
+export type SinceKind = "last_visit" | "default" | "no_storage";
+
+export interface VisitRecord {
+  v: 1;
+  /** The most recent open of the Overview, ISO. */
+  lastSeen: string;
+  /** Where the current visit's window starts, ISO. */
+  since: string;
+  kind: Exclude<SinceKind, "no_storage">;
+  /** The snapshot as it stood at the END of the previous visit — what "changed" is measured against. */
+  prevSnap: OverviewSnapshot | null;
+  /** The snapshot as of the latest open, carried into the next visit. */
+  snap: OverviewSnapshot | null;
+}
+
+export interface VisitWindow {
+  since: string;
+  kind: SinceKind;
+  prevSnap: OverviewSnapshot | null;
+}
+
+/** A stored record, or null for anything that is not one (absent, corrupt, an old shape). */
+export function parseVisit(raw: string | null | undefined): VisitRecord | null {
+  if (!raw) return null;
+  try {
+    const r = JSON.parse(raw) as Partial<VisitRecord>;
+    if (r?.v !== 1 || typeof r.lastSeen !== "string" || typeof r.since !== "string") return null;
+    if (Number.isNaN(Date.parse(r.lastSeen)) || Number.isNaN(Date.parse(r.since))) return null;
+    return {
+      v: 1,
+      lastSeen: r.lastSeen,
+      since: r.since,
+      kind: r.kind === "last_visit" ? "last_visit" : "default",
+      prevSnap: r.prevSnap ?? null,
+      snap: r.snap ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Open a visit: the window this visit reads "since", and the record to store.
+ *
+ *  · No record (first visit, or storage cleared): the last DEFAULT_WINDOW_DAYS.
+ *  · A record seen within SESSION_GAP_MS: the same visit — keep its window.
+ *  · An older record: a new visit — the window starts at the previous visit,
+ *    and its last snapshot becomes the one changes are measured against.
+ *  · A record dated in the future (a clock moved back) is treated as absent:
+ *    a window that starts tomorrow would list nothing and say so wrongly.
+ */
+export function openVisit(prev: VisitRecord | null, nowMs: number): { window: VisitWindow; record: VisitRecord } {
+  const now = new Date(nowMs).toISOString();
+  const valid = prev && Date.parse(prev.lastSeen) <= nowMs && Date.parse(prev.since) <= nowMs ? prev : null;
+  if (!valid) {
+    const since = new Date(nowMs - DEFAULT_WINDOW_DAYS * DAY_MS).toISOString();
+    return { window: { since, kind: "default", prevSnap: null }, record: { v: 1, lastSeen: now, since, kind: "default", prevSnap: null, snap: null } };
+  }
+  if (nowMs - Date.parse(valid.lastSeen) < SESSION_GAP_MS) {
+    return { window: { since: valid.since, kind: valid.kind, prevSnap: valid.prevSnap }, record: { ...valid, lastSeen: now } };
+  }
+  return {
+    window: { since: valid.lastSeen, kind: "last_visit", prevSnap: valid.snap },
+    record: { v: 1, lastSeen: now, since: valid.lastSeen, kind: "last_visit", prevSnap: valid.snap, snap: valid.snap },
+  };
+}
+
+/** The window when the browser keeps nothing (storage blocked or throwing). */
+export function noStorageWindow(nowMs: number): VisitWindow {
+  return { since: new Date(nowMs - DEFAULT_WINDOW_DAYS * DAY_MS).toISOString(), kind: "no_storage", prevSnap: null };
+}
+
+/** The record with this open's snapshot merged in (parts not loaded keep their previous value). */
+export function withSnapshot(rec: VisitRecord, snap: OverviewSnapshot): VisitRecord {
+  return { ...rec, snap: { ...(rec.snap ?? {}), ...snap } };
+}
+
+/** The snapshot of what is on screen now. */
+export function snapshotOf(parts: { demand?: DemandRead | null; companies?: CompaniesPayload | null }): OverviewSnapshot {
+  const out: OverviewSnapshot = {};
+  if (parts.demand) out.exports = { latest: parts.demand.lede.period, withheld: parts.demand.lede.withheld.map((w) => w.key) };
+  if (parts.companies) {
+    const r = companiesRead(parts.companies);
+    out.companies = {
+      compared: [...r.faster, ...r.slower, ...r.level].map((c) => c.companyId),
+      withheld: r.withheld.map((c) => c.companyId),
+      periods: Object.fromEntries(parts.companies.companies.map((c) => [c.companyId, c.fold.current.label])),
+    };
+  }
+  return out;
+}
+
+/** The KST calendar date of an ISO instant — the clock every feed on the board is dated in. */
+export function kstIsoDate(iso: string): string {
+  return new Date(Date.parse(iso) + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The shelf collector runs at 07:00 KST (vercel.json "0 22 * * *") and dates
+ * each capture by its KST day, so a capture dated D was banked at about D
+ * 07:00 KST. The newest capture date banked BEFORE `sinceIso` — every date
+ * after it is new to the reader. (Comparing bare dates would miss the
+ * morning's capture for a reader who last looked just after midnight.)
+ */
+export const CAPTURE_HOUR_KST = 7;
+export function shelfSeenThrough(sinceIso: string): string {
+  return kstIsoDate(new Date(Date.parse(sinceIso) - CAPTURE_HOUR_KST * 3_600_000).toISOString());
+}
+
+/** Shelf captures read after `sinceDate`, per market (the most any market has, and the newest date). */
+export function capturesSince(h: ShelfHistory, sinceDate: string): { max: number; latest: string | null; perMarket: { market: string; n: number }[] } {
+  const perMarket = h.markets.map((m) => ({ market: m, n: (h.calendar[m]?.observed ?? []).filter((d) => d > sinceDate).length }));
+  const latest = h.markets.map((m) => h.calendar[m]?.observed.at(-1) ?? "").sort().at(-1) || null;
+  return { max: Math.max(0, ...perMarket.map((p) => p.n)), latest, perMarket };
+}
+
+export type { Lede, Why };
