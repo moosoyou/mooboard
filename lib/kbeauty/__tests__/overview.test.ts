@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mixCell } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
+import { buildCompaniesPayload, marketContext, spanKey } from "../companyFold";
 import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import {
@@ -40,6 +41,7 @@ import {
 import type { ShelfCapture } from "../shelf";
 import { FLAT_YOY } from "../trade";
 import { GERMANY_UNREAD, calendarOf, companiesPayload, cube, days, ledger, shelfRead } from "./overviewFixtures";
+import { H1_25, H1_26, fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
 // ─── Shelf: the 30-day change ───────────────────────────────────────────────
 
@@ -460,6 +462,22 @@ describe("the Companies tile's groups", () => {
     }
     expect(companiesRead(companies({ fx: null })).withheld.every((w) => w.why === "fx")).toBe(true);
     expect(companiesRead(companies({ noExports: true })).withheld.every((w) => w.why === "unavailable")).toBe(true);
+  });
+
+  it("calls an outgrowth that prints 0.0pp level — not slower — even at −0.04pp", () => {
+    // US exports +30%; revenue +29.96%: −0.04pp, which the tab prints as 0.0 and does not colour.
+    const d = testDriver([line("us", ["US"], 10_000, 12_996)], { companyId: "lvl", name: "Level Co" });
+    const p = buildCompaniesPayload({
+      now: new Date("2026-10-02T12:00:00Z"),
+      drivers: [d],
+      exports: { ctx: marketContext(syntheticCells("2025-01", "2026-08", { region: { US: 1.3 } })), source: "banked", banner: null, state: "current", message: "", behind: false, readFailed: false },
+      fx: new Map([H1_26, H1_25].map((s) => [spanKey(s), fxAt(1400, s)])),
+      prices: { result: null, failed: [] },
+    });
+    expect(p.companies[0].fold.mix!.outgrowthPp).toBeCloseTo(-0.04, 9);
+    const r = companiesRead(p);
+    expect(r.level.map((c) => c.companyId)).toEqual(["lvl"]);
+    expect([r.faster, r.slower]).toEqual([[], []]);
   });
 
   it("names iFamily SC as not compared — no regional split — and states the periods", () => {

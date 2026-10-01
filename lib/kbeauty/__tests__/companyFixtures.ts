@@ -8,7 +8,9 @@ import type { TradeCell } from "../tradeTypes";
 /**
  * Hand-built inputs for the companies fold. Every cell is a round number so a
  * test can state its expected growth exactly: a cell is BASE dollars, times
- * the region's and the bucket's 2026 factor when the month is in 2026.
+ * the region's and the bucket's 2026 factor when the month is in 2026, times
+ * the month's own factor when one is given — so a window shifted by a month
+ * gives a different rate than the right one, and a test can tell them apart.
  */
 
 export const BASE = 1_000_000;
@@ -23,11 +25,14 @@ export interface Growth {
   region?: Partial<Record<RegionKey | "ROW", number>>;
   /** 2026 factor per bucket, default 1 — multiplies the region's. */
   bucket?: Partial<Record<BucketKey, number>>;
+  /** Factor for one month, any year, every partner and line — multiplies the others. */
+  month?: Partial<Record<Period, number>>;
 }
 
 export function factor(g: Growth, region: RegionKey | "ROW", hs10: string, period: Period): number {
-  if (periodYear(period) < 2026) return 1;
-  return (g.region?.[region] ?? 1) * (g.bucket?.[BUCKET_OF.get(hs10)!] ?? 1);
+  const m = g.month?.[period] ?? 1;
+  if (periodYear(period) < 2026) return m;
+  return m * (g.region?.[region] ?? 1) * (g.bucket?.[BUCKET_OF.get(hs10)!] ?? 1);
 }
 
 /**

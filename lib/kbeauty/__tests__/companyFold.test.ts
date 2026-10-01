@@ -208,6 +208,60 @@ describe("the small-base guard on company lines", () => {
   });
 });
 
+describe("which months are compared", () => {
+  // Months of different sizes, so only the right months give these rates: a
+  // window shifted by one month, or a nowcast set against −11 months, reads
+  // a different number.
+  const g = { region: { US: 1.3 }, month: { "2025-01": 2, "2025-04": 3, "2025-07": 5, "2025-08": 7 } };
+  const us = () => [line("us", ["US"], 100_000, 120_000)];
+  const Q2_26 = { label: "2Q26", from: "2026-04", to: "2026-06" };
+  const Q2_25 = { label: "2Q25", from: "2025-04", to: "2025-06" };
+  const Q_FX = { current: fxAt(1400, Q2_26), prior: fxAt(1400, Q2_25) };
+
+  it("reads H1 against H1 a year earlier — January to June of each year, no other month", () => {
+    const f = foldCompany({ driver: testDriver(us()), market: ctxOf(g), fx: FLAT_FX });
+    // H1 2025: 2 + 1 + 1 + 3 + 1 + 1 = 9 units; H1 2026: 6 × 1.3 = 7.8.
+    expect(f.lines[0].market!.growth).toBeCloseTo(7.8 / 9 - 1, 12);
+  });
+
+  it("reads a quarter against the same quarter a year earlier", () => {
+    const f = foldCompany({ driver: testDriver(us(), { current: Q2_26, prior: Q2_25 }), market: ctxOf(g), fx: Q_FX });
+    // 2Q25: 3 + 1 + 1 = 5 units; 2Q26: 3 × 1.3 = 3.9.
+    expect(f.lines[0].market!.growth).toBeCloseTo(3.9 / 5 - 1, 12);
+  });
+
+  it("sets the quarter so far against the same months twelve months earlier", () => {
+    const n = nowcast(testDriver(us()), ctxOf(g, undefined, "2026-08"));
+    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
+    // Jul–Aug 2025: 5 + 7 = 12 units; Jul–Aug 2026: 2 × 1.3 = 2.6.
+    expect(n.marketGrowth).toBeCloseTo(2.6 / 12 - 1, 12);
+  });
+
+  it("divides the small-base bar by the period's months: ₩3bn for a quarter, ₩6bn for a half", () => {
+    // ₩4bn of prior revenue is ₩1.33bn a month over a quarter, ₩0.67bn over a half.
+    const quarter = foldCompany({ driver: testDriver([line("us", ["US"], 4_000, 5_000)], { current: Q2_26, prior: Q2_25 }), market: ctxOf(g), fx: Q_FX });
+    expect(quarter.lines[0].smallBase).toBe(false);
+    expect(quarter.lines[0].krw.growth).toBeCloseTo(0.25, 12);
+    const half = foldCompany({ driver: testDriver([line("us", ["US"], 4_000, 5_000)]), market: ctxOf(g), fx: FLAT_FX });
+    expect(half.lines[0].smallBase).toBe(true);
+    expect(half.lines[0].krw.growth).toBeNull();
+  });
+
+  it("weighs categories by the CURRENT split in the nowcast, the prior split in the mix", () => {
+    const cats: CategoryBasis = {
+      groups: [
+        { id: "skin", label: "Skin", buckets: ["skincare"], compared: true, weight: { prior: 1, current: 3 } },
+        { id: "colour", label: "Colour", buckets: ["makeup"], compared: true, weight: { prior: 3, current: 1 } },
+      ],
+      rationale: "test",
+    };
+    const ctx = ctxOf({ bucket: { skincare: 1.5 } }, undefined, "2026-08");
+    // Skincare +50%, makeup flat. Current split 0.75 / 0.25; prior split 0.25 / 0.75.
+    expect(nowcast(testDriver(us(), { categories: cats }), ctx).marketGrowth).toBeCloseTo(0.75 * 0.5, 12);
+    expect(foldCompany({ driver: testDriver(us(), { categories: cats }), market: ctx, fx: FLAT_FX }).mix!.marketGrowth).toBeCloseTo(0.25 * 0.5, 12);
+  });
+});
+
 describe("category weights", () => {
   const cats: CategoryBasis = {
     groups: [
