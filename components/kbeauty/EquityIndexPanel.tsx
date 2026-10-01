@@ -30,6 +30,14 @@ import { moveText, TICKER_CHIP } from "@/lib/kbeauty/signal";
  * green/red for a return, blue for a ticker you can buy, amber for a data
  * problem that changes what the index holds. The All-members line is a price
  * index built by a stated rule — it is never called a score.
+ *
+ * NOT ON THE TAB BAR SINCE THE OCTOBER IA CLEAN-UP. The Companies tab replaces
+ * the Equity index tab, and the sub-basket panels are being retired. The file
+ * is kept, not deleted, because what replaces it is built from it: the
+ * Overview's stocks tile draws the All-members line against its benchmark
+ * (IndexChart below), and the Companies tab reads the same route and fold for
+ * each member against its own index. Delete what those two do not reuse once
+ * they land. Its colour guards in signal.test.ts stay live meanwhile.
  */
 
 const LINE_BENCH_LABEL: Record<string, string> = Object.fromEntries(BENCHMARKS.map((b) => [b.symbol, b.label]));

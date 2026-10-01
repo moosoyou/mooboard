@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  BOARD_TABS,
+  DEFAULT_SHELF_VIEW,
+  DEFAULT_TAB,
+  LATEST_PAIR_VIEWS,
+  MAINT_PARAM,
+  parseMaintFlag,
+  resolveTab,
+  SHELF_VIEWS,
+  visibleTabs,
+} from "../boardTabs";
+
+const ROOT = path.resolve(__dirname, "../../..");
+const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8");
+
+/**
+ * The board's information architecture, as agreed for release 1: four tabs
+ * a reader sees, one per kind of evidence, opening on the Overview; every
+ * shelf view inside one Shelf tab; Unmapped only for maintainers.
+ */
+describe("the K-Beauty tab bar", () => {
+  it("shows a reader exactly Overview · Shelf · Exports · Companies, in that order", () => {
+    expect(visibleTabs(false).map((t) => t.label)).toEqual(["Overview", "Shelf", "Exports", "Companies"]);
+  });
+
+  it("opens on the Overview", () => {
+    expect(DEFAULT_TAB).toBe("overview");
+    expect(visibleTabs(false)[0].id).toBe(DEFAULT_TAB);
+  });
+
+  it("no longer carries the tabs that became views, the drawer or the Companies tab", () => {
+    const labels = BOARD_TABS.map((t) => t.label.toLowerCase());
+    for (const gone of ["charting skus", "rank movement", "shelf history", "silicon2 brand ranking", "equity index", "universe"])
+      expect(labels, gone).not.toContain(gone);
+  });
+
+  it("adds Unmapped, last, only behind the maintainers flag", () => {
+    expect(visibleTabs(false).some((t) => t.id === "unmapped")).toBe(false);
+    const maint = visibleTabs(true);
+    expect(maint.map((t) => t.id)).toEqual(["overview", "shelf", "exports", "companies", "unmapped"]);
+    expect(maint[maint.length - 1].maintOnly).toBe(true);
+    // Nothing else hides behind the flag.
+    expect(BOARD_TABS.filter((t) => t.maintOnly).map((t) => t.id)).toEqual(["unmapped"]);
+  });
+
+  it("never renders the maintainers' tab without the flag, whatever was asked for", () => {
+    expect(resolveTab("unmapped", false)).toBe(DEFAULT_TAB);
+    expect(resolveTab("unmapped", true)).toBe("unmapped");
+    expect(resolveTab("exports", false)).toBe("exports");
+    expect(resolveTab("equity" as never, false)).toBe(DEFAULT_TAB);
+  });
+});
+
+describe("the Shelf tab's views", () => {
+  it("are Today · Movement · History · Distributor ranking, opening on Today", () => {
+    expect(SHELF_VIEWS.map((v) => v.label)).toEqual(["Today", "Movement", "History", "Distributor ranking"]);
+    expect(DEFAULT_SHELF_VIEW).toBe("today");
+  });
+
+  it("say which old tab each one is, so nobody loses a view in the move", () => {
+    const titles = SHELF_VIEWS.map((v) => v.title.toLowerCase()).join(" | ");
+    for (const old of ["charting skus", "rank movement", "shelf history", "silicon2 brand ranking"]) expect(titles).toContain(old);
+  });
+
+  it("put the latest-pair lede above the two views that read the latest pair, and only those", () => {
+    expect([...LATEST_PAIR_VIEWS].sort()).toEqual(["movement", "today"]);
+  });
+
+  it("render the existing view components, unchanged", () => {
+    const src = read("components/kbeauty/ShelfPanel.tsx");
+    expect(src).toMatch(/<ShelfGallery captures=\{latest\} priors=\{prior\} onSelect=\{onSelect\} \/>/);
+    expect(src).toMatch(/<RankArrows captures=\{latest\} priors=\{prior\} onSelect=\{onSelect\} \/>/);
+    expect(src).toMatch(/<ShelfHistoryPanel onSelect=\{onSelect\} \/>/);
+    expect(src).toMatch(/<Silicon2Billboard onSelect=\{onSelect\} \/>/);
+  });
+});
+
+describe("the maintainers flag", () => {
+  it("is ?maint=1 and nothing looser", () => {
+    expect(MAINT_PARAM).toBe("maint");
+    expect(parseMaintFlag("?maint=1")).toBe(true);
+    expect(parseMaintFlag("maint=1")).toBe(true);
+    expect(parseMaintFlag("?node=beauty&maint=1")).toBe(true);
+    for (const off of ["", "?", "?maint", "?maint=", "?maint=0", "?maint=true", "?maint=yes", "?Maint=1", "?maintenance=1"])
+      expect(parseMaintFlag(off), off).toBe(false);
+  });
+
+  it("is read on the client after hydration, never with useSearchParams, and is off on the server", () => {
+    const src = read("components/kbeauty/KBeautyBoard.tsx");
+    expect(src).not.toMatch(/useSearchParams\s*\(|import[^;]*\buseSearchParams\b/);
+    expect(src).toMatch(/parseMaintFlag\(window\.location\.search\)/);
+    // The server snapshot: a reader's HTML can never carry the maintainers' tab.
+    expect(src).toMatch(/useSyncExternalStore\([\s\S]*?\(\) => false,?\s*\)/);
+    expect(src).toMatch(/visibleTabs\(maint\)/);
+    expect(src).toMatch(/resolveTab\(requested, maint\)/);
+  });
+
+  it("is documented for maintainers in the README's K-Beauty section", () => {
+    expect(read("README.md")).toMatch(/\/kbeauty\?maint=1/);
+  });
+});
+
+describe("what the board mounts", () => {
+  const src = read("components/kbeauty/KBeautyBoard.tsx");
+
+  it("mounts a panel for every tab and nothing that left the bar", () => {
+    for (const p of ["OverviewPanel", "ShelfPanel", "ExportsPanel", "CompaniesPanel", "UnmappedPanel", "ReferenceDrawer"]) expect(src, p).toContain(`<${p}`);
+    expect(src).not.toMatch(/<EquityIndexPanel|<KBeautyUniversePanel/);
+  });
+
+  it("keeps the equity-index route and fold the Overview and Companies are built on", () => {
+    for (const f of ["app/api/kbeauty/equity-index/route.ts", "lib/kbeauty/equityIndex.ts", "lib/kbeauty/equityBasket.ts", "lib/kbeauty/useEquityIndex.ts"])
+      expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
+  });
+
+  it("has a Reference button in the header that opens the drawer", () => {
+    expect(src).toMatch(/dispatch\(\{ type: "open" \}\)[\s\S]{0,600}?>\s*Reference\s*</);
+    expect(src).toMatch(/aria-haspopup="dialog"/);
+  });
+});

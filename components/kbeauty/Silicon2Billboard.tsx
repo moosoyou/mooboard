@@ -14,6 +14,7 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, railShadow } from "@/lib/kbeauty/signal";
+import { BrandName, CompanyName } from "./ReferenceLinks";
 import { todayIso } from "@/lib/kbeauty/localDate";
 
 /**
@@ -214,7 +215,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                         onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                       >
                         <div className="flex items-baseline gap-1">
-                          <span className="font-semibold text-text">{rb.brand}</span>
+                          <BrandName brand={rb.brand} className="font-semibold text-text" />
                           <span className={`num text-label ${MOVE[rb.move].cls}`}>
                             {MOVE[rb.move].glyph}
                             {rb.delta != null && rb.delta !== 0 && Math.abs(rb.delta)}
@@ -223,7 +224,9 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                         <div className="mt-px flex items-baseline gap-1 text-meta">
                           {res ? (
                             <>
-                              <span className="truncate text-text-faint">{res.company.nameEn}</span>
+                              <CompanyName id={res.company.id} className="truncate text-text-faint">
+                                {res.company.nameEn}
+                              </CompanyName>
                               {ticker ? (
                                 <span className="num text-tradable">{ticker}</span>
                               ) : (
@@ -273,7 +276,13 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     <span className="text-meta uppercase tracking-wider text-text-faint">
                       of top 10
                     </span>
-                    <span className="text-sm font-semibold text-text">{c.name}</span>
+                    {c.key === "__unmapped" ? (
+                      <span className="text-sm font-semibold text-text">{c.name}</span>
+                    ) : (
+                      <CompanyName id={c.key} className="text-sm font-semibold text-text">
+                        {c.name}
+                      </CompanyName>
+                    )}
                     {c.ticker && <span className="num text-data text-tradable">{c.ticker}</span>}
                     {c.expression && (
                       <span
@@ -312,7 +321,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                           .join(" — ");
                         return (
                           <p key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`} className="text-label text-text-dim">
-                            <span className="text-text-faint">via</span> {via.nameEn}{" "}
+                            <span className="text-text-faint">via</span> <CompanyName id={via.id}>{via.nameEn}</CompanyName>{" "}
                             <span className="num text-tradable">{via.ticker}</span>
                             <span className="text-text-faint"> — {label}</span>
                             <span className="text-text-faint">
@@ -353,7 +362,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                   <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-label text-text-dim">
                     {[...c.brands].sort().map((b) => (
                       <span key={b}>
-                        {b}
+                        <BrandName brand={b} />
                         <span className="num text-text-faint">
                           {" "}
                           {brandTrajectory(b)

@@ -157,10 +157,26 @@ tape, catalysts).
   everything private or merely decorative stays grey. The shelf-history strips
   draw every K-brand slot in grey with the **buyable share in blue** on top, so
   a market's Korean presence and the part of it you can own are read side by
-  side. Two macro tabs sit beside the shelf: **Exports** (Korea Customs monthly
-  cosmetics exports by destination and category) and an **Equity index** (the
-  listed K-beauty names as four equal-weight sub-baskets against KOSPI and
-  KOSDAQ).
+  side. **Four tabs and a drawer**, one tab per kind of evidence:
+  **Overview** (the default — one screen across every source) · **Shelf** (one
+  tab, four views: *Today*'s charting SKUs, *Movement* since the prior
+  capture, *History* over the banked window, and the Silicon2 *Distributor
+  ranking*; a ladder joins History only once one of its markets has 14 banked
+  days — the fewest its 7-vs-7 comparisons need — so a thin one such as the
+  Japan makeup ladder is named and held back rather than shown as findings) ·
+  **Exports** (Korea Customs monthly cosmetics exports by destination and
+  category) · **Companies** (the listed names, each against its own exchange
+  index; it replaces the Equity index tab, whose route and fold stay). The
+  **Reference** drawer opens from the board header or by clicking any company
+  or brand **name** — a ticker still opens the price chart — and holds each
+  company's profile (owner chain, brands, listing, confidence, sources, review
+  date), a search over the whole map, and *About the data*: what each source
+  measures, its cadence and lag, and its limits. It is a modal sheet:
+  full-screen on a phone, Escape closes, focus stays inside until it does.
+  **For maintainers:** the Unmapped review queue — ranked SKUs whose brand the
+  map does not know yet — is curation, not a finding, so it is off the tab
+  bar; open **`/kbeauty?maint=1`** to show it as a fifth tab. The flag is a
+  convenience, not access control.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
   **beat / miss results** with the EPS surprise, and **sharp session moves** —
