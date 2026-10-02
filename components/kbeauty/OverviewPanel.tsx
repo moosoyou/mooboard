@@ -3,7 +3,8 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { DeltaText } from "./ExportsBits";
 import { BrandName, CompanyName } from "./ReferenceLinks";
-import type { BoardTab, ShelfView } from "@/lib/kbeauty/boardTabs";
+import { HISTORY_COMPANIES, type BoardTab, type HistoryCompanyId, type ShelfView } from "@/lib/kbeauty/boardTabs";
+import type { LinkProps } from "./links";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
 import {
@@ -101,7 +102,16 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  * links and the selected state keep accent-2.
  */
 
-export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, view?: ShelfView) => void; onSelect?: (symbol: string) => void }) {
+export function OverviewPanel({
+  onOpen,
+  historyLink,
+  onSelect,
+}: {
+  onOpen?: (tab: BoardTab, view?: ShelfView) => void;
+  /** The Companies 10-year cards, for the Companies tile's footer. */
+  historyLink?: (id: HistoryCompanyId) => LinkProps;
+  onSelect?: (symbol: string) => void;
+}) {
   const trade = useTrade();
   const history = useShelfHistory(SHELF_NODE);
   const ladders = useLadders();
@@ -167,6 +177,23 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
             </>
           )}
           <Chips chips={companies ? companiesChips(companies) : []} />
+          {/* Numbers unchanged; a way into the long run for the four names that have one. */}
+          {historyLink && (
+            <p className="mt-2 text-label text-text-faint">
+              10-year view:{" "}
+              {HISTORY_COMPANIES.map((c, i) => (
+                <span key={c.id}>
+                  {i > 0 && " · "}
+                  <a
+                    {...historyLink(c.id)}
+                    className="rounded-sm text-text-dim underline decoration-dotted underline-offset-2 transition-colors hover:text-accent-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+                  >
+                    {c.id === "kolmar-korea" ? "Kolmar" : c.label}
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
         </Tile>
 
         {/* ── Exports ── */}

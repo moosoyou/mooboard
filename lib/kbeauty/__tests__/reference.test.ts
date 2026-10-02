@@ -24,7 +24,11 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { LINK_NOTE } from "../companyHistoryFold";
+import { COMPANY_HISTORIES } from "../companyHistory";
+import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { EXPORT_GUARDRAILS } from "../trade";
@@ -209,6 +213,13 @@ describe("the ways the drawer opens", () => {
     expect(s).toMatchObject({ open: true, section: "profile", companyId: "goodai-global", query: "goodai" });
   });
 
+  it("from 'How this is counted →': About the data, at its entry; a plain section change forgets the entry", () => {
+    const s = run([{ type: "open_about", entry: "history" }]);
+    expect(s).toMatchObject({ open: true, section: "about", aboutEntry: "history" });
+    expect(referenceReducer(s, { type: "section", section: "about" }).aboutEntry).toBeNull();
+    expect(INITIAL_REFERENCE.aboutEntry).toBeNull();
+  });
+
   it("closes without forgetting, so the header button returns the reader to where they were", () => {
     const opened = run([{ type: "open_target", target: targetForCompany("craver", KBEAUTY_COMPANIES) }, { type: "section", section: "about" }]);
     const closed = referenceReducer(opened, { type: "close" });
@@ -265,6 +276,16 @@ describe("the drawer's wiring", () => {
     expect(drawer).toMatch(/<About /);
   });
 
+  it("gives the four 10-year companies a Long-run disclosure on their profile, and opens About at an entry", () => {
+    expect(drawer).toMatch(/isHistoryCompany\(c\.id\) && <LongRunDisclosure companyId=\{c\.id\}/);
+    expect(drawer).toMatch(/id=\{`about-\$\{s\.id\}`\}/);
+    expect(drawer).toMatch(/state\.section === "about" && state\.aboutEntry \? body\.querySelector<HTMLElement>\(`#about-\$\{state\.aboutEntry\}`\)/);
+    const lr = read("components/kbeauty/LongRunDisclosure.tsx");
+    // The same lazily fetched payload as the card (one query key), and a link back to the card that closes the drawer.
+    expect(lr).toMatch(/useCompanyHistory\(companyId\)/);
+    expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
+  });
+
   it("opens from a name with a real button that does not also fire the row's ticker click", () => {
     expect(links.match(/<button\s+type="button"/g)).toHaveLength(2);
     expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand)\(/g)).toHaveLength(2);
@@ -290,7 +311,7 @@ describe("the drawer's wiring", () => {
 
 describe("About the data", () => {
   it("has one entry per source, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue"]);
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue", "history"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -393,6 +414,37 @@ describe("About the data", () => {
     expect(limits).toContain("withheld until the period has ended, and when any of its months has fewer than 15 closes");
     expect(limits).toContain("more than 8% from its month's median is dropped");
     expect(limits).toContain("not the Bank of Korea's fixing");
+  });
+
+  /** The 10-year view's entry, restated from companyHistory/*.ts and companyHistoryFold.ts: each fact pinned. */
+  it("states the company histories as the records and the fold have them", () => {
+    const h = ABOUT_THE_DATA.find((s) => s.id === "history")!;
+    // Link classes: the fold's own words, every class, in order.
+    expect(HISTORY_LINK_CLASSES.map((c) => c.id)).toEqual(["shipment", "market", "proxy", "none"]);
+    for (const c of HISTORY_LINK_CLASSES) expect(c.text, c.id).toBe(LINK_NOTE[c.id]);
+    for (const c of HISTORY_LINK_CLASSES.filter((x) => x.id !== "none")) expect(h.limits, c.id).toContain(`${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`);
+    expect(h.measures).toContain("shipment, market, proxy or none");
+    expect(h.feeds).toContain("Companies › 10-year view");
+    expect(h.feeds).toContain(COMPANY_HISTORIES.map((r) => r.name.replace(" Corp", "")).slice(0, 2).join(", "));
+    // Review date, from the records.
+    expect(new Set(COMPANY_HISTORIES.map((r) => r.reviewed))).toEqual(new Set(["2026-10-02"]));
+    expect(h.cadence).toContain("figures last re-derived on 2026-10-02");
+    // The bases each record declares.
+    const bases = new Set(COMPANY_HISTORIES.flatMap((r) => r.series.map((x) => x.basis)));
+    expect(bases).toEqual(new Set(["parent_separate", "dart_consolidated", "ir", "pre_ifrs15"]));
+    for (const w of ["separate (별도) note", "consolidated DART note", "IR deck's regions", "before IFRS 15"]) expect(h.measures).toContain(w);
+    // The rule's thresholds, from the constants.
+    expect(SMALL_LINE_KRW_MN_PER_MONTH).toBe(1000);
+    expect(h.limits.join(" ")).toContain("₩1bn a month, ₩3bn a quarter");
+    expect(h.limits.join(" ")).toContain(`daily closes from ${FX_HISTORY_FROM}`);
+    expect(h.limits.join(" ")).toContain("at least 15 closes a month");
+    // Only LG H&H's note states its regions' basis.
+    const stated = COMPANY_HISTORIES.filter((r) => r.views.some((v) => /\(stated in the filing\)/.test(v.chip))).map((r) => r.companyId);
+    expect(stated).toEqual(["lg-hnh"]);
+    expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
+    // Never a promise of ten years of comparisons; the extension is not run.
+    expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
+    expect(h.cadence).toContain("The bank has not been extended back to January 2015.");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {

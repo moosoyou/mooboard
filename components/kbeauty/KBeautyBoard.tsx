@@ -10,7 +10,17 @@ import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
 import { ReferenceProvider, type ReferenceApi } from "./ReferenceLinks";
 import { MaintFlag } from "./MaintFlag";
-import { DEFAULT_SHELF_VIEW, parseMaintFlag, visibleTabs, type BoardTab, type ShelfView } from "@/lib/kbeauty/boardTabs";
+import {
+  DEFAULT_COMPANIES_VIEW,
+  DEFAULT_HISTORY_COMPANY,
+  DEFAULT_SHELF_VIEW,
+  parseMaintFlag,
+  visibleTabs,
+  type BoardTab,
+  type CompaniesView,
+  type HistoryCompanyId,
+  type ShelfView,
+} from "@/lib/kbeauty/boardTabs";
 import {
   boardRouteFor,
   canonicalHref,
@@ -41,8 +51,9 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  * header button or any company or brand name on the board — and, behind
  * `?maint=1`, the Unmapped review queue the map is curated from.
  *
- * The tab and the Shelf view are the URL (/kbeauty, /kbeauty/shelf/history,
- * /kbeauty/exports …; lib/kbeauty/routeState.ts): derived from usePathname()
+ * The tab, the Shelf view and the Companies view (with the 10-year card) are
+ * the URL (/kbeauty, /kbeauty/shelf/history, /kbeauty/companies/history/lg-hnh
+ * …; lib/kbeauty/routeState.ts): derived from usePathname()
  * and moved with router.push (see `go` for why not raw history.pushState), so
  * Back and Forward step between them — after a refresh too — and a deep link
  * or a refresh opens the exact view. The tabs and the Shelf views are links
@@ -62,7 +73,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // updated on every navigation.
   const [maint, setMaint] = useState<boolean | null>(null);
   const pathname = usePathname();
-  const { tab, view: shelfView } = boardRouteFor(pathname, maint);
+  const { tab, view: shelfView, companies: companiesView, company: historyCompany } = boardRouteFor(pathname, maint);
   const [ref, dispatch] = useReducer(referenceReducer, INITIAL_REFERENCE);
   const tabs = visibleTabs(maint === true);
 
@@ -73,14 +84,24 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // commits: a click on the Shelf tab while a view move was still in flight
   // reopened the older view.
   const [lastShelfView, setLastShelfView] = useState<ShelfView>(shelfView);
+  // The same for the Companies tab: the view last shown (Latest period or
+  // 10-year view), and the 10-year card last shown, so "10-year view" from
+  // Latest period returns to the company the reader was reading.
+  const [lastCompaniesView, setLastCompaniesView] = useState<CompaniesView>(companiesView);
+  const [lastHistoryCompany, setLastHistoryCompany] = useState<HistoryCompanyId>(historyCompany);
+  const remember = useCallback((r: KBeautyRoute) => {
+    if (r.tab === "shelf") setLastShelfView(r.view ?? DEFAULT_SHELF_VIEW);
+    if (r.tab === "companies") {
+      const v = r.companies ?? DEFAULT_COMPANIES_VIEW;
+      setLastCompaniesView(v);
+      if (v === "history") setLastHistoryCompany(r.company ?? DEFAULT_HISTORY_COMPANY);
+    }
+  }, []);
   useEffect(() => {
-    const onPop = () => {
-      const r = parseKBeautyRoute(window.location.pathname);
-      if (r.tab === "shelf") setLastShelfView(r.view ?? DEFAULT_SHELF_VIEW);
-    };
+    const onPop = () => remember(parseKBeautyRoute(window.location.pathname));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [remember]);
 
   // One history entry per move, through the Next router — NOT raw
   // window.history.pushState. Next's patched pushState copies the CURRENT
@@ -108,13 +129,13 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   }, [pathname, maint]);
   const go = useCallback(
     (to: KBeautyRoute) => {
-      if (to.tab === "shelf") setLastShelfView(to.view ?? DEFAULT_SHELF_VIEW);
+      remember(to);
       const href = hrefForKBeauty(to, parseMaintFlag(window.location.search));
       if (href === (pendingHref.current ?? canonicalHref(window.location.pathname, window.location.search))) return;
       pendingHref.current = href;
       router.push(href, { scroll: false });
     },
-    [router],
+    [router, remember],
   );
 
   // The addresses are static and their pages render nothing, so prefetching
@@ -126,10 +147,20 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     if (maint === null) return;
     for (const path of kbeautyPrefetchPaths(maint)) router.prefetch(path);
   }, [router, maint]);
-  const openTab = useCallback(
-    (t: BoardTab, view?: ShelfView) => go(t === "shelf" ? { tab: t, view: view ?? lastShelfView } : { tab: t }),
-    [go, lastShelfView],
+  // A tab as the reader left it: the Shelf on its last view, Companies on its
+  // last view (and the 10-year card last read).
+  const tabRoute = useCallback(
+    (t: BoardTab, view?: ShelfView): KBeautyRoute =>
+      t === "shelf"
+        ? { tab: t, view: view ?? lastShelfView }
+        : t === "companies"
+          ? lastCompaniesView === "history"
+            ? { tab: t, companies: "history", company: lastHistoryCompany }
+            : { tab: t, companies: "latest" }
+          : { tab: t },
+    [lastShelfView, lastCompaniesView, lastHistoryCompany],
   );
+  const openTab = useCallback((t: BoardTab, view?: ShelfView) => go(tabRoute(t, view)), [go, tabRoute]);
   // A tab or a Shelf view as a link: its address as the href, so the browser
   // can open it in a new tab, and a plain click moves in place through `go`.
   const linkTo = useCallback(
@@ -144,6 +175,11 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     [go, maint],
   );
   const shelfViewLink = useCallback((v: ShelfView) => linkTo({ tab: "shelf", view: v }), [linkTo]);
+  const companiesViewLink = useCallback(
+    (v: CompaniesView) => linkTo(v === "history" ? { tab: "companies", companies: "history", company: lastHistoryCompany } : { tab: "companies", companies: "latest" }),
+    [linkTo, lastHistoryCompany],
+  );
+  const historyLink = useCallback((id: HistoryCompanyId) => linkTo({ tab: "companies", companies: "history", company: id }), [linkTo]);
 
   // At 375px the strip scrolls, and a tab opened from an Overview tile link
   // (Companies, the last) can be the active one while sitting off-screen.
@@ -172,6 +208,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
       openCompany: (id) => dispatch({ type: "open_target", target: targetForCompany(id, KBEAUTY_COMPANIES) }),
       openBrand: (brand, asOf) => dispatch({ type: "open_target", target: targetForBrand(brand, dates(asOf), idx) }),
       hasBrand: (brand, asOf) => dates(asOf).some((d) => resolveBrand(idx, brand, d) != null),
+      openAbout: (entry) => dispatch({ type: "open_about", entry }),
     };
   }, []);
 
@@ -191,7 +228,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             {tabs.map((t) => (
               <a
                 key={t.id}
-                {...linkTo(t.id === "shelf" ? { tab: "shelf", view: lastShelfView } : { tab: t.id })}
+                {...linkTo(tabRoute(t.id))}
                 aria-current={tab === t.id ? "page" : undefined}
                 title={t.maintOnly ? "Maintainers only — the review queue the universe map is curated from" : undefined}
                 className={`shrink-0 rounded px-1.5 py-0.5 text-data font-semibold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 sm:px-2 sm:tracking-wider ${
@@ -221,15 +258,17 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
 
         <div className="min-h-0 flex-1">
           {tab === "overview" && (
-            <OverviewPanel onOpen={openTab} onSelect={onSelect} />
+            <OverviewPanel onOpen={openTab} historyLink={historyLink} onSelect={onSelect} />
           )}
           {tab === "shelf" && <ShelfPanel view={shelfView} viewLink={shelfViewLink} onSelect={onSelect} />}
           {tab === "exports" && <ExportsPanel />}
-          {tab === "companies" && <CompaniesPanel onSelect={onSelect} />}
+          {tab === "companies" && (
+            <CompaniesPanel view={companiesView} company={historyCompany} viewLink={companiesViewLink} companyLink={historyLink} onSelect={onSelect} />
+          )}
           {tab === "unmapped" && <UnmappedPanel />}
         </div>
       </div>
-      <ReferenceDrawer state={ref} dispatch={dispatch} onSelect={onSelect} />
+      <ReferenceDrawer state={ref} dispatch={dispatch} onSelect={onSelect} historyLink={historyLink} />
     </ReferenceProvider>
   );
 }

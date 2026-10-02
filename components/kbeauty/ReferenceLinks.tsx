@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import type { DataSourceId } from "@/lib/kbeauty/aboutData";
 
 /**
  * Company and brand NAMES that open the Reference drawer.
@@ -30,6 +31,8 @@ export interface ReferenceApi {
   openBrand: (brand: string, asOf?: string) => void;
   /** Whether the map can resolve this brand to an owner. */
   hasBrand: (brand: string, asOf?: string) => boolean;
+  /** "How this is counted →": About the data, at one entry. */
+  openAbout?: (entry: DataSourceId) => void;
 }
 
 const ReferenceContext = createContext<ReferenceApi | null>(null);

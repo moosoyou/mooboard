@@ -1,4 +1,5 @@
-import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
+import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
+import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
 import { EXPORT_GUARDRAILS } from "./trade";
 import { MARKETS } from "./marketplaces";
 import { NODES } from "./nodes";
@@ -21,13 +22,15 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
  * the code does. No new claims: a limit nobody measured is not written here.
  *
  * The company revenue entry restates the headers and records of
- * companyDrivers.ts and companyFold.ts. Its facts (14 names, the periods, the
+ * companyDrivers.ts and companyFold.ts; the company history entry, those of
+ * companyHistory/*.ts and companyHistoryFold.ts (its link classes are the
+ * fold's LINK_NOTE, word for word, pinned by the test). Its facts (14 names, the periods, the
  * review date, the filing dates read off the DART receipt numbers) are
  * written as text rather than imported, because the declared dataset is
  * server-side and large; reference.test.ts pins each one to the records.
  */
 
-export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue";
+export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue" | "history";
 
 export interface DataSourceNote {
   id: DataSourceId;
@@ -55,6 +58,28 @@ function ladderSentence(): string {
   }
   return parts.join("; ");
 }
+
+/**
+ * The 10-year view's link classes — what a line's revenue IS, relative to
+ * Korea Customs exports. The same words as companyHistoryFold.LINK_NOTE
+ * (pinned equal by reference.test.ts): written here, not imported, because
+ * the fold's module pulls the Companies records into the browser bundle.
+ */
+export const HISTORY_LINK_CLASSES: readonly { id: "shipment" | "market" | "proxy" | "none"; text: string }[] = [
+  {
+    id: "shipment",
+    text: "A Korean entity's own revenue that its geographic note books outside Korea, set against Korea's exports to the same places: both are goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries and the customs figure every other exporter.",
+  },
+  {
+    id: "market",
+    text: "The group's revenue in the region, set against Korea's exports into it: the line includes output made abroad, and the customs figure every other Korean exporter.",
+  },
+  {
+    id: "proxy",
+    text: "Where the line's sales finally go abroad is not disclosed — most of it goes to Korean brand owners who do the exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
+  },
+  { id: "none", text: "No export comparison." },
+];
 
 /** Lanes the collector reads a day: one per node × marketplace path. */
 export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths).length, 0);
@@ -166,6 +191,30 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "iFamily SC discloses no regional split, so it has no market comparison; an ODM's overseas plants make and sell locally and are listed without one.",
       "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.",
       "A comparison whose destinations were not all read for every month, or whose USD/KRW average is missing, is withheld and named, never estimated. The quarter-so-far figure is a market reading at the latest disclosed mix, not a revenue estimate.",
+    ],
+  },
+  {
+    id: "history",
+    name: "Company history (the 10-year view)",
+    feeds: "Companies › 10-year view — Amorepacific, LG H&H, Cosmax and Kolmar Korea; their profiles' Long-run disclosure",
+    measures:
+      "Revenue by region as each of the four files it, quarter by quarter from as early as 2014, on every basis it discloses — one basis per chart, never spliced: the parent company's separate (별도) note, the consolidated DART note, the IR deck's regions (Amorepacific, from 1Q23), and LG H&H's consolidated note before IFRS 15 as a run of its own. " +
+      "Second to fourth quarters are derived from cumulative figures where only those are printed; every point is tagged printed, derived or restated and links its filing. " +
+      "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
+      "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
+    cadence:
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-02. Each new quarter is added after its filing. " +
+      "The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The bank has not been extended back to January 2015.",
+    limits: [
+      ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
+      "The like-for-like rule: a quarter's comparison is withheld when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +
+        `or when the year-earlier quarter is under the small-base bar (${SMALL_LINE_LABEL} a month, ₩${(SMALL_LINE_KRW_MN_PER_MONTH * 3) / 1000}bn a quarter). The trailing measure applies the rule to all eight of its quarters.`,
+      "A withheld quarter is a gap on the chart. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed beside it, and the as-filed rate stays in the table.",
+      "A market is withheld when any member month of either window was not read, and the comparison with it; a quarter whose windows start before the customs bank is outside the span and not counted.",
+      `USD at each quarter's own average USD/KRW (${FX_SYMBOL} daily closes from ${FX_HISTORY_FROM}, under the rules of the price entry: at least ${MIN_CLOSES_PER_MONTH} closes a month, a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median dropped). A quarter whose average is withheld keeps its KRW rate and loses the USD one; a trailing year sums quarterly USD.`,
+      "None of the four discloses a category split by region, so every market is all cosmetics; of their geographic notes, only LG H&H's states that regions follow customer location.",
+      "An ODM's lines (Cosmax, Kolmar Korea) are set against exports to the World only: where their customers export is not disclosed, so no single-region comparison is ever drawn.",
+      "The counts on each card — like-for-like quarters, and how many of them the line was above its market — are plain counts: no ranking, correlation, regression or blended figure.",
     ],
   },
 ];

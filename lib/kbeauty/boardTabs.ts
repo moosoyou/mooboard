@@ -96,6 +96,64 @@ export const DEFAULT_SHELF_VIEW: ShelfView = "today";
  */
 export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["today", "movement"]);
 
+/* ── Companies views ─────────────────────────────────────────────────── */
+
+/**
+ * The Companies tab reads the listed names two ways, as views of ONE tab (the
+ * Shelf pattern), never as a new tab:
+ *
+ *  · Latest period — all 14 names, the latest disclosed period against the
+ *    same months a year earlier (Release 1);
+ *  · 10-year view — four names, quarter by quarter, every disclosed revenue
+ *    line against Korea Customs exports to the regions it maps to, with each
+ *    declared break withheld (Release 3). One company per address.
+ *
+ * "10-year view" names the span of the filings (2014–2026); the export
+ * comparison itself starts where the customs bank allows, and the card says
+ * "since 4Q17", never "10 years".
+ */
+export type CompaniesView = "latest" | "history";
+
+export interface CompaniesViewDef {
+  id: CompaniesView;
+  label: string;
+  title: string;
+}
+
+export const COMPANIES_VIEWS: readonly CompaniesViewDef[] = [
+  { id: "latest", label: "Latest period", title: "All 14 names: the latest disclosed period against the same months a year earlier, and each share price against its own index" },
+  {
+    id: "history",
+    label: "10-year view",
+    title: "Amorepacific, LG H&H, Cosmax and Kolmar Korea: each disclosed revenue line quarter by quarter against Korea Customs exports to its regions, every declared break withheld",
+  },
+];
+
+export const DEFAULT_COMPANIES_VIEW: CompaniesView = "latest";
+
+/**
+ * The four companies with a 10-year view, in declared order — the most
+ * direct export links first, never sorted — with their address words. Kept here
+ * (client-light) rather than imported from the fold, whose module pulls the
+ * Companies records into a bundle; a test keeps it equal to
+ * companyHistoryFold.HISTORY_COMPANIES and to the declared records.
+ */
+export const HISTORY_COMPANIES = [
+  { id: "amorepacific", label: "Amorepacific" },
+  { id: "lg-hnh", label: "LG H&H" },
+  { id: "cosmax", label: "Cosmax" },
+  { id: "kolmar-korea", label: "Kolmar Korea" },
+] as const;
+
+export type HistoryCompanyId = (typeof HISTORY_COMPANIES)[number]["id"];
+
+/** /kbeauty/companies/history opens the first card in the declared order. */
+export const DEFAULT_HISTORY_COMPANY: HistoryCompanyId = "amorepacific";
+
+export function isHistoryCompany(id: string | null | undefined): id is HistoryCompanyId {
+  return HISTORY_COMPANIES.some((c) => c.id === id);
+}
+
 /* ── Maintainers flag ────────────────────────────────────────────────── */
 
 /** `/kbeauty?maint=1` shows the Unmapped review queue. Not access control —

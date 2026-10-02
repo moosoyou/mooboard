@@ -1,5 +1,6 @@
 import { buildIndex, eraCovers, resolveBrand, type UniverseIndex } from "./bridge";
 import type { BrandOwnership, Company, ParentLink, Tier } from "./types";
+import type { DataSourceId } from "./aboutData";
 
 /**
  * The Reference drawer's logic — pure, client-safe, pinned by
@@ -236,6 +237,8 @@ export interface ReferenceState {
   brand: string | null;
   query: string;
   filter: MapFilter;
+  /** The "About the data" entry a "How this is counted →" link asked for; null when the section was opened plainly. */
+  aboutEntry: DataSourceId | null;
 }
 
 /**
@@ -249,6 +252,7 @@ export const INITIAL_REFERENCE: ReferenceState = {
   brand: null,
   query: "",
   filter: "all",
+  aboutEntry: null,
 };
 
 export type ReferenceTarget =
@@ -288,6 +292,7 @@ export type ReferenceAction =
   | { type: "query"; query: string }
   | { type: "filter"; filter: MapFilter }
   | { type: "show_company"; companyId: string }
+  | { type: "open_about"; entry: DataSourceId }
   | { type: "close" };
 
 /**
@@ -308,7 +313,10 @@ export function referenceReducer(state: ReferenceState, action: ReferenceAction)
     case "show_company":
       return { ...state, section: "profile", companyId: action.companyId, brand: null };
     case "section":
-      return { ...state, section: action.section };
+      return { ...state, section: action.section, aboutEntry: null };
+    case "open_about":
+      // A "How this is counted →" link: About the data, at its entry.
+      return { ...state, open: true, section: "about", aboutEntry: action.entry };
     case "query":
       return { ...state, query: action.query };
     case "filter":
