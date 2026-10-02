@@ -1,5 +1,5 @@
 import type { DailyBar } from "./equityIndex";
-import { monthLabel, periodRange, type Period } from "./tradePeriods";
+import { makePeriod, monthLabel, periodRange, type Period } from "./tradePeriods";
 
 /**
  * USD/KRW period averages for the Companies view. Pure: daily closes in, one
@@ -113,5 +113,44 @@ export function fxPeriodAverage(bars: DailyBar[], span: { label: string; from: P
     return out;
   }
   out.rate = kept.reduce((s, x) => s + x, 0) / kept.length;
+  return out;
+}
+
+/**
+ * The first day the ten-year histories read KRW=X from: a few sessions
+ * before 2015, so every month from January 2015 is whole. Measured 2015–2019
+ * (scratch krwx_2015_2019.json, read 2026-10-02): at least 20 closes in every
+ * month, the worst gap between a close and its month's median 4.69% (Mar
+ * 2016) — every quarter passes the guards above, which apply unchanged.
+ */
+export const FX_HISTORY_FROM = "2014-12-20";
+
+const QUARTER_RE = /^(\d{4})-Q([1-4])$/;
+const HALF_RE = /^(\d{4})-H1$/;
+
+/** The months and label of a quarter key ("2026-Q2" → Apr–Jun, "2Q26") or a first-half key ("2023-H1" → Jan–Jun, "H1 2023"). */
+export function fxSpanOf(key: string): { label: string; from: Period; to: Period } {
+  const q = QUARTER_RE.exec(key);
+  if (q) {
+    const y = Number(q[1]);
+    const n = Number(q[2]);
+    return { label: `${n}Q${String(y).slice(2)}`, from: makePeriod(y, n * 3 - 2), to: makePeriod(y, n * 3) };
+  }
+  const h = HALF_RE.exec(key);
+  if (h) return { label: `H1 ${h[1]}`, from: makePeriod(Number(h[1]), 1), to: makePeriod(Number(h[1]), 6) };
+  throw new Error(`not a quarter or first-half key: ${key}`);
+}
+
+/**
+ * One USD/KRW average per quarter (and per first half, for the half-year
+ * rows), each over its own months under exactly `fxPeriodAverage`'s rules —
+ * the plain mean of every daily close, at least MIN_CLOSES_PER_MONTH a month,
+ * the SPIKE_GUARD dropping bad ticks, a period not yet over withheld. Each
+ * quarter's revenue is converted at its own quarter's average, so a trailing
+ * year in USD is the sum of four quarters each at its own rate.
+ */
+export function fxQuarterAverages(bars: DailyBar[], keys: string[], asOf?: string): Map<string, FxAverage> {
+  const out = new Map<string, FxAverage>();
+  for (const k of keys) if (!out.has(k)) out.set(k, fxPeriodAverage(bars, fxSpanOf(k), asOf));
   return out;
 }

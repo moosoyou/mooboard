@@ -155,8 +155,10 @@ export function monthRuns(months: Period[]): string {
 /**
  * Sum of `codes` over `keys` for `months`, or — when any month of any key is
  * not shown — the holes, by key and by why ("11 of 27 read", "not banked").
+ * Exported for the ten-year history fold (companyHistoryFold.ts), which sums
+ * the same banked months the same way.
  */
-function readMonths(ctx: MarketContext, keys: SeriesKey[], codes: string[], months: Period[]): { value: number | null; holes: Map<SeriesKey, Map<string, Period[]>> } {
+export function readMonths(ctx: MarketContext, keys: SeriesKey[], codes: string[], months: Period[]): { value: number | null; holes: Map<SeriesKey, Map<string, Period[]>> } {
   let v = 0;
   const holes = new Map<SeriesKey, Map<string, Period[]>>();
   for (const key of keys) {
@@ -232,8 +234,16 @@ export interface MarketRead {
 
 const regionWords = (keys: SeriesKey[]) => keys.map(seriesLabel).join(" + ");
 
-/** Export growth for one set of regions and buckets: `cur` months against `prior` months. */
-function groupGrowth(ctx: MarketContext, keys: SeriesKey[], buckets: BucketKey[], cur: Period[], prior: Period[]): Omit<GroupRead, "id" | "label" | "weight"> {
+/**
+ * THE MARKET WINDOW: export growth for one set of regions and buckets, `cur`
+ * months against `prior` months — withheld, and named, on a definition
+ * break, on any unread member-month, or under the small-base bar. The
+ * Companies fold reads its halves and quarters through it, and the ten-year
+ * history fold (companyHistoryFold.ts) its quarters, trailing years and
+ * halves: one helper, so the two views can never disagree on what a market
+ * window is.
+ */
+export function marketWindow(ctx: MarketContext, keys: SeriesKey[], buckets: BucketKey[], cur: Period[], prior: Period[]): Omit<GroupRead, "id" | "label" | "weight"> {
   const codes = codesFor(buckets);
   const p = readMonths(ctx, keys, codes, prior);
   const c = readMonths(ctx, keys, codes, cur);
@@ -285,7 +295,7 @@ export function marketGrowth(
   const weighted = groups.length > 1 && groups.every((g) => g.weight);
   if (!weighted) {
     const buckets = [...new Set(groups.flatMap((g) => g.buckets))];
-    const r = groupGrowth(ctx, keys, buckets, cur, prior);
+    const r = marketWindow(ctx, keys, buckets, cur, prior);
     return {
       growth: r.growth,
       weighted: false,
@@ -294,7 +304,7 @@ export function marketGrowth(
     };
   }
   const total = groups.reduce((s, g) => s + g.weight![which], 0);
-  const reads: GroupRead[] = groups.map((g) => ({ id: g.id, label: g.label, weight: g.weight![which] / total, ...groupGrowth(ctx, keys, g.buckets, cur, prior) }));
+  const reads: GroupRead[] = groups.map((g) => ({ id: g.id, label: g.label, weight: g.weight![which] / total, ...marketWindow(ctx, keys, g.buckets, cur, prior) }));
   const bad = reads.filter((r) => r.withheld);
   if (bad.length) {
     const first = bad.find((r) => r.withheld!.kind === "unread")?.withheld ?? bad[0].withheld!;
@@ -497,7 +507,8 @@ function foldMix(
 
 /** Region names that read with "the" in a sentence ("exports to the United States"). */
 const WITH_THE = new Set<SeriesKey>(["US", "UK", "ME", "WORLD"]);
-const regionsInSentence = (keys: SeriesKey[]) => keys.map((k) => (k === "ROW" ? "the rest of the world" : WITH_THE.has(k) ? `the ${seriesLabel(k)}` : seriesLabel(k))).join(" + ");
+/** "China + Hong Kong + the United States" — region keys as they read inside a sentence. */
+export const regionsInSentence = (keys: SeriesKey[]) => keys.map((k) => (k === "ROW" ? "the rest of the world" : WITH_THE.has(k) ? `the ${seriesLabel(k)}` : seriesLabel(k))).join(" + ");
 
 /**
  * What an ODM's compared lines are set against, in words, BUILT FROM THE

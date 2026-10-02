@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_CLOSES_PER_MONTH, SPIKE_GUARD, fxPeriodAverage } from "../fx";
+import { FX_HISTORY_FROM, MIN_CLOSES_PER_MONTH, SPIKE_GUARD, fxPeriodAverage, fxQuarterAverages, fxSpanOf } from "../fx";
 import type { DailyBar } from "../equityIndex";
 
 /** Weekday closes from `from` to `to` (inclusive), from `rate(date)`. */
@@ -65,5 +65,43 @@ describe("USD/KRW period average", () => {
 
   it("says so when nothing was read", () => {
     expect(fxPeriodAverage([], H1).withheld).toMatch(/no USD\/KRW closes/);
+  });
+});
+
+describe("USD/KRW quarter averages for the ten-year view", () => {
+  // Weekday closes from FX_HISTORY_FROM, a different level each quarter: 1,100 + 10 × the quarter's index.
+  const level = (d: string) => 1100 + 10 * ((Number(d.slice(0, 4)) - 2015) * 4 + Math.floor((Number(d.slice(5, 7)) - 1) / 3));
+  const bars = weekdays(FX_HISTORY_FROM, "2019-12-31", level);
+
+  it("averages every quarter from 2015 over its own months, under the same guards", () => {
+    const keys = ["2015-Q1", "2016-Q1", "2017-Q4", "2019-Q4"];
+    const fx = fxQuarterAverages(bars, keys);
+    expect([...fx.keys()]).toEqual(keys);
+    expect(fx.get("2015-Q1")!.rate).toBe(1100);
+    expect(fx.get("2016-Q1")!.rate).toBe(1140);
+    expect(fx.get("2017-Q4")!.rate).toBe(1210);
+    expect(fx.get("2019-Q4")!.rate).toBe(1290);
+    expect(fx.get("2015-Q1")!.label).toBe("1Q15");
+    expect(fx.get("2015-Q1")!.months.map((m) => m.period)).toEqual(["2015-01", "2015-02", "2015-03"]);
+    // The December 2014 lead-in never enters January 2015.
+    expect(fx.get("2015-Q1")!.closes).toBe(bars.filter((b) => b.date >= "2015-01-01" && b.date <= "2015-03-31").length);
+  });
+
+  it("averages a first half over January–June for a half-year row", () => {
+    const h = fxQuarterAverages(bars, ["2016-H1"]).get("2016-H1")!;
+    expect(fxSpanOf("2016-H1")).toEqual({ label: "H1 2016", from: "2016-01", to: "2016-06" });
+    const inH = bars.filter((b) => b.date >= "2016-01-01" && b.date <= "2016-06-30");
+    expect(h.rate).toBeCloseTo(inH.reduce((s, b) => s + b.close, 0) / inH.length, 9);
+  });
+
+  it("withholds only the quarter with a short month, and a quarter not over", () => {
+    const holed = bars.filter((b) => !(b.date >= "2017-05-01" && b.date <= "2017-05-20"));
+    const fx = fxQuarterAverages(holed, ["2017-Q1", "2017-Q2", "2017-Q3"]);
+    expect(fx.get("2017-Q1")!.rate).not.toBeNull();
+    expect(fx.get("2017-Q2")!.rate).toBeNull();
+    expect(fx.get("2017-Q2")!.withheld).toMatch(/May 2017 has \d+/);
+    expect(fx.get("2017-Q3")!.rate).not.toBeNull();
+    expect(fxQuarterAverages(bars, ["2020-Q1"]).get("2020-Q1")!.withheld).toMatch(/has not ended/);
+    expect(() => fxSpanOf("2020-H2")).toThrow(/not a quarter or first-half key/);
   });
 });
