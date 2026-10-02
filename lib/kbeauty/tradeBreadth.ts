@@ -1,0 +1,444 @@
+import { BASES } from "./tradeCodes";
+import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type BucketOrTotal, type CellSeries, type Movement } from "./trade";
+import { deltaOf, ppMovement, type Why } from "./tradeView";
+import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
+import type { Period } from "./tradePeriods";
+
+/**
+ * Breadth, contributions and unit value — three readings of the Exports
+ * fold's own series, for Release 2's "Breadth and concentration" and "Volume
+ * and unit value" sections and the Overview's Exports line. Pure and
+ * client-safe: a BasisCube in, small read models out. No new series, no
+ * server change, no per-country grain: every number is a window sum the fold
+ * already serves, under the fold's own guards (`deltaOf`).
+ *
+ * THREE QUESTIONS, THREE RULES.
+ *  · Is the upswing broad? Count the destination blocs whose 3-month YoY is up
+ *    (above +1%, the fold's flat band), out of those READ in full, comparable
+ *    and above the small-base bar. An unread bloc is never counted as falling:
+ *    it leaves the denominator and is named. Blocs, never countries — hubs
+ *    (the Netherlands, Poland, the UAE, Singapore, Hong Kong) forward goods
+ *    elsewhere, so a country count would count routes.
+ *  · Who added it? Each read bloc's change in pp of World's prior window, plus
+ *    ONE residual slot (World − Σ read blocs), so the bars add up to World's
+ *    growth exactly. Never sorted: the declared order is the grid's.
+ *  · More kilograms or more dollars per kilogram? Only inside a bucket of one
+ *    or two customs lines, where $/kg is not mostly product mix, and only
+ *    where weight is reported for (almost) every dollar. The identity
+ *    (1 + value) = (1 + kg)(1 + $/kg) is exact and is the only decomposition.
+ *
+ * No score, no ranking beyond "the largest contributing bloc", no adjective.
+ */
+
+// ─── Slots ──────────────────────────────────────────────────────────────────
+
+/**
+ * The eleven slots breadth counts: the ten declared blocs, then Rest of world —
+ * the grid's own order (World first is the grid's header row, not a slot).
+ */
+export const BLOCK_SLOTS: SeriesKey[] = [...REGION_KEYS, "ROW"];
+
+/** Breadth reads 3-month windows against the same three months a year earlier. */
+export const BREADTH_WINDOW = 3;
+
+/** Below this many readable slots (read, comparable, small base included) a
+ *  month's count still prints with its denominator, but no sentence reads it. */
+export const MIN_READABLE_SLOTS = 6;
+
+/**
+ * Up, down or flat on the fold's ±1% band (movementOf), with floating-point
+ * noise rounded away first: a change of exactly +1.0% — 1.01 in a ratio, which
+ * a double stores a hair above — is flat, as the band says, not up.
+ */
+export function directionOf(pct: number | null): Movement | null {
+  if (pct == null || !Number.isFinite(pct)) return null;
+  return movementOf(Math.round(pct * 1e10) / 1e10);
+}
+
+// ─── (a) Direction: how many blocs rose ─────────────────────────────────────
+
+export type SlotClass = Movement | "small_base" | "unread" | "break" | "no_prior";
+
+export interface SlotRead {
+  key: SeriesKey;
+  label: string;
+  cls: SlotClass;
+  /** 3-month YoY (fraction) when the slot has one. */
+  pct: number | null;
+  /** The two 3-month sums, USD. */
+  value: number | null;
+  prior: number | null;
+  /** Worst member coverage in either window, when a member was unread. */
+  missing?: [number, number];
+}
+
+export type BreadthState = "ok" | "world_unread" | "break" | "no_prior";
+
+export interface BreadthMonth {
+  period: Period;
+  index: number;
+  state: BreadthState;
+  slots: SlotRead[];
+  up: number;
+  down: number;
+  flat: number;
+  /** The denominator: slots read in full, comparable and above the small-base bar. */
+  of: number;
+  /** Slots with a reading at all — the denominator plus small bases. */
+  readable: number;
+  /** Fewer than MIN_READABLE_SLOTS readable: the count prints, no sentence reads it. */
+  thin: boolean;
+  smallBase: SeriesKey[];
+  unread: SeriesKey[];
+  broken: SeriesKey[];
+  world: { pct: number | null; why: Why | null };
+}
+
+function classOf(why: Why | null, pct: number | null): SlotClass {
+  if (why === "break") return "break";
+  if (why === "unread") return "unread";
+  if (why === "small_base") return "small_base";
+  if (why || pct == null) return "no_prior";
+  return directionOf(pct)!;
+}
+
+function slotRead(cube: BasisCube, periods: Period[], key: SeriesKey, i: number, bucket: BucketOrTotal): SlotRead {
+  const s = cube.series[key]?.[bucket];
+  if (!s) return { key, label: seriesLabel(key), cls: "no_prior", pct: null, value: null, prior: null };
+  const d = deltaOf(s, periods, i, BREADTH_WINDOW, 12, "usd");
+  const cur = windowSum(s, i, BREADTH_WINDOW);
+  const pr = windowSum(s, i - 12, BREADTH_WINDOW);
+  const missing = cur.missing ?? pr.missing;
+  return {
+    key,
+    label: seriesLabel(key),
+    cls: classOf(d.why, d.pct),
+    pct: d.pct,
+    value: cur.value,
+    prior: pr.value,
+    ...(missing ? { missing } : {}),
+  };
+}
+
+/**
+ * Breadth at month `i`: every slot's class, and the count of those that rose
+ * out of those read. When World itself is not read in full for either window
+ * there is no breadth that month (a bloc's reading means nothing beside a
+ * World total that is not there).
+ */
+export function breadthAt(cube: BasisCube, periods: Period[], i: number, bucket: BucketOrTotal = "total"): BreadthMonth {
+  const world = cube.series.WORLD?.[bucket];
+  const wd = world ? deltaOf(world, periods, i, BREADTH_WINDOW, 12, "usd") : { pct: null, why: "no_prior" as Why };
+  const slots = BLOCK_SLOTS.map((k) => slotRead(cube, periods, k, i, bucket));
+  const of = (c: SlotClass) => slots.filter((s) => s.cls === c).map((s) => s.key);
+  const state: BreadthState = wd.why === "unread" ? "world_unread" : wd.why === "break" ? "break" : wd.why === "no_prior" || wd.why === "incomplete" ? "no_prior" : "ok";
+  const up = of("up").length;
+  const down = of("down").length;
+  const flat = of("flat").length;
+  const readable = up + down + flat + of("small_base").length;
+  const ok = state === "ok";
+  return {
+    period: periods[i],
+    index: i,
+    state,
+    slots,
+    up: ok ? up : 0,
+    down: ok ? down : 0,
+    flat: ok ? flat : 0,
+    of: ok ? up + down + flat : 0,
+    readable: ok ? readable : 0,
+    thin: !ok || readable < MIN_READABLE_SLOTS,
+    smallBase: of("small_base"),
+    unread: of("unread"),
+    broken: of("break"),
+    world: { pct: wd.pct, why: wd.why },
+  };
+}
+
+/**
+ * Breadth for every month that can have a 3-month YoY on the axis — from the
+ * fifteenth month (three months plus a year), which on the bank from 2016-09
+ * is Nov 2017. Months with no reading are returned with their state, never
+ * dropped: the count chart draws them as gaps with a reason.
+ */
+export function breadthSeries(cube: BasisCube, periods: Period[], bucket: BucketOrTotal = "total"): BreadthMonth[] {
+  const out: BreadthMonth[] = [];
+  for (let i = BREADTH_WINDOW - 1 + 12; i < periods.length; i++) out.push(breadthAt(cube, periods, i, bucket));
+  return out;
+}
+
+/** The newest month with a breadth reading, or null. */
+export function latestBreadth(series: BreadthMonth[]): BreadthMonth | null {
+  for (let j = series.length - 1; j >= 0; j--) if (series[j].state === "ok") return series[j];
+  return null;
+}
+
+// ─── (b) Contributions: pp of World growth by bloc, with an exact residual ──
+
+export const RESIDUAL = "RESIDUAL" as const;
+export type ContributionKey = SeriesKey | typeof RESIDUAL;
+
+export interface ContributionSlot {
+  key: ContributionKey;
+  label: string;
+  /** Change in pp of World's prior window; null for a bloc folded into the residual. */
+  pp: number | null;
+  value: number | null;
+  prior: number | null;
+  /** Green / red / grey on the pp flat band (FLAT_PP); null without a pp. */
+  movement: Movement | null;
+  /** Why a bloc is folded into the residual instead of drawn. */
+  why?: Why;
+}
+
+export interface Contributions {
+  period: Period;
+  end: number;
+  len: number;
+  state: BreadthState;
+  world: { value: number | null; prior: number | null; pct: number | null; pp: number | null };
+  /** The ten blocs in declared order, then the residual. */
+  slots: ContributionSlot[];
+  /** Blocs not drawn — unread, or a definition break across the window — and why. */
+  notRead: { key: SeriesKey; label: string; why: Why }[];
+  /** The residual's share of World's current window (Rest of world is about this large). */
+  residualShare: number | null;
+  /**
+   * The bloc that contributed the most, only when World rose by more than the
+   * flat band AND every bloc is drawn: a share of a decline is not a
+   * contribution to growth, and a bloc not read could be the largest. Named
+   * among the declared blocs only — never the residual (Rest of world, which
+   * may hold more pp than any bloc) — and only with a positive pp.
+   */
+  largest: { key: ContributionKey; label: string; pp: number } | null;
+  /** The same window a year earlier, per slot — the ghost tick. */
+  ghost: Partial<Record<ContributionKey, number | null>>;
+}
+
+const NAMED_BLOCS = BLOCK_SLOTS.filter((k) => k !== "ROW");
+
+const NOT_DRAWN_WORD: Partial<Record<Why, string>> = { break: "not comparable", no_prior: "no prior on the axis" };
+
+/**
+ * "Rest of world", or "Rest of world + blocs not read (Middle East, Russia &
+ * Central Asia)" — and, should a bloc be folded in for any other reason, each
+ * named with it: "Rest of world + blocs not drawn (Middle East: not read;
+ * EU-27: not comparable)".
+ */
+export function residualLabel(notRead: { label: string; why?: Why }[]): string {
+  if (!notRead.length) return "Rest of world";
+  if (notRead.every((n) => !n.why || n.why === "unread")) return `Rest of world + blocs not read (${notRead.map((n) => n.label).join(", ")})`;
+  return `Rest of world + blocs not drawn (${notRead.map((n) => `${n.label}: ${n.why && n.why !== "unread" ? (NOT_DRAWN_WORD[n.why] ?? n.why) : "not read"}`).join("; ")})`;
+}
+
+function contributionsCore(cube: BasisCube, periods: Period[], end: number, len: number, bucket: BucketOrTotal): Omit<Contributions, "ghost"> {
+  const world = cube.series.WORLD?.[bucket];
+  const wd = world ? deltaOf(world, periods, end, len, 12, "usd") : { pct: null, why: "no_prior" as Why };
+  const W = world ? windowSum(world, end, len).value : null;
+  const Wp = world ? windowSum(world, end - 12, len).value : null;
+  const state: BreadthState =
+    wd.why === "unread" ? "world_unread" : wd.why === "break" ? "break" : W == null || Wp == null || !(Wp > 0) ? "no_prior" : "ok";
+  const empty = { period: periods[end], end, len, state, slots: [], notRead: [], residualShare: null, largest: null };
+  if (state !== "ok") return { ...empty, world: { value: W, prior: Wp, pct: null, pp: null } };
+
+  const slots: ContributionSlot[] = [];
+  const notRead: Contributions["notRead"] = [];
+  let sum = 0;
+  let sumPrior = 0;
+  for (const key of NAMED_BLOCS) {
+    const s = cube.series[key]?.[bucket];
+    const label = seriesLabel(key);
+    const d: { why: Why | null } = s ? deltaOf(s, periods, end, len, 12, "usd") : { why: "no_prior" };
+    const v = s ? windowSum(s, end, len).value : null;
+    const p = s ? windowSum(s, end - 12, len).value : null;
+    // A small base is still read: its pp of World is small, and honest. Unread,
+    // a definition break or no prior on the axis folds the bloc into the residual.
+    const drawn = v != null && p != null && (d.why == null || d.why === "small_base");
+    if (!drawn) {
+      const why: Why = d.why ?? "no_prior";
+      notRead.push({ key, label, why });
+      slots.push({ key, label, pp: null, value: v, prior: p, movement: null, why });
+      continue;
+    }
+    sum += v!;
+    sumPrior += p!;
+    const pp = ((v! - p!) / Wp!) * 100;
+    slots.push({ key, label, pp, value: v, prior: p, movement: ppMovement(pp) });
+  }
+  const r = W! - sum;
+  const rp = Wp! - sumPrior;
+  const rpp = ((r - rp) / Wp!) * 100;
+  slots.push({ key: RESIDUAL, label: residualLabel(notRead), pp: rpp, value: r, prior: rp, movement: ppMovement(rpp) });
+
+  const pct = W! / Wp! - 1;
+  let largest: Contributions["largest"] = null;
+  if (directionOf(pct) === "up" && !notRead.length) {
+    // Blocs only: the residual is several dozen countries, not a bloc, and it
+    // could otherwise be "the largest contributor" by sheer breadth. A bloc
+    // that fell adds nothing to a rise, so only a positive pp is named.
+    for (const s of slots) if (s.key !== RESIDUAL && s.pp != null && s.pp > 0 && (!largest || s.pp > largest.pp)) largest = { key: s.key, label: s.label, pp: s.pp };
+  }
+  return {
+    ...empty,
+    world: { value: W, prior: Wp, pct, pp: pct * 100 },
+    slots,
+    notRead,
+    residualShare: W! > 0 ? r / W! : null,
+    largest,
+  };
+}
+
+/**
+ * Each read bloc's change over the `len` months to `end`, in pp of World's
+ * year-earlier window, and the residual — World minus every bloc drawn — so
+ * the bars sum to World's growth exactly (to floating point). The residual is
+ * computed, never read from the Rest-of-world series: it is what makes the
+ * bars add up whatever is unread, and its label names what it holds.
+ */
+export function contributions(cube: BasisCube, periods: Period[], end: number, len: 3 | 12 = 3, bucket: BucketOrTotal = "total"): Contributions {
+  const core = contributionsCore(cube, periods, end, len, bucket);
+  const ghost: Contributions["ghost"] = {};
+  if (end - 12 >= 0) {
+    const g = contributionsCore(cube, periods, end - 12, len, bucket);
+    if (g.state === "ok") for (const s of g.slots) ghost[s.key] = s.pp;
+  }
+  return { ...core, ghost };
+}
+
+// ─── (c) Volume and unit value ──────────────────────────────────────────────
+
+/** The buckets unit value is read in: one or two customs lines each, so $/kg is not mostly mix. */
+export const UNIT_VALUE_BUCKETS = ["skincare", "functional", "sheet_masks"] as const;
+export type UnitValueBucket = (typeof UNIT_VALUE_BUCKETS)[number];
+
+/** Rows: World first, then the eleven slots in the grid's order. */
+export const UNIT_VALUE_ROWS: SeriesKey[] = ["WORLD", ...BLOCK_SLOTS];
+
+/** A bucket pools more customs lines than this → its $/kg is mostly product mix. */
+export const MAX_UNIT_VALUE_LINES = 2;
+
+export type UnitWhy = Why | "weight_missing";
+
+export interface UnitValueRow {
+  key: SeriesKey;
+  label: string;
+  value: { cur: number | null; prior: number | null };
+  kg: { cur: number | null; prior: number | null };
+  perKg: { cur: number | null; prior: number | null };
+  /** Value YoY (fraction): shown whenever the fold shows it. */
+  v: number | null;
+  /** Kilograms YoY and $/kg YoY: both, or neither. */
+  k: number | null;
+  p: number | null;
+  /** Why the value change is withheld (the fold's guard). */
+  valueWhy: Why | null;
+  /** Why the kg / $/kg split is withheld — the value's reason, or no weight, or weight missing. */
+  why: UnitWhy | null;
+  /** The larger of the two windows' shares of value shipped with no weight. */
+  unweighedShare: number | null;
+  missing?: [number, number];
+}
+
+export interface UnitValueSplit {
+  state: "ok" | "basis" | "not_offered";
+  /** Why the section is absent, when it is. */
+  reason: string | null;
+  bucket: BucketOrTotal;
+  period: Period;
+  end: number;
+  len: number;
+  rows: UnitValueRow[];
+}
+
+export function isUnitValueBucket(b: BucketOrTotal): b is UnitValueBucket {
+  return (UNIT_VALUE_BUCKETS as readonly string[]).includes(b);
+}
+
+/**
+ * Release 1's "$ per kg" measure toggle stays; in that mode a cell whose
+ * bucket pools more than MAX_UNIT_VALUE_LINES customs lines (Makeup, Other
+ * cosmetics, the total, MFDS skincare) carries a neutral "mix" marker: its
+ * $/kg moves with what is in the basket as much as with price.
+ */
+export function perKgMix(cube: BasisCube, bucket: BucketOrTotal): boolean {
+  const def = BASES[cube.key];
+  const codes = bucket === "total" ? def.buckets.flatMap((b) => b.codes) : (def.buckets.find((b) => b.key === bucket)?.codes ?? []);
+  return codes.length > MAX_UNIT_VALUE_LINES;
+}
+
+function unitRow(s: CellSeries | undefined, key: SeriesKey, periods: Period[], end: number, len: number): UnitValueRow {
+  const base: UnitValueRow = {
+    key,
+    label: seriesLabel(key),
+    value: { cur: null, prior: null },
+    kg: { cur: null, prior: null },
+    perKg: { cur: null, prior: null },
+    v: null,
+    k: null,
+    p: null,
+    valueWhy: "no_prior",
+    why: "no_prior",
+    unweighedShare: null,
+  };
+  if (!s) return base;
+  const cur = windowSum(s, end, len);
+  const pr = windowSum(s, end - 12, len);
+  const d = deltaOf(s, periods, end, len, 12, "usd");
+  const missing = cur.missing ?? pr.missing;
+  const row: UnitValueRow = {
+    ...base,
+    value: { cur: cur.value, prior: pr.value },
+    kg: { cur: cur.kg, prior: pr.kg },
+    perKg: { cur: perKg(cur), prior: perKg(pr) },
+    v: d.pct,
+    valueWhy: d.why,
+    why: d.why,
+    ...(missing ? { missing } : {}),
+  };
+  if (d.why) return row;
+  if (!cur.kg || !pr.kg) return { ...row, why: "no_weight" };
+  const share = (w: typeof cur) => (w.value && w.value > 0 ? (w.unweighed ?? 0) / w.value : 0);
+  const unweighedShare = Math.max(share(cur), share(pr));
+  if (unweighedShare > UNWEIGHED_MAX) return { ...row, why: "weight_missing", unweighedShare };
+  return {
+    ...row,
+    why: null,
+    unweighedShare,
+    k: cur.kg / pr.kg - 1,
+    p: (cur.value! / cur.kg) / (pr.value! / pr.kg) - 1,
+  };
+}
+
+/**
+ * Value, kilograms and dollars per kilogram, YoY, over the `len` months to
+ * `end`, for World and each slot, inside ONE single- or two-line bucket on the
+ * all-cosmetics basis. The value change follows the fold's guards exactly;
+ * the split needs weight in both windows and weight reported for all but
+ * UNWEIGHED_MAX of either window's value.
+ */
+export function unitValueSplit(cube: BasisCube, periods: Period[], end: number, len: 3 | 12, bucket: BucketOrTotal): UnitValueSplit {
+  const out = { bucket, period: periods[end], end, len, rows: [] as UnitValueRow[] };
+  if (cube.key !== "all") {
+    return {
+      ...out,
+      state: "basis",
+      reason: "Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (Skincare, Functional & sun care, Sheet masks); this basis pools lines whose $ per kg is mostly product mix.",
+    };
+  }
+  if (!isUnitValueBucket(bucket)) {
+    const def = bucket === "total" ? null : BASES.all.buckets.find((b) => b.key === bucket);
+    const n = bucket === "total" ? BASES.all.buckets.flatMap((b) => b.codes).length : (def?.codes.length ?? 0);
+    return {
+      ...out,
+      state: "not_offered",
+      reason: `No unit value for ${def?.label ?? "All cosmetics"}: it pools ${n} customs lines, so its $ per kg moves mostly with the product mix.`,
+    };
+  }
+  return { ...out, state: "ok", reason: null, rows: UNIT_VALUE_ROWS.map((k) => unitRow(cube.series[k]?.[bucket], k, periods, end, len)) };
+}
+
+/** True when a row's split holds: (1 + v) = (1 + k)(1 + p), to `tol`. */
+export function identityHolds(r: UnitValueRow, tol = 1e-12): boolean {
+  if (r.v == null || r.k == null || r.p == null) return false;
+  return Math.abs((1 + r.v) - (1 + r.k) * (1 + r.p)) <= tol;
+}

@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, type ReactNode } from "react";
 import { DeltaText } from "./ExportsBits";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 import type { BoardTab, ShelfView } from "@/lib/kbeauty/boardTabs";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
 import {
+  SHELF_LOOKBACK_DAYS,
   SHELF_NODE,
+  SHELF_WINDOW_DAYS,
   brandsRead,
   companiesRead,
   crossCheck,
   demandRead,
+  largestOwner,
   recentMonths,
   shelfDirection,
   shelfMarkets,
@@ -22,12 +25,15 @@ import {
   type CrossRow,
   type ShelfMarketRead,
   type StocksRead,
+  type TopOwnerRead,
   stocksRead,
 } from "@/lib/kbeauty/overview";
 import {
   AGREEMENT_RULE,
   SHELF_RULE,
   WITHHELD_SHORT,
+  breadthChangeLines,
+  breadthLine,
   brandsChangeLines,
   brandsChips,
   brandsText,
@@ -40,6 +46,7 @@ import {
   demandText,
   exportsCellText,
   exportsChangeLines,
+  ownerChangeLines,
   shelfChangeLines,
   shelfChips,
   shelfText,
@@ -112,6 +119,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
   const tradeData = trade.data && trade.data.periods.length ? trade.data : null;
   const demand = useMemo(() => (tradeData ? demandRead(tradeData.bases.all, tradeData.periods, tradeData.destinations) : null), [tradeData]);
   const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
+  const owners = useMemo(() => (history.data ? largestOwner(history.data) : null), [history.data]);
   const brands = useMemo(() => (ladders.data?.latest && Object.keys(ladders.data.latest).length ? brandsRead(ladders.data.latest, ladders.data.prior) : null), [ladders.data]);
   const stocks = useMemo(() => (eq.data ? stocksRead(eq.data) : null), [eq.data]);
   const companies = useMemo(() => (comp.data ? companiesRead(comp.data) : null), [comp.data]);
@@ -207,6 +215,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
                   )}
                 </Stat>
               </dl>
+              <BreadthLine demand={demand} />
               {tradeData && <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />}
               <ReadsAsBlock r={demandText(demand)} />
             </>
@@ -231,8 +240,8 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
             <p className="text-xs text-text-dim">No ladder banked on this node yet — nothing is shown rather than a zero.</p>
           ) : (
             <>
-              <ShelfTable markets={markets} />
-              <ReadsAsBlock r={shelfText(markets)} />
+              <ShelfTable markets={markets} owners={owners} onSelect={onSelect} />
+              <ReadsAsBlock r={shelfText(markets, owners ?? undefined)} />
             </>
           )}
           <Chips chips={markets ? shelfChips(markets) : []} />
@@ -287,7 +296,9 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
             visit.window
               ? [
                   ...exportsChangeLines(demand, trade.data?.status ?? null, visit.window.prevSnap, visit.window.since),
+                  ...breadthChangeLines(demand, visit.window.prevSnap),
                   ...shelfChangeLines(history.data ?? null, visit.window.since),
+                  ...ownerChangeLines(history.data ?? null, visit.window.since),
                   ...brandsChangeLines(brands, visit.window.since),
                   ...stocksChangeLines(eq.data ?? null, visit.window.since),
                   ...companiesChangeLines(comp.data ?? null, visit.window.prevSnap),
@@ -450,52 +461,158 @@ function DemandBars({ months }: { months: { period: string; value: number | null
   );
 }
 
+/**
+ * The Exports tab's breadth count, one line under the tile's three stats —
+ * how many destination blocs rose on the 3-month YoY out of those read, and
+ * the largest contributing bloc only under that tab's rule. While blocs are
+ * unread it carries an amber chip naming them.
+ */
+function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandRead>> }) {
+  const b = breadthLine(demand);
+  if (!b) return null;
+  return (
+    <p className="mt-2 text-label leading-snug text-text-dim">
+      {b.text}
+      {b.chip && (
+        <>
+          {" "}
+          <span title={b.chip.title} className="inline-block whitespace-nowrap rounded border border-caution-mark bg-caution-tint px-1 text-micro font-semibold text-caution">
+            {b.chip.label}
+            <span className="sr-only">: {b.chip.title}</span>
+          </span>
+        </>
+      )}
+    </p>
+  );
+}
+
 /* ── shelf ──────────────────────────────────────────────────────────── */
 
-function ShelfTable({ markets }: { markets: ShelfMarketRead[] }) {
+const TOP_OWNER_RULE = `Top owner: the owner with the most attributed K-brand slots a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, as a mean of slots against all attributed K-brand slots; its change is against the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier, under the 30-day change's own rule. Where a different owner held the most then, it is named instead of a change.`;
+
+function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[]; owners: TopOwnerRead[] | null; onSelect?: (symbol: string) => void }) {
   const top = newestIso(markets);
+  const ownerOf = new Map((owners ?? []).map((o) => [o.market, o]));
+  // A container query, not a viewport one: the tile is a third of the screen
+  // at xl and half at md, so it is narrow at every viewport. The owner gets a
+  // column only where the TILE is wide enough; elsewhere it is a sub-line.
   return (
-    <table className="w-full border-collapse text-left">
-      <caption className="sr-only">Mapped Korean brands on each latest Amazon Beauty Top 100 ladder, and the 30-day change</caption>
-      <thead>
-        <tr className="border-b border-border text-micro uppercase tracking-wider text-text-faint">
-          <th scope="col" className="py-1 pr-2 font-semibold">Market</th>
-          <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Attributed K-brand slots of the top 100 on the latest read day — a floor">
-            K-brand slots
-          </th>
-          <th scope="col" className="py-1 pr-2 text-right font-semibold" title={SHELF_RULE}>
-            30-day
-          </th>
-          <th scope="col" className="py-1 text-right font-semibold" title="Mapped brands with at least one slot on the latest ladder">
-            Brands
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {markets.map((m) => (
-          <tr key={m.market} className="border-b border-border/50 text-data last:border-0">
-            <th scope="row" className="py-0.5 pr-2 font-normal text-text-dim">
-              {m.label}
-              {m.latest && top && m.latest.date !== top && <span className="num text-micro text-text-faint"> · {dayMonthLabel(m.latest.date)}</span>}
+    <div className="@container">
+      <table className="w-full border-collapse text-left">
+        <caption className="sr-only">Mapped Korean brands on each latest Amazon Beauty Top 100 ladder, the 30-day change, and the owner holding the most K-brand slots</caption>
+        <thead>
+          <tr className="border-b border-border text-micro uppercase tracking-wider text-text-faint">
+            <th scope="col" className="py-1 pr-2 font-semibold">Market</th>
+            <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Attributed K-brand slots of the top 100 on the latest read day — a floor">
+              K-brand slots
             </th>
-            <td className="num py-0.5 pr-2 text-right text-text">
-              {m.latest ? (
-                <span title={`${m.latest.k} attributed · ${m.latest.bare} bare (untitled) — a floor: untitled slots and brands the map does not know are not counted · ${m.latest.kt} with a listed owner you can buy`}>
-                  {m.latest.k}
-                  {m.latest.bare > 0 && <span className="text-micro text-text-faint"> +{m.latest.bare} bare</span>}
-                </span>
-              ) : (
-                <span className="text-caution">not read</span>
-              )}
-            </td>
-            <td className="num py-0.5 pr-2 text-right">
-              <ShelfChangeCell m={m} />
-            </td>
-            <td className="num py-0.5 text-right text-text-dim">{m.latest ? m.brands.length : "—"}</td>
+            <th scope="col" className="py-1 pr-2 text-right font-semibold" title={SHELF_RULE}>
+              30-day
+            </th>
+            <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Mapped brands with at least one slot on the latest ladder">
+              Brands
+            </th>
+            {owners && (
+              <th scope="col" className="hidden py-1 font-semibold @lg:table-cell" title={TOP_OWNER_RULE}>
+                Top owner
+              </th>
+            )}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {markets.map((m) => (
+            <Fragment key={m.market}>
+              <tr className={`text-data ${owners ? "border-border/50 @lg:border-b" : "border-b border-border/50 last:border-0"}`}>
+                <th scope="row" className="py-0.5 pr-2 font-normal text-text-dim">
+                  {m.label}
+                  {m.latest && top && m.latest.date !== top && <span className="num text-micro text-text-faint"> · {dayMonthLabel(m.latest.date)}</span>}
+                </th>
+                <td className="num py-0.5 pr-2 text-right text-text">
+                  {m.latest ? (
+                    <span title={`${m.latest.k} attributed · ${m.latest.bare} bare (untitled) — a floor: untitled slots and brands the map does not know are not counted · ${m.latest.kt} with a listed owner you can buy`}>
+                      {m.latest.k}
+                      {m.latest.bare > 0 && <span className="text-micro text-text-faint"> +{m.latest.bare} bare</span>}
+                    </span>
+                  ) : (
+                    <span className="text-caution">not read</span>
+                  )}
+                </td>
+                <td className="num py-0.5 pr-2 text-right">
+                  <ShelfChangeCell m={m} />
+                </td>
+                <td className="num py-0.5 pr-2 text-right text-text-dim">{m.latest ? m.brands.length : "—"}</td>
+                {owners && (
+                  <td className="hidden py-0.5 @lg:table-cell">
+                    <TopOwnerCell r={ownerOf.get(m.market) ?? null} onSelect={onSelect} />
+                  </td>
+                )}
+              </tr>
+              {/* In a narrow tile the owner is a sub-line of its market's row. */}
+              {owners && (
+                <tr className="border-b border-border/50 @lg:hidden">
+                  <td colSpan={4} className="pb-1 pl-3">
+                    <TopOwnerCell r={ownerOf.get(m.market) ?? null} onSelect={onSelect} sub />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * The owner holding the most K-brand slots on the root ladder: its name (a
+ * blue ticker chip only when it can be bought today), its slots against all
+ * attributed K-brand slots a day, and the change over 30 days — or, when a
+ * different owner held the most then, that owner's name instead of a change.
+ */
+function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; onSelect?: (symbol: string) => void; sub?: boolean }) {
+  if (!r || !r.now) {
+    return (
+      <span className="text-micro text-text-faint" title={r?.change.detail ?? undefined}>
+        {sub ? "Top owner: " : ""}not named — too few days read
+      </span>
+    );
+  }
+  const n = r.now;
+  const c = r.change;
+  const change =
+    c.delta != null ? (
+      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier`}>
+        {slots(c.delta)}
+      </span>
+    ) : c.why === "owner_changed" ? (
+      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
+        was {c.previous?.name}
+      </span>
+    ) : c.why === "not_collected" ? (
+      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
+        under 30 days
+      </span>
+    ) : (
+      <span className={`text-micro ${c.caution ? "text-caution" : "text-text-faint"}`} title={c.detail ?? undefined}>
+        {c.why === "thin" ? "too few days" : "not comparable"}
+      </span>
+    );
+  return (
+    <span className={`flex flex-wrap items-baseline gap-x-1.5 ${sub ? "text-label" : "text-data"}`} title={TOP_OWNER_RULE}>
+      {sub && <span className="text-micro uppercase tracking-wider text-text-faint">Top owner</span>}
+      <CompanyName id={n.id} className="text-text">
+        {n.name}
+      </CompanyName>
+      {n.tradable && n.ticker && (
+        <button type="button" onClick={onSelect ? () => onSelect(n.ticker!) : undefined} title={`${n.name} — open the chart`} className={`num rounded-full border px-1 text-micro font-semibold ${TICKER_CHIP}`}>
+          {n.ticker}
+        </button>
+      )}
+      <span className="num whitespace-nowrap text-micro text-text-faint">
+        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K slots
+      </span>
+      {change}
+    </span>
   );
 }
 

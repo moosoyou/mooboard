@@ -1,3 +1,4 @@
+import type { DataSourceId } from "./aboutData";
 import { buildIndex, eraCovers, resolveBrand, type UniverseIndex } from "./bridge";
 import type { BrandOwnership, Company, ParentLink, Tier } from "./types";
 
@@ -236,6 +237,12 @@ export interface ReferenceState {
   brand: string | null;
   query: string;
   filter: MapFilter;
+  /**
+   * The "About the data" entry a "How this is counted →" link asked for, so
+   * the drawer opens scrolled to it and marks it; null when About was opened
+   * from its own section button.
+   */
+  about: DataSourceId | null;
 }
 
 /**
@@ -249,6 +256,7 @@ export const INITIAL_REFERENCE: ReferenceState = {
   brand: null,
   query: "",
   filter: "all",
+  about: null,
 };
 
 export type ReferenceTarget =
@@ -288,6 +296,7 @@ export type ReferenceAction =
   | { type: "query"; query: string }
   | { type: "filter"; filter: MapFilter }
   | { type: "show_company"; companyId: string }
+  | { type: "open_about"; entry: DataSourceId }
   | { type: "close" };
 
 /**
@@ -307,8 +316,13 @@ export function referenceReducer(state: ReferenceState, action: ReferenceAction)
     }
     case "show_company":
       return { ...state, section: "profile", companyId: action.companyId, brand: null };
+    case "open_about":
+      // A section's "How this is counted →" link: About, at the entry that
+      // defines the section's numbers.
+      return { ...state, open: true, section: "about", about: action.entry };
     case "section":
-      return { ...state, section: action.section };
+      // Picked from the drawer's own buttons: no entry was asked for.
+      return { ...state, section: action.section, about: null };
     case "query":
       return { ...state, query: action.query };
     case "filter":

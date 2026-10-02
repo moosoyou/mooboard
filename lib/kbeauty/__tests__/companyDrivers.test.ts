@@ -488,3 +488,109 @@ describe("what the public text does not claim", () => {
     }
   });
 });
+
+describe("customer concentration, as filed (Release 2)", () => {
+  const PERIOD = /^H1 202[56]( report)?$/;
+
+  it("gives every company a customers entry with a basis, a measure, both periods and a DART source with its note", () => {
+    all((d) => {
+      const c = d.customers;
+      expect(c, d.companyId).toBeDefined();
+      expect(["consolidated", "parent"], d.companyId).toContain(c.basis);
+      expect(["largest", "top3", "top5", "each_at_10pct"], d.companyId).toContain(c.measure);
+      expect(c.current.period, d.companyId).toMatch(PERIOD);
+      expect(c.prior.period, d.companyId).toMatch(PERIOD);
+      expect(c.current.period.startsWith("H1 2026"), d.companyId).toBe(true);
+      expect(c.prior.period.startsWith("H1 2025"), d.companyId).toBe(true);
+      expect(c.sources.length, d.companyId).toBeGreaterThan(0);
+      for (const s of c.sources) {
+        expect(s.url, d.companyId).toMatch(/^https:\/\/dart\.fss\.or\.kr\/dsaf001\/main\.do\?rcpNo=\d{14}$/);
+        expect(s.where, `${d.companyId}: ${s.what}`).toMatch(/note|II\.4/);
+      }
+    });
+  });
+
+  it("states absence in one of the two states, never a blank or a zero", () => {
+    all((d) => {
+      for (const f of [d.customers.current, d.customers.prior]) {
+        expect(["value", "below_threshold", "not_recorded"], d.companyId).toContain(f.state);
+        if (f.state === "value") {
+          expect(f.pct, d.companyId).toBeGreaterThan(0);
+          expect(f.pct!, d.companyId).toBeLessThanOrEqual(100);
+          expect(f.how, d.companyId).toBeDefined();
+        } else {
+          expect(f.pct, d.companyId).toBeUndefined();
+          expect(f.krwMn, d.companyId).toBeUndefined();
+        }
+      }
+      // The ¶34 statement measures only whether any customer reached 10%: no value under it.
+      if (d.customers.measure === "each_at_10pct") {
+        expect(d.customers.current.state, d.companyId).not.toBe("value");
+        expect(d.customers.prior.state, d.companyId).not.toBe("value");
+      }
+    });
+  });
+
+  it("carries the arithmetic for every derived percentage, and the arithmetic reproduces it", () => {
+    all((d) => {
+      for (const f of [d.customers.current, d.customers.prior]) {
+        if (f.how !== "derived") continue;
+        expect(f.derived, d.companyId).toMatch(/÷/);
+        // "₩a ÷ … ₩b = x%": the two ₩ figures divide to the stated percentage.
+        const nums = [...f.derived!.matchAll(/₩([\d,]+)(k?)/g)].map((m) => Number(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1));
+        const pct = Number(/= ([\d.]+)%/.exec(f.derived!)![1]);
+        expect(Math.abs((100 * nums[0]) / nums[1] - pct), `${d.companyId} ${f.period}`).toBeLessThan(0.005);
+        expect(pct, d.companyId).toBeCloseTo(f.pct!, 2);
+      }
+    });
+  });
+
+  it("transcribes the checked figures, with the second pass's corrections applied", () => {
+    const c = (id: string) => driverById(id)!.customers;
+    // Genic: customer A, derived, both halves.
+    expect([c("genic").current.pct, c("genic").prior.pct]).toEqual([69.8, 68.91]);
+    // CLIO: 35.74% with its prior found (31.58%).
+    expect([c("clio").current.pct, c("clio").prior.pct]).toEqual([35.74, 31.58]);
+    // Manyo: the LARGEST customer is at 10%+ in both halves (20.64% vs 18.09%), not "below 10%".
+    expect([c("manyo").current.pct, c("manyo").prior.pct, c("manyo").current.how]).toEqual([20.64, 18.09, "stated"]);
+    expect(c("manyo").sources.some((s) => /B 사 '-' \/ ₩8,328,341k/.test(s.what))).toBe(true);
+    expect(c("manyo").sources.some((s) => /B 사 ₩8,328,341k/.test(s.what) && /H1 2025/.test(s.where!))).toBe(true);
+    // C&C: top three STATED as approximate, prior 27.97% (not a derived 28.0%).
+    expect(c("cnc-intl")).toMatchObject({ measure: "top3", current: { pct: 24.5, how: "stated", approximate: true }, prior: { pct: 27.97, how: "stated", approximate: true } });
+    // Cosmecca: parent basis, prior below the threshold (H1 2025 stated none at 10%+).
+    expect(c("cosmecca")).toMatchObject({ basis: "parent", current: { pct: 15.95, how: "derived" }, prior: { state: "below_threshold" } });
+    expect(c("cosmecca").notes.join(" ")).toMatch(/12\.45% of consolidated revenue \(derived; the filing states no consolidated percentage\)/);
+    // VT: the printed ratio, with the derived check beside it.
+    expect(c("vt").current).toMatchObject({ pct: 11.6, how: "stated" });
+    expect(c("vt").current.derived).toMatch(/11\.57%/);
+    // Kolmar: parent, top five, named.
+    expect(c("kolmar-korea")).toMatchObject({ basis: "parent", measure: "top5", current: { pct: 36.0 }, prior: { pct: 34.2 } });
+    expect(c("kolmar-korea").current.named).toHaveLength(5);
+    // Filled: Amorepacific, LG H&H and Cosmax state no customer at 10%+.
+    for (const id of ["amorepacific", "lg-hnh", "cosmax"]) {
+      expect([c(id).current.state, c(id).prior.state], id).toEqual(["below_threshold", "below_threshold"]);
+    }
+    // APR: same-basis % derived from the same filing's revenue.
+    expect(c("apr").current).toMatchObject({ pct: 11.78, krwMn: 160_298.5, how: "derived" });
+    expect(c("dalba-global")).toMatchObject({ current: { pct: 10.12 }, prior: { state: "below_threshold" } });
+    expect(c("ifamily-sc")).toMatchObject({ current: { pct: 29.79 }, prior: { pct: 42.52 } });
+    expect(c("silicon2").current.named).toEqual(["Boots UK"]);
+  });
+
+  it("describes a customer matched across reports by amount as inferred, never as the same customer stated", () => {
+    expect(driverById("genic")!.customers.notes.join(" ")).toMatch(/inferred, not stated/);
+    expect(driverById("ifamily-sc")!.customers.notes.join(" ")).toMatch(/inferred, not stated/);
+    expect(driverById("cnc-intl")!.customers.notes.join(" ")).toMatch(/no period heading/);
+    // The revenue line's prose says the same: the H1 2026 filing states A사's prior figure; the H1 2025 label is matched by amount.
+    const genicLine = driverById("genic")!.lines.find((l) => l.id === "parent")!.note;
+    expect(genicLine).toMatch(/the H1 2025 report's C사 carries the identical ₩29\.3bn, so it is inferred to be the same customer, not stated/);
+    expect(genicLine).not.toMatch(/the same customer under a different label/);
+  });
+
+  it("keeps the prose figures in line with the structured field", () => {
+    const manyo = driverById("manyo")!.caveats.join(" ");
+    expect(manyo).toMatch(/20\.64% of H1 2026 revenue against 18\.09%/);
+    expect(manyo).not.toMatch(/fell below the 10% disclosure threshold/);
+    expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 24\.5% of revenue \(about 27\.97%\)/);
+  });
+});

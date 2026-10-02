@@ -7,6 +7,7 @@ import { WHY_TEXT, coverageText, formatMeasure, gridShift, gridView, measureOfWi
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { MAX_UNIT_VALUE_LINES, perKgMix } from "@/lib/kbeauty/tradeBreadth";
 import { DeltaText, Swatch } from "./ExportsBits";
 
 /**
@@ -63,10 +64,11 @@ export function ExportsGrid({
     );
   }
 
-  const cols: { key: BucketOrTotal; label: string; title: string }[] = [
-    ...cube.buckets.map((b) => ({ key: b.key as BucketOrTotal, label: b.label, title: `${b.tooltip}\n\n${b.codes.map((c) => `${c.hs10}  ${c.titleKo} — ${c.titleEn}`).join("\n")}` })),
-    { key: "total", label: "Total", title: `Every line in ${cube.label}.` },
-  ];
+  const cols: { key: BucketOrTotal; label: string; title: string; mix: boolean }[] = [
+    ...cube.buckets.map((b) => ({ key: b.key as BucketOrTotal, label: b.label, title: `${b.tooltip}\n\n${b.codes.map((c) => `${c.hs10}  ${c.titleKo} — ${c.titleEn}`).join("\n")}`, mix: false })),
+    { key: "total" as BucketOrTotal, label: "Total", title: `Every line in ${cube.label}.`, mix: false },
+  ].map((c) => ({ ...c, mix: measure === "perKg" && perKgMix(cube, c.key) }));
+  const anyMix = cols.some((c) => c.mix);
   const windowLabel = periodKeyLabel(w.label);
 
   return (
@@ -125,7 +127,7 @@ export function ExportsGrid({
                             title={cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure)}
                             className={`block w-full px-2 py-1 text-right ${sel ? "outline outline-2 -outline-offset-2 outline-accent-2" : "hover:bg-panel-2/70"}`}
                           >
-                            <CellBody cell={cell} measure={measure} />
+                            <CellBody cell={cell} measure={measure} mix={c.mix} />
                           </button>
                         ) : (
                           <span className="block px-2 py-1 text-right text-text-faint">—</span>
@@ -162,12 +164,16 @@ export function ExportsGrid({
           <span className="text-caution">prior unread</span> = the same for the year-earlier period, so no %
         </span>
         <span>Hong Kong is largely re-export; hubs (NL, PL, UAE, SG) misattribute demand — read the blocs.</span>
+        {anyMix && <span title={MIX_TITLE}>mix = $ per kg of a bucket of more than {MAX_UNIT_VALUE_LINES} customs lines: mostly product mix, not price</span>}
       </p>
     </>
   );
 }
 
-function CellBody({ cell, measure }: { cell: GridViewCell; measure: Measure }) {
+/** "mix": in $ per kg, a bucket of more than MAX_UNIT_VALUE_LINES customs lines moves mostly with what is in it. Neutral — a standing fact, not a caution. */
+const MIX_TITLE = `More than ${MAX_UNIT_VALUE_LINES} customs lines in this bucket: its $ per kg moves mostly with the product mix inside it, not with price. Volume and unit value reads the single- and two-line buckets.`;
+
+function CellBody({ cell, measure, mix = false }: { cell: GridViewCell; measure: Measure; mix?: boolean }) {
   if (cell.notDefined) {
     return (
       <>
@@ -195,7 +201,14 @@ function CellBody({ cell, measure }: { cell: GridViewCell; measure: Measure }) {
   const d = cell.delta;
   return (
     <>
-      <span className="num block text-text">{formatMeasure(cell.value, measure)}</span>
+      <span className="num block text-text">
+        {mix && (
+          <span className="mr-1 align-[1px] text-micro font-normal text-text-faint" title={MIX_TITLE}>
+            mix
+          </span>
+        )}
+        {formatMeasure(cell.value, measure)}
+      </span>
       {d.pct != null ? (
         <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>{formatPct(d.pct)}</span>
       ) : d.why === "break" ? (

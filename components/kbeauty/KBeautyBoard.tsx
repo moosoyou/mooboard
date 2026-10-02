@@ -172,6 +172,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
       openCompany: (id) => dispatch({ type: "open_target", target: targetForCompany(id, KBEAUTY_COMPANIES) }),
       openBrand: (brand, asOf) => dispatch({ type: "open_target", target: targetForBrand(brand, dates(asOf), idx) }),
       hasBrand: (brand, asOf) => dates(asOf).some((d) => resolveBrand(idx, brand, d) != null),
+      openAbout: (entry) => dispatch({ type: "open_about", entry }),
     };
   }, []);
 

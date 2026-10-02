@@ -1,4 +1,4 @@
-import type { CompanyKind } from "./companyDrivers";
+import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, LineMapping, RevenueLine } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
@@ -596,4 +596,167 @@ export function sparkGeometry(stock: (number | null)[], index: (number | null)[]
     return v == null ? null : y(v);
   };
   return { stock: path(stock), index: index ? path(index) : null, y100: y(100), end: { x: x(n - 1), stockY: lastOf(stock), indexY: lastOf(index) } };
+}
+
+// ─── Concentration as filed (Release 2) ─────────────────────────────────────
+
+/**
+ * The driver card's "Concentration" block: the largest customer (or top three
+ * or five, or the ¶34 statement) and the largest disclosed region line, each
+ * as filed for one period pair, with a neutral 0–100% bar and a tick for the
+ * prior period. NEUTRAL BY RULE: a high share is not a data caution, so never
+ * amber, and not a movement, so never green or red — and no column in the
+ * table, no Overview presence, no sort across companies.
+ */
+export interface ConcentrationLine {
+  text: string;
+  /** "Not recorded" lines print faint. */
+  faint: boolean;
+  /** The current share, 0–1, for the bar; null with no figure. */
+  bar: number | null;
+  /** The prior period's share, 0–1, for the tick; null when none was disclosed. */
+  tick: number | null;
+  /** Arithmetic for each derived %, for the tooltip. */
+  derived: string[];
+  /** Notes and sources, one per line, for the tooltip. */
+  title: string;
+  tone: "neutral";
+}
+
+export interface ConcentrationRows {
+  customers: ConcentrationLine;
+  region: ConcentrationLine;
+  /** The footnote on the 10% rule, printed once under the block. */
+  footnote: string;
+}
+
+export const TEN_PCT_FOOTNOTE =
+  "The notes must disclose a customer at 10% of revenue or more (K-IFRS 1108, IFRS 8 ¶34), and seldom name it; the business section sometimes names smaller ones or gives a top-three or top-five share. 'No customer at 10% or more' means none that large, not none.";
+
+const MEASURE_HEAD: Record<CustomerMeasure, string> = {
+  largest: "Largest customer",
+  top3: "Top three customers",
+  top5: "Top five customers",
+  each_at_10pct: "Customers at 10% or more",
+};
+
+/** "35.7%", "about 24.5%". One decimal, as the filings print most of them. */
+function customerPct(f: CustomerFigure): string {
+  // Half up on the decimal as written: 15.95 is 16.0, not the 15.9 a binary toFixed gives.
+  return `${f.approximate ? "about " : ""}${(Math.round(f.pct! * 10 + 1e-9) / 10).toFixed(1)}%`;
+}
+
+function whoText(f: CustomerFigure, measure: CustomerMeasure): string {
+  if (!f.named?.length) return "unnamed";
+  return measure === "largest" && f.named.length === 1 ? f.named[0] : "named in the filing";
+}
+
+function priorClause(c: CustomerConcentration): string {
+  const p = c.prior;
+  if (p.state === "value") return `; ${p.period}: ${customerPct(p)}${p.named?.length && c.measure === "largest" ? ` (${whoText(p, c.measure)})` : ""}`;
+  if (p.state === "below_threshold") return `; none at 10% or more in ${p.period}`;
+  return "";
+}
+
+/** The customer line, from the declared field. */
+export function customerLine(c: CustomerConcentration): ConcentrationLine {
+  const f = c.current;
+  const derived = [f, c.prior].filter((x) => x.how === "derived" || (x.how === "stated" && x.derived)).map((x) => `${x.period}: ${x.derived}`);
+  const title = [
+    ...(f.named && f.named.length > 1 ? [`${f.period}: ${f.named.join(", ")}`] : []),
+    ...(c.prior.named && c.prior.named.length > 1 ? [`${c.prior.period}: ${c.prior.named.join(", ")}`] : []),
+    ...c.notes,
+    ...c.sources.map((s) => `Source: ${s.what} — ${s.where ?? s.url}`),
+  ].join("\n");
+  const tick = c.prior.state === "value" && c.prior.pct != null ? c.prior.pct / 100 : null;
+  if (f.state === "value") {
+    const derivedMark = f.how === "derived" ? ", derived" : "";
+    return {
+      text: `${MEASURE_HEAD[c.measure]}: ${customerPct(f)} of revenue, ${f.period} (${c.basis}, ${whoText(f, c.measure)}${derivedMark})${priorClause(c)}`,
+      faint: false,
+      bar: f.pct! / 100,
+      tick,
+      derived,
+      title,
+      tone: "neutral",
+    };
+  }
+  if (f.state === "below_threshold") {
+    const prior = c.prior.state === "below_threshold" ? `; ${c.prior.period} likewise` : priorClause(c);
+    return {
+      text: `No customer at 10% of revenue or more is disclosed (${f.period}${c.basis === "parent" ? ", parent" : ""})${prior}`,
+      faint: false,
+      bar: null,
+      tick,
+      derived,
+      title,
+      tone: "neutral",
+    };
+  }
+  return { text: "Customers: not recorded", faint: true, bar: null, tick: null, derived, title, tone: "neutral" };
+}
+
+/** Mappings that tie a line to an export region the company itself names. */
+const REGION_MAPPED: ReadonlySet<LineMapping> = new Set<LineMapping>(["direct", "approximate", "partial", "composite"]);
+
+/**
+ * The largest disclosed line's share of revenue, current against prior, with
+ * the export-linked share, the share compared only via a proxy, and the
+ * compared share (the mix's coverage). Each company's own taxonomy: a region,
+ * an entity or a channel, as filed — so it is never compared across companies.
+ *
+ * EXPORT-LINKED counts only lines mapped to an export region (direct,
+ * approximate, partial, composite). A PROXY line is not: an ODM's Korea parent
+ * books mostly domestic sales to brand owners (Genic about 92% in Korea,
+ * Kolmar more than 92%), and is compared with World exports only because where
+ * its customers ship onward is not disclosed. Counting it would print Genic
+ * "export-linked 100%"; it gets its own clause instead.
+ *
+ * An ODM's lines are legal entities and plants, not regions, so its largest
+ * line is the "largest disclosed line".
+ */
+export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine {
+  if (d.regionalSplit === "not_disclosed") {
+    return { text: "No regional split disclosed", faint: true, bar: null, tick: null, derived: [], title: "", tone: "neutral" };
+  }
+  const pos = d.lines.filter((l) => l.current > 0);
+  const top = [...pos].sort((a, b) => b.current - a.current || d.lines.indexOf(a) - d.lines.indexOf(b))[0];
+  const share = top.current / d.total.current;
+  const prior = top.prior > 0 && d.total.prior > 0 ? top.prior / d.total.prior : null;
+  const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter(keep).reduce((s, l) => s + l.current, 0) / d.total.current;
+  const linked = shareOf((l) => REGION_MAPPED.has(l.mapping));
+  const hasProxy = d.lines.some((l) => l.mapping === "proxy");
+  const proxy = shareOf((l) => l.mapping === "proxy");
+  const compared = fold?.mix ? fold.mix.coverage.current : null;
+  const pct0 = (x: number) => `${Math.round(x * 100)}%`;
+  const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
+  const parts = [
+    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} revenue${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+    // "export-linked 0%" beside an ODM would read as "exports nothing"; its
+    // link is the proxy clause, so a zero is left out where a proxy line exists.
+    ...(linked > 0 || !hasProxy ? [`export-linked ${pct0(linked)}`] : []),
+    ...(hasProxy ? [`compared via a proxy ${pct0(proxy)}`] : []),
+    ...(compared != null ? [`compared ${pct0(compared)}`] : []),
+  ];
+  const titleParts = [
+    `${top.label}.`,
+    "Export-linked: lines mapped to an export region (direct, approximate, partial or composite).",
+    ...(hasProxy
+      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
+      : []),
+    `Compared: lines in the market comparison (${d.current.label}).`,
+  ];
+  return {
+    text: parts.join(" · "),
+    faint: false,
+    bar: share,
+    tick: prior,
+    derived: top.derived ? [`${shortLineLabel(top.label)}: ${top.derived}`] : [],
+    title: titleParts.join(" "),
+    tone: "neutral",
+  };
+}
+
+export function concentrationRows(d: CompanyDriver, fold: CompanyFold | null): ConcentrationRows {
+  return { customers: customerLine(d.customers), region: regionLine(d, fold), footnote: TEN_PCT_FOOTNOTE };
 }

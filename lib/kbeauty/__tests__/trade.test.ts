@@ -666,3 +666,87 @@ describe("window sums", () => {
     expect(w.missing).toEqual([8, 10]);
   });
 });
+
+// ── Value shipped with no weight (Release 2: the unit-value guard's input) ──
+
+describe("unweighed value — dollars with no kilograms behind them", () => {
+  /** Every partner ships $1mn of skincare a month with weight; `noKg` partners report the value with kg = 0. */
+  function weighed(noKg: (partner: string, period: Period) => boolean, row = 5_000_000): TradeCell[] {
+    return cells((p, c) => (c === "3304991000" ? 1_000_000 : 0), { row }).map((c) =>
+      c.hs10 === "3304991000" && c.value > 0 && noKg(c.partner, c.period) ? { ...c, qty: 0 } : c,
+    );
+  }
+  // The payload's axis runs DEFAULT_WINDOW_MONTHS back from the newest cell,
+  // so index by the payload's own periods, not GRID's.
+  const AXIS = periodRange("2014-01", "2020-12");
+  const i = AXIS.indexOf("2020-06");
+
+  it("sums the value of a destination's member cells reported with kg = 0, sparse by month", () => {
+    const payload = buildTradePayload({
+      cells: weighed((p, per) => (p === "MY" || p === "SG") && per === "2020-06"),
+      runs: [],
+      now: new Date("2021-01-20T00:00:00Z"),
+      keyConfigured: true,
+      source: "banked",
+    });
+    expect(payload.periods).toEqual(AXIS);
+    const asean = payload.bases.all.series.ASEAN.skincare!;
+    expect(asean.unweighed![i]).toBe(2_000_000);
+    expect(asean.unweighed![i - 1]).toBeUndefined();
+    // A destination with every weight reported carries no map at all.
+    expect(payload.bases.all.series.US.skincare!.unweighed).toBeUndefined();
+    // Makeup is zero everywhere: a zero shipment is not "value without weight".
+    expect(payload.bases.all.series.ASEAN.makeup!.unweighed).toBeUndefined();
+  });
+
+  it("gives Rest of world an upper bound: World's unweighed plus every named member's, capped at its own value", () => {
+    // Malaysia's weight missing: the remainder's kilograms are overstated by
+    // Malaysia's true weight, so the bound charges Malaysia's dollars to it.
+    const my = buildTradePayload({ cells: weighed((p, per) => p === "MY" && per === "2020-06"), runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    expect(my.bases.all.series.ROW.skincare!.value[i]).toBe(5_000_000);
+    expect(my.bases.all.series.ROW.skincare!.unweighed![i]).toBe(1_000_000);
+    // Capped at the remainder's own value: two weightless members ($2mn) against a $0.5mn remainder.
+    const cap = buildTradePayload({
+      cells: weighed((p, per) => (p === "MY" || p === "SG") && per === "2020-06", 500_000),
+      runs: [],
+      now: new Date("2021-01-20T00:00:00Z"),
+      keyConfigured: true,
+      source: "banked",
+    });
+    expect(cap.bases.all.series.ROW.skincare!.unweighed![i]).toBe(500_000);
+    // World's own cell weightless: World carries all of it, and the remainder's
+    // kilograms go negative — the existing "datasets disagree" rule withholds the
+    // month, so the guard never sees it.
+    const w = buildTradePayload({ cells: weighed((p, per) => p === WORLD && per === "2020-06"), runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    expect(w.bases.all.series.WORLD.skincare!.unweighed![i]).toBe(NAMED_PARTNERS.length * 1_000_000 + 5_000_000);
+    expect(w.bases.all.series.ROW.skincare!.value[i]).toBeNull();
+    expect(w.bases.all.series.ROW.skincare!.notes![i]).toMatch(/exceed World/);
+  });
+
+  it("is carried by windowSum, and null with the value", () => {
+    const s: CellSeries = { value: [10, 20, 30], kg: [1, 2, 3], unweighed: { 1: 4 } };
+    expect(windowSum(s, 2, 3).unweighed).toBe(4);
+    expect(windowSum(s, 0, 1).unweighed).toBe(0);
+    expect(windowSum({ ...s, value: [10, null, 30] }, 2, 3).unweighed).toBeNull();
+  });
+
+  it("leaves every value, weight and tile figure unchanged (regression)", () => {
+    const base = cells((p, c) => (c === "3304991000" ? 1_000_000 : 0), { row: 5_000_000 });
+    const before = buildTradePayload({ cells: base, runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const after = buildTradePayload({ cells: weighed((p, per) => p === "MY" && per === "2020-06"), runs: [], now: new Date("2021-01-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    for (const key of ["WORLD", "US", "ASEAN", "ROW"] as const) {
+      const a = before.bases.all.series[key].total!;
+      const b = after.bases.all.series[key].total!;
+      expect(b.value, key).toEqual(a.value);
+      // Only Malaysia's June kilograms are gone, and only where Malaysia is summed.
+      if (key === "ASEAN") expect(b.kg[i]).toBe(a.kg[i]! - 1_000_000 / 25);
+      else if (key === "ROW") expect(b.kg[i]).toBe(a.kg[i]! + 1_000_000 / 25);
+      else expect(b.kg, key).toEqual(a.kg);
+    }
+    expect(after.tiles.all!.latest.value).toBe(before.tiles.all!.latest.value);
+    expect(after.tiles.all!.t12m.pct).toBe(before.tiles.all!.t12m.pct);
+    // A payload with every weight reported carries no unweighed map anywhere.
+    const anyMap = Object.values(before.bases.all.series).some((row) => Object.values(row).some((s) => s?.unweighed));
+    expect(anyMap).toBe(false);
+  });
+});

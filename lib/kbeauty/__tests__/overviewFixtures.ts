@@ -57,7 +57,7 @@ export function cube(
 export function days(from: string, to: string, k: (d: string) => number, bare: (d: string) => number = () => 0, skip: (d: string) => boolean = () => false): BackdropDay[] {
   return calendarDates(from, to)
     .filter((d) => !skip(d))
-    .map((d) => ({ date: d, k: k(d), kt: Math.floor(k(d) / 2), bare: bare(d), k30: 0, bare30: 0, top30Complete: true, owners: {} }));
+    .map((d) => ({ date: d, k: k(d), kt: Math.floor(k(d) / 2), bare: bare(d), bareBest: bare(d) > 0 ? 100 - bare(d) + 1 : null, k30: 0, bare30: 0, top30Complete: true, owners: {} }));
 }
 
 /** The calendar a backdrop implies: its days observed, every other day of [from, to] unread. */

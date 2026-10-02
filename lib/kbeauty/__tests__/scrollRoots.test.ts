@@ -17,6 +17,7 @@ const ROOTS: Record<string, string> = {
   "CompaniesPanel.tsx": "h-full overflow-y-auto",
   "OverviewPanel.tsx": "h-full overflow-y-auto",
   "ExportsPanel.tsx": "h-full flex-col overflow-y-auto",
+  "ShelfHistoryPanel.tsx": "h-full flex-col overflow-y-auto",
   "ReferenceDrawer.tsx": "flex-1 overflow-y-auto",
 };
 

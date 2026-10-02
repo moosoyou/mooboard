@@ -458,3 +458,92 @@ describe("every row can open its Reference profile", () => {
     for (const d of COMPANY_DRIVERS) expect(ids.has(d.companyId), d.companyId).toBe(true);
   });
 });
+
+// ─── Release 2: concentration as filed ──────────────────────────────────────
+
+import { TEN_PCT_FOOTNOTE, concentrationRows, customerLine, regionLine } from "../companiesView";
+import { driverById } from "../companyDrivers";
+import { companiesPayload } from "./overviewFixtures";
+
+describe("concentration as filed — the driver card's block (neutral by rule)", () => {
+  const rows = (id: string) => {
+    const d = driverById(id)!;
+    const fold = companiesPayload().companies.find((c) => c.companyId === id)!.fold;
+    return concentrationRows(d, fold);
+  };
+
+  it("prints the largest customer with its basis, period, whether it is named, a derived mark and the prior", () => {
+    expect(rows("clio").customers.text).toBe("Largest customer: 35.7% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 31.6%");
+    expect(rows("clio").customers.bar).toBeCloseTo(0.3574, 6);
+    expect(rows("clio").customers.tick).toBeCloseTo(0.3158, 6);
+    expect(rows("clio").customers.derived[0]).toBe("H1 2026: ₩59,030,832k ÷ consolidated revenue ₩165,153,041,056 = 35.74%");
+    expect(rows("vt").customers.text).toBe("Largest customer: 11.6% of revenue, H1 2026 (consolidated, unnamed); H1 2025: 19.2%");
+    expect(rows("vt").customers.derived[0]).toMatch(/Printed ratio 0\.1160/);
+    expect(rows("silicon2").customers.text).toBe("Largest customer: 4.1% of revenue, H1 2026 (consolidated, Boots UK); H1 2025: 5.5% (Orien Trade Group)");
+  });
+
+  it("prints top-N shares as stated, approximate where the filing says so, named where it names them", () => {
+    expect(rows("cnc-intl").customers.text).toBe("Top three customers: about 24.5% of revenue, H1 2026 report (consolidated, unnamed); H1 2025 report: about 28.0%");
+    expect(rows("kolmar-korea").customers.text).toBe("Top five customers: 36.0% of revenue, H1 2026 report (parent, named in the filing); H1 2025 report: 34.2%");
+    expect(rows("kolmar-korea").customers.title).toContain("H1 2026 report: Atomy, Goodai Global, CJ Olive Young, The Pure Lab, The Founders");
+  });
+
+  it("states the two absences in words — never a blank, never 0% — and prints no prior that was not disclosed", () => {
+    expect(rows("amorepacific").customers.text).toBe("No customer at 10% of revenue or more is disclosed (H1 2026); H1 2025 likewise");
+    expect(rows("dalba-global").customers.text).toBe("Largest customer: 10.1% of revenue, H1 2026 (consolidated, unnamed, derived); none at 10% or more in H1 2025");
+    expect(rows("dalba-global").customers.tick).toBeNull();
+    expect(rows("cosmecca").customers.text).toBe("Largest customer: 16.0% of revenue, H1 2026 (parent, unnamed, derived); none at 10% or more in H1 2025");
+    const nr = customerLine({ ...driverById("cosmax")!.customers, current: { state: "not_recorded", period: "H1 2026" }, prior: { state: "not_recorded", period: "H1 2025" } });
+    expect(nr).toMatchObject({ text: "Customers: not recorded", faint: true, bar: null, tick: null });
+  });
+
+  it("prints the largest disclosed region line, export-linked and compared shares", () => {
+    const apr = rows("apr").region;
+    expect(apr.text).toMatch(/^Largest region line: \S.* \d+% of 2Q26 revenue \(2Q25 \d+%\) · export-linked \d+% · compared \d+%$/);
+    expect(rows("ifamily-sc").region).toMatchObject({ text: "No regional split disclosed", faint: true, bar: null });
+    // Without a fold (not loaded yet) the compared share is left out, not guessed.
+    expect(regionLine(driverById("lg-hnh")!, null).text).toBe("Largest region line: Korea 66% of H1 2026 revenue (H1 2025 68%) · export-linked 34%");
+  });
+
+  it("never counts an ODM's proxy line as export-linked — Genic books about 92% of revenue in Korea", () => {
+    // The whole Korea parent, domestic sales included, is compared with World
+    // exports only because onward destinations are not disclosed.
+    expect(regionLine(driverById("genic")!, null).text).toBe("Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · compared via a proxy 100%");
+    expect(regionLine(driverById("cosmecca")!, null).text).toBe("Largest disclosed line: Korea parent 73% of H1 2026 revenue (H1 2025 59%) · compared via a proxy 82%");
+    expect(rows("genic").region.text).toMatch(/ · compared via a proxy 100% · compared \d+%$/);
+    expect(rows("genic").region.title).toMatch(/Compared via a proxy: .*not counted as export-linked\./);
+    for (const d of COMPANY_DRIVERS) {
+      const t = regionLine(d, null).text;
+      if (d.kind === "odm") {
+        expect(t, d.companyId).toMatch(/^Largest disclosed line: /);
+        expect(t, d.companyId).not.toMatch(/export-linked/);
+      } else if (d.regionalSplit !== "not_disclosed") {
+        // A brand, distributor or conglomerate's lines are regions; none has a proxy line.
+        expect(t, d.companyId).toMatch(/^Largest region line: .* · export-linked \d+%$/);
+      }
+    }
+  });
+
+  it("prints export-linked beside the proxy clause when an entity has region-mapped lines too", () => {
+    const d = driverById("cosmecca")!;
+    const mixed = { ...d, lines: d.lines.map((l) => (l.id === d.lines[2].id ? { ...l, mapping: "direct" as const } : l)) };
+    expect(regionLine(mixed, null).text).toBe("Largest disclosed line: Korea parent 73% of H1 2026 revenue (H1 2025 59%) · export-linked 9% · compared via a proxy 73%");
+  });
+
+  it("is neutral for every company — never amber, never green or red — and carries the 10% footnote", () => {
+    for (const d of COMPANY_DRIVERS) {
+      const r = concentrationRows(d, null);
+      expect(r.customers.tone, d.companyId).toBe("neutral");
+      expect(r.region.tone, d.companyId).toBe("neutral");
+      expect(r.footnote).toBe(TEN_PCT_FOOTNOTE);
+      expect(r.customers.text.length, d.companyId).toBeGreaterThan(10);
+    }
+  });
+
+  it("states the 10% rule as what the notes must disclose — Silicon2's 4.1% and the top-N shares come from the business section", () => {
+    expect(rows("silicon2").customers.text).toMatch(/^Largest customer: 4\.1% of revenue/);
+    expect(TEN_PCT_FOOTNOTE).toMatch(/^The notes must disclose a customer at 10% of revenue or more/);
+    expect(TEN_PCT_FOOTNOTE).toMatch(/the business section sometimes names smaller ones/);
+    expect(TEN_PCT_FOOTNOTE).not.toMatch(/only at 10%/);
+  });
+});

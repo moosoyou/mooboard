@@ -35,7 +35,10 @@ import { niceDate } from "@/lib/kbeauty/equityIndex";
 import { MOVEMENT_TONE, moveText, TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { BASES } from "@/lib/kbeauty/tradeCodes";
 import { monthLabel } from "@/lib/kbeauty/tradePeriods";
+import { CompanyConcentration } from "./CompanyConcentration";
+import { CompanyShelf } from "./CompanyShelf";
 import { CompanyName } from "./ReferenceLinks";
+import { Fold } from "./SignalBits";
 
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
@@ -361,7 +364,7 @@ function TableRows(p: RowProps) {
       {open && (
         <tr className="border-b border-border bg-panel-2/20 shadow-[inset_2px_0_0_0_var(--accent-2)]">
           <td colSpan={7} id={id} className="px-4 py-3">
-            <DriverCard e={e} data={p.data} />
+            <DriverCard e={e} data={p.data} wide />
           </td>
         </tr>
       )}
@@ -542,7 +545,7 @@ function CompanyCard(p: RowProps) {
       </button>
       {open && (
         <div id={id} className="mt-3 border-t border-border pt-3">
-          <DriverCard e={e} data={p.data} />
+          <DriverCard e={e} data={p.data} wide={false} />
         </div>
       )}
     </article>
@@ -597,7 +600,13 @@ function MappingChip({ l }: { l: LineFold }) {
   );
 }
 
-function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
+/**
+ * One company's drivers, in reading order: the sentence, the identity, the
+ * revenue lines, concentration as filed, the section grid, then its Amazon
+ * read. `wide` is the lg table; below lg the Release 2 blocks start folded,
+ * because the card is already long on a phone.
+ */
+function DriverCard({ e, data, wide }: { e: CompanyEntry; data: CompaniesPayload; wide: boolean }) {
   const f = e.fold;
   const r = e.record;
   const ra = readsAs(e);
@@ -621,6 +630,10 @@ function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
         {odm && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{odmNote(f)}</p>}
         <LinesTable e={e} totals={totals} />
       </Section>
+
+      <Fold title="Concentration" defaultOpen={wide}>
+        <CompanyConcentration e={e} />
+      </Fold>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Section title={f.disclosure === "not_disclosed" ? "Customs categories (recorded, not compared)" : "Customs categories compared"}>
@@ -707,6 +720,10 @@ function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
           </p>
         </Section>
       </div>
+
+      <Fold title="On Amazon · last 30 days" defaultOpen={wide}>
+        <CompanyShelf e={e} />
+      </Fold>
     </div>
   );
 }

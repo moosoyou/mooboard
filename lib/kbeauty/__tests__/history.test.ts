@@ -254,6 +254,42 @@ describe("hero share — a bound only when the bound is established", () => {
   });
 });
 
+describe("bareBest — the per-day best bare rank the bound is tested against (Release 2)", () => {
+  it("equals the minimum bare rank of each observed day, null when no slot was bare", () => {
+    const caps: Record<string, ShelfCapture> = {
+      "2026-08-01": ladder("US", "2026-08-01", (r) => (r === 35 || r === 80 ? undefined : r <= 2 ? `medicube ${r}` : `Other ${r}`)),
+      "2026-08-02": ladder("US", "2026-08-02", allTitled),
+      "2026-08-03": ladder("US", "2026-08-03", (r) => (r >= 61 ? undefined : `Other ${r}`)),
+    };
+    const h = buildHistory(input({ US: caps }));
+    expect(h.backdrop.US.map((d) => [d.date, d.bareBest, d.bare])).toEqual([
+      ["2026-08-01", 35, 2],
+      ["2026-08-02", null, 0],
+      ["2026-08-03", 61, 40],
+    ]);
+  });
+
+  it("keeps boundDays and heroShare exactly as before — bareBest is the same minimum, exported", () => {
+    const caps: Record<string, ShelfCapture> = {};
+    for (let i = 0; i < 9; i++) {
+      const date = `2026-08-${String(i + 1).padStart(2, "0")}`;
+      const cap = ladder("US", date, (r) => (r === 35 ? undefined : `Other ${r}`));
+      cap.slots[4] = { rank: 5, asin: `K${i % 3}`, title: `medicube rotating ${i % 3}` };
+      cap.slots[34] = { rank: 35, asin: "BARE00001" };
+      caps[date] = cap;
+    }
+    const h = buildHistory(input({ US: caps }));
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.heroShare).toBeCloseTo(1 / 3, 6);
+    expect(us.boundDays).toBe(3);
+    // The same days, re-derived from the exported field: the hero below bareBest.
+    const hero = us.listings[0];
+    const recomputed = h.backdrop.US.filter((d, i) => d.bareBest == null || (hero.ranks[i] != null && hero.ranks[i]! < d.bareBest)).length;
+    expect(recomputed).toBe(us.boundDays);
+    expect(h.backdrop.US.every((d) => d.bareBest === 35)).toBe(true);
+  });
+});
+
 describe("ownership — credited per day to the owner true on that day", () => {
   it("splits a brand's slot-days across an era boundary", () => {
     const titled = (r: number) => (r === 1 ? "COSRX snail" : `Other ${r}`);

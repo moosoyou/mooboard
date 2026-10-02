@@ -1,14 +1,15 @@
 import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import type { EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type OwnerHistory, type ShelfHistory } from "./history";
 import { MARKETS } from "./marketplaces";
 import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
-import { READ_COVERAGE_WARN } from "./signal";
+import { READ_COVERAGE_WARN, isTradable } from "./signal";
 import { brandMovements, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
 import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
 import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
+import { breadthAt, contributions, type BreadthMonth, type Contributions } from "./tradeBreadth";
 import { dayMonthLabel, type Period } from "./tradePeriods";
 import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
@@ -131,30 +132,188 @@ function windowOf(days: BackdropDay[], from: string, to: string): ShelfWindow {
  *    two never disagree about what is comparable.
  */
 export function shelfChange(days: BackdropDay[], cal: Pick<MarketCalendar, "days" | "breaks">, since?: string): ShelfChange {
+  const w = shelfWindows(days, cal, since, SHELF_LOOKBACK_DAYS);
+  return { delta: w.why ? null : w.now.k! - w.then.k!, why: w.why, detail: w.detail, caution: w.caution, now: w.now, then: w.then };
+}
+
+export interface ShelfWindowPair {
+  now: ShelfWindow;
+  then: ShelfWindow;
+  /** Why the two windows may not be compared; null when they may. */
+  why: ShelfWhy | null;
+  detail: string | null;
+  caution: boolean;
+}
+
+/**
+ * The two SHELF_WINDOW_DAYS-day windows a shelf change compares — the one
+ * ending on the newest read day, and the one ending `lookback` days earlier —
+ * with the comparability gates every shelf change on the board uses, in this
+ * order: not collected that far back (neutral), fewer than WINDOW_OK_DAYS read
+ * in either (amber), a continuity break between them (amber), bare-slot means
+ * BARE_TOLERANCE or more apart (amber). The 30-day change reads them 30 days
+ * apart; the Shelf · History concentration block back to back (7).
+ */
+export function shelfWindows(days: BackdropDay[], cal: Pick<MarketCalendar, "days" | "breaks">, since: string | undefined, lookback: number): ShelfWindowPair {
   const last = days[days.length - 1]?.date;
   const empty: ShelfWindow = { from: "", to: "", days: 0, k: null, bare: null };
-  if (!last) return { delta: null, why: "thin", detail: "no ladder read", caution: true, now: empty, then: empty };
+  if (!last) return { why: "thin", detail: "no ladder read", caution: true, now: empty, then: empty };
   const now = windowOf(days, addDays(last, -(SHELF_WINDOW_DAYS - 1)), last);
-  const thenTo = addDays(last, -SHELF_LOOKBACK_DAYS);
+  const thenTo = addDays(last, -lookback);
   const then = windowOf(days, addDays(thenTo, -(SHELF_WINDOW_DAYS - 1)), thenTo);
-  const out = (delta: number | null, why: ShelfWhy | null, detail: string | null, caution: boolean): ShelfChange => ({ delta, why, detail, caution, now, then });
+  const out = (why: ShelfWhy | null, detail: string | null, caution: boolean): ShelfWindowPair => ({ why, detail, caution, now, then });
 
   const bankStart = cal.days[0]?.date;
   if ((since && since > then.from) || !bankStart || bankStart > then.from) {
     const from = since && since > (bankStart ?? "") ? since : bankStart;
-    return out(null, "not_collected", from ? `collected only since ${dayMonthLabel(from)}` : "not collected 30 days earlier", false);
+    return out("not_collected", from ? `collected only since ${dayMonthLabel(from)}` : `not collected ${lookback} days earlier`, false);
   }
   if (now.days < WINDOW_OK_DAYS || then.days < WINDOW_OK_DAYS) {
-    return out(null, "thin", `${then.days} and ${now.days} of ${SHELF_WINDOW_DAYS} days read in the two windows (at least ${WINDOW_OK_DAYS} needed)`, true);
+    return out("thin", `${then.days} and ${now.days} of ${SHELF_WINDOW_DAYS} days read in the two windows (at least ${WINDOW_OK_DAYS} needed)`, true);
   }
   const brk = cal.breaks.find((b) => b.date > then.from && b.date <= now.to);
   if (brk) {
-    return out(null, "break", brk.kind === "reshuffle" ? `the ladder was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
+    return out("break", brk.kind === "reshuffle" ? `the ladder was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
   }
   if (Math.abs(now.bare! - then.bare!) >= BARE_TOLERANCE) {
-    return out(null, "bare", `bare slots ${then.bare!.toFixed(1)} → ${now.bare!.toFixed(1)} a day, so the floor moved on its own`, true);
+    return out("bare", `bare slots ${then.bare!.toFixed(1)} → ${now.bare!.toFixed(1)} a day, so the floor moved on its own`, true);
   }
-  return out(now.k! - then.k!, null, null, false);
+  return out(null, null, false);
+}
+
+// ─── Shelf: who holds the most K-brand slots (Release 2) ────────────────────
+
+/** The id the ledger gives listings whose parent is not established — never an owner. */
+export const UNRESOLVED_OWNER = "unresolved";
+
+export interface OwnerShare {
+  id: string;
+  name: string;
+  ticker?: string;
+  expression: OwnerHistory["expression"];
+  /** Can be bought today (direct or diluted) — the only case the board draws it blue. */
+  tradable: boolean;
+  /** Σ the owner's slots over the window's read days. */
+  slots: number;
+  /** Σ attributed K-brand slots over the same days. */
+  k: number;
+  /** slots ÷ k: the owner's share of attributed K-brand slot-days. */
+  share: number | null;
+  /** Per read day. */
+  meanSlots: number;
+  meanK: number;
+  days: number;
+}
+
+/**
+ * Owners by their slot-days over the read days in [from, to], most first
+ * (name on a tie). Read from the backdrop's per-day owner counts; listings
+ * whose parent is not established are K-brand slots but not an owner.
+ */
+export function ownerShares(days: BackdropDay[], from: string, to: string, owners: OwnerHistory[]): OwnerShare[] {
+  const inside = days.filter((d) => d.date >= from && d.date <= to);
+  const k = inside.reduce((a, d) => a + d.k, 0);
+  const slots = new Map<string, number>();
+  for (const d of inside) for (const [id, n] of Object.entries(d.owners)) if (id !== UNRESOLVED_OWNER) slots.set(id, (slots.get(id) ?? 0) + n);
+  const byId = new Map(owners.map((o) => [o.id, o]));
+  return [...slots.entries()]
+    .map(([id, n]): OwnerShare => {
+      const o = byId.get(id);
+      return {
+        id,
+        name: o?.name ?? id,
+        ...(o?.ticker ? { ticker: o.ticker } : {}),
+        expression: o?.expression ?? "unresolved",
+        tradable: isTradable(o?.expression),
+        slots: n,
+        k,
+        share: k > 0 ? n / k : null,
+        meanSlots: inside.length ? n / inside.length : 0,
+        meanK: inside.length ? k / inside.length : 0,
+        days: inside.length,
+      };
+    })
+    .filter((x) => x.slots > 0)
+    .sort((a, b) => b.slots - a.slots || a.name.localeCompare(b.name));
+}
+
+export type TopOwnerWhy = ShelfWhy | "owner_changed";
+
+export interface TopOwnerRead {
+  market: string;
+  label: string;
+  /** The owner with the most K-brand slots over the 7 days to the newest read day. */
+  now: OwnerShare | null;
+  /** The owner with the most over the 7 days ending 30 days earlier. */
+  then: OwnerShare | null;
+  change: {
+    /** The top owner's mean slots a read day, now minus 30 days earlier. Null when withheld or the owner changed. */
+    delta: number | null;
+    direction: Direction | null;
+    why: TopOwnerWhy | null;
+    detail: string | null;
+    /** The 30-day change's own gates (thin, break, bare) are amber; a change of owner and "not collected" are not. */
+    caution: boolean;
+    /** Who held the most 30 days earlier, when that was a different owner. */
+    previous?: { id: string; name: string };
+  };
+}
+
+/**
+ * The Overview Shelf tile's "Top owner" column: per market on the root node,
+ * the owner with the most attributed K-brand slots over exactly the windows
+ * and gates of the 30-day change (`shelfChange`) — so the column can never be
+ * comparable where the K-slot change beside it is not. When a different owner
+ * held the most 30 days earlier, the cell names that owner instead of a delta.
+ */
+export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
+  const node = nodeByKey(h.node || SHELF_NODE);
+  const configured = MARKETS.map((m) => m.marketplace).filter((m) => !node || m in node.paths);
+  const order = [...configured, ...h.markets.filter((m) => !configured.includes(m))];
+  return order.map((m): TopOwnerRead => {
+    const days = h.backdrop[m] ?? [];
+    const cal = h.calendar[m] ?? { days: [], breaks: [] };
+    const w = shelfWindows(days, cal, node?.since?.[m], SHELF_LOOKBACK_DAYS);
+    // A window with fewer than WINDOW_OK_DAYS read days names no owner, whatever
+    // reason the change is withheld for: "not collected" is checked first, so
+    // it can stand over a current window of 3 read days (JP root, collected
+    // from late September), and topOwnerAsOf already refuses that window.
+    const nowAll = w.now.days >= WINDOW_OK_DAYS ? ownerShares(days, w.now.from, w.now.to, h.owners) : [];
+    const thenAll = w.then.days >= WINDOW_OK_DAYS ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
+    const now = nowAll[0] ?? null;
+    const then = thenAll[0] ?? null;
+    const label = MARKET_NAME[m] ?? m;
+    if (!now || w.why) {
+      const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
+      return { market: m, label, now, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
+    }
+    if (!then) return { market: m, label, now, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    if (then.id !== now.id) {
+      return {
+        market: m,
+        label,
+        now,
+        then,
+        change: { delta: null, direction: null, why: "owner_changed", detail: `${then.name} held the most 30 days earlier`, caution: false, previous: { id: then.id, name: then.name } },
+      };
+    }
+    const delta = now.meanSlots - then.meanSlots;
+    return { market: m, label, now, then, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
+  });
+}
+
+/**
+ * The top owner over the SHELF_WINDOW_DAYS days to the newest read day on or
+ * before `through`, per market — what the Top owner column showed a reader on
+ * that day. Null for a market with fewer than WINDOW_OK_DAYS read days in it.
+ */
+export function topOwnerAsOf(h: ShelfHistory, market: string, through: string): OwnerShare | null {
+  const days = (h.backdrop[market] ?? []).filter((d) => d.date <= through);
+  const last = days[days.length - 1]?.date;
+  if (!last) return null;
+  const from = addDays(last, -(SHELF_WINDOW_DAYS - 1));
+  if (days.filter((d) => d.date >= from).length < WINDOW_OK_DAYS) return null;
+  return ownerShares(days, from, last, h.owners)[0] ?? null;
 }
 
 /** up / down / flat for a 30-day slot change; null when withheld. */
@@ -217,13 +376,27 @@ export interface DemandRead {
   lede: Lede;
   /** Destinations the lede considers (every named region and Rest of world). */
   destinations: number;
+  /**
+   * Release 2: the Exports tab's breadth and 3-month contributions at the
+   * lede's month (tradeBreadth.ts) — the same functions, the same month, so
+   * the Overview line and the tab can never disagree. Optional so a record
+   * built without them (a test, an older caller) still reads.
+   */
+  breadth?: BreadthMonth | null;
+  contributions?: Contributions | null;
 }
 
 /** The Exports tab's own lede, on the all-cosmetics basis — the Overview adds no export arithmetic of its own. */
 export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): DemandRead | null {
   const lede = exportsLede(cube, periods, destinations);
   if (!lede) return null;
-  return { lede, destinations: destinations.filter((d) => d.key !== "WORLD").length };
+  const i = lede.world.index;
+  return {
+    lede,
+    destinations: destinations.filter((d) => d.key !== "WORLD").length,
+    breadth: breadthAt(cube, periods, i),
+    contributions: contributions(cube, periods, i, 3),
+  };
 }
 
 /**
@@ -690,6 +863,20 @@ export const DEFAULT_WINDOW_DAYS = 7;
 export interface OverviewSnapshot {
   exports?: { latest: Period; withheld: SeriesKey[] };
   companies?: { compared: string[]; withheld: string[]; periods: Record<string, string> };
+  /**
+   * Release 2: destinations rising at the lede month — n of m read, and how
+   * many slots were unread (so a change of denominator can say whether unread
+   * blocs moved it). Optional: records stored before it existed still parse
+   * (VISIT_KEY stays v1) and simply have no breadth to compare.
+   */
+  breadth?: { period: Period; n: number; m: number; u?: number };
+}
+
+/** A stored breadth snapshot, or null for anything that is not one (absent, an older record, corrupt). */
+export function snapBreadth(s: OverviewSnapshot | null | undefined): Required<Pick<NonNullable<OverviewSnapshot["breadth"]>, "period" | "n" | "m">> & { u?: number } | null {
+  const b = s?.breadth;
+  if (!b || typeof b.period !== "string" || !Number.isInteger(b.n) || !Number.isInteger(b.m)) return null;
+  return { period: b.period, n: b.n, m: b.m, ...(Number.isInteger(b.u) ? { u: b.u } : {}) };
 }
 
 export type SinceKind = "last_visit" | "default" | "no_storage";
@@ -773,6 +960,8 @@ export function withSnapshot(rec: VisitRecord, snap: OverviewSnapshot): VisitRec
 export function snapshotOf(parts: { demand?: DemandRead | null; companies?: CompaniesPayload | null }): OverviewSnapshot {
   const out: OverviewSnapshot = {};
   if (parts.demand) out.exports = { latest: parts.demand.lede.period, withheld: parts.demand.lede.withheld.map((w) => w.key) };
+  const b = parts.demand?.breadth;
+  if (b && b.state === "ok") out.breadth = { period: b.period, n: b.up, m: b.of, u: b.unread.length };
   if (parts.companies) {
     const r = companiesRead(parts.companies);
     out.companies = {

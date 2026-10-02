@@ -101,7 +101,29 @@ export const BOLD_YOY = 0.25;
 export const DEFAULT_WINDOW_MONTHS = 84;
 export const MAX_WINDOW_MONTHS = 132;
 
+/**
+ * Release 2: the Exports tab asks for this many months, so its breadth count
+ * covers the whole bank (from 2016-09, first 3-month YoY in Nov 2017). The
+ * Overview keeps DEFAULT_WINDOW_MONTHS and reads the identical latest value.
+ */
+export const EXPORTS_TAB_MONTHS = 120;
+
 export const SAMPLE_BANNER = "Sample data — not real figures";
+
+/**
+ * Unit value is withheld when more than this share of either window's value
+ * was shipped with no weight reported (value > 0, kg = 0). Such a cell adds
+ * dollars and no kilograms, so it lifts $/kg by exactly its share: at 0.5% the
+ * distortion is under the 1% flat band of a YoY, above it a $/kg move could be
+ * nothing but missing weight. Measured on the bank (2026-10-02), over every
+ * readable window from 2016-09 to 2026-08 in the three unit-value buckets: the
+ * largest share at bloc × bucket was 0.26% over 3 months (EU-27 Sheet masks,
+ * to Nov 2021) and 0.12% over 12 months (EU-27 Sheet masks, to Feb 2023); in
+ * the windows to Aug 2026 it is under 0.001%. World's own cells carried a
+ * weight in every month. So the guard does not bind on the bank today — it is
+ * there for the month it would.
+ */
+export const UNWEIGHED_MAX = 0.005;
 
 /**
  * The standing caveats — the tab's footer, in NEUTRAL text: they are true of
@@ -136,6 +158,17 @@ export interface CellSeries {
   undefinedBefore?: Period;
   /** Months at which the series' definition changes; a comparison across one is withheld. */
   breaks?: Period[];
+  /**
+   * Sparse: dollars inside `value[i]` shipped with NO weight reported — member
+   * cells with value > 0 and kg = 0. Absent when every dollar has a weight. It
+   * sees only what the member cells show: World is one cell per customs line,
+   * so a weightless shipment to one country inside it (or inside Rest of
+   * world) is invisible unless the whole line lacks weight. For Rest of world
+   * it is the most the World-level and named cells allow (see
+   * `restOfWorldSeries`), not a bound on country-level gaps. Read only by the
+   * unit-value guard (UNWEIGHED_MAX); value and kg are unchanged by it.
+   */
+  unweighed?: Record<number, number>;
 }
 
 export type BucketOrTotal = BucketKey | "total";
@@ -228,6 +261,8 @@ interface MemberSum {
   value: number;
   kg: number;
   first: number;
+  /** Value of the read members' cells that carry no weight (value > 0, kg = 0). */
+  unweighed: number;
   read: number;
   of: number;
 }
@@ -236,12 +271,13 @@ interface MemberSum {
 function sumMembers(idx: Index, members: string[], codes: string[], period: Period): MemberSum | null {
   const live = codes.filter((c) => lineExists(c, period));
   if (!live.length) return null;
-  const out: MemberSum = { value: 0, kg: 0, first: 0, read: 0, of: members.length };
+  const out: MemberSum = { value: 0, kg: 0, first: 0, unweighed: 0, read: 0, of: members.length };
   for (const m of members) {
     const cells = idx.get(m)?.get(period);
     let v = 0;
     let k = 0;
     let f = 0;
+    let u = 0;
     let complete = true;
     for (const c of live) {
       const cell = cells?.get(c);
@@ -252,12 +288,14 @@ function sumMembers(idx: Index, members: string[], codes: string[], period: Peri
       v += cell.value;
       k += cell.qty;
       f += cell.first;
+      if (cell.value > 0 && !(cell.qty > 0)) u += cell.value;
     }
     if (!complete) continue;
     out.read += 1;
     out.value += v;
     out.kg += k;
     out.first += f;
+    out.unweighed += u;
   }
   return out;
 }
@@ -280,7 +318,7 @@ function emptySeries(n: number): CellSeries {
   return { value: Array(n).fill(null), kg: Array(n).fill(null) };
 }
 
-function setSparse<T>(s: CellSeries, key: "missing" | "first" | "notes", i: number, v: T) {
+function setSparse<T>(s: CellSeries, key: "missing" | "first" | "notes" | "unweighed", i: number, v: T) {
   const m = ((s as unknown as Record<string, Record<number, T> | undefined>)[key] ??= {});
   m[i] = v;
 }
@@ -307,6 +345,7 @@ export function destinationSeries(
     s.value[i] = Math.round(sum.value);
     s.kg[i] = Math.round(sum.kg);
     if (Math.abs(sum.first - sum.value) > 0.5) setSparse(s, "first", i, Math.round(sum.first));
+    if (sum.unweighed > 0.5) setSparse(s, "unweighed", i, Math.round(sum.unweighed));
   });
   return s;
 }
@@ -316,6 +355,19 @@ export function destinationSeries(
  * named member were read; `missing` counts World as one of the members. A
  * negative remainder is withheld with a note: it means the two endpoints
  * disagree that month, and no reading of it is safe.
+ *
+ * ITS UNWEIGHED VALUE IS THE MOST THE CELLS ALLOW: World's unweighed dollars
+ * plus every named member's, capped at the remainder's own value. A residual
+ * cannot say which of its dollars lack a weight — World's own weightless value
+ * may sit with a named member, and a named member's missing weight was never
+ * subtracted from World's kilograms, which overstates the remainder's — so the
+ * guard is fed the most the World-level and named cells could put there. It
+ * is NOT a bound on country-level gaps: World is one cell per customs line,
+ * and a weightless shipment to a single country inside Rest of world leaves
+ * that cell's kg above zero, so it never shows. Measured 2026-10-02: across
+ * the 53 banked partners, country-level weightless value in the 3- and
+ * 12-month windows to Aug 2026 was at most 0.00002% of World's in each of the
+ * three unit-value buckets.
  */
 export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[], regions: Region[] = REGIONS): CellSeries {
   const s: CellSeries = { ...emptySeries(periods.length), ...seriesMeta(codes, regions.flatMap(compositionChanges)) };
@@ -339,6 +391,8 @@ export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[]
     s.kg[i] = Math.max(0, Math.round(k));
     const f = world.first - named.first;
     if (Math.abs(f - v) > 0.5) setSparse(s, "first", i, Math.round(f));
+    const u = Math.min(s.value[i]!, world.unweighed + named.unweighed);
+    if (u > 0.5) setSparse(s, "unweighed", i, Math.round(u));
   });
   return s;
 }
@@ -554,6 +608,8 @@ export interface WindowValue {
   value: number | null;
   kg: number | null;
   first: number | null;
+  /** Dollars in `value` with no weight behind them (CellSeries.unweighed summed); null with `value`. */
+  unweighed: number | null;
   /** Months in the window that have a value. */
   months: number;
   len: number;
@@ -563,11 +619,12 @@ export interface WindowValue {
 
 /** Sum of the `len` months ending at `end`. Null unless every month is shown. */
 export function windowSum(s: CellSeries, end: number, len: number): WindowValue {
-  const out: WindowValue = { value: null, kg: null, first: null, months: 0, len };
+  const out: WindowValue = { value: null, kg: null, first: null, unweighed: null, months: 0, len };
   if (end < 0 || end - len + 1 < 0 || end >= s.value.length) return out;
   let v = 0;
   let k = 0;
   let f = 0;
+  let u = 0;
   let complete = true;
   for (let i = end - len + 1; i <= end; i++) {
     const m = s.missing?.[i];
@@ -581,9 +638,10 @@ export function windowSum(s: CellSeries, end: number, len: number): WindowValue 
     v += x;
     k += s.kg[i] ?? 0;
     f += s.first?.[i] ?? x;
+    u += s.unweighed?.[i] ?? 0;
   }
   if (!complete) return out;
-  return { ...out, value: v, kg: k, first: f };
+  return { ...out, value: v, kg: k, first: f, unweighed: u };
 }
 
 export interface Comparison {

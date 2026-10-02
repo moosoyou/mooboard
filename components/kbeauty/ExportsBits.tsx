@@ -5,6 +5,7 @@ import { movementOf } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { WHY_TEXT, type Delta } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
+import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 
 /**
  * Small pieces the Exports tab's panels share: a measured width for the
@@ -140,3 +141,19 @@ export function Tile({ label, value, children }: { label: React.ReactNode; value
     </div>
   );
 }
+
+/** Short destination names for narrow label columns; the full name is always the tooltip. */
+export const SHORT_DEST: Record<SeriesKey, string> = {
+  WORLD: "World",
+  US: "US",
+  CN: "China",
+  JP: "Japan",
+  HK: "Hong Kong",
+  TW: "Taiwan",
+  ASEAN: "ASEAN-10",
+  EU27: "EU-27",
+  UK: "UK",
+  ME: "Middle East",
+  RUCA: "Russia & CA",
+  ROW: "Rest of world",
+};
