@@ -35,7 +35,10 @@ import type { SeriesKey } from "./tradeRegions";
  *  · approximate the line is one export region plus minor countries we cannot
  *                isolate (named in `outside`), compared to that region alone.
  *                North America → United States is the usual case: Canada sits
- *                in Rest of world, which cannot be split.
+ *                in Rest of world, which cannot be split. LG H&H's China is
+ *                another: Hong Kong customers may be booked in it (placement
+ *                not disclosed), and Hong Kong is not added to the comparator.
+ *                A line with anything named in `outside` is never `direct`.
  *  · partial     the line is part of a wider export region (one or a few of
  *                its members) and is compared to the whole region (Silicon2's
  *                UAE → Middle East); anything the line holds outside that
@@ -1315,7 +1318,10 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         label: "China (중국)",
         current: 323_653,
         prior: 341_587,
-        mapping: "direct",
+        // Approximate, not direct (the history verifier's correction): Hong
+        // Kong customers may be booked here and Hong Kong is not in the
+        // comparator, which is what `outside` says.
+        mapping: "approximate",
         regions: ["CN"],
         exportLinked: true,
         outside: "Hong Kong, if Hong Kong customers are booked here (not disclosed; Hong Kong is in neither comparator)",
@@ -1480,7 +1486,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%), Hong Kong ₩26.4bn vs ₩24.8bn, ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn.",
+        note: "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%); Hong Kong-registered entities ₩26.4bn vs ₩24.8bn, of which ₩24.8bn in each half is China business booked through COS HONGKONG BUSINESS, the Shanghai subsidiary's entity renamed from COSMAX HONGKONG in Q1 2025 (the IR deck's Shanghai revenue equals the two combined) — not the Customs Hong Kong market — and ₩1.5bn in H1 2026 is COSGZ(HK), a sales subsidiary of Cosmax Guangzhou set up in 2025, customer location not disclosed; ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn.",
       },
       {
         id: "us",
@@ -1509,6 +1515,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     },
     sources: [
       { what: "Parent separate revenue; consolidated regional note; subsidiaries' revenue; parent intra-group sales", url: dart("20260813001436"), where: "H1 2026 half-year report: separate income statement (4-2), note 34, note 1(3), separate note 32" },
+      { what: "COSMAX HONGKONG Limited renamed COS HONGKONG BUSINESS Limited", url: "https://kind.krx.co.kr/external/2025/05/14/001166/20250514002540/11013.htm", where: "Q1 2025 quarterly report (KIND copy), note 1, footnote (*3)" },
       { what: "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26", url: "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf", where: "Q2 2026 deck PDF pp.5, 8, 12" },
       { what: "Earnings by region, Q1'25 vs Q1'26", url: "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf", where: "Q1 2026 deck PDF p.5" },
     ],
