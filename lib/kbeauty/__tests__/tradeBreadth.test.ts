@@ -208,6 +208,22 @@ describe("contributions — pp of World growth, with an exact residual", () => {
     expect(h.largest).toBeNull();
   });
 
+  it("names a bloc, never the residual, even when Rest of world added more pp than every bloc", () => {
+    const flatBlocs = { CN: 1.0, JP: 1.0, HK: 1.0, TW: 1.0, ASEAN: 1.0, EU27: 1.0, UK: 1.0, ME: 1.0, RUCA: 1.0 };
+    const f = foldCube({ ...flatBlocs, US: 1.2, ROW: 3.0 });
+    const c = contributions(f.cube, f.periods, f.end, 3);
+    const residual = c.slots.find((s) => s.key === RESIDUAL)!;
+    const us = c.slots.find((s) => s.key === "US")!;
+    expect(c.notRead).toEqual([]);
+    expect(residual.pp!).toBeGreaterThan(us.pp!);
+    expect(c.largest).toEqual({ key: "US", label: "United States", pp: us.pp });
+    // World up on Rest of world alone: no bloc added anything, so none is named.
+    const g = foldCube({ ...flatBlocs, US: 1.0, ROW: 3.0 });
+    const r = contributions(g.cube, g.periods, g.end, 3);
+    expect(r.world.pct!).toBeGreaterThan(0.01);
+    expect(r.largest).toBeNull();
+  });
+
   it("carries the window a year earlier as a ghost tick, and nothing when World is unread", () => {
     const cells = syntheticCells("2024-01", "2026-08", { region: { US: 1.4 } });
     const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2024-01" });

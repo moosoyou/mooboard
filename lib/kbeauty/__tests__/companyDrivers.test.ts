@@ -581,6 +581,10 @@ describe("customer concentration, as filed (Release 2)", () => {
     expect(driverById("genic")!.customers.notes.join(" ")).toMatch(/inferred, not stated/);
     expect(driverById("ifamily-sc")!.customers.notes.join(" ")).toMatch(/inferred, not stated/);
     expect(driverById("cnc-intl")!.customers.notes.join(" ")).toMatch(/no period heading/);
+    // The revenue line's prose says the same: the H1 2026 filing states A사's prior figure; the H1 2025 label is matched by amount.
+    const genicLine = driverById("genic")!.lines.find((l) => l.id === "parent")!.note;
+    expect(genicLine).toMatch(/the H1 2025 report's C사 carries the identical ₩29\.3bn, so it is inferred to be the same customer, not stated/);
+    expect(genicLine).not.toMatch(/the same customer under a different label/);
   });
 
   it("keeps the prose figures in line with the structured field", () => {

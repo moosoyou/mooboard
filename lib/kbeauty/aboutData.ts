@@ -207,10 +207,11 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
     `An unread destination is never counted as falling: a bloc with any member unread in either window leaves the count and is named. With fewer than ${MIN_READABLE_SLOTS} slots readable the count prints and no sentence reads it.`,
-    `The largest contributor is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was read.`,
+    `The largest contributing bloc is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was read; Rest of world, a residual of many countries, is never named, however large its bar.`,
     `Dollars per kilogram is withheld when more than ${pctOf(UNWEIGHED_MAX)} of either window's value was shipped with no weight, and where there is no weight at all; never read for Makeup, Other cosmetics or the total, whose $ per kg is mostly product mix.`,
     `A shelf lane is read with at least ${MIN_HISTORY_DAYS} days in its window; coverage under ${pctOf(READ_COVERAGE_WARN)} of the days collected, and a newest read ${SHELF_STALE_DAYS} or more days behind the ladder's, are marked in amber.`,
     `A change between two windows needs at least ${WINDOW_OK_DAYS} days read in each ${SHELF_WINDOW_DAYS}-day window (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day one), no reshuffle between them and bare-slot means within ${BARE_TOLERANCE} slots; within ${FLAT_SLOTS} slot either way it is flat.`,
+    `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days. Each prints its days read.`,
     "Shelf counts are floors while any slot is untitled; equity-accounted owners are named and never counted; the top listing's share is an upper bound ('≤') only when it outranked every untitled slot on every day.",
     `'Charted ${INCUMBENCY_DAYS} days or more' opens once a ladder has ${INCUMBENCY_MIN_SPAN} days of collection on that market.`,
     "Customer shares are as filed: 'none at 10% or more' only where the note says so, otherwise 'not recorded'; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",

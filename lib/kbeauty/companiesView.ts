@@ -1,4 +1,4 @@
-import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure } from "./companyDrivers";
+import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, LineMapping, RevenueLine } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
@@ -631,7 +631,7 @@ export interface ConcentrationRows {
 }
 
 export const TEN_PCT_FOOTNOTE =
-  "Filings must disclose a customer only at 10% of revenue or more (K-IFRS 1108, IFRS 8 ¶34), and seldom name it: 'no customer at 10% or more' means none that large, not none.";
+  "The notes must disclose a customer at 10% of revenue or more (K-IFRS 1108, IFRS 8 ¶34), and seldom name it; the business section sometimes names smaller ones or gives a top-three or top-five share. 'No customer at 10% or more' means none that large, not none.";
 
 const MEASURE_HEAD: Record<CustomerMeasure, string> = {
   largest: "Largest customer",
@@ -696,11 +696,24 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine {
   return { text: "Customers: not recorded", faint: true, bar: null, tick: null, derived, title, tone: "neutral" };
 }
 
+/** Mappings that tie a line to an export region the company itself names. */
+const REGION_MAPPED: ReadonlySet<LineMapping> = new Set<LineMapping>(["direct", "approximate", "partial", "composite"]);
+
 /**
- * The largest disclosed region line's share of revenue, current against prior,
- * with the export-linked share (lines mapped to any export region) and the
+ * The largest disclosed line's share of revenue, current against prior, with
+ * the export-linked share, the share compared only via a proxy, and the
  * compared share (the mix's coverage). Each company's own taxonomy: a region,
  * an entity or a channel, as filed — so it is never compared across companies.
+ *
+ * EXPORT-LINKED counts only lines mapped to an export region (direct,
+ * approximate, partial, composite). A PROXY line is not: an ODM's Korea parent
+ * books mostly domestic sales to brand owners (Genic about 92% in Korea,
+ * Kolmar more than 92%), and is compared with World exports only because where
+ * its customers ship onward is not disclosed. Counting it would print Genic
+ * "export-linked 100%"; it gets its own clause instead.
+ *
+ * An ODM's lines are legal entities and plants, not regions, so its largest
+ * line is the "largest disclosed line".
  */
 export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine {
   if (d.regionalSplit === "not_disclosed") {
@@ -710,13 +723,28 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   const top = [...pos].sort((a, b) => b.current - a.current || d.lines.indexOf(a) - d.lines.indexOf(b))[0];
   const share = top.current / d.total.current;
   const prior = top.prior > 0 && d.total.prior > 0 ? top.prior / d.total.prior : null;
-  const linked = d.lines.filter((l) => l.mapping !== "none").reduce((s, l) => s + l.current, 0) / d.total.current;
+  const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter(keep).reduce((s, l) => s + l.current, 0) / d.total.current;
+  const linked = shareOf((l) => REGION_MAPPED.has(l.mapping));
+  const hasProxy = d.lines.some((l) => l.mapping === "proxy");
+  const proxy = shareOf((l) => l.mapping === "proxy");
   const compared = fold?.mix ? fold.mix.coverage.current : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
+  const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
   const parts = [
-    `Largest region line: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} revenue${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
-    `export-linked ${pct0(linked)}`,
+    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} revenue${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+    // "export-linked 0%" beside an ODM would read as "exports nothing"; its
+    // link is the proxy clause, so a zero is left out where a proxy line exists.
+    ...(linked > 0 || !hasProxy ? [`export-linked ${pct0(linked)}`] : []),
+    ...(hasProxy ? [`compared via a proxy ${pct0(proxy)}`] : []),
     ...(compared != null ? [`compared ${pct0(compared)}`] : []),
+  ];
+  const titleParts = [
+    `${top.label}.`,
+    "Export-linked: lines mapped to an export region (direct, approximate, partial or composite).",
+    ...(hasProxy
+      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
+      : []),
+    `Compared: lines in the market comparison (${d.current.label}).`,
   ];
   return {
     text: parts.join(" · "),
@@ -724,7 +752,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
     bar: share,
     tick: prior,
     derived: top.derived ? [`${shortLineLabel(top.label)}: ${top.derived}`] : [],
-    title: `${top.label}. Export-linked: lines mapped to any export region. Compared: lines in the market comparison (${d.current.label}).`,
+    title: titleParts.join(" "),
     tone: "neutral",
   };
 }

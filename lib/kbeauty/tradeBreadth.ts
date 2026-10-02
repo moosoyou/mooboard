@@ -27,7 +27,7 @@ import type { Period } from "./tradePeriods";
  *    where weight is reported for (almost) every dollar. The identity
  *    (1 + value) = (1 + kg)(1 + $/kg) is exact and is the only decomposition.
  *
- * No score, no ranking beyond "largest contributor", no adjective.
+ * No score, no ranking beyond "the largest contributing bloc", no adjective.
  */
 
 // ─── Slots ──────────────────────────────────────────────────────────────────
@@ -204,9 +204,11 @@ export interface Contributions {
   /** The residual's share of World's current window (Rest of world is about this large). */
   residualShare: number | null;
   /**
-   * The largest contributor, only when World rose by more than the flat band
-   * AND every bloc is drawn: a share of a decline is not a contribution to
-   * growth, and a bloc not read could be the largest.
+   * The bloc that contributed the most, only when World rose by more than the
+   * flat band AND every bloc is drawn: a share of a decline is not a
+   * contribution to growth, and a bloc not read could be the largest. Named
+   * among the declared blocs only — never the residual (Rest of world, which
+   * may hold more pp than any bloc) — and only with a positive pp.
    */
   largest: { key: ContributionKey; label: string; pp: number } | null;
   /** The same window a year earlier, per slot — the ghost tick. */
@@ -271,7 +273,10 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
   const pct = W! / Wp! - 1;
   let largest: Contributions["largest"] = null;
   if (directionOf(pct) === "up" && !notRead.length) {
-    for (const s of slots) if (s.pp != null && (!largest || s.pp > largest.pp)) largest = { key: s.key, label: s.label, pp: s.pp };
+    // Blocs only: the residual is several dozen countries, not a bloc, and it
+    // could otherwise be "the largest contributor" by sheer breadth. A bloc
+    // that fell adds nothing to a rise, so only a positive pp is named.
+    for (const s of slots) if (s.key !== RESIDUAL && s.pp != null && s.pp > 0 && (!largest || s.pp > largest.pp)) largest = { key: s.key, label: s.label, pp: s.pp };
   }
   return {
     ...empty,

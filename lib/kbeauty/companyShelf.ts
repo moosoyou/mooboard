@@ -104,7 +104,7 @@ export interface LaneRead {
   durable: number;
   transient: number;
   topListing: ListingSummary | null;
-  /** Shown only when more than one brand charted. */
+  /** Shown only when more than one brand charted and one charted on more slot-days than every other; null on a tie. */
   topBrand: { brand: string; share: number } | null;
   brands: string[];
   /** Best rank on the lane's newest day; null when absent that day. */
@@ -294,7 +294,8 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
           days: top.present,
         }
       : null,
-    topBrand: brands.length > 1 ? { brand: brands[0][0], share: brands[0][1] / slotDays } : null,
+    // A tie at the top names no brand: the alphabetical tiebreak that orders `brands` is not a reading.
+    topBrand: brands.length > 1 && brands[0][1] > brands[1][1] ? { brand: brands[0][0], share: brands[0][1] / slotDays } : null,
     brands: brands.map((b) => b[0]),
     best: onNewest.length ? Math.min(...onNewest) : null,
     top10Days: win.filter((i) => listings.some((x) => x.m.ranks[i] != null && x.m.ranks[i]! <= TOP_BAND)).length,

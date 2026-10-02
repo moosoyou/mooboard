@@ -136,7 +136,7 @@ export function breadthLine(d: DemandRead | null): { text: string; chip: Quality
   if (b.state !== "ok") return { text: breadthText(b).text, chip };
   if (b.thin) return { text: `Too few destinations read for a breadth reading in ${month}.`, chip };
   const c = d.contributions;
-  const largest = c?.largest && c.world.pct != null ? `; largest contributor: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}` : "";
+  const largest = c?.largest && c.world.pct != null ? `; largest contributing bloc: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}` : "";
   return { text: `Rose in ${b.up} of ${b.of} read destinations (3-month YoY)${largest}`, chip };
 }
 

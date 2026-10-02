@@ -703,7 +703,7 @@ describe("Release 2: the Exports tile's breadth line", () => {
 
   it("adds the largest contributor only when World rose more than 1% and every bloc is read", () => {
     const r = breadthLine(realDemand({ US: 3.0, UK: 1.2 }, { allRead: true }))!;
-    expect(r.text).toMatch(/^Rose in 2 of 11 read destinations \(3-month YoY\); largest contributor: United States, \+\d+\.\dpp of World's \+\d+\.\d%$/);
+    expect(r.text).toMatch(/^Rose in 2 of 11 read destinations \(3-month YoY\); largest contributing bloc: United States, \+\d+\.\dpp of World's \+\d+\.\d%$/);
     expect(r.chip).toBeNull();
     const down = breadthLine(realDemand({ US: 0.5 }, { allRead: true }))!;
     expect(down.text).toBe("Rose in 0 of 11 read destinations (3-month YoY)");
@@ -758,6 +758,16 @@ describe("Release 2: who holds the most K-brand slots", () => {
     expect(topOwnerClause(r.slice(0, 5))).toBe("APR Corp holds the most K-brand slots in each of 5 markets (7-day means)");
     expect(topOwnerClause([read("US", "APR Corp")])).toBe("APR Corp holds the most K-brand slots in US (7-day means)");
     expect(topOwnerClause([read("US", null)])).toBeNull();
+  });
+
+  it("leaves out a market whose current window has under 4 read days, though its change reads 'not collected'", () => {
+    const day = (d: string): { place: Record<number, Place> } => ({ place: { 5: L("MC1", "medicube cream"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") } });
+    const apr = (d: string): { place: Record<number, Place> } => ({ place: { 5: L("MC1", "medicube cream"), 6: L("MC2", "medicube pad"), 3: L("AN1", "Anua toner") } });
+    // JP collected from 20 Sep, nothing read 23–26 Sep: 3 read days in the 7 to 29 Sep.
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: apr, UK: apr, JP: (d) => (d >= "2026-09-20" && !(d >= "2026-09-23" && d <= "2026-09-26") ? day(d) : null) });
+    const reads = largestOwner(h);
+    expect(reads.find((r) => r.market === "JP")!.change.why).toBe("not_collected");
+    expect(topOwnerClause(reads)).toBe("APR Corp holds the most K-brand slots in each of 2 markets (7-day means)");
   });
 
   it("joins the Shelf tile's sentence when the owners are passed, and leaves it unchanged when not", () => {

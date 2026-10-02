@@ -274,13 +274,18 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
     const days = h.backdrop[m] ?? [];
     const cal = h.calendar[m] ?? { days: [], breaks: [] };
     const w = shelfWindows(days, cal, node?.since?.[m], SHELF_LOOKBACK_DAYS);
-    const nowAll = w.now.days ? ownerShares(days, w.now.from, w.now.to, h.owners) : [];
-    const thenAll = w.then.days ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
+    // A window with fewer than WINDOW_OK_DAYS read days names no owner, whatever
+    // reason the change is withheld for: "not collected" is checked first, so
+    // it can stand over a current window of 3 read days (JP root, collected
+    // from late September), and topOwnerAsOf already refuses that window.
+    const nowAll = w.now.days >= WINDOW_OK_DAYS ? ownerShares(days, w.now.from, w.now.to, h.owners) : [];
+    const thenAll = w.then.days >= WINDOW_OK_DAYS ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
     const now = nowAll[0] ?? null;
     const then = thenAll[0] ?? null;
     const label = MARKET_NAME[m] ?? m;
     if (!now || w.why) {
-      return { market: m, label, now, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: w.detail ?? "no owner read", caution: w.why ? w.caution : false } };
+      const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
+      return { market: m, label, now, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
     }
     if (!then) return { market: m, label, now, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
     if (then.id !== now.id) {

@@ -2233,7 +2233,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the same customer under a different label in the H1 2025 report); the filing does not name it.",
+        note: "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the H1 2025 report's C사 carries the identical ₩29.3bn, so it is inferred to be the same customer, not stated); the filing does not name it.",
       },
     ],
     categories: {

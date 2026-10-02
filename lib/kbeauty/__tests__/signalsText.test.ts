@@ -121,7 +121,7 @@ describe("R2.2 Breadth and concentration", () => {
     const all = payload({ US: 3.0, UK: 1.2 });
     const c2 = contributions(all.bases.all, all.periods, end, 3);
     const t2 = breadthText(breadthAt(all.bases.all, all.periods, end), c2);
-    expect(t2.text).toMatch(/The largest contributor was United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+    expect(t2.text).toMatch(/The largest contributing bloc was United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
     expect(t2.limit).toMatch(/\(World minus every named country, \d+% of World in these months\)/);
     expect(breadthLimit(c)).not.toMatch(/% of World in these months/);
     expect(contributionsFooter(c2)).toMatch(/^World \+\d+\.\d% = the sum of the bars$/);
@@ -175,14 +175,30 @@ describe("R2.4 Volume and unit value", () => {
   const p = payload({ US: 1.3 });
   const end = p.periods.length - 1;
 
-  it("states the identity for World and how many destinations split the same way", () => {
+  it("states the identity for World and for how many destinations the split is shown — never 'the same way'", () => {
     const u = unitValueSplit(p.bases.all, p.periods, end, 12, "skincare");
     const t = unitValueText(u, "Skincare");
-    expect(t.text).toMatch(/^World Skincare, 12 months to Aug 2026 against a year earlier: value \+\d+\.\d% = kilograms \+\d+\.\d% × dollars per kilogram (0\.0|[+−]\d+\.\d)%\. 11 of 11 destinations split the same way\.$/);
+    expect(t.text).toMatch(/^World Skincare, 12 months to Aug 2026 against a year earlier: value \+\d+\.\d% = kilograms \+\d+\.\d% × dollars per kilogram (0\.0|[+−]\d+\.\d)%\. The split is shown for all 11 destinations\.$/);
+    expect(t.text).not.toMatch(/same way/);
     expect(t.limit).toBe(UNIT_VALUE_LIMIT);
     expect(unitIdentityText(u.rows[1])).toMatch(/^United States: \+\d+\.\d% = kg \+\d+\.\d% × \$\/kg (0\.0|[+−]\d+\.\d)% \([\d,.]+ t against [\d,.]+ t\)$/);
     expect(UNIT_VALUE_LEGEND).toBe("○ kilograms ● dollars per kilogram · value = kilograms × dollars per kilogram");
     expect(UNIT_VALUE_3M_NOTE).toMatch(/3-month unit values swing widely/);
+  });
+
+  it("names the destinations without a split, grouped by why", () => {
+    const q = payload({ US: 1.3 }, UNREAD);
+    const qEnd = q.periods.length - 1;
+    const u = unitValueSplit(q.bases.all, q.periods, qEnd, 12, "skincare");
+    // Russia unread from Jun 2025: its bloc, and Rest of world (World less every named member), are not read in full.
+    expect(unitValueText(u, "Skincare").text).toMatch(/\. The split is shown for 9 of 11 destinations; not read in full: Russia & Central Asia and Rest of world\.$/);
+    // Two reasons at once: each group named with its own.
+    const rows = u.rows.map((r) => (r.key === "TW" ? { ...r, k: null, p: null, why: "no_weight" as const } : r));
+    expect(unitValueText({ ...u, rows }, "Skincare").text).toMatch(
+      /\. The split is shown for 8 of 11 destinations; no weight reported: Taiwan; not read in full: Russia & Central Asia and Rest of world\.$/,
+    );
+    const heavy = u.rows.map((r) => (r.key === "JP" ? { ...r, k: null, p: null, why: "weight_missing" as const, unweighedShare: 0.012 } : r));
+    expect(unitValueText({ ...u, rows: heavy }, "Skincare").text).toMatch(/; weight missing on more than 0\.5% of value: Japan; /);
   });
 
   it("says why a bucket or a basis has no unit value", () => {
@@ -208,8 +224,11 @@ describe("R2.5 Concentration as filed", () => {
   it("joins the customer and region lines with the limit, neutral", () => {
     const d = driverById("genic")!;
     const t = concentrationText(concentrationRows(d, null));
-    expect(t.text).toMatch(/^Largest customer: 69\.8% of revenue, H1 2026 \(consolidated, unnamed, derived\); H1 2025: 68\.9%\. Largest region line: /);
+    expect(t.text).toBe("Largest customer: 69.8% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 68.9%. Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · compared via a proxy 100%.");
     expect(t.limit).toBe(CONCENTRATION_LIMIT);
+    // The notes' 10% rule, not a ceiling on what filings name (Silicon2's Boots UK is 4.1%).
+    expect(CONCENTRATION_LIMIT).toMatch(/the notes must disclose a customer at 10% of revenue or more \(K-IFRS 1108 \/ IFRS 8 ¶34\) and the business section sometimes names smaller ones/);
+    expect(CONCENTRATION_LIMIT).not.toMatch(/only at 10%/);
     expect(concentrationTone()).toBe("neutral");
   });
 });
@@ -228,7 +247,7 @@ describe("no Release 2 sentence uses a banned word", () => {
       texts.push(r.text, ...r.notes);
       const fold = companiesPayload().companies.find((c) => c.companyId === d.companyId)!.fold;
       const c = concentrationRows(d, fold);
-      texts.push(concentrationText(c).text, c.customers.title, c.footnote);
+      texts.push(concentrationText(c).text, c.customers.title, c.region.title, c.footnote);
     }
     for (const l of [...shelfConcentration(ROOT), ...shelfConcentration(FACE)]) texts.push(laneConcentrationText(l).text);
     for (const skip of [undefined, UNREAD]) {

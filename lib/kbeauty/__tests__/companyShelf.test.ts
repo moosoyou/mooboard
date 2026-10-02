@@ -110,6 +110,21 @@ describe("listings — the ledger's residency rules on the window slice", () => 
     expect(companyShelf({ beauty: US }, AMORE).lanes[0].topBrand!.brand).toBe("Illiyoon");
   });
 
+  it("names no top brand on a tie — the alphabetical order of a tie is not a reading", () => {
+    // Illiyoon only from 10 Sep, when COSRX is Amorepacific's too: 20 slot-days each.
+    const tie = ledgerOf(FROM, TO, {
+      US: (d) => {
+        const x = usDay(d);
+        if (d < "2026-09-10") delete x.place[50];
+        return x;
+      },
+    });
+    const am = companyShelf({ beauty: tie }, AMORE).lanes[0];
+    expect(am.slotDays).toBe(40);
+    expect(am.brands.sort()).toEqual(["COSRX", "Illiyoon"]);
+    expect(am.topBrand).toBeNull();
+  });
+
   it("marks every count a floor while any slot was bare", () => {
     expect(us.floor).toBe(true);
   });

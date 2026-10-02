@@ -115,9 +115,13 @@ export const SAMPLE_BANNER = "Sample data — not real figures";
  * was shipped with no weight reported (value > 0, kg = 0). Such a cell adds
  * dollars and no kilograms, so it lifts $/kg by exactly its share: at 0.5% the
  * distortion is under the 1% flat band of a YoY, above it a $/kg move could be
- * nothing but missing weight. Measured on the bank (2026-10-02): the largest
- * share at bloc × bucket × 3 months was 0.018%, so the guard does not bind
- * today — it is there for the month it would.
+ * nothing but missing weight. Measured on the bank (2026-10-02), over every
+ * readable window from 2016-09 to 2026-08 in the three unit-value buckets: the
+ * largest share at bloc × bucket was 0.26% over 3 months (EU-27 Sheet masks,
+ * to Nov 2021) and 0.12% over 12 months (EU-27 Sheet masks, to Feb 2023); in
+ * the windows to Aug 2026 it is under 0.001%. World's own cells carried a
+ * weight in every month. So the guard does not bind on the bank today — it is
+ * there for the month it would.
  */
 export const UNWEIGHED_MAX = 0.005;
 
@@ -156,9 +160,13 @@ export interface CellSeries {
   breaks?: Period[];
   /**
    * Sparse: dollars inside `value[i]` shipped with NO weight reported — member
-   * cells with value > 0 and kg = 0. Absent when every dollar has a weight. For
-   * Rest of world it is an UPPER BOUND (see `restOfWorldSeries`). Read only by
-   * the unit-value guard (UNWEIGHED_MAX); value and kg are unchanged by it.
+   * cells with value > 0 and kg = 0. Absent when every dollar has a weight. It
+   * sees only what the member cells show: World is one cell per customs line,
+   * so a weightless shipment to one country inside it (or inside Rest of
+   * world) is invisible unless the whole line lacks weight. For Rest of world
+   * it is the most the World-level and named cells allow (see
+   * `restOfWorldSeries`), not a bound on country-level gaps. Read only by the
+   * unit-value guard (UNWEIGHED_MAX); value and kg are unchanged by it.
    */
   unweighed?: Record<number, number>;
 }
@@ -348,12 +356,18 @@ export function destinationSeries(
  * negative remainder is withheld with a note: it means the two endpoints
  * disagree that month, and no reading of it is safe.
  *
- * ITS UNWEIGHED VALUE IS AN UPPER BOUND: World's unweighed dollars plus every
- * named member's, capped at the remainder's own value. A residual cannot say
- * which of its dollars lack a weight — World's own weightless value may sit
- * with a named member, and a named member's missing weight was never
+ * ITS UNWEIGHED VALUE IS THE MOST THE CELLS ALLOW: World's unweighed dollars
+ * plus every named member's, capped at the remainder's own value. A residual
+ * cannot say which of its dollars lack a weight — World's own weightless value
+ * may sit with a named member, and a named member's missing weight was never
  * subtracted from World's kilograms, which overstates the remainder's — so the
- * guard is fed the most the remainder could be missing, never less.
+ * guard is fed the most the World-level and named cells could put there. It
+ * is NOT a bound on country-level gaps: World is one cell per customs line,
+ * and a weightless shipment to a single country inside Rest of world leaves
+ * that cell's kg above zero, so it never shows. Measured 2026-10-02: across
+ * the 53 banked partners, country-level weightless value in the 3- and
+ * 12-month windows to Aug 2026 was at most 0.00002% of World's in each of the
+ * three unit-value buckets.
  */
 export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[], regions: Region[] = REGIONS): CellSeries {
   const s: CellSeries = { ...emptySeries(periods.length), ...seriesMeta(codes, regions.flatMap(compositionChanges)) };

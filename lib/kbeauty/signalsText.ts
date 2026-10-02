@@ -9,7 +9,7 @@ import { dayMonthLabel, monthLabel } from "./tradePeriods";
 import { BREADTH_WINDOW, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
 import { WHY_TEXT } from "./tradeView";
 import { UNIVERSE_REVIEWED_ON } from "./universe";
-import type { Movement } from "./trade";
+import { UNWEIGHED_MAX, type Movement } from "./trade";
 
 /**
  * Release 2's sentences — one templated sentence and one limit line per
@@ -147,7 +147,7 @@ export function breadthLimit(c?: Contributions | null): string {
   return `Directions and pp of Korea-reported shipments by destination bloc — Rest of world is one residual (World minus every named country${share}); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; shipments are not sell-through, and a count is not a size (see the contributions beside it).`;
 }
 
-/** The section's sentence: how many blocs rose, which were not counted and why, and the largest contributor when the rule allows one. */
+/** The section's sentence: how many blocs rose, which were not counted and why, and the largest contributing bloc when the rule allows one (never the residual). */
 export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalText {
   const limit = breadthLimit(c);
   const month = monthLabel(b.period);
@@ -164,7 +164,7 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalTe
   if (b.unread.length) text += ` Not read in full, so not counted: ${label(b.unread)}.`;
   if (b.broken.length) text += ` Not comparable: ${label(b.broken)}.`;
   if (b.smallBase.length) text += ` Small base, not counted: ${label(b.smallBase)}.`;
-  if (c?.largest && c.world.pct != null) text += ` The largest contributor was ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}.`;
+  if (c?.largest && c.world.pct != null) text += ` The largest contributing bloc was ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}.`;
   return { text, limit };
 }
 
@@ -252,23 +252,46 @@ export function unitIdentityText(r: UnitValueRow): string {
   return `${r.label}: ${formatPct(r.v)} = kg ${formatPct(r.k)} × $/kg ${formatPct(r.p)} (${formatTonnes(r.kg.cur)} against ${formatTonnes(r.kg.prior)})`;
 }
 
+/** Why a destination's split is not shown, in the few words the sentence groups by. */
+const SPLIT_OUT_WORD: Record<NonNullable<UnitValueRow["why"]>, string> = {
+  unread: "not read in full",
+  break: "not comparable",
+  small_base: "small base",
+  no_prior: "no prior-year figure",
+  no_weight: "no weight reported",
+  weight_missing: `weight missing on more than ${UNWEIGHED_MAX * 100}% of value`,
+  incomplete: "the period is not complete yet",
+};
+
+/**
+ * World's identity, then for how many destinations the split is SHOWN and why
+ * the rest are not — never whether they split "the same way" as World: a
+ * destination with a split can move the other way on either factor.
+ */
 export function unitValueText(u: UnitValueSplit, bucketLabel: string): SignalText {
   const limit = UNIT_VALUE_LIMIT;
   if (u.state !== "ok") return { text: u.reason ?? "", limit };
   const w = u.rows[0];
   const span = `${u.len} months to ${monthLabel(u.period)}`;
   if (w.v == null || w.k == null || w.p == null) return { text: `World ${bucketLabel}, ${span}: ${unitWhyText(w) ?? "no reading"}.`, limit };
-  const split = u.rows.slice(1).filter((r) => r.k != null && r.p != null).length;
-  const out = u.rows.slice(1).length - split;
+  const dest = u.rows.slice(1);
+  const shown = dest.filter((r) => r.k != null && r.p != null).length;
+  const out = new Map<string, string[]>();
+  for (const r of dest) {
+    if (r.k != null && r.p != null) continue;
+    const word = r.why ? SPLIT_OUT_WORD[r.why] : "no reading";
+    out.set(word, [...(out.get(word) ?? []), r.label]);
+  }
   let text = `World ${bucketLabel}, ${span} against a year earlier: value ${formatPct(w.v)} = kilograms ${formatPct(w.k)} × dollars per kilogram ${formatPct(w.p)}.`;
-  text += ` ${split} of ${u.rows.length - 1} destinations split the same way${out ? `; ${out} not` : ""}.`;
+  text += ` The split is shown for ${shown === dest.length ? `all ${dest.length}` : `${shown} of ${dest.length}`} destinations`;
+  text += out.size ? `; ${[...out].map(([word, labels]) => `${word}: ${andList(labels)}`).join("; ")}.` : ".";
   return { text, limit };
 }
 
 // ─── R2.5 Concentration as filed ────────────────────────────────────────────
 
 export const CONCENTRATION_LIMIT =
-  "As filed for one period pair; filings disclose a customer only at 10% of revenue or more (K-IFRS 1108 / IFRS 8 ¶34), customers are mostly unnamed and bases differ (consolidated vs parent), so 'none disclosed' means below 10%, not none; region lines are each company's own taxonomy.";
+  "As filed for one period pair; the notes must disclose a customer at 10% of revenue or more (K-IFRS 1108 / IFRS 8 ¶34) and the business section sometimes names smaller ones; customers are mostly unnamed and bases differ (consolidated vs parent), so 'none disclosed' means none at 10% or more, not none; region lines are each company's own taxonomy.";
 
 export function concentrationText(r: ConcentrationRows): SignalText {
   return { text: `${r.customers.text}. ${r.region.text}.`, limit: CONCENTRATION_LIMIT };

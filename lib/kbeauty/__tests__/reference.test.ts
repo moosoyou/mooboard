@@ -422,6 +422,11 @@ describe("About the data — Derived signals (Release 2 data; listed once its se
     }
   });
 
+  it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
+    expect(all).toContain("Who holds the K-beauty shelf reads calendar windows");
+    expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
+  });
+
   it("is not yet in the drawer's list, and uses no banned word", () => {
     expect(ABOUT_THE_DATA.map((s) => s.id)).not.toContain("signals");
     expect(bannedIn(all)).toEqual([]);

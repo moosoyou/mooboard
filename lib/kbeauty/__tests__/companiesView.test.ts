@@ -505,6 +505,31 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(regionLine(driverById("lg-hnh")!, null).text).toBe("Largest region line: Korea 66% of H1 2026 revenue (H1 2025 68%) · export-linked 34%");
   });
 
+  it("never counts an ODM's proxy line as export-linked — Genic books about 92% of revenue in Korea", () => {
+    // The whole Korea parent, domestic sales included, is compared with World
+    // exports only because onward destinations are not disclosed.
+    expect(regionLine(driverById("genic")!, null).text).toBe("Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · compared via a proxy 100%");
+    expect(regionLine(driverById("cosmecca")!, null).text).toBe("Largest disclosed line: Korea parent 73% of H1 2026 revenue (H1 2025 59%) · compared via a proxy 82%");
+    expect(rows("genic").region.text).toMatch(/ · compared via a proxy 100% · compared \d+%$/);
+    expect(rows("genic").region.title).toMatch(/Compared via a proxy: .*not counted as export-linked\./);
+    for (const d of COMPANY_DRIVERS) {
+      const t = regionLine(d, null).text;
+      if (d.kind === "odm") {
+        expect(t, d.companyId).toMatch(/^Largest disclosed line: /);
+        expect(t, d.companyId).not.toMatch(/export-linked/);
+      } else if (d.regionalSplit !== "not_disclosed") {
+        // A brand, distributor or conglomerate's lines are regions; none has a proxy line.
+        expect(t, d.companyId).toMatch(/^Largest region line: .* · export-linked \d+%$/);
+      }
+    }
+  });
+
+  it("prints export-linked beside the proxy clause when an entity has region-mapped lines too", () => {
+    const d = driverById("cosmecca")!;
+    const mixed = { ...d, lines: d.lines.map((l) => (l.id === d.lines[2].id ? { ...l, mapping: "direct" as const } : l)) };
+    expect(regionLine(mixed, null).text).toBe("Largest disclosed line: Korea parent 73% of H1 2026 revenue (H1 2025 59%) · export-linked 9% · compared via a proxy 73%");
+  });
+
   it("is neutral for every company — never amber, never green or red — and carries the 10% footnote", () => {
     for (const d of COMPANY_DRIVERS) {
       const r = concentrationRows(d, null);
@@ -513,5 +538,12 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
       expect(r.footnote).toBe(TEN_PCT_FOOTNOTE);
       expect(r.customers.text.length, d.companyId).toBeGreaterThan(10);
     }
+  });
+
+  it("states the 10% rule as what the notes must disclose — Silicon2's 4.1% and the top-N shares come from the business section", () => {
+    expect(rows("silicon2").customers.text).toMatch(/^Largest customer: 4\.1% of revenue/);
+    expect(TEN_PCT_FOOTNOTE).toMatch(/^The notes must disclose a customer at 10% of revenue or more/);
+    expect(TEN_PCT_FOOTNOTE).toMatch(/the business section sometimes names smaller ones/);
+    expect(TEN_PCT_FOOTNOTE).not.toMatch(/only at 10%/);
   });
 });

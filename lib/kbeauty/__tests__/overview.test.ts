@@ -629,6 +629,20 @@ describe("largestOwner — the Shelf tile's Top owner column, on the 30-day chan
     expect(jp.change.detail).toBe("collected only since 20 Sep");
   });
 
+  it("names no owner from a current window under WINDOW_OK_DAYS read days, even when 'not collected' is the reason given", () => {
+    // Collected from 20 Sep (the root node's JP `since`), then nothing read 23–26 Sep:
+    // the 7 days to 29 Sep hold 3 read days. "Not collected" is checked first.
+    const h = ledgerOf(FROM, TO, { US: day, JP: (d) => (d >= "2026-09-20" && !(d >= "2026-09-23" && d <= "2026-09-26") ? day(d) : null) });
+    const jp = largestOwner(h).find((r) => r.market === "JP")!;
+    expect(jp.now).toBeNull();
+    expect(jp.change.why).toBe("not_collected");
+    expect(jp.change.caution).toBe(false);
+    expect(jp.change.detail).toBe("collected only since 20 Sep; 3 of 7 days read, so no owner is named (at least 4 needed)");
+    // The same window topOwnerAsOf refuses.
+    expect(topOwnerAsOf(h, "JP", TO)).toBeNull();
+    expect(largestOwner(h).find((r) => r.market === "US")!.now!.name).toBe("The Founders");
+  });
+
   it("withholds the change on the 30-day change's gates, amber", () => {
     const h = ledgerOf(FROM, TO, { US: (d) => (d >= "2026-08-24" && d <= "2026-08-28" ? null : day(d)) });
     const us = largestOwner(h).find((r) => r.market === "US")!;
