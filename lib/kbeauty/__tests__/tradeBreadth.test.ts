@@ -187,6 +187,7 @@ describe("contributions — pp of World growth, with an exact residual", () => {
     expect(c.slots.find((s) => s.key === "ME")!.pp).toBeNull();
     expect(c.slots[c.slots.length - 1].label).toBe("Rest of world + blocs not read (Middle East, Russia & Central Asia)");
     expect(residualLabel([])).toBe("Rest of world");
+    expect(residualLabel([{ label: "Middle East", why: "unread" }, { label: "EU-27", why: "break" }])).toBe("Rest of world + blocs not drawn (Middle East: not read; EU-27: not comparable)");
   });
 
   it("names the largest contributor only when World rose more than 1% and every bloc is read", () => {

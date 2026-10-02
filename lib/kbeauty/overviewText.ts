@@ -29,6 +29,7 @@ import {
   topOwnerAsOf,
 } from "./overview";
 import { describeMovement } from "./shelfLede";
+import { breadthText } from "./signalsText";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
@@ -132,7 +133,7 @@ export function breadthLine(d: DemandRead | null): { text: string; chip: Quality
         title: `Not read in full for the three months to ${month} or the same months a year earlier, so not counted: ${andList(b.slots.filter((s) => b.unread.includes(s.key)).map((s) => s.label))}. An unread destination is never counted as falling.`,
       }
     : null;
-  if (b.state !== "ok") return { text: `No breadth reading for ${month}: World is not read in full for both windows.`, chip };
+  if (b.state !== "ok") return { text: breadthText(b).text, chip };
   if (b.thin) return { text: `Too few destinations read for a breadth reading in ${month}.`, chip };
   const c = d.contributions;
   const largest = c?.largest && c.world.pct != null ? `; largest contributor: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}` : "";

@@ -714,6 +714,9 @@ describe("Release 2: the Exports tile's breadth line", () => {
     const thin = { ...d, breadth: { ...d.breadth!, thin: true } };
     expect(breadthLine(thin)!.text).toBe("Too few destinations read for a breadth reading in Aug 2026.");
     expect(breadthLine({ ...d, breadth: undefined })).toBeNull();
+    expect(breadthLine({ ...d, breadth: { ...d.breadth!, state: "world_unread" } })!.text).toBe(
+      "World is not read in full for the 3 months to Aug 2026 or the same months a year earlier, so there is no breadth reading.",
+    );
   });
 
   it("puts the bloc sentence in the tile's limit", () => {

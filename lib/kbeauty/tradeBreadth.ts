@@ -215,9 +215,18 @@ export interface Contributions {
 
 const NAMED_BLOCS = BLOCK_SLOTS.filter((k) => k !== "ROW");
 
-/** "Rest of world", or "Rest of world + blocs not read (Middle East, Russia & Central Asia)". */
-export function residualLabel(notRead: { label: string }[]): string {
-  return notRead.length ? `Rest of world + blocs not read (${notRead.map((n) => n.label).join(", ")})` : "Rest of world";
+const NOT_DRAWN_WORD: Partial<Record<Why, string>> = { break: "not comparable", no_prior: "no prior on the axis" };
+
+/**
+ * "Rest of world", or "Rest of world + blocs not read (Middle East, Russia &
+ * Central Asia)" — and, should a bloc be folded in for any other reason, each
+ * named with it: "Rest of world + blocs not drawn (Middle East: not read;
+ * EU-27: not comparable)".
+ */
+export function residualLabel(notRead: { label: string; why?: Why }[]): string {
+  if (!notRead.length) return "Rest of world";
+  if (notRead.every((n) => !n.why || n.why === "unread")) return `Rest of world + blocs not read (${notRead.map((n) => n.label).join(", ")})`;
+  return `Rest of world + blocs not drawn (${notRead.map((n) => `${n.label}: ${n.why && n.why !== "unread" ? (NOT_DRAWN_WORD[n.why] ?? n.why) : "not read"}`).join("; ")})`;
 }
 
 function contributionsCore(cube: BasisCube, periods: Period[], end: number, len: number, bucket: BucketOrTotal): Omit<Contributions, "ghost"> {
