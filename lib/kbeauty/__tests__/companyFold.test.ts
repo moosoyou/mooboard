@@ -360,6 +360,25 @@ describe("the ODM path", () => {
     expect(f.secondary!.mix!.marketGrowth).toBeCloseTo(0.1, 12);
     expect(f.secondary!.markets).toHaveLength(1);
   });
+
+  it("carries Genic's Skincare + Functional & sun care + Sheet masks comparison as a labelled secondary beside the default", () => {
+    const g = { bucket: { skincare: 1.2, functional: 1.2, sheet_masks: 1.2, makeup: 2.0, other: 2.0 } };
+    const f = foldCompany({ driver: driverById("genic")!, market: ctxOf(g), fx: FLAT_FX });
+    // The default stays all cosmetics to the World — here pulled up by makeup and other.
+    expect(f.mix!.marketGrowth).toBeGreaterThan(0.3);
+    expect(f.readsAs!.text).toMatch(/^Genic's Korea-entity revenue .*Korea's total cosmetics exports to the World/);
+    expect(f.secondary!.label).toMatch(/Skincare, Functional & sun care and Sheet masks/);
+    expect(f.secondary!.mix!.marketGrowth).toBeCloseTo(0.2, 12);
+    expect(f.secondary!.markets.map((m) => m.lineId)).toEqual(["parent"]);
+    // Same company growth on both, so the context difference is the default's plus the market gap.
+    expect(f.secondary!.mix!.outgrowthPp! - f.mix!.outgrowthPp!).toBeCloseTo((f.mix!.marketGrowth! - 0.2) * 100, 9);
+  });
+
+  it("withholds a context comparison with the default when Korea Customs is unavailable", () => {
+    const f = foldCompany({ driver: driverById("genic")!, market: null, marketUnavailable: "not connected", fx: FLAT_FX });
+    expect(f.mix!.marketGrowth).toBeNull();
+    expect(f.secondary!.mix!.marketGrowth).toBeNull();
+  });
 });
 
 describe("iFamily SC — not disclosed", () => {

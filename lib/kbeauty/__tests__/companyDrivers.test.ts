@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { COMPANY_DRIVERS, driverById, type CompanyDriver } from "../companyDrivers";
 import { BASKET_MEMBERS } from "../equityBasket";
 import { BASES } from "../tradeCodes";
@@ -220,7 +222,37 @@ describe("the ODM rule", () => {
     const cnc = driverById("cnc-intl")!;
     expect(cnc.secondary?.label).toMatch(/Makeup/);
     expect(cnc.secondary!.categories.groups.flatMap((g) => g.buckets)).toEqual(["makeup"]);
-    expect(odms.filter((d) => d.secondary).map((d) => d.companyId)).toEqual(["cnc-intl"]);
+    expect(odms.filter((d) => d.secondary).map((d) => d.companyId)).toEqual(["cnc-intl", "genic"]);
+  });
+
+  it("carries Genic's own categories — Skincare + Functional & sun care + Sheet masks — as a labelled secondary, not the default", () => {
+    const g = driverById("genic")!;
+    expect(g.secondary?.label).toBe("Skincare, Functional & sun care and Sheet masks exports (context)");
+    // One summed group: how the hydrogel volume splits between Skincare and Functional is not disclosed.
+    expect(g.secondary!.categories.groups).toHaveLength(1);
+    expect(g.secondary!.categories.groups[0].buckets).toEqual(["skincare", "functional", "sheet_masks"]);
+    expect(g.secondary!.categories.groups[0].weight).toBeUndefined();
+    // The PRIMARY comparison is still the ODM default: the Korea entity against all cosmetics to the World.
+    expect(new Set(g.categories.groups.filter((x) => x.compared).flatMap((x) => x.buckets))).toEqual(BUCKET_KEYS);
+    expect(g.lines.find((l) => l.id === "parent")!.regions).toEqual(["WORLD"]);
+    expect(g.categories.rationale).toMatch(/World default is kept so every ODM is read on one rule/);
+    expect(g.categories.rationale).toMatch(/carried beside it as a labelled context comparison\.$/);
+    expect(g.categories.rationale).not.toMatch(/it is not used/);
+  });
+
+  it("words and shows every context comparison the same way", () => {
+    const withSecondary = COMPANY_DRIVERS.filter((d) => d.secondary);
+    for (const d of withSecondary) {
+      expect(d.kind, d.companyId).toBe("odm");
+      expect(d.secondary!.label, d.companyId).toMatch(/ exports \(context\)$/);
+      expect(d.secondary!.note, d.companyId).toMatch(/ Context beside the ODM default, not a replacement for it\.$/);
+      expect(d.secondary!.categories.rationale, d.companyId).toMatch(/, shown as context only\.$/);
+      expect(d.secondary!.categories.groups.every((x) => x.compared && x.buckets.length > 0), d.companyId).toBe(true);
+    }
+    // One block in the card renders whichever company carries one — no company is special-cased.
+    const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
+    expect(panel).toMatch(/Context, not the default: \{f\.secondary\.label\}/);
+    expect(panel).not.toMatch(/companyId === "(cnc-intl|genic)"/);
   });
 
   it("compares Cosmecca's Korean entities net of the sales between them", () => {
@@ -311,6 +343,42 @@ describe("what the derivation notes say", () => {
     expect(jp.note).toContain("Other Japan sales fell about 19%");
   });
 
+  it("Genic: the context note's shares are the H1 2026 product table's", () => {
+    // H1 2026 half-year report, II.4 품목별 매출 현황 (₩ thousand).
+    const t = { face: 62_884_316, eye: 3_417_985, essenceMasks: 4_259_307, skincare: 6_054_045, total: 78_566_375 };
+    const pct = (v: number) => ((v / t.total) * 100).toFixed(1);
+    const note = driverById("genic")!.secondary!.note;
+    expect(note).toContain(`Hydrogel masks are ${pct(t.face + t.eye)}% of revenue (face ${pct(t.face)}%, eye patches ${pct(t.eye)}%; H1 2026)`);
+    expect(note).toContain(`Essence sheet masks (${pct(t.essenceMasks)}%)`);
+    expect(note).toContain(`other skincare (${pct(t.skincare)}%)`);
+    // The table's total is the declared revenue.
+    expect(t.total / 1000).toBeCloseTo(driverById("genic")!.total.current, 0);
+  });
+
+  it("APR: the period note's two Asia readings are the 2Q line's own and the deck's 1H residual", () => {
+    const apr = driverById("apr")!;
+    const asia = apr.lines.find((l) => l.id === "asia")!;
+    const korea = apr.lines.find((l) => l.id === "korea")!;
+    // 1Q26 deck p.7 (1Q26 / 1Q25 total and Korea) and 2Q26 deck p.8, the 1H appendix (North America, Europe, Other), ₩mn.
+    const q1 = { total: { current: 593_356, prior: 266_033 }, korea: { current: 65_291, prior: 77_363 } };
+    const h1Printed = { current: 647_849 + 228_856 + 98_633, prior: 179_701 + 49_475 + 29_411 };
+    const h1Asia = {
+      current: q1.total.current + apr.total.current - (q1.korea.current + korea.current) - h1Printed.current,
+      prior: q1.total.prior + apr.total.prior - (q1.korea.prior + korea.prior) - h1Printed.prior,
+    };
+    expect(h1Asia).toEqual({ current: 256_945, prior: 183_768 });
+    const fmt = (g: number) => `+${(g * 100).toFixed(1)}%`;
+    expect(fmt(h1Asia.current / h1Asia.prior - 1)).toBe("+39.8%");
+    expect(fmt(asia.current / asia.prior - 1)).toBe("+14.5%");
+    expect(apr.periodNote).toContain(`1H ${fmt(h1Asia.current / h1Asia.prior - 1)} against 2Q ${fmt(asia.current / asia.prior - 1)}`);
+    expect(apr.periodNote).toMatch(/^Compared quarter on quarter, 2Q26 against 2Q25: the only period the deck discloses on one regional taxonomy for every region/);
+    expect([apr.current.label, apr.prior.label]).toEqual(["2Q26", "2Q25"]);
+    // The Asia line's own note carries the same two figures.
+    expect(asia.note).toMatch(/2Q is \+14\.5%, while 1H .*₩183\.8bn → ₩256\.9bn\) is \+39\.8%/);
+    // A neutral note: no verdict on which period is right.
+    expect(apr.periodNote).not.toMatch(/better|worse|correct|misleading|understate|overstate|strong|weak/i);
+  });
+
   it("VT: Russia/CIS names the deck's African countries it may hold outside the region", () => {
     const ru = driverById("vt")!.lines.find((l) => l.id === "russia_cis")!;
     expect(ru.regions).toEqual(["RUCA"]);
@@ -321,7 +389,7 @@ describe("what the derivation notes say", () => {
 describe("what the public text does not claim", () => {
   it("no line note, caveat or rationale names an unnamed customer or a pending internal decision", () => {
     all((d) => {
-      const text = [...d.lines.map((l) => l.note), ...d.caveats, d.categories.rationale].join(" ");
+      const text = [...d.lines.map((l) => l.note), ...d.caveats, d.categories.rationale, d.secondary?.note ?? "", d.periodNote ?? ""].join(" ");
       expect(text, d.companyId).not.toMatch(/Biodance;|links it to Biodance|the user|do not swap/);
     });
   });

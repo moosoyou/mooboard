@@ -80,11 +80,11 @@ import type { SeriesKey } from "./tradeRegions";
  * all-cosmetics exports to the United States. The Overview limit
  * (overviewText.odmClause) and the card note (companiesView.odmNote) are
  * built from the compared lines' regions for that reason.
- * C&C International carries Makeup exports as a SECONDARY, labelled context
- * comparison (98% of its revenue is colour cosmetics); Genic's mask-specialist
- * basket is recorded in its rationale but not used. Whether to depart from the
- * ODM default for Genic is an open decision for the board's owner — the card
- * says only that the basket is not used, so every ODM is read on one rule.
+ * Two ODMs also carry a SECONDARY, labelled context comparison in their own
+ * categories, beside the default and never replacing it (agreed 2026-10-02):
+ * C&C International against Makeup exports (98% of its revenue is colour
+ * cosmetics), and Genic against Skincare + Functional & sun care + Sheet
+ * masks (84% of its revenue is hydrogel masks, declared under 3304.99).
  *
  * NO COMPOSITE SCORE, NO VERDICT. The fold returns numbers and templated
  * sentences; whether an outgrowth is good news is the reader's call.
@@ -182,12 +182,16 @@ export interface CompanyDriver {
   prior: MonthSpan;
   /** What the lines are and how both periods were put on one basis. */
   basis: string;
+  /** Why this period, where another disclosed period would read differently —
+   *  shown in the driver card as a neutral note (APR: 2Q, not 1H). */
+  periodNote?: string;
   /** KRW mn. Lines sum to these (within rounding). */
   total: { current: number; prior: number };
   regionalSplit: "disclosed" | "not_disclosed";
   lines: RevenueLine[];
   categories: CategoryBasis;
-  /** A labelled context comparison beside the default (C&C: Makeup). */
+  /** A labelled context comparison beside the default, in the company's own
+   *  categories (C&C: Makeup; Genic: Skincare + Functional & sun care + Sheet masks). */
   secondary?: { label: string; note: string; categories: CategoryBasis };
   sources: CompanySource[];
   confidence: Confidence;
@@ -239,6 +243,12 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     // the Asia note — so the choice is stated rather than hidden.
     current: Q2_26,
     prior: Q2_25,
+    // 1H Asia is the residual of the 1H totals (1Q + 2Q: ₩1,360,889mn and
+    // ₩593,768mn) less Korea (1Q + 2Q decks: ₩128,606mn and ₩151,413mn) and
+    // the 1H North America, Europe and Other the 2Q26 deck prints on p.8:
+    // ₩256,945mn against ₩183,768mn. Pinned by companyDrivers.test.ts.
+    periodNote:
+      "Compared quarter on quarter, 2Q26 against 2Q25: the only period the deck discloses on one regional taxonomy for every region (2Q25 restated onto the 2Q26 five-region table). The half-year reads Asia differently: 1H +39.8% against 2Q +14.5% (1H Asia is derived: the half-year total less Korea and the 1H North America, Europe and Other the deck prints).",
     basis:
       "IR deck 'sales by region' (지역별 매출), consolidated, preliminary and unaudited; both quarters in one table, 2Q25 restated by the company onto the 2Q26 five-region taxonomy. Restating 2025 for IFRS 18 did not change revenue (2Q25 total equals the original preliminary filing). Whether regions follow customer location or ship-to destination is not stated. Overseas sales go through overseas subsidiaries and distributors; the split between them is not disclosed.",
     total: { current: 767_533, prior: 327_735 },
@@ -337,7 +347,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "IFRS 18 early adoption, 2025 restated", url: APR_DECK_2Q26, where: "2Q26 IR deck p.2" },
       { what: "2Q26 preliminary results (Q2 ₩767,533mn)", url: dart("20260805800100"), where: "연결재무제표기준영업(잠정)실적, table 1" },
       { what: "2Q25 preliminary results as first filed (₩327,735mn)", url: dart("20250806800043"), where: "연결재무제표기준영업(잠정)실적, table 1" },
-      { what: "1Q26 deck, older taxonomy (US, Japan, Greater China, Korea 1Q25/1Q26)", url: APR_DECK_1Q26, where: "1Q26 IR deck p.7" },
+      { what: "1Q26 deck, older taxonomy (US, Japan, Greater China, Korea and the total, 1Q25/1Q26)", url: APR_DECK_1Q26, where: "1Q26 IR deck p.7" },
       { what: "H1 2026 half-year report: export channels, product table, subsidiaries", url: dart("20260814002503"), where: "II-2, II-4, XII" },
       { what: "H1 2025 half-year report: 1H25 domestic sales ₩149,964mn", url: dart("20250814001828"), where: "II-4" },
     ],
@@ -1838,11 +1848,20 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ],
     categories: {
       groups: [{ id: "all", label: "All cosmetics", buckets: ALL_BUCKETS, compared: true }],
-      rationale: `${ODM_RATIONALE} Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks are declared under 3304.99 (Skincare, or Functional with a claim), not the sheet-mask line; a Skincare + Functional & sun care + Sheet masks basket would fit Genic better; it is not used, so every ODM is read on one rule.`,
+      rationale: `${ODM_RATIONALE} Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks are declared under 3304.99 (Skincare, or Functional with a claim), not the sheet-mask line. The World default is kept so every ODM is read on one rule; a Skincare + Functional & sun care + Sheet masks basket, which fits its products better, is carried beside it as a labelled context comparison.`,
+    },
+    secondary: {
+      label: "Skincare, Functional & sun care and Sheet masks exports (context)",
+      note:
+        "Hydrogel masks are 84.4% of revenue (face 80.0%, eye patches 4.4%; H1 2026) and are declared under 3304.99: Skincare, or Functional & sun care with an MFDS functional claim, which the filing states for its own Cellderma line. How the ODM volume splits between the two is not disclosed, so they are summed, and Functional & sun care also carries sunscreens, which Genic does not make. Essence sheet masks (5.4%) are the Sheet masks line and other skincare (7.7%) is Skincare. Makeup and Other cosmetics are left out: the product table lists neither. Context beside the ODM default, not a replacement for it.",
+      categories: {
+        groups: [{ id: "masks_skincare", label: "Hydrogel and sheet masks, skincare", buckets: ["skincare", "functional", "sheet_masks"], compared: true }],
+        rationale: "Genic's own categories (its hydrogel-mask specialism), shown as context only.",
+      },
     },
     sources: [
       { what: "Separate and consolidated revenue; regional note; customer A with its prior-period comparative", url: dart("20260813001174"), where: "H1 2026 half-year report: income statement, note 4(3), note 4(5)" },
-      { what: "Product lines, exports, customers", url: dart("20260813001174"), where: "H1 2026 half-year report, II.4" },
+      { what: "Product lines (shares of revenue), exports, customers", url: dart("20260813001174"), where: "H1 2026 half-year report, II.4 (품목별 매출 현황)" },
       { what: "H1 2025 product lines, exports, customers", url: dart("20250814002438"), where: "H1 2025 half-year report, II.4" },
     ],
     confidence: "verified",

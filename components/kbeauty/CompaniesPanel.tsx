@@ -616,6 +616,8 @@ function DriverCard({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
 
       <Section title={`Revenue lines as disclosed · ${f.current.label} vs ${f.prior.label}`}>
         <p className="max-w-[110ch] text-label leading-snug text-text-faint">{r.basis}</p>
+        {/* Why this period, where another would read differently (APR: 2Q, not 1H). Neutral, not amber: it is the stated choice, not a situational warning. */}
+        {r.periodNote && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{r.periodNote}</p>}
         {odm && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{odmNote(f)}</p>}
         <LinesTable e={e} totals={totals} />
       </Section>
