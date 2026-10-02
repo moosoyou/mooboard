@@ -1,5 +1,6 @@
 "use client";
 
+import type { MouseEvent } from "react";
 import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
@@ -24,14 +25,17 @@ import type { ShelfCapture } from "@/lib/kbeauty/shelf";
  * components; besides where they are reached from, the one change is that
  * History holds back a ladder until one of its markets has MIN_HISTORY_DAYS
  * banked days (historyNodes.ts).
+ *
+ * Each view is a link to its own address (`viewLink`, from KBeautyBoard), so
+ * Cmd/Ctrl-click opens it in a new tab and a plain click moves in place.
  */
 export function ShelfPanel({
   view,
-  setView,
+  viewLink,
   onSelect,
 }: {
   view: ShelfView;
-  setView: (v: ShelfView) => void;
+  viewLink: (v: ShelfView) => { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
   onSelect?: (symbol: string) => void;
 }) {
   const ladders = useLadders();
@@ -42,22 +46,21 @@ export function ShelfPanel({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-1.5">
-        <div role="group" aria-label="Shelf view" className="flex flex-wrap gap-1">
+        <nav aria-label="Shelf view" className="flex flex-wrap gap-1">
           {SHELF_VIEWS.map((v) => (
-            <button
+            <a
               key={v.id}
-              type="button"
+              {...viewLink(v.id)}
               title={v.title}
-              aria-pressed={view === v.id}
-              onClick={() => setView(v.id)}
-              className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors ${
+              aria-current={view === v.id ? "page" : undefined}
+              className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${
                 view === v.id ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"
               }`}
             >
               {v.label}
-            </button>
+            </a>
           ))}
-        </div>
+        </nav>
         <span className="ml-auto hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint sm:inline">
           {latestPair
             ? ladders.data?.source === "banked"

@@ -40,8 +40,9 @@ import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRo
  *
  * ACCESSIBLE AS A MODAL DIALOG: `role="dialog"` with `aria-modal`, focus moved
  * in on open and returned to the control that opened it on close, Tab and
- * Shift+Tab wrapped inside (`focusWrap`), Escape closes from anywhere. On a
- * phone it is a full-screen sheet; from `sm` up a right-hand panel.
+ * Shift+Tab wrapped inside (`focusWrap`), Escape closes from anywhere, and so
+ * do Back and Forward. On a phone it is a full-screen sheet; from `sm` up a
+ * right-hand panel.
  */
 
 const FOCUSABLE =
@@ -111,6 +112,15 @@ function Dialog({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [dispatch]);
+
+  // Back and Forward close it. The tabs are addresses, so Back moves the tab
+  // behind the sheet; left open, the sheet hid that move — on a phone, where
+  // it is full-width, Back looked like it did nothing.
+  useEffect(() => {
+    const onPop = () => dispatch({ type: "close" });
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, [dispatch]);
 
   // A new profile or section starts at its top, not wherever the last one

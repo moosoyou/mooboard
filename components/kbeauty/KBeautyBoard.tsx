@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { OverviewPanel } from "./OverviewPanel";
 import { ShelfPanel } from "./ShelfPanel";
@@ -9,8 +9,17 @@ import { CompaniesPanel } from "./CompaniesPanel";
 import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
 import { ReferenceProvider, type ReferenceApi } from "./ReferenceLinks";
-import { parseMaintFlag, visibleTabs, type BoardTab, type ShelfView } from "@/lib/kbeauty/boardTabs";
-import { boardRouteFor, hrefForKBeauty, KBEAUTY_ROUTES, type KBeautyRoute } from "@/lib/kbeauty/routeState";
+import { MaintFlag } from "./MaintFlag";
+import { DEFAULT_SHELF_VIEW, parseMaintFlag, visibleTabs, type BoardTab, type ShelfView } from "@/lib/kbeauty/boardTabs";
+import {
+  boardRouteFor,
+  canonicalHref,
+  hrefForKBeauty,
+  isPlainClick,
+  kbeautyPrefetchPaths,
+  parseKBeautyRoute,
+  type KBeautyRoute,
+} from "@/lib/kbeauty/routeState";
 import {
   INITIAL_REFERENCE,
   referenceReducer,
@@ -36,49 +45,42 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  * /kbeauty/exports …; lib/kbeauty/routeState.ts): derived from usePathname()
  * and moved with router.push (see `go` for why not raw history.pushState), so
  * Back and Forward step between them — after a refresh too — and a deep link
- * or a refresh opens the exact view. The board is rendered by
- * app/kbeauty/layout.tsx, so a move does not remount it.
+ * or a refresh opens the exact view. The tabs and the Shelf views are links
+ * to those addresses, so Cmd/Ctrl-click and "open in new tab" work; a plain
+ * click moves in place. The board is rendered by app/kbeauty/layout.tsx, so a
+ * move does not remount it.
  *
  * The Equity index tab is gone (Companies replaces it, and its sub-basket
  * panel with it); its route, fold and hook stay, because the Overview's
  * stocks tile and the Companies tab are built on them.
  */
 
-/**
- * The maintainers flag, read from the URL after hydration.
- *
- * Not `useSearchParams`: on a prerendered route it forces the tree up to the
- * nearest Suspense boundary to render on the client, and the dashboard is
- * deliberately path-only (as components/Dashboard.tsx routes it). The server snapshot is
- * "off", so the flag can only ever ADD the maintainers' tab after load —
- * never render one into a reader's HTML.
- */
-function subscribeToLocation(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  return () => window.removeEventListener("popstate", onChange);
-}
-function useMaintFlag(): boolean {
-  return useSyncExternalStore(
-    subscribeToLocation,
-    () => parseMaintFlag(window.location.search),
-    () => false,
-  );
-}
-
 export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void }) {
-  const maint = useMaintFlag();
+  // The maintainers' flag, from MaintFlag (mounted below, under Suspense):
+  // null until it has been read — on the server and through hydration, so
+  // a reader's HTML never carries the maintainers' tab — then true or false,
+  // updated on every navigation.
+  const [maint, setMaint] = useState<boolean | null>(null);
   const pathname = usePathname();
   const { tab, view: shelfView } = boardRouteFor(pathname, maint);
   const [ref, dispatch] = useReducer(referenceReducer, INITIAL_REFERENCE);
-  const tabs = visibleTabs(maint);
+  const tabs = visibleTabs(maint === true);
 
-  // The Shelf view last shown, so leaving the Shelf tab and coming back
-  // returns to it (the tab button and an Overview link without a view go
-  // there). A ref, read only when a button is clicked.
-  const lastShelfView = useRef<ShelfView>(shelfView);
+  // The Shelf view last shown or asked for, so leaving the Shelf tab and
+  // coming back returns to it (the Shelf tab's link and an Overview link
+  // without a view go there). Updated when it is asked for — at click time,
+  // in `go`, and on Back/Forward below — not in an effect after the move
+  // commits: a click on the Shelf tab while a view move was still in flight
+  // reopened the older view.
+  const [lastShelfView, setLastShelfView] = useState<ShelfView>(shelfView);
   useEffect(() => {
-    if (tab === "shelf") lastShelfView.current = shelfView;
-  }, [tab, shelfView]);
+    const onPop = () => {
+      const r = parseKBeautyRoute(window.location.pathname);
+      if (r.tab === "shelf") setLastShelfView(r.view ?? DEFAULT_SHELF_VIEW);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // One history entry per move, through the Next router — NOT raw
   // window.history.pushState. Next's patched pushState copies the CURRENT
@@ -92,29 +94,56 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // move is not a new page.
   //
   // The flag and the current address are read LIVE at click time, not from
-  // this render's closure, so two quick clicks never build on a stale URL;
-  // a click on what is already shown adds nothing to the history.
+  // this render's closure, so two quick clicks never build on a stale URL.
+  // A click on where the board already is — or on where a move still in
+  // flight is going — adds nothing; compared as canonical addresses, so the
+  // explicit /kbeauty/shelf/today is the same place as /kbeauty/shelf. A
+  // click back to the current address while another move is in flight is
+  // honoured, not dropped as "already here" (the URL only changes when the
+  // move commits, 20–130 ms later).
   const router = useRouter();
+  const pendingHref = useRef<string | null>(null);
+  useEffect(() => {
+    pendingHref.current = null;
+  }, [pathname, maint]);
   const go = useCallback(
     (to: KBeautyRoute) => {
+      if (to.tab === "shelf") setLastShelfView(to.view ?? DEFAULT_SHELF_VIEW);
       const href = hrefForKBeauty(to, parseMaintFlag(window.location.search));
-      if (href === window.location.pathname + window.location.search) return;
+      if (href === (pendingHref.current ?? canonicalHref(window.location.pathname, window.location.search))) return;
+      pendingHref.current = href;
       router.push(href, { scroll: false });
     },
     [router],
   );
 
   // The addresses are static and their pages render nothing, so prefetching
-  // them all is cheap and keeps a move as instant as the old in-page switch
-  // (an un-prefetched route waits for the server before it commits).
+  // them all is cheap (in production; `next dev` never prefetches) and keeps
+  // a move as instant as the old in-page switch (an un-prefetched route waits
+  // for the server before it commits). Plain paths only, once the flag is
+  // known — see kbeautyPrefetchPaths for why never the flagged ones.
   useEffect(() => {
-    for (const r of KBEAUTY_ROUTES) if (r.tab !== "unmapped" || maint) router.prefetch(hrefForKBeauty(r, maint));
+    if (maint === null) return;
+    for (const path of kbeautyPrefetchPaths(maint)) router.prefetch(path);
   }, [router, maint]);
   const openTab = useCallback(
-    (t: BoardTab, view?: ShelfView) => go(t === "shelf" ? { tab: t, view: view ?? lastShelfView.current } : { tab: t }),
-    [go],
+    (t: BoardTab, view?: ShelfView) => go(t === "shelf" ? { tab: t, view: view ?? lastShelfView } : { tab: t }),
+    [go, lastShelfView],
   );
-  const setShelfView = useCallback((v: ShelfView) => go({ tab: "shelf", view: v }), [go]);
+  // A tab or a Shelf view as a link: its address as the href, so the browser
+  // can open it in a new tab, and a plain click moves in place through `go`.
+  const linkTo = useCallback(
+    (to: KBeautyRoute) => ({
+      href: hrefForKBeauty(to, maint === true),
+      onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        go(to);
+      },
+    }),
+    [go, maint],
+  );
+  const shelfViewLink = useCallback((v: ShelfView) => linkTo({ tab: "shelf", view: v }), [linkTo]);
 
   // At 375px the strip scrolls, and a tab opened from an Overview tile link
   // (Companies, the last) can be the active one while sitting off-screen.
@@ -148,6 +177,9 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
 
   return (
     <ReferenceProvider value={api}>
+      <Suspense fallback={null}>
+        <MaintFlag onRead={setMaint} />
+      </Suspense>
       <div className="flex h-full flex-col overflow-hidden">
         <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 sm:px-4">
           {/* The tabs scroll on a narrow screen; the Reference button sits
@@ -157,18 +189,17 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               letters as the cue that the strip scrolls. */}
           <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             {tabs.map((t) => (
-              <button
+              <a
                 key={t.id}
-                type="button"
-                onClick={() => openTab(t.id)}
+                {...linkTo(t.id === "shelf" ? { tab: "shelf", view: lastShelfView } : { tab: t.id })}
                 aria-current={tab === t.id ? "page" : undefined}
                 title={t.maintOnly ? "Maintainers only — the review queue the universe map is curated from" : undefined}
-                className={`shrink-0 rounded px-1.5 py-0.5 text-data font-semibold uppercase tracking-wide transition-colors sm:px-2 sm:tracking-wider ${
+                className={`shrink-0 rounded px-1.5 py-0.5 text-data font-semibold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 sm:px-2 sm:tracking-wider ${
                   t.maintOnly ? "border border-dashed border-border " : ""
                 }${tab === t.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"}`}
               >
                 {t.label}
-              </button>
+              </a>
             ))}
           </nav>
           {(tab === "exports" || tab === "unmapped") && (
@@ -192,7 +223,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {tab === "overview" && (
             <OverviewPanel onOpen={openTab} onSelect={onSelect} />
           )}
-          {tab === "shelf" && <ShelfPanel view={shelfView} setView={setShelfView} onSelect={onSelect} />}
+          {tab === "shelf" && <ShelfPanel view={shelfView} viewLink={shelfViewLink} onSelect={onSelect} />}
           {tab === "exports" && <ExportsPanel />}
           {tab === "companies" && <CompaniesPanel onSelect={onSelect} />}
           {tab === "unmapped" && <UnmappedPanel />}

@@ -185,12 +185,15 @@ tape, catalysts).
   `/kbeauty/shelf[/today|movement|history|distributor]`, `/kbeauty/exports`,
   `/kbeauty/companies` — so Back and Forward move between them, a link opens
   the exact view and a refresh keeps it (the whole workspace stays noindex). The
+  tabs and Shelf views are links, so Cmd/Ctrl-click opens one in a new tab; any
+  other address under `/kbeauty` is a 404. The
   **Reference** drawer opens from the board header or by clicking any company
   or brand **name** — a ticker still opens the price chart — and holds each
   company's profile (owner chain, brands, listing, confidence, sources, review
   date), a search over the whole map, and *About the data*: what each source
   measures, its cadence and lag, and its limits. It is a modal sheet:
-  full-screen on a phone, Escape closes, focus stays inside until it does.
+  full-screen on a phone, Escape or Back closes it, focus stays inside until it
+  does.
   **For maintainers:** the Unmapped review queue — ranked SKUs whose brand the
   map does not know yet — is curation, not a finding, so it is off the tab
   bar; open **`/kbeauty?maint=1`** to show it as a fifth tab. The flag

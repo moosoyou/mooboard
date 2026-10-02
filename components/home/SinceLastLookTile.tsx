@@ -9,6 +9,7 @@ import { usePipelineChanges } from "@/lib/biopharma/usePipelineChanges";
 import { useMacroChanges } from "./useMacroChanges";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
+import { pathForKBeauty } from "@/lib/kbeauty/routeState";
 import { timeAgo } from "@/components/biopharma/trialChange/changeFormat";
 
 /**
@@ -93,7 +94,9 @@ export function SinceLastLookTile({ onOpen, className }: { onOpen: (path: string
       state: shelf.isPending ? "loading" : shelf.isError ? "error" : "ok",
       count: shelfCount,
       detail: shelfDetail,
-      path: "/kbeauty",
+      // The lane is a rank move between the latest two captures, so it opens
+      // the view of exactly that: Shelf · Movement, not the Overview.
+      path: pathForKBeauty({ tab: "shelf", view: "movement" }),
     });
     return out;
   }, [trials, pipeline.data, pipeline.isPending, pipeline.isError, macro, shelf.data, shelf.isPending, shelf.isError, sinceMs]);

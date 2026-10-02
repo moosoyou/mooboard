@@ -12,20 +12,26 @@
  *   /kbeauty/companies            Companies
  *   /kbeauty/unmapped             Unmapped — with ?maint=1 only; the Overview without it
  *
- * Path-only, like the rest of the dashboard (lib/biopharma/routeState.ts,
- * lib/heatmapRoute.ts): the board derives its state from usePathname() and
- * moves with router.push(href, { scroll: false }), as the Biopharma board
- * does — not raw history.pushState, whose entries carry the current page's
- * router tree and, after a refresh, froze the board when Back restored them.
- * There is no useSearchParams and no Suspense boundary, and a tab change does
- * not remount the board, which app/kbeauty/layout.tsx renders (the pages
- * under it render nothing). The one query parameter is the maintainers' flag
- * (boardTabs.ts), which is carried across every move so a maintainer does
- * not lose the Unmapped tab by clicking another one.
+ * These are the only addresses: each is prerendered, and any other path under
+ * /kbeauty is a 404 (dynamicParams = false in app/kbeauty/[...slug]/page.tsx).
+ *
+ * Path-first, like the rest of the dashboard (lib/biopharma/routeState.ts,
+ * lib/heatmapRoute.ts): the board derives the tab and view from
+ * usePathname() and moves with router.push(href, { scroll: false }), as the
+ * Biopharma board does — not raw history.pushState, whose entries carry the
+ * current page's router tree and, after a refresh, froze the board when Back
+ * restored them. A tab change does not remount the board, which
+ * app/kbeauty/layout.tsx renders (the pages under it render nothing). The one
+ * query parameter is the maintainers' flag (boardTabs.ts), which is carried
+ * across every move so a maintainer does not lose the Unmapped tab by
+ * clicking another one; the board reads it with useSearchParams in a reader
+ * of its own under Suspense (components/kbeauty/MaintFlag.tsx), so it follows
+ * every navigation while a reader's HTML never carries the flag's tab.
  *
  * Parsing never throws: an unknown tab falls back to the Overview, an
  * unknown Shelf view to Today, and anything after the last segment the
- * board defines is ignored (so a future deeper link degrades to its tab).
+ * board defines is ignored. The server never serves such a path (it is a
+ * 404), so these only guard the client against a path it did not build.
  *
  * Pinned by lib/kbeauty/__tests__/routeState.test.ts.
  */
@@ -34,6 +40,7 @@ import {
   DEFAULT_SHELF_VIEW,
   DEFAULT_TAB,
   MAINT_PARAM,
+  parseMaintFlag,
   resolveTab,
   SHELF_VIEWS,
   type BoardTab,
@@ -95,14 +102,30 @@ export function hrefForKBeauty(route: KBeautyRoute, maint: boolean): string {
 }
 
 /**
+ * The canonical address of a location: its parsed route plus the flag, so the
+ * two spellings of one view (/kbeauty/shelf/today and /kbeauty/shelf) are one
+ * place, and a click on the view already shown adds no history entry.
+ */
+export function canonicalHref(pathname: string, search: string): string {
+  return hrefForKBeauty(parseKBeautyRoute(pathname), parseMaintFlag(search));
+}
+
+/**
  * What the board renders for a pathname: the parsed route with the
  * maintainers' tab resolved — /kbeauty/unmapped without the flag renders
  * the Overview (boardTabs.resolveTab), as a stale or shared link must not
  * render a tab the bar does not offer.
+ *
+ * `maint` is null until the flag has been read (the server render and
+ * hydration). Only /kbeauty/unmapped depends on it, and there the tab is
+ * null — no panel — rather than the Overview: rendering the Overview first
+ * started its five data requests only to abort them a moment later when the
+ * flag turned out to be on. Every other address renders its tab at once.
  */
-export function boardRouteFor(pathname: string, maint: boolean): { tab: BoardTab; view: ShelfView } {
+export function boardRouteFor(pathname: string, maint: boolean | null): { tab: BoardTab | null; view: ShelfView } {
   const route = parseKBeautyRoute(pathname);
-  const tab = resolveTab(route.tab, maint);
+  if (maint === null && resolveTab(route.tab, false) !== route.tab) return { tab: null, view: DEFAULT_SHELF_VIEW };
+  const tab = resolveTab(route.tab, maint === true);
   return { tab, view: tab === "shelf" ? route.view ?? DEFAULT_SHELF_VIEW : DEFAULT_SHELF_VIEW };
 }
 
@@ -120,4 +143,28 @@ export function kbeautyStaticSlugs(): string[][] {
   const slugs = KBEAUTY_ROUTES.filter((r) => r.tab !== DEFAULT_TAB).map((r) => pathForKBeauty(r).split("/").filter(Boolean).slice(1));
   slugs.push(["shelf", SHELF_SEGMENT[DEFAULT_SHELF_VIEW]]);
   return slugs;
+}
+
+/**
+ * The addresses the board prefetches: every route's PLAIN path, without the
+ * maintainers' flag — the Unmapped address only while the flag is on.
+ *
+ * Plain on purpose. Next's route cache keeps one entry per path for these
+ * static pages whatever the query, together with the address it was fetched
+ * as, and a later move to that path takes that address. So a prefetch of
+ * /kbeauty?maint=1 made a plain link to /kbeauty (the header's K-Beauty
+ * button) land on /kbeauty?maint=1 — the flag came back by itself. A plain
+ * entry costs a flagged move nothing: it keeps its own query.
+ */
+export function kbeautyPrefetchPaths(maint: boolean): string[] {
+  return KBEAUTY_ROUTES.filter((r) => r.tab !== "unmapped" || maint).map(pathForKBeauty);
+}
+
+/**
+ * A click the board handles itself: the main button with no modifier key.
+ * Cmd/Ctrl-click, Shift-click and Alt-click are left to the browser, which
+ * opens the link's own href — a new tab, a new window, a download.
+ */
+export function isPlainClick(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }): boolean {
+  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }

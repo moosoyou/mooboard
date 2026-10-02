@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   SILICON2_PERIODS,
   SILICON2_SOURCE,
@@ -44,6 +44,9 @@ const MOVE: Record<RankedBrand["move"], { glyph: string; cls: string }> = {
 };
 
 
+/** Nothing to subscribe to: the date is read once per mount (see `today`). */
+const noSubscription = () => () => {};
+
 export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [lens, setLens] = useState<"brand" | "company">("brand");
 
@@ -67,10 +70,18 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
   // any sale or listing after it, while a blue ticker claims the brand can be
   // bought today. The ranking itself does not move with this date — it is
   // Silicon2's own table through 2Q26 — only who owns each brand does.
-  const today = todayIso();
+  //
+  // Read in the browser only (null on the server and through hydration):
+  // this view's page is prerendered at build time, so a date read during
+  // render baked the BUILD date's owners — a blue ticker among them — into
+  // the HTML, to be served as today's until the next deploy and then
+  // corrected only after hydration. Until the date is known, no owner is
+  // shown at all.
+  const today = useSyncExternalStore(noSubscription, todayIso, () => null);
 
-  /** brand → resolution, computed once. */
+  /** brand → resolution, computed once the date is known; null until then. */
   const resolved = useMemo(() => {
+    if (today === null) return null;
     const m = new Map<string, BrandResolution | null>();
     for (const b of silicon2Universe()) m.set(b, resolveBrand(idx, b, today));
     return m;
@@ -78,8 +89,9 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
 
   const periods = useMemo(() => allPeriods(), []);
 
-  /** Company roll-up across all periods. */
+  /** Company roll-up across all periods (none until owners are resolved). */
   const companies = useMemo(() => {
+    if (resolved === null) return [];
     const acc = new Map<
       string,
       {
@@ -137,7 +149,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
       .sort((a, b) => b.latestSlots - a.latestSlots || a.best - b.best);
   }, [resolved, periods]);
 
-  const unmappedCount = [...resolved.values()].filter((r) => !r).length;
+  const unmappedCount = resolved ? [...resolved.values()].filter((r) => !r).length : 0;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -173,7 +185,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
             onClick={() => setLens("company")}
             className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${lens === "company" ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
           >
-            By company · {companies.length}
+            By company{resolved && ` · ${companies.length}`}
           </button>
         </div>
       </header>
@@ -199,14 +211,15 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                   </td>
                   {periods.map(({ period, brands }) => {
                     const rb = brands[rank - 1];
-                    const res = resolved.get(rb.brand) ?? null;
+                    const known = resolved !== null;
+                    const res = resolved?.get(rb.brand) ?? null;
                     // ONLY the company's OWN ticker. `res.tickers` also carries
                     // read-through (ODM/distributor) tickers, and rendering one
                     // here would show an unlisted owner as though it were
                     // listed — under its manufacturer's code. ODM links are
                     // manufacturing margin, never ownership.
-                    const { ticker } = exposureOf(res);
-                    const rail = railShadow(res ? res.expression : "unresolved");
+                    const { ticker } = known ? exposureOf(res) : { ticker: undefined };
+                    const rail = known ? railShadow(res ? res.expression : "unresolved") : undefined;
                     return (
                       <td
                         key={period}
@@ -222,7 +235,11 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                           </span>
                         </div>
                         <div className="mt-px flex items-baseline gap-1 text-meta">
-                          {res ? (
+                          {!known ? (
+                            // Owner not resolved yet (see `today`): hold the
+                            // line's height, claim nothing.
+                            <span aria-hidden>&nbsp;</span>
+                          ) : res ? (
                             <>
                               <CompanyName id={res.company.id} className="truncate text-text-faint">
                                 {res.company.nameEn}

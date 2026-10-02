@@ -88,15 +88,36 @@ describe("the maintainers flag", () => {
       expect(parseMaintFlag(off), off).toBe(false);
   });
 
-  it("is read on the client after hydration, never with useSearchParams, and is off on the server", () => {
+  it("is unknown on the server and through hydration, so a reader's HTML never carries the maintainers' tab", () => {
     const src = read("components/kbeauty/KBeautyBoard.tsx");
-    expect(src).not.toMatch(/useSearchParams\s*\(|import[^;]*\buseSearchParams\b/);
-    expect(src).toMatch(/parseMaintFlag\(window\.location\.search\)/);
-    // The server snapshot: a reader's HTML can never carry the maintainers' tab.
-    expect(src).toMatch(/useSyncExternalStore\([\s\S]*?\(\) => false,?\s*\)/);
-    expect(src).toMatch(/visibleTabs\(maint\)/);
+    expect(src).toMatch(/const \[maint, setMaint\] = useState<boolean \| null>\(null\)/);
+    // Unknown shows the reader's bar.
+    expect(src).toMatch(/visibleTabs\(maint === true\)/);
     // The tab comes from the path, resolved against the flag (routeState.boardRouteFor → resolveTab).
     expect(src).toMatch(/boardRouteFor\(pathname, maint\)/);
+    // The board itself does not call useSearchParams: on a prerendered page
+    // that would render the whole board on the client only.
+    expect(src).not.toMatch(/useSearchParams\s*\(|import[^;]*\buseSearchParams\b/);
+  });
+
+  it("follows every navigation, not only Back and Forward — a router.push that drops only the query drops the tab", () => {
+    // From /kbeauty?maint=1 the header's K-Beauty button router.push-es to
+    // /kbeauty: the path does not change and no popstate fires, so the old
+    // popstate-only subscription kept the Unmapped tab on a URL without the
+    // flag. useSearchParams changes on every navigation Next commits,
+    // query-only ones included; the reader reports it in a layout effect.
+    const board = read("components/kbeauty/KBeautyBoard.tsx");
+    const reader = read("components/kbeauty/MaintFlag.tsx");
+    expect(reader).toMatch(/const on = parseMaintFlag\(useSearchParams\(\)\.toString\(\)\);/);
+    expect(reader).toMatch(/useLayoutEffect\(\(\) => onRead\(on\), \[on, onRead\]\)/);
+    expect(reader).toMatch(/return null;/);
+    // Under its own Suspense boundary with no fallback, so only the reader —
+    // which renders nothing — is client-rendered, and the board stays in the HTML.
+    expect(board).toMatch(/<Suspense fallback=\{null\}>\s*<MaintFlag onRead=\{setMaint\} \/>\s*<\/Suspense>/);
+    expect(board).not.toMatch(/useSyncExternalStore/);
+    // What the reader reports, the bar shows: no flag in the new query, no tab.
+    for (const search of ["", "?node=beauty", "?maint=0"]) expect(visibleTabs(parseMaintFlag(search)).some((t) => t.maintOnly), search).toBe(false);
+    expect(visibleTabs(parseMaintFlag("?maint=1")).map((t) => t.id)).toContain("unmapped");
   });
 
   it("is documented for maintainers in the README's K-Beauty section", () => {
