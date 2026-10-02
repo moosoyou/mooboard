@@ -1,12 +1,8 @@
 import { Dashboard } from "@/components/Dashboard";
 
-export const metadata = {
-  title: "K-Beauty · Mooboard",
-  // Private coverage workspace — also disallowed in robots.ts and absent from
-  // sitemap.ts, so it is not a public surface.
-  robots: { index: false, follow: false },
-};
-
+// The Overview. Tabs and Shelf views live under it ([...slug]); the board
+// reads which one from the path (lib/kbeauty/routeState.ts), so this wrapper
+// only opens the K-beauty view. Metadata (noindex) is on the layout.
 export default function KBeautyPage() {
   return <Dashboard initial={{ view: "kbeauty" }} />;
 }

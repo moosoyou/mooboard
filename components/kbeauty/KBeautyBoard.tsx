@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { OverviewPanel } from "./OverviewPanel";
 import { ShelfPanel } from "./ShelfPanel";
 import { ExportsPanel } from "./ExportsPanel";
@@ -8,15 +9,8 @@ import { CompaniesPanel } from "./CompaniesPanel";
 import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
 import { ReferenceProvider, type ReferenceApi } from "./ReferenceLinks";
-import {
-  DEFAULT_SHELF_VIEW,
-  DEFAULT_TAB,
-  parseMaintFlag,
-  resolveTab,
-  visibleTabs,
-  type BoardTab,
-  type ShelfView,
-} from "@/lib/kbeauty/boardTabs";
+import { parseMaintFlag, visibleTabs, type BoardTab, type ShelfView } from "@/lib/kbeauty/boardTabs";
+import { boardRouteFor, hrefForKBeauty, type KBeautyRoute } from "@/lib/kbeauty/routeState";
 import {
   INITIAL_REFERENCE,
   referenceReducer,
@@ -37,6 +31,12 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  * plus the Reference drawer — the universe map as a lookup, opened from the
  * header button or any company or brand name on the board — and, behind
  * `?maint=1`, the Unmapped review queue the map is curated from.
+ *
+ * The tab and the Shelf view are the URL (/kbeauty, /kbeauty/shelf/history,
+ * /kbeauty/exports …; lib/kbeauty/routeState.ts): derived from usePathname()
+ * and moved with window.history.pushState — the dashboard's pattern for
+ * sub-state — so Back and Forward step between them, a deep link or a
+ * refresh opens the exact view, and a move does not remount the board.
  *
  * The Equity index tab is gone (Companies replaces it, and its sub-basket
  * panel with it); its route, fold and hook stay, because the Overview's
@@ -66,12 +66,33 @@ function useMaintFlag(): boolean {
 
 export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const maint = useMaintFlag();
-  const [requested, setTab] = useState<BoardTab>(DEFAULT_TAB);
-  const tab = resolveTab(requested, maint);
-  // Lifted here, so leaving the Shelf tab and coming back keeps the view.
-  const [shelfView, setShelfView] = useState<ShelfView>(DEFAULT_SHELF_VIEW);
+  const pathname = usePathname();
+  const { tab, view: shelfView } = boardRouteFor(pathname, maint);
   const [ref, dispatch] = useReducer(referenceReducer, INITIAL_REFERENCE);
   const tabs = visibleTabs(maint);
+
+  // The Shelf view last shown, so leaving the Shelf tab and coming back
+  // returns to it (the tab button and an Overview link without a view go
+  // there). A ref, read only when a button is clicked.
+  const lastShelfView = useRef<ShelfView>(shelfView);
+  useEffect(() => {
+    if (tab === "shelf") lastShelfView.current = shelfView;
+  }, [tab, shelfView]);
+
+  // One history entry per move. The flag and the current address are read
+  // LIVE at click time, not from this render's closure, so two quick clicks
+  // never build on a stale URL; a click on what is already shown adds
+  // nothing to the history.
+  const go = useCallback((to: KBeautyRoute) => {
+    const href = hrefForKBeauty(to, parseMaintFlag(window.location.search));
+    if (href === window.location.pathname + window.location.search) return;
+    window.history.pushState(null, "", href);
+  }, []);
+  const openTab = useCallback(
+    (t: BoardTab, view?: ShelfView) => go(t === "shelf" ? { tab: t, view: view ?? lastShelfView.current } : { tab: t }),
+    [go],
+  );
+  const setShelfView = useCallback((v: ShelfView) => go({ tab: "shelf", view: v }), [go]);
 
   // At 375px the strip scrolls, and a tab opened from an Overview tile link
   // (Companies, the last) can be the active one while sitting off-screen.
@@ -117,7 +138,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => openTab(t.id)}
                 aria-current={tab === t.id ? "page" : undefined}
                 title={t.maintOnly ? "Maintainers only — the review queue the universe map is curated from" : undefined}
                 className={`shrink-0 rounded px-1.5 py-0.5 text-data font-semibold uppercase tracking-wide transition-colors sm:px-2 sm:tracking-wider ${
@@ -147,13 +168,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
 
         <div className="min-h-0 flex-1">
           {tab === "overview" && (
-            <OverviewPanel
-              onOpen={(t, v) => {
-                if (v) setShelfView(v);
-                setTab(t);
-              }}
-              onSelect={onSelect}
-            />
+            <OverviewPanel onOpen={openTab} onSelect={onSelect} />
           )}
           {tab === "shelf" && <ShelfPanel view={shelfView} setView={setShelfView} onSelect={onSelect} />}
           {tab === "exports" && <ExportsPanel />}

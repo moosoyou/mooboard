@@ -95,7 +95,8 @@ describe("the maintainers flag", () => {
     // The server snapshot: a reader's HTML can never carry the maintainers' tab.
     expect(src).toMatch(/useSyncExternalStore\([\s\S]*?\(\) => false,?\s*\)/);
     expect(src).toMatch(/visibleTabs\(maint\)/);
-    expect(src).toMatch(/resolveTab\(requested, maint\)/);
+    // The tab comes from the path, resolved against the flag (routeState.boardRouteFor → resolveTab).
+    expect(src).toMatch(/boardRouteFor\(pathname, maint\)/);
   });
 
   it("is documented for maintainers in the README's K-Beauty section", () => {

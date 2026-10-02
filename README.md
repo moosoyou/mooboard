@@ -175,10 +175,16 @@ tape, catalysts).
   (Korea Customs exports in its own categories to those regions, at its
   prior-period mix; for an ODM, its Korea entity against Korea's total
   cosmetics exports to the World, and Cosmecca's Englewood Lab Korea against
-  those to the United States) and outgrowth in pp; a comparison with any destination
+  those to the United States) and outgrowth in pp; two specialists also carry a
+  labelled *context* comparison in their own categories beside that default —
+  C&C International against Makeup, Genic against Skincare + Functional & sun
+  care + Sheet masks; a comparison with any destination
   unread is withheld and named, never estimated; and each share price against
   its own exchange index. It replaces the Equity index tab, whose route and
-  fold stay). The
+  fold stay). Every tab and Shelf view is its own address — `/kbeauty`,
+  `/kbeauty/shelf[/today|movement|history|distributor]`, `/kbeauty/exports`,
+  `/kbeauty/companies` — so Back and Forward move between them, a link opens
+  the exact view and a refresh keeps it (the whole workspace stays noindex). The
   **Reference** drawer opens from the board header or by clicking any company
   or brand **name** — a ticker still opens the price chart — and holds each
   company's profile (owner chain, brands, listing, confidence, sources, review
@@ -187,7 +193,9 @@ tape, catalysts).
   full-screen on a phone, Escape closes, focus stays inside until it does.
   **For maintainers:** the Unmapped review queue — ranked SKUs whose brand the
   map does not know yet — is curation, not a finding, so it is off the tab
-  bar; open **`/kbeauty?maint=1`** to show it as a fifth tab. The flag is a
+  bar; open **`/kbeauty?maint=1`** to show it as a fifth tab. The flag
+  stays on as you move between tabs, and `/kbeauty/unmapped?maint=1` opens the
+  queue directly (without the flag that address opens the Overview). The flag is a
   convenience, not access control.
 - **📣 Watchlist signals** — a home tile that flags what just happened (or is about
   to) on the equity names you actually track: **earnings approaching**, fresh
