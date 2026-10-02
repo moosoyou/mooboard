@@ -5,7 +5,6 @@ import {
   krxClosedThrough,
   monthComplete,
   PERIOD_IDS,
-  rebaseAt,
   type BenchmarkIn,
   type DailyBar,
   type IndexInput,
@@ -596,16 +595,6 @@ describe("benchmarks", () => {
       if (p.from == null || p.to == null) continue;
       expect(b.returns[p.id], p.id).toBeCloseTo(close(p.to) / close(p.from) - 1, 12);
     }
-  });
-});
-
-describe("rebaseAt — a benchmark re-based at a line's own, later base", () => {
-  it("reads 100 at that base, and nothing before it", () => {
-    expect(rebaseAt([50, 200, null, 300], 1)).toEqual([null, 100, null, 150]);
-  });
-
-  it("draws no comparison when the benchmark has no level at that base", () => {
-    expect(rebaseAt([100, null, 121], 1)).toBeNull();
   });
 });
 

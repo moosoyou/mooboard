@@ -703,20 +703,6 @@ const emptyReturns = (): Returns => Object.fromEntries(PERIOD_IDS.map((id) => [i
 
 const round2 = (x: number | null) => (x == null ? null : Math.round(x * 100) / 100);
 
-/**
- * A benchmark's levels re-based to 100 at index `baseI` — for a panel whose
- * line starts later than the index (Distributors, from Silicon2's first
- * month-end), so the line and its benchmark both read 100 on the line's own
- * base. Null before `baseI`, since the comparison starts with the line, and
- * wherever the input is null. `null` outright when the benchmark has no level
- * at that base: there is nothing honest to re-base on, so no line is drawn.
- */
-export function rebaseAt(levels: (number | null)[], baseI: number): (number | null)[] | null {
-  const at = levels[baseI];
-  if (at == null || !(at > 0)) return null;
-  return levels.map((v, i) => (i < baseI || v == null ? null : (v / at) * 100));
-}
-
 /* ── the fold ──────────────────────────────────────────────────────────── */
 
 export function computeEquityIndex(input: IndexInput): EquityIndexResult {

@@ -265,14 +265,6 @@ export const BASKET_MEMBERS: BasketMember[] = [
 
 export type ExclusionRule = "not_krx" | "same_chain" | "diluted" | "unestablished" | "no_sub_basket";
 
-export const EXCLUSION_RULE_LABEL: Record<ExclusionRule, string> = {
-  not_krx: "Not KRX-listed",
-  same_chain: "Same parent chain as a member",
-  diluted: "Diluted — K-beauty is one business among others",
-  unestablished: "Exposure not yet established",
-  no_sub_basket: "Fits no declared sub-basket",
-};
-
 export interface BasketExclusion {
   companyId: string;
   rule: ExclusionRule;
