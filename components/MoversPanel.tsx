@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
-import { buildHeatmap, parseHeatmap, type HeatmapState } from "@/lib/heatmapRoute";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  buildHeatmap,
+  classMove,
+  heatmapNeighbors,
+  heatmapStateFromPath,
+  type HeatmapState,
+} from "@/lib/heatmapRoute";
 import { useHeatmap, useMovers } from "@/lib/hooks";
 import { REGIONS } from "@/lib/regions";
 import { COMMODITY_CATEGORIES } from "@/lib/commodities";
@@ -220,19 +226,44 @@ export function MoversPanel({
   onContextChange?: (market: MarketId) => void;
 }) {
   // Heatmap state is driven by the URL (/heatmap/<class>/<category>[/<mode>]) so
-  // each sheet is deep-linkable, refresh-stable and Back/Forward-navigable — no
-  // remount (Next syncs usePathname on pushState).
+  // each sheet is deep-linkable, refresh-stable and Back/Forward-navigable. The
+  // board is rendered by app/heatmap/layout.tsx, so a move does not remount it.
   const pathname = usePathname();
-  const { assetClass, region, cryptoMarket, metric, commodityCat, mode } = parseHeatmap(
-    pathname.split("/").filter(Boolean).slice(1),
-  );
-  const go = (patch: Partial<HeatmapState>) => {
-    if (typeof window === "undefined") return;
-    // Read the LIVE URL (not the render-time closure) so back-to-back toggles
-    // before a re-render don't rebuild from stale state.
-    const current = parseHeatmap(window.location.pathname.split("/").filter(Boolean).slice(1));
-    window.history.pushState(null, "", buildHeatmap({ ...current, ...patch }));
+  const { assetClass, region, cryptoMarket, metric, commodityCat, mode } = heatmapStateFromPath(pathname);
+
+  // One history entry per move, through the Next router — NOT raw
+  // window.history.pushState. Next's patched pushState copies the CURRENT
+  // router tree into every entry it adds, so /heatmap/crypto/… was stored with
+  // the /heatmap page's tree; after a refresh, Back restored those mismatched
+  // entries and the panel froze on one sheet while the URL moved on, and every
+  // later click changed only the URL. router.push stores each address with its
+  // own tree, as the Biopharma and K-beauty boards do. scroll: false, because
+  // a toggle is not a new page.
+  //
+  // A move builds on the LIVE address, not this render's closure, so
+  // back-to-back toggles never rebuild from stale state — and on the move still
+  // in flight, if any, because router.push changes the URL only once the move
+  // commits: a second click before then would otherwise drop the first. A click
+  // on what is already shown adds nothing to the history.
+  const router = useRouter();
+  const inFlight = useRef<string | null>(null);
+  useEffect(() => {
+    inFlight.current = null;
+  }, [pathname]);
+  const go = (move: Partial<HeatmapState> | ((current: HeatmapState) => Partial<HeatmapState>)) => {
+    const current = heatmapStateFromPath(inFlight.current ?? window.location.pathname);
+    const href = buildHeatmap({ ...current, ...(typeof move === "function" ? move(current) : move) });
+    if (href === buildHeatmap(current)) return;
+    inFlight.current = href;
+    router.push(href, { scroll: false });
   };
+
+  // Prefetch what the buttons on screen lead to, so a move commits without
+  // waiting on the server, as instantly as the old in-page switch. The pages
+  // are prerendered and render nothing; addresses already fetched are reused.
+  useEffect(() => {
+    for (const href of heatmapNeighbors(heatmapStateFromPath(pathname))) router.prefetch(href);
+  }, [router, pathname]);
 
   const isCrypto = assetClass === "crypto";
   const isCommodity = assetClass === "commodity";
@@ -323,7 +354,7 @@ export function MoversPanel({
         {ASSET_CLASSES.map((c) => (
           <button
             key={c.id}
-            onClick={() => go({ assetClass: c.id, ...(c.id === "crypto" && mode === "rank" ? { mode: "heatmap" } : {}) })}
+            onClick={() => go((current) => classMove(current, c.id))}
             className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
               assetClass === c.id ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
             }`}
