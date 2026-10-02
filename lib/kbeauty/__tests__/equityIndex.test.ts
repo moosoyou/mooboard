@@ -5,7 +5,6 @@ import {
   krxClosedThrough,
   monthComplete,
   PERIOD_IDS,
-  rebaseAt,
   type BenchmarkIn,
   type DailyBar,
   type IndexInput,
@@ -71,6 +70,7 @@ function run(p: Partial<IndexInput> & { sessions: string[]; members: MemberIn[] 
     benchmarks: p.benchmarks ?? [bench(p.sessions)],
     members: p.members,
     lines: p.lines ?? LINES,
+    memberSeries: p.memberSeries,
   });
 }
 const levelOn = (r: ReturnType<typeof run>, id: string, d: string) => r.lines.find((l) => l.id === id)!.levels[r.dates.indexOf(d)];
@@ -449,6 +449,50 @@ describe("the ±30% rule", () => {
   });
 });
 
+/**
+ * The Companies tab draws each stock against its own index, so it asks the
+ * fold for each member's closes. Opt-in: the equity-index route would ship
+ * five years of every member's closes for nothing.
+ */
+describe("member series, on request", () => {
+  // H halves on Jan 22, before it is first held (it lists Jan 15 and joins
+  // Jan 31): `breaks` leaves that out because it costs the index nothing, but
+  // a chart rebased across it would draw a crash.
+  const H = bars(Q1.filter((d) => d >= "2024-01-15"), (d) => (d >= "2024-01-22" ? 50 : 100));
+  const A = bars(Q1, (d, i) => 100 + i);
+  const members = [member("A", "2000-01-01", A), member("H", "2024-01-15", H)];
+
+  it("is absent unless asked for", () => {
+    const r = run({ sessions: Q1, members });
+    expect(r.members.every((m) => m.series === undefined)).toBe(true);
+  });
+
+  it("carries each member's close on every session of `dates`, null before its first close", () => {
+    const r = run({ sessions: Q1, members, memberSeries: true });
+    const a = r.members.find((m) => m.symbol === "A")!;
+    const h = r.members.find((m) => m.symbol === "H")!;
+    expect(a.series!.closes).toHaveLength(r.dates.length);
+    expect(a.series!.closes[0]).toBe(100);
+    expect(a.series!.closes.at(-1)).toBe(100 + Q1.length - 1);
+    expect(h.series!.closes[r.dates.indexOf("2024-01-12")]).toBeNull();
+    expect(h.series!.closes[r.dates.indexOf("2024-01-15")]).toBe(100);
+  });
+
+  it("names every break, including one before the member was first held", () => {
+    const r = run({ sessions: Q1, members, memberSeries: true });
+    const h = r.members.find((m) => m.symbol === "H")!;
+    expect(h.breaks).toEqual([]);
+    expect(h.series!.breakDates).toEqual(["2024-01-22"]);
+  });
+
+  it("changes nothing else", () => {
+    const off = run({ sessions: Q1, members });
+    const on = run({ sessions: Q1, members, memberSeries: true });
+    expect(on.lines).toEqual(off.lines);
+    expect(on.members.map(({ series: _s, ...m }) => m)).toEqual(off.members);
+  });
+});
+
 describe("a delisting", () => {
   const C = bars(Q1, (d) => (d >= "2024-02-05" ? 90 : 100)).filter((b) => b.date <= "2024-02-14");
   const base = [member("A", "2000-01-01", flat(Q1)), member("B", "2000-01-01", flat(Q1))];
@@ -551,16 +595,6 @@ describe("benchmarks", () => {
       if (p.from == null || p.to == null) continue;
       expect(b.returns[p.id], p.id).toBeCloseTo(close(p.to) / close(p.from) - 1, 12);
     }
-  });
-});
-
-describe("rebaseAt — a benchmark re-based at a line's own, later base", () => {
-  it("reads 100 at that base, and nothing before it", () => {
-    expect(rebaseAt([50, 200, null, 300], 1)).toEqual([null, 100, null, 150]);
-  });
-
-  it("draws no comparison when the benchmark has no level at that base", () => {
-    expect(rebaseAt([100, null, 121], 1)).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, isTradable } from "@/lib/kbeauty/signal";
+import { BrandName, CompanyName } from "./ReferenceLinks";
 
 /**
  * Charting SKUs — pick a brand, see its products.
@@ -198,7 +199,11 @@ export function ShelfGallery({
             <p className="mt-0.5 text-data text-text-dim">
               <b className="num text-text">{selected.total}</b> SKUs across{" "}
               <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets ·{" "}
-              {selected.res?.company.nameEn ?? "parent not verified"}
+              {selected.res ? (
+                <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
+              ) : (
+                "parent not verified"
+              )}
               {(() => {
                 // `via` is printed, never swallowed: the ticker belongs to a
                 // listed GROUP above an unlisted owner, and a bare ticker here
@@ -353,12 +358,14 @@ export function ShelfGallery({
                             </p>
                           )}
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-label">
-                            {!brand && <span className="font-semibold text-text">{row.brand}</span>}
+                            {!brand && <BrandName brand={row.brand!} asOf={captures[group.market]?.date} className="font-semibold text-text" />}
                             {!coverage.has(row.brand!) && (
                               <span className="text-text-faint">outside coverage</span>
                             )}
                             {res ? (
-                              <span className="text-text-dim">{res.company.nameEn}</span>
+                              <CompanyName id={res.company.id} className="text-text-dim">
+                                {res.company.nameEn}
+                              </CompanyName>
                             ) : (
                               <span className="text-caution">parent not verified</span>
                             )}

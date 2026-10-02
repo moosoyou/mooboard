@@ -69,20 +69,23 @@ describe("clickSelectsRow — what a click on a Universe owner row means", () =>
 });
 
 /**
- * The helper only protects the notes it is wired to. The panel has no DOM test
+ * The helper only protects the notes it is wired to. The rows have no DOM test
  * harness (the suite runs in node), so these guard the wiring in the source.
+ * The rows moved from the Universe tab into UniverseRows.tsx when the map
+ * became the Reference drawer; in the drawer's search list a row click opens
+ * the company's profile instead of the price chart — and reading a note must
+ * not do that either.
  */
-describe("the Universe panel's row click", () => {
-  const src = fs.readFileSync(
-    path.resolve(__dirname, "../../../components/kbeauty/KBeautyUniversePanel.tsx"),
-    "utf8",
-  );
+describe("the universe rows' row click", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/UniverseRows.tsx"), "utf8");
 
-  it("goes through clickSelectsRow before selecting a ticker", () => {
+  it("goes through clickSelectsRow before opening the profile", () => {
     expect(src).toMatch(/import \{ clickSelectsRow, ROW_NOTE \} from "@\/lib\/kbeauty\/rowSelect"/);
-    expect(src).toMatch(/if \(clickSelectsRow\(e\.target as Element, window\.getSelection\(\)\)\) onSelect\(/);
-    // No other path to onSelect from a row.
-    expect(src.match(/onSelect\(company\.ticker!\)/g)).toHaveLength(1);
+    expect(src).toMatch(/if \(clickSelectsRow\(e\.target as Element, window\.getSelection\(\)\)\) onOpen\(company\.id\)/);
+    // The only other path is the name's own button, which stops the click
+    // from reaching the row.
+    expect(src.match(/onOpen\(company\.id\)/g)).toHaveLength(2);
+    expect(src).toMatch(/e\.stopPropagation\(\);\s*onOpen\(company\.id\);/);
   });
 
   it("marks both note bodies — the revenue note and the parent / read-through note", () => {
@@ -91,5 +94,9 @@ describe("the Universe panel's row click", () => {
     // On the elements that hold the text, not only near them.
     expect(src).toMatch(/<div \{\.\.\.ROW_NOTE\} className="mt-0\.5">\s*<p\s+ref=\{ref\}/);
     expect(src).toMatch(/<p\s+\{\.\.\.ROW_NOTE\}\s+id=\{id\}\s+hidden=\{!open\}/);
+  });
+
+  it("opens the price chart from the ticker only, never from a row", () => {
+    expect(src).not.toMatch(/onSelect\(company\.ticker/);
   });
 });

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { HistoryError, useShelfHistory, type HistoryPayload } from "@/lib/kbeauty/useShelfHistory";
+import { HistoryError, useShelfHistories, type HistoryPayload } from "@/lib/kbeauty/useShelfHistory";
+import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, thinNodesNote, type NodeRead } from "@/lib/kbeauty/historyNodes";
 import {
   BARE_TOLERANCE,
   compareWindows,
@@ -14,14 +15,16 @@ import {
 } from "@/lib/kbeauty/history";
 import { DURABLE_LABEL, heroBoundEstablished, mainMarket, ownerRead } from "@/lib/kbeauty/historyText";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
-import { collectedSince, NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
+import { collectedSince, NODES } from "@/lib/kbeauty/nodes";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking";
 import type { Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN, UNREAD_HATCH } from "@/lib/kbeauty/signal";
+import { BrandList, CompanyName } from "./ReferenceLinks";
 
 /**
- * Shelf history — longevity and trend over every banked day.
+ * Shelf history — longevity and trend over the banked window (the last 180
+ * banked days).
  *
  * The other tabs read the latest pair; this one reads the window. Three
  * layers, each one answerable from raw ranks: the K-beauty backdrop per market
@@ -56,6 +59,7 @@ const MARKET_ORDER = new Map(MARKETS.map((m, i) => [m.marketplace, i]));
 const orderMarkets = (ms: string[]) => [...ms].sort((a, b) => (MARKET_ORDER.get(a) ?? 99) - (MARKET_ORDER.get(b) ?? 99) || a.localeCompare(b));
 
 const NODE_OPTIONS = NODES.map((n) => ({ key: n.key, label: n.label }));
+const NODE_KEYS = NODES.map((n) => n.key);
 const RIBBON_ROWS = 8;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const nice = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7)) - 1]}`;
@@ -71,40 +75,65 @@ function shortTitle(li: ListingTenure): string {
 }
 
 export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
-  const [node, setNode] = useState<string>(ROOT_NODE_KEY);
-  const q = useShelfHistory(node);
+  const [picked, setPicked] = useState<string | null>(null);
+  // Every node is read, because which nodes to OFFER depends on each one's
+  // banked days (historyNodes.ts): a ladder under MIN_HISTORY_DAYS is held
+  // back from the selector and named beneath it, never silently dropped.
+  const all = useShelfHistories(NODE_KEYS);
+  const reads: Record<string, NodeRead> = {};
+  NODE_KEYS.forEach((k, i) => {
+    const r = all[i];
+    reads[k] = r.isPending ? { state: "pending" } : r.isError ? { state: "error" } : { state: "ok", days: bankedDays(r.data.calendar) };
+  });
+  const offers = historyNodeOffers(NODE_OPTIONS, reads);
+  const node = pickNode(picked, offers);
+  const q = node ? all[NODE_KEYS.indexOf(node)] : null;
+  const thinNote = thinNodesNote(offers.thin);
   // Present the ledger's markets in the board's order, once, for every child.
-  const data = useMemo(() => (q.data ? { ...q.data, markets: orderMarkets(q.data.markets) } : undefined), [q.data]);
-  const nodeLabel = NODE_OPTIONS.find((n) => n.key === node)?.label ?? node;
-  const notProvisioned = q.isError && q.error instanceof HistoryError && q.error.kind === "not_provisioned";
+  const data = useMemo(() => (q?.data ? { ...q.data, markets: orderMarkets(q.data.markets) } : undefined), [q?.data]);
+  const nodeLabel = NODE_OPTIONS.find((n) => n.key === node)?.label ?? node ?? "";
+  const notProvisioned = !!q?.isError && q.error instanceof HistoryError && q.error.kind === "not_provisioned";
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2">
-        <span className="text-label uppercase tracking-wider text-text-faint">Browse node</span>
-        <div className="flex gap-1">
-          {NODE_OPTIONS.map((n) => (
-            <button
-              key={n.key}
-              type="button"
-              onClick={() => setNode(n.key)}
-              aria-pressed={n.key === node}
-              className={`rounded px-2 py-0.5 text-label font-semibold uppercase tracking-wider ${
-                n.key === node ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
-              }`}
-            >
-              {n.label}
-            </button>
-          ))}
+      <div className="border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="text-label uppercase tracking-wider text-text-faint">Browse node</span>
+          <div className="flex flex-wrap gap-1">
+            {offers.shown.map((n) => (
+              <button
+                key={n.key}
+                type="button"
+                onClick={() => setPicked(n.key)}
+                aria-pressed={n.key === node}
+                className={`rounded px-2 py-0.5 text-label font-semibold uppercase tracking-wider ${
+                  n.key === node ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"
+                }`}
+              >
+                {n.label}
+              </button>
+            ))}
+          </div>
+          {data && data.window.dates.length > 0 && (
+            <span className="num ml-auto text-label uppercase tracking-wider text-text-faint">
+              banked {nice(data.window.first)} → {nice(data.window.last)} · {data.markets.reduce((a, m) => a + data.calendar[m].observed.length, 0)} market-days observed
+            </span>
+          )}
         </div>
-        {data && data.window.dates.length > 0 && (
-          <span className="num ml-auto text-label uppercase tracking-wider text-text-faint">
-            banked {nice(data.window.first)} → {nice(data.window.last)} · {data.markets.reduce((a, m) => a + data.calendar[m].observed.length, 0)} market-days observed
-          </span>
-        )}
+        {/* Neutral, not amber: a ladder still accruing days is the collector
+            working as declared, not a problem with this read. */}
+        {thinNote && <p className="mt-1 max-w-[110ch] text-label text-text-faint">{thinNote}</p>}
       </div>
 
-      {q.isPending ? (
+      {!q ? (
+        offers.pending.length > 0 ? (
+          <p className="px-4 py-6 text-xs text-text-dim">Folding the banked history…</p>
+        ) : (
+          <p className="px-4 py-6 text-xs text-text-dim">
+            No ladder has {MIN_HISTORY_DAYS} banked days yet, so there is no history to read. History accrues from the first day the collector reads a node.
+          </p>
+        )
+      ) : q.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Folding the banked history…</p>
       ) : notProvisioned ? (
         <div className="px-4 py-6">
@@ -112,7 +141,7 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
           <p className="mt-1 max-w-[80ch] text-data text-caution">
             The history tables are not set up yet — this is a configuration state, not an empty shelf. Run <code className="num">scripts/kbeauty-history.sql</code> in Supabase, then reload.
           </p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
+          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error?.message}</p>
         </div>
       ) : q.isError ? (
         <div className="px-4 py-6">
@@ -167,7 +196,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-text-dim align-middle" />attributed K-brand slots (floor)</span>
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
-        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />upper bound: floor + bare slots</span>
+        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border align-middle" style={{ background: HATCH }} />capture failed or not read</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
       </p>
@@ -227,7 +256,7 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
     if (b.bare) bars.push(<rect key={`b${d}`} x={x(i) - 1.6} y={y(b.k + b.bare)} width={3.2} height={Math.max(0, y(b.k) - y(b.k + b.bare))} className="fill-text/10" />);
     hits.push(
       <rect key={`h${d}`} x={x(i) - 2} y={PADT} width={4} height={H - PADT - PADB} fill="transparent">
-        <title>{`${label(market)} · ${nice(d)}\n${b.k} attributed K-brand slots (floor)\n${b.kt} of them with a listed owner you can buy\n${b.bare} bare → upper bound ${b.k + b.bare}\nTop-30: ${b.k30} attributed${b.top30Complete ? " (exact)" : ` (${b.bare30} untitled in the top 30)`}`}</title>
+        <title>{`${label(market)} · ${nice(d)}\n${b.k} attributed K-brand slots (floor)\n${b.kt} of them with a listed owner you can buy\n${b.bare} bare (untitled) → floor + bare ${b.k + b.bare}, not a ceiling\nTop-30: ${b.k30} attributed${b.top30Complete ? " (exact)" : ` (${b.bare30} untitled in the top 30)`}`}</title>
       </rect>,
     );
   });
@@ -348,7 +377,16 @@ function Scorecard({ data, nodeLabel, onSelect }: { data: HistoryPayload; nodeLa
       </div>
       <p className="mt-2 max-w-[100ch] text-label text-text-faint">
         <b className="font-medium text-text-dim">No attributed slot on any observed day, all markets, this window:</b>{" "}
-        {absentListed.length ? absentListed.map((c) => `${c.nameEn} ${c.ticker ?? ""}`.trim()).join(" · ") : "none of the listed owners"}.
+        {absentListed.length
+          ? absentListed.map((c, i) => (
+              <span key={c.id}>
+                {i > 0 && " · "}
+                <CompanyName id={c.id}>{c.nameEn}</CompanyName>
+                {c.ticker ? ` ${c.ticker}` : ""}
+              </span>
+            ))
+          : "none of the listed owners"}
+        .
         No titled slot was attributed to them on the {nodeLabel} ladder — a floor, not proof of absence: bare slots ({bareNow.join("/")} on the latest ladders) and titles the map does not match may still hold their listings. {absentPrivate} mapped private owners are likewise unattributed.
       </p>
     </section>
@@ -392,7 +430,9 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
   return (
     <tr className="border-b border-border align-top">
       <td className="px-2 py-2">
-        <b className="block font-semibold text-text">{o.name}</b>
+        <CompanyName id={o.id} className="block font-semibold text-text">
+          {o.name}
+        </CompanyName>
         {o.ticker && (
           <>
             {/* A ticker that belongs to a listed ANCESTOR is labelled as such —
@@ -401,7 +441,7 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
             <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-tradable hover:underline">{o.ticker}</button>
           </>
         )}
-        <span className="block text-label text-text-faint">{o.brands.join(", ")}</span>
+        <BrandList brands={o.brands} asOf={data.window.last} className="block text-label text-text-faint" />
       </td>
       <td className="px-2 py-2">
         <div className="grid min-w-[300px] grid-cols-5 gap-1.5">
@@ -485,7 +525,9 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-semibold text-text">{o.name}</h4>
+        <h4 className="text-sm font-semibold text-text">
+          <CompanyName id={o.id}>{o.name}</CompanyName>
+        </h4>
         {o.ticker && (
           <>
             {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
@@ -496,7 +538,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
           {chip.label}
           {o.pendingViaName && ` · via ${o.pendingViaName}`}
         </span>
-        <span className="text-data text-text-dim">{o.brands.join(", ")}</span>
+        <BrandList brands={o.brands} asOf={data.window.last} className="text-data text-text-dim" />
         <div className="ml-auto flex gap-0.5">
           {data.markets.filter((m) => o.markets[m]).map((m) => (
             <button key={m} type="button" onClick={() => setPicked(m)} aria-pressed={m === mk.marketplace} className={`rounded px-1.5 py-0.5 text-micro font-semibold tracking-wider ${m === mk.marketplace ? "bg-panel-2 text-text" : "text-text-faint hover:text-text-dim"}`}>{m}</button>

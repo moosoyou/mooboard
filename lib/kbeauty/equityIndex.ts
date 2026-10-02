@@ -140,6 +140,13 @@ export interface IndexInput {
   benchmarks: BenchmarkIn[];
   members: MemberIn[];
   lines: LineDef[];
+  /**
+   * Also return each member's daily closes (`MemberRow.series`). Off by
+   * default: the equity-index route serves five years of sessions and does
+   * not draw members one by one, so it would ship ~20k numbers nobody reads.
+   * The Companies route turns it on to draw each stock against its own index.
+   */
+  memberSeries?: boolean;
 }
 
 export type PeriodId = "mom" | "qoq" | "ytd" | "yoy" | "1m" | "3m" | "6m" | "1y";
@@ -188,6 +195,22 @@ export interface MemberRow {
   /** `sessions`: how many KRX sessions the move spans (1 = consecutive closes). */
   breaks: { date: string; sessions: number; move: number; outFrom: string; outTo: string }[];
   flags: MemberFlag[];
+  /** Only with `IndexInput.memberSeries`. */
+  series?: MemberSeries;
+}
+
+/**
+ * A member's closes on the index's own basis, for drawing it against a
+ * benchmark: the carried close on every session of `dates` (null before its
+ * first close on or after listing), and EVERY ±30% break the fold found —
+ * including ones before the member was first held, which `breaks` leaves out
+ * because they cost the index nothing. A chart that rebases across a break
+ * would draw an unadjusted split as a price move, so a caller starts after
+ * the last break inside its window.
+ */
+export interface MemberSeries {
+  closes: (number | null)[];
+  breakDates: string[];
 }
 
 export interface LineOut {
@@ -680,20 +703,6 @@ const emptyReturns = (): Returns => Object.fromEntries(PERIOD_IDS.map((id) => [i
 
 const round2 = (x: number | null) => (x == null ? null : Math.round(x * 100) / 100);
 
-/**
- * A benchmark's levels re-based to 100 at index `baseI` — for a panel whose
- * line starts later than the index (Distributors, from Silicon2's first
- * month-end), so the line and its benchmark both read 100 on the line's own
- * base. Null before `baseI`, since the comparison starts with the line, and
- * wherever the input is null. `null` outright when the benchmark has no level
- * at that base: there is nothing honest to re-base on, so no line is drawn.
- */
-export function rebaseAt(levels: (number | null)[], baseI: number): (number | null)[] | null {
-  const at = levels[baseI];
-  if (at == null || !(at > 0)) return null;
-  return levels.map((v, i) => (i < baseI || v == null ? null : (v / at) * 100));
-}
-
 /* ── the fold ──────────────────────────────────────────────────────────── */
 
 export function computeEquityIndex(input: IndexInput): EquityIndexResult {
@@ -914,6 +923,7 @@ export function computeEquityIndex(input: IndexInput): EquityIndexResult {
       lastBar: sessions[p.lastReal],
       breaks,
       flags,
+      ...(input.memberSeries ? { series: { closes: slice(p.carried), breakDates: p.breaks.map((b) => sessions[b.index]) } } : {}),
     };
   });
 

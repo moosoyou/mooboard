@@ -12,13 +12,12 @@ import {
   krxClosedThrough,
   type BenchmarkIn,
   type EquityIndexResult,
-  type KrxHolidays,
   type LineDef,
   type MemberIn,
 } from "@/lib/kbeauty/equityIndex";
 import { fetchDailyHistory, type DailyHistory } from "@/lib/kbeauty/yahooDaily";
 import { EQUITY_PARTIAL_CACHE_CONTROL, equityIndexCacheControl, equityIndexIsPartial } from "@/lib/kbeauty/cachePolicy";
-import { APPROXIMATE_YEARS, EXCHANGE_HOLIDAYS, HOLIDAY_HORIZON } from "@/lib/marketHolidays.generated";
+import { publishedKrxHolidays } from "@/lib/kbeauty/krxHolidays";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,18 +44,6 @@ export interface EquityIndexPayload extends EquityIndexResult {
  *  base session itself still has a last close to carry into it. */
 const FETCH_LEAD_DAYS = 21;
 const CONCURRENCY = 4;
-
-/**
- * The KRX holidays the exchange has PUBLISHED. The generated file also carries
- * rule-derived later years (APPROXIMATE_YEARS); those are left out of the
- * horizon, so a guessed holiday can never delete a real session.
- */
-function publishedKrxHolidays(): KrxHolidays {
-  const approx = new Set(APPROXIMATE_YEARS.kr ?? []);
-  let end = HOLIDAY_HORIZON.start - 1;
-  for (let y = HOLIDAY_HORIZON.start; y <= HOLIDAY_HORIZON.end && !approx.has(y); y++) end = y;
-  return { dates: new Set(EXCHANGE_HOLIDAYS.kr ?? []), horizon: { start: HOLIDAY_HORIZON.start, end } };
-}
 
 async function pooled<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);

@@ -24,6 +24,24 @@ export interface TradeCell {
 }
 
 /**
+ * One banked VINTAGE of a cell, as kb_trade_obs holds it: the value Korea
+ * Customs served for (partner, line, month) when it was read on `firstSeen`.
+ * The store is append-only, so the vintages a cell had by any date are a
+ * permanent record of what the board could have known then — the companies
+ * nowcast's track record is rebuilt from them (companyFold.ts `nowcastAsOf`),
+ * with no table of its own.
+ */
+export interface TradeVintage {
+  partner: string;
+  hs10: string;
+  period: Period;
+  value: number;
+  qty: number;
+  /** The KST day this vintage was read, "YYYY-MM-DD". */
+  firstSeen: string;
+}
+
+/**
  *  ok              every due call answered
  *  partial         some calls failed or were left for the next run (named)
  *  error           nothing could be read (the publication probe failed, the key

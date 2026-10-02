@@ -25,13 +25,31 @@ describe("todayIso", () => {
  * helper; these guards keep a second copy or a pinned date from creeping back.
  */
 describe("the ownership as-of on the K-Beauty panels", () => {
-  it("comes from the shared helper in both the billboard and the universe panel", () => {
-    for (const f of ["Silicon2Billboard.tsx", "KBeautyUniversePanel.tsx"]) {
+  it("comes from the shared helper in both the billboard and the Reference drawer (the map's new home)", () => {
+    for (const f of ["Silicon2Billboard.tsx", "ReferenceDrawer.tsx"]) {
       const s = src(f);
       expect(s, f).toMatch(/import \{ todayIso \} from "@\/lib\/kbeauty\/localDate"/);
-      expect(s, f).toMatch(/const today = todayIso\(\);/);
       expect(s, `${f} pins a date literal`).not.toMatch(/["'`]\d{4}-\d{2}-\d{2}["'`]/);
     }
+    // The drawer only ever renders after a click, in the browser.
+    expect(src("ReferenceDrawer.tsx")).toMatch(/const today = todayIso\(\);/);
+  });
+
+  it("is read in the browser only on the billboard, whose page is prerendered at build time", () => {
+    // /kbeauty/shelf/distributor is static HTML. A date read during render
+    // baked the build date's owners into it — a blue ticker among them —
+    // served as today's until the next deploy. The server snapshot is null,
+    // and with no date no owner is shown.
+    const s = src("Silicon2Billboard.tsx");
+    expect(s).toMatch(/const today = useSyncExternalStore\(noSubscription, todayIso, \(\) => null\);/);
+    expect(s).not.toMatch(/const today = todayIso\(\)/);
+    expect(s).toMatch(/if \(today === null\) return null;/);
+    // Every ownership read waits for it: the cell's ticker and rail, the
+    // company lens, the unmapped count.
+    expect(s).toMatch(/const \{ ticker \} = known \? exposureOf\(res\) : \{ ticker: undefined \};/);
+    expect(s).toMatch(/const rail = known \? railShadow/);
+    expect(s).toMatch(/if \(resolved === null\) return \[\];/);
+    expect(s).toMatch(/const unmappedCount = resolved \? /);
   });
 
   it("is never re-implemented locally in a component", () => {

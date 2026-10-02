@@ -64,7 +64,7 @@ export function ExportsPanel() {
   const notProvisioned = q.isError && q.error instanceof TradeError && q.error.kind === "not_provisioned";
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
+    <div className="relative flex h-full flex-col overflow-y-auto">
       {q.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Loading the export series…</p>
       ) : notProvisioned ? (

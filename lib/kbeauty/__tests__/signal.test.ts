@@ -194,28 +194,111 @@ describe("the K-Beauty panels", () => {
 });
 
 /**
- * The equity index draws four sub-baskets as SMALL MULTIPLES in the neutral
- * colour, not as four hues: the hue space beside green and red holds blue and
- * amber, and both already mean something. A signal-coloured stroke on a line
- * there would claim the line is a move, a buy or a warning.
+ * The Companies tab: blue only for the ticker, green/red only for a
+ * DIFFERENCE (outgrowth, excess return) and only through `moveText`, amber
+ * only where a read is situationally weak — decided in companiesView.ts, not
+ * by a hand-written class. The sparkline and the revenue mix bar are
+ * neutral: a stock line in a signal hue would claim a move, a region in a
+ * hue would claim a meaning the board has no hue left for.
  */
-describe("the equity index panel", () => {
-  const src = fs.readFileSync(path.join(COMPONENTS, "EquityIndexPanel.tsx"), "utf8");
+describe("the Companies panel", () => {
+  const src = fs.readFileSync(path.join(COMPONENTS, "CompaniesPanel.tsx"), "utf8");
+  const view = fs.readFileSync(path.join(ROOT, "lib/kbeauty/companiesView.ts"), "utf8");
 
-  it("draws its lines and benchmarks without a signal hue", () => {
-    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
-    expect(src).toMatch(/stroke-text-faint/); // the grey benchmark
-    expect(src).toMatch(/strokeDasharray/); // … dashed
-  });
-
-  it("colours returns only through moveText, so the flat rule holds everywhere", () => {
-    expect(src).not.toMatch(/["'`\s]text-(up|down)\b/);
-    expect(src).toMatch(/moveText\(/);
-  });
-
-  it("chips its member tickers with the shared ticker chip", () => {
+  it("chips its tickers with the shared ticker chip, and spends blue nowhere else", () => {
     expect(src).toMatch(/TICKER_CHIP/);
     expect(src).not.toMatch(/const TICKER_CHIP\b/);
+    expect(src).not.toMatch(/\b(?:text|bg|fill|stroke|border|ring|outline)-tradable|--tradable|markTone|MARK_TONE|railShadow/);
+  });
+
+  it("draws the sparkline and the mix bar without a signal hue", () => {
+    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
+    expect(src).not.toMatch(/var\(--(up|down|tradable|caution)/);
+    expect(src).toMatch(/className="stroke-text"/); // the stock
+    expect(src).toMatch(/stroke-text-faint[^>]*strokeDasharray/); // its index, dashed grey
+    expect(src).toMatch(/color-mix\(in srgb, var\(--text\)/); // the bar's one-grey ramp
+  });
+
+  it("colours differences only through moveText, and never writes a movement class by hand", () => {
+    expect(src).toMatch(/moveText\(/);
+    expect(src).not.toMatch(/["'`\s]text-(up|down)\b/);
+    expect(view).not.toMatch(/text-(up|down)\b/);
+  });
+
+  it("keeps interface state on accent-2 and never colours a number with it", () => {
+    expect(src).toMatch(/accent-2/);
+    expect(src).not.toMatch(/text-accent-2[^"`]*"[^>]*>\s*\{(?:pct|pp|usdMn)\(/);
+  });
+
+  it("decides caution in the view module, so the rules are tested", () => {
+    for (const k of ["caution: true", "caution: false"]) expect(view).toContain(k);
+    // The panel reads the flag; it does not invent one from a value.
+    expect(src).not.toMatch(/text-caution[^}]*(?:< 0|> 0)/);
+  });
+});
+
+/**
+ * The Overview: one screen across every source, so it is where a stray hue
+ * would mislead most readers at once. Blue only for a ticker (the shared
+ * chip), green/red only for movement and only through signal.ts (so the flat
+ * bands hold), amber only where a module decided a read is thin, neutral
+ * charts, and no composite score anywhere — not in the panel, not in the
+ * modules behind it.
+ */
+describe("the Overview panel", () => {
+  const src = fs.readFileSync(path.join(COMPONENTS, "OverviewPanel.tsx"), "utf8");
+  const derive = fs.readFileSync(path.join(ROOT, "lib/kbeauty/overview.ts"), "utf8");
+  const text = fs.readFileSync(path.join(ROOT, "lib/kbeauty/overviewText.ts"), "utf8");
+  const visit = fs.readFileSync(path.join(ROOT, "lib/kbeauty/useOverviewVisit.ts"), "utf8");
+
+  it("spends blue only on a ticker, through the shared chips", () => {
+    expect(src).toMatch(/TICKER_CHIP/);
+    expect(src).not.toMatch(/const (TICKER_CHIP|EXPRESSION_CHIP)\b/);
+    expect(src).not.toMatch(/\b(?:text|bg|fill|stroke|border|ring|outline)-tradable|--tradable|markTone|MARK_TONE|railShadow/);
+  });
+
+  it("colours movement only through signal.ts, never with a hand-written class", () => {
+    expect(src).toMatch(/MOVEMENT_TONE\[/);
+    expect(src).toMatch(/moveText\(/);
+    expect(src).not.toMatch(/["'`\s](?:text|bg|fill|stroke|border)-(?:up|down)\b/);
+    for (const m of [derive, text]) expect(m).not.toMatch(/\b(?:text|bg|fill|stroke)-(?:up|down|tradable|caution)\b/);
+  });
+
+  it("draws its sparkline and bar strip without a signal hue", () => {
+    expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
+    expect(src).not.toMatch(/var\(--(up|down|tradable|caution)/);
+    expect(src).toMatch(/className="stroke-text"/); // the K-beauty line
+    expect(src).toMatch(/stroke-text-faint"[^>]*strokeDasharray/); // the indices, dashed and dotted grey
+  });
+
+  it("wears amber only where a module flagged the read, never from a sign", () => {
+    expect(src).not.toMatch(/text-caution[^}\n]*(?:< 0|> 0|<= 0|>= 0)/);
+    expect(src).toMatch(/c\.caution \? "text-caution"/);
+    expect(src).toMatch(/l\.caution \? "text-caution"/);
+    for (const k of ["caution: true", "caution: false"]) expect(derive + text).toContain(k);
+  });
+
+  it("keeps interface state on accent-2 and never colours a number with it", () => {
+    expect(src).toMatch(/hover:text-accent-2/);
+    expect(src).not.toMatch(/text-accent-2[^"`]*"[^>]*>\s*\{(?:formatPct|formatPp|formatUsd|slots)\(/);
+  });
+
+  it("has no composite score — nothing named one, nothing summing directions", () => {
+    for (const f of [src, derive, text]) expect(f).not.toMatch(/\b(?:score|composite)\s*[:=(]/i);
+    expect(derive).not.toMatch(/agreements?\s*\+=|\.filter\([^)]*=== "agree"\)\.length/);
+    expect(src).toMatch(/no composite score/);
+  });
+
+  it("prints every 'Reads as' sentence with its limit, from the template module only", () => {
+    expect(src).toMatch(/\{r\.text\}[\s\S]{0,400}\{r\.limit\}/);
+    expect(src).not.toMatch(/ReadsAsBlock r=\{\{/);
+  });
+
+  it("touches localStorage only inside try blocks, and only in the visit hook", () => {
+    expect(src).not.toMatch(/localStorage/);
+    const uses = [...visit.matchAll(/window\.localStorage\.\w+/g)];
+    expect(uses.length).toBeGreaterThan(1);
+    for (const u of uses) expect(visit.slice(Math.max(0, u.index! - 80), u.index), u[0]).toMatch(/try \{\s*(?:raw = )?$/);
   });
 });
 
