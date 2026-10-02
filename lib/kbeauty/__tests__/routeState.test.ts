@@ -120,10 +120,21 @@ describe("the route wrappers", () => {
     );
   });
 
-  it("are thin: the Overview page and one catch-all, both opening the K-beauty view", () => {
+  it("host the board in the layout, which stays mounted across moves; the pages render nothing", () => {
+    // A layout is not remounted when the page under it changes, so a
+    // router.push between tabs keeps the board (the open Reference drawer,
+    // the Shelf view last shown). Each page is still a real route, with its
+    // own router-tree entry for Back and Forward to restore.
+    const layout = read("app/kbeauty/layout.tsx");
+    expect(layout).toMatch(/<Dashboard initial=\{\{ view: "kbeauty" \}\} \/>/);
+    expect(layout).toMatch(/\{children\}/);
     const page = read("app/kbeauty/page.tsx");
     const slug = read("app/kbeauty/[...slug]/page.tsx");
-    for (const src of [page, slug]) expect(src).toMatch(/<Dashboard initial=\{\{ view: "kbeauty" \}\} \/>/);
+    for (const src of [page, slug]) {
+      expect(src).toMatch(/export default function \w+\(\) \{\s*return null;\s*\}/);
+      // A second board in a page would mount twice, and remount on every move.
+      expect(src).not.toMatch(/<Dashboard|import \{ Dashboard \}/);
+    }
     expect(slug).toMatch(/generateStaticParams\(\)[\s\S]*kbeautyStaticSlugs\(\)/);
     // No optional catch-all beside page.tsx (Next rejects the pair), and nothing at the root.
     expect(fs.existsSync(path.join(ROOT, "app/kbeauty/[[...slug]]"))).toBe(false);
@@ -146,9 +157,34 @@ describe("the board's navigation", () => {
     expect(src).not.toMatch(/useState<BoardTab>|useState<ShelfView>/);
   });
 
-  it("moves with history.pushState (Back-navigable, no remount), path-only, the flag read live", () => {
-    expect(src).toMatch(/window\.history\.pushState\(null, "", href\)/);
+  it("moves with router.push, no scroll, path-only, the flag and the address read live", () => {
+    expect(src).toMatch(/router\.push\(href, \{ scroll: false \}\)/);
     expect(src).toMatch(/hrefForKBeauty\(to, parseMaintFlag\(window\.location\.search\)\)/);
-    expect(src).not.toMatch(/router\.push|useSearchParams\s*\(/);
+    // A click on what is already shown adds no history entry.
+    expect(src).toMatch(/if \(href === window\.location\.pathname \+ window\.location\.search\) return;/);
+    expect(src).not.toMatch(/useSearchParams\s*\(/);
+  });
+
+  it("never moves with raw history.pushState or replaceState, anywhere on the board", () => {
+    // Next 16's patched history.pushState stores the CURRENT router tree in
+    // each entry it adds, so /kbeauty/shelf/history was stored with the
+    // /kbeauty page's tree. After a refresh, Back restored those mismatched
+    // entries: the URL reached /kbeauty while the board stayed on Shelf,
+    // and every later tab click changed only the URL. router.push stores each
+    // address with its own tree (BiopharmaBoard moved off raw history.* for
+    // the same reason).
+    const dir = path.join(ROOT, "components/kbeauty");
+    const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) {
+      const code = fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
+      expect(code, f).not.toMatch(/history\.(pushState|replaceState)\s*\(/);
+    }
+  });
+
+  it("prefetches the addresses it moves between, so a move commits without waiting on the server", () => {
+    expect(src).toMatch(/for \(const r of KBEAUTY_ROUTES\)[^\n]*router\.prefetch\(hrefForKBeauty\(r, maint\)\)/);
+    // The maintainers' address is prefetched only when its tab is shown.
+    expect(src).toMatch(/r\.tab !== "unmapped" \|\| maint/);
   });
 });

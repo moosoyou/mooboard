@@ -14,11 +14,14 @@
  *
  * Path-only, like the rest of the dashboard (lib/biopharma/routeState.ts,
  * lib/heatmapRoute.ts): the board derives its state from usePathname() and
- * moves with window.history.pushState, so there is no useSearchParams and no
- * Suspense boundary, and a tab change does not remount the board. The one
- * query parameter is the maintainers' flag (boardTabs.ts), which is carried
- * across every move so a maintainer does not lose the Unmapped tab by
- * clicking another one.
+ * moves with router.push(href, { scroll: false }), as the Biopharma board
+ * does — not raw history.pushState, whose entries carry the current page's
+ * router tree and, after a refresh, froze the board when Back restored them.
+ * There is no useSearchParams and no Suspense boundary, and a tab change does
+ * not remount the board, which app/kbeauty/layout.tsx renders (the pages
+ * under it render nothing). The one query parameter is the maintainers' flag
+ * (boardTabs.ts), which is carried across every move so a maintainer does
+ * not lose the Unmapped tab by clicking another one.
  *
  * Parsing never throws: an unknown tab falls back to the Overview, an
  * unknown Shelf view to Today, and anything after the last segment the

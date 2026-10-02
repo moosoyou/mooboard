@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { OverviewPanel } from "./OverviewPanel";
 import { ShelfPanel } from "./ShelfPanel";
 import { ExportsPanel } from "./ExportsPanel";
@@ -10,7 +10,7 @@ import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
 import { ReferenceProvider, type ReferenceApi } from "./ReferenceLinks";
 import { parseMaintFlag, visibleTabs, type BoardTab, type ShelfView } from "@/lib/kbeauty/boardTabs";
-import { boardRouteFor, hrefForKBeauty, type KBeautyRoute } from "@/lib/kbeauty/routeState";
+import { boardRouteFor, hrefForKBeauty, KBEAUTY_ROUTES, type KBeautyRoute } from "@/lib/kbeauty/routeState";
 import {
   INITIAL_REFERENCE,
   referenceReducer,
@@ -34,9 +34,10 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  *
  * The tab and the Shelf view are the URL (/kbeauty, /kbeauty/shelf/history,
  * /kbeauty/exports …; lib/kbeauty/routeState.ts): derived from usePathname()
- * and moved with window.history.pushState — the dashboard's pattern for
- * sub-state — so Back and Forward step between them, a deep link or a
- * refresh opens the exact view, and a move does not remount the board.
+ * and moved with router.push (see `go` for why not raw history.pushState), so
+ * Back and Forward step between them — after a refresh too — and a deep link
+ * or a refresh opens the exact view. The board is rendered by
+ * app/kbeauty/layout.tsx, so a move does not remount it.
  *
  * The Equity index tab is gone (Companies replaces it, and its sub-basket
  * panel with it); its route, fold and hook stay, because the Overview's
@@ -79,15 +80,36 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     if (tab === "shelf") lastShelfView.current = shelfView;
   }, [tab, shelfView]);
 
-  // One history entry per move. The flag and the current address are read
-  // LIVE at click time, not from this render's closure, so two quick clicks
-  // never build on a stale URL; a click on what is already shown adds
-  // nothing to the history.
-  const go = useCallback((to: KBeautyRoute) => {
-    const href = hrefForKBeauty(to, parseMaintFlag(window.location.search));
-    if (href === window.location.pathname + window.location.search) return;
-    window.history.pushState(null, "", href);
-  }, []);
+  // One history entry per move, through the Next router — NOT raw
+  // window.history.pushState. Next's patched pushState copies the CURRENT
+  // router tree into every entry it adds, so /kbeauty/shelf/history would be
+  // stored with the /kbeauty page's tree; after a refresh (or any fresh
+  // document for that entry) Back restores those mismatched entries and the
+  // board froze on the wrong tab while the URL moved on. router.push stores
+  // each address with its own tree, as BiopharmaBoard does. The board does
+  // not remount: it is rendered by app/kbeauty/layout.tsx, which stays
+  // mounted while the page under it changes. scroll: false, because a tab
+  // move is not a new page.
+  //
+  // The flag and the current address are read LIVE at click time, not from
+  // this render's closure, so two quick clicks never build on a stale URL;
+  // a click on what is already shown adds nothing to the history.
+  const router = useRouter();
+  const go = useCallback(
+    (to: KBeautyRoute) => {
+      const href = hrefForKBeauty(to, parseMaintFlag(window.location.search));
+      if (href === window.location.pathname + window.location.search) return;
+      router.push(href, { scroll: false });
+    },
+    [router],
+  );
+
+  // The addresses are static and their pages render nothing, so prefetching
+  // them all is cheap and keeps a move as instant as the old in-page switch
+  // (an un-prefetched route waits for the server before it commits).
+  useEffect(() => {
+    for (const r of KBEAUTY_ROUTES) if (r.tab !== "unmapped" || maint) router.prefetch(hrefForKBeauty(r, maint));
+  }, [router, maint]);
   const openTab = useCallback(
     (t: BoardTab, view?: ShelfView) => go(t === "shelf" ? { tab: t, view: view ?? lastShelfView.current } : { tab: t }),
     [go],
