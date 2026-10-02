@@ -248,7 +248,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     // the 1H North America, Europe and Other the 2Q26 deck prints on p.8:
     // ₩256,945mn against ₩183,768mn. Pinned by companyDrivers.test.ts.
     periodNote:
-      "Compared quarter on quarter, 2Q26 against 2Q25: the only period the deck discloses on one regional taxonomy for every region (2Q25 restated onto the 2Q26 five-region table). The half-year reads Asia differently: 1H +39.8% against 2Q +14.5% (1H Asia is derived: the half-year total less Korea and the 1H North America, Europe and Other the deck prints).",
+      "Compared as single quarters, year on year (2Q26 against 2Q25): the only period the deck discloses on one regional taxonomy for every region (2Q25 restated onto the 2Q26 five-region table). The half-year reads Asia differently: in KRW, 1H +39.8% against 2Q +14.5% (1H Asia is derived: the half-year total less Korea and the 1H North America, Europe and Other the deck prints).",
     basis:
       "IR deck 'sales by region' (지역별 매출), consolidated, preliminary and unaudited; both quarters in one table, 2Q25 restated by the company onto the 2Q26 five-region taxonomy. Restating 2025 for IFRS 18 did not change revenue (2Q25 total equals the original preliminary filing). Whether regions follow customer location or ship-to destination is not stated. Overseas sales go through overseas subsidiaries and distributors; the split between them is not disclosed.",
     total: { current: 767_533, prior: 327_735 },
@@ -295,7 +295,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["JP", "CN", "HK", "TW", "ASEAN"],
         exportLinked: true,
         outside: "India (APR GLOBAL INDIA, acquired 2026-03-16; whether it sits in Asia or Other is not disclosed) and other Asia, in Rest of world",
-        note: "Not split in either quarter; for scale, the 1Q26 deck gave Japan ₩58.9bn and Greater China ₩30.7bn. The quarter choice matters most here: 2Q is +14.5%, while 1H (Asia derived as the residual against DART 1H totals, ₩183.8bn → ₩256.9bn) is +39.8% and the implied 1Q +74.1%.",
+        note: "Not split in either quarter; for scale, the 1Q26 deck gave Japan ₩58.9bn and Greater China ₩30.7bn. The quarter choice matters most here: in KRW, 2Q is +14.5%, while 1H (Asia derived as the residual against DART 1H totals, ₩183.8bn → ₩256.9bn) is +39.8% and the implied 1Q +74.1%.",
       },
       {
         id: "other",
@@ -818,7 +818,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ],
     confidence: "verified",
     caveats: [
-      "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period printed for both years on the new taxonomy. On a coarser common split (1Q26 + 2Q26 decks), 1H reads North America +43.4%, Asia −21.0%, and Greater China + EMEA + Other + duty-free +5.9%.",
+      "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period printed for both years on the new taxonomy. On a coarser common split (1Q26 + 2Q26 decks), 1H reads, in KRW, North America +43.4%, Asia −21.0%, and Greater China + EMEA + Other + duty-free +5.9%.",
       "Duty-free sits inside IR overseas, so IR overseas growth (+1.3%) differs from DART foreign growth (+3.9%).",
       "No own factories: made in Korea by ODMs (Cosmax, C&C International, Kolmar Korea, Intercos Korea, Coco), so exports leave Korea.",
       "A customer at 35.7% of H1 2026 revenue is unnamed.",

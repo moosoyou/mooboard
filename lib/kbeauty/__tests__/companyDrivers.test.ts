@@ -370,13 +370,27 @@ describe("what the derivation notes say", () => {
     const fmt = (g: number) => `+${(g * 100).toFixed(1)}%`;
     expect(fmt(h1Asia.current / h1Asia.prior - 1)).toBe("+39.8%");
     expect(fmt(asia.current / asia.prior - 1)).toBe("+14.5%");
-    expect(apr.periodNote).toContain(`1H ${fmt(h1Asia.current / h1Asia.prior - 1)} against 2Q ${fmt(asia.current / asia.prior - 1)}`);
-    expect(apr.periodNote).toMatch(/^Compared quarter on quarter, 2Q26 against 2Q25: the only period the deck discloses on one regional taxonomy for every region/);
+    // Both are KRW growth (the deck's ₩mn), and the card is USD-first — its
+    // Asia row reads "USD (KRW)" — so the note names the currency.
+    expect(apr.periodNote).toContain(`in KRW, 1H ${fmt(h1Asia.current / h1Asia.prior - 1)} against 2Q ${fmt(asia.current / asia.prior - 1)}`);
+    // The same quarter a year apart: year on year. "Quarter on quarter" (QoQ)
+    // would mean the sequential change, 2Q26 against 1Q26.
+    expect(apr.periodNote).toMatch(/^Compared as single quarters, year on year \(2Q26 against 2Q25\): the only period the deck discloses on one regional taxonomy for every region/);
+    expect(apr.periodNote).not.toMatch(/quarter on quarter|quarter-on-quarter|\bQoQ\b/i);
     expect([apr.current.label, apr.prior.label]).toEqual(["2Q26", "2Q25"]);
-    // The Asia line's own note carries the same two figures.
-    expect(asia.note).toMatch(/2Q is \+14\.5%, while 1H .*₩183\.8bn → ₩256\.9bn\) is \+39\.8%/);
+    // The Asia line's own note carries the same two figures, also labelled KRW,
+    // and the implied 1Q (1H less 2Q) it quotes.
+    expect(asia.note).toMatch(/in KRW, 2Q is \+14\.5%, while 1H .*₩183\.8bn → ₩256\.9bn\) is \+39\.8%/);
+    const q1Asia = { current: h1Asia.current - asia.current, prior: h1Asia.prior - asia.prior };
+    expect(asia.note).toContain(`the implied 1Q ${fmt(q1Asia.current / q1Asia.prior - 1)}`);
     // A neutral note: no verdict on which period is right.
     expect(apr.periodNote).not.toMatch(/better|worse|correct|misleading|understate|overstate|strong|weak/i);
+  });
+
+  it("CLIO: the why-2Q caveat names the currency of its 1H growth rates, as APR's note does", () => {
+    // The same kind of note on a USD-first card: deck growth rates are KRW.
+    const why = driverById("clio")!.caveats.find((c) => c.startsWith("Quarterly on purpose"))!;
+    expect(why).toMatch(/1H reads, in KRW, North America \+43\.4%, Asia −21\.0%/);
   });
 
   it("VT: Russia/CIS names the deck's African countries it may hold outside the region", () => {
