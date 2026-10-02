@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
+import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, heldLanesNote, laneConcentration, shelfConcentration } from "../shelfConcentration";
+import { concentrationChangeTone, ownerTone } from "../signalsText";
+import { L, ledgerOf, type Place } from "./shelfFixtures";
+
+/**
+ * "Who holds the K-beauty shelf" on real `buildHistory` ledgers of
+ * hand-placed ladders: 60 days, 1 Aug–29 Sep 2026, so the latest 7-day window
+ * is 23–29 Sep and the one before it 16–22 Sep.
+ */
+
+const FROM = "2026-08-01";
+const TO = "2026-09-29";
+
+/** Anua (The Founders, private) holds two slots a day; APR, COSRX and Innisfree one each; a bare slot at #70. */
+function base(date: string): { place: Record<number, Place> } {
+  const place: Record<number, Place> = {
+    3: L("AN1", "Anua toner"),
+    5: L("MC1", "medicube cream"),
+    8: L("CX1", "COSRX snail"),
+    9: L("AN2", "Anua oil"),
+    15: L("IN1", "Innisfree serum"),
+    70: "bare",
+  };
+  if (date >= "2026-09-25") place[44] = L("AN3", "Anua new");
+  return { place };
+}
+
+const H = ledgerOf(FROM, TO, { US: base });
+
+describe("counts per read day", () => {
+  it("counts distinct K-brands, owners and owners buyable today", () => {
+    const d = dayCounts(H, "US");
+    const sep29 = d.find((x) => x.date === TO)!;
+    // medicube, Anua, COSRX, Innisfree; APR, The Founders, COSRX Inc (Amorepacific's from 10 Sep), Holdings.
+    expect([sep29.brands, sep29.owners, sep29.tradable]).toEqual([4, 4, 3]);
+    // Before 10 Sep COSRX is credited to its private owner: still an owner, not a buyable one.
+    const aug = d.find((x) => x.date === "2026-08-15")!;
+    expect([aug.owners, aug.tradable]).toEqual([4, 2]);
+  });
+
+  it("prints the medians as floors ('≥') while any slot was bare", () => {
+    const l = laneConcentration(H, "US");
+    expect(l.counts).toEqual({ brands: 4, owners: 4, tradable: 3, floor: true });
+    const clean = ledgerOf(FROM, TO, {
+      US: (d) => {
+        const x = base(d);
+        delete x.place[70];
+        return x;
+      },
+    });
+    expect(laneConcentration(clean, "US").counts.floor).toBe(false);
+  });
+});
+
+describe("the top owner", () => {
+  it("is the owner with the most K-brand slot-days over the 7 days to the newest read day, with its plain share", () => {
+    const l = laneConcentration(H, "US");
+    expect(l.window).toEqual({ from: "2026-09-23", to: TO, days: 7 });
+    expect(l.top!.name).toBe("The Founders");
+    // Anua: 2 slots a day, 3 on 25–29 Sep (AN3) → 2+2+3×5 = 19 of K 5,5,6×5 = 40.
+    expect(l.top!.slots).toBe(19);
+    expect(l.top!.share).toBeCloseTo(19 / 40, 12);
+    expect(l.second!.share).toBeCloseTo(7 / 40, 12);
+  });
+
+  it("is blue only when it can be bought today: The Founders is grey, APR blue", () => {
+    expect(ownerTone(laneConcentration(H, "US").top)).toBe("neutral");
+    const apr = ledgerOf(FROM, TO, { US: (d) => ({ place: { ...base(d).place, 20: L("MC2", "medicube pad"), 21: L("MC3", "medicube toner") } }) });
+    const l = laneConcentration(apr, "US");
+    expect(l.top!.name).toBe("APR Corp");
+    expect(ownerTone(l.top)).toBe("tradable");
+    expect(l.tradableOwners.map((o) => o.name)).toEqual(["APR Corp", "Amorepacific Holdings", "COSRX Inc"]);
+  });
+});
+
+describe("the 7-vs-7 change", () => {
+  it("compares the top owner with its own prior 7 days", () => {
+    const l = laneConcentration(H, "US");
+    expect(l.prior!.slots).toBe(14);
+    expect(l.change.delta).toBeCloseTo(19 / 7 - 2, 12);
+    expect(l.change.direction).toBe("flat");
+    expect(concentrationChangeTone(l)).toBe("flat");
+  });
+
+  it(`needs ${WINDOW_OK_DAYS} read days in each window`, () => {
+    const thin = ledgerOf(FROM, TO, { US: (d) => (d >= "2026-09-16" && d <= "2026-09-19" ? null : base(d)) });
+    const l = laneConcentration(thin, "US");
+    expect(l.change.why).toBe("thin");
+    expect(l.change.delta).toBeNull();
+    expect(concentrationChangeTone(l)).toBe("caution");
+    // The top owner itself still reads.
+    expect(l.top!.name).toBe("The Founders");
+  });
+
+  it(`withholds the tick when the bare-slot means differ by ${BARE_TOLERANCE} or more`, () => {
+    const bare = ledgerOf(FROM, TO, {
+      US: (d) => {
+        const x = base(d);
+        if (d >= "2026-09-23") for (const r of [71, 72, 73]) x.place[r] = "bare";
+        return x;
+      },
+    });
+    const l = laneConcentration(bare, "US");
+    expect(l.change.why).toBe("bare");
+    expect(l.change.caution).toBe(true);
+  });
+
+  it("withholds it across a reshuffle", () => {
+    const re = ledgerOf(FROM, TO, { US: (d) => ({ ...base(d), shift: d >= "2026-09-20" ? 40 : 0 }) });
+    expect(laneConcentration(re, "US").change.why).toBe("break");
+  });
+
+  it("names a different top owner over the prior 7 days", () => {
+    const sw = ledgerOf(FROM, TO, {
+      US: (d) => {
+        const x = base(d);
+        if (d < "2026-09-23") Object.assign(x.place, { 20: L("MC2", "medicube pad"), 21: L("MC3", "medicube toner") });
+        return x;
+      },
+    });
+    const l = laneConcentration(sw, "US");
+    expect(l.top!.name).toBe("The Founders");
+    expect(l.change.previousTop?.name).toBe("APR Corp");
+  });
+});
+
+describe(`charted ≥${INCUMBENCY_DAYS} days`, () => {
+  it("counts the latest ladder's listings first charted 30 or more days earlier, censored ones flagged", () => {
+    const l = laneConcentration(H, "US");
+    expect(l.incumbency).toEqual({ state: "ok", charted: 5, of: 6, censored: 5, since: FROM });
+  });
+
+  it(`is a neutral '—' until the lane has ${INCUMBENCY_MIN_SPAN} days since collection began`, () => {
+    const face = ledgerOf("2026-09-12", TO, { US: base }, "beauty/face");
+    const l = laneConcentration(face, "US");
+    expect(l.state).toBe("shown");
+    expect(l.incumbency.state).toBe("too_new");
+    expect(l.incumbency.since).toBe("2026-09-12");
+    expect(laneConcentration(ledgerOf("2026-08-24", TO, { US: base }), "US").incumbency.state).toBe("ok"); // 37 days
+    expect(laneConcentration(ledgerOf("2026-08-25", TO, { US: base }), "US").incumbency.state).toBe("too_new"); // 36
+  });
+});
+
+describe("held lanes and order", () => {
+  it("holds a market under 14 banked days and names it in the History view's style", () => {
+    const h = ledgerOf(FROM, TO, { US: base, UK: (d) => (d >= "2026-09-28" ? base(d) : null) });
+    const lanes = shelfConcentration(h);
+    expect(lanes.map((l) => `${l.market}:${l.state}`)).toEqual(["US:shown", "UK:held"]);
+    expect(heldLanesNote(lanes)).toBe("Not shown yet: UK (2 banked days). A market joins this block once it has 14 banked days on this ladder.");
+    expect(heldLanesNote(lanes.filter((l) => l.state === "shown"))).toBeNull();
+  });
+
+  it("flags coverage below 0.8 since the market's collection began", () => {
+    const h = ledgerOf(FROM, TO, { US: (d, i) => (i % 3 === 0 ? null : base(d)) });
+    expect(laneConcentration(h, "US").coverage.low).toBe(true);
+    expect(laneConcentration(H, "US").coverage.low).toBe(false);
+  });
+});

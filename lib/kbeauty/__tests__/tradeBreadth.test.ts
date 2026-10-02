@@ -1,0 +1,323 @@
+import { describe, expect, it } from "vitest";
+import { buildTradePayload, type BasisCube, type CellSeries } from "../trade";
+import {
+  BLOCK_SLOTS,
+  MIN_READABLE_SLOTS,
+  RESIDUAL,
+  UNIT_VALUE_BUCKETS,
+  breadthAt,
+  breadthSeries,
+  contributions,
+  directionOf,
+  identityHolds,
+  latestBreadth,
+  perKgMix,
+  residualLabel,
+  unitValueSplit,
+} from "../tradeBreadth";
+import { periodRange, type Period } from "../tradePeriods";
+import { REGIONS, REGION_KEYS, type SeriesKey } from "../tradeRegions";
+import { syntheticCells } from "./companyFixtures";
+
+/**
+ * Release 2's export readings. Classes and counts are pinned on hand-built
+ * series whose every number is round; the residual identity and the unread
+ * cases on the real fold (cells → buildTradePayload), so Rest of world is the
+ * fold's own remainder, not a stand-in.
+ */
+
+const PERIODS = periodRange("2025-01", "2026-08");
+const END = PERIODS.length - 1;
+const MONTH = 100_000_000;
+
+/** One total series per slot: MONTH a month in 2025, MONTH × factor in 2026. */
+function handCube(factors: Partial<Record<SeriesKey, number>>, over: Partial<Record<SeriesKey, (s: CellSeries) => CellSeries>> = {}): BasisCube {
+  const series = {} as BasisCube["series"];
+  for (const key of ["WORLD", ...BLOCK_SLOTS] as SeriesKey[]) {
+    const f = factors[key] ?? 1.1;
+    const value = PERIODS.map((p) => (p >= "2026-01" ? MONTH * f : MONTH));
+    let s: CellSeries = { value, kg: value.map((v) => v / 10) };
+    if (over[key]) s = over[key]!(s);
+    series[key] = { total: s };
+  }
+  return { key: "all", label: "All cosmetics", note: "", inferred: false, buckets: [], series };
+}
+
+/** The real fold on synthetic cells: 2025-01 → 2026-08, growth per region in 2026. */
+function foldCube(region: Partial<Record<SeriesKey, number>>, skip?: (partner: string, hs10: string, period: Period) => boolean, from: Period = "2025-01") {
+  const cells = syntheticCells(from, "2026-08", { region: region as never }, skip);
+  const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: from });
+  return { cube: p.bases.all, periods: p.periods, end: p.periods.length - 1 };
+}
+
+describe("direction classes — the fold's ±1% band", () => {
+  it("+1.0% is flat, +1.0001% is up; −1.0% is flat, below it down", () => {
+    expect(directionOf(0.01)).toBe("flat");
+    expect(directionOf(1.01 - 1)).toBe("flat"); // a double stores 1.01 a hair above
+    expect(directionOf(0.010001)).toBe("up");
+    expect(directionOf(-0.01)).toBe("flat");
+    expect(directionOf(0.99 - 1)).toBe("flat");
+    expect(directionOf(-0.010001)).toBe("down");
+    expect(directionOf(null)).toBeNull();
+  });
+
+  it("classes each slot on its 3-month YoY and counts the risers out of the read", () => {
+    const b = breadthAt(handCube({ US: 1.01, JP: 1.010001, CN: 0.99, TW: 0.9 }), PERIODS, END);
+    const cls = Object.fromEntries(b.slots.map((s) => [s.key, s.cls]));
+    expect(cls.US).toBe("flat");
+    expect(cls.JP).toBe("up");
+    expect(cls.CN).toBe("flat");
+    expect(cls.TW).toBe("down");
+    expect(b.slots.map((s) => s.key)).toEqual(BLOCK_SLOTS);
+    expect(BLOCK_SLOTS).toHaveLength(11);
+    expect(b.of).toBe(11);
+    expect(b.up).toBe(8); // JP + the seven at +10%
+    expect(b.down).toBe(1);
+    expect(b.flat).toBe(2);
+    expect(b.state).toBe("ok");
+    expect(b.thin).toBe(false);
+  });
+});
+
+describe("withheld slots leave the denominator and are named — never counted as falling", () => {
+  it("an unread slot is 'unread', whatever its partial sum would say", () => {
+    const b = breadthAt(
+      handCube({ ME: 0.2 }, { ME: (s) => ({ ...s, value: s.value.map((v, i) => (i === END ? null : v)), missing: { [END]: [9, 10] } }) }),
+      PERIODS,
+      END,
+    );
+    const me = b.slots.find((s) => s.key === "ME")!;
+    expect(me.cls).toBe("unread");
+    expect(me.missing).toEqual([9, 10]);
+    expect(b.unread).toEqual(["ME"]);
+    expect(b.down).toBe(0);
+    expect(b.of).toBe(10);
+  });
+
+  it("a small base is named and out of the denominator", () => {
+    const tiny = (s: CellSeries): CellSeries => ({ ...s, value: s.value.map((v) => v! / 200) });
+    const b = breadthAt(handCube({}, { RUCA: tiny }), PERIODS, END);
+    expect(b.slots.find((s) => s.key === "RUCA")!.cls).toBe("small_base");
+    expect(b.smallBase).toEqual(["RUCA"]);
+    expect(b.of).toBe(10);
+    expect(b.readable).toBe(11);
+  });
+
+  it("a definition break reads 'not comparable' (break), out of the denominator", () => {
+    const b = breadthAt(handCube({}, { HK: (s) => ({ ...s, breaks: ["2026-02"] }) }), PERIODS, END);
+    expect(b.slots.find((s) => s.key === "HK")!.cls).toBe("break");
+    expect(b.broken).toEqual(["HK"]);
+    expect(b.of).toBe(10);
+  });
+
+  it("Russia & Central Asia and Israel unread (backfill day 3 pending): ME, RUCA and Rest of world withheld — 'of 8'", () => {
+    const skip = (partner: string, hs10: string, period: Period) =>
+      period >= "2025-06" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
+    const { cube, periods, end } = foldCube({ US: 1.4, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ME: 1.2, RUCA: 1.2, ROW: 1.3 }, skip);
+    const b = breadthAt(cube, periods, end);
+    expect(b.unread).toEqual(["ME", "RUCA", "ROW"]);
+    expect(b.of).toBe(8);
+    expect(b.up).toBe(7);
+    expect(b.down).toBe(1);
+    expect(b.slots.find((s) => s.key === "TW")!.pct).toBeCloseTo(-0.07, 10);
+  });
+
+  it("with only Russia unread, Rest of world goes with it: 'of 9'", () => {
+    const { cube, periods, end } = foldCube({ US: 1.4 }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
+    const b = breadthAt(cube, periods, end);
+    expect(b.unread).toEqual(["RUCA", "ROW"]);
+    expect(b.of).toBe(9);
+  });
+
+  it("no breadth when World itself is unread for the month", () => {
+    const b = breadthAt(handCube({}, { WORLD: (s) => ({ ...s, value: s.value.map((v, i) => (i === END ? null : v)), missing: { [END]: [0, 1] } }) }), PERIODS, END);
+    expect(b.state).toBe("world_unread");
+    expect(b.of).toBe(0);
+    expect(b.up).toBe(0);
+    expect(b.thin).toBe(true);
+  });
+
+  it(`a thin month: fewer than ${MIN_READABLE_SLOTS} readable slots`, () => {
+    const unread = (s: CellSeries): CellSeries => ({ ...s, value: s.value.map((v, i) => (i >= END - 2 ? null : v)), missing: { [END]: [0, 1] } });
+    const over = Object.fromEntries(["CN", "JP", "HK", "TW", "ASEAN", "EU27"].map((k) => [k, unread])) as Partial<Record<SeriesKey, (s: CellSeries) => CellSeries>>;
+    const b = breadthAt(handCube({}, over), PERIODS, END);
+    expect(b.readable).toBe(5);
+    expect(b.thin).toBe(true);
+    expect(b.of).toBe(5); // the count still prints with its denominator
+  });
+});
+
+describe("the count over time", () => {
+  it("starts at the fifteenth month (three months plus a year) and keeps months with no reading", () => {
+    const s = breadthSeries(handCube({}), PERIODS);
+    expect(s[0].period).toBe("2026-03");
+    expect(s[s.length - 1].period).toBe("2026-08");
+    expect(latestBreadth(s)!.period).toBe("2026-08");
+    // On a bank from 2016-09 the first is Nov 2017.
+    expect(periodRange("2016-09", "2026-08")[14]).toBe("2017-11");
+  });
+});
+
+describe("contributions — pp of World growth, with an exact residual", () => {
+  it("bloc pp plus the residual equal World's growth, all blocs read: the residual is Rest of world", () => {
+    // From 2024-01, so the 12-month window has its year-earlier window on the axis.
+    const { cube, periods, end } = foldCube({ US: 1.4, CN: 0.8, JP: 1.2, EU27: 1.6, UK: 2.2, ROW: 1.3 }, undefined, "2024-01");
+    for (const len of [3, 12] as const) {
+      const c = contributions(cube, periods, end, len);
+      expect(c.state).toBe("ok");
+      expect(c.slots.map((s) => s.key)).toEqual([...REGION_KEYS, RESIDUAL]);
+      const sum = c.slots.reduce((a, s) => a + (s.pp ?? 0), 0);
+      expect(Math.abs(sum - c.world.pp!)).toBeLessThan(1e-9);
+      const residual = c.slots[c.slots.length - 1];
+      expect(residual.label).toBe("Rest of world");
+      // The computed residual equals the fold's own Rest-of-world window.
+      const row = cube.series.ROW.total!;
+      expect(residual.value).toBe(row.value.slice(end - len + 1, end + 1).reduce((a, v) => a! + v!, 0));
+    }
+  });
+
+  it("still adds up exactly with blocs unread, and the residual label names them", () => {
+    const skip = (partner: string, hs10: string, period: Period) => period >= "2025-06" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
+    const { cube, periods, end } = foldCube({ US: 1.4, ME: 1.5, RUCA: 0.7, ROW: 1.3 }, skip);
+    const c = contributions(cube, periods, end, 3);
+    expect(c.notRead.map((n) => n.key)).toEqual(["ME", "RUCA"]);
+    expect(c.notRead.every((n) => n.why === "unread")).toBe(true);
+    const sum = c.slots.reduce((a, s) => a + (s.pp ?? 0), 0);
+    expect(Math.abs(sum - c.world.pp!)).toBeLessThan(1e-9);
+    expect(c.slots.find((s) => s.key === "ME")!.pp).toBeNull();
+    expect(c.slots[c.slots.length - 1].label).toBe("Rest of world + blocs not read (Middle East, Russia & Central Asia)");
+    expect(residualLabel([])).toBe("Rest of world");
+  });
+
+  it("names the largest contributor only when World rose more than 1% and every bloc is read", () => {
+    const up = foldCube({ US: 3.0, UK: 1.2, CN: 1.0, ROW: 1.0, JP: 1.0, HK: 1.0, TW: 1.0, ASEAN: 1.0, EU27: 1.0, ME: 1.0, RUCA: 1.0 });
+    const c = contributions(up.cube, up.periods, up.end, 3);
+    expect(c.world.pct!).toBeGreaterThan(0.01);
+    expect(c.largest?.key).toBe("US");
+    // World down: a share of a decline is not a contribution.
+    const down = foldCube({ US: 0.6, CN: 0.9, ROW: 0.9 });
+    expect(contributions(down.cube, down.periods, down.end, 3).largest).toBeNull();
+    // World within the flat band.
+    const flat = foldCube({ US: 1.0, CN: 1.0, JP: 1.0, HK: 1.0, TW: 1.0, ASEAN: 1.0, EU27: 1.0, UK: 1.0, ME: 1.0, RUCA: 1.0, ROW: 1.0 });
+    expect(contributions(flat.cube, flat.periods, flat.end, 3).largest).toBeNull();
+    // A bloc unread: it could be the largest.
+    const holed = foldCube({ US: 3.0 }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
+    const h = contributions(holed.cube, holed.periods, holed.end, 3);
+    expect(h.world.pct!).toBeGreaterThan(0.01);
+    expect(h.largest).toBeNull();
+  });
+
+  it("carries the window a year earlier as a ghost tick, and nothing when World is unread", () => {
+    const cells = syntheticCells("2024-01", "2026-08", { region: { US: 1.4 } });
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2024-01" });
+    const c = contributions(p.bases.all, p.periods, p.periods.length - 1, 3);
+    // 2025 grew nothing on 2024 in the fixture: every ghost is 0pp.
+    expect(c.ghost.US).toBeCloseTo(0, 10);
+    expect(c.ghost[RESIDUAL]).toBeCloseTo(0, 10);
+    const w = handCube({}, { WORLD: (s) => ({ ...s, value: s.value.map((v, i) => (i === END ? null : v)), missing: { [END]: [0, 1] } }) });
+    const u = contributions(w, PERIODS, END, 3);
+    expect(u.state).toBe("world_unread");
+    expect(u.slots).toEqual([]);
+    expect(u.largest).toBeNull();
+  });
+});
+
+describe("volume and unit value — kilograms × dollars per kilogram, inside one category", () => {
+  /** Skincare grows 20% in value; kilograms 10%; so $/kg +9.09…%. */
+  function uvCube(over: { kgFactor?: number; unweighed?: number; zeroKg?: boolean } = {}) {
+    const series = {} as BasisCube["series"];
+    for (const key of ["WORLD", ...BLOCK_SLOTS] as SeriesKey[]) {
+      const value = PERIODS.map((p) => (p >= "2026-01" ? 1.2 : 1) * MONTH);
+      const kg = PERIODS.map((p, i) => (over.zeroKg && p >= "2026-01" ? 0 : (value[i] / 25) * (p >= "2026-01" ? (over.kgFactor ?? 1.1) / 1.2 : 1)));
+      const s: CellSeries = { value, kg };
+      if (over.unweighed != null) s.unweighed = { [END]: over.unweighed };
+      series[key] = { skincare: s, functional: s, sheet_masks: s, makeup: s, other: s, total: s };
+    }
+    return { key: "all", label: "All cosmetics", note: "", inferred: false, buckets: [], series } as BasisCube;
+  }
+
+  it("splits value YoY exactly into kilograms and $/kg: (1+v) = (1+k)(1+p) to 1e-12", () => {
+    const u = unitValueSplit(uvCube(), PERIODS, END, 3, "skincare");
+    expect(u.state).toBe("ok");
+    expect(u.rows.map((r) => r.key)).toEqual(["WORLD", ...BLOCK_SLOTS]);
+    const w = u.rows[0];
+    expect(w.v).toBeCloseTo(0.2, 12);
+    expect(w.k).toBeCloseTo(0.1, 12);
+    expect(w.p).toBeCloseTo(1.2 / 1.1 - 1, 12);
+    expect(identityHolds(w)).toBe(true);
+    for (const r of u.rows) expect(identityHolds(r, 1e-12), r.key).toBe(true);
+    expect(UNIT_VALUE_BUCKETS).toEqual(["skincare", "functional", "sheet_masks"]);
+  });
+
+  it("no weight in either window → 'no unit value' (no_weight), the value change still shown", () => {
+    const r = unitValueSplit(uvCube({ zeroKg: true }), PERIODS, END, 3, "skincare").rows[0];
+    expect(r.why).toBe("no_weight");
+    expect(r.v).toBeCloseTo(0.2, 12);
+    expect(r.k).toBeNull();
+    expect(r.p).toBeNull();
+  });
+
+  it("withholds $/kg when more than 0.5% of a window's value has no weight, and not at 0.5%", () => {
+    const window = 3 * 1.2 * MONTH;
+    const over = unitValueSplit(uvCube({ unweighed: window * 0.0051 }), PERIODS, END, 3, "skincare").rows[0];
+    expect(over.why).toBe("weight_missing");
+    expect(over.unweighedShare).toBeCloseTo(0.0051, 10);
+    expect(over.p).toBeNull();
+    expect(over.v).toBeCloseTo(0.2, 12);
+    const at = unitValueSplit(uvCube({ unweighed: window * 0.005 }), PERIODS, END, 3, "skincare").rows[0];
+    expect(at.why).toBeNull();
+    expect(at.p).not.toBeNull();
+  });
+
+  it("has no Makeup, Other cosmetics or All-cosmetics path, and no other basis", () => {
+    for (const b of ["makeup", "other", "total"] as const) {
+      const u = unitValueSplit(uvCube(), PERIODS, END, 12, b);
+      expect(u.state, b).toBe("not_offered");
+      expect(u.rows).toEqual([]);
+      expect(u.reason).toMatch(/customs lines/);
+    }
+    const hs = { ...uvCube(), key: "hs3304" } as BasisCube;
+    expect(unitValueSplit(hs, PERIODS, END, 12, "skincare").state).toBe("basis");
+  });
+
+  it("follows the fold's guards for the value change: unread, small base", () => {
+    const c = uvCube();
+    c.series.US.skincare = { ...c.series.US.skincare!, value: c.series.US.skincare!.value.map((v, i) => (i === END ? null : v)), missing: { [END]: [0, 1] } };
+    const us = unitValueSplit(c, PERIODS, END, 3, "skincare").rows.find((r) => r.key === "US")!;
+    expect(us.why).toBe("unread");
+    expect(us.valueWhy).toBe("unread");
+    expect(us.v).toBeNull();
+    expect(us.missing).toEqual([0, 1]);
+  });
+
+  it("withholds sheet masks across the 2019-10 code split, and reads them once both windows are on the new line", () => {
+    const cells = syntheticCells("2018-01", "2021-09", { month: {} });
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2021-10-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2018-01" });
+    const at = (x: Period) => p.periods.indexOf(x);
+    const before = unitValueSplit(p.bases.all, p.periods, at("2021-08"), 12, "sheet_masks").rows[0];
+    expect(before.why).toBe("break");
+    const after = unitValueSplit(p.bases.all, p.periods, at("2021-09"), 12, "sheet_masks").rows[0];
+    expect(after.why).toBeNull();
+    expect(identityHolds(after)).toBe(true);
+    // The 3-month window reads from 2020-12 (Oct–Dec 2020 against Oct–Dec 2019).
+    expect(unitValueSplit(p.bases.all, p.periods, at("2020-11"), 3, "sheet_masks").rows[0].why).toBe("break");
+    expect(unitValueSplit(p.bases.all, p.periods, at("2020-12"), 3, "sheet_masks").rows[0].why).toBeNull();
+  });
+
+  it("marks Release 1's $/kg cells 'mix' where a bucket pools more than two customs lines", () => {
+    const c = { key: "all" } as BasisCube;
+    expect(perKgMix(c, "skincare")).toBe(false);
+    expect(perKgMix(c, "functional")).toBe(false);
+    expect(perKgMix(c, "sheet_masks")).toBe(false);
+    expect(perKgMix(c, "makeup")).toBe(true);
+    expect(perKgMix(c, "other")).toBe(true);
+    expect(perKgMix(c, "total")).toBe(true);
+    expect(perKgMix({ key: "mfds" } as BasisCube, "skincare")).toBe(true);
+  });
+});
+
+describe("slots follow the declared regions", () => {
+  it("are the ten blocs in tradeRegions order, then Rest of world", () => {
+    expect(BLOCK_SLOTS).toEqual([...REGIONS.map((r) => r.key), "ROW"]);
+  });
+});

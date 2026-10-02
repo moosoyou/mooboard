@@ -406,3 +406,25 @@ describe("About the data", () => {
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
   });
 });
+
+// ─── Release 2: the Derived signals entry ───────────────────────────────────
+
+import { DERIVED_SIGNALS } from "../aboutData";
+import { bannedIn } from "../signalsText";
+
+describe("About the data — Derived signals (Release 2 data; listed once its sections are on screen)", () => {
+  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits].join(" ");
+
+  it("reads every threshold from the constant that decides it", () => {
+    expect(DERIVED_SIGNALS.id).toBe("signals");
+    for (const s of ["above +1%", "$1mn a month", "11 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "more than 0.5%", "at least 14 days", "under 80%", "3 or more days behind", "at least 4 days read", "within 2.5 slots", "within 1 slot", "37 days of collection", "7 days to the newest read day", "last 30 days"]) {
+      expect(all, s).toContain(s);
+    }
+  });
+
+  it("is not yet in the drawer's list, and uses no banned word", () => {
+    expect(ABOUT_THE_DATA.map((s) => s.id)).not.toContain("signals");
+    expect(bannedIn(all)).toEqual([]);
+    expect(all).not.toMatch(/sustainab/i);
+  });
+});

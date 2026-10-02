@@ -23,7 +23,10 @@ import {
   type ShelfMarketRead,
   type StockPeriod,
   type StocksRead,
+  type TopOwnerRead,
   type VisitWindow,
+  snapBreadth,
+  topOwnerAsOf,
 } from "./overview";
 import { describeMovement } from "./shelfLede";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
@@ -104,8 +107,36 @@ export function demandText(d: DemandRead): ReadsAs {
       ? ` Of ${readIn} destinations read in full, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}).`
       : ` Fewer than two destinations have a 3-month YoY for ${mon}, so none is named fastest.`;
   const w = lede.withheld.length;
-  const limit = w ? `${EXPORTS_LIMIT}. ${plural(w, "destination")} not read in full for ${mon} ${isAre(w)} not ranked.` : `${EXPORTS_LIMIT}.`;
+  const limit = (w ? `${EXPORTS_LIMIT}. ${plural(w, "destination")} not read in full for ${mon} ${isAre(w)} not ranked.` : `${EXPORTS_LIMIT}.`) + ` ${BLOCS_LIMIT}`;
   return { text, limit };
+}
+
+/** Release 2: the Exports tile's limit names what a "destination" is. */
+export const BLOCS_LIMIT = "Destinations are blocs; Rest of world is a residual.";
+
+/**
+ * Release 2: the Exports tile's one line under its three stats — how many
+ * destination blocs rose on the 3-month YoY at the lede's month, out of those
+ * read in full (tradeBreadth.ts, the Exports tab's own count), and the largest
+ * contributor only under that section's rule: World up more than 1% and every
+ * bloc read. While blocs are unread the line carries an amber chip naming
+ * them; an unread bloc is never counted as falling.
+ */
+export function breadthLine(d: DemandRead | null): { text: string; chip: QualityChip | null } | null {
+  const b = d?.breadth;
+  if (!d || !b) return null;
+  const month = monthLabel(b.period);
+  const chip: QualityChip | null = b.unread.length
+    ? {
+        label: `${b.unread.length} not read`,
+        title: `Not read in full for the three months to ${month} or the same months a year earlier, so not counted: ${andList(b.slots.filter((s) => b.unread.includes(s.key)).map((s) => s.label))}. An unread destination is never counted as falling.`,
+      }
+    : null;
+  if (b.state !== "ok") return { text: `No breadth reading for ${month}: World is not read in full for both windows.`, chip };
+  if (b.thin) return { text: `Too few destinations read for a breadth reading in ${month}.`, chip };
+  const c = d.contributions;
+  const largest = c?.largest && c.world.pct != null ? `; largest contributor: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}` : "";
+  return { text: `Rose in ${b.up} of ${b.of} read destinations (3-month YoY)${largest}`, chip };
 }
 
 const STATUS_CHIP: Partial<Record<TradeStatus["state"], string>> = {
@@ -145,7 +176,37 @@ export function demandChips(d: DemandRead | null, status: TradeStatus | null): Q
 
 export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only). Flat when the change is under ${FLAT_SLOTS} slot either way. Withheld when a window has fewer than ${WINDOW_OK_DAYS} days read, the ladder was reshuffled between them, or the bare-slot means differ by ${BARE_TOLERANCE} or more.`;
 
-export function shelfText(markets: ShelfMarketRead[]): ReadsAs {
+/**
+ * Release 2: who holds the most attributed K-brand slots, market by market —
+ * "APR Corp holds the most K-brand slots in 5 of 6 markets; The Founders in
+ * Japan." Owners grouped by the markets they top, most markets first.
+ */
+export function topOwnerClause(reads: TopOwnerRead[]): string | null {
+  const read = reads.filter((r) => r.now);
+  if (!read.length) return null;
+  const groups = new Map<string, { name: string; markets: string[] }>();
+  for (const r of read) {
+    const g = groups.get(r.now!.id) ?? { name: r.now!.name, markets: [] };
+    g.markets.push(r.label);
+    groups.set(r.now!.id, g);
+  }
+  const [first, ...rest] = [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
+  const lead1 =
+    read.length === 1
+      ? `${first.name} holds the most K-brand slots in ${first.markets[0]}`
+      : first.markets.length === read.length
+        ? `${first.name} holds the most K-brand slots in each of ${read.length} markets`
+        : `${first.name} holds the most K-brand slots in ${first.markets.length} of ${read.length} markets`;
+  return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")} (7-day means)`;
+}
+
+export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): ReadsAs {
+  const r = shelfTextCore(markets);
+  const clause = owners ? topOwnerClause(owners) : null;
+  return clause ? { text: `${r.text} ${clause}.`, limit: r.limit } : r;
+}
+
+function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs {
   const read = markets.filter((m) => m.latest);
   const maxBare = Math.max(0, ...read.map((m) => m.latest!.bare));
   const limit = `A floor: untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
@@ -496,5 +557,50 @@ export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewS
   const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
   if (filings.length) out.push({ source: "companies", text: `New filing period: ${andList(filings.map((e) => `${e.fold.name} (${e.fold.current.label})`))}.`, caution: false });
   if (!out.length) out.push({ source: "companies", text: "Companies: no change in which names can be compared.", caution: false });
+  return out;
+}
+
+/**
+ * Release 2: "Destinations rising (3-month YoY): 7 of 8 → 9 of 11 since your
+ * last visit (Aug 2026)" — only when the month or the count moved. Amber only
+ * when the denominator moved because unread blocs did (read in, or dropped
+ * out): that is about the read, not the market.
+ */
+export function breadthChangeLines(d: DemandRead | null, prev: OverviewSnapshot | null): ChangeLine[] {
+  const b = d?.breadth;
+  const was = snapBreadth(prev);
+  if (!b || b.state !== "ok" || !was) return [];
+  if (was.period === b.period && was.n === b.up && was.m === b.of) return [];
+  const when = was.period === b.period ? monthLabel(b.period) : `${monthLabel(was.period)} → ${monthLabel(b.period)}`;
+  const unreadMoved = was.u == null || was.u !== b.unread.length;
+  return [
+    {
+      source: "exports",
+      text: `Destinations rising (3-month YoY): ${was.n} of ${was.m} → ${b.up} of ${b.of} since your last visit (${when}).`,
+      caution: was.m !== b.of && unreadMoved,
+    },
+  ];
+}
+
+/**
+ * Release 2: "{market}: top K-brand owner changed from {A} to {B}" — the owner
+ * with the most K-brand slots over the 7 days to the newest read day the
+ * reader could have seen, against now. Shelf captures are dated, so nothing is
+ * stored: the earlier owner is read from the bank as of that day. Only on a
+ * change, and only where both windows have enough days read.
+ */
+export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, labelOf: (m: string) => string = (m) => MARKET_NAME[m] ?? m): ChangeLine[] {
+  if (!h) return [];
+  const seen = shelfSeenThrough(sinceIso);
+  const out: ChangeLine[] = [];
+  for (const m of h.markets) {
+    const latest = h.calendar[m]?.observed.at(-1);
+    if (!latest || latest <= seen) continue;
+    const before = topOwnerAsOf(h, m, seen);
+    const now = topOwnerAsOf(h, m, latest);
+    if (before && now && before.id !== now.id) {
+      out.push({ source: "shelf", text: `${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}.`, caution: false });
+    }
+  }
   return out;
 }

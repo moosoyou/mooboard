@@ -173,6 +173,53 @@ export interface CompanySource {
   where?: string;
 }
 
+// ─── Customer concentration, as filed (Release 2) ───────────────────────────
+
+/** Consolidated group, or the listed parent entity alone (separate statements / its own II.4 heading). */
+export type CustomerBasis = "consolidated" | "parent";
+/**
+ * What the figure measures: the largest customer's share; the top three or
+ * top five together (as the business section states them); or, where the
+ * filing gives only the K-IFRS 1108 ¶34 statement, whether ANY customer
+ * reached 10% of revenue.
+ */
+export type CustomerMeasure = "largest" | "top3" | "top5" | "each_at_10pct";
+/**
+ * Two absence states, never a blank and never 0%:
+ *  · below_threshold — the note was read and SAYS no customer reached 10%;
+ *  · not_recorded — no statement either way was found (or none was read).
+ */
+export type CustomerState = "value" | "below_threshold" | "not_recorded";
+
+export interface CustomerFigure {
+  state: CustomerState;
+  /** "H1 2026"; "H1 2026 report" where the filing does not write the period. */
+  period: string;
+  /** % of revenue on the stated basis, as a percentage (35.74 = 35.74%). */
+  pct?: number;
+  /** The customer's revenue, KRW mn, where the filing prints it. */
+  krwMn?: number;
+  /** Printed by the filing (`stated`), or ₩ ÷ the same filing's same-basis revenue (`derived`). */
+  how?: "stated" | "derived";
+  /** The arithmetic, whenever the % is derived — the tooltip prints it. */
+  derived?: string;
+  /** The filing writes it as approximate ("약"). */
+  approximate?: boolean;
+  /** Customers the filing names — most name none. */
+  named?: string[];
+}
+
+export interface CustomerConcentration {
+  basis: CustomerBasis;
+  measure: CustomerMeasure;
+  current: CustomerFigure;
+  prior: CustomerFigure;
+  /** Other disclosed cuts and caveats, each one sentence, neutral. */
+  notes: string[];
+  /** Every figure's source, with its note or section. */
+  sources: CompanySource[];
+}
+
 export interface CompanyDriver {
   /** `Company.id` in universe.ts — also the equity basket member id. */
   companyId: string;
@@ -197,6 +244,8 @@ export interface CompanyDriver {
    *  categories (C&C: Makeup; Genic: Skincare + Functional & sun care + Sheet masks). */
   secondary?: { label: string; note: string; categories: CategoryBasis };
   sources: CompanySource[];
+  /** Customer concentration as filed (K-IFRS 1108 ¶34 and the business section). */
+  customers: CustomerConcentration;
   confidence: Confidence;
   /** Short and neutral. */
   caveats: string[];
@@ -229,6 +278,325 @@ const CLIO_DECK_2Q25 =
 const CLIO_DECK_1Q26 =
   "https://www.cliocosmetic.com/uploads/%5B%ED%81%B4%EB%A6%AC%EC%98%A4%5D%202026%EB%85%84%201%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%EB%B0%9C%ED%91%9C%20IR%20%EC%9E%90%EB%A3%8C.pdf";
 const AP_IR = "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile";
+
+/**
+ * CUSTOMER CONCENTRATION, transcribed 2026-10-02 from the H1 2026 and H1 2025
+ * half-year reports (and, for APR and CLIO's quarter, the Q1 reports), then
+ * re-read independently by a second pass from fresh copies of 31 filings;
+ * every correction that pass made is applied here. A percentage marked
+ * `derived` is the filing's own ₩ amount divided by revenue on the same basis
+ * in the same filing — never another filing's denominator. Nothing is
+ * estimated: a statement not found is `not_recorded`.
+ *
+ * Bases and measures differ by company, as filed — Kolmar Korea and Cosmecca
+ * are parent-basis, Kolmar and C&C state top-N shares, the rest are
+ * consolidated single customers or the ¶34 statement — so the card names the
+ * basis and the measure on every line and nothing is compared across them.
+ * Where a customer carries a different letter in each year's report, the
+ * match rests on the identical comparative amount: inferred, not stated.
+ */
+const CUSTOMERS: Record<string, CustomerConcentration> = {
+  apr: {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 11.78,
+      krwMn: 160_298.5,
+      how: "derived",
+      derived: "₩160,298,480k ÷ consolidated revenue ₩1,360,888,888,861 (H1 2026 income statement) = 11.78%",
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 11.53,
+      krwMn: 68_486.0,
+      how: "derived",
+      derived: "₩68,485,986k ÷ consolidated revenue ₩593,767,620,563 = 11.53%",
+    },
+    notes: [
+      "One customer, labelled 고객(A), is listed at 10% or more in each half; the H1 2025 note says it first passed 10% that half (H1 2024: ₩152,925k).",
+      "On the card's quarterly basis (derived: half-year less Q1, both from the filings): 2Q26 ₩91,593,643k, 11.93% of 2Q26 revenue; 2Q25 ₩44,756,158k, 13.66%. That the Q1 and half-year figures are the same customer is implied by the label, not stated.",
+      "Parent basis (separate note 8): the same amounts, 11.75% of H1 2026 parent revenue (derived).",
+    ],
+    sources: [
+      { what: "Customer (A) ₩160,298,480k in H1 2026 and ₩68,485,986k in H1 2025; consolidated revenue", url: dart("20260814002503"), where: "H1 2026 half-year report: consolidated note 8 (영업부문, 주요 고객); consolidated income statement" },
+      { what: "Customer (A) in H1 2025 and H1 2024, with the first-passed-10% footnote", url: dart("20250814001828"), where: "H1 2025 half-year report, consolidated note 8" },
+      { what: "Customer (A) in Q1 2026 (₩68,704,837k) and Q1 2025 (₩23,729,828k)", url: dart("20260515001577"), where: "Q1 2026 quarterly report, consolidated note 8" },
+      { what: "No customer at 10% or more in Q1 2025", url: dart("20250515001164"), where: "Q1 2025 quarterly report, consolidated note 8" },
+    ],
+  },
+  "dalba-global": {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 10.12,
+      krwMn: 36_247.9,
+      how: "derived",
+      derived: "₩36,247,855k ÷ consolidated revenue ₩358,102,940,883 = 10.12%",
+    },
+    prior: { state: "below_threshold", period: "H1 2025" },
+    notes: [
+      "The H1 2026 note lists customer A without writing out the 10% threshold, so its place at 10% or more rests on the derived 10.12%. The same note shows it at ₩0 in H1 2025.",
+      "Parent basis: 10.50% of H1 2026 parent revenue (derived).",
+    ],
+    sources: [
+      { what: "Customer A ₩36,247,855k (H1 2026), ₩0 (H1 2025); consolidated revenue", url: dart("20260814001262"), where: "H1 2026 half-year report: consolidated note 26 (주요 고객); separate note 25; consolidated income statement" },
+      { what: "No external customer at 10% or more in H1 2025 or H1 2024", url: dart("20250814002391"), where: "H1 2025 half-year report, consolidated note 25(2); separate note 24(2)" },
+    ],
+  },
+  vt: {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 11.6,
+      krwMn: 28_449.9,
+      how: "stated",
+      derived: "Printed ratio 0.1160. Check: ₩28,449,937k ÷ consolidated revenue ₩245,959,168,417 = 11.57%",
+    },
+    prior: { state: "value", period: "H1 2025", pct: 19.2, krwMn: 40_785.9, how: "stated" },
+    notes: [
+      "One customer, V사, at the ratio the note prints (0.1160 against 0.1920); the derived check on the filing's own revenue is 11.57%, so 11.6% is shown as stated.",
+      "The H1 2025 report also listed a second customer, Q사, at 10.5% of H1 2025 revenue; the H1 2026 comparative omits it, and whether it fell below 10% in H1 2026 is not stated.",
+      "Parent basis (separate note 4): V사 14.3% against 22.0%, as printed.",
+    ],
+    sources: [
+      { what: "V사 ₩28,449,937k, ratio 0.1160 (H1 2026) and ₩40,785,876k, ratio 0.1920 (H1 2025)", url: dart("20260813001156"), where: "H1 2026 half-year report: consolidated note 4 (부문정보, 주요 고객); separate note 4" },
+      { what: "V사 19.2% and Q사 10.5% of H1 2025 revenue", url: dart("20250812000592"), where: "H1 2025 half-year report, consolidated note 4(3)" },
+    ],
+  },
+  clio: {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 35.74,
+      krwMn: 59_030.8,
+      how: "derived",
+      derived: "₩59,030,832k ÷ consolidated revenue ₩165,153,041,056 = 35.74%",
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 31.58,
+      krwMn: 51_936.8,
+      how: "derived",
+      derived: "₩51,936,843k ÷ consolidated revenue ₩164,465,536,031 = 31.58%",
+    },
+    notes: [
+      "The H1 2026 note prints one '주요 고객' row without a count; that it is one customer rests on the H1 2025 report (one customer, ₩51,937mn) and the Q1 2026 report (one customer in each quarter).",
+      "On the card's quarterly basis (derived: half-year less Q1): 2Q26 ₩29,507,879k, 33.99% of 2Q26 revenue; 2Q25 ₩23,877,717k, 29.07%.",
+      "Parent basis: 37.50% against 32.36% of parent revenue (derived).",
+    ],
+    sources: [
+      { what: "Major customer ₩59,030,832k (H1 2026) and ₩51,936,843k (H1 2025); consolidated revenue (the amendment changed notes 12 and 35 only)", url: dart("20260814004258"), where: "H1 2026 half-year report [기재정정]: consolidated note 4 (영업부문); separate note 4; consolidated income statement" },
+      { what: "One customer at 10% or more, ₩51,937mn (H1 2024: one, ₩56,177mn)", url: dart("20250814001809"), where: "H1 2025 half-year report, consolidated note 4.3" },
+      { what: "One customer in Q1 2026 (₩29,522,953k) and Q1 2025 (₩28,059,126k)", url: dart("20260513000622"), where: "Q1 2026 quarterly report, consolidated note 4.3" },
+    ],
+  },
+  "ifamily-sc": {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 29.79,
+      krwMn: 33_815.5,
+      how: "derived",
+      derived: "A사 ₩33,815,514k ÷ consolidated revenue ₩113,507,432,157 = 29.79%",
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 42.52,
+      krwMn: 47_645.7,
+      how: "derived",
+      derived: "A사 ₩47,645,710k ÷ consolidated revenue ₩112,053,408,395 = 42.52%",
+    },
+    notes: [
+      "Three customers at 10% or more in each half (all derived): A 29.79% against 42.52%, C 20.95% against 15.90%, K 14.43% against 16.67% — together 65.17% against 75.09%.",
+      "C in the H1 2026 note carries H사's identical ₩17,814,781k comparative in the H1 2025 report: the match is inferred, not stated.",
+    ],
+    sources: [
+      { what: "A사, K사 and C사 with H1 2025 comparatives; revenue", url: dart("20260813000938"), where: "H1 2026 half-year report: consolidated note 33.3 (separate note 33.3 identical); consolidated income statement" },
+      { what: "A사, K사 and H사 for H1 2025 and H1 2024", url: dart("20250814001244"), where: "H1 2025 half-year report, consolidated note 33.3" },
+    ],
+  },
+  manyo: {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 20.64,
+      krwMn: 10_884.0,
+      how: "stated",
+      derived: "Check: ₩10,883,986k ÷ revenue ₩52,725,030k = 20.64%",
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 18.09,
+      krwMn: 10_596.5,
+      how: "stated",
+      derived: "Check: ₩10,596,484k ÷ revenue ₩58,562,694k = 18.09%",
+    },
+    notes: [
+      "The largest customer, A 사, is at 10% or more in both halves (both percentages printed in II.4).",
+      "A second customer, B 사, was 14.22% of H1 2025 revenue (₩8,328,341k) and is listed '-' for H1 2026: not at 10% or more.",
+    ],
+    sources: [
+      { what: "A 사 ₩10,883,986k = 20.64% of H1 2026 revenue", url: dart("20260814002458"), where: "H1 2026 half-year report, II.4 (판매경로 및 매출처)" },
+      { what: "A 사 ₩10,883,986k / ₩10,596,484k; B 사 '-' / ₩8,328,341k", url: dart("20260814002458"), where: "H1 2026 half-year report, consolidated note 15(6) (separate note 15(5) identical)" },
+      { what: "A 사 18.09% and B 사 14.22% of H1 2025 revenue", url: dart("20250814003076"), where: "H1 2025 half-year report, II.4" },
+      { what: "A 사 ₩10,596,484k (H1 2024 ₩11,306,188k) and B 사 ₩8,328,341k (H1 2024 '-')", url: dart("20250814003076"), where: "H1 2025 half-year report, consolidated note 15(6)" },
+    ],
+  },
+  silicon2: {
+    basis: "consolidated",
+    measure: "largest",
+    current: { state: "value", period: "H1 2026", pct: 4.08, krwMn: 30_563, how: "stated", named: ["Boots UK"] },
+    prior: { state: "value", period: "H1 2025", pct: 5.52, krwMn: 28_195, how: "stated", named: ["Orien Trade Group"] },
+    notes: [
+      "The largest named customer in II.4's per-business-unit lists, and a different customer in each half. No customer reached 10% of revenue in either half (note 4(2)).",
+      "Whether any customer buys from more than one business unit is not disclosed, which bears on calling it the largest.",
+      "The H1 2025 report prints Orien Trade Group at 5.52% in one table and 5.53% in another.",
+    ],
+    sources: [
+      { what: "Boots UK ₩30,563mn, 4.08% of revenue", url: dart("20260814003895"), where: "H1 2026 half-year report, II.4 마. (주요 매출처)" },
+      { what: "No external customer at 10% or more in H1 2026 or H1 2025", url: dart("20260814003895"), where: "H1 2026 half-year report, consolidated note 4(2); separate note 4(2)" },
+      { what: "Orien Trade Group ₩28,195mn, 5.52% of revenue (lists customers at 5% or more)", url: dart("20250814001307"), where: "H1 2025 half-year report, II.4 마." },
+    ],
+  },
+  amorepacific: {
+    basis: "consolidated",
+    measure: "each_at_10pct",
+    current: { state: "below_threshold", period: "H1 2026" },
+    prior: { state: "below_threshold", period: "H1 2025" },
+    notes: ["The same statement on the parent basis (separate note 4) in both halves."],
+    sources: [
+      { what: "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025", url: dart("20260814002449"), where: "H1 2026 half-year report: consolidated note 4 (부문별 정보); separate note 4; II.4 4)" },
+      { what: "The same for H1 2025 and H1 2024", url: dart("20250814001993"), where: "H1 2025 half-year report: consolidated note 4; separate note 4; II.4" },
+    ],
+  },
+  "lg-hnh": {
+    basis: "consolidated",
+    measure: "each_at_10pct",
+    current: { state: "below_threshold", period: "H1 2026" },
+    prior: { state: "below_threshold", period: "H1 2025" },
+    notes: ["The whole company, Beauty, Home Care & Daily Beauty and Refreshment together. No parent-basis statement is made."],
+    sources: [
+      { what: "No customer at 10% or more of consolidated revenue in H1 2026 or H1 2025", url: dart("20260814002412"), where: "H1 2026 half-year report, consolidated note 4 (영업부문)" },
+      { what: "The same for H1 2025 and H1 2024", url: dart("20250814002650"), where: "H1 2025 half-year report, consolidated note 4" },
+    ],
+  },
+  cosmax: {
+    basis: "consolidated",
+    measure: "each_at_10pct",
+    current: { state: "below_threshold", period: "H1 2026" },
+    prior: { state: "below_threshold", period: "H1 2025" },
+    notes: ["No parent-basis statement is made."],
+    sources: [
+      { what: "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025", url: dart("20260813001436"), where: "H1 2026 half-year report, consolidated note 34 (영업부문)" },
+      { what: "The same for H1 2025 and H1 2024", url: dart("20250814000437"), where: "H1 2025 half-year report, consolidated note 37" },
+    ],
+  },
+  "kolmar-korea": {
+    basis: "parent",
+    measure: "top5",
+    current: {
+      state: "value",
+      period: "H1 2026 report",
+      pct: 36.0,
+      how: "stated",
+      named: ["Atomy", "Goodai Global", "CJ Olive Young", "The Pure Lab", "The Founders"],
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025 report",
+      pct: 34.2,
+      how: "stated",
+      named: ["Atomy", "CJ Olive Young", "Goodai Global", "Carver Korea", "Dongkook Pharmaceutical"],
+    },
+    notes: [
+      "Stated under the parent entity's heading (한국콜마㈜); the sentence does not write the period or the denominator. Two of the five changed between the reports.",
+      "Neither report's segment note (note 23, consolidated or separate) states whether any customer reached 10%: not recorded.",
+    ],
+    sources: [
+      { what: "Top five customers 36.0%, named", url: dart("20260814002721"), where: "H1 2026 half-year report, II.4 나. (판매경로 및 판매방법)" },
+      { what: "Top five customers 34.2%, named", url: dart("20250814003001"), where: "H1 2025 half-year report, II.4 나." },
+    ],
+  },
+  cosmecca: {
+    basis: "parent",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 15.95,
+      krwMn: 51_210.3,
+      how: "derived",
+      derived: "₩51,210,332,708 ÷ parent revenue ₩321,039,808,966 = 15.95%",
+    },
+    prior: { state: "below_threshold", period: "H1 2025" },
+    notes: [
+      "The table is labelled '당사 매출액' (the Company's revenue). It also sits in the consolidated note, where ₩51.2bn would be 12.45% of consolidated revenue (derived; the filing states no consolidated percentage).",
+      "The same customer bought ₩2,335,846,898 in H1 2025, 1.27% of parent revenue (derived); the H1 2025 report states no customer at 10% or more.",
+      "II.4 (5) says no customer reached 10% of consolidated revenue in either half, which the notes contradict; it repeats the H1 2025 wording.",
+    ],
+    sources: [
+      { what: "Customer 1 ₩51,210,332,708 (H1 2026) and ₩2,335,846,898 (H1 2025)", url: dart("20260814003595"), where: "H1 2026 half-year report: consolidated note 20-1; separate note 20-2; separate income statement" },
+      { what: "II.4 statement of no customer at 10% or more (contradicted by the notes)", url: dart("20260814003595"), where: "H1 2026 half-year report, II.4 (5)" },
+      { what: "No customer at 10% or more in H1 2025 (amended report; the amendment changed R&D cost only)", url: dart("20251114002682"), where: "H1 2025 half-year report [기재정정], consolidated note 22; separate note 23" },
+    ],
+  },
+  "cnc-intl": {
+    basis: "consolidated",
+    measure: "top3",
+    current: { state: "value", period: "H1 2026 report", pct: 24.5, how: "stated", approximate: true },
+    prior: { state: "value", period: "H1 2025 report", pct: 27.97, how: "stated", approximate: true },
+    notes: [
+      "The top three are located in Korea and North America. The consolidated note says no customer reached 10% in either half.",
+      "On the parent basis, separate note 35 lists one customer at ₩13,811,650k, ratio 0.1041 (10.41% of parent revenue; 9.58% of consolidated, derived). That table has no period heading: it is dated to H1 2026 only because the ratio matches that denominator. The H1 2025 separate note is silent.",
+    ],
+    sources: [
+      { what: "Top three customers about 24.5% of revenue", url: dart("20260814002473"), where: "H1 2026 half-year report, II.4 (5) (주요 매출처)" },
+      { what: "No customer at 10% or more (consolidated); parent customer 1, ratio 0.1041", url: dart("20260814002473"), where: "H1 2026 half-year report: consolidated note 34; separate note 35" },
+      { what: "Top three customers about 27.97% of revenue; no customer at 10% or more", url: dart("20250814001817"), where: "H1 2025 half-year report: II.4 (5); consolidated note 31(2)" },
+    ],
+  },
+  genic: {
+    basis: "consolidated",
+    measure: "largest",
+    current: {
+      state: "value",
+      period: "H1 2026",
+      pct: 69.8,
+      krwMn: 54_841.6,
+      how: "derived",
+      derived: "A사 ₩54,841,649k ÷ consolidated revenue ₩78,566,374,757 = 69.80%",
+    },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 68.91,
+      krwMn: 29_272.2,
+      how: "derived",
+      derived: "₩29,272,178k ÷ consolidated revenue ₩42,476,915,748 = 68.91%",
+    },
+    notes: ["The H1 2025 report labels it C사; the match rests on the identical ₩29,272,178k comparative, so it is inferred, not stated."],
+    sources: [
+      { what: "A사 ₩54,841,649k (H1 2026) and ₩29,272,178k (H1 2025)", url: dart("20260813001174"), where: "H1 2026 half-year report: consolidated note 4(5); II.4 다.; income statement" },
+      { what: "C사 ₩29,272,178k (H1 2024 ₩2,285,250k), a new customer", url: dart("20250814002438"), where: "H1 2025 half-year report, consolidated note 4(5)" },
+    ],
+  },
+};
 
 export const COMPANY_DRIVERS: CompanyDriver[] = [
   // ── APR ────────────────────────────────────────────────────────────────
@@ -356,6 +724,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "H1 2026 half-year report: 1H totals (₩1,360,889mn and ₩593,768mn), export channels, product table, subsidiaries", url: dart("20260814002503"), where: "III-2-2 (consolidated income statement), II-2, II-4, XII" },
       { what: "H1 2025 half-year report: 1H25 domestic sales ₩149,964mn", url: dart("20250814001828"), where: "II-4" },
     ],
+    customers: CUSTOMERS["apr"],
     confidence: "verified",
     caveats: [
       "Every overseas line spans several countries; there is no US-only, Japan-only or China-only figure for 2Q in either year.",
@@ -541,6 +910,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Company 2Q26 call notes: 'Other' regions; the Gold Apple shipment timing", url: DALBA_FACTSHEET, where: "Call-notes tab (gid=784797876)" },
       { what: "IR Book (ENG) regions, rounded ₩bn", url: "https://www.dalbaglobal.com/_upload_files/20260818150934_0x.pdf", where: "2Q26 IR Book p.17" },
     ],
+    customers: CUSTOMERS["dalba-global"],
     confidence: "verified",
     caveats: [
       "Korea, Japan, US, Russia and the other-countries total are reviewed DART figures; ASEAN, Europe, Pan-China and Others are the company's unaudited management figures inside that total.",
@@ -698,6 +1068,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Separate and consolidated geography; sales to VT JAPAN (related parties)", url: dart("20260813001156"), where: "H1 2026 half-year report: separate note 4, separate note 27, consolidated note 4" },
       { what: "VTCUBEJAPAN as a 20.3% associate in 2025", url: dart("20250812000592"), where: "H1 2025 half-year report, equity-method investments" },
     ],
+    customers: CUSTOMERS["vt"],
     confidence: "likely",
     caveats: [
       "Every regional amount is derived from whole-% shares, so regional growth rates are indicative only, except Japan (range about 5pp) and the two disclosed rates (Europe, Russia/CIS).",
@@ -821,6 +1192,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "1Q26 on the old taxonomy: Japan, Southeast Asia, duty-free", url: CLIO_DECK_1Q26, where: "1Q26 IR deck p.6" },
       { what: "Three-month Korea/foreign split; category mix FY2024, FY2025, H1 2026", url: dart("20260814004258"), where: "[기재정정] H1 2026 half-year report, consolidated note 4; II-2" },
     ],
+    customers: CUSTOMERS["clio"],
     confidence: "verified",
     caveats: [
       "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period printed for both years on the new taxonomy. On a coarser common split (1Q26 + 2Q26 decks), 1H reads, in KRW, North America +43.4%, Asia −21.0%, and Greater China + EMEA + Other + duty-free +5.9%.",
@@ -900,6 +1272,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       },
       { what: "Company estimate of its share of Korea's colour-cosmetics exports (about 7%, 2024)", url: dart("20260320000432"), where: "FY2025 annual report (amended), II.7" },
     ],
+    customers: CUSTOMERS["ifamily-sc"],
     confidence: "not_disclosed",
     caveats: [
       "No regional or country revenue split exists for H1 2026, H1 2025 or FY2025; do not assign rom&nd revenue to Japan or any other region.",
@@ -1008,11 +1381,12 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         where: "Yuanta Corporate Day deck (2024-11-25) pp.4, 6, 10, 11",
       },
     ],
+    customers: CUSTOMERS["manyo"],
     confidence: "verified",
     caveats: [
       "Japan cannot be isolated: it sits inside Asia with China, Hong Kong, Taiwan, ASEAN, the Middle East and India; the last country figure is from 2024.",
       "A large channel shift: export online (own Amazon, Qoo10 and Rakuten stores, booked at retail price at sell-through) rose 32% while export offline fell 29%, so regional growth is partly a price-level and timing effect, not volume-comparable to customs.",
-      "A customer that was 14.2% of H1 2025 revenue fell below the 10% disclosure threshold in H1 2026 (unnamed, region not given).",
+      "The largest customer (unnamed, region not given) was 20.64% of H1 2026 revenue against 18.09%; a second, 14.22% of H1 2025 revenue, is not at 10% or more in H1 2026.",
       "The quarter was weaker than the half: Q2 2026 revenue −18.6% YoY.",
     ],
     reviewed: REVIEWED,
@@ -1163,6 +1537,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Business lines, domestic/export, subsidiaries, related-party sales", url: dart("20260814003895"), where: "H1 2026 half-year report, II.4, XII.1, related-party note" },
       { what: "Quarterly IR regions and top-10 brands", url: "https://www.siliconii.com/sub/sub05_02.php?boardid=data&mode=view&idx=40", where: "2Q26 results deck pp.5, 6, 8" },
     ],
+    customers: CUSTOMERS["silicon2"],
     confidence: "verified",
     caveats: [
       "Silicon2 is itself a large exporter of record, so its sales are partly INSIDE the Korea Customs series, especially for the EU, the US and the UK: company and market are not two independent signals.",
@@ -1278,6 +1653,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Shanghai output; sales channels", url: dart("20260814002449"), where: "H1 2026 half-year report, II.3, II.4" },
       { what: "2Q26 results release (Innisfree under opco Americas/EMEA)", url: "https://www.apgroup.com/int/en/news/2026-07-30-1.html" },
     ],
+    customers: CUSTOMERS["amorepacific"],
     confidence: "verified",
     caveats: [
       "DART's own split (Korea / Asia / North America / Other) differs: DART Korea is ₩40.2bn below IR Korea in H1 2026, and DART North America is above IR Americas although Americas is wider. Use one series per chart.",
@@ -1432,6 +1808,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Avon US disposal closed 2026-09-01; Avon Canada to be transferred for USD 1", url: dart("20260901800452"), where: "[기재정정] 타법인주식및출자증권처분결정" },
       { what: "IR regional split (cross-check only)", url: "https://www.lghnh.com/ir/download.jsp?seq=1521&kind=ir", where: "2Q26 deck PDF p.7 (slide 5)" },
     ],
+    customers: CUSTOMERS["lg-hnh"],
     confidence: "verified",
     caveats: [
       "Whole company: the 66-68% Korea weight is driven by household goods and beverages; Beauty fell 4.7% YoY on the restated basis.",
@@ -1519,6 +1896,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26", url: "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf", where: "Q2 2026 deck PDF pp.5, 8, 12" },
       { what: "Earnings by region, Q1'25 vs Q1'26", url: "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf", where: "Q1 2026 deck PDF p.5" },
     ],
+    customers: CUSTOMERS["cosmax"],
     confidence: "verified",
     caveats: [
       "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
@@ -1624,6 +2002,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "H1 2025 revenue by entity and regional note", url: dart("20250814003001"), where: "H1 2025 half-year report: II.4, note 23" },
       { what: "Toothpaste business transfer to an affiliate (planned closing 2026-11-02)", url: dart("20261001000180"), where: "특수관계인에대한영업양도, 2026-10-01" },
     ],
+    customers: CUSTOMERS["kolmar-korea"],
     confidence: "verified",
     caveats: [
       "The consolidated customer-location split mixes in pharma and packaging; use the parent line for K-beauty.",
@@ -1749,6 +2128,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Englewood Lab: H1 2025 exports", url: dart("20250812000507"), where: "Englewood Lab H1 2025 half-year report, II.4" },
       { what: "Quarterly Korea, USA and China series; category and client mix", url: "http://www.cosmecca.com/file/get/2696/2Q26_IR_BOOK_CosmeccaKorea_EN.pdf", where: "2Q26 IR book PDF pp.18-21" },
     ],
+    customers: CUSTOMERS["cosmecca"],
     confidence: "verified",
     caveats: [
       "The consolidated US customer row is MIXED: New Jersey output plus Korean-made exports from the Incheon plant and the parent, so Korean exports to the US are a partial driver; the split is not disclosed.",
@@ -1781,7 +2161,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (28.0%). Makeup is 98% of parent revenue.",
+        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (about 27.97%). Makeup is 98% of parent revenue.",
       },
       {
         id: "shanghai",
@@ -1821,6 +2201,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Parent separate revenue; Shanghai revenue; regional notes; II.4 sales and exports by destination", url: dart("20260814002473"), where: "H1 2026 half-year report: separate income statement, note 1, notes 34-35, II.4" },
       { what: "H1 2025 sales and exports by destination", url: dart("20250814001817"), where: "H1 2025 half-year report, II.4" },
     ],
+    customers: CUSTOMERS["cnc-intl"],
     confidence: "verified",
     caveats: [
       "The notes and II.4 classify part of the exports differently (Asia differs by about ₩1bn).",
@@ -1874,6 +2255,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Functional products named in the R&D results (a barrier cream, a sunscreen)", url: dart("20260813001174"), where: "H1 2026 half-year report, II.6 (연구개발 실적)" },
       { what: "H1 2025 product lines, exports, customers", url: dart("20250814002438"), where: "H1 2025 half-year report, II.4" },
     ],
+    customers: CUSTOMERS["genic"],
     confidence: "verified",
     caveats: [
       "About 92% of revenue is booked in Korea (92.6% in H1 2026, 91.6% in H1 2025), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",

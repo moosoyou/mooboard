@@ -35,9 +35,17 @@ import {
   sparkPaths,
   stocksRead,
   withSnapshot,
+  largestOwner,
+  ownerShares,
+  shelfWindows,
+  snapBreadth,
+  topOwnerAsOf,
   type Direction,
   type VisitRecord,
 } from "../overview";
+import { L, ledgerOf, type Place } from "./shelfFixtures";
+import { syntheticCells as cellsFor } from "./companyFixtures";
+import { buildTradePayload } from "../trade";
 import type { ShelfCapture } from "../shelf";
 import { FLAT_YOY } from "../trade";
 import { GERMANY_UNREAD, calendarOf, companiesPayload, cube, days, ledger, shelfRead } from "./overviewFixtures";
@@ -579,5 +587,88 @@ describe("'since you last looked'", () => {
     });
     expect(capturesSince(h, "2026-09-28")).toEqual({ max: 3, latest: "2026-10-01", perMarket: [{ market: "JP", n: 1 }, { market: "US", n: 3 }] });
     expect(capturesSince(h, "2026-10-01").max).toBe(0);
+  });
+});
+
+// ─── Release 2: the top owner, breadth on the visit record ──────────────────
+
+describe("largestOwner — the Shelf tile's Top owner column, on the 30-day change's own windows", () => {
+  const FROM = "2026-08-01";
+  const TO = "2026-09-29";
+  /** APR holds three slots a day until 31 Aug, one after; The Founders one, then three. */
+  const day = (d: string): { place: Record<number, Place> } => ({
+    place:
+      d < "2026-09-01"
+        ? { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 21: L("MC3", "medicube toner"), 70: "bare" }
+        : { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream"), 9: L("AN2", "Anua oil"), 10: L("AN3", "Anua pad"), 70: "bare" },
+  });
+
+  it("reads the owner with the most K-brand slots, 'x.x of y.y K slots', and names a different owner 30 days earlier instead of a delta", () => {
+    const h = ledgerOf(FROM, TO, { US: day });
+    const us = largestOwner(h).find((r) => r.market === "US")!;
+    expect(us.now).toMatchObject({ name: "The Founders", meanSlots: 3, meanK: 4, tradable: false });
+    expect(us.then).toMatchObject({ name: "APR Corp", meanSlots: 3, meanK: 4, tradable: true });
+    expect(us.change).toMatchObject({ delta: null, why: "owner_changed", caution: false, previous: { id: "apr", name: "APR Corp" } });
+  });
+
+  it("prints the same owner's 30-day change, on the ±1 slot band", () => {
+    const h = ledgerOf(FROM, TO, { US: (d) => ({ place: { ...day(d).place, 30: L("MC4", "medicube serum"), 31: L("MC5", "medicube mask"), 32: L("MC6", "medicube ampoule") } }) });
+    const us = largestOwner(h).find((r) => r.market === "US")!;
+    expect(us.now!.name).toBe("APR Corp");
+    expect(us.change.delta).toBe(4 - 6);
+    expect(us.change.direction).toBe("down");
+    expect(us.change.why).toBeNull();
+  });
+
+  it("says 'not collected' in neutral for a market the root node did not read that far back (JP from 20 Sep)", () => {
+    const h = ledgerOf(FROM, TO, { US: day, JP: (d) => (d >= "2026-09-20" ? day(d) : null) });
+    const jp = largestOwner(h).find((r) => r.market === "JP")!;
+    expect(jp.now!.name).toBe("The Founders");
+    expect(jp.change.why).toBe("not_collected");
+    expect(jp.change.caution).toBe(false);
+    expect(jp.change.detail).toBe("collected only since 20 Sep");
+  });
+
+  it("withholds the change on the 30-day change's gates, amber", () => {
+    const h = ledgerOf(FROM, TO, { US: (d) => (d >= "2026-08-24" && d <= "2026-08-28" ? null : day(d)) });
+    const us = largestOwner(h).find((r) => r.market === "US")!;
+    expect(us.change.why).toBe("thin");
+    expect(us.change.caution).toBe(true);
+    const win = shelfWindows(h.backdrop.US, h.calendar.US, undefined, SHELF_LOOKBACK_DAYS);
+    expect(shelfChange(h.backdrop.US, h.calendar.US).why).toBe(win.why);
+  });
+
+  it("never counts listings whose parent is not established as an owner", () => {
+    const d = days("2026-09-01", "2026-09-07", () => 3).map((x) => ({ ...x, owners: { unresolved: 2, apr: 1 } }));
+    const shares = ownerShares(d, "2026-09-01", "2026-09-07", []);
+    expect(shares.map((o) => o.id)).toEqual(["apr"]);
+  });
+
+  it("reads the top owner as of a past day — what the column showed then", () => {
+    const h = ledgerOf(FROM, TO, { US: day });
+    expect(topOwnerAsOf(h, "US", "2026-08-30")!.name).toBe("APR Corp");
+    expect(topOwnerAsOf(h, "US", TO)!.name).toBe("The Founders");
+    expect(topOwnerAsOf(h, "US", "2026-07-01")).toBeNull();
+  });
+});
+
+describe("the visit record carries breadth (optional; VISIT_KEY stays v1)", () => {
+  it("parses an old record without the field, and reads its breadth as absent", () => {
+    const old = { v: 1, lastSeen: "2026-10-01T00:00:00.000Z", since: "2026-09-30T00:00:00.000Z", kind: "last_visit", prevSnap: { exports: { latest: "2026-07", withheld: [] } }, snap: { exports: { latest: "2026-08", withheld: ["UK"] } } };
+    const r = parseVisit(JSON.stringify(old))!;
+    expect(r).not.toBeNull();
+    expect(VISIT_KEY).toBe("mooboard:kbeauty:overview:v1");
+    expect(snapBreadth(r.prevSnap)).toBeNull();
+    expect(snapBreadth({ breadth: { period: "2026-08", n: 7, m: 8, u: 3 } })).toEqual({ period: "2026-08", n: 7, m: 8, u: 3 });
+    expect(snapBreadth({ breadth: { period: "2026-08", n: "7", m: 8 } as never })).toBeNull();
+  });
+
+  it("snapshots n of m read and the unread count at the lede month", () => {
+    const cells = cellsFor("2025-01", "2026-08", { region: { US: 1.4 } }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2025-01" });
+    const d = demandRead(p.bases.all, p.periods, p.destinations)!;
+    expect(d.breadth!.period).toBe("2026-08");
+    expect(snapshotOf({ demand: d }).breadth).toEqual({ period: "2026-08", n: d.breadth!.up, m: 9, u: 2 });
+    expect(d.contributions!.state).toBe("ok");
   });
 });

@@ -35,7 +35,17 @@ import {
   slots,
   stocksChangeLines,
   stocksText,
+  BLOCS_LIMIT,
+  breadthChangeLines,
+  breadthLine,
+  ownerChangeLines,
+  topOwnerClause,
 } from "../overviewText";
+import { largestOwner, type TopOwnerRead } from "../overview";
+import { buildTradePayload } from "../trade";
+import { bannedIn } from "../signalsText";
+import { syntheticCells } from "./companyFixtures";
+import { L, ledgerOf, type Place } from "./shelfFixtures";
 import type { BrandMovement } from "../shelfLede";
 import type { TradeStatus } from "../trade";
 import { formatPp } from "../tradeFormat";
@@ -180,7 +190,7 @@ describe("the Demand tile's sentence", () => {
     expect(r.text).toBe(
       "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of 11 destinations read in full, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
-    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands.");
+    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are blocs; Rest of world is a residual.");
   });
 
   it("counts withheld destinations out of the ranking and says so in the limit", () => {
@@ -670,5 +680,104 @@ describe("the templates' words", () => {
       expect(t).not.toMatch(/[가-힣]/);
       expect(t).not.toMatch(/₩/);
     }
+  });
+});
+
+// ─── Release 2 ──────────────────────────────────────────────────────────────
+
+/** The real fold: Russia and Israel's hair lines unread from Jun 2025 (backfill day 3 pending) unless `allRead`. */
+function realDemand(region: Record<string, number>, opts: { allRead?: boolean } = {}): DemandRead {
+  const skip = opts.allRead ? undefined : (partner: string, hs10: string, period: string) => period >= "2025-06" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
+  const cells = syntheticCells("2025-01", "2026-08", { region: region as never }, skip);
+  const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2025-01" });
+  return demandRead(p.bases.all, p.periods, p.destinations)!;
+}
+
+describe("Release 2: the Exports tile's breadth line", () => {
+  it("reads 'Rose in n of m read destinations (3-month YoY)', with an amber chip while blocs are unread, and no contributor", () => {
+    const r = breadthLine(realDemand({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 }))!;
+    expect(r.text).toBe("Rose in 7 of 8 read destinations (3-month YoY)");
+    expect(r.chip!.label).toBe("3 not read");
+    expect(r.chip!.title).toContain("Middle East, Russia & Central Asia and Rest of world");
+  });
+
+  it("adds the largest contributor only when World rose more than 1% and every bloc is read", () => {
+    const r = breadthLine(realDemand({ US: 3.0, UK: 1.2 }, { allRead: true }))!;
+    expect(r.text).toMatch(/^Rose in 2 of 11 read destinations \(3-month YoY\); largest contributor: United States, \+\d+\.\dpp of World's \+\d+\.\d%$/);
+    expect(r.chip).toBeNull();
+    const down = breadthLine(realDemand({ US: 0.5 }, { allRead: true }))!;
+    expect(down.text).toBe("Rose in 0 of 11 read destinations (3-month YoY)");
+  });
+
+  it("says when too few destinations are read", () => {
+    const d = realDemand({ US: 1.4 }, { allRead: true });
+    const thin = { ...d, breadth: { ...d.breadth!, thin: true } };
+    expect(breadthLine(thin)!.text).toBe("Too few destinations read for a breadth reading in Aug 2026.");
+    expect(breadthLine({ ...d, breadth: undefined })).toBeNull();
+  });
+
+  it("puts the bloc sentence in the tile's limit", () => {
+    expect(demandText(realDemand({ US: 1.4 })).limit.endsWith(BLOCS_LIMIT)).toBe(true);
+  });
+});
+
+describe("Release 2: what changed — destinations rising", () => {
+  const d = realDemand({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 });
+
+  it("prints only when the month or the count moved", () => {
+    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 7, m: 8, u: 3 } })).toEqual([]);
+    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 6, m: 8, u: 3 } })).toEqual([
+      { source: "exports", text: "Destinations rising (3-month YoY): 6 of 8 → 7 of 8 since your last visit (Aug 2026).", caution: false },
+    ]);
+    expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 7, m: 8, u: 3 } })[0].text).toContain("(Jul 2026 → Aug 2026)");
+  });
+
+  it("is amber only when the denominator moved because unread blocs did", () => {
+    const read = realDemand({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3, ME: 1.2, RUCA: 1.2 }, { allRead: true });
+    const [line] = breadthChangeLines(read, { breadth: { period: "2026-08", n: 7, m: 8, u: 3 } });
+    expect(line.text).toBe("Destinations rising (3-month YoY): 7 of 8 → 10 of 11 since your last visit (Aug 2026).");
+    expect(line.caution).toBe(true);
+  });
+
+  it("says nothing against an old record without breadth", () => {
+    expect(breadthChangeLines(d, { exports: { latest: "2026-07", withheld: [] } })).toEqual([]);
+    expect(breadthChangeLines(d, null)).toEqual([]);
+  });
+});
+
+describe("Release 2: who holds the most K-brand slots", () => {
+  const read = (label: string, name: string | null): TopOwnerRead =>
+    ({ market: label, label, now: name ? { id: name, name } : null, then: null, change: { delta: null, direction: null, why: null, detail: null, caution: false } }) as unknown as TopOwnerRead;
+
+  it("groups markets by the owner that holds the most, most markets first", () => {
+    const r = [read("US", "APR Corp"), read("UK", "APR Corp"), read("Germany", "APR Corp"), read("France", "APR Corp"), read("Spain", "APR Corp"), read("Japan", "The Founders")];
+    expect(topOwnerClause(r)).toBe("APR Corp holds the most K-brand slots in 5 of 6 markets; The Founders in Japan (7-day means)");
+    expect(topOwnerClause(r.slice(0, 5))).toBe("APR Corp holds the most K-brand slots in each of 5 markets (7-day means)");
+    expect(topOwnerClause([read("US", "APR Corp")])).toBe("APR Corp holds the most K-brand slots in US (7-day means)");
+    expect(topOwnerClause([read("US", null)])).toBeNull();
+  });
+
+  it("joins the Shelf tile's sentence when the owners are passed, and leaves it unchanged when not", () => {
+    const m = [shelfRead("US", "US", 15, -2)];
+    expect(shelfText(m, [read("US", "APR Corp")]).text).toBe(`${shelfText(m).text} APR Corp holds the most K-brand slots in US (7-day means).`);
+  });
+
+  it("lists a change of top owner since the last visit, read from the dated bank", () => {
+    const day = (d: string): { place: Record<number, Place> } => ({
+      place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("AN1", "Anua toner") } : { 5: L("MC1", "medicube cream"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") },
+    });
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: day, UK: (d) => ({ place: { 5: L("MC1", "medicube cream") } }) });
+    // Last looked 30 Aug 09:00 KST: APR held the most in the US then.
+    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: top K-brand owner changed from APR Corp to The Founders.", caution: false }]);
+    expect(ownerChangeLines(h, "2026-09-28T00:00:00Z")).toEqual([]);
+    expect(largestOwner(h).find((r) => r.market === "US")!.change.why).toBe("owner_changed");
+  });
+});
+
+describe("Release 2: the new Overview sentences use no banned word", () => {
+  it("passes BANNED_WORDS", () => {
+    const d = realDemand({ US: 3.0, UK: 1.2 }, { allRead: true });
+    const texts = [breadthLine(d)!.text, breadthLine(realDemand({ US: 1.4 }))!.chip!.title, demandText(d).limit, ...breadthChangeLines(d, { breadth: { period: "2026-07", n: 1, m: 8, u: 3 } }).map((l) => l.text)];
+    for (const t of texts) expect(bannedIn(t), t).toEqual([]);
   });
 });
