@@ -91,7 +91,7 @@ function CautionChip({ c }: { c: RowCaution }) {
 export function CompaniesPanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const q = useCompanies();
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="relative h-full overflow-y-auto">
       <header className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-text">Companies</h2>
         <p className="mt-1 text-data font-semibold text-text">{COMPANIES_IDENTITY}</p>

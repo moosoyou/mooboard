@@ -175,7 +175,7 @@ function Dialog({
           </div>
         </header>
 
-        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto">
           {state.section === "profile" && <Profile ctx={ctx} />}
           {state.section === "search" && <Search ctx={ctx} searchRef={searchRef} />}
           {state.section === "about" && <About />}

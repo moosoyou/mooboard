@@ -73,7 +73,7 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
     cadence:
       "Read once a day at 07:00 KST; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. " +
-      `History covers up to the last ${SHELF_HISTORY_WINDOW_DAYS} banked days. A day that failed to read stays a gap — never filled in.`,
+      `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read stays a gap — never filled in.`,
     limits: [
       "A rank orders a listing's recent unit sales against the others on one marketplace at the moment of the read — not revenue, a unit count or market share.",
       "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive bare (rank and ASIN, no title). A bare slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so brand counts are floors, and the Overview says how many untitled slots are left.",

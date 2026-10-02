@@ -130,7 +130,7 @@ export function OverviewPanel({ onOpen, onSelect }: { onOpen?: (tab: BoardTab, v
   const go = (tab: BoardTab, view?: ShelfView) => (onOpen ? () => onOpen(tab, view) : undefined);
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="relative h-full overflow-y-auto">
       <header className="border-b border-border px-4 py-2">
         <h2 className="text-sm font-semibold text-text">Overview</h2>
         <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-dim">
