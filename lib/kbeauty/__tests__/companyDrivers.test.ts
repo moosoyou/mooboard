@@ -80,6 +80,26 @@ describe("sources", () => {
 });
 
 describe("revenue lines", () => {
+  it("never call a line direct when it names something outside its comparator", () => {
+    // LG H&H China was 'direct' until the history verifier showed Hong Kong
+    // customers may be booked in it: a line with `outside` is approximate at best.
+    for (const c of COMPANY_DRIVERS) {
+      for (const l of c.lines) {
+        if (l.outside) expect(l.mapping, `${c.companyId}/${l.id}`).not.toBe("direct");
+      }
+    }
+    const china = driverById("lg-hnh")!.lines.find((l) => l.id === "china")!;
+    expect(china.mapping).toBe("approximate");
+    expect(china.regions).toEqual(["CN"]);
+  });
+
+  it("describe Cosmax's Hong Kong-registered revenue as China business, not the Hong Kong market", () => {
+    const asia = driverById("cosmax")!.lines.find((l) => l.note?.includes("COS HONGKONG BUSINESS"));
+    expect(asia?.note).toMatch(/China business booked through COS HONGKONG BUSINESS/);
+    expect(asia?.note).toMatch(/not the Customs Hong Kong market/);
+    expect(asia?.mapping).toBe("none");
+  });
+
   it("add up to the reported total in both periods (within rounding)", () => {
     all((d) => {
       for (const k of ["current", "prior"] as const) {
