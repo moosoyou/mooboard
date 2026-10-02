@@ -35,10 +35,13 @@ import { niceDate } from "@/lib/kbeauty/equityIndex";
 import { MOVEMENT_TONE, moveText, TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { BASES } from "@/lib/kbeauty/tradeCodes";
 import { monthLabel } from "@/lib/kbeauty/tradePeriods";
+import { COMPANIES_VIEWS, isHistoryCompany, type CompaniesView, type HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
 import { CompanyConcentration } from "./CompanyConcentration";
 import { CompanyShelf } from "./CompanyShelf";
 import { CompanyName } from "./ReferenceLinks";
+import { CompanyHistoryView } from "./CompanyHistoryView";
 import { Fold } from "./SignalBits";
+import type { LinkProps } from "./links";
 
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
@@ -74,6 +77,10 @@ import { Fold } from "./SignalBits";
  * NO SCORE AND NO RANKING. Rows stay in the declared order (brand owners,
  * the distributor, the conglomerates, the ODMs) rather than sorted by
  * outgrowth: a sort is a league table, and a league table is a verdict.
+ *
+ * TWO VIEWS, one tab (the Shelf pattern, boardTabs.COMPANIES_VIEWS): Latest
+ * period (this file) and the 10-year view (CompanyHistoryView.tsx), each a
+ * link to its own address; the 10-year view has one address per company.
  */
 
 const BUCKET_LABEL = new Map(BASES.all.buckets.map((b) => [b.key, b.label]));
@@ -91,7 +98,49 @@ function CautionChip({ c }: { c: RowCaution }) {
   );
 }
 
-export function CompaniesPanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
+export function CompaniesPanel({
+  view,
+  company,
+  viewLink,
+  companyLink,
+  onSelect,
+}: {
+  view: CompaniesView;
+  company: HistoryCompanyId;
+  viewLink: (v: CompaniesView) => LinkProps;
+  companyLink: (id: HistoryCompanyId) => LinkProps;
+  onSelect?: (symbol: string) => void;
+}) {
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-1.5">
+        <nav aria-label="Companies view" className="flex flex-wrap gap-1">
+          {COMPANIES_VIEWS.map((v) => (
+            <a
+              key={v.id}
+              {...viewLink(v.id)}
+              title={v.title}
+              aria-current={view === v.id ? "page" : undefined}
+              className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${
+                view === v.id ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"
+              }`}
+            >
+              {v.label}
+            </a>
+          ))}
+        </nav>
+        <span className="ml-auto hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint sm:inline">
+          {view === "latest" ? "14 names · latest disclosed period" : "4 names · quarter by quarter · Korea Customs, FOB USD"}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1">
+        {view === "latest" ? <LatestPeriod companyLink={companyLink} onSelect={onSelect} /> : <CompanyHistoryView company={company} companyLink={companyLink} onSelect={onSelect} />}
+      </div>
+    </div>
+  );
+}
+
+function LatestPeriod({ companyLink, onSelect }: { companyLink: (id: HistoryCompanyId) => LinkProps; onSelect?: (symbol: string) => void }) {
   const q = useCompanies();
   return (
     <div className="relative h-full overflow-y-auto">
@@ -111,13 +160,13 @@ export function CompaniesPanel({ onSelect }: { onSelect?: (symbol: string) => vo
           <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
         </div>
       ) : (
-        <Loaded data={q.data} onSelect={onSelect} />
+        <Loaded data={q.data} companyLink={companyLink} onSelect={onSelect} />
       )}
     </div>
   );
 }
 
-function Loaded({ data, onSelect }: { data: CompaniesPayload; onSelect?: (symbol: string) => void }) {
+function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; companyLink: (id: HistoryCompanyId) => LinkProps; onSelect?: (symbol: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   const rows = useMemo(() => data.companies.map((e) => ({ e, row: rowModel(e, data.exports.message), bar: mixBar(e.fold) })), [data]);
@@ -167,7 +216,7 @@ function Loaded({ data, onSelect }: { data: CompaniesPayload; onSelect?: (symbol
           </thead>
           <tbody>
             {rows.map(({ e, row, bar }) => (
-              <TableRows key={e.companyId} e={e} row={row} bar={bar} dates={sparkDates} open={open === e.companyId} toggle={() => toggle(e.companyId)} onSelect={onSelect} data={data} />
+              <TableRows key={e.companyId} e={e} row={row} bar={bar} dates={sparkDates} open={open === e.companyId} toggle={() => toggle(e.companyId)} onSelect={onSelect} data={data} companyLink={companyLink} />
             ))}
           </tbody>
         </table>
@@ -176,7 +225,7 @@ function Loaded({ data, onSelect }: { data: CompaniesPayload; onSelect?: (symbol
       {/* Below lg: the same rows as cards. */}
       <div className="space-y-3 px-3 pb-4 sm:px-4 lg:hidden">
         {rows.map(({ e, row, bar }) => (
-          <CompanyCard key={e.companyId} e={e} row={row} bar={bar} dates={sparkDates} open={open === e.companyId} toggle={() => toggle(e.companyId)} onSelect={onSelect} data={data} />
+          <CompanyCard key={e.companyId} e={e} row={row} bar={bar} dates={sparkDates} open={open === e.companyId} toggle={() => toggle(e.companyId)} onSelect={onSelect} data={data} companyLink={companyLink} />
         ))}
       </div>
 
@@ -271,6 +320,7 @@ interface RowProps {
   toggle: () => void;
   onSelect?: (symbol: string) => void;
   data: CompaniesPayload;
+  companyLink: (id: HistoryCompanyId) => LinkProps;
 }
 
 function TickerChip({ e, onSelect }: { e: CompanyEntry; onSelect?: (symbol: string) => void }) {
@@ -364,7 +414,7 @@ function TableRows(p: RowProps) {
       {open && (
         <tr className="border-b border-border bg-panel-2/20 shadow-[inset_2px_0_0_0_var(--accent-2)]">
           <td colSpan={7} id={id} className="px-4 py-3">
-            <DriverCard e={e} data={p.data} wide />
+            <DriverCard e={e} data={p.data} companyLink={p.companyLink} wide />
           </td>
         </tr>
       )}
@@ -545,7 +595,7 @@ function CompanyCard(p: RowProps) {
       </button>
       {open && (
         <div id={id} className="mt-3 border-t border-border pt-3">
-          <DriverCard e={e} data={p.data} wide={false} />
+          <DriverCard e={e} data={p.data} companyLink={p.companyLink} wide={false} />
         </div>
       )}
     </article>
@@ -602,11 +652,22 @@ function MappingChip({ l }: { l: LineFold }) {
 
 /**
  * One company's drivers, in reading order: the sentence, the identity, the
- * revenue lines, concentration as filed, the section grid, then its Amazon
- * read. `wide` is the lg table; below lg the Release 2 blocks start folded,
- * because the card is already long on a phone.
+ * revenue lines, concentration as filed, the section grid, its Amazon read,
+ * then — for the four names with a long-run history — the link to their
+ * 10-year card. `wide` is the lg table; below lg the Release 2 blocks start
+ * folded, because the card is already long on a phone.
  */
-function DriverCard({ e, data, wide }: { e: CompanyEntry; data: CompaniesPayload; wide: boolean }) {
+function DriverCard({
+  e,
+  data,
+  companyLink,
+  wide,
+}: {
+  e: CompanyEntry;
+  data: CompaniesPayload;
+  companyLink: (id: HistoryCompanyId) => LinkProps;
+  wide: boolean;
+}) {
   const f = e.fold;
   const r = e.record;
   const ra = readsAs(e);
@@ -724,6 +785,19 @@ function DriverCard({ e, data, wide }: { e: CompanyEntry; data: CompaniesPayload
       <Fold title="On Amazon · last 30 days" defaultOpen={wide}>
         <CompanyShelf e={e} />
       </Fold>
+
+      {/* The four names with a long-run history: one link to their 10-year card, last in the card. */}
+      {isHistoryCompany(e.companyId) && (
+        <p>
+          <a
+            {...companyLink(e.companyId)}
+            className="rounded-sm text-label text-text-dim underline decoration-dotted underline-offset-2 transition-colors hover:text-accent-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+          >
+            10-year view →
+          </a>
+          <span className="text-label text-text-faint"> each disclosed line, quarter by quarter, against Korea’s exports to the regions it maps to</span>
+        </p>
+      )}
     </div>
   );
 }

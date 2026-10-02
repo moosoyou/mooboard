@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { COMPANY_HISTORY_CACHE_CONTROL, COMPANY_HISTORY_FAILED_CACHE_CONTROL, COMPANY_HISTORY_PARTIAL_CACHE_CONTROL, companyHistoryCacheControl } from "../cachePolicy";
+import { FX_HISTORY_FROM } from "../fx";
+import type { DailyHistory } from "../yahooDaily";
+import { syntheticCells } from "./companyFixtures";
+
+/**
+ * /api/kbeauty/company-history — the store and the provider are mocked; the
+ * fold runs for real. The states: complete (six hours), partial (fifteen
+ * minutes: an unread export month, a failed USD/KRW or store read), a 500
+ * with no-store, and the 400/404 answers.
+ */
+const yahoo = vi.hoisted(() => ({ fetchDailyHistory: vi.fn() }));
+vi.mock("@/lib/kbeauty/yahooDaily", () => yahoo);
+const store = vi.hoisted(() => ({ readTradeCells: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
+vi.mock("@/lib/kbeauty/tradeStore.supabase", () => store);
+const boom = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/kbeauty/companyHistoryFold", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/kbeauty/companyHistoryFold")>();
+  return {
+    ...real,
+    foldCompanyHistory: (...a: Parameters<typeof real.foldCompanyHistory>) => {
+      if (boom.on) throw new Error("fold exploded");
+      return real.foldCompanyHistory(...a);
+    },
+  };
+});
+
+const NOW = new Date("2026-10-02T12:00:00Z");
+const ENV = { ...process.env };
+
+function weekdayBars(from: string, close: number): DailyHistory {
+  const bars: DailyHistory["bars"] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= NOW.getTime(); t += 86_400_000) {
+    const w = new Date(t).getUTCDay();
+    if (w === 0 || w === 6) continue;
+    bars.push({ date: new Date(t).toISOString().slice(0, 10), close });
+  }
+  return { bars, splits: [] };
+}
+
+const CELLS = syntheticCells("2016-09", "2026-08");
+/** The store answers like the packed view: only the partners asked for, from `since`. */
+function readCells(q: { since: string; partners?: string[] }) {
+  return Promise.resolve(CELLS.filter((c) => c.period >= q.since && (!q.partners || q.partners.includes(c.partner))));
+}
+
+const get = (qs: string) => import("@/app/api/kbeauty/company-history/route").then((m) => m.GET(new NextRequest(`http://localhost/api/kbeauty/company-history${qs}`)));
+
+beforeEach(() => {
+  vi.resetModules(); // a fresh route module: an empty FX memo
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  for (const f of [yahoo.fetchDailyHistory, store.readTradeCells, store.readTradeRuns]) f.mockReset();
+  yahoo.fetchDailyHistory.mockImplementation((symbol: string, from: string) => Promise.resolve(weekdayBars(from, 1400)));
+  store.readTradeCells.mockImplementation(readCells);
+  store.readTradeRuns.mockResolvedValue([]);
+  boom.on = false;
+  process.env.DATA_GO_KR_SERVICE_KEY = "k";
+  delete process.env.KB_TRADE_FIXTURE;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  process.env = { ...ENV };
+});
+
+describe("company-history route", () => {
+  it("answers a company complete, reading only its partners and USD/KRW from 2014-12-20, cached six hours", async () => {
+    const res = await get("?company=lg-hnh");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_CACHE_CONTROL);
+    expect(COMPANY_HISTORY_CACHE_CONTROL).toBe(companyHistoryCacheControl("complete"));
+    const body = await res.json();
+    expect(body.state).toBe("complete");
+    expect(body.gaps).toEqual([]);
+    expect(body.companyId).toBe("lg-hnh");
+    // Partners: China, Taiwan, ASEAN-10 and World — nothing else — read in groups of at most eight, side by side.
+    const calls = store.readTradeCells.mock.calls.map((c) => c[0] as { since: string; partners: string[] });
+    expect(calls).toHaveLength(2);
+    for (const q of calls) {
+      expect(q.partners.length).toBeLessThanOrEqual(8);
+      expect(q.since).toBe("2014-01");
+    }
+    const all = calls.flatMap((q) => q.partners);
+    expect(new Set(all).size).toBe(13);
+    expect(all).toHaveLength(13);
+    expect(all).toContain("WORLD");
+    expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
+    expect(yahoo.fetchDailyHistory.mock.calls[0].slice(0, 2)).toEqual(["KRW=X", FX_HISTORY_FROM]);
+    const china = body.history.views[0].lines.find((l: { id: string }) => l.id === "china");
+    expect(china.counts.quarter.k).toBe(11);
+    expect(body.fx.withheld).toBe(0);
+    expect(body.exports.latestBanked).toBe("2026-08");
+  });
+
+  it("memoises finished quarters' USD/KRW: a second request reads no FX", async () => {
+    const mod = await import("@/app/api/kbeauty/company-history/route");
+    await mod.GET(new NextRequest("http://localhost/api/kbeauty/company-history?company=cosmax"));
+    await mod.GET(new NextRequest("http://localhost/api/kbeauty/company-history?company=cosmax"));
+    expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("is partial for fifteen minutes while Russia & Central Asia is unread, naming it; an ODM on World alone stays complete", async () => {
+    const unread = new Set(["RU", "KZ", "KG", "UZ", "TJ", "TM"]);
+    store.readTradeCells.mockImplementation((q: { since: string; partners?: string[] }) => readCells(q).then((cs) => cs.filter((c) => !unread.has(c.partner))));
+    const res = await get("?company=amorepacific");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_PARTIAL_CACHE_CONTROL);
+    const body = await res.json();
+    expect(body.state).toBe("partial");
+    expect(body.gaps.join(" ")).toMatch(/Russia & Central Asia/);
+    const other = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "other");
+    expect(other.counts.quarter.k).toBe(0);
+    expect(other.counts.quarter.lfl).toBe(16);
+    const asia = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "asia");
+    expect(asia.counts.quarter.k).toBe(22);
+    const cx = await (await get("?company=cosmax")).json();
+    expect(cx.state).toBe("complete");
+  });
+
+  it("keeps the declared history when the store cannot be read: partial, the failure named", async () => {
+    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    const res = await get("?company=kolmar-korea");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_PARTIAL_CACHE_CONTROL);
+    const body = await res.json();
+    expect(body.state).toBe("partial");
+    expect(body.exports.source).toBe("unavailable");
+    expect(body.gaps.join(" ")).toMatch(/could not be read: kb_trade_packed read failed: timeout/);
+    const rev = body.history.views[0].lines.find((l: { id: string }) => l.id === "revenue");
+    expect(rev.quarters.length).toBeGreaterThan(30);
+    expect(rev.counts.quarter.k).toBe(0);
+  });
+
+  it("keeps KRW growth when the USD/KRW read fails: partial, USD withheld", async () => {
+    yahoo.fetchDailyHistory.mockRejectedValue(new Error("429"));
+    const body = await (await get("?company=cosmax")).json();
+    expect(body.state).toBe("partial");
+    expect(body.gaps.join(" ")).toMatch(/USD\/KRW: the read failed \(429\)/);
+    const p = body.history.views[0].lines[0].quarters.find((x: { q: string }) => x.q === "2026-Q2");
+    expect(p.state).toBe("fx_withheld");
+    expect(p.yoy.krw).not.toBeNull();
+    expect(p.yoy.usd).toBeNull();
+  });
+
+  it("answers 400 without a company and 404 for one with no ten-year view, uncached", async () => {
+    const a = await get("");
+    expect(a.status).toBe(400);
+    expect(a.headers.get("cache-control")).toBe(COMPANY_HISTORY_FAILED_CACHE_CONTROL);
+    const b = await get("?company=apr");
+    expect(b.status).toBe(404);
+    expect((await b.json()).error).toMatch(/amorepacific, lg-hnh, cosmax, kolmar-korea/);
+  });
+
+  it("answers 500 with no-store when the fold throws", async () => {
+    boom.on = true;
+    const res = await get("?company=lg-hnh");
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json()).error).toMatch(/fold exploded/);
+  });
+});

@@ -25,8 +25,11 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "@/lib/kbeauty/reference";
+import { isHistoryCompany, type HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
 import { CompanyName } from "./ReferenceLinks";
 import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRows";
+import { LongRunDisclosure } from "./LongRunDisclosure";
+import type { LinkProps } from "./links";
 
 /**
  * The Reference drawer — the universe map as a lookup that opens over the
@@ -52,26 +55,31 @@ export function ReferenceDrawer({
   state,
   dispatch,
   onSelect,
+  historyLink,
 }: {
   state: ReferenceState;
   dispatch: Dispatch<ReferenceAction>;
   onSelect?: (symbol: string) => void;
+  /** A company's 10-year card, for the profile's Long-run disclosure. */
+  historyLink?: (id: HistoryCompanyId) => LinkProps;
 }) {
   // Portalled to <body>: a fixed overlay inside the board would be clipped
   // by any ancestor that ever gains a transform. Only ever rendered after a
   // click, so `document` exists.
   if (!state.open || typeof document === "undefined") return null;
-  return createPortal(<Dialog state={state} dispatch={dispatch} onSelect={onSelect} />, document.body);
+  return createPortal(<Dialog state={state} dispatch={dispatch} onSelect={onSelect} historyLink={historyLink} />, document.body);
 }
 
 function Dialog({
   state,
   dispatch,
   onSelect,
+  historyLink,
 }: {
   state: ReferenceState;
   dispatch: Dispatch<ReferenceAction>;
   onSelect?: (symbol: string) => void;
+  historyLink?: (id: HistoryCompanyId) => LinkProps;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -124,14 +132,16 @@ function Dialog({
   }, [dispatch]);
 
   // A new profile or section starts at its top, not wherever the last one
-  // was scrolled to — or, opened from a section's "How this is counted →",
-  // at the entry that link asked for.
+  // was scrolled to — except About the data opened from a section's "How
+  // this is counted →", which starts at the entry that link asked for. The
+  // body is the entry's offset parent (it is `relative`).
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
-    const entry = state.section === "about" && state.about ? body.querySelector<HTMLElement>(`#about-${state.about}`) : null;
-    body.scrollTo({ top: entry ? Math.max(0, entry.offsetTop - 12) : 0 });
-  }, [state.section, state.companyId, state.about]);
+    const el = state.section === "about" && state.aboutEntry ? body.querySelector<HTMLElement>(`#about-${state.aboutEntry}`) : null;
+    if (el) body.scrollTop = Math.max(0, el.offsetTop - 8);
+    else body.scrollTo({ top: 0 });
+  }, [state.section, state.companyId, state.aboutEntry]);
 
   const groups = useMemo(() => mapGroups(KBEAUTY_COMPANIES, today), [today]);
   const stale = useMemo(() => new Set(staleCompanies(KBEAUTY_COMPANIES, today).map((c) => c.id)), [today]);
@@ -142,7 +152,7 @@ function Dialog({
   const quotesQ = useQuotesAll(tickers);
   const quoteBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, q.changePct])), [quotesQ.data]);
 
-  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers };
+  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers, historyLink };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -192,7 +202,7 @@ function Dialog({
         <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto">
           {state.section === "profile" && <Profile ctx={ctx} />}
           {state.section === "search" && <Search ctx={ctx} searchRef={searchRef} />}
-          {state.section === "about" && <About target={state.about} />}
+          {state.section === "about" && <About entry={state.aboutEntry} />}
         </div>
       </aside>
     </div>
@@ -210,6 +220,7 @@ interface SectionCtx {
   quoteBy: Map<string, number>;
   quotesQ: ReturnType<typeof useQuotesAll>;
   tickers: string[];
+  historyLink?: (id: HistoryCompanyId) => LinkProps;
 }
 
 /* ── Company profile ──────────────────────────────────────────────── */
@@ -373,6 +384,9 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
           )}
         </dd>
       </dl>
+
+      {/* The four names with a 10-year view: their whole filed history, every break and its source. */}
+      {isHistoryCompany(c.id) && <LongRunDisclosure companyId={c.id} historyLink={ctx.historyLink} onLeave={() => dispatch({ type: "close" })} />}
     </section>
   );
 }
@@ -478,7 +492,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
 
 /* ── About the data ───────────────────────────────────────────────── */
 
-function About({ target }: { target: ReferenceState["about"] }) {
+function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
   return (
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
@@ -488,7 +502,7 @@ function About({ target }: { target: ReferenceState["about"] }) {
         {ABOUT_THE_DATA.map((s) => (
           // The entry a link asked for is marked in the interface accent — a
           // place in the drawer, not a signal.
-          <article key={s.id} id={`about-${s.id}`} aria-current={target === s.id ? "true" : undefined} className={`rounded border p-3 ${target === s.id ? "border-accent-2/60" : "border-border"}`}>
+          <article key={s.id} id={`about-${s.id}`} aria-current={entry === s.id ? "true" : undefined} className={`rounded border p-3 ${entry === s.id ? "border-accent-2/60" : "border-border"}`}>
             <h3 className="text-sm font-semibold text-text">{s.name}</h3>
             <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
             <dl className="mt-2 space-y-2 text-data">

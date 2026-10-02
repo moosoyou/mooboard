@@ -15,6 +15,7 @@ import path from "node:path";
 const COMPONENTS = path.resolve(__dirname, "../../../components/kbeauty");
 const ROOTS: Record<string, string> = {
   "CompaniesPanel.tsx": "h-full overflow-y-auto",
+  "CompanyHistoryView.tsx": "h-full overflow-y-auto",
   "OverviewPanel.tsx": "h-full overflow-y-auto",
   "ExportsPanel.tsx": "h-full flex-col overflow-y-auto",
   "ShelfHistoryPanel.tsx": "h-full flex-col overflow-y-auto",

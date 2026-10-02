@@ -50,16 +50,19 @@ describe("Release 2 sections — placement", () => {
     expect(b < c && c < sc).toBe(true);
   });
 
-  it("orders the driver card: revenue lines → Concentration → the section grid → On Amazon", () => {
+  it("orders the driver card: revenue lines → Concentration → the section grid → On Amazon → the 10-year link", () => {
     const s = C("CompaniesPanel.tsx");
     const lines = s.indexOf("<LinesTable e={e} totals={totals} />");
     const conc = s.indexOf('<Fold title="Concentration"');
     const grid = s.indexOf('<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">');
     const shelf = s.indexOf('<Fold title="On Amazon · last 30 days"');
-    expect(lines < conc && conc < grid && grid < shelf).toBe(true);
+    // Release 3's link to the four names' 10-year card stays last in the card.
+    const history = s.indexOf("10-year view →");
+    expect(lines > -1 && history > -1).toBe(true);
+    expect(lines < conc && conc < grid && grid < shelf && shelf < history).toBe(true);
     // Open in the lg table, folded on a phone.
-    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} wide \/>/);
-    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} wide=\{false\} \/>/);
+    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} companyLink=\{p\.companyLink\} wide \/>/);
+    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} companyLink=\{p\.companyLink\} wide=\{false\} \/>/);
     // No new column, micro-line or sort in the Companies table.
     expect(s).not.toMatch(/CompanyShelf[^\n]*<td|<th[^>]*>\s*Concentration/);
   });

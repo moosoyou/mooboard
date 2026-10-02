@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { BOARD_TABS, DEFAULT_SHELF_VIEW, DEFAULT_TAB, SHELF_VIEWS } from "../boardTabs";
+import {
+  BOARD_TABS,
+  COMPANIES_VIEWS,
+  DEFAULT_COMPANIES_VIEW,
+  DEFAULT_HISTORY_COMPANY,
+  DEFAULT_SHELF_VIEW,
+  DEFAULT_TAB,
+  HISTORY_COMPANIES,
+  SHELF_VIEWS,
+} from "../boardTabs";
 import {
   boardRouteFor,
   canonicalHref,
@@ -33,17 +42,31 @@ describe("K-beauty addresses", () => {
       "/kbeauty/shelf/distributor",
       "/kbeauty/exports",
       "/kbeauty/companies",
+      "/kbeauty/companies/history",
+      "/kbeauty/companies/history/lg-hnh",
+      "/kbeauty/companies/history/cosmax",
+      "/kbeauty/companies/history/kolmar-korea",
       "/kbeauty/unmapped",
     ]);
     expect(pathForKBeauty({ tab: "shelf" })).toBe("/kbeauty/shelf");
     expect(pathForKBeauty({ tab: "shelf", view: DEFAULT_SHELF_VIEW })).toBe("/kbeauty/shelf");
     // A view only means something on the Shelf.
     expect(pathForKBeauty({ tab: "exports", view: "history" })).toBe("/kbeauty/exports");
+    // Companies: Latest period by default; the 10-year view opens on the first card in the declared order.
+    expect(pathForKBeauty({ tab: "companies" })).toBe("/kbeauty/companies");
+    expect(pathForKBeauty({ tab: "companies", companies: "history" })).toBe("/kbeauty/companies/history");
+    expect(pathForKBeauty({ tab: "companies", companies: "history", company: "amorepacific" })).toBe("/kbeauty/companies/history");
+    expect(pathForKBeauty({ tab: "companies", companies: "latest", company: "cosmax" })).toBe("/kbeauty/companies");
+    expect(pathForKBeauty({ tab: "exports", companies: "history", company: "cosmax" })).toBe("/kbeauty/exports");
   });
 
   it("cover every tab and every view the board declares", () => {
     expect(new Set(KBEAUTY_ROUTES.map((r) => r.tab))).toEqual(new Set(BOARD_TABS.map((t) => t.id)));
     expect(KBEAUTY_ROUTES.filter((r) => r.tab === "shelf").map((r) => r.view)).toEqual(SHELF_VIEWS.map((v) => v.id));
+    const companies = KBEAUTY_ROUTES.filter((r) => r.tab === "companies");
+    expect(new Set(companies.map((r) => r.companies))).toEqual(new Set(COMPANIES_VIEWS.map((v) => v.id)));
+    // One address per 10-year card, in the declared order (strongest export links first), never sorted.
+    expect(companies.filter((r) => r.companies === "history").map((r) => r.company)).toEqual(HISTORY_COMPANIES.map((c) => c.id));
   });
 
   it("round-trip: parsing a route's path gives the route back, and its path back", () => {
@@ -61,6 +84,10 @@ describe("K-beauty addresses", () => {
     expect(parseKBeautyRoute("/kbeauty/")).toEqual({ tab: "overview" });
     expect(parseKBeautyRoute("/kbeauty/shelf/history/")).toEqual({ tab: "shelf", view: "history" });
     expect(parseKBeautyRoute("/kbeauty/Shelf/History")).toEqual({ tab: "shelf", view: "history" });
+    expect(parseKBeautyRoute("/kbeauty/companies")).toEqual({ tab: "companies", companies: DEFAULT_COMPANIES_VIEW });
+    expect(parseKBeautyRoute("/kbeauty/companies/history")).toEqual({ tab: "companies", companies: "history", company: DEFAULT_HISTORY_COMPANY });
+    expect(parseKBeautyRoute("/kbeauty/companies/history/amorepacific")).toEqual({ tab: "companies", companies: "history", company: "amorepacific" });
+    expect(parseKBeautyRoute("/kbeauty/companies/history/LG-HNH/")).toEqual({ tab: "companies", companies: "history", company: "lg-hnh" });
   });
 
   it("name the distributor ranking by whose it is, not by the internal id", () => {
@@ -94,8 +121,16 @@ describe("unknown addresses", () => {
     expect(parseKBeautyRoute("/kbeauty/shelf/yesterday")).toEqual({ tab: "shelf", view: "today" });
   });
 
+  it("fall back to Latest period, or the first 10-year card, for what the Companies tab does not have", () => {
+    expect(parseKBeautyRoute("/kbeauty/companies/apr")).toEqual({ tab: "companies", companies: "latest" });
+    expect(parseKBeautyRoute("/kbeauty/companies/historyx")).toEqual({ tab: "companies", companies: "latest" });
+    // APR has no 10-year view: the client falls back; the server 404s (not in the static slugs).
+    expect(parseKBeautyRoute("/kbeauty/companies/history/apr")).toEqual({ tab: "companies", companies: "history", company: "amorepacific" });
+    expect(kbeautyStaticSlugs().map((s) => s.join("/"))).not.toContain("companies/history/apr");
+  });
+
   it("ignore anything past the last segment the board defines", () => {
-    expect(parseKBeautyRoute("/kbeauty/companies/apr")).toEqual({ tab: "companies" });
+    expect(parseKBeautyRoute("/kbeauty/companies/history/cosmax/2026")).toEqual({ tab: "companies", companies: "history", company: "cosmax" });
     expect(parseKBeautyRoute("/kbeauty/shelf/history/beauty")).toEqual({ tab: "shelf", view: "history" });
   });
 
@@ -115,21 +150,22 @@ describe("the maintainers' flag on addresses", () => {
   });
 
   it("opens Unmapped on a deep link only with the flag; the Overview without it", () => {
-    expect(boardRouteFor("/kbeauty/unmapped", true)).toEqual({ tab: "unmapped", view: DEFAULT_SHELF_VIEW });
-    expect(boardRouteFor("/kbeauty/unmapped", false)).toEqual({ tab: "overview", view: DEFAULT_SHELF_VIEW });
+    const rest = { view: DEFAULT_SHELF_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY };
+    expect(boardRouteFor("/kbeauty/unmapped", true)).toEqual({ tab: "unmapped", ...rest });
+    expect(boardRouteFor("/kbeauty/unmapped", false)).toEqual({ tab: "overview", ...rest });
   });
 
   it("renders no tab on /kbeauty/unmapped until the flag is read, rather than the Overview it may not be", () => {
     // The Overview rendered first, started five data requests and aborted
     // them once the flag turned out to be on. Nothing maintainers-only
     // renders either: the server HTML stays free of Unmapped.
-    expect(boardRouteFor("/kbeauty/unmapped", null)).toEqual({ tab: null, view: DEFAULT_SHELF_VIEW });
+    expect(boardRouteFor("/kbeauty/unmapped", null)).toEqual({ tab: null, view: DEFAULT_SHELF_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY });
   });
 
   it("changes nothing else a deep link opens, whether the flag is on, off or not yet read", () => {
     for (const r of KBEAUTY_ROUTES.filter((x) => x.tab !== "unmapped")) {
       const p = pathForKBeauty(r);
-      const want = { tab: r.tab, view: r.view ?? DEFAULT_SHELF_VIEW };
+      const want = { tab: r.tab, view: r.view ?? DEFAULT_SHELF_VIEW, companies: r.companies ?? DEFAULT_COMPANIES_VIEW, company: r.company ?? DEFAULT_HISTORY_COMPANY };
       for (const maint of [false, true, null]) expect(boardRouteFor(p, maint), `${p} ${maint}`).toEqual(want);
     }
   });
@@ -141,6 +177,8 @@ describe("where the board already is", () => {
     expect(canonicalHref("/kbeauty/shelf/today", "")).toBe(hrefForKBeauty({ tab: "shelf", view: "today" }, false));
     expect(canonicalHref("/kbeauty/shelf/", "")).toBe("/kbeauty/shelf");
     expect(canonicalHref("/kbeauty/", "")).toBe("/kbeauty");
+    expect(canonicalHref("/kbeauty/companies/history/amorepacific", "")).toBe("/kbeauty/companies/history");
+    expect(canonicalHref("/kbeauty/companies/history/kolmar-korea", "?maint=1")).toBe("/kbeauty/companies/history/kolmar-korea?maint=1");
   });
 
   it("keeps the flag, and only the flag, from the query", () => {
@@ -196,11 +234,22 @@ describe("links", () => {
 });
 
 describe("the route wrappers", () => {
-  it("prerender every address except the Overview, plus /kbeauty/shelf/today", () => {
+  it("prerender every address except the Overview, plus /kbeauty/shelf/today and /kbeauty/companies/history/amorepacific", () => {
     const paths = kbeautyStaticSlugs().map((s) => `${KBEAUTY_BASE}/${s.join("/")}`);
     expect(paths.sort()).toEqual(
-      [...KBEAUTY_ROUTES.filter((r) => r.tab !== DEFAULT_TAB).map(pathForKBeauty), "/kbeauty/shelf/today"].sort(),
+      [...KBEAUTY_ROUTES.filter((r) => r.tab !== DEFAULT_TAB).map(pathForKBeauty), "/kbeauty/shelf/today", "/kbeauty/companies/history/amorepacific"].sort(),
     );
+    // The five 10-year addresses, and no other under /kbeauty/companies/history (dynamicParams = false: anything else 404s).
+    expect(paths.filter((p) => p.startsWith("/kbeauty/companies/history")).sort()).toEqual(
+      [
+        "/kbeauty/companies/history",
+        "/kbeauty/companies/history/amorepacific",
+        "/kbeauty/companies/history/cosmax",
+        "/kbeauty/companies/history/kolmar-korea",
+        "/kbeauty/companies/history/lg-hnh",
+      ].sort(),
+    );
+    expect(new Set(paths).size).toBe(paths.length);
   });
 
   it("host the board in the layout, which stays mounted across moves; the pages render nothing", () => {
@@ -234,14 +283,16 @@ describe("the route wrappers", () => {
 describe("the board's navigation", () => {
   const src = read("components/kbeauty/KBeautyBoard.tsx");
 
-  it("derives the tab and the Shelf view from usePathname, with no tab state of its own", () => {
+  it("derives the tab, the Shelf view and the Companies view from usePathname, with no tab state of its own", () => {
     expect(src).toMatch(/const pathname = usePathname\(\)/);
     expect(src).toMatch(/boardRouteFor\(pathname, maint\)/);
-    expect(src).toMatch(/const \{ tab, view: shelfView \} = boardRouteFor\(pathname, maint\)/);
+    expect(src).toMatch(/const \{ tab, view: shelfView, companies: companiesView, company: historyCompany \} = boardRouteFor\(pathname, maint\)/);
     expect(src).not.toMatch(/useState<BoardTab/);
-    // The one ShelfView state is the view to RETURN to, never the one shown.
+    // The view states are the ones to RETURN to, never the ones shown.
     expect(src.match(/useState<ShelfView>/g)).toHaveLength(1);
     expect(src).toMatch(/const \[lastShelfView, setLastShelfView\] = useState<ShelfView>/);
+    expect(src.match(/useState<CompaniesView>/g)).toHaveLength(1);
+    expect(src.match(/useState<HistoryCompanyId>/g)).toHaveLength(1);
   });
 
   it("moves with router.push, no scroll, the flag and the address read live", () => {
@@ -262,14 +313,23 @@ describe("the board's navigation", () => {
     expect(src).toMatch(/useEffect\(\(\) => \{\s*pendingHref\.current = null;\s*\}, \[pathname, maint\]\);/);
   });
 
-  it("remembers the Shelf view at click time and on Back/Forward — not in an effect after the move", () => {
+  it("remembers the Shelf view, the Companies view and the 10-year card at click time and on Back/Forward — not in an effect after the move", () => {
     expect(src).toMatch(/const \[lastShelfView, setLastShelfView\] = useState<ShelfView>\(shelfView\)/);
-    // In go(), before the move is pushed.
-    expect(src).toMatch(/const go = useCallback\(\s*\(to: KBeautyRoute\) => \{\s*if \(to\.tab === "shelf"\) setLastShelfView\(to\.view \?\? DEFAULT_SHELF_VIEW\);/);
-    // On popstate, from the address Back or Forward went to.
-    expect(src).toMatch(/const onPop = \(\) => \{\s*const r = parseKBeautyRoute\(window\.location\.pathname\);\s*if \(r\.tab === "shelf"\) setLastShelfView/);
+    expect(src).toMatch(/const \[lastCompaniesView, setLastCompaniesView\] = useState<CompaniesView>\(companiesView\)/);
+    expect(src).toMatch(/const \[lastHistoryCompany, setLastHistoryCompany\] = useState<HistoryCompanyId>\(historyCompany\)/);
+    // One function records a route asked for…
+    expect(src).toMatch(
+      /const remember = useCallback\(\(r: KBeautyRoute\) => \{\s*if \(r\.tab === "shelf"\) setLastShelfView\(r\.view \?\? DEFAULT_SHELF_VIEW\);\s*if \(r\.tab === "companies"\) \{\s*const v = r\.companies \?\? DEFAULT_COMPANIES_VIEW;\s*setLastCompaniesView\(v\);\s*if \(v === "history"\) setLastHistoryCompany\(r\.company \?\? DEFAULT_HISTORY_COMPANY\);/,
+    );
+    // …in go(), before the move is pushed…
+    expect(src).toMatch(/const go = useCallback\(\s*\(to: KBeautyRoute\) => \{\s*remember\(to\);/);
+    // …and on popstate, from the address Back or Forward went to.
+    expect(src).toMatch(/const onPop = \(\) => remember\(parseKBeautyRoute\(window\.location\.pathname\)\);/);
     // And nowhere else: no effect copies the shown view after a move commits.
-    expect(src.match(/setLastShelfView\(/g)).toHaveLength(2);
+    expect(src.match(/setLastShelfView\(/g)).toHaveLength(1);
+    expect(src.match(/setLastCompaniesView\(/g)).toHaveLength(1);
+    expect(src.match(/setLastHistoryCompany\(/g)).toHaveLength(1);
+    expect(src.match(/remember\(/g)).toHaveLength(2);
     expect(src).not.toMatch(/lastShelfView\.current/);
   });
 
@@ -277,14 +337,21 @@ describe("the board's navigation", () => {
     const shelf = read("components/kbeauty/ShelfPanel.tsx");
     // Tabs: an <a> with the route's href (the flag in it while on), the
     // Shelf tab pointing at the view it would open.
-    expect(src).toMatch(/<a\s+key=\{t\.id\}\s+\{\.\.\.linkTo\(t\.id === "shelf" \? \{ tab: "shelf", view: lastShelfView \} : \{ tab: t\.id \}\)\}\s+aria-current=\{tab === t\.id \? "page" : undefined\}/);
+    expect(src).toMatch(/<a\s+key=\{t\.id\}\s+\{\.\.\.linkTo\(tabRoute\(t\.id\)\)\}\s+aria-current=\{tab === t\.id \? "page" : undefined\}/);
+    // A tab opens as the reader left it: the Shelf's last view, Companies' last view and 10-year card.
+    expect(src).toMatch(/t === "shelf"\s*\? \{ tab: t, view: view \?\? lastShelfView \}/);
+    expect(src).toMatch(/lastCompaniesView === "history"\s*\? \{ tab: t, companies: "history", company: lastHistoryCompany \}\s*: \{ tab: t, companies: "latest" \}/);
     expect(src).toMatch(/href: hrefForKBeauty\(to, maint === true\)/);
     expect(src).toMatch(/if \(!isPlainClick\(e\)\) return;\s*e\.preventDefault\(\);\s*go\(to\);/);
-    // Views: the same link props, the shown one aria-current.
+    // Views: the same link props, the shown one aria-current — the Shelf's, the Companies views, the 10-year cards.
+    const companies = read("components/kbeauty/CompaniesPanel.tsx");
+    const history = read("components/kbeauty/CompanyHistoryView.tsx");
     expect(shelf).toMatch(/<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}[\s\S]{0,80}aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(shelf).not.toMatch(/aria-pressed|<button/);
-    // Keyboard focus stays visible on both.
-    for (const f of [src, shelf]) expect(f).toMatch(/focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2/);
+    expect(companies).toMatch(/<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}[\s\S]{0,80}aria-current=\{view === v\.id \? "page" : undefined\}/);
+    expect(history).toMatch(/<a\s+key=\{c\.id\}\s+\{\.\.\.companyLink\(c\.id\)\}\s+aria-current=\{company === c\.id \? "page" : undefined\}/);
+    // Keyboard focus stays visible on all of them.
+    for (const f of [src, shelf, companies, history]) expect(f).toMatch(/focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2/);
     // No tab or view is a <button> any more.
     const nav = src.slice(src.indexOf('aria-label="K-Beauty tabs"'), src.indexOf("</nav>"));
     expect(nav).not.toMatch(/<button/);

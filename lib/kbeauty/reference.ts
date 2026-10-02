@@ -242,7 +242,7 @@ export interface ReferenceState {
    * the drawer opens scrolled to it and marks it; null when About was opened
    * from its own section button.
    */
-  about: DataSourceId | null;
+  aboutEntry: DataSourceId | null;
 }
 
 /**
@@ -256,7 +256,7 @@ export const INITIAL_REFERENCE: ReferenceState = {
   brand: null,
   query: "",
   filter: "all",
-  about: null,
+  aboutEntry: null,
 };
 
 export type ReferenceTarget =
@@ -319,10 +319,10 @@ export function referenceReducer(state: ReferenceState, action: ReferenceAction)
     case "open_about":
       // A section's "How this is counted →" link: About, at the entry that
       // defines the section's numbers.
-      return { ...state, open: true, section: "about", about: action.entry };
+      return { ...state, open: true, section: "about", aboutEntry: action.entry };
     case "section":
       // Picked from the drawer's own buttons: no entry was asked for.
-      return { ...state, section: action.section, about: null };
+      return { ...state, section: action.section, aboutEntry: null };
     case "query":
       return { ...state, query: action.query };
     case "filter":
