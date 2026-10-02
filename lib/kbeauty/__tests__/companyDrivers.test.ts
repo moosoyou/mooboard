@@ -343,16 +343,56 @@ describe("what the derivation notes say", () => {
     expect(jp.note).toContain("Other Japan sales fell about 19%");
   });
 
-  it("Genic: the context note's shares are the H1 2026 product table's", () => {
+  it("Genic: the context note's shares are the H1 2026 product table's, all six rows", () => {
     // H1 2026 half-year report, II.4 품목별 매출 현황 (₩ thousand).
-    const t = { face: 62_884_316, eye: 3_417_985, essenceMasks: 4_259_307, skincare: 6_054_045, total: 78_566_375 };
+    const t = {
+      face: 62_884_316,
+      eye: 3_417_985,
+      essenceMasks: 4_259_307,
+      skincare: 6_054_045,
+      filmNosePacks: 464_860, // 필름/코팩류
+      other: 1_485_862, // 기타매출, main item 원부재료
+      total: 78_566_375,
+    };
+    expect(t.face + t.eye + t.essenceMasks + t.skincare + t.filmNosePacks + t.other).toBe(t.total);
     const pct = (v: number) => ((v / t.total) * 100).toFixed(1);
     const note = driverById("genic")!.secondary!.note;
     expect(note).toContain(`Hydrogel masks are ${pct(t.face + t.eye)}% of revenue (face ${pct(t.face)}%, eye patches ${pct(t.eye)}%; H1 2026)`);
     expect(note).toContain(`Essence sheet masks (${pct(t.essenceMasks)}%)`);
-    expect(note).toContain(`other skincare (${pct(t.skincare)}%)`);
+    expect(note).toContain(`Other skincare (${pct(t.skincare)}%)`);
+    // The last 2.5% is named as the filing names it, so the shares a reader
+    // adds up reach 100%, not 97.5%.
+    expect(note).toContain(`film and nose packs (${pct(t.filmNosePacks)}%)`);
+    expect(note).toContain(`other sales (${pct(t.other)}%), whose main item it gives as raw materials and components`);
+    const quoted = [Number(note.match(/Hydrogel masks are (\d+\.\d)%/)![1]), ...[...note.matchAll(/\((\d+\.\d)%\)/g)].map((m) => Number(m[1]))];
+    expect(quoted).toEqual([84.4, 5.4, 7.7, 0.6, 1.9]);
+    expect(quoted.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
     // The table's total is the declared revenue.
     expect(t.total / 1000).toBeCloseTo(driverById("genic")!.total.current, 0);
+  });
+
+  it("Genic: the context note does not deny a product its own filing names", () => {
+    // The H1 2026 report's R&D results list a sunscreen reported to the MFDS
+    // as a UV-protection functional cosmetic (시아베리어 인텐시브 리페어 선) and
+    // a barrier cream that passed functional review; its patents include a
+    // registered sunscreen composition applied in product. The note once said
+    // Genic does not make sunscreens.
+    const g = driverById("genic")!;
+    const note = g.secondary!.note;
+    expect(note).not.toMatch(/does not make|doesn['’]t make|no sun(screen|care)/i);
+    expect(note).toMatch(/a barrier cream that passed MFDS functional review and a sunscreen reported as a UV-protection functional cosmetic/);
+    expect(g.sources.some((s) => /II\.6/.test(s.where ?? "") && /sunscreen/.test(s.what))).toBe(true);
+  });
+
+  it("Genic: the customs line is the rulings' classification, not a declaration the board has seen", () => {
+    // Exporters self-declare, and ~92% of Genic's revenue is sold in Korea to
+    // a customer that does the exporting; the board knows the rule, not the
+    // declarations.
+    const g = driverById("genic")!;
+    for (const text of [g.secondary!.note, g.categories.rationale]) {
+      expect(text).not.toMatch(/declared under/);
+      expect(text).toMatch(/fall under 3304\.99 in the customs rulings/);
+    }
   });
 
   it("APR: the period note's two Asia readings are the 2Q line's own and the deck's 1H residual", () => {
@@ -367,6 +407,11 @@ describe("what the derivation notes say", () => {
       prior: q1.total.prior + apr.total.prior - (q1.korea.prior + korea.prior) - h1Printed.prior,
     };
     expect(h1Asia).toEqual({ current: 256_945, prior: 183_768 });
+    // The 1H totals are the DART half-year income statement's (₩, 누적), which
+    // equal the 1Q and 2Q deck totals summed.
+    const dartH1 = { current: 1_360_888_888_861, prior: 593_767_620_563 };
+    expect(Math.round(dartH1.current / 1e6)).toBe(q1.total.current + apr.total.current);
+    expect(Math.round(dartH1.prior / 1e6)).toBe(q1.total.prior + apr.total.prior);
     const fmt = (g: number) => `+${(g * 100).toFixed(1)}%`;
     expect(fmt(h1Asia.current / h1Asia.prior - 1)).toBe("+39.8%");
     expect(fmt(asia.current / asia.prior - 1)).toBe("+14.5%");
@@ -383,6 +428,14 @@ describe("what the derivation notes say", () => {
     expect(asia.note).toMatch(/in KRW, 2Q is \+14\.5%, while 1H .*₩183\.8bn → ₩256\.9bn\) is \+39\.8%/);
     const q1Asia = { current: h1Asia.current - asia.current, prior: h1Asia.prior - asia.prior };
     expect(asia.note).toContain(`the implied 1Q ${fmt(q1Asia.current / q1Asia.prior - 1)}`);
+    // The 1H total's source is told one way in both notes, and listed.
+    const source = "the 1H total in the DART half-year income statement";
+    expect(apr.periodNote).toContain(`1H Asia is derived: ${source}, less Korea`);
+    expect(asia.note).toContain(`residual of ${source}`);
+    expect(`${apr.periodNote} ${asia.note}`).not.toMatch(/half-year total less|against DART 1H totals/);
+    const h1Report = apr.sources.find((s) => s.url.endsWith("20260814002503"))!;
+    expect(h1Report.where).toMatch(/consolidated income statement/);
+    expect(h1Report.what).toMatch(/1H totals \(₩1,360,889mn and ₩593,768mn\)/);
     // A neutral note: no verdict on which period is right.
     expect(apr.periodNote).not.toMatch(/better|worse|correct|misleading|understate|overstate|strong|weak/i);
   });
