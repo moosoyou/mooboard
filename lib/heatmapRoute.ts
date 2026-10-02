@@ -4,6 +4,14 @@
  * deep-linkable and survive refresh — driven by the path (no query params, so
  * no useSearchParams/Suspense needed), mirroring the biopharma sub-routing.
  *
+ * MoversPanel derives its state from usePathname() and moves with
+ * router.push(href, { scroll: false }), as the Biopharma and K-beauty boards
+ * do — not raw history.pushState, whose entries carry the current page's
+ * router tree and, after a refresh, froze the panel when Back restored them.
+ * The board is rendered by app/heatmap/layout.tsx, so a move does not remount
+ * it; app/heatmap/[[...slug]]/page.tsx renders nothing and prerenders every
+ * canonical address (heatmapStaticSlugs).
+ *
  * Path shape (under /heatmap):
  *   equity:    /heatmap/equity/{region}[/{mode}]
  *   commodity: /heatmap/commodity/{category}[/{mode}]
@@ -27,11 +35,15 @@ export interface HeatmapState {
   mode: HeatmapMode;
 }
 
+const CLASS_IDS: HeatmapClass[] = ["equity", "crypto", "commodity"];
+const MARKET_IDS: HeatmapCryptoMarket[] = ["crypto", "tradfi"];
+const METRIC_IDS: HeatmapCryptoMetric[] = ["volumeUsd", "openInterestUsd", "changePct"];
+const MODE_IDS: HeatmapMode[] = ["heatmap", "movers", "rank"];
 const EQUITY_REGION_IDS = new Set(REGIONS.filter((r) => r.id !== "crypto").map((r) => r.id));
 const DEFAULT_REGION = REGIONS.find((r) => r.id !== "crypto")!.id;
-const MARKETS = new Set<string>(["crypto", "tradfi"]);
-const METRICS = new Set<string>(["volumeUsd", "openInterestUsd", "changePct"]);
-const MODES = new Set<string>(["heatmap", "movers", "rank"]);
+const MARKETS = new Set<string>(MARKET_IDS);
+const METRICS = new Set<string>(METRIC_IDS);
+const MODES = new Set<string>(MODE_IDS);
 const COMMODITY_CAT_IDS = new Set<string>(["all", ...COMMODITY_CATEGORIES]);
 
 export const HEATMAP_DEFAULT: HeatmapState = {
@@ -65,6 +77,12 @@ export function parseHeatmap(slug: string[] | undefined): HeatmapState {
   return st;
 }
 
+/** Heatmap state for a whole pathname ("/heatmap/crypto/…"), as usePathname()
+ * and window.location give it. */
+export function heatmapStateFromPath(pathname: string): HeatmapState {
+  return parseHeatmap(pathname.split("/").filter(Boolean).slice(1));
+}
+
 /** Build the canonical /heatmap path for a state. */
 export function buildHeatmap(st: HeatmapState): string {
   const parts = ["heatmap", st.assetClass];
@@ -73,4 +91,42 @@ export function buildHeatmap(st: HeatmapState): string {
   else parts.push(st.region);
   if (st.mode !== "heatmap") parts.push(st.mode);
   return "/" + parts.join("/");
+}
+
+/** The move an asset-class button makes: switching to Crypto from a ranking
+ * opens the crypto heatmap instead (the panel's long-standing behaviour). */
+export function classMove(st: HeatmapState, assetClass: HeatmapClass): Partial<HeatmapState> {
+  return { assetClass, ...(assetClass === "crypto" && st.mode === "rank" ? { mode: "heatmap" as const } : {}) };
+}
+
+/** Every address one click away on the panel — another asset class, mode, or
+ * sub-category of the class shown — which the panel prefetches so a move
+ * commits without waiting on the server. The current address is left out. */
+export function heatmapNeighbors(st: HeatmapState): string[] {
+  const moves: Partial<HeatmapState>[] = [
+    ...CLASS_IDS.map((c) => classMove(st, c)),
+    ...MODE_IDS.map((mode) => ({ mode })),
+    ...(st.assetClass === "crypto"
+      ? [...MARKET_IDS.map((cryptoMarket) => ({ cryptoMarket })), ...METRIC_IDS.map((metric) => ({ metric }))]
+      : st.assetClass === "commodity"
+        ? [...COMMODITY_CAT_IDS].map((commodityCat) => ({ commodityCat }))
+        : [...EQUITY_REGION_IDS].map((region) => ({ region }))),
+  ];
+  const here = buildHeatmap(st);
+  return [...new Set(moves.map((m) => buildHeatmap({ ...st, ...m })))].filter((href) => href !== here);
+}
+
+/** Every canonical address under /heatmap as [[...slug]] params — [] is
+ * /heatmap itself — for generateStaticParams. */
+export function heatmapStaticSlugs(): string[][] {
+  const states: HeatmapState[] = [];
+  for (const mode of MODE_IDS) {
+    for (const region of EQUITY_REGION_IDS) states.push({ ...HEATMAP_DEFAULT, assetClass: "equity", region, mode });
+    for (const commodityCat of COMMODITY_CAT_IDS)
+      states.push({ ...HEATMAP_DEFAULT, assetClass: "commodity", commodityCat, mode });
+    for (const cryptoMarket of MARKET_IDS)
+      for (const metric of METRIC_IDS)
+        states.push({ ...HEATMAP_DEFAULT, assetClass: "crypto", cryptoMarket, metric, mode });
+  }
+  return [[], ...states.map((st) => buildHeatmap(st).split("/").slice(2))];
 }
