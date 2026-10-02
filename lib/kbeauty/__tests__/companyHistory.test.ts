@@ -154,6 +154,7 @@ describe("declared histories: shape", () => {
     for (const r of COMPANY_HISTORIES) {
       texts.push([`${r.companyId} header`, r.header], ...r.notes.map((n, i) => [`${r.companyId} note ${i}`, n] as [string, string]));
       if (r.limit) texts.push([`${r.companyId} limit`, r.limit]);
+      for (const s of r.series) if (s.limit) texts.push([`${s.id} limit`, s.limit]);
       for (const v of r.views) texts.push([`${v.basis} chip`, v.chip], [`${v.basis} note`, v.note]);
       for (const s of r.series) {
         texts.push([`${s.id} note`, s.note], [`${s.id} label`, s.label]);
@@ -170,17 +171,51 @@ describe("declared histories: shape", () => {
 });
 
 describe("declared histories: arithmetic", () => {
-  it("adds every series' quarters up to the printed totals it declares", () => {
+  it("adds every series' quarters up to the printed totals it declares — exactly in whole ₩mn, within each quarter's rounding at one decimal", () => {
+    // Anchors carry the precision their points do (Release 3 data audit: Cosmax's full years and Kolmar's FY2022
+    // abroad were rounded to whole ₩mn against one-decimal quarters). A one-decimal series' quarters are each
+    // rounded once, so n of them can miss a printed total by n × ₩0.05mn and no more.
     let n = 0;
     for (const { s } of ALL_SERIES) {
       const m = pts(s);
       for (const a of s.anchors ?? []) {
-        const got = a.sumOf.reduce((t, q) => t + m.get(q)!.krwMn!, 0);
-        expect(Math.abs(got - a.krwMn), `${s.id} ${a.label}: ${got} vs ${a.krwMn}`).toBeLessThanOrEqual(1);
+        const vals = a.sumOf.map((q) => m.get(q)!.krwMn!);
+        const got = vals.reduce((t, v) => t + v, 0);
+        const decimal = [...vals, a.krwMn].some((v) => !Number.isInteger(v));
+        const tol = decimal ? 0.05 * a.sumOf.length + 1e-9 : 0;
+        expect(Math.abs(got - a.krwMn), `${s.id} ${a.label}: ${got} vs ${a.krwMn}`).toBeLessThanOrEqual(tol);
         n++;
       }
     }
     expect(n).toBeGreaterThan(150);
+    // The full years as the statement prints them in won.
+    const fy = (label: string) => byId(CX, "cosmax.parent.revenue").anchors!.find((a) => a.label === label)!.krwMn;
+    expect(fy("FY2017")).toBe(528_204.5); // 528,204,487,117 won
+    expect(fy("FY2025")).toBe(1_526_414.6); // 1,526,414,620,755 won
+    expect(byId(KM, "kolmar-korea.parent.abroad").anchors!.find((a) => a.label === "FY2022")!.krwMn).toBe(20_813.2);
+  });
+
+  it("Kolmar: parent revenue is the printed cosmetics total, rounded once; a first quarter its own report prints is printed", () => {
+    const r = pts(byId(KM, "kolmar-korea.parent.revenue"));
+    // 1Q19 prints 174,658,225 thousand won: ₩174,658.2mn (Korea 163,045.6 + abroad 11,612.7 rounded apart gave .3).
+    expect(r.get("2019-Q1")!.krwMn).toBe(174_658.2);
+    expect(r.get("2017-Q3")!.krwMn).toBe(114_127.9);
+    for (const [q, v] of [["2019-Q4", 164_900.3], ["2021-Q1", 172_374.2], ["2021-Q2", 170_192.7], ["2022-Q1", 179_448], ["2022-Q4", 163_924.2], ["2023-Q3", 186_091.8], ["2023-Q4", 214_503]] as const)
+      expect(r.get(q)!.krwMn, q).toBe(v);
+    for (const y of [2019, 2021, 2022, 2023, 2024, 2025, 2026]) expect(r.get(`${y}-Q1`)!.how, `${y}-Q1`).toBe("printed");
+    // A later report's comparative column: 1Q18 (the Q1 2019 report), 1Q20 (the Q1 2021 report, restated for toothpaste).
+    for (const q of ["2018-Q1", "2020-Q1"]) expect(r.get(q)!.how, q).toBe("restated");
+    // Every derived quarter is the difference of two printed thousand-won totals, rounded once.
+    let n = 0;
+    for (const p of byId(KM, "kolmar-korea.parent.revenue").points) {
+      if (p.how !== "derived") continue;
+      const m = /cosmetics total ([\d,]+\.\d{3}) − ([\d,]+\.\d{3})/.exec(p.derivation ?? "");
+      expect(m, p.q).not.toBeNull();
+      const k = (x: string) => Number(x.replace(/[,.]/g, "")); // thousand won
+      expect(p.krwMn, p.q).toBe(Math.round((k(m![1]) - k(m![2])) / 100) / 10);
+      n++;
+    }
+    expect(n).toBe(27);
   });
 
   it("derives each quarter as the difference (or sum) of the figures its derivation names", () => {
@@ -247,9 +282,38 @@ describe("declared histories: corrections present as overrides", () => {
     expect(china.link === "market" && china.mapping).toBe("approximate");
     expect(ev("lghh-reach-euthymol").lines).toContain("lghh.dart.other_asia");
     expect(ev("lghh-reach-euthymol").text).toMatch(/EUTHYMOL global rights/);
+    // LG Pra.L (2025-06): no region split and a global purpose, so every line; Vivawave's scope follows its stated purpose.
+    const prael = ev("lghh-prael");
+    expect(prael.date).toEqual({ from: "2025-06-01", to: "2025-06-30" });
+    expect(prael.precision).toBe("month");
+    expect([...prael.lines].sort()).toEqual(LG.series.filter((s) => s.basis === "dart_consolidated" && s.lineId !== "total").map((s) => s.id).sort());
+    expect(prael.withholds).toEqual({ from: "2025-Q2", to: "2026-Q2" });
+    expect(prael.text).toMatch(/outside the cosmetics basket/);
+    expect([...ev("lghh-vivawave").lines].sort()).toEqual(["lghh.dart.japan", "lghh.dart.korea"]);
+    // Sizes the FY2019 note 6.5 prints.
+    expect(ev("lghh-avon-guangzhou").size).toMatch(/₩47,489mn/);
+    expect(ev("lghh-malaysia-whoo").size).toMatch(/₩2,305mn/);
     // No combined China + Other Asia line.
     expect(LG.views[0].lines.map((l) => l.id)).not.toContain("china_other_asia");
     expect(LG.views[0].lines.every((l) => !/\+/.test(l.label))).toBe(true);
+  });
+
+  it("Kolmar: the pharma division sold at the revised ₩301.1bn, not the first-resolved ₩336.3bn", () => {
+    const e = KM.events.find((x) => x.id === "kolmar-pharma-sale")!;
+    expect(e.text).toMatch(/₩301\.1bn, revised from ₩336\.3bn on 2020-11-03/);
+    expect(e.text).not.toMatch(/\(₩336\.3bn;/);
+    expect(e.source).toMatch(/20210318001508/);
+  });
+
+  it("the ODM export lines carry their own limit; the company-wide one stays on the revenue lines", () => {
+    for (const [r, id] of [[CX, "cosmax.parent.exports"], [KM, "kolmar-korea.parent.abroad"]] as const) {
+      const s = byId(r, id);
+      expect(s.limit, id).toBeTruthy();
+      expect(s.limit, id).not.toMatch(/brand owners/);
+      expect(s.limit, id).toMatch(/World/);
+    }
+    expect(byId(CX, "cosmax.parent.revenue").limit).toBeUndefined();
+    expect(CX.limit).toMatch(/brand owners/);
   });
 
   it("Kolmar: the foreign total held at 2019Q4 and 2021Q1–Q2; the H&G deal on 2026-02-28 at ₩22.4bn, a note, not a parent break", () => {
@@ -263,6 +327,28 @@ describe("declared histories: corrections present as overrides", () => {
     // The parent China line is listed, never compared.
     expect(byId(KM, "kolmar-korea.parent.china").compared).toBe(false);
     expect(byId(KM, "kolmar-korea.parent.china").notCompared).toMatch(/46–96%/);
+  });
+
+  it("Amorepacific: Estra merged into the parent and Cosvision consolidated on 2021-09-01, declared on every parent and DART line", () => {
+    const e = AP.events.find((x) => x.id === "ap-estra-cosvision")!;
+    expect(e.date).toEqual({ from: "2021-09-01", to: "2021-09-01" });
+    expect(e.kind).toBe("perimeter_in");
+    expect(e.effect).toBe("withhold");
+    expect(e.withholds).toEqual({ from: "2021-Q3", to: "2022-Q3" });
+    const lines = ["asia", "north_america", "other", "korea"].flatMap((l) => [`amorepacific.parent.${l}`, `amorepacific.dart.${l}`]);
+    expect([...e.lines].sort()).toEqual(lines.sort());
+    // The sizes, as printed: Estra's 2021 revenue (ex health-functional foods) and net assets; Cosvision's.
+    for (const x of ["₩45,127mn", "₩106,395mn", "₩57,655mn", "₩71,552mn"]) expect(e.size, x).toContain(x);
+    expect(e.source).toMatch(/20220316001284/);
+    // The default view no longer implies its perimeter never changed.
+    expect(AP.views.find((v) => v.basis === "parent_separate")!.note).toMatch(/Estra was merged into it on 2021-09-01/);
+    // The parent's line notes do not claim a customer basis the filing never states.
+    for (const l of ["asia", "north_america"]) {
+      expect(byId(AP, `amorepacific.parent.${l}`).note, l).not.toMatch(/customers/);
+      expect(byId(AP, `amorepacific.parent.${l}`).note, l).toMatch(/basis not stated/);
+    }
+    // 4Q20 Other: the FY2021 comparative (ties to the total), with the FY2020 print noted.
+    expect(pts(byId(AP, "amorepacific.parent.other")).get("2020-Q4")!.note).toMatch(/₩6,132mn/);
   });
 
   it("Amorepacific: sizes printed, the 1Q22 IR 379.2 never used, 4Q16 held, Goutal not narrowed, the parent chip not 'shipments'", () => {

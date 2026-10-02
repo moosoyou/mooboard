@@ -158,6 +158,12 @@ export interface HistorySeries {
   notCompared?: string;
   /** Compared and counted, but listed rather than drawn (too few like-for-like quarters). */
   listedOnly?: string;
+  /**
+   * The line's own fixed limit sentence, where the company-wide one does not
+   * fit it (an ODM's direct-export line is not "sold to Korean brand owners").
+   * Wins over the record's `limit`.
+   */
+  limit?: string;
   note: string;
   /** The last quarter with a disclosed figure. */
   throughQuarter: QuarterKey;
@@ -242,7 +248,7 @@ export interface CompanyHistoryRecord {
   windows: QualityWindow[];
   /** Printed before any number (whole-company, the ODM rule …). */
   header: string;
-  /** A fixed limit sentence for every line, where one applies to the whole company. */
+  /** A fixed limit sentence for every line without its own (`HistorySeries.limit`), where one applies to the whole company. */
   limit?: string;
   /** Neutral standing notes (seasonality, what is not shown and why). */
   notes: string[];

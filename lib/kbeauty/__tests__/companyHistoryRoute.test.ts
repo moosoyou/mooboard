@@ -89,7 +89,7 @@ describe("company-history route", () => {
     expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
     expect(yahoo.fetchDailyHistory.mock.calls[0].slice(0, 2)).toEqual(["KRW=X", FX_HISTORY_FROM]);
     const china = body.history.views[0].lines.find((l: { id: string }) => l.id === "china");
-    expect(china.counts.quarter.k).toBe(16);
+    expect(china.counts.quarter.k).toBe(11);
     expect(body.fx.withheld).toBe(0);
     expect(body.exports.latestBanked).toBe("2026-08");
   });
@@ -112,9 +112,9 @@ describe("company-history route", () => {
     expect(body.gaps.join(" ")).toMatch(/Russia & Central Asia/);
     const other = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "other");
     expect(other.counts.quarter.k).toBe(0);
-    expect(other.counts.quarter.lfl).toBe(21);
+    expect(other.counts.quarter.lfl).toBe(16);
     const asia = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "asia");
-    expect(asia.counts.quarter.k).toBe(27);
+    expect(asia.counts.quarter.k).toBe(22);
     const cx = await (await get("?company=cosmax")).json();
     expect(cx.state).toBe("complete");
   });

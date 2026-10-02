@@ -174,13 +174,29 @@ export function assertComparator(c: Comparator, where: string): void {
 
 export const LINK_NOTE: Record<LinkClass, string> = {
   shipment:
-    "A Korean entity's own revenue from customers outside Korea, set against Korea's exports to the same places: both are goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries and the customs figure every other exporter.",
+    "A Korean entity's own revenue that its geographic note books outside Korea, set against Korea's exports to the same places: both are goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries and the customs figure every other exporter.",
   market:
     "The group's revenue in the region, set against Korea's exports into it: the line includes output made abroad, and the customs figure every other Korean exporter.",
   proxy:
     "Where the line's sales finally go abroad is not disclosed — most of it goes to Korean brand owners who do the exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
   none: "No export comparison.",
 };
+
+/**
+ * The composite note for a line set against the World alone. MAPPING_NOTE's
+ * composite sentence says several export regions are summed; a World-only
+ * line (an ODM's direct exports, every destination in one figure) reads one
+ * series, so it gets its own words.
+ */
+export const WORLD_COMPOSITE_NOTE =
+  "The line spans every export destination in undisclosed proportions; it is set against Korea's exports to the World, so the World's own country mix stands in for the company's.";
+
+/** The mapping chip's note: Release 1's vocabulary, except a World-only composite. */
+export function mappingNoteFor(c: Comparator): string | null {
+  if (c.link === "none") return null;
+  if (c.mapping === "composite" && c.regions.length === 1 && c.regions[0] === WORLD) return WORLD_COMPOSITE_NOTE;
+  return MAPPING_NOTE[c.mapping];
+}
 
 /** Every partner the record's comparators read, plus World (the bank's completeness check reads it). */
 export function historyPartners(record: CompanyHistoryRecord): string[] {
@@ -444,13 +460,16 @@ export function reasonText(record: Pick<CompanyHistoryRecord, "events" | "window
 }
 
 function limitFor(record: CompanyHistoryRecord, s: HistorySeries): string {
-  if (record.limit) return record.limit;
+  // A line's own limit first: the company-wide one can be wrong for one of its lines (an ODM's direct exports), and
+  // it never applies to a line with no comparison at all (Kolmar's parent China).
+  if (s.limit) return s.limit;
   const c = s.comparator;
   if (c.link === "none") return "No export comparison.";
+  if (record.limit) return record.limit;
   const regions = regionsInSentence([...c.regions]);
   const summed = c.regions.length > 1 ? ` The ${NUMBER_WORDS[c.regions.length] ?? c.regions.length} regions are summed, so their own mix stands in for the line's.` : "";
   if (c.link === "shipment")
-    return `The line is ${record.name}'s own revenue from customers outside Korea (the filing does not state the basis), including sales to its own subsidiaries; the exports to ${regions} count every Korean exporter.${summed}`;
+    return `The line is ${record.name}'s own revenue that its geographic note books in this region (the filing does not state on what basis), including sales to its own subsidiaries; the exports to ${regions} count every Korean exporter.${summed}`;
   if (c.link === "proxy") return `Where ${record.name}'s sales finally go abroad is not disclosed; Korea's total cosmetics exports to the World are a stand-in.`;
   return `Exports are Korea-reported shipments to ${regions}, not ${record.name}'s sales: they include other companies' goods and miss output made abroad.${summed}`;
 }
@@ -907,7 +926,7 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
       ...(main.notCompared ? { notCompared: main.notCompared } : {}),
       comparator: comp,
       linkNote: LINK_NOTE[comp.link],
-      mappingNote: comp.link === "none" ? null : MAPPING_NOTE[comp.mapping],
+      mappingNote: mappingNoteFor(comp),
       regions: comp.link === "none" ? [] : comp.regions.map((k) => ({ key: k, label: seriesLabel(k) })),
       note: main.note,
       runs: series.map((s) => ({ series: s.id, basis: s.basis, from: s.points[0].q, to: s.points[s.points.length - 1].q, label: s.basis === "pre_ifrs15" ? "Before IFRS 15 (original basis)" : view.chip.split(" · ")[0] })),

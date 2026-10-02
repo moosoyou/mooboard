@@ -965,7 +965,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2019-Q1", to: "2019-Q4" },
       label: "Whoo distributor business in Malaysia taken over 2019-01-01",
       text: "LG H&H Malaysia took over the Whoo and Belif distributor business from Flawless Skin Care Sdn Bhd on 2019-01-01.",
-      source: `${DART("20200330004543")} consolidated note (business combinations, item 라)`,
+      // Release 3 data audit (2026-10-02): disclosed, so printed (contributed revenue, note 6.5; consideration, 6.2).
+      size: "₩2,305mn of revenue in FY2019 after the takeover (consideration ₩2,320mn, paid in 2018)",
+      source: `${DART("20200330004543")} consolidated note (business combinations, item 라) and note 6.5; ${DART("20210311001010")} notes 6.2–6.5 [prior-year column]`,
     },
     {
       id: "lghh-luciferno",
@@ -991,7 +993,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2019-Q1", to: "2020-Q1" },
       label: "Avon Manufacturing (Guangzhou) acquired 2019-02-15",
       text: "Avon Manufacturing (Guangzhou) was 100% acquired by The Face Shop on 2019-02-15: a plant in China, so some China revenue is made there and never a Korean export.",
-      source: `${DART("20200330004543")} consolidated note 1 (*5, *7)`,
+      // Release 3 data audit (2026-10-02): disclosed, so printed (contributed revenue, note 6.5; consideration, 6.2).
+      size: "₩47,489mn of revenue in FY2019 from the close (consideration ₩81,015mn)",
+      source: `${DART("20200330004543")} consolidated notes 1 (*5, *7) and 6.5; ${DART("20210311001010")} notes 6.2–6.5 [prior-year column]`,
     },
     {
       id: "lghh-new-avon",
@@ -1028,7 +1032,8 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       precision: "day",
       // OVERRIDE (lghh-lfl-local skeptic, 2026-10-02): the same FY2020 report (II.1.다, IV) says the EUTHYMOL rights
       // bought are GLOBAL (EUTHYMOL의 글로벌사업권), with no region split — so the deal is NOT "North America/Europe
-      // only". Declared on every line. Consequence: Other Asia is like-for-like from 1Q22 (18 quarters), not 3Q21 (20).
+      // only". Declared on every line. Consequence: Other Asia is like-for-like from 1Q22, not 3Q21 (LG Pra.L then
+      // holds 2Q25–2Q26).
       lines: [...ALL_LINES("dart")],
       kind: "perimeter_in",
       effect: "withhold",
@@ -1122,6 +1127,11 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
     {
       id: "lghh-vivawave",
       marker: "V",
+      // LINE SCOPE, recorded (Release 3 data audit, 2026-10-02): Korea and Japan only. The customer-location split is
+      // not disclosed, but the filing states the purpose — Korean and Japanese MZ customers (FY2023 II.7: 국내/일본
+      // MZ세대 고객 확보) — and its only foreign subsidiary was VIVAWAVE JAPAN. The rule used for every brand or
+      // business taken over: the scope the filing states, every line when it states none or a global one (Euthymol,
+      // LG Pra.L). On Other Asia too, it would withhold 4Q23–4Q24.
       date: { from: "2023-10-10", to: "2023-10-10" },
       precision: "day",
       lines: [`${IF}.korea`, `${IF}.japan`],
@@ -1146,6 +1156,25 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       label: "VIVAWAVE JAPAN liquidated 2025-03",
       text: "VIVAWAVE JAPAN, Vivawave's Japanese sales subsidiary, was liquidated in March 2025.",
       source: `${DART("20260316000985")} note 1 (*4)`,
+    },
+    {
+      id: "lghh-prael",
+      marker: "L",
+      // Added by the Release 3 data audit (2026-10-02): the lghh-lfl-local skeptic listed it (later candidates,
+      // "customer location not disclosed") and it was never declared. LINE SCOPE: every line. No customer-location
+      // split is disclosed and the filing gives the brand a global purpose (II.7: 글로벌 시장의 니즈; the business
+      // section lists the Pra.L acquisition with the growth beyond China into North America, Japan and Southeast
+      // Asia), so — as with Euthymol's global rights — no line can be shown clear of it. It withholds China's and
+      // Other Asia's latest five quarters (2Q25–2Q26); narrowing it needs a filing that limits it.
+      date: { from: "2025-06-01", to: "2025-06-30" },
+      precision: "month",
+      lines: [...ALL_LINES("dart")],
+      kind: "perimeter_in",
+      effect: "withhold",
+      withholds: { from: "2025-Q2", to: "2026-Q2" },
+      label: "LG Pra.L beauty-device brand and assets acquired from LG Electronics, 2025-06",
+      text: "LG H&H acquired LG Electronics' LG Pra.L beauty-device brand (the trademark) and its assets in June 2025, and sells home-beauty devices and device cosmetics under it. Devices are outside the cosmetics basket. No size or region split is disclosed (no business-combination note), and the filing gives the brand a global purpose, so every line is withheld.",
+      source: "KIND acptno 20250814001979 (H1 2025 report, I company history, II.7); KIND acptno 20260316001500 (FY2025 report, I company history, II.7 and II business section)",
     },
     {
       id: "lghh-format-2023",

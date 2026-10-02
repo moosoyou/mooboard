@@ -14,7 +14,10 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint } from "./types"
  *  · PARENT-ONLY (default) — the separate (별도) statements' revenue by
  *    region, 2014Q1–2026Q2 (Asia and Other from 2016 on the 2017 taxonomy).
  *    The parent company's own revenue, so the consolidated perimeter changes
- *    (Tata Harper, COSRX, Goutal — all subsidiaries) are not in it. The basis
+ *    (Tata Harper, COSRX, Goutal — all subsidiaries) are not in it; its own
+ *    perimeter changed twice: the Osulloc tea business left it in 2019 (Korea
+ *    only), and Estra was merged into it on 2021-09-01 (every line, as
+ *    Estra and Cosvision are on the DART basis). The basis
  *    of the split is NOT stated in any filing, and the total includes rent,
  *    services and royalties (about 2–4%) and sales to the company's own
  *    overseas subsidiaries. Verified by a skeptic re-derivation of all 292
@@ -255,7 +258,8 @@ const PARENT_OTHER: HistoryPoint[] = [
   { q: "2020-Q1", krwMn: 987, how: "printed", source: "Q1 2020 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20200515001141" },
   { q: "2020-Q2", krwMn: 1_772, how: "derived", source: "H1 2020 report [cur] minus Q1 2020 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20200814001145", derivation: "2020-6M 2,759 − 2020-3M 987" },
   { q: "2020-Q3", krwMn: 2_033, how: "derived", source: "Q3 2020 report [cur] minus H1 2020 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20201116000804", derivation: "2020-9M 4,792 − 2020-6M 2,759" },
-  { q: "2020-Q4", krwMn: 1_341, how: "derived", source: "FY2021 report [prior] minus Q3 2020 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20220316001284", derivation: "2020-12M 6,133 − 2020-9M 4,792" },
+  // Release 3 data audit (2026-10-02): the only parent value not from its period's own report, on purpose — noted.
+  { q: "2020-Q4", krwMn: 1_341, how: "derived", source: "FY2021 report [prior] minus Q3 2020 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20220316001284", derivation: "2020-12M 6,133 − 2020-9M 4,792", note: "The FY2020 report prints FY2020 Other at ₩6,132mn, which leaves its four regions ₩1mn short of its own total (₩3,016,951mn); the FY2021 report's comparative, ₩6,133mn, ties to the total and is used." },
   { q: "2021-Q1", krwMn: 1_116, how: "printed", source: "Q1 2021 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20210517000732" },
   { q: "2021-Q2", krwMn: 2_098, how: "derived", source: "H1 2021 report (amended) [cur] minus Q1 2021 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20220316001535", derivation: "2021-6M 3,214 − 2021-3M 1,116" },
   { q: "2021-Q3", krwMn: 645, how: "derived", source: "Q3 2021 report [cur] minus H1 2021 report (amended) [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20211115000938", derivation: "2021-9M 3,859 − 2021-6M 3,214" },
@@ -739,7 +743,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // to the company's own subsidiaries; corrections win.
       chip: "Parent-company revenue by region · basis not stated in the filing",
       note:
-        "Amorepacific Corporation's own revenue (separate statements), by region. It includes sales to the company's own overseas subsidiaries (not split out) and rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales — Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis. Korea includes duty-free sales: it is not domestic demand.",
+        "Amorepacific Corporation's own revenue (separate statements), by region. It includes sales to the company's own overseas subsidiaries (not split out) and rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales — Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis. The parent's own perimeter changed twice: the Osulloc tea business left it in 2019 (Korea only), and Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22); comparisons spanning either are withheld. Korea includes duty-free sales: it is not domestic demand.",
       lines: [
         { id: "asia", label: "Asia (아시아)", series: [`${P}.asia`] },
         { id: "north_america", label: "North America (북미)", series: [`${P}.north_america`] },
@@ -794,7 +798,8 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       },
       buckets: ALL,
       compared: true,
-      note: "The parent's revenue from customers in Asia, including its sales to its own Asian subsidiaries (Shanghai, Hong Kong, Taiwan, Japan, ASEAN). Five export regions summed in undisclosed proportions.",
+      // Release 3 data audit (2026-10-02): "revenue from customers in Asia" claimed a basis the filing never states.
+      note: "Revenue the parent's note books in Asia (basis not stated), including its sales to its own Asian subsidiaries (Shanghai, Hong Kong, Taiwan, Japan, ASEAN). Five export regions summed in undisclosed proportions.",
       throughQuarter: "2026-Q2",
       points: PARENT_ASIA,
       anchors: PARENT_ASIA_ANCHORS,
@@ -808,7 +813,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       comparator: { link: "shipment", mapping: "approximate", regions: ["US"], outside: "Canada (Rest of world)" },
       buckets: ALL,
       compared: true,
-      note: "The parent's revenue from North American customers, including its sales to its US and Canadian subsidiaries.",
+      note: "Revenue the parent's note books in North America (basis not stated), including its sales to its US and Canadian subsidiaries.",
       throughQuarter: "2026-Q2",
       points: PARENT_NORTH_AMERICA,
       anchors: PARENT_NORTH_AMERICA_ANCHORS,
@@ -1081,6 +1086,24 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       label: "K-IFRS 1115 from 2018, not restated (₩12mn effect in 1Q18)",
       text: "K-IFRS 1115 was applied from 1 Jan 2018 without restating 2017; the filing puts the 1Q18 revenue effect at ₩12mn — immaterial, so not a break.",
       source: "Q1 2018 quarterly report, separate note 21.2 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20180515001055",
+    },
+    {
+      id: "ap-estra-cosvision",
+      marker: "E",
+      // Added by the Release 3 data audit (2026-10-02): missed by the ap-events and ap_parent research. Every line, on
+      // the board's rule for an undisclosed regional split (LG H&H HK, Euthymol): neither filing splits the two
+      // businesses' revenue by region, and Estra is inside the parent, the DEFAULT basis. Not on the IR lines, which
+      // start in 1Q23, after the window.
+      date: { from: "2021-09-01", to: "2021-09-01" },
+      precision: "day",
+      lines: [`${P}.asia`, `${P}.north_america`, `${P}.other`, `${P}.korea`, `${D}.asia`, `${D}.north_america`, `${D}.other`, `${D}.korea`],
+      kind: "perimeter_in",
+      effect: "withhold",
+      withholds: { from: "2021-Q3", to: "2022-Q3" },
+      label: "Estra merged into the parent and Cosvision consolidated, 2021-09-01",
+      text: "On 2021-09-01 two subsidiaries of the holding company (Amorepacific Group) came into this company: Estra, a derma-cosmetics and health-functional-food maker, was merged into the parent, and Cosvision, a cosmetics manufacturer, became a wholly owned subsidiary by share exchange. Both were combinations under common control, booked at carrying amounts, and no earlier period was restated on either basis. Estra is in the parent-only and consolidated bases from that day, Cosvision (a subsidiary) in the consolidated one only. Neither filing splits their revenue by region, so every line is withheld.",
+      size: "Estra ₩45,127mn of revenue in 2021, the merger year, excluding health-functional foods (it sold those to this company before the merger, and they cannot be separated after it); net assets taken over ₩106,395mn. Cosvision's own FY2021 revenue ₩57,655mn (subsidiary summary, before eliminations); net assets ₩71,552mn.",
+      source: "FY2021 report I.1 가-1 (new consolidation), I.4 라 (mergers), separate note 37 and consolidated note 38 (business combinations), the subsidiary summary, and the merger follow-up table (합병등 전후의 재무사항 비교표) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20220316001284",
     },
     {
       id: "ap-tata",
