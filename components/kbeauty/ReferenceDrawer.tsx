@@ -124,10 +124,14 @@ function Dialog({
   }, [dispatch]);
 
   // A new profile or section starts at its top, not wherever the last one
-  // was scrolled to.
+  // was scrolled to — or, opened from a section's "How this is counted →",
+  // at the entry that link asked for.
   useEffect(() => {
-    bodyRef.current?.scrollTo({ top: 0 });
-  }, [state.section, state.companyId]);
+    const body = bodyRef.current;
+    if (!body) return;
+    const entry = state.section === "about" && state.about ? body.querySelector<HTMLElement>(`#about-${state.about}`) : null;
+    body.scrollTo({ top: entry ? Math.max(0, entry.offsetTop - 12) : 0 });
+  }, [state.section, state.companyId, state.about]);
 
   const groups = useMemo(() => mapGroups(KBEAUTY_COMPANIES, today), [today]);
   const stale = useMemo(() => new Set(staleCompanies(KBEAUTY_COMPANIES, today).map((c) => c.id)), [today]);
@@ -188,7 +192,7 @@ function Dialog({
         <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto">
           {state.section === "profile" && <Profile ctx={ctx} />}
           {state.section === "search" && <Search ctx={ctx} searchRef={searchRef} />}
-          {state.section === "about" && <About />}
+          {state.section === "about" && <About target={state.about} />}
         </div>
       </aside>
     </div>
@@ -474,7 +478,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
 
 /* ── About the data ───────────────────────────────────────────────── */
 
-function About() {
+function About({ target }: { target: ReferenceState["about"] }) {
   return (
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
@@ -482,7 +486,9 @@ function About() {
       </p>
       <div className="mt-3 space-y-4">
         {ABOUT_THE_DATA.map((s) => (
-          <article key={s.id} className="rounded border border-border p-3">
+          // The entry a link asked for is marked in the interface accent — a
+          // place in the drawer, not a signal.
+          <article key={s.id} id={`about-${s.id}`} aria-current={target === s.id ? "true" : undefined} className={`rounded border p-3 ${target === s.id ? "border-accent-2/60" : "border-border"}`}>
             <h3 className="text-sm font-semibold text-text">{s.name}</h3>
             <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
             <dl className="mt-2 space-y-2 text-data">

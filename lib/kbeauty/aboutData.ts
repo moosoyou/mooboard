@@ -69,7 +69,8 @@ export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths)
  *  the server-only store; pinned equal by the test). */
 export const SHELF_HISTORY_WINDOW_DAYS = 180;
 
-export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
+/** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */
+const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
@@ -184,11 +185,9 @@ const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
  * K-beauty shelf, On Amazon · last 30 days and Concentration, READ FROM THE
  * CONSTANTS that decide them, so the memo cannot drift from the code.
  *
- * Exported on its own and not yet in ABOUT_THE_DATA: the drawer lists it once
- * the sections it describes are on screen (the Release 2 UI step appends it
- * and points each section's "How this is counted →" at it). Describing a
- * section a reader cannot find would be the unfinished work the board does
- * not show.
+ * Listed last in ABOUT_THE_DATA, after the sources it reads; each section's
+ * "How this is counted →" link opens the drawer at this entry
+ * (`open_about` in reference.ts).
  */
 export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
@@ -215,6 +214,9 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     "Shelf counts are floors while any slot is untitled; equity-accounted owners are named and never counted; the top listing's share is an upper bound ('≤') only when it outranked every untitled slot on every day.",
     `'Charted ${INCUMBENCY_DAYS} days or more' opens once a ladder has ${INCUMBENCY_MIN_SPAN} days of collection on that market.`,
     "Customer shares are as filed: 'none at 10% or more' only where the note says so, otherwise 'not recorded'; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
-    "No score, no ranking and no estimate: each reading stands on its own.",
+    "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
   ],
 };
+
+/** Every entry the drawer's "About the data" lists, in its order: the sources, then the readings derived from them. */
+export const ABOUT_THE_DATA: readonly DataSourceNote[] = [...SOURCE_NOTES, DERIVED_SIGNALS];

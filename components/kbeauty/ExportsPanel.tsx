@@ -2,17 +2,19 @@
 
 import { useMemo, useState } from "react";
 import { TradeError, useTrade, type TradePayload } from "@/lib/kbeauty/useTrade";
-import { EXPORT_GUARDRAILS, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
+import { EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
 import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { coverageText, exportsLede, formatMeasure, headline, quarterLabel, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
 import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
+import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
 import { ExportsMixShift } from "./ExportsMixShift";
 import { ExportsSeasonal } from "./ExportsSeasonal";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
+import { ExportsUnitValue } from "./ExportsUnitValue";
 
 /**
  * Exports — Korean cosmetics exports by destination, monthly, from Korea
@@ -36,9 +38,15 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
  * fixture renders under a sticky "Sample data — not real figures" banner that
  * cannot scroll out of view.
  *
- * NOT HERE YET, deliberately: company link cards (exports → tickers). Each
- * needs a declared, researched exposure per company, and a guessed one would
- * turn a trade flow into a stock call.
+ * SECTION ORDER — the reading order: World → is it broad → who added it →
+ * the grid → kilograms or dollars per kilogram → the seasonal, mix and device
+ * views → the method, folded. Breadth and concentration and Volume and unit
+ * value (Release 2) read the same cube under their own fixed windows.
+ *
+ * NOT HERE, deliberately: company link cards (exports → tickers) — the
+ * Companies tab compares each company with its own export markets, under a
+ * declared, researched exposure; a guessed one here would turn a trade flow
+ * into a stock call.
  */
 
 const VIEW_OPTIONS: { key: View; label: string }[] = [
@@ -60,7 +68,10 @@ const MEASURE_OPTIONS: { key: Measure; label: string; title: string }[] = [
 ];
 
 export function ExportsPanel() {
-  const q = useTrade();
+  // The whole bank (from 2016-09), so the breadth count runs from its first
+  // reading in Nov 2017; the Overview keeps the default window and reads the
+  // identical latest month.
+  const q = useTrade(EXPORTS_TAB_MONTHS);
   const notProvisioned = q.isError && q.error instanceof TradeError && q.error.kind === "not_provisioned";
 
   return (
@@ -201,6 +212,8 @@ function Board({ data }: { data: TradePayload }) {
         </div>
       </section>
 
+      <ExportsBreadth cube={cube} periods={periods} />
+
       <section className="border-b border-border px-4 pb-4 pt-4">
         <SectionHeader title="Destination × category" />
         <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} />
@@ -216,6 +229,8 @@ function Board({ data }: { data: TradePayload }) {
           </div>
         )}
       </section>
+
+      <ExportsUnitValue cube={cube} periods={periods} />
 
       <section className="border-b border-border px-4 pb-4 pt-4">
         <SectionHeader title={`Seasonal overlay · World · ${cube.label}`}>Each year January to December; this year in the text colour, earlier years fading with age.</SectionHeader>
@@ -410,20 +425,23 @@ function Footer({ data }: { data: TradePayload }) {
   const run = data.status.lastRun;
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
-      <p className="mb-1 font-semibold uppercase tracking-wider text-text-dim">Read with care</p>
-      <ul className="list-disc space-y-0.5 pl-4">
-        {EXPORT_GUARDRAILS.map((g) => (
-          <li key={g}>{g}</li>
-        ))}
-      </ul>
-      <p className="mt-3 max-w-[120ch]">
-        <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
-        dollars and net kilograms, confirmed monthly figures released around the 15th of the following month. Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes
-        only); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices
-        (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment. A revision
-        within the 13 months re-read each cycle is kept as a new vintage (R marks one above 1%); older months are not re-read. For months loaded by the initial backfill, the
-        comparison starts from that read, not KCS’s first release.
-      </p>
+      <details>
+        <summary className="cursor-pointer font-semibold uppercase tracking-wider text-text-faint hover:text-text-dim">Method</summary>
+        <p className="mb-1 mt-2 font-semibold uppercase tracking-wider text-text-dim">Read with care</p>
+        <ul className="list-disc space-y-0.5 pl-4">
+          {EXPORT_GUARDRAILS.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+        <p className="mt-3 max-w-[120ch]">
+          <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
+          dollars and net kilograms, confirmed monthly figures released around the 15th of the following month. Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes
+          only); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices
+          (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment. A revision
+          within the 13 months re-read each cycle is kept as a new vintage (R marks one above 1%); older months are not re-read. For months loaded by the initial backfill, the
+          comparison starts from that read, not KCS’s first release.
+        </p>
+      </details>
       {run && data.source === "banked" && (
         <p className="mt-2">
           <b className="font-medium text-text-dim">Feed</b> last run {kstStamp(run.ranAt)} · {run.status.replace(/_/g, " ")} · {run.ok} of {run.requested} calls answered

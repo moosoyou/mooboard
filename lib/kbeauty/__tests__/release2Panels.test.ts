@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+/**
+ * Release 2's sections, guarded at the source: where they sit, what they are
+ * called, and which hues they may wear. The arithmetic and the sentences are
+ * pinned by their own modules' tests (tradeBreadth, companyShelf,
+ * shelfConcentration, companiesView, signalsText); these guards keep the
+ * panels from drifting off them — a hand-written green, a section renamed to
+ * a verdict, a fetch that bypasses the Shelf tab's cache.
+ */
+const ROOT = path.resolve(__dirname, "../../..");
+const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8");
+const C = (f: string) => read(`components/kbeauty/${f}`);
+const R2 = ["ExportsBreadth.tsx", "ExportsUnitValue.tsx", "ShelfConcentration.tsx", "CompanyShelf.tsx", "CompanyConcentration.tsx", "SignalBits.tsx"];
+
+describe("Release 2 sections — placement", () => {
+  it("orders the Exports tab World → breadth → grid → unit value → seasonal → mix → devices → method", () => {
+    const s = C("ExportsPanel.tsx");
+    const at = (needle: string) => {
+      const i = s.indexOf(needle);
+      expect(i, needle).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = [
+      at("<ExportsSeriesChart series={world}"),
+      at("<ExportsBreadth "),
+      at('title="Destination × category"'),
+      at("<ExportsUnitValue "),
+      at("Seasonal overlay"),
+      at("Mix shift"),
+      at("<ExportsDevices "),
+      at(">Method</summary>"),
+    ];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("asks for the whole bank on the Exports tab and leaves the Overview on the default window", () => {
+    expect(C("ExportsPanel.tsx")).toMatch(/useTrade\(EXPORTS_TAB_MONTHS\)/);
+    expect(C("OverviewPanel.tsx")).toMatch(/useTrade\(\)/);
+  });
+
+  it("puts Who holds the K-beauty shelf between the backdrop and the owner scorecard", () => {
+    const s = C("ShelfHistoryPanel.tsx");
+    const b = s.indexOf("<Backdrop data={data} />");
+    const c = s.indexOf("<ShelfConcentration ");
+    const sc = s.indexOf("<Scorecard ");
+    expect(b).toBeGreaterThan(-1);
+    expect(b < c && c < sc).toBe(true);
+  });
+
+  it("orders the driver card: revenue lines → Concentration → the section grid → On Amazon", () => {
+    const s = C("CompaniesPanel.tsx");
+    const lines = s.indexOf("<LinesTable e={e} totals={totals} />");
+    const conc = s.indexOf('<Fold title="Concentration"');
+    const grid = s.indexOf('<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">');
+    const shelf = s.indexOf('<Fold title="On Amazon · last 30 days"');
+    expect(lines < conc && conc < grid && grid < shelf).toBe(true);
+    // Open in the lg table, folded on a phone.
+    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} wide \/>/);
+    expect(s).toMatch(/<DriverCard e=\{e\} data=\{p\.data\} wide=\{false\} \/>/);
+    // No new column, micro-line or sort in the Companies table.
+    expect(s).not.toMatch(/CompanyShelf[^\n]*<td|<th[^>]*>\s*Concentration/);
+  });
+
+  it("reads the company's shelf through the Shelf tab's own queries, and only for a card on screen", () => {
+    const s = C("CompanyShelf.tsx");
+    expect(s).toMatch(/useShelfHistories\(COMPANY_SHELF_NODES\)/);
+    expect(s).not.toMatch(/fetch\(/);
+    expect(s).toMatch(/useDisplayed/);
+  });
+});
+
+describe("Release 2 sections — words", () => {
+  it("names each section as the spec does", () => {
+    expect(C("ExportsBreadth.tsx")).toContain('title="Breadth and concentration"');
+    expect(C("ExportsUnitValue.tsx")).toContain('title="Volume and unit value"');
+    expect(C("ShelfConcentration.tsx")).toContain(">Who holds the K-beauty shelf<");
+    expect(C("CompaniesPanel.tsx")).toContain('title="On Amazon · last 30 days"');
+    expect(C("CompaniesPanel.tsx")).toContain('title="Concentration"');
+  });
+
+  it("never says 'sustainability' on screen", () => {
+    for (const f of [...R2, "ExportsPanel.tsx", "OverviewPanel.tsx", "CompaniesPanel.tsx", "ShelfHistoryPanel.tsx", "ReferenceDrawer.tsx"]) {
+      expect(C(f), f).not.toMatch(/sustainab/i);
+    }
+  });
+
+  it("prints every section's limit line, never only as a tooltip", () => {
+    expect(C("ExportsBreadth.tsx")).toMatch(/Limit\.<\/span> \{breadthLimit\(/);
+    expect(C("ExportsUnitValue.tsx")).toMatch(/Limit\.<\/span> \{UNIT_VALUE_LIMIT\}/);
+    expect(C("ShelfConcentration.tsx")).toMatch(/Limit\.<\/span> \{SHELF_CONCENTRATION_LIMIT\}/);
+    expect(C("CompanyShelf.tsx")).toMatch(/Limit\.<\/span> \{t\.limit\}/);
+    expect(C("CompanyConcentration.tsx")).toMatch(/Limit\.<\/span> \{CONCENTRATION_LIMIT\}/);
+  });
+});
+
+describe("Release 2 sections — hues", () => {
+  it("maps each tone to the one hue that means it", () => {
+    const s = C("SignalBits.tsx");
+    for (const [tone, cls] of [
+      ["tradable", "text-tradable"],
+      ["caution", "text-caution"],
+      ["up", "text-up"],
+      ["down", "text-down"],
+      ["flat", "text-text-dim"],
+      ["neutral", "text-text-faint"],
+      ["tradable", "fill-tradable-mark"],
+      ["caution", "fill-caution-mark"],
+      ["up", "fill-up"],
+      ["down", "fill-down"],
+      ["flat", "fill-text-faint"],
+      ["neutral", "fill-text-faint"],
+    ]) {
+      expect(s, `${tone} → ${cls}`).toMatch(new RegExp(`\\b${tone}: "${cls}"`));
+    }
+  });
+
+  it("writes no movement or tradable class by hand: tones come from signalsText through SignalBits", () => {
+    for (const f of R2.filter((f) => f !== "SignalBits.tsx")) {
+      expect(C(f), f).not.toMatch(/\b(?:text|bg|fill|stroke|border)-(?:up|down)\b/);
+      expect(C(f), f).not.toMatch(/\b(?:text|bg|fill|stroke|border)-tradable/);
+    }
+  });
+
+  it("keeps concentration as filed neutral: no amber, no green or red, no blue", () => {
+    const s = C("CompanyConcentration.tsx");
+    expect(s).not.toMatch(/\b(?:text|bg|fill|stroke|border)-(?:caution|tradable|up|down)|CautionChip|TONE_|MOVEMENT_TONE|moveText|TICKER_CHIP/);
+    // The bar is the shared one, left on its neutral default.
+    expect(s).toMatch(/<ShareBar /);
+    expect(s).not.toMatch(/tradable(=|:)/);
+  });
+
+  it("draws the top owner's bar blue only when it can be bought today", () => {
+    const s = C("ShelfConcentration.tsx");
+    expect(s).toMatch(/tradable=\{tone === "tradable"\}/);
+    expect(s).toMatch(/const tone = ownerTone\(t\)/);
+  });
+
+  it("keeps blue off the Exports sections entirely", () => {
+    for (const f of ["ExportsBreadth.tsx", "ExportsUnitValue.tsx"]) expect(C(f), f).not.toMatch(/tradable|TICKER_CHIP/);
+  });
+});

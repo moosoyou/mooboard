@@ -265,9 +265,15 @@ describe("the drawer's wiring", () => {
     expect(drawer).toMatch(/<About /);
   });
 
-  it("opens from a name with a real button that does not also fire the row's ticker click", () => {
-    expect(links.match(/<button\s+type="button"/g)).toHaveLength(2);
-    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand)\(/g)).toHaveLength(2);
+  it("opens from a name — or a section's \"How this is counted\" link — with a real button that does not also fire the row's click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(3);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(3);
+  });
+
+  it("links every Release 2 section to its definitions in About the data", () => {
+    for (const f of ["ExportsBreadth.tsx", "ExportsUnitValue.tsx", "ShelfConcentration.tsx", "CompanyShelf.tsx", "CompanyConcentration.tsx"]) {
+      expect(read(`components/kbeauty/${f}`), f).toMatch(/<AboutLink entry="signals"/);
+    }
   });
 
   it("is reachable from company and brand names on every shelf view and the lede", () => {
@@ -289,8 +295,8 @@ describe("the drawer's wiring", () => {
 /* ── About the data ──────────────────────────────────────────────────── */
 
 describe("About the data", () => {
-  it("has one entry per source, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue"]);
+  it("has one entry per source, then the readings derived from them, each with what it measures, its cadence and lag, and its limits", () => {
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue", "signals"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -412,7 +418,7 @@ describe("About the data", () => {
 import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
 
-describe("About the data — Derived signals (Release 2 data; listed once its sections are on screen)", () => {
+describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
   const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits].join(" ");
 
   it("reads every threshold from the constant that decides it", () => {
@@ -427,9 +433,18 @@ describe("About the data — Derived signals (Release 2 data; listed once its se
     expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
   });
 
-  it("is not yet in the drawer's list, and uses no banned word", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).not.toContain("signals");
+  it("is the drawer's last entry, and uses no banned word", () => {
+    expect(ABOUT_THE_DATA.at(-1)).toBe(DERIVED_SIGNALS);
     expect(bannedIn(all)).toEqual([]);
     expect(all).not.toMatch(/sustainab/i);
+  });
+
+  it("opens from a section's link at its entry; the drawer's own About button asks for no entry", () => {
+    const s = run([{ type: "open_about", entry: "signals" }]);
+    expect(s).toMatchObject({ open: true, section: "about", about: "signals" });
+    expect(referenceReducer(s, { type: "section", section: "about" }).about).toBeNull();
+    // Closing and reopening from the header keeps where the reader was.
+    const reopened = referenceReducer(referenceReducer(s, { type: "close" }), { type: "open" });
+    expect(reopened).toEqual(s);
   });
 });

@@ -4,7 +4,7 @@ import { largestLane, type CompanyShelfRead, type LaneRead } from "./companyShel
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
-import { formatPct, formatPp, formatTonnes } from "./tradeFormat";
+import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { dayMonthLabel, monthLabel } from "./tradePeriods";
 import { BREADTH_WINDOW, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
 import { WHY_TEXT } from "./tradeView";
@@ -174,13 +174,14 @@ export function contributionsFooter(c: Contributions): string | null {
   return `World ${formatPct(c.world.pct)} = the sum of the bars`;
 }
 
-/** A matrix dot's tooltip. */
+/** A matrix dot's tooltip: "United States Aug 2026: 3-month YoY +20.0% ($1.21bn vs $1.01bn)". */
 export function slotTooltip(s: BreadthMonth["slots"][number], period: string): string {
   const head = `${s.label} ${monthLabel(period)}`;
-  if (s.pct != null && s.cls !== "small_base") return `${head}: 3-month YoY ${formatPct(s.pct)}`;
+  const sums = s.value != null && s.prior != null ? ` (${formatUsd(s.value)} vs ${formatUsd(s.prior)})` : "";
+  if (s.pct != null && s.cls !== "small_base") return `${head}: 3-month YoY ${formatPct(s.pct)}${sums}`;
   if (s.cls === "unread") return `${head}: not read in full${s.missing ? ` (${s.missing[0]} of ${s.missing[1]} read)` : ""}, so not counted`;
   if (s.cls === "break") return `${head}: not comparable — ${WHY_TEXT.break}`;
-  if (s.cls === "small_base") return `${head}: small base — ${WHY_TEXT.small_base}`;
+  if (s.cls === "small_base") return `${head}: small base — ${WHY_TEXT.small_base}${sums}`;
   return `${head}: ${WHY_TEXT.no_prior}`;
 }
 

@@ -21,6 +21,7 @@ import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking"
 import type { Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN, UNREAD_HATCH } from "@/lib/kbeauty/signal";
 import { BrandList, CompanyName } from "./ReferenceLinks";
+import { ShelfConcentration } from "./ShelfConcentration";
 
 /**
  * Shelf history — longevity and trend over the banked window (the last 180
@@ -95,7 +96,9 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
   const notProvisioned = !!q?.isError && q.error instanceof HistoryError && q.error.kind === "not_provisioned";
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
+    // `relative`: the scroll root must contain its absolutely positioned
+    // (sr-only) labels — see lib/kbeauty/__tests__/scrollRoots.test.ts.
+    <div className="relative flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="text-label uppercase tracking-wider text-text-faint">Browse node</span>
@@ -156,6 +159,7 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
       ) : (
         <>
           <Backdrop data={data} />
+          <ShelfConcentration data={data} onSelect={onSelect} />
           <Scorecard data={data} nodeLabel={nodeLabel} onSelect={onSelect} />
           <section className="border-b border-border px-4 pb-2 pt-4">
             <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">

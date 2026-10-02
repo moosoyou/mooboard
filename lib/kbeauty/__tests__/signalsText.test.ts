@@ -144,7 +144,7 @@ describe("R2.2 Breadth and concentration", () => {
     expect([contributionTone("up"), contributionTone(null)]).toEqual(["up", "neutral"]);
     const p = payload({ US: 1.2 }, UNREAD);
     const b = breadthAt(p.bases.all, p.periods, p.periods.length - 1);
-    expect(slotTooltip(b.slots[0], b.period)).toBe("United States Aug 2026: 3-month YoY +20.0%");
+    expect(slotTooltip(b.slots[0], b.period)).toMatch(/^United States Aug 2026: 3-month YoY \+20\.0% \(\$[\d.]+(mn|bn) vs \$[\d.]+(mn|bn)\)$/);
     expect(slotTooltip(b.slots.find((s) => s.key === "RUCA")!, b.period)).toMatch(/^Russia & Central Asia Aug 2026: not read in full \(\d of 6 read\), so not counted$/);
   });
 });
