@@ -17,6 +17,8 @@ export const OWNERS: Record<string, OwnerRef> = {
   holdings: { id: "amorepacific-holdings", name: "Amorepacific Holdings", ticker: "002790.KS", listed: true, expression: "direct" },
   equity: { id: "equity-co", name: "Equity Co", ticker: "278470.KS", listed: false, expression: "diluted" },
   founders: { id: "the-founders", name: "The Founders", listed: false, expression: "none_private" },
+  // A legal name that ends in its own full stop, as the universe spells it.
+  goodai: { id: "goodai-global", name: "GOODAI GLOBAL INC.", listed: false, expression: "ipo_pending" },
 };
 
 /** COSRX is credited to Amorepacific from this day. */
@@ -30,6 +32,7 @@ const BRAND_OWNER: Record<string, (date: string) => OwnerRef> = {
   Innisfree: () => OWNERS.holdings,
   EquityBrand: () => OWNERS.equity,
   Anua: () => OWNERS.founders,
+  Joseon: () => OWNERS.goodai,
 };
 
 export const attribute = (t: string) => Object.keys(BRAND_OWNER).find((b) => t.startsWith(b)) ?? null;

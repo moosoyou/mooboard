@@ -785,6 +785,15 @@ describe("Release 2: who holds the most K-brand slots", () => {
     expect(ownerChangeLines(h, "2026-09-28T00:00:00Z")).toEqual([]);
     expect(largestOwner(h).find((r) => r.market === "US")!.change.why).toBe("owner_changed");
   });
+
+  it("ends the change line with one full stop when the new owner's legal name carries its own", () => {
+    // Germany, 2 Oct 2026: APR Corp → GOODAI GLOBAL INC. (Beauty of Joseon) printed "INC.." before.
+    const day = (d: string): { place: Record<number, Place> } => ({
+      place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("BJ1", "Joseon sunscreen") } : { 5: L("MC1", "medicube cream"), 3: L("BJ1", "Joseon sunscreen"), 9: L("BJ2", "Joseon serum") },
+    });
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
+    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: top K-brand owner changed from APR Corp to GOODAI GLOBAL INC.", caution: false }]);
+  });
 });
 
 describe("Release 2: the new Overview sentences use no banned word", () => {

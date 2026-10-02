@@ -600,7 +600,8 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
     const before = topOwnerAsOf(h, m, seen);
     const now = topOwnerAsOf(h, m, latest);
     if (before && now && before.id !== now.id) {
-      out.push({ source: "shelf", text: `${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}.`, caution: false });
+      // A legal name can end in its own full stop ("GOODAI GLOBAL INC."): one stop, not two.
+      out.push({ source: "shelf", text: `${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name.replace(/\.$/, "")}.`, caution: false });
     }
   }
   return out;
