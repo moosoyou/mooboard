@@ -761,7 +761,9 @@ function summaryText(counts: HistoryCounts, trailing: boolean): string | null {
   return (
     `${head}: ${counts.lfl} of ${counts.n} since ${since}` +
     (unread > 0 ? `; compared with exports in ${counts.k} (exports not read in full in ${unread})` : "") +
-    ` · above its market in ${counts.a} of ${counts.k} · latest four: ${four}.`
+    // "above its market in 0 of 0" says nothing: with no quarter compared the clause is left out.
+    (counts.k > 0 ? ` · above its market in ${counts.a} of ${counts.k}` : "") +
+    ` · latest four: ${four}.`
   );
 }
 

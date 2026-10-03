@@ -339,7 +339,8 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
     "The old 'Other' column was mostly France from about 2H23 (60% of FY2024, 74% of H1 2025); it is never spread across Asian destinations.",
     "The business section's broad export column (2016Q1–2023Q3) is about twice the customer-location total and another definition: never spliced.",
   ],
-  reviewed: "2026-10-02",
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  reviewed: "2026-10-03",
   sources: [
     { what: "Parent geographic note (customer location), 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
     { what: "Toothpaste restatement", url: DART("20201116002013"), where: "9M 2020 report, II footnote 주3" },

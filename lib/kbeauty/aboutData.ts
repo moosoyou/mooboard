@@ -203,7 +203,7 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
-      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-02. Each new quarter is added after its filing. " +
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
       "The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The bank has not been extended back to January 2015.",
     limits: [
       ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),

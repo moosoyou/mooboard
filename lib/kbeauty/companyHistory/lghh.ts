@@ -1285,7 +1285,8 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
     "No combined China + Other Asia line: no like-for-like quarter survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
     "The IR deck's five regions are another allocation, re-cut every deck: a Reference cross-check only. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
   ],
-  reviewed: "2026-10-02",
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  reviewed: "2026-10-03",
   sources: [
     { what: "Consolidated revenue by customer location, H1 2026 and H1 2025", url: DART("20260814002412"), where: "H1 2026 half-year report, consolidated note 4" },
     { what: "Customer-location basis sentence; subsidiary revenues (note 5.2)", url: DART("20260316000985"), where: "FY2025 annual report, notes 5.2 and 7" },

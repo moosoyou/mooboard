@@ -1328,7 +1328,8 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
     "One basis per chart: the DART note and the IR deck allocate the same revenue differently (DART Korea ₩1,197.0bn against IR Korea Business ₩1,237.2bn in H1 2026).",
     "Not shown: the IR 2015–2022 regions and the 2023-geography IR Asia (another allocation of the same years), and the 2014–2016 DART taxonomy with China on its own (it predates the customs bank) — Reference tables only.",
   ],
-  reviewed: "2026-10-02",
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  reviewed: "2026-10-03",
   sources: [
     { what: "Parent-only revenue by region, every Q1/H1/9M/FY report 2014–2026 (KIND copies)", url: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885", where: "separate note 4, revenue by region (H1 2026 shown)" },
     { what: "Consolidated geographic note, 2016–2026", url: DART("20260814002449"), where: "consolidated note 4 (H1 2026 shown)" },

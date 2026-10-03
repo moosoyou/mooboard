@@ -341,6 +341,18 @@ describe("the arithmetic", () => {
     expect(line(f, "parent_separate", "asia").counts.quarter.k).toBe(29);
   });
 
+  it("leaves out 'above its market' when no quarter could be compared (Russia never read, as before backfill day 3)", () => {
+    const r = historyRecord("amorepacific")!;
+    const f = foldCompanyHistory({ record: r, market: marketContext(CELLS.filter((c) => c.partner !== "RU")), fx: flatFx(r) });
+    const other = line(f, "dart_consolidated", "other");
+    expect(other.counts.quarter.k).toBe(0);
+    expect(other.counts.quarter.lfl).toBeGreaterThan(0);
+    expect(other.text.summary).toMatch(/^Like-for-like quarters: \d+ of 35 since 4Q17; compared with exports in 0 \(exports not read in full in \d+\) · latest four: /);
+    expect(other.text.summary).not.toContain("above its market");
+    // A line with comparisons keeps the clause.
+    expect(line(f, "dart_consolidated", "asia").text.summary).toMatch(/ · above its market in \d+ of 22 · latest four: /);
+  });
+
   it("puts every quarter whose market window starts before the bank outside the span, uncounted", () => {
     const asia = line(AP, "dart_consolidated", "asia");
     for (const q of ["2016-Q3", "2017-Q3"]) expect(["before_bank", "no_prior", "not_disclosed"]).toContain(asia.quarters.find((p) => p.q === q)!.state);

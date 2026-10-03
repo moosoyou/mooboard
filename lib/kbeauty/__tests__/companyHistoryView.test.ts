@@ -15,14 +15,17 @@ import {
   chartModel,
   drawnLines,
   eventDate,
+  exportsLegend,
   eventWindow,
   latestPoint,
   lflRanges,
   lineEvents,
   listedLines,
+  listedSummary,
   qLabel,
   reasonsText,
   signedTicks,
+  sharePct,
   shareText,
   sourceLabel,
   sourceParts,
@@ -71,6 +74,41 @@ describe("which lines are drawn", () => {
     expect(drawnLines(view(KM, "parent_separate")).map((l) => l.id)).toEqual(["revenue", "abroad"]);
     expect(listedLines(view(KM, "parent_separate")).map((x) => x.line.id)).toEqual(["china"]);
     for (const f of [CX, KM]) for (const l of drawnLines(f.views[0])) expect(l.regions.map((r) => r.key), `${f.companyId} ${l.id}`).toEqual(["WORLD"]);
+  });
+});
+
+describe("lines listed, not compared", () => {
+  it("print their like-for-like count and point to the table, never a rate of their own", () => {
+    // Judged spec: a line that is not compared shows its year-on-year in the table only — beside the reason it
+    // is not compared, a bare rate reads as a finding (and LG H&H Latin America's newest is a negative quarter).
+    let n = 0;
+    for (const f of ALL)
+      for (const v of f.views)
+        for (const { line: l } of listedLines(v)) {
+          const s = listedSummary(l);
+          expect(s, `${f.companyId} ${v.basis} ${l.id}`).not.toMatch(/%|USD|KRW|latest/);
+          expect(s, `${f.companyId} ${v.basis} ${l.id}`).toMatch(/table below$/);
+          n++;
+        }
+    expect(n).toBeGreaterThanOrEqual(10);
+    expect(listedSummary(line(LG, "dart_consolidated", "japan"))).toMatch(/^\d+ of \d+ quarters like-for-like since 1Q16 · /);
+  });
+
+  it("state a share under a tenth of a percent in words, not as 0.0%", () => {
+    expect(sharePct(0.00037)).toBe("under 0.1%");
+    expect(sharePct(0.0005)).toBe("0.1%");
+    expect(sharePct(0.0019)).toBe("0.2%");
+    expect(sharePct(0.145)).toBe("14.5%");
+    expect(sharePct(0)).toBe("0.0%");
+  });
+});
+
+describe("the legend's dashed line", () => {
+  it("names the region when there is one, and counts the regions summed when there are several", () => {
+    expect(exportsLegend(line(CX, "parent_separate", "revenue"))).toBe("Korean exports to the World");
+    expect(exportsLegend(line(KM, "parent_separate", "abroad"))).toBe("Korean exports to the World");
+    expect(exportsLegend(line(LG, "dart_consolidated", "china"))).toBe("Korean exports to China");
+    expect(exportsLegend(line(AP, "parent_separate", "asia"))).toBe("Korean exports to its five regions, summed");
   });
 });
 
