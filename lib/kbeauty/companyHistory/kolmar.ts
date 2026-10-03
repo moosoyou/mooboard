@@ -138,7 +138,10 @@ const PARENT_CHINA: HistoryPoint[] = [
   { q: "2019-Q1", krwMn: 5_026.3, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190514001045 separate note 20 (current column)" },
   { q: "2019-Q2", krwMn: 3_771.9, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190814000983 separate note 20 (current column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190514001045 note 20 (current column)", derivation: "H119−1Q19" },
   { q: "2019-Q3", krwMn: 2_794.4, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20191114001550 separate note 21 (current column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190814000983 note 20 (current column)", derivation: "9M19−H119" },
-  { q: "2019-Q4", krwMn: 3_853.3, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210318001200 separate note 27 (prior-period column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20201116002013 note 21 (prior-period column)", derivation: "FY19−9M19 [TP-in restated]" },
+  // OVERRIDE (Kolmar history skeptic, check 9; applied by the Release 3 review, 2026-10-03): the correction flags
+  // "China/US 2019Q4 as possibly carrying the reclass" as well as the foreign total; only the total had been flagged.
+  // The US is not shown, so only China takes it. Not compared, so only its marking and count move (13 → 11).
+  { q: "2019-Q4", krwMn: 3_853.3, how: "derived", flag: "suspect", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210318001200 separate note 27 (prior-period column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20201116002013 note 21 (prior-period column)", derivation: "FY19−9M19 [TP-in restated]", note: "May carry part of the −₩3.5bn re-classification of 'Other' between 9M19 and FY2019 (the filings do not say). Held." },
   { q: "2020-Q1", krwMn: 2_076.4, how: "restated", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210514001506 separate note 22 (prior-period column)" },
   { q: "2020-Q2", krwMn: 2_340.2, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210817002111 separate note 22 (prior-period column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210514001506 note 22 (prior-period column)", derivation: "H120−1Q20 [TP-in restated]" },
   { q: "2020-Q3", krwMn: 3_589.4, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20201116002013 separate note 21 (current column) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210817002111 note 22 (prior-period column)", derivation: "9M20−H120 [TP-in restated]" },
@@ -336,7 +339,8 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
     "The old 'Other' column was mostly France from about 2H23 (60% of FY2024, 74% of H1 2025); it is never spread across Asian destinations.",
     "The business section's broad export column (2016Q1–2023Q3) is about twice the customer-location total and another definition: never spliced.",
   ],
-  reviewed: "2026-10-02",
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  reviewed: "2026-10-03",
   sources: [
     { what: "Parent geographic note (customer location), 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
     { what: "Toothpaste restatement", url: DART("20201116002013"), where: "9M 2020 report, II footnote 주3" },

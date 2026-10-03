@@ -388,6 +388,25 @@ function niceCeil(x: number): number {
   return 10 * mag;
 }
 
+/**
+ * A share of revenue, to one decimal — and "under 0.1%" rather than a "0.0%"
+ * that reads as nothing at all (LG H&H Latin America, 0.04% of H1 2026).
+ */
+export function sharePct(x: number): string {
+  return x > 0 && x < 0.0005 ? "under 0.1%" : `${(x * 100).toFixed(1)}%`;
+}
+
+/**
+ * The legend's name for the dashed line: the region itself when there is one
+ * ("Korean exports to the World", "… to China"), else how many are summed.
+ */
+export function exportsLegend(line: HistoryLineFold): string {
+  const n = line.regions.length;
+  if (n <= 1) return `Korean exports to ${regionsShort(line)}`;
+  const words = ["", "", "two", "three", "four", "five", "six"];
+  return `Korean exports to its ${words[n] ?? n} regions, summed`;
+}
+
 /** Is a share strip worth drawing? Not for a line that IS the total (an ODM's parent revenue is 100% every year). */
 export function shareShown(line: HistoryLineFold): boolean {
   const xs = line.share.map((s) => s.share).filter((v): v is number => v != null);
@@ -404,7 +423,7 @@ export function shareText(line: HistoryLineFold): string | null {
   const rows = line.share.filter((s): s is { period: string; share: number } => s.share != null);
   const full = rows.filter((s) => s.period.startsWith("FY"));
   const last = rows[rows.length - 1];
-  const p = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const p = sharePct;
   const parts: string[] = [];
   if (full.length > 1) {
     const xs = full.map((s) => s.share);
@@ -576,12 +595,20 @@ export function chartLabel(companyName: string, line: HistoryLineFold, m: Histor
   return `${what}. Latest, ${s.period}: company ${a.value}; exports ${b.value}; difference ${c.value}${c.outline ? ` (${c.sub})` : ""}. Use the arrow keys to read each quarter.`;
 }
 
-/** "k of n like-for-like" for a not-drawn line's own rate, for its listing. */
+/**
+ * A listed line's count, for its listing: "12 of 42 quarters like-for-like
+ * since 1Q16". Its own rates are NOT printed here — a line that is not
+ * compared shows its year-on-year in the table only (judged spec, LG H&H
+ * 'lines_shown'): beside the reason it is not compared, a bare rate reads
+ * as a finding, and the newest one is often a perimeter spike or a negative
+ * derived quarter (LG H&H Latin America 2Q26 is −₩188mn, "−104%"), which
+ * the table prints with its flag and the reason it is held.
+ */
 export function listedSummary(line: HistoryLineFold): string {
   const c = line.counts.quarter;
-  const p = latestPoint(line, "quarter");
-  const latest = p ? `latest ${p.label}: ${pct(p.yoy.usd)} USD, ${pct(p.yoy.krw)} KRW${p.state === "withheld" ? " (as filed, not like-for-like)" : ""}` : "no disclosed quarter";
-  return c.n ? `${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)} · ${latest}` : latest;
+  const table = "each quarter as filed, with its rate, in the table below";
+  if (!line.quarters.some((p) => p.krwMn != null)) return "No disclosed quarter";
+  return c.n ? `${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)} · ${table}` : `No year-on-year quarter yet · ${table}`;
 }
 
 /** Every sentence this module writes for a fold, for the banned-words test. */
@@ -608,7 +635,7 @@ export function viewSentences(f: CompanyHistoryFold): string[] {
       if (mx) out.push(mx.text);
       const sh = shareText(l);
       if (sh) out.push(sh);
-      out.push(listedSummary(l));
+      out.push(listedSummary(l), exportsLegend(l));
     }
   for (const e of f.events) out.push(eventDate(e), eventWindow(e));
   return out;

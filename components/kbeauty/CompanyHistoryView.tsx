@@ -20,6 +20,7 @@ import {
   listedSummary,
   mixText,
   regionsShort,
+  sharePct,
   shareText,
   sourceParts,
   statBoxes,
@@ -348,7 +349,8 @@ function Stat({ b }: { b: StatBox }) {
       <span className={`block text-base font-semibold leading-tight sm:text-lg ${b.diffPp !== undefined ? moveText(b.diffPp == null ? null : b.diffPp / 100) : b.caution ? "text-caution" : "text-text"}`}>
         {b.value}
       </span>
-      <span title={b.sub} className={`block text-micro leading-snug ${b.outline ? "line-clamp-4 sm:line-clamp-none" : ""} ${b.caution ? "text-caution" : "text-text-faint"}`}>
+      {/* A long reason (an amber outline, exports not read) is clamped on a phone: the readout under the boxes prints it in full. */}
+      <span title={b.sub} className={`block text-micro leading-snug ${b.outline || b.caution ? "line-clamp-4 sm:line-clamp-none" : ""} ${b.caution ? "text-caution" : "text-text-faint"}`}>
         {b.sub}
       </span>
     </div>
@@ -415,7 +417,7 @@ function NotCompared({ f, view }: { f: CompanyHistoryFold; view: HistoryViewFold
                 {share?.share != null && (
                   <span className="num text-text-faint">
                     {" "}
-                    · {(share.share * 100).toFixed(1)}% of {share.period} revenue
+                    · {sharePct(share.share)} of {share.period} revenue
                   </span>
                 )}
               </p>

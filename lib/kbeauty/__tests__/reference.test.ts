@@ -433,8 +433,9 @@ describe("About the data", () => {
     expect(h.feeds).toContain("Companies › 10-year view");
     expect(h.feeds).toContain(COMPANY_HISTORIES.map((r) => r.name.replace(" Corp", "")).slice(0, 2).join(", "));
     // Review date, from the records.
-    expect(new Set(COMPANY_HISTORIES.map((r) => r.reviewed))).toEqual(new Set(["2026-10-02"]));
-    expect(h.cadence).toContain("figures last re-derived on 2026-10-02");
+    const reviewed = Object.fromEntries(COMPANY_HISTORIES.map((r) => [r.companyId, r.reviewed]));
+    expect(reviewed).toEqual({ amorepacific: "2026-10-03", "lg-hnh": "2026-10-03", cosmax: "2026-10-02", "kolmar-korea": "2026-10-03" });
+    expect(h.cadence).toContain("figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02)");
     // The bases each record declares.
     const bases = new Set(COMPANY_HISTORIES.flatMap((r) => r.series.map((x) => x.basis)));
     expect(bases).toEqual(new Set(["parent_separate", "dart_consolidated", "ir", "pre_ifrs15"]));

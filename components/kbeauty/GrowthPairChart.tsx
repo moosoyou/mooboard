@@ -5,9 +5,11 @@ import type { CompanyHistoryFold, HistoryLineFold } from "@/lib/kbeauty/companyH
 import {
   chartLabel,
   chartModel,
+  exportsLegend,
   pct,
   readout,
   runningText,
+  sharePct,
   shareShown,
   type ChartModel,
   type HistoryMeasure,
@@ -91,7 +93,7 @@ export function GrowthPairChart({
           />
         )}
       </div>
-      <Legend model={model} withShare={withShare} />
+      <Legend line={line} model={model} withShare={withShare} />
     </div>
   );
 }
@@ -403,14 +405,14 @@ function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHist
       )}
       {share?.share != null && shareShown(line) && (
         <span className="text-text-faint">
-          {share.period} share of revenue {(share.share * 100).toFixed(1)}%
+          {share.period} share of revenue {sharePct(share.share)}
         </span>
       )}
     </p>
   );
 }
 
-function Legend({ model, withShare }: { model: ChartModel; withShare: boolean }) {
+function Legend({ line, model, withShare }: { line: HistoryLineFold; model: ChartModel; withShare: boolean }) {
   const any = (f: (s: ChartModel["slots"][number]) => boolean) => model.slots.some(f);
   return (
     <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
@@ -420,7 +422,7 @@ function Legend({ model, withShare }: { model: ChartModel; withShare: boolean })
       </span>
       <span>
         <i aria-hidden className="mr-1 inline-block w-3.5 border-t-[1.5px] border-dashed border-text-faint align-middle" />
-        Korean exports to its regions
+        {exportsLegend(line)}
       </span>
       <span>
         difference: <Swatch kind="bar" className={MOVEMENT_TONE.up.swatch} />

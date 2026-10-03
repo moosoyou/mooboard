@@ -177,14 +177,55 @@ describe("pinned like-for-like counts on the bank from 2016-09", () => {
       expect(reasons, q).toContainEqual({ kind: "event", id: "ap-estra-cosvision" });
       expect(reasons.some((r) => r.kind === "small_base"), q).toBe(true);
     }
-    // The consolidated perimeter events never reach the parent basis; its own are Osulloc (a parent division, Korea
-    // only) and Estra (merged into the parent).
+    // The consolidated perimeter events never reach the parent basis; its own are Osulloc and Jincheon (parent
+    // businesses transferred out, Korea only) and Estra (merged into the parent).
     for (const l of AP.views.find((v) => v.basis === "parent_separate")!.lines)
       for (const p of l.quarters) {
         const events = p.reasons.filter((r) => r.kind === "event").map((r) => (r.kind === "event" ? r.id : ""));
         expect(events.filter((id) => /cosrx|tata|goutal|lolita/.test(id)), `${l.id} ${p.q}`).toEqual([]);
-        for (const id of events) expect(l.id === "korea" ? ["ap-osulloc", "ap-estra-cosvision"] : ["ap-estra-cosvision"], `${l.id} ${p.q}`).toContain(id);
+        for (const id of events) expect(l.id === "korea" ? ["ap-osulloc", "ap-estra-cosvision", "ap-jincheon"] : ["ap-estra-cosvision"], `${l.id} ${p.q}`).toContain(id);
       }
+  });
+
+  it("listed lines (counted, never compared): Amorepacific Korea 32 / 17 / 4, LG H&H Korea 11 and Japan 12, Kolmar China 11", () => {
+    const pinListed = (l: HistoryLineFold, lfl: number, n: number) => {
+      expect(l.compared, l.id).toBe(false);
+      expect(l.counts.quarter.k, `${l.id} k`).toBe(0);
+      expect(l.counts.quarter.lfl, `${l.id} lfl`).toBe(lfl);
+      expect(l.counts.quarter.n, `${l.id} n`).toBe(n);
+    };
+    const reasonsAt = (l: HistoryLineFold, q: string) => l.quarters.find((p) => p.q === q)!.reasons;
+    // Amorepacific: the Jincheon transfer (2023-08-01) withholds 3Q23–3Q24 on all three Korea lines (37 → 32,
+    // 19 → 17, 5 → 4; on DART and IR, 1Q24–3Q24 were already held by the 2023 restatement and COSRX).
+    const jincheon: string[] = quarterRange("2023-Q3", "2024-Q3");
+    const apKorea = [line(AP, "parent_separate", "korea"), line(AP, "dart_consolidated", "korea"), line(AP, "ir", "korea")];
+    pinListed(apKorea[0], 32, 46);
+    pinListed(apKorea[1], 17, 36);
+    pinListed(apKorea[2], 4, 10);
+    for (const l of apKorea)
+      for (const p of l.quarters.filter((x) => x.krwMn != null && x.state !== "no_prior" && x.state !== "before_bank")) {
+        const held = p.reasons.some((r) => r.kind === "event" && r.id === "ap-jincheon");
+        expect(held, `${l.id} ${p.q}`).toBe(jincheon.includes(p.q));
+        if (held) expect(p.state, `${l.id} ${p.q}`).toBe("withheld");
+      }
+    for (const q of ["2023-Q2", "2024-Q4"]) expect(reasonsAt(apKorea[0], q), q).toEqual([]);
+    // LG H&H: Physiogel's Asia-Pacific rights hold Korea and Japan 2Q20–3Q20 (4Q20–2Q21 were Euthymol's already);
+    // REACH 2016's Asia/Oceania rights hold Korea's pre-IFRS 15 4Q16.
+    const lgKorea = line(LG, "dart_consolidated", "korea");
+    const lgJapan = line(LG, "dart_consolidated", "japan");
+    pinListed(lgKorea, 11, 42);
+    pinListed(lgJapan, 12, 42);
+    for (const l of [lgKorea, lgJapan]) for (const q of quarterRange("2020-Q2", "2021-Q2")) expect(reasonsAt(l, q), `${l.id} ${q}`).toContainEqual({ kind: "event", id: "lghh-physiogel" });
+    expect(lgKorea.quarters.find((p) => p.q === "2016-Q4" && p.basis === "pre_ifrs15")!.reasons).toContainEqual({ kind: "event", id: "lghh-reach-2016" });
+    // Other (Oceania) takes Physiogel too, but its 2Q20–3Q20 were already under the small-base bar: no count moves.
+    pinListed(line(LG, "dart_consolidated", "other"), 21, 42);
+    // Kolmar: China 2019Q4 flagged (the skeptic's correction), so 4Q19 and 4Q20 are held (13 → 11).
+    const kmChina = line(KM, "parent_separate", "china");
+    pinListed(kmChina, 11, 32);
+    for (const q of ["2019-Q4", "2020-Q4"]) {
+      expect(kmChina.quarters.find((p) => p.q === q)!.state, q).toBe("withheld");
+      expect(reasonsAt(kmChina, q), q).toContainEqual({ kind: "flag", q: "2019-Q4", flag: "suspect" });
+    }
   });
 
   it("LG H&H: China 3Q22–1Q25 (11); Other Asia 1Q22–1Q25 (13, not 15: Euthymol's global rights); LG Pra.L holds 2Q25–2Q26; no combined line", () => {
@@ -298,6 +339,18 @@ describe("the arithmetic", () => {
     expect(f.gaps.join(" ")).toMatch(/Russia & Central Asia: 5 of 6 read in Feb 2025/);
     // Asia is untouched.
     expect(line(f, "parent_separate", "asia").counts.quarter.k).toBe(29);
+  });
+
+  it("leaves out 'above its market' when no quarter could be compared (Russia never read, as before backfill day 3)", () => {
+    const r = historyRecord("amorepacific")!;
+    const f = foldCompanyHistory({ record: r, market: marketContext(CELLS.filter((c) => c.partner !== "RU")), fx: flatFx(r) });
+    const other = line(f, "dart_consolidated", "other");
+    expect(other.counts.quarter.k).toBe(0);
+    expect(other.counts.quarter.lfl).toBeGreaterThan(0);
+    expect(other.text.summary).toMatch(/^Like-for-like quarters: \d+ of 35 since 4Q17; compared with exports in 0 \(exports not read in full in \d+\) · latest four: /);
+    expect(other.text.summary).not.toContain("above its market");
+    // A line with comparisons keeps the clause.
+    expect(line(f, "dart_consolidated", "asia").text.summary).toMatch(/ · above its market in \d+ of 22 · latest four: /);
   });
 
   it("puts every quarter whose market window starts before the bank outside the span, uncounted", () => {

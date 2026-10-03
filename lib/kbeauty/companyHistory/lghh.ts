@@ -712,7 +712,8 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     // Skeptic-confirmed (lghh-lfl-local, 2026-10-02): Ginza Stefany group + Everlife group = 94.5% of FY2025 Japan
-    // (96.4% FY2024; above 100% FY2019–FY2023, which shows the ratio is not a composition).
+    // (96.4% FY2024; above 100% FY2019–FY2023, and about 109% on FY2018's standalone basis — the ratio is not a
+    // composition).
     notCompared:
       "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
     note: "Local subsidiaries: Ginza Stefany (with Toiletry Japan and FMG&MISSION, ex-Avon Japan, inside its group from FY2020) and Everlife.",
@@ -723,11 +724,12 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     // Skeptic-confirmed: Avon US 42.1%; + Avon Canada 47.2%; + The Creme Shop 57.5%; + Boinca 63.2% of FY2025 North
-    // America. The first clean comparison after the Avon US sale is 4Q27 by the rule (the spec's "3Q27" compares
+    // America. Adding LG H&H USA, the five exceed 100% in FY2020–FY2022 (104.0 / 107.4 / 103.3%), so the wording is
+    // ratio wording only ("entity revenue equal to"), never "mostly" or "x% of" (retry skeptic, 2026-10-03). The first clean comparison after the Avon US sale is 4Q27 by the rule (the spec's "3Q27" compares
     // against a 3Q26 that still holds July and August with Avon).
     notCompared:
       "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio. Avon US was sold on 2026-09-01 and the Avon Canada transfer is filed as planned, not completed, so the first comparison clear of the sale is 4Q27, or sooner if earlier periods are re-presented.",
-    note: "From Aug 2019 mostly Avon US and Canada, then Boinca (2021) and The Creme Shop (2022, which sources from China and Korea). LG H&H USA, selling the group's own brands, was 32.7% of FY2025 North America by entity revenue.",
+    note: "Acquired local businesses from Aug 2019: Avon US and Canada, then Boinca (2021) and The Creme Shop (2022, which sources from China and Korea). LG H&H USA, selling the group's own brands, had entity revenue equal to 32.7% of FY2025 North America; these ratios are not a composition (with all five entities they exceed 100% in FY2020–FY2022).",
   },
   {
     line: "europe",
@@ -751,7 +753,9 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     label: "Latin America (중남미)",
     comparator: { link: "none" },
     compared: false,
-    notCompared: "Not compared: immaterial (0.04% of revenue) and inside Rest of world, which is far wider.",
+    // Release 3 review (2026-10-03): the share names its period. H1 2026 ₩1,203mn of ₩3,234,011mn (0.037%); FY2025
+    // ₩10,740mn of ₩6,355,490mn (0.17%) — the anchors of this record.
+    notCompared: "Not compared: immaterial (0.04% of H1 2026 revenue; 0.2% in FY2025) and inside Rest of world, which is far wider.",
     note: "Two derived quarters are negative (4Q19, 2Q26).",
   },
   {
@@ -760,7 +764,9 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     notCompared: "Not compared: an undefined residual (0.2% of revenue).",
-    note: "Probably holds some Middle East sales (REACH/Euthymol rights from 2020); placement not stated. Labelled 기타 국가 from FY2023.",
+    // Retry (2026-10-03): "Probably holds" was a guess. What is filed: the 2020 REACH/Euthymol note names the Middle
+    // East and Africa, and Euthymol's rights are global; the table has no line for either.
+    note: "The REACH/Euthymol rights bought in 2020 cover the Middle East and Africa among other places, and the table has no line for either, so where those sales are booked is not stated. Labelled 기타 국가 from FY2023.",
   },
 ];
 
@@ -852,13 +858,17 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       date: { from: "2016-11-01", to: "2016-11-30" },
       precision: "month",
       // Wider than the spec (Other Asia only): rights for "Asia and Oceania" do not say which lines book them, so every
-      // Asian line and Other are withheld. No pinned count changes.
-      lines: [`${PRE}.china`, `${PRE}.japan`, `${PRE}.other_asia`, `${PRE}.other`, `${IF}.china`, `${IF}.japan`, `${IF}.other_asia`, `${IF}.other`],
+      // Asian line and Other are withheld. No compared count changes.
+      // Release 3 review (2026-10-03): Korea is in Asia and was missing. The FY2016 report (I history; consolidated
+      // note 6, "REACH 브랜드의 아시아 및 오세아니아 지역 사업부문") names no carve-out, and no filing read says Korea's
+      // REACH sales were already LG H&H's, so Korea is withheld too: the pre-IFRS 15 run's 4Q16 (Korea 14 → 13 before
+      // Physiogel's two).
+      lines: [`${PRE}.china`, `${PRE}.japan`, `${PRE}.other_asia`, `${PRE}.korea`, `${PRE}.other`, `${IF}.china`, `${IF}.japan`, `${IF}.other_asia`, `${IF}.korea`, `${IF}.other`],
       kind: "perimeter_in",
       effect: "withhold",
       withholds: { from: "2016-Q4", to: "2017-Q4" },
       label: "REACH oral care, Asia and Oceania rights, 2016-11",
-      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed.",
+      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed, so every Asian line, Korea included, and Other are withheld.",
       source: `${DART("20170331004790")} consolidated note 6`,
     },
     {
@@ -923,7 +933,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2018-Q3", to: "2019-Q3" },
       label: "Avon Products Co. (Japan) acquired 2018-07-04",
       text: "Avon Products Co., Ltd. (Japan) was 100% acquired through Ginza Stefany on 2018-07-04.",
-      size: "₩49,143mn FY2018, ₩102,756mn FY2019 (entity revenue)",
+      // Release 3 review (2026-10-03): the FY2018 figure is from the close, not a full year — the FY2018 business-
+      // combination note says the statements include Avon Japan "취득일로부터 보고기간종료일까지", and FY2019 is ₩102,756mn.
+      size: "₩49,143mn in FY2018 from the close (2018-07-04); ₩102,756mn in FY2019 (entity revenue)",
       source: `${DART("20190401004774")} consolidated notes 1 and 6; ${DART("20200330004543")} note 5.2`,
     },
     {
@@ -950,7 +962,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2018-Q4", to: "2019-Q3" },
       label: "Evermere (Japan) acquired 2018-10-01",
       text: "Evermere Holdings and Evermere Cosmetics (Japan) were 100% acquired on 2018-10-01 and merged into Ginza Stefany on 2019-01-01.",
-      size: "₩2,231mn FY2018 (Holdings ₩421mn + Cosmetics ₩1,810mn, entity revenue)",
+      // Release 3 review (2026-10-03): one quarter from the close, not a full year (FY2018 business-combination note:
+      // included "취득일로부터 보고기간종료일까지").
+      size: "₩2,231mn in FY2018 from the close (2018-10-01) (Holdings ₩421mn + Cosmetics ₩1,810mn, entity revenue)",
       source: `${DART("20190401004774")} consolidated notes 1 and 6`,
     },
     {
@@ -1016,14 +1030,20 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       marker: "P",
       date: { from: "2020-05-29", to: "2020-05-29" },
       precision: "day",
-      lines: [`${IF}.china`, `${IF}.other_asia`, `${IF}.north_america`],
+      // Release 3 review (2026-10-03): the filings say "아시아퍼시픽 및 북미 지역 사업권" (Q1 and H1 2020, II new
+      // business; FY2020 II) and "아시아 및 북미지역 등 사업권" (H1 2020 note 4.1, FY2020 business-combination note).
+      // Korea and Japan are in Asia-Pacific and no country split is disclosed, so, by the record's rule for a no-split
+      // deal (Euthymol, LG Pra.L, REACH 2016), every line it could touch is withheld: Korea and Japan were missing
+      // (each 2Q20 and 3Q20 move; 4Q20–2Q21 were already held by Euthymol), and Other is added for Oceania as in
+      // REACH 2016 (its 2Q20 and 3Q20 are already held on the small-base bar, so no count moves there).
+      lines: [`${IF}.china`, `${IF}.other_asia`, `${IF}.japan`, `${IF}.korea`, `${IF}.other`, `${IF}.north_america`],
       kind: "perimeter_in",
       effect: "withhold",
       withholds: { from: "2020-Q2", to: "2021-Q2" },
       label: "Physiogel rights (Asia-Pacific, North America) acquired 2020-05-29",
-      text: "Physiogel rights for Asia-Pacific and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed.",
+      text: "Physiogel rights for Asia-Pacific (as filed) and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed, so every Asian line, Korea and Japan included, Other (where Oceania may be booked) and North America are withheld.",
       size: "₩39,567mn of revenue in FY2020 after the acquisition (₩1,804mn in 1H20, ₩15,947mn in 9M20)",
-      source: `${DART("20200814000577")} note 4; ${DART("20210311001010")} business-combination note`,
+      source: `${DART("20200515002679")} and ${DART("20200814000577")} II (new business: 아시아퍼시픽 및 북미 지역 사업권); ${DART("20200814000577")} note 4.1; ${DART("20210311001010")} II and business-combination note`,
     },
     {
       id: "lghh-reach-euthymol",
@@ -1109,7 +1129,10 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2022-Q2", to: "2023-Q2" },
       label: "The Creme Shop (US) 65% acquired 2022-06-10",
       text: "The Creme Shop, Inc. (US) was 65% acquired on 2022-06-10; it sources its products from China and Korea.",
-      size: "₩47,376mn in FY2022 from the close; ₩136,528mn FY2023 (entity revenue)",
+      // OVERRIDE (lghh-lfl-local skeptic, retry 2026-10-03): two filed FY2022 figures — note 5.2 entity revenue
+      // ₩47,376mn and the note 6.5 contribution since the close ₩46,701mn (re-read from the FY2022 copy). The note 5.2
+      // basis is used throughout, so it is named, and the other print is given.
+      size: "₩47,376mn in FY2022 from the close (subsidiary summary, note 5.2; the business-combination note gives ₩46,701mn); ₩136,528mn FY2023 (note 5.2)",
       source: `${DART("20230320000833")} consolidated notes 1 (*10) and 6`,
     },
     {
@@ -1224,7 +1247,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2026-Q3", to: "2027-Q3" },
       label: "Avon US sold 2026-09-01",
       text: "The Avon Company (US) was sold to Stratford Worldwide on 2026-09-01 (final price USD 5,566,667); a USD 206.4m intra-group loan was converted to equity before the close. 2Q26 is the last quarter before the sale; watch 3Q26 for a discontinued-operation re-presentation of earlier North America.",
-      size: "The Avon Company ₩269,166mn FY2025 (42.1% of FY2025 North America by entity revenue)",
+      // Ratio wording (lghh-lfl-local skeptic, retry): entity revenue is not a subset of the region line — with LG H&H
+      // USA, the five North America entities exceed 100% of it in FY2020–FY2022 — so never "x% of North America".
+      size: "The Avon Company ₩269,166mn FY2025 (entity revenue equal to 42.1% of FY2025 North America)",
       source: "KIND acptno 20260824000386 (disposal decision) and 20260901000452 (correction, closing 2026-09-01)",
     },
     {
@@ -1238,7 +1263,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "note",
       label: "Avon Canada transfer filed as planned, not completed",
       text: "Avon Canada (100%, 2,008 shares) is to be transferred to Stratford for USD 1; both the disposal filing and its 2026-09-01 correction say 양도할 예정 (scheduled), and no completion was filed through 2026-10-02.",
-      size: "Avon Canada ₩32,778mn FY2025 (5.1% of FY2025 North America by entity revenue)",
+      size: "Avon Canada ₩32,778mn FY2025 (entity revenue equal to 5.1% of FY2025 North America)",
       source: "KIND acptno 20260824000386 and 20260901000452; KIND disclosure list Aug 1 – Oct 2, 2026",
     },
   ],
@@ -1260,7 +1285,8 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
     "No combined China + Other Asia line: no like-for-like quarter survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
     "The IR deck's five regions are another allocation, re-cut every deck: a Reference cross-check only. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
   ],
-  reviewed: "2026-10-02",
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  reviewed: "2026-10-03",
   sources: [
     { what: "Consolidated revenue by customer location, H1 2026 and H1 2025", url: DART("20260814002412"), where: "H1 2026 half-year report, consolidated note 4" },
     { what: "Customer-location basis sentence; subsidiary revenues (note 5.2)", url: DART("20260316000985"), where: "FY2025 annual report, notes 5.2 and 7" },
