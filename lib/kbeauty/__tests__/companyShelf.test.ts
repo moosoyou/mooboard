@@ -222,4 +222,30 @@ describe("absence and order", () => {
     expect(largestLane(r)!.market).toBe("US");
     expect(largestLane(r)!.node).toBe("beauty");
   });
+
+  it("picks the sentence's lane by slots a read day, so a younger ladder's bank filling up does not switch it", () => {
+    // Beauty US: MC1 30 + MC2 29 + AG1 5 = 64 slot-days over 30 days read, 2.1 a day.
+    // Facial US, banked from 12 Sep: the same ladder plus one more medicube listing every day,
+    // MC1 18 + MC2 17 + AG1 5 + MC8 18 = 58 slot-days over 18 days, 3.2 a day. Fewer slot-days
+    // only because its bank is younger; at 3.2 a day it passes 64 on its 21st day read.
+    const face = ledgerOf("2026-09-12", TO, { US: (d) => ({ place: { ...usDay(d).place, 41: L("MC8", "medicube serum") } }) }, "beauty/face");
+    const r = companyShelf({ beauty: US, "beauty/face": face }, APR);
+    const [root, fc] = r.lanes;
+    expect([root.node, root.slotDays, root.days]).toEqual(["beauty", 64, 30]);
+    expect([fc.node, fc.slotDays, fc.days]).toEqual(["beauty/face", 58, 18]);
+    expect(fc.meanSlots!).toBeGreaterThan(root.meanSlots!);
+    expect(largestLane(r)).toBe(fc);
+  });
+
+  it("breaks a tie in slots a read day by the declared order, and never reads a held lane", () => {
+    const twin = companyShelf({ beauty: ledgerOf(FROM, TO, { UK: usDay, US: usDay }) }, APR);
+    expect(twin.lanes.map((l) => l.market)).toEqual(["US", "UK"]);
+    expect(twin.lanes[0].meanSlots).toBe(twin.lanes[1].meanSlots);
+    expect(largestLane(twin)!.market).toBe("US");
+    // 10 days read: held, however many slots a day it carries.
+    const young = ledgerOf("2026-09-20", TO, { US: (d) => ({ place: { ...usDay(d).place, 41: L("MC8", "medicube serum") } }) }, "beauty/face");
+    const r = companyShelf({ beauty: US, "beauty/face": young }, APR);
+    expect(r.lanes[1]).toMatchObject({ node: "beauty/face", state: "held", days: 10 });
+    expect(largestLane(r)!.node).toBe("beauty");
+  });
 });

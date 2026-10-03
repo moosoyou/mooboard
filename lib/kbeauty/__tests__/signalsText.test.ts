@@ -21,6 +21,7 @@ import {
   concentrationTone,
   contributionTone,
   contributionsFooter,
+  foldedSlotText,
   laneChangeTone,
   laneConcentrationText,
   ownerTone,
@@ -32,7 +33,7 @@ import {
   unitWhyText,
 } from "../signalsText";
 import { buildTradePayload } from "../trade";
-import { breadthAt, contributions, unitValueSplit } from "../tradeBreadth";
+import { RESIDUAL, breadthAt, contributions, residualLabel, unitValueSplit } from "../tradeBreadth";
 import { syntheticCells } from "./companyFixtures";
 import { companiesPayload } from "./overviewFixtures";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
@@ -59,7 +60,14 @@ function usDay(date: string): { place: Record<number, Place> } {
   return { place };
 }
 const ROOT = ledgerOf(FROM, TO, { US: usDay, UK: (d) => (d >= "2026-09-22" ? usDay(d) : null) });
-const FACE = ledgerOf("2026-09-12", TO, { US: usDay }, "beauty/face");
+// Facial, banked from 12 Sep: the same ladder without the AGE-R device, MC1 18 + MC2 17 = 35
+// slot-days over 18 days (1.9 a day), under Beauty US's 2.1, so the card's sentence reads Beauty.
+function faceDay(date: string): { place: Record<number, Place> } {
+  const { place } = usDay(date);
+  delete place[40];
+  return { place };
+}
+const FACE = ledgerOf("2026-09-12", TO, { US: faceDay }, "beauty/face");
 
 function payload(region: Record<string, number>, skip?: (p: string, hs: string, per: string) => boolean) {
   const cells = syntheticCells("2024-01", "2026-08", { region: region as never }, skip);
@@ -75,7 +83,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(r.text).toBe(
       // 64 of 154 K slot-days (MC1 30 + MC2 29 + AG1 5, of AN1, MC1, CX1, EQ1 every day plus MC2 and AG1);
       // MC1's weight 96 × 30 of 96 × 30 + 81 × 29 + 61 × 5, and #5 outranks the bare #70 every day.
-      "On Amazon US · Beauty, APR Corp held 42% of K-brand slots over 30 days read, across 3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted presence. Counts are floors: some slots carried no title.",
+      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over 30 days read, across 3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted presence. Counts are floors: some slots carried no title, and the share leaves them out.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
     expect(r.notes).toContain("Equity-accounted, not counted: Equity Co.");
@@ -133,6 +141,48 @@ describe("R2.2 Breadth and concentration", () => {
     expect(t2.limit).toMatch(/\(World minus every named country, \d+% of World in these months\)/);
     expect(breadthLimit(c)).not.toMatch(/% of World in these months/);
     expect(contributionsFooter(c2)).toMatch(/^World \+\d+\.\d% = the sum of the bars$/);
+  });
+
+  it("names a bloc folded into the residual by its own reason, in the residual label's words — amber only for not read or not comparable", () => {
+    expect(foldedSlotText({ label: "Middle East", why: "unread" })).toEqual({
+      word: "not read",
+      title: "Middle East: not read in full for these months or a year earlier, so it is inside the residual",
+      tone: "caution",
+    });
+    expect(foldedSlotText({ label: "EU-27", why: "break" })).toEqual({
+      word: "not comparable",
+      title: "EU-27: not comparable — the series' definition changes inside the windows, so it is inside the residual",
+      tone: "caution",
+    });
+    expect(foldedSlotText({ label: "Japan", why: "no_prior" })).toEqual({
+      word: "no prior on the axis",
+      title: "Japan: no year-earlier window on the axis, so it is inside the residual",
+      tone: "neutral",
+    });
+    const blocs = [
+      { label: "Middle East", why: "unread" as const },
+      { label: "EU-27", why: "break" as const },
+      { label: "Japan", why: "no_prior" as const },
+    ];
+    for (const b of blocs) {
+      expect(residualLabel(blocs)).toContain(`${b.label}: ${foldedSlotText(b).word}`);
+      expect(foldedSlotText(b).tone, b.why).toBe(slotTone(b.why));
+    }
+
+    // Through the fold: Middle East and Russia & Central Asia unread, Japan with no series on the axis.
+    const p = payload({ US: 3.0, UK: 1.2 }, UNREAD);
+    const end = p.periods.length - 1;
+    const series = Object.fromEntries(Object.entries(p.bases.all.series).filter(([k]) => k !== "JP")) as typeof p.bases.all.series;
+    const c = contributions({ ...p.bases.all, series }, p.periods, end, 3);
+    const folded = c.slots.filter((x) => x.pp == null).map((x) => [x.key, foldedSlotText(x).word, foldedSlotText(x).tone]);
+    expect(folded).toEqual([
+      ["JP", "no prior on the axis", "neutral"],
+      ["ME", "not read", "caution"],
+      ["RUCA", "not read", "caution"],
+    ]);
+    expect(c.slots.find((x) => x.key === RESIDUAL)!.label).toBe(
+      "Rest of world + blocs not drawn (Japan: no prior on the axis; Middle East: not read; Russia & Central Asia: not read)",
+    );
   });
 
   it("says why there is no reading", () => {

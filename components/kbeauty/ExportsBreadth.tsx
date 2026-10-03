@@ -6,12 +6,12 @@ import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
-import { breadthLimit, breadthText, contributionTone, contributionsFooter, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
+import { breadthLimit, breadthText, contributionTone, contributionsFooter, foldedSlotText, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
 import { HatchPattern, SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
-import { TONE_FILL } from "./SignalBits";
+import { TONE_FILL, TONE_TEXT } from "./SignalBits";
 
 /**
  * Breadth and concentration (Release 2, R2.2) — is the export upswing broad,
@@ -471,15 +471,20 @@ function ContributionBars({ c }: { c: Contributions }) {
             </tr>
           </thead>
           <tbody>
-            {c.slots.map((s) => (
-              <tr key={s.key} className="border-b border-border/50 align-top">
-                <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">{s.label}</th>
-                <td className={`num py-0.5 pr-2 text-right ${s.pp == null ? "text-caution" : "text-text"}`}>{s.pp == null ? "not read" : formatPp(s.pp, 2)}</td>
-                <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.value)}</td>
-                <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.prior)}</td>
-                <td className="num py-0.5 text-right text-text-faint">{formatPp(c.ghost[s.key] ?? null, 2)}</td>
-              </tr>
-            ))}
+            {c.slots.map((s) => {
+              const folded = s.pp == null ? foldedSlotText(s) : null;
+              return (
+                <tr key={s.key} className="border-b border-border/50 align-top">
+                  <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">{s.label}</th>
+                  <td title={folded?.title} className={`num py-0.5 pr-2 text-right ${folded ? TONE_TEXT[folded.tone] : "text-text"}`}>
+                    {folded ? folded.word : formatPp(s.pp, 2)}
+                  </td>
+                  <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.value)}</td>
+                  <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.prior)}</td>
+                  <td className="num py-0.5 text-right text-text-faint">{formatPp(c.ghost[s.key] ?? null, 2)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -491,9 +496,11 @@ function BarRow({ s, ghost, x, tw, ticks }: { s: ContributionSlot; ghost: number
   const residual = s.key === RESIDUAL;
   const tone = contributionTone(s.movement);
   const H = 22;
+  // A bloc folded into the residual says why in its own words and hue: not read or not comparable in amber, no prior in neutral.
+  const folded = s.pp == null ? foldedSlotText(s) : null;
   const title =
-    s.pp == null
-      ? `${s.label}: not read in full for these months or a year earlier, so it is inside the residual`
+    folded
+      ? folded.title
       : `${s.label}: ${formatPp(s.pp, 2)} of World's year-earlier window (${formatUsd(s.value)} against ${formatUsd(s.prior)})${ghost != null ? `; the same months a year earlier ${formatPp(ghost, 2)}` : ""}`;
   return (
     <>
@@ -505,8 +512,8 @@ function BarRow({ s, ghost, x, tw, ticks }: { s: ContributionSlot; ghost: number
           (s.pp == null ? (
             <svg width={tw} height={H} className="block" aria-hidden>
               <line x1={x(0)} x2={x(0)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} />
-              <text x={x(0) + 4} y={H / 2 + 3.5} fontSize={10} className="fill-caution">
-                not read — in the residual
+              <text x={x(0) + 4} y={H / 2 + 3.5} fontSize={10} className={folded!.tone === "caution" ? "fill-caution" : "fill-text-faint"}>
+                {folded!.word} — in the residual
               </text>
             </svg>
           ) : (

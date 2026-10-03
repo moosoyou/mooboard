@@ -1,4 +1,4 @@
-import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, LineMapping, RevenueLine } from "./companyDrivers";
+import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, RevenueLine } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
@@ -696,21 +696,26 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine {
   return { text: "Customers: not recorded", faint: true, bar: null, tick: null, derived, title, tone: "neutral" };
 }
 
-/** Mappings that tie a line to an export region the company itself names. */
-const REGION_MAPPED: ReadonlySet<LineMapping> = new Set<LineMapping>(["direct", "approximate", "partial", "composite"]);
-
 /**
  * The largest disclosed line's share of revenue, current against prior, with
  * the export-linked share, the share compared only via a proxy, and the
  * compared share (the mix's coverage). Each company's own taxonomy: a region,
  * an entity or a channel, as filed — so it is never compared across companies.
  *
- * EXPORT-LINKED counts only lines mapped to an export region (direct,
- * approximate, partial, composite). A PROXY line is not: an ODM's Korea parent
+ * EXPORT-LINKED is the driver's own declaration (RevenueLine.exportLinked),
+ * the flag the revenue table reads, so the two never disagree: it counts a
+ * line that is exported but has no comparator (Silicon2's Canada and Other
+ * countries, d'Alba's Canada — "no comparator" in the table) as well as every
+ * region-mapped one. It can therefore exceed "compared", and that gap is the
+ * clause's information. A PROXY line is not counted: an ODM's Korea parent
  * books mostly domestic sales to brand owners (Genic about 92% in Korea,
  * Kolmar more than 92%), and is compared with World exports only because where
  * its customers ship onward is not disclosed. Counting it would print Genic
  * "export-linked 100%"; it gets its own clause instead.
+ *
+ * BASIS. Lines are consolidated unless the driver says otherwise
+ * (`linesBasis`); VT's are the parent's own revenue, so its shares say
+ * "parent revenue" beside a customer line that may be consolidated.
  *
  * An ODM's lines are legal entities and plants, not regions, so its largest
  * line is the "largest disclosed line".
@@ -724,14 +729,15 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   const share = top.current / d.total.current;
   const prior = top.prior > 0 && d.total.prior > 0 ? top.prior / d.total.prior : null;
   const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter(keep).reduce((s, l) => s + l.current, 0) / d.total.current;
-  const linked = shareOf((l) => REGION_MAPPED.has(l.mapping));
+  const linked = shareOf((l) => l.exportLinked && l.mapping !== "proxy");
   const hasProxy = d.lines.some((l) => l.mapping === "proxy");
   const proxy = shareOf((l) => l.mapping === "proxy");
   const compared = fold?.mix ? fold.mix.coverage.current : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
   const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
+  const revenue = d.linesBasis === "parent" ? "parent revenue" : "revenue";
   const parts = [
-    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} revenue${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} ${revenue}${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
     // "export-linked 0%" beside an ODM would read as "exports nothing"; its
     // link is the proxy clause, so a zero is left out where a proxy line exists.
     ...(linked > 0 || !hasProxy ? [`export-linked ${pct0(linked)}`] : []),
@@ -740,7 +746,8 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   ];
   const titleParts = [
     `${top.label}.`,
-    "Export-linked: lines mapped to an export region (direct, approximate, partial or composite).",
+    ...(d.linesBasis === "parent" ? ["Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue."] : []),
+    "Export-linked: overseas lines Korean exports can feed, as the revenue table declares them — mapped to an export region or exported with no comparator.",
     ...(hasProxy
       ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),

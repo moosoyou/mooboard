@@ -237,6 +237,11 @@ export interface CompanyDriver {
   periodNote?: string;
   /** KRW mn. Lines sum to these (within rounding). */
   total: { current: number; prior: number };
+  /** Set only when the lines and `total` are NOT consolidated: "parent" = the
+   *  parent's own (separate) revenue (VT, whose IR deck is the only regional
+   *  split). A share of it names the basis, since the customer line beside it
+   *  may be consolidated. */
+  linesBasis?: "parent";
   regionalSplit: "disclosed" | "not_disclosed";
   lines: RevenueLine[];
   categories: CategoryBasis;
@@ -954,6 +959,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     basis:
       "IR deck '2026 H1 review (separate)': whole-% regional shares for 1H25 and 1H26 side by side, plus exact domestic and overseas ₩mn. Amounts are DERIVED: each share scaled to its side's exact IR total. The Europe and Russia/CIS priors are implied from the growth rates the deck discloses (+571%, +261%). Separate (parent) basis, so sales to VT JAPAN count at transfer price; no consolidated regional split exists.",
     total: { current: 199_567.2, prior: 185_143.1 },
+    linesBasis: "parent",
     regionalSplit: "disclosed",
     lines: [
       {

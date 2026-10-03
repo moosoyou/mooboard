@@ -217,7 +217,20 @@ export interface Contributions {
 
 const NAMED_BLOCS = BLOCK_SLOTS.filter((k) => k !== "ROW");
 
-const NOT_DRAWN_WORD: Partial<Record<Why, string>> = { break: "not comparable", no_prior: "no prior on the axis" };
+/** Why a bloc is not drawn, in the words every place that names it uses (the residual's label, the bar, the table). */
+const NOT_DRAWN_WORD: Record<Why, string> = {
+  unread: "not read",
+  break: "not comparable",
+  no_prior: "no prior on the axis",
+  small_base: "small base",
+  no_weight: "no weight reported",
+  incomplete: "period not complete",
+};
+
+/** "not read", "not comparable" or "no prior on the axis" — a bloc folded into the residual, by its reason. */
+export function notDrawnWord(why?: Why): string {
+  return NOT_DRAWN_WORD[why ?? "unread"];
+}
 
 /**
  * "Rest of world", or "Rest of world + blocs not read (Middle East, Russia &
@@ -228,7 +241,7 @@ const NOT_DRAWN_WORD: Partial<Record<Why, string>> = { break: "not comparable", 
 export function residualLabel(notRead: { label: string; why?: Why }[]): string {
   if (!notRead.length) return "Rest of world";
   if (notRead.every((n) => !n.why || n.why === "unread")) return `Rest of world + blocs not read (${notRead.map((n) => n.label).join(", ")})`;
-  return `Rest of world + blocs not drawn (${notRead.map((n) => `${n.label}: ${n.why && n.why !== "unread" ? (NOT_DRAWN_WORD[n.why] ?? n.why) : "not read"}`).join("; ")})`;
+  return `Rest of world + blocs not drawn (${notRead.map((n) => `${n.label}: ${notDrawnWord(n.why)}`).join("; ")})`;
 }
 
 function contributionsCore(cube: BasisCube, periods: Period[], end: number, len: number, bucket: BucketOrTotal): Omit<Contributions, "ghost"> {
