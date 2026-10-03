@@ -15,9 +15,11 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint } from "./types"
  *    region, 2014Q1–2026Q2 (Asia and Other from 2016 on the 2017 taxonomy).
  *    The parent company's own revenue, so the consolidated perimeter changes
  *    (Tata Harper, COSRX, Goutal — all subsidiaries) are not in it; its own
- *    perimeter changed twice: the Osulloc tea business was transferred out
- *    on 2019-10-01 (Korea only), and Estra was merged into it on 2021-09-01
- *    (every line, as Estra and Cosvision are on the DART basis). The basis
+ *    perimeter changed three times: the Osulloc tea business was transferred
+ *    out on 2019-10-01 (Korea only), Estra was merged into it on 2021-09-01
+ *    (every line, as Estra and Cosvision are on the DART basis), and the
+ *    Jincheon plant's green-tea production was transferred out on 2023-08-01
+ *    (Korea only, as on the DART and IR bases). The basis
  *    of the split is NOT stated in any filing, and the total includes rent,
  *    services and royalties (about 2–4%) and sales to the company's own
  *    overseas subsidiaries — most of each foreign line, by the separate
@@ -753,8 +755,10 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // OVERRIDE (ap_parent skeptic, retry): Osulloc left on 2019-10-01 (a business transfer), not "in 2019".
       // OVERRIDE (ap-events skeptic, retry, missed item): the parent resold Goutal products in Korea (FY2022 separate
       // note 34: purchases from Annick Goutal S.A.S ₩1,497mn; FY2022 II, domestic cosmetics names 구딸).
+      // Release 3 review (2026-10-03): three parent-level transfers, not two — the FY2023 report's I.라 list adds the
+      // 2023-08 Jincheon plant transfer (ap-jincheon) to the 2019-10 Osulloc and 2021-09 Estra ones.
       note:
-        "Amorepacific Corporation's own revenue (separate statements), by region. Most of each foreign line is sales to the company's own overseas subsidiaries — the related-party note puts sales to the US and Canadian subsidiaries at 84% of FY2025 North America — so this basis shows the parent's own sales, mostly within the group, not demand in the region. It also includes rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales: Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis (Goutal products the parent resold in Korea are). The parent's own perimeter changed twice: the Osulloc tea business was transferred out on 2019-10-01 (Korea only), and Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22); comparisons spanning either are withheld. Korea includes duty-free sales: it is not domestic demand.",
+        "Amorepacific Corporation's own revenue (separate statements), by region. Most of each foreign line is sales to the company's own overseas subsidiaries — the related-party note puts sales to the US and Canadian subsidiaries at 84% of FY2025 North America — so this basis shows the parent's own sales, mostly within the group, not demand in the region. It also includes rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales: Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis (Goutal products the parent resold in Korea are). The parent's own perimeter changed three times: the Osulloc tea business was transferred out on 2019-10-01 (Korea only), Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22), and the Jincheon plant's green-tea production was transferred out on 2023-08-01 (Korea only, 3Q23–3Q24); comparisons spanning any of them are withheld. Korea includes duty-free sales: it is not domestic demand.",
       lines: [
         { id: "asia", label: "Asia (아시아)", series: [`${P}.asia`] },
         { id: "north_america", label: "North America (북미)", series: [`${P}.north_america`] },
@@ -1125,7 +1129,11 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2021-Q3", to: "2022-Q3" },
       label: "Estra merged into the parent and Cosvision consolidated, 2021-09-01",
       text: "On 2021-09-01 two subsidiaries of the holding company (Amorepacific Group) came into this company: Estra, a derma-cosmetics and health-functional-food maker, was merged into the parent, and Cosvision, a cosmetics manufacturer, became a wholly owned subsidiary by share exchange. Both were combinations under common control, booked at carrying amounts, and no earlier period was restated on either basis. Estra is in the parent-only and consolidated bases from that day, Cosvision (a subsidiary) in the consolidated one only. Neither filing splits their revenue by region, so every line is withheld.",
-      size: "Estra ₩45,127mn of revenue in 2021, the merger year, excluding health-functional foods (it sold those to this company before the merger, and they cannot be separated after it); net assets taken over ₩106,395mn. Cosvision's own FY2021 revenue ₩57,655mn (subsidiary summary, before eliminations); net assets ₩71,552mn.",
+      // Release 3 review (2026-10-03): ₩57,655mn is NOT Cosvision's FY2021 revenue. The same report's share-exchange
+      // follow-up table (합병등 전후의 재무사항 비교표; 1차연도 = 2021, the year of the 2021-09-01 exchange) gives its 2021
+      // actual revenue as ₩170,630mn, and FY2022's subsidiary summary and 2차연도 both give ₩162,411mn — so the
+      // subsidiary summary's ₩57,655mn is the part of 2021 after the exchange. Re-read from the local KIND copies.
+      size: "Estra ₩45,127mn of revenue in 2021, the merger year, excluding health-functional foods (it sold those to this company before the merger, and they cannot be separated after it); net assets taken over ₩106,395mn. Cosvision ₩57,655mn from consolidation on 2021-09-01 to year-end (subsidiary summary); its full-year 2021 revenue was ₩170,630mn (share-exchange follow-up table, FY2021 report); net assets ₩71,552mn.",
       source: "FY2021 report I.1 가-1 (new consolidation), I.4 라 (mergers), separate note 37 and consolidated note 38 (business combinations), the subsidiary summary, and the merger follow-up table (합병등 전후의 재무사항 비교표) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20220316001284",
     },
     {
@@ -1157,6 +1165,30 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       label: "2023 interim geography restated; 1Q23 never re-presented",
       text: "The H1 2024 and Q3 2024 reports restated the 2023 interim geography (H1 2023 Korea ₩1,114,840mn → ₩1,084,283mn, Asia ₩554,154mn → ₩599,769mn, North America ₩157,147mn → ₩142,089mn; Other unchanged). 1Q23 was reproduced unchanged, so 1Q23 and 2Q23 are not separable: they are held, and H1 2023 is compared with H1 2022 as a half.",
       source: `${DART("20240814002094")} and ${DART("20241114001073")} note 4 [prior columns] against ${DART("20230814001440")} and ${DART("20231114001116")}`,
+    },
+    {
+      id: "ap-jincheon",
+      marker: "O",
+      // Added by the Release 3 review (2026-10-03): the ap-events and ap_parent research knew of this transfer (the
+      // parent series notes it as "not adjusted") but declared no event. Re-read from the local KIND copy of the FY2023
+      // report: I.라 lists "2023. 08. 당사의 진천공장 사업부문에 대하여 농업회사법인 (주)오설록농장과의 영업양수도"
+      // beside the 2019-10 Osulloc and 2021-09 Estra transfers; II, the production tables' footnote 주3, includes the
+      // Jincheon green-tea plant only through July 2023; X (대주주와의 자산양수도) gives 영업양도 on 2023.08.01 to
+      // 농업회사법인 (주)오설록농장 (계열회사), consideration 5,628,882,828원, the business being green-tea production and
+      // packing (녹차제품 생산·포장 사업). Osulloc Farm is the holding company's subsidiary (Amorepacific Group, 98.6%),
+      // so the business left the consolidated group too. The plant's own revenue is not disclosed; nothing is derived.
+      // The rule gives 3Q23–3Q24 on the three Korea lines, none of them compared: parent Korea 37 → 32, DART Korea
+      // 19 → 17, IR Korea 5 → 4 like-for-like quarters. Marker O: the second transfer to an Osulloc company.
+      date: { from: "2023-08-01", to: "2023-08-01" },
+      precision: "day",
+      lines: [`${P}.korea`, `${D}.korea`, `${I}.korea`],
+      kind: "perimeter_out",
+      effect: "withhold",
+      withholds: { from: "2023-Q3", to: "2024-Q3" },
+      label: "Jincheon green-tea production transferred out on 2023-08-01 (Korea only)",
+      text: "Part of the Jincheon plant business — green-tea production and packing, with its assets, liabilities and staff — was transferred on 2023-08-01 to Osulloc Farm, a subsidiary of the holding company (Amorepacific Group), so it left this company and its consolidated group; the FY2023 production tables include the plant through July 2023. Korea only.",
+      size: "Consideration ₩5,629mn; the business's revenue is not disclosed",
+      source: "FY2023 report I.라 (mergers and business transfers), II (production tables, footnote 3) and X (transactions with the largest shareholder: business transfer) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240307000683",
     },
     {
       id: "ap-goutal-merger",

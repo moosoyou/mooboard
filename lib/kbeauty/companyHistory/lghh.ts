@@ -753,7 +753,9 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     label: "Latin America (중남미)",
     comparator: { link: "none" },
     compared: false,
-    notCompared: "Not compared: immaterial (0.04% of revenue) and inside Rest of world, which is far wider.",
+    // Release 3 review (2026-10-03): the share names its period. H1 2026 ₩1,203mn of ₩3,234,011mn (0.037%); FY2025
+    // ₩10,740mn of ₩6,355,490mn (0.17%) — the anchors of this record.
+    notCompared: "Not compared: immaterial (0.04% of H1 2026 revenue; 0.2% in FY2025) and inside Rest of world, which is far wider.",
     note: "Two derived quarters are negative (4Q19, 2Q26).",
   },
   {
@@ -856,13 +858,17 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       date: { from: "2016-11-01", to: "2016-11-30" },
       precision: "month",
       // Wider than the spec (Other Asia only): rights for "Asia and Oceania" do not say which lines book them, so every
-      // Asian line and Other are withheld. No pinned count changes.
-      lines: [`${PRE}.china`, `${PRE}.japan`, `${PRE}.other_asia`, `${PRE}.other`, `${IF}.china`, `${IF}.japan`, `${IF}.other_asia`, `${IF}.other`],
+      // Asian line and Other are withheld. No compared count changes.
+      // Release 3 review (2026-10-03): Korea is in Asia and was missing. The FY2016 report (I history; consolidated
+      // note 6, "REACH 브랜드의 아시아 및 오세아니아 지역 사업부문") names no carve-out, and no filing read says Korea's
+      // REACH sales were already LG H&H's, so Korea is withheld too: the pre-IFRS 15 run's 4Q16 (Korea 14 → 13 before
+      // Physiogel's two).
+      lines: [`${PRE}.china`, `${PRE}.japan`, `${PRE}.other_asia`, `${PRE}.korea`, `${PRE}.other`, `${IF}.china`, `${IF}.japan`, `${IF}.other_asia`, `${IF}.korea`, `${IF}.other`],
       kind: "perimeter_in",
       effect: "withhold",
       withholds: { from: "2016-Q4", to: "2017-Q4" },
       label: "REACH oral care, Asia and Oceania rights, 2016-11",
-      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed.",
+      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed, so every Asian line, Korea included, and Other are withheld.",
       source: `${DART("20170331004790")} consolidated note 6`,
     },
     {
@@ -927,7 +933,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2018-Q3", to: "2019-Q3" },
       label: "Avon Products Co. (Japan) acquired 2018-07-04",
       text: "Avon Products Co., Ltd. (Japan) was 100% acquired through Ginza Stefany on 2018-07-04.",
-      size: "₩49,143mn FY2018, ₩102,756mn FY2019 (entity revenue)",
+      // Release 3 review (2026-10-03): the FY2018 figure is from the close, not a full year — the FY2018 business-
+      // combination note says the statements include Avon Japan "취득일로부터 보고기간종료일까지", and FY2019 is ₩102,756mn.
+      size: "₩49,143mn in FY2018 from the close (2018-07-04); ₩102,756mn in FY2019 (entity revenue)",
       source: `${DART("20190401004774")} consolidated notes 1 and 6; ${DART("20200330004543")} note 5.2`,
     },
     {
@@ -954,7 +962,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2018-Q4", to: "2019-Q3" },
       label: "Evermere (Japan) acquired 2018-10-01",
       text: "Evermere Holdings and Evermere Cosmetics (Japan) were 100% acquired on 2018-10-01 and merged into Ginza Stefany on 2019-01-01.",
-      size: "₩2,231mn FY2018 (Holdings ₩421mn + Cosmetics ₩1,810mn, entity revenue)",
+      // Release 3 review (2026-10-03): one quarter from the close, not a full year (FY2018 business-combination note:
+      // included "취득일로부터 보고기간종료일까지").
+      size: "₩2,231mn in FY2018 from the close (2018-10-01) (Holdings ₩421mn + Cosmetics ₩1,810mn, entity revenue)",
       source: `${DART("20190401004774")} consolidated notes 1 and 6`,
     },
     {
@@ -1020,14 +1030,20 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       marker: "P",
       date: { from: "2020-05-29", to: "2020-05-29" },
       precision: "day",
-      lines: [`${IF}.china`, `${IF}.other_asia`, `${IF}.north_america`],
+      // Release 3 review (2026-10-03): the filings say "아시아퍼시픽 및 북미 지역 사업권" (Q1 and H1 2020, II new
+      // business; FY2020 II) and "아시아 및 북미지역 등 사업권" (H1 2020 note 4.1, FY2020 business-combination note).
+      // Korea and Japan are in Asia-Pacific and no country split is disclosed, so, by the record's rule for a no-split
+      // deal (Euthymol, LG Pra.L, REACH 2016), every line it could touch is withheld: Korea and Japan were missing
+      // (each 2Q20 and 3Q20 move; 4Q20–2Q21 were already held by Euthymol), and Other is added for Oceania as in
+      // REACH 2016 (its 2Q20 and 3Q20 are already held on the small-base bar, so no count moves there).
+      lines: [`${IF}.china`, `${IF}.other_asia`, `${IF}.japan`, `${IF}.korea`, `${IF}.other`, `${IF}.north_america`],
       kind: "perimeter_in",
       effect: "withhold",
       withholds: { from: "2020-Q2", to: "2021-Q2" },
       label: "Physiogel rights (Asia-Pacific, North America) acquired 2020-05-29",
-      text: "Physiogel rights for Asia-Pacific and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed.",
+      text: "Physiogel rights for Asia-Pacific (as filed) and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed, so every Asian line, Korea and Japan included, Other (where Oceania may be booked) and North America are withheld.",
       size: "₩39,567mn of revenue in FY2020 after the acquisition (₩1,804mn in 1H20, ₩15,947mn in 9M20)",
-      source: `${DART("20200814000577")} note 4; ${DART("20210311001010")} business-combination note`,
+      source: `${DART("20200515002679")} and ${DART("20200814000577")} II (new business: 아시아퍼시픽 및 북미 지역 사업권); ${DART("20200814000577")} note 4.1; ${DART("20210311001010")} II and business-combination note`,
     },
     {
       id: "lghh-reach-euthymol",

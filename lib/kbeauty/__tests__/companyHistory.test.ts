@@ -306,6 +306,29 @@ describe("declared histories: corrections present as overrides", () => {
     expect(byId(LG, "lghh.dart.other").note).not.toMatch(/Probably/);
   });
 
+  it("LG H&H, Release 3 review: sizes in the year of the close say so; Asia-Pacific and Asia/Oceania rights reach Korea and Japan; Latin America's share has its period", () => {
+    const ev = (id: string) => LG.events.find((e) => e.id === id)!;
+    // A close-year figure is from the close (FY2018 note: included 취득일로부터 보고기간종료일까지), never "FY2018" bare.
+    expect(ev("lghh-avon-japan").size).toBe("₩49,143mn in FY2018 from the close (2018-07-04); ₩102,756mn in FY2019 (entity revenue)");
+    expect(ev("lghh-evermere").size).toMatch(/^₩2,231mn in FY2018 from the close \(2018-10-01\)/);
+    for (const id of ["lghh-avon-japan", "lghh-evermere"]) expect(ev(id).size, id).not.toMatch(/mn FY2018/);
+    // Physiogel: "아시아퍼시픽 및 북미 지역" with no split, so every Asian line, Korea and Japan included, Other for Oceania.
+    const physiogel = ev("lghh-physiogel");
+    expect([...physiogel.lines].sort()).toEqual(["china", "japan", "korea", "north_america", "other", "other_asia"].map((l) => `lghh.dart.${l}`));
+    expect(physiogel.text).toMatch(/Asia-Pacific \(as filed\) and North America/);
+    expect(physiogel.text).toMatch(/Korea and Japan included/);
+    expect(physiogel.source).toMatch(/20200515002679/);
+    // REACH 2016, "아시아 및 오세아니아": Korea is in Asia, on both runs.
+    for (const l of ["lghh.pre.korea", "lghh.dart.korea"]) expect(ev("lghh-reach-2016").lines, l).toContain(l);
+    expect(ev("lghh-reach-2016").text).toMatch(/Korea included/);
+    // 0.04% holds for H1 2026 only (FY2025 0.17%, FY2024 0.24%): the period is printed.
+    expect(byId(LG, "lghh.dart.latin_america").notCompared).toMatch(/0\.04% of H1 2026 revenue; 0\.2% in FY2025/);
+    const la = (q: string) => pts(byId(LG, "lghh.dart.latin_america")).get(q)!.krwMn!;
+    const tot = (q: string) => pts(byId(LG, "lghh.dart.total")).get(q)!.krwMn!;
+    expect(((la("2026-Q1") + la("2026-Q2")) / (tot("2026-Q1") + tot("2026-Q2"))) * 100).toBeCloseTo(0.04, 2);
+    expect(Number(((sumQ(LG, "lghh.dart.latin_america", ["2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4"]) / sumQ(LG, "lghh.dart.total", ["2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4"])) * 100).toFixed(1))).toBe(0.2);
+  });
+
   it("Kolmar: the pharma division sold at the revised ₩301.1bn, not the first-resolved ₩336.3bn", () => {
     const e = KM.events.find((x) => x.id === "kolmar-pharma-sale")!;
     expect(e.text).toMatch(/₩301\.1bn, revised from ₩336\.3bn on 2020-11-03/);
@@ -327,6 +350,11 @@ describe("declared histories: corrections present as overrides", () => {
   it("Kolmar: the foreign total held at 2019Q4 and 2021Q1–Q2; the H&G deal on 2026-02-28 at ₩22.4bn, a note, not a parent break", () => {
     const a = pts(byId(KM, "kolmar-korea.parent.abroad"));
     for (const q of ["2019-Q4", "2021-Q1", "2021-Q2"]) expect(a.get(q)!.flag, q).toBe("suspect");
+    // The skeptic's 2019Q4 correction covers China as well as the foreign total (the US line is not shown).
+    const china = pts(byId(KM, "kolmar-korea.parent.china")).get("2019-Q4")!;
+    expect(china.flag).toBe("suspect");
+    expect(china.krwMn).toBe(3_853.3);
+    expect(china.note).toMatch(/may carry part of the −₩3\.5bn re-classification.*filings do not say/i);
     const hg = KM.events.find((e) => e.id === "kolmar-hg")!;
     expect(hg.date.from).toBe("2026-02-28");
     expect(hg.text).toMatch(/₩22\.4bn/);
@@ -346,7 +374,10 @@ describe("declared histories: corrections present as overrides", () => {
     const lines = ["asia", "north_america", "other", "korea"].flatMap((l) => [`amorepacific.parent.${l}`, `amorepacific.dart.${l}`]);
     expect([...e.lines].sort()).toEqual(lines.sort());
     // The sizes, as printed: Estra's 2021 revenue (ex health-functional foods) and net assets; Cosvision's.
-    for (const x of ["₩45,127mn", "₩106,395mn", "₩57,655mn", "₩71,552mn"]) expect(e.size, x).toContain(x);
+    for (const x of ["₩45,127mn", "₩106,395mn", "₩57,655mn", "₩71,552mn", "₩170,630mn"]) expect(e.size, x).toContain(x);
+    // ₩57,655mn is Sep–Dec 2021, never "FY2021": the follow-up table's 2021 actual is ₩170,630mn.
+    expect(e.size).toMatch(/Cosvision ₩57,655mn from consolidation on 2021-09-01 to year-end \(subsidiary summary\); its full-year 2021 revenue was ₩170,630mn/);
+    expect(e.size).not.toMatch(/FY2021 revenue ₩57,655mn/);
     expect(e.source).toMatch(/20220316001284/);
     // The default view no longer implies its perimeter never changed.
     expect(AP.views.find((v) => v.basis === "parent_separate")!.note).toMatch(/Estra was merged into it on 2021-09-01/);
@@ -406,6 +437,29 @@ describe("declared histories: corrections present as overrides", () => {
     expect(ev("ap-goutal-exit").withholds).toEqual({ from: "2025-Q1", to: "2026-Q4" });
     // IR Domestic holds cross-border sales into overseas markets.
     expect(AP.views.find((v) => v.basis === "ir")!.note).toMatch(/booked in Domestic as cross-border/);
+  });
+
+  it("Amorepacific: the Jincheon green-tea transfer on 2023-08-01 is declared on the three Korea lines; the parent's perimeter changed three times", () => {
+    // FY2023 report I.라 lists three parent-level transfers: 2019-10 Osulloc, 2021-09 Estra, 2023-08 Jincheon.
+    const e = AP.events.find((x) => x.id === "ap-jincheon")!;
+    expect(e).toBeDefined();
+    expect(e.date).toEqual({ from: "2023-08-01", to: "2023-08-01" });
+    expect(e.precision).toBe("day");
+    expect(e.kind).toBe("perimeter_out");
+    expect(e.effect).toBe("withhold");
+    expect(e.withholds).toEqual({ from: "2023-Q3", to: "2024-Q3" });
+    expect([...e.lines].sort()).toEqual(["amorepacific.dart.korea", "amorepacific.ir.korea", "amorepacific.parent.korea"]);
+    for (const id of e.lines) expect(byId(AP, id).compared, id).toBe(false);
+    // The consideration as printed (5,628,882,828원); the business's revenue is not disclosed and none is derived.
+    expect(e.size).toBe("Consideration ₩5,629mn; the business's revenue is not disclosed");
+    expect(e.text).toMatch(/Osulloc Farm, a subsidiary of the holding company/);
+    expect(e.text).toMatch(/through July 2023/);
+    expect(e.source).toMatch(/20240307000683/);
+    // The printed perimeter sentence counts all three.
+    const parent = AP.views.find((v) => v.basis === "parent_separate")!;
+    expect(parent.note).toMatch(/changed three times/);
+    expect(parent.note).not.toMatch(/changed twice|comparisons spanning either/);
+    for (const x of ["2019-10-01", "2021-09-01", "2023-08-01"]) expect(parent.note, x).toContain(x);
   });
 });
 
