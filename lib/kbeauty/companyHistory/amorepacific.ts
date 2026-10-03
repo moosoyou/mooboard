@@ -15,13 +15,16 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint } from "./types"
  *    region, 2014Q1–2026Q2 (Asia and Other from 2016 on the 2017 taxonomy).
  *    The parent company's own revenue, so the consolidated perimeter changes
  *    (Tata Harper, COSRX, Goutal — all subsidiaries) are not in it; its own
- *    perimeter changed twice: the Osulloc tea business left it in 2019 (Korea
- *    only), and Estra was merged into it on 2021-09-01 (every line, as
- *    Estra and Cosvision are on the DART basis). The basis
+ *    perimeter changed twice: the Osulloc tea business was transferred out
+ *    on 2019-10-01 (Korea only), and Estra was merged into it on 2021-09-01
+ *    (every line, as Estra and Cosvision are on the DART basis). The basis
  *    of the split is NOT stated in any filing, and the total includes rent,
  *    services and royalties (about 2–4%) and sales to the company's own
- *    overseas subsidiaries. Verified by a skeptic re-derivation of all 292
- *    cumulative cells (2026-10-02), so it ships as the default basis.
+ *    overseas subsidiaries — most of each foreign line, by the separate
+ *    related-party note (84% of FY2025 North America). Verified by a skeptic
+ *    re-derivation of all 292 cumulative cells (2026-10-02) and again by an
+ *    independent parser on 569 cells and 220 quarters (retry, 2026-10-03),
+ *    so it ships as the default basis.
  *  · DART CONSOLIDATED — the consolidated geographic note, 3Q16–2Q26 plus H1
  *    2016, H1 2022 and H1 2023 rows; basis not stated either.
  *  · IR REGIONS — the deck's Greater China / Other Asia / Americas / EMEA,
@@ -742,8 +745,16 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // working label). The filings never state the basis, and the total holds rent, services and royalties and sales
       // to the company's own subsidiaries; corrections win.
       chip: "Parent-company revenue by region · basis not stated in the filing",
+      // OVERRIDE (ap_parent skeptic, retry 2026-10-03): the research said the filings do not split the foreign lines by
+      // customer type. The separate related-party note does disclose the parent's sales to each subsidiary, and they
+      // are most of each foreign line (North America 84% in FY2025, 86% in H1 2026, 89% in FY2016; FY2016 China, old
+      // taxonomy, 77%). Re-read from the KIND copies: FY2025 note 33 (US 144,043 + Canada 25,146), H1 2026
+      // (53,644 + 7,272), FY2016 note 32 (Trading Co. 159,657). So this basis is never described as market demand.
+      // OVERRIDE (ap_parent skeptic, retry): Osulloc left on 2019-10-01 (a business transfer), not "in 2019".
+      // OVERRIDE (ap-events skeptic, retry, missed item): the parent resold Goutal products in Korea (FY2022 separate
+      // note 34: purchases from Annick Goutal S.A.S ₩1,497mn; FY2022 II, domestic cosmetics names 구딸).
       note:
-        "Amorepacific Corporation's own revenue (separate statements), by region. It includes sales to the company's own overseas subsidiaries (not split out) and rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales — Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis. The parent's own perimeter changed twice: the Osulloc tea business left it in 2019 (Korea only), and Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22); comparisons spanning either are withheld. Korea includes duty-free sales: it is not domestic demand.",
+        "Amorepacific Corporation's own revenue (separate statements), by region. Most of each foreign line is sales to the company's own overseas subsidiaries — the related-party note puts sales to the US and Canadian subsidiaries at 84% of FY2025 North America — so this basis shows the parent's own sales, mostly within the group, not demand in the region. It also includes rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales: Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis (Goutal products the parent resold in Korea are). The parent's own perimeter changed twice: the Osulloc tea business was transferred out on 2019-10-01 (Korea only), and Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22); comparisons spanning either are withheld. Korea includes duty-free sales: it is not domestic demand.",
       lines: [
         { id: "asia", label: "Asia (아시아)", series: [`${P}.asia`] },
         { id: "north_america", label: "North America (북미)", series: [`${P}.north_america`] },
@@ -768,8 +779,11 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
     {
       basis: "ir",
       chip: "IR deck regions · company management figures, unaudited · 1Q23 onward",
+      // OVERRIDE (ap-events skeptic, retry 2026-10-03, missed item): IR Domestic's cross-border channel holds sales into
+      // overseas markets (4Q25 deck p.5: Laneige South America, Aestura India, Mamonde Europe and Thailand, Illiyoon UK
+      // entered new markets as cross-border), so an IR overseas region is not all of the company's sales there.
       note:
-        "The deck's overseas regions, as in the Latest-period card. Greater China is labelled North Asia and Other Asia Japan & APAC from 2Q26, with the same definitions. Total revenue is the consolidated figure (the DART note's four lines sum to it).",
+        "The deck's overseas regions, as in the Latest-period card. Greater China is labelled North Asia and Other Asia Japan & APAC from 2Q26, with the same definitions. Some sales into overseas markets are booked in Domestic as cross-border (the 4Q25 deck names Laneige in South America, Aestura in India, Mamonde in Europe and Thailand and Illiyoon in the UK), so an overseas region holds less than all of the company's sales there. Total revenue is the consolidated figure (the DART note's four lines sum to it).",
       lines: [
         { id: "greater_china", label: "Greater China / North Asia", series: [`${I}.greater_china`] },
         { id: "other_asia", label: "Other Asia / Japan & APAC", series: [`${I}.other_asia`] },
@@ -813,7 +827,8 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       comparator: { link: "shipment", mapping: "approximate", regions: ["US"], outside: "Canada (Rest of world)" },
       buckets: ALL,
       compared: true,
-      note: "Revenue the parent's note books in North America (basis not stated), including its sales to its US and Canadian subsidiaries.",
+      // OVERRIDE (ap_parent skeptic, retry 2026-10-03): the intra-group share is disclosed (separate related-party note).
+      note: "Revenue the parent's note books in North America (basis not stated), mostly its sales to its US and Canadian subsidiaries: ₩169,189mn in FY2025, equal to 84% of the line, and ₩60,916mn in H1 2026 (86%), per the separate related-party note.",
       throughQuarter: "2026-Q2",
       points: PARENT_NORTH_AMERICA,
       anchors: PARENT_NORTH_AMERICA_ANCHORS,
@@ -997,7 +1012,10 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       listedOnly: "One like-for-like quarter (1Q24): COSRX from May 2024 and the Goutal exit in 2025 withhold every later one.",
-      note: "Europe and the Middle East; Ramadan sets are booked here.",
+      // OVERRIDE (ap-events skeptic, retry 2026-10-03): the Middle East's EMEA placement rests on the 1Q25 deck p.9
+      // (Ramadan sets in the EMEA text) and the FY2023 DART narrative — not on the 4Q23 deck's p.14 footnote, which
+      // concerns domestic operating profit.
+      note: "Europe and the Middle East; Ramadan sets are booked here (1Q25 deck).",
       throughQuarter: "2026-Q2",
       points: IR_EMEA,
     },
@@ -1010,7 +1028,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       comparator: { link: "none" },
       buckets: ALL,
       compared: false,
-      notCompared: "No destination: it holds travel retail (including overseas and Hainan counters), cross-border sales and part of COSRX.",
+      notCompared: "No destination: it holds travel retail (including overseas and Hainan counters), cross-border sales into overseas markets and part of COSRX.",
       note: "Labelled Korea Business from 2Q26.",
       throughQuarter: "2026-Q2",
       points: IR_KOREA,
@@ -1064,16 +1082,21 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
     {
       id: "ap-osulloc",
       marker: "O",
-      date: { from: "2019-01-01", to: "2019-12-31" },
-      precision: "year",
-      markerQuarter: "2019-Q4",
+      // OVERRIDE (ap_parent skeptic, retry 2026-10-03): dated to the day. The FY2019 report (I.라 합병등; II/X, the
+      // 영업양수도 note and the related-party transaction table) gives a transfer of the Osulloc division's assets,
+      // liabilities, staff and contracts to (주)오설록 — set up by the holding company, Amorepacific Group, on
+      // 2019-08-12 — on the transfer date 2019-10-01 (board 2019-08-20). Was "sold or spun off in 2019" (year
+      // precision, 1Q19–4Q20); the rule now gives 4Q19–3Q20. Korea lines only, none compared, so no count moves.
+      date: { from: "2019-10-01", to: "2019-10-01" },
+      precision: "day",
       lines: [`${D}.korea`, `${P}.korea`, `${I}.korea`],
       kind: "perimeter_out",
       effect: "withhold",
-      withholds: { from: "2019-Q1", to: "2020-Q4" },
-      label: "Osulloc tea business sold or spun off in 2019 (Korea only)",
-      text: "The Osulloc tea business was sold or spun off in 2019; from 4Q19 the IR Domestic line excludes it. Korea only.",
-      source: `${DART("20210311000870")} note 4(1) footnote; ${IR}/2023/08/17/2020.4Q_AMOREPACIFIC_EN.pdf p.2 footnote`,
+      withholds: { from: "2019-Q4", to: "2020-Q3" },
+      label: "Osulloc tea business transferred out on 2019-10-01 (Korea only)",
+      text: "The Osulloc tea business — its assets, liabilities, staff and contracts — was transferred on 2019-10-01 to Osulloc Co., a subsidiary of the holding company (Amorepacific Group), so it left this company and its consolidated group; its revenue is included until the transfer. From 4Q19 the IR Domestic line excludes it. Korea only.",
+      size: "Consideration ₩31,536mn in cash at the transfer date; the business's own revenue is not shown separately (the segment table combines it with Daily Beauty)",
+      source: `FY2019 report I.라 and the business-transfer note — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20200429000436; ${DART("20210311000870")} note 4(1) footnote; ${IR}/2023/08/17/2020.4Q_AMOREPACIFIC_EN.pdf p.2 footnote`,
     },
     {
       id: "ap-ifrs15-parent",
@@ -1161,10 +1184,18 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2024-Q2", to: "2025-Q2" },
       label: "COSRX consolidated 2024-04-30",
       text: "COSRX was consolidated on 2024-04-30 (39.38% → 90.2%); before that it was an associate, with no revenue in any line. No regional split is disclosed: the decks book it in Americas, EMEA, Other Asia and Domestic. Not in the parent-only basis (COSRX is a subsidiary).",
-      // OVERRIDE (ap-events skeptic): the ₩197,294mn pro-forma is shown only as printed, with its label; no Jan–Apr
-      // figure is derived from it (the history verifier's suggested ₩103,342mn is withdrawn).
-      size: "₩93,952mn for May–Jun 2024 and ₩389,382mn for May–Dec 2024 after the close; ₩456,246mn in FY2025 (subsidiary revenue). The H1 2024 report prints ₩197,294mn as revenue for the half under the label 결합기업의 수익 (combined entity); it was never updated.",
-      source: "H1 2024 report note 25 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240814001221; FY2024 note 38 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20250317000456; FY2025 note 1.3",
+      // OVERRIDE (ap-events skeptic, retry 2026-10-03; supersedes the earlier "shown only as printed, with its label"):
+      // the ₩197,294mn / ₩60,799mn printed under 사업결합이 기초에 발생하였다고 가정할 경우 결합기업의 수익 is NOT shown.
+      // The filing never states its period; it is repeated unchanged in the H1, 9M and FY2024 reports, under the FY
+      // label it is smaller than May–Dec post-close revenue (₩389,382mn), and its arithmetic fits the Jan–Apr
+      // pre-acquisition stub — so printing it as any period's revenue would assert what the filing does not say. No
+      // Jan–Apr figure is derived from it either (the history verifier's ₩103,342mn stays withdrawn). The size before
+      // the close is the disclosed FY2023 figure from the associate note (re-read: FY2024 report, 관계기업 요약재무정보,
+      // prior-year column — revenue 486,714, operating profit 164,038, net income 130,042).
+      size: "₩93,952mn for May–Jun 2024 and ₩389,382mn for May–Dec 2024 after the close; ₩456,246mn in FY2025 (subsidiary revenue). Before the close, as an associate: ₩486,714mn of revenue in FY2023.",
+      // The decks book it in the overseas regions too (1Q25 p.9: Americas up 79% with the COSRX consolidation effect;
+      // 4Q24 p.7: Other Asia), which confirms the IR lines' window.
+      source: "H1 2024 report note 25 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240814001221; FY2024 notes 38 and the associate note (FY2023 revenue) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20250317000456; FY2025 note 1.3; 1Q25 deck p.9 and 4Q24 deck p.7 (COSRX in the overseas regions)",
     },
     {
       id: "ap-japan-ir",
@@ -1200,6 +1231,11 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // OVERRIDE (ap-events skeptic, 2026-10-02): do NOT narrow to 4Q25–4Q26. The decks date only the one-off exit costs
       // (4Q25), not when Goutal's revenue stopped, and do not rule out wind-down sales in 2026; the whole of 2025 is
       // taken and the window stays 1Q25–4Q26 (the judged spec as written). Re-open if a later filing dates it.
+      // Confirmed by the retry (2026-10-03): no Q1/H1/Q3 report for 2024–2026 has a per-subsidiary revenue table, the
+      // Goutal entity itself was absorbed by Amorepacific Europe in 4Q23 (intra-group, ap-goutal-merger), and only the
+      // 4Q25 deck mentions the exit — so the quarter its revenue stopped cannot be pinned and the window is not
+      // narrowed. MAINTENANCE: if wind-down sales ran into 2026, the rule would extend past 4Q26; revisit before 3Q26+
+      // filings are added.
       date: { from: "2025-01-01", to: "2025-12-31" },
       precision: "year",
       markerQuarter: "2025-Q4",
@@ -1211,6 +1247,24 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       text: "The Goutal fragrance business was terminated in 2025: the 4Q25 deck books one-off costs, including personnel costs, from exiting it, in the Western Region. No filing or deck says when its revenue stopped or how large it was in 2025; it is described as a termination, not a sale.",
       size: "Goutal revenue ₩12.3bn in FY2022 and ₩13.7bn in FY2023 (subsidiary summary); not shown separately for FY2024–FY2025 (inside Amorepacific Europe S.A.S., ₩60.7bn and ₩74.9bn)",
       source: `${IR}/2026/02/06/AP_4Q25_EN_vff.pdf p.3, p.8 (KR deck p.3, p.8: 구딸 사업 종료); FY2024 and FY2025 notes 1.3`,
+    },
+    {
+      id: "ap-goutal-korea",
+      marker: "G",
+      // Added by the ap-events skeptic (retry 2026-10-03, missed item): Goutal also sold in Korea through the parent —
+      // the FY2022 domestic cosmetics narrative names 구딸, and the separate related-party note shows the parent buying
+      // ₩1,497mn from Annick Goutal S.A.S in FY2022 (selling it ₩623mn). Re-read from the FY2022 KIND copy. A NOTE on
+      // the Korea lines, not a withholding: the parent's perimeter did not change, no Korea line is compared, and the
+      // Korean size is not disclosed.
+      date: { from: "2025-01-01", to: "2025-12-31" },
+      precision: "year",
+      markerQuarter: "2025-Q4",
+      lines: [`${P}.korea`, `${D}.korea`, `${I}.korea`],
+      kind: "note",
+      effect: "note",
+      label: "The Goutal exit may touch Korea too (products sold through the parent); size not disclosed",
+      text: "Goutal products were also sold in Korea through the parent: the FY2022 report names Goutal among its domestic cosmetics brands, and the parent bought ₩1,497mn of goods from Annick Goutal S.A.S. that year. How much of the 2025 exit falls in Korea is not disclosed.",
+      source: "FY2022 report II (domestic cosmetics) and separate note 34 (related-party transactions) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20230309001368",
     },
     {
       id: "ap-ir-2026-labels",

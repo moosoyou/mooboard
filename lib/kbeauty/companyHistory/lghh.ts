@@ -712,7 +712,8 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     // Skeptic-confirmed (lghh-lfl-local, 2026-10-02): Ginza Stefany group + Everlife group = 94.5% of FY2025 Japan
-    // (96.4% FY2024; above 100% FY2019–FY2023, which shows the ratio is not a composition).
+    // (96.4% FY2024; above 100% FY2019–FY2023, and about 109% on FY2018's standalone basis — the ratio is not a
+    // composition).
     notCompared:
       "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
     note: "Local subsidiaries: Ginza Stefany (with Toiletry Japan and FMG&MISSION, ex-Avon Japan, inside its group from FY2020) and Everlife.",
@@ -723,11 +724,12 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     // Skeptic-confirmed: Avon US 42.1%; + Avon Canada 47.2%; + The Creme Shop 57.5%; + Boinca 63.2% of FY2025 North
-    // America. The first clean comparison after the Avon US sale is 4Q27 by the rule (the spec's "3Q27" compares
+    // America. Adding LG H&H USA, the five exceed 100% in FY2020–FY2022 (104.0 / 107.4 / 103.3%), so the wording is
+    // ratio wording only ("entity revenue equal to"), never "mostly" or "x% of" (retry skeptic, 2026-10-03). The first clean comparison after the Avon US sale is 4Q27 by the rule (the spec's "3Q27" compares
     // against a 3Q26 that still holds July and August with Avon).
     notCompared:
       "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio. Avon US was sold on 2026-09-01 and the Avon Canada transfer is filed as planned, not completed, so the first comparison clear of the sale is 4Q27, or sooner if earlier periods are re-presented.",
-    note: "From Aug 2019 mostly Avon US and Canada, then Boinca (2021) and The Creme Shop (2022, which sources from China and Korea). LG H&H USA, selling the group's own brands, was 32.7% of FY2025 North America by entity revenue.",
+    note: "Acquired local businesses from Aug 2019: Avon US and Canada, then Boinca (2021) and The Creme Shop (2022, which sources from China and Korea). LG H&H USA, selling the group's own brands, had entity revenue equal to 32.7% of FY2025 North America; these ratios are not a composition (with all five entities they exceed 100% in FY2020–FY2022).",
   },
   {
     line: "europe",
@@ -760,7 +762,9 @@ const LINES: { line: string; label: string; comparator: Comparator; compared: bo
     comparator: { link: "none" },
     compared: false,
     notCompared: "Not compared: an undefined residual (0.2% of revenue).",
-    note: "Probably holds some Middle East sales (REACH/Euthymol rights from 2020); placement not stated. Labelled 기타 국가 from FY2023.",
+    // Retry (2026-10-03): "Probably holds" was a guess. What is filed: the 2020 REACH/Euthymol note names the Middle
+    // East and Africa, and Euthymol's rights are global; the table has no line for either.
+    note: "The REACH/Euthymol rights bought in 2020 cover the Middle East and Africa among other places, and the table has no line for either, so where those sales are booked is not stated. Labelled 기타 국가 from FY2023.",
   },
 ];
 
@@ -1109,7 +1113,10 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2022-Q2", to: "2023-Q2" },
       label: "The Creme Shop (US) 65% acquired 2022-06-10",
       text: "The Creme Shop, Inc. (US) was 65% acquired on 2022-06-10; it sources its products from China and Korea.",
-      size: "₩47,376mn in FY2022 from the close; ₩136,528mn FY2023 (entity revenue)",
+      // OVERRIDE (lghh-lfl-local skeptic, retry 2026-10-03): two filed FY2022 figures — note 5.2 entity revenue
+      // ₩47,376mn and the note 6.5 contribution since the close ₩46,701mn (re-read from the FY2022 copy). The note 5.2
+      // basis is used throughout, so it is named, and the other print is given.
+      size: "₩47,376mn in FY2022 from the close (subsidiary summary, note 5.2; the business-combination note gives ₩46,701mn); ₩136,528mn FY2023 (note 5.2)",
       source: `${DART("20230320000833")} consolidated notes 1 (*10) and 6`,
     },
     {
@@ -1224,7 +1231,9 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       withholds: { from: "2026-Q3", to: "2027-Q3" },
       label: "Avon US sold 2026-09-01",
       text: "The Avon Company (US) was sold to Stratford Worldwide on 2026-09-01 (final price USD 5,566,667); a USD 206.4m intra-group loan was converted to equity before the close. 2Q26 is the last quarter before the sale; watch 3Q26 for a discontinued-operation re-presentation of earlier North America.",
-      size: "The Avon Company ₩269,166mn FY2025 (42.1% of FY2025 North America by entity revenue)",
+      // Ratio wording (lghh-lfl-local skeptic, retry): entity revenue is not a subset of the region line — with LG H&H
+      // USA, the five North America entities exceed 100% of it in FY2020–FY2022 — so never "x% of North America".
+      size: "The Avon Company ₩269,166mn FY2025 (entity revenue equal to 42.1% of FY2025 North America)",
       source: "KIND acptno 20260824000386 (disposal decision) and 20260901000452 (correction, closing 2026-09-01)",
     },
     {
@@ -1238,7 +1247,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "note",
       label: "Avon Canada transfer filed as planned, not completed",
       text: "Avon Canada (100%, 2,008 shares) is to be transferred to Stratford for USD 1; both the disposal filing and its 2026-09-01 correction say 양도할 예정 (scheduled), and no completion was filed through 2026-10-02.",
-      size: "Avon Canada ₩32,778mn FY2025 (5.1% of FY2025 North America by entity revenue)",
+      size: "Avon Canada ₩32,778mn FY2025 (entity revenue equal to 5.1% of FY2025 North America)",
       source: "KIND acptno 20260824000386 and 20260901000452; KIND disclosure list Aug 1 – Oct 2, 2026",
     },
   ],

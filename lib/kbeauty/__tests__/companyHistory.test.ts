@@ -296,6 +296,14 @@ describe("declared histories: corrections present as overrides", () => {
     // No combined China + Other Asia line.
     expect(LG.views[0].lines.map((l) => l.id)).not.toContain("china_other_asia");
     expect(LG.views[0].lines.every((l) => !/\+/.test(l.label))).toBe(true);
+    // Local-subsidiary facts are entity-to-region ratios, never a composition ("mostly", "x% of … by entity revenue"):
+    // the North America entities exceed 100% of the line in FY2020–FY2022 (retry skeptic).
+    const na = byId(LG, "lghh.dart.north_america");
+    expect(na.note).not.toMatch(/mostly|by entity revenue/);
+    expect(na.note).toMatch(/entity revenue equal to 32\.7%/);
+    for (const id of ["lghh-avon-us-sale", "lghh-avon-canada"]) expect(ev(id).size, id).toMatch(/entity revenue equal to/);
+    expect(ev("lghh-creme-shop").size).toMatch(/note 5\.2.*₩46,701mn/);
+    expect(byId(LG, "lghh.dart.other").note).not.toMatch(/Probably/);
   });
 
   it("Kolmar: the pharma division sold at the revised ₩301.1bn, not the first-resolved ₩336.3bn", () => {
@@ -358,7 +366,10 @@ describe("declared histories: corrections present as overrides", () => {
     expect(ev("ap-goutal-exit").withholds).toEqual({ from: "2025-Q1", to: "2026-Q4" });
     expect(ev("ap-goutal-exit").label).toBe("Goutal business terminated (one-off costs booked 4Q25); the quarter its revenue stopped is not disclosed");
     expect(ev("ap-cosrx").size).toMatch(/₩93,952mn/);
-    expect(ev("ap-cosrx").size).toMatch(/₩197,294mn/);
+    // The 결합기업 figure (₩197,294mn) states no period and behaves like the Jan–Apr stub: never printed (retry
+    // skeptic). The size before the close is the disclosed FY2023 associate revenue.
+    expect(JSON.stringify(AP)).not.toMatch(/197,294|197294|60,799/);
+    expect(ev("ap-cosrx").size).toMatch(/₩486,714mn of revenue in FY2023/);
     expect(JSON.stringify(AP)).not.toMatch(/103,342|103342/); // no Jan–Apr figure derived from the pro-forma
     expect(ev("ap-cosrx").lines).toEqual(expect.arrayContaining(["amorepacific.dart.korea", "amorepacific.ir.korea"]));
     for (const { s } of ALL_SERIES) for (const p of s.points) expect(p.krwMn, `${s.id} ${p.q}`).not.toBe(379_200);
@@ -373,6 +384,28 @@ describe("declared histories: corrections present as overrides", () => {
     // Australia is never claimed for Asia.
     const asia = byId(AP, "amorepacific.dart.asia").comparator;
     expect(asia.link !== "none" && asia.outside).toMatch(/not stated/);
+  });
+
+  it("Amorepacific, retry corrections: intra-group share, Osulloc dated, Goutal in Korea noted, IR cross-border", () => {
+    const ev = (id: string) => AP.events.find((e) => e.id === id)!;
+    const parent = AP.views.find((v) => v.basis === "parent_separate")!;
+    // The parent's foreign lines are mostly intra-group, and the board says so (never "demand").
+    expect(parent.note).toMatch(/84% of FY2025 North America/);
+    expect(parent.note).toMatch(/not demand/);
+    expect(byId(AP, "amorepacific.parent.north_america").note).toMatch(/₩169,189mn in FY2025, equal to 84%.*₩60,916mn in H1 2026 \(86%\)/);
+    // Osulloc: a business transfer on 2019-10-01, Korea only; the rule's window is 4Q19–3Q20.
+    expect(ev("ap-osulloc").date).toEqual({ from: "2019-10-01", to: "2019-10-01" });
+    expect(ev("ap-osulloc").withholds).toEqual({ from: "2019-Q4", to: "2020-Q3" });
+    expect(ev("ap-osulloc").lines.every((l) => l.endsWith(".korea"))).toBe(true);
+    // Goutal's Korean sales: a note on the Korea lines, never a withholding, never on a compared line.
+    const gk = ev("ap-goutal-korea");
+    expect(gk.effect).toBe("note");
+    expect(gk.text).toMatch(/₩1,497mn/);
+    for (const id of gk.lines) expect(byId(AP, id).compared, id).toBe(false);
+    // The Goutal exit window stays the spec's (the revenue-stop quarter is not disclosed).
+    expect(ev("ap-goutal-exit").withholds).toEqual({ from: "2025-Q1", to: "2026-Q4" });
+    // IR Domestic holds cross-border sales into overseas markets.
+    expect(AP.views.find((v) => v.basis === "ir")!.note).toMatch(/booked in Domestic as cross-border/);
   });
 });
 
