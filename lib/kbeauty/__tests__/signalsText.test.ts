@@ -82,6 +82,14 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(r.notes.at(-1)).toMatch(/^Ownership map reviewed \d{1,2} [A-Z][a-z]{2} 20\d\d\.$/);
   });
 
+  it("puts 'among titled listings' after the presence it qualifies", () => {
+    const lane = apr.lanes.find((l) => l.node === "beauty" && l.market === "US")!;
+    const unbound = { ...apr, lanes: [{ ...lane, topListing: { ...lane.topListing!, bound: false } }] };
+    const text = companyShelfText("APR Corp", "brand", unbound).text;
+    expect(text).toMatch(/; its top listing was 52% of its rank-weighted presence among titled listings\./);
+    expect(text).not.toMatch(/among titled listings of its/);
+  });
+
   it("gives ODMs and the distributor one neutral sentence, an absent company one sentence, never a row of zeros", () => {
     expect(companyShelfText("Cosmax", "odm", null).text).toBe(NO_OWN_BRANDS);
     expect(companyShelfText("Silicon2", "distributor", null).text).toBe(NO_OWN_BRANDS);

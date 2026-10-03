@@ -294,6 +294,13 @@ const AP_IR = "https://www.apgroup.com/int/en/investors/amorepacific-corporation
  * basis and the measure on every line and nothing is compared across them.
  * Where a customer carries a different letter in each year's report, the
  * match rests on the identical comparative amount: inferred, not stated.
+ *
+ * A third, independent pass (2026-10-03) re-read every figure and confirmed
+ * them; it also checked each cited report's DART version list (2026-10-02):
+ * only Cosmecca H1 2025 and CLIO H1 2026 were amended, and the amended
+ * versions are the ones cited. Where a filing's own label and amount disagree
+ * (Cosmecca's '10% or more' row printing a 1.27% prior; Silicon2's '5% or
+ * more' footnote over smaller rows) the note says so rather than choosing.
  */
 const CUSTOMERS: Record<string, CustomerConcentration> = {
   apr: {
@@ -359,9 +366,16 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
       how: "stated",
       derived: "Printed ratio 0.1160. Check: ₩28,449,937k ÷ consolidated revenue ₩245,959,168,417 = 11.57%",
     },
-    prior: { state: "value", period: "H1 2025", pct: 19.2, krwMn: 40_785.9, how: "stated" },
+    prior: {
+      state: "value",
+      period: "H1 2025",
+      pct: 19.2,
+      krwMn: 40_785.9,
+      how: "stated",
+      derived: "Printed ratio 0.1920. Check: ₩40,785,876k ÷ consolidated revenue ₩211,970,485,800 = 19.24%",
+    },
     notes: [
-      "One customer, V사, at the ratio the note prints (0.1160 against 0.1920); the derived check on the filing's own revenue is 11.57%, so 11.6% is shown as stated.",
+      "One customer, V사, at the ratio the note prints (0.1160 against 0.1920); the derived checks on the filing's own revenue are 11.57% and 19.24%, so the printed ratios are shown as stated.",
       "The H1 2025 report also listed a second customer, Q사, at 10.5% of H1 2025 revenue; the H1 2026 comparative omits it, and whether it fell below 10% in H1 2026 is not stated.",
       "Parent basis (separate note 4): V사 14.3% against 22.0%, as printed.",
     ],
@@ -471,7 +485,7 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
     sources: [
       { what: "Boots UK ₩30,563mn, 4.08% of revenue", url: dart("20260814003895"), where: "H1 2026 half-year report, II.4 마. (주요 매출처)" },
       { what: "No external customer at 10% or more in H1 2026 or H1 2025", url: dart("20260814003895"), where: "H1 2026 half-year report, consolidated note 4(2); separate note 4(2)" },
-      { what: "Orien Trade Group ₩28,195mn, 5.52% of revenue (lists customers at 5% or more)", url: dart("20250814001307"), where: "H1 2025 half-year report, II.4 마." },
+      { what: "Orien Trade Group ₩28,195mn, 5.52% of revenue (the table's footnote says customers at 5% or more; it also lists smaller ones)", url: dart("20250814001307"), where: "H1 2025 half-year report, II.4 마." },
     ],
   },
   amorepacific: {
@@ -546,8 +560,8 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
     },
     prior: { state: "below_threshold", period: "H1 2025" },
     notes: [
-      "The table is labelled '당사 매출액' (the Company's revenue). It also sits in the consolidated note, where ₩51.2bn would be 12.45% of consolidated revenue (derived; the filing states no consolidated percentage).",
-      "The same customer bought ₩2,335,846,898 in H1 2025, 1.27% of parent revenue (derived); the H1 2025 report states no customer at 10% or more.",
+      "The row is labelled '당사 매출액 10% 이상 차지하는 고객1' (a customer at 10% or more of the Company's revenue). It also sits in the consolidated note, where ₩51.2bn would be 12.45% of consolidated revenue (derived; the filing states no consolidated percentage).",
+      "Under the same label the H1 2026 note prints this customer's H1 2025 purchases, ₩2,335,846,898 — 1.27% of H1 2025 parent revenue (derived), below the 10% its label states. The prior shown is the H1 2025 report's own statement: no customer at 10% or more.",
       "II.4 (5) says no customer reached 10% of consolidated revenue in either half, which the notes contradict; it repeats the H1 2025 wording.",
     ],
     sources: [

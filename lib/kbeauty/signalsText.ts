@@ -85,7 +85,9 @@ function topListingClause(l: LaneRead): string {
   const t = l.topListing;
   if (!t) return "";
   if (t.single) return "; all of it was one listing";
-  return `; its top listing was ${t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)} among titled listings`} of its rank-weighted presence`;
+  return t.bound
+    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted presence`
+    : `; its top listing was ${pct0(t.share)} of its rank-weighted presence among titled listings`;
 }
 
 /** The card's sentence for the company's largest lane, or why there is none. */
