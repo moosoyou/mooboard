@@ -438,7 +438,9 @@ describe("the templated sentences", () => {
     expect(line(LG, "dart_consolidated", "china").text.readsAs).toMatch(
       /^The latest quarter compared is 1Q25: LG H&H's China revenue (rose|fell) \d+\.\d% in USD in 1Q25 against 1Q24 \([+−]\d+\.\d% in KRW\); Korea's cosmetics exports to China (rose|fell|were unchanged)( \d+\.\d%)? over the same months — a difference of [+−]\d+\.\dpp\.$/,
     );
-    expect(LG.views[0].coverage).toBe("China and Other Asia were 14.5% of H1 2026 revenue on this basis (₩469.2bn of ₩3,234.0bn).");
+    expect(LG.views[0].coverage).toBe("China and Other Asia accounted for 14.5% of H1 2026 revenue on this basis (₩469.2bn of ₩3,234.0bn).");
+    // One line whose label is plural: the verb agrees whatever the label (live, 3 Oct: "Parent sales abroad was 7.2%").
+    expect(KM.views[0].coverage).toBe("Parent sales abroad accounted for 7.2% of H1 2026 revenue on this basis (₩55.6bn of ₩773.4bn).");
     expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
     expect(line(KM, "parent_separate", "revenue").text.limit).toBe(
       "More than 92% of Kolmar's revenue goes to Korea-located brand owners, who do the exporting; its link to customs data is indirect by construction.",

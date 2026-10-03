@@ -373,7 +373,7 @@ export interface HistoryViewFold {
   note: string;
   /** "filings through 2Q26 · exports through Aug 2026 · since 4Q17". */
   header: string;
-  /** "China and Other Asia were 14.5% of H1 2026 revenue (₩469.2bn of ₩3,234.0bn)." */
+  /** "China and Other Asia accounted for 14.5% of H1 2026 revenue on this basis (₩469.2bn of ₩3,234.0bn)." */
   coverage: string | null;
   lines: HistoryLineFold[];
 }
@@ -950,7 +950,11 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
   };
 }
 
-/** "China and Other Asia were 14.5% of H1 2026 revenue (₩469.2bn of ₩3,234.0bn)." */
+/**
+ * "China and Other Asia accounted for 14.5% of H1 2026 revenue on this basis
+ * (₩469.2bn of ₩3,234.0bn)." "Accounted for" agrees with one line or several, and
+ * with a label that is itself plural ("Parent sales abroad").
+ */
 function coverageText(record: CompanyHistoryRecord, view: HistoryView): string | null {
   const total = record.series.find((s) => s.id === view.total);
   if (!total) return null;
@@ -971,7 +975,7 @@ function coverageText(record: CompanyHistoryRecord, view: HistoryView): string |
   const a = parts.reduce((t, v) => t! + v!, 0)!;
   const period = n === 4 ? `FY${year}` : n === 2 ? `H1 ${year}` : n === 1 ? `1Q${String(year).slice(2)}` : `9M ${year}`;
   const names = listWords(view.lines.filter((l) => compared.some((s) => s.lineId === l.id)).map((l) => l.label.split(" (")[0].split(" / ")[0]));
-  return `${names} ${compared.length > 1 ? "were" : "was"} ${pct1(a / tot)} of ${period} revenue on this basis (${bn(a)} of ${bn(tot)}).`;
+  return `${names} accounted for ${pct1(a / tot)} of ${period} revenue on this basis (${bn(a)} of ${bn(tot)}).`;
 }
 
 /** One company's ten-year history: every view, every line, both measures. */
