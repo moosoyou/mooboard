@@ -1,4 +1,4 @@
-import { andList, type ConcentrationRows } from "./companiesView";
+import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { largestLane, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
@@ -94,7 +94,7 @@ function topListingClause(l: LaneRead): string {
 export function companyShelfText(name: string, kind: CompanyKind, read: CompanyShelfRead | null): SignalText & { notes: string[] } {
   const notes: string[] = [];
   if (read?.companyId && COMPANY_SHELF_NOTES[read.companyId]) notes.push(COMPANY_SHELF_NOTES[read.companyId]);
-  if (read?.equityAccounted.length) notes.push(`Equity-accounted, not counted: ${andList(read.equityAccounted)}.`);
+  if (read?.equityAccounted.length) notes.push(stop(`Equity-accounted, not counted: ${andList(read.equityAccounted)}`));
   notes.push(`Ownership map reviewed ${dayMonthLabel(UNIVERSE_REVIEWED_ON)} ${UNIVERSE_REVIEWED_ON.slice(0, 4)}.`);
   const limit = COMPANY_SHELF_LIMIT;
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
@@ -243,7 +243,7 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
     `${where}, ${ge}${median1(l.counts.brands)} K-brands from ${ge}${median1(l.counts.owners ?? 0)} owners charted on the median day of the ${plural(l.window.days, "day")} read to ${dayMonthLabel(l.window.to)}; ` +
     `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`;
   if (l.incumbency.state === "ok") {
-    text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier${l.incumbency.censored ? ` (${l.incumbency.censored} since the first banked day, so "≥")` : ""}.`;
+    text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier${l.incumbency.censored ? ` (${l.incumbency.censored} of them since the first banked day, so they may have charted earlier)` : ""}.`;
   } else {
     text += ` Collected since ${dayMonthLabel(l.incumbency.since)}: too recent to count listings charted ${INCUMBENCY_DAYS} or more days.`;
   }

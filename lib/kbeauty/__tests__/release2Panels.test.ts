@@ -142,3 +142,16 @@ describe("Release 2 sections — hues", () => {
     for (const f of ["ExportsBreadth.tsx", "ExportsUnitValue.tsx"]) expect(C(f), f).not.toMatch(/tradable|TICKER_CHIP/);
   });
 });
+
+describe("Release 2 sections — widths", () => {
+  it("shows Who holds the K-beauty shelf as a table only from lg: at 768px its eight columns pushed the History panel 2px sideways", () => {
+    const s = C("ShelfConcentration.tsx");
+    expect(s).toMatch(/className="hidden lg:block"/);
+    expect(s).toMatch(/lg:hidden"/);
+    expect(s).not.toMatch(/\bmd:(?:block|hidden)\b/);
+  });
+
+  it("leaves one space before 'How this is counted →', not a space and a margin", () => {
+    for (const f of R2) expect(C(f), f).not.toMatch(/<AboutLink [^>]*className="[^"]*\bml-/);
+  });
+});

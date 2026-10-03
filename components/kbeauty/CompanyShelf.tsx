@@ -87,7 +87,7 @@ function Loaded({ e }: { e: CompanyEntry }) {
       )}
       <Notes notes={t.notes} />
       <p className="max-w-[110ch] text-label leading-snug text-text-faint">
-        <span className="font-semibold text-text-dim">Limit.</span> {t.limit} <AboutLink entry="signals" className="ml-1" />
+        <span className="font-semibold text-text-dim">Limit.</span> {t.limit} <AboutLink entry="signals" />
       </p>
     </div>
   );
@@ -106,7 +106,8 @@ function Notes({ notes }: { notes: string[] }) {
   );
 }
 
-const pct0 = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)}%`);
+/** A whole percent; a share that rounds to 0 but is not zero reads "<1%" — "0%" beside a listing on the ladder would read as absent (Amorepacific, Spain · Beauty, 0.1 slots a day). */
+const pct0 = (x: number | null | undefined) => (x == null ? "—" : x > 0 && x < 0.005 ? "<1%" : `${Math.round(x * 100)}%`);
 
 function Lanes({ lanes }: { lanes: LaneRead[] }) {
   return (

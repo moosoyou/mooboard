@@ -213,7 +213,7 @@ describe("R2.3 Who holds the K-beauty shelf", () => {
   it("reads counts, the top owner and incumbency for a shown lane; held lanes say so", () => {
     expect(laneConcentrationText(lanes[0]).text).toBe(
       // 23–29 Sep: APR 15 slots (MC1 7, MC2 6, AG1 2) of 36 K slots; on 29 Sep AN1, MC1, CX1 and EQ1, all there since 1 Aug.
-      "On Amazon US · Beauty, at least 4 K-brands from at least 4 owners charted on the median day of the 7 days read to 29 Sep; APR Corp held the most K-brand slots, 2.1 of 5.1 a day (42%). 4 of 4 listings on the latest ladder first charted 30 or more days earlier (4 since the first banked day, so \"≥\").",
+      "On Amazon US · Beauty, at least 4 K-brands from at least 4 owners charted on the median day of the 7 days read to 29 Sep; APR Corp held the most K-brand slots, 2.1 of 5.1 a day (42%). 4 of 4 listings on the latest ladder first charted 30 or more days earlier (4 of them since the first banked day, so they may have charted earlier).",
     );
     expect(laneConcentrationText(lanes[1]).text).toBe("On Amazon UK · Beauty: 8 banked days — shown from 14.");
     expect(laneConcentrationText(lanes[0]).limit).toBe(SHELF_CONCENTRATION_LIMIT);

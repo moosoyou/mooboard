@@ -25,6 +25,7 @@ import {
   rowModel,
   shortLineLabel,
   sparkGeometry,
+  stop,
   usdMn,
 } from "../companiesView";
 import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
@@ -102,6 +103,12 @@ describe("formatting", () => {
     expect(andList(["Europe", "Other"])).toBe("Europe and Other");
     expect(andList(["A", "B", "C"])).toBe("A, B and C");
     expect(ppNum(-11.23)).toBe("−11.2");
+  });
+
+  it("ends a sentence once, after a registered name that carries its own full stop", () => {
+    expect(stop("changed to APR Corp")).toBe("changed to APR Corp.");
+    expect(stop("changed to GOODAI GLOBAL INC.")).toBe("changed to GOODAI GLOBAL INC.");
+    expect(stop("Equity-accounted, not counted: VT Co.")).toBe("Equity-accounted, not counted: VT Co.");
   });
 
   it("names export regions for a sentence, with the article where English needs one", () => {

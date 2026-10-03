@@ -102,6 +102,15 @@ export function andList(xs: string[]): string {
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 }
 
+/**
+ * Ends a sentence once. Many registered names already end in a full stop
+ * ("GOODAI GLOBAL INC.", "VT Co.", "The Founders Inc."), and a sentence that
+ * closes on one must not print two.
+ */
+export function stop(s: string): string {
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
 /** Region names that read with "the" in a sentence ("exports to the United States"). */
 const WITH_THE = new Set(["US", "UK", "ME", "WORLD"]);
 
