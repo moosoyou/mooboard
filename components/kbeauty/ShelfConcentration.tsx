@@ -42,8 +42,8 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
         <p className="text-data text-text-dim">No market on this ladder has enough banked days for this block yet.</p>
       ) : (
         <>
-          {/* md and up: a table. */}
-          <div className="hidden md:block">
+          {/* lg and up: a table. At md its eight columns need ~750px and overflow the panel by a few pixels, so md keeps the cards. */}
+          <div className="hidden lg:block">
             <table className="w-full border-collapse text-left text-data">
               <caption className="sr-only">Who holds the K-beauty shelf, per market: counts, top owner and its share, change, and listings charted for a month or more</caption>
               <thead>
@@ -102,8 +102,8 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
             </table>
           </div>
 
-          {/* Below md: one card per market. */}
-          <ul className="space-y-2 md:hidden">
+          {/* Below lg: one card per market. */}
+          <ul className="space-y-2 md:grid md:grid-cols-2 md:gap-2 md:space-y-0 lg:hidden">
             {shown.map((l) => (
               <li key={l.market} className="rounded-lg border border-border bg-panel p-2.5 text-data">
                 <div className="flex items-baseline justify-between gap-2">
@@ -139,7 +139,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
       {/* Neutral: a ladder still accruing days is the collector working as declared. */}
       {held && <p className="mt-2 max-w-[110ch] text-label text-text-faint">{held}</p>}
       <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
-        <span className="font-semibold text-text-dim">Limit.</span> {SHELF_CONCENTRATION_LIMIT} <AboutLink entry="signals" className="ml-1" />
+        <span className="font-semibold text-text-dim">Limit.</span> {SHELF_CONCENTRATION_LIMIT} <AboutLink entry="signals" />
       </p>
     </section>
   );
@@ -228,10 +228,14 @@ function Incumbency({ l }: { l: LaneConcentration }) {
   return (
     <span
       className="num text-label text-text"
-      title={i.censored ? `${i.censored} of them were already on the ladder on the first banked day, so their tenure is at least, not exactly, ${INCUMBENCY_DAYS} days` : undefined}
+      title={
+        i.censored
+          ? `${i.censored} of them were already on the ladder on the first banked day: they may have charted earlier, so their time on the ladder is a lower bound. The count is not affected — each has charted at least ${INCUMBENCY_DAYS} days either way.`
+          : undefined
+      }
     >
       {i.charted} of {i.of}
-      {i.censored > 0 && <span className="text-micro text-text-faint"> · {i.censored} on the first banked day, so ≥</span>}
+      {i.censored > 0 && <span className="text-micro text-text-faint"> · {i.censored} since the first banked day</span>}
     </span>
   );
 }

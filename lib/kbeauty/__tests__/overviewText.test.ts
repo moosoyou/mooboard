@@ -794,6 +794,16 @@ describe("Release 2: who holds the most K-brand slots", () => {
     const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
     expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: top K-brand owner changed from APR Corp to GOODAI GLOBAL INC.", caution: false }]);
   });
+
+  it("ends the line once when the new owner's registered name ends in a full stop", () => {
+    // Live, 3 Oct 2026: "Germany: top K-brand owner changed from APR Corp to GOODAI GLOBAL INC.." — two stops.
+    const day = (d: string): { place: Record<number, Place> } => ({
+      place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("AN1", "Anua toner") } : { 5: L("MC1", "medicube cream"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") },
+    });
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
+    const dotted = { ...h, owners: h.owners.map((o) => (o.name === "The Founders" ? { ...o, name: "The Founders Inc." } : o)) };
+    expect(ownerChangeLines(dotted, "2026-08-30T00:00:00Z").map((l) => l.text)).toEqual(["US: top K-brand owner changed from APR Corp to The Founders Inc."]);
+  });
 });
 
 describe("Release 2: the new Overview sentences use no banned word", () => {

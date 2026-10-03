@@ -25,6 +25,7 @@ import {
   rowModel,
   shortLineLabel,
   sparkGeometry,
+  stop,
   usdMn,
 } from "../companiesView";
 import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
@@ -102,6 +103,12 @@ describe("formatting", () => {
     expect(andList(["Europe", "Other"])).toBe("Europe and Other");
     expect(andList(["A", "B", "C"])).toBe("A, B and C");
     expect(ppNum(-11.23)).toBe("−11.2");
+  });
+
+  it("ends a sentence once, after a registered name that carries its own full stop", () => {
+    expect(stop("changed to APR Corp")).toBe("changed to APR Corp.");
+    expect(stop("changed to GOODAI GLOBAL INC.")).toBe("changed to GOODAI GLOBAL INC.");
+    expect(stop("Equity-accounted, not counted: VT Co.")).toBe("Equity-accounted, not counted: VT Co.");
   });
 
   it("names export regions for a sentence, with the article where English needs one", () => {
@@ -503,6 +510,43 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(rows("ifamily-sc").region).toMatchObject({ text: "No regional split disclosed", faint: true, bar: null });
     // Without a fold (not loaded yet) the compared share is left out, not guessed.
     expect(regionLine(driverById("lg-hnh")!, null).text).toBe("Largest region line: Korea 66% of H1 2026 revenue (H1 2025 68%) · export-linked 34%");
+  });
+
+  it("reads export-linked from each line's own flag, as the revenue table does — Silicon2's Canada and Other countries count", () => {
+    const s2 = driverById("silicon2")!;
+    // The revenue table calls these two "no comparator": exported, but no export region represents them.
+    for (const id of ["canada", "other"]) expect(s2.lines.find((l) => l.id === id), id).toMatchObject({ exportLinked: true, mapping: "none" });
+    // Everything but Korea (₩14.6bn of ₩749.2bn) is exported: 98%, not the 72% the mapped lines alone sum to.
+    const korea = s2.lines.find((l) => l.id === "korea")!;
+    expect(s2.lines.filter((l) => !l.exportLinked)).toEqual([korea]);
+    expect(Math.round((1 - korea.current / s2.total.current) * 100)).toBe(98);
+    expect(regionLine(s2, null).text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · export-linked 98%");
+    expect(rows("silicon2").region.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · export-linked 98% · compared 72%");
+    // d'Alba's Canada (₩8.8bn) is the same case: 72%, beside 70% compared.
+    expect(rows("dalba-global").region.text).toMatch(/ · export-linked 72% · compared 70%$/);
+  });
+
+  it("never prints an export-linked share below the compared share for a company whose lines are regions", () => {
+    for (const d of COMPANY_DRIVERS) {
+      if (d.kind === "odm" || d.regionalSplit === "not_disclosed") continue;
+      const m = rows(d.companyId).region.text.match(/ · export-linked (\d+)% · compared (\d+)%$/);
+      expect(m, d.companyId).not.toBeNull();
+      expect(Number(m![1]), d.companyId).toBeGreaterThanOrEqual(Number(m![2]));
+    }
+  });
+
+  it("names the parent basis where the lines are not consolidated — VT's regions are its IR deck's separate split", () => {
+    expect(COMPANY_DRIVERS.filter((d) => d.linesBasis).map((d) => d.companyId)).toEqual(["vt"]);
+    expect(driverById("vt")!.basis).toMatch(/Separate \(parent\) basis/);
+    const vt = rows("vt");
+    // Beside it, the customer line names its own (consolidated) basis.
+    expect(vt.customers.text).toMatch(/\(consolidated, unnamed\)/);
+    expect(vt.region.text).toBe("Largest region line: Japan 29% of H1 2026 parent revenue (H1 2025 41%) · export-linked 65% · compared 65%");
+    expect(vt.region.title).toContain("Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue.");
+    for (const id of ["apr", "silicon2", "lg-hnh", "cosmax"]) {
+      expect(rows(id).region.text, id).not.toMatch(/parent revenue/);
+      expect(rows(id).region.title, id).not.toMatch(/Parent \(separate\)/);
+    }
   });
 
   it("never counts an ODM's proxy line as export-linked — Genic books about 92% of revenue in Korea", () => {

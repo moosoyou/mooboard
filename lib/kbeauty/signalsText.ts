@@ -1,4 +1,4 @@
-import { andList, type ConcentrationRows } from "./companiesView";
+import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { largestLane, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
@@ -6,8 +6,8 @@ import { MARKETS } from "./marketplaces";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { dayMonthLabel, monthLabel } from "./tradePeriods";
-import { BREADTH_WINDOW, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
-import { WHY_TEXT } from "./tradeView";
+import { BREADTH_WINDOW, notDrawnWord, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
+import { WHY_TEXT, type Why } from "./tradeView";
 import { UNIVERSE_REVIEWED_ON } from "./universe";
 import { UNWEIGHED_MAX, type Movement } from "./trade";
 
@@ -85,14 +85,16 @@ function topListingClause(l: LaneRead): string {
   const t = l.topListing;
   if (!t) return "";
   if (t.single) return "; all of it was one listing";
-  return `; its top listing was ${t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)} among titled listings`} of its rank-weighted presence`;
+  return t.bound
+    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted presence`
+    : `; its top listing was ${pct0(t.share)} of its rank-weighted presence among titled listings`;
 }
 
 /** The card's sentence for the company's largest lane, or why there is none. */
 export function companyShelfText(name: string, kind: CompanyKind, read: CompanyShelfRead | null): SignalText & { notes: string[] } {
   const notes: string[] = [];
   if (read?.companyId && COMPANY_SHELF_NOTES[read.companyId]) notes.push(COMPANY_SHELF_NOTES[read.companyId]);
-  if (read?.equityAccounted.length) notes.push(`Equity-accounted, not counted: ${andList(read.equityAccounted)}.`);
+  if (read?.equityAccounted.length) notes.push(stop(`Equity-accounted, not counted: ${andList(read.equityAccounted)}`));
   notes.push(`Ownership map reviewed ${dayMonthLabel(UNIVERSE_REVIEWED_ON)} ${UNIVERSE_REVIEWED_ON.slice(0, 4)}.`);
   const limit = COMPANY_SHELF_LIMIT;
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
@@ -104,9 +106,12 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
     return { text: `${name}'s lanes have fewer than ${MIN_HISTORY_DAYS} days read in the last 30 days, so none is read yet: ${andList(held)}.`, limit, notes };
   }
   let text =
-    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of K-brand slots over ${plural(l.days, "day")} read, ` +
+    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slots over ${plural(l.days, "day")} read, ` +
     `across ${listingsPhrase(l)} (${l.durable} durable)${topListingClause(l)}.`;
-  if (l.floor) text += " Counts are floors: some slots carried no title.";
+  // The share is slot-days over ATTRIBUTED K-brand slot-days: an untitled slot
+  // is in neither, and may or may not be the company's, so the share is not a
+  // floor in either direction — only the counts are.
+  if (l.floor) text += " Counts are floors: some slots carried no title, and the share leaves them out.";
   return { text, limit, notes };
 }
 
@@ -131,6 +136,31 @@ const SLOT_TONE: Record<SlotClass, Tone> = {
 /** A direction-matrix dot: green / red / grey; amber hatch for unread or not comparable; an empty ring for a small base. */
 export function slotTone(c: SlotClass): Tone {
   return SLOT_TONE[c];
+}
+
+/** Why a bloc sits in the residual, as a reason clause for its tooltip. */
+const FOLDED_REASON: Record<Why, string> = {
+  unread: "not read in full for these months or a year earlier",
+  break: "not comparable — the series' definition changes inside the windows",
+  no_prior: "no year-earlier window on the axis",
+  small_base: WHY_TEXT.small_base,
+  no_weight: WHY_TEXT.no_weight,
+  incomplete: WHY_TEXT.incomplete,
+};
+
+/**
+ * A bloc folded into the residual, named by its own reason in the residual
+ * label's words (notDrawnWord) and the direction matrix's hues: amber for not
+ * read or not comparable, neutral for no prior on the axis — a standing fact,
+ * not a data caution. Never "not read" for every reason.
+ */
+export function foldedSlotText(s: { label: string; why?: Why }): { word: string; title: string; tone: Tone } {
+  const why: Why = s.why ?? "unread";
+  return {
+    word: notDrawnWord(why),
+    title: `${s.label}: ${FOLDED_REASON[why]}, so it is inside the residual`,
+    tone: why === "unread" || why === "break" || why === "no_prior" || why === "small_base" ? SLOT_TONE[why] : "neutral",
+  };
 }
 
 /** A contribution bar: green / red, grey under the pp flat band. */
@@ -213,7 +243,7 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
     `${where}, ${ge}${median1(l.counts.brands)} K-brands from ${ge}${median1(l.counts.owners ?? 0)} owners charted on the median day of the ${plural(l.window.days, "day")} read to ${dayMonthLabel(l.window.to)}; ` +
     `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`;
   if (l.incumbency.state === "ok") {
-    text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier${l.incumbency.censored ? ` (${l.incumbency.censored} since the first banked day, so "≥")` : ""}.`;
+    text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier${l.incumbency.censored ? ` (${l.incumbency.censored} of them since the first banked day, so they may have charted earlier)` : ""}.`;
   } else {
     text += ` Collected since ${dayMonthLabel(l.incumbency.since)}: too recent to count listings charted ${INCUMBENCY_DAYS} or more days.`;
   }

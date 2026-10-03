@@ -26,7 +26,7 @@ export function CompanyConcentration({ e }: { e: CompanyEntry }) {
       <Line l={rows.region} what="Revenue lines" />
       <p className="max-w-[110ch] text-micro leading-snug text-text-faint">{rows.footnote}</p>
       <p className="max-w-[110ch] text-label leading-snug text-text-faint">
-        <span className="font-semibold text-text-dim">Limit.</span> {CONCENTRATION_LIMIT} <AboutLink entry="signals" className="ml-1" />
+        <span className="font-semibold text-text-dim">Limit.</span> {CONCENTRATION_LIMIT} <AboutLink entry="signals" />
       </p>
     </div>
   );

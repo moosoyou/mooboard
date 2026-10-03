@@ -338,9 +338,16 @@ export function companyShelf(
   };
 }
 
-/** The lane the card's sentence reads: the shown lane with the most company slot-days (declared order on a tie). */
+/**
+ * The lane the card's sentence reads: the shown lane with the most company
+ * slots a READ DAY (declared order on a tie). Not the most slot-days: lanes
+ * have different numbers of days read inside the window (the Facial ladder's
+ * bank is younger than Beauty's), so a slot-day total would switch the
+ * sentence's lane as a younger bank fills, with nothing changed on the shelf.
+ * Mean slots a day is the same presence on a common footing.
+ */
 export function largestLane(r: CompanyShelfRead): LaneRead | null {
   let best: LaneRead | null = null;
-  for (const l of r.lanes) if (l.state === "shown" && (!best || l.slotDays > best.slotDays)) best = l;
+  for (const l of r.lanes) if (l.state === "shown" && l.meanSlots != null && (!best || l.meanSlots > best.meanSlots!)) best = l;
   return best;
 }

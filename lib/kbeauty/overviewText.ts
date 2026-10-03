@@ -1,4 +1,4 @@
-import { andList } from "./companiesView";
+import { andList, stop } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, type ShelfHistory } from "./history";
@@ -600,8 +600,7 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
     const before = topOwnerAsOf(h, m, seen);
     const now = topOwnerAsOf(h, m, latest);
     if (before && now && before.id !== now.id) {
-      // A legal name can end in its own full stop ("GOODAI GLOBAL INC."): one stop, not two.
-      out.push({ source: "shelf", text: `${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name.replace(/\.$/, "")}.`, caution: false });
+      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}`), caution: false });
     }
   }
   return out;

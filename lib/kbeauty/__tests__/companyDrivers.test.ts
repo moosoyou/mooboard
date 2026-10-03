@@ -587,6 +587,22 @@ describe("customer concentration, as filed (Release 2)", () => {
     expect(genicLine).not.toMatch(/the same customer under a different label/);
   });
 
+  it("footnotes where a filing's own label and amount disagree, and keeps each check beside a printed ratio", () => {
+    const c = (id: string) => driverById(id)!.customers;
+    // Cosmecca: the H1 2026 row labelled "10% or more" also prints the customer's H1 2025
+    // ₩2.3bn (1.27% of parent revenue); the prior stays the H1 2025 report's own statement.
+    const cosmecca = c("cosmecca").notes.join(" ");
+    expect(cosmecca).toMatch(/'당사 매출액 10% 이상 차지하는 고객1'/);
+    expect(cosmecca).toMatch(/₩2,335,846,898 .*1\.27% of H1 2025 parent revenue \(derived\).*below the 10% its label states/);
+    expect(c("cosmecca").prior.state).toBe("below_threshold");
+    // Silicon2: the 5% footnote is the table's claim, not a completeness guarantee.
+    const silicon2 = c("silicon2").sources.map((s) => s.what).join(" ");
+    expect(silicon2).not.toMatch(/\(lists customers at 5% or more\)/);
+    expect(silicon2).toMatch(/footnote says customers at 5% or more; it also lists smaller ones/);
+    // VT: both printed ratios carry the derived check on the same filing's revenue.
+    expect(c("vt").prior.derived).toMatch(/₩40,785,876k ÷ consolidated revenue ₩211,970,485,800 = 19\.24%/);
+  });
+
   it("keeps the prose figures in line with the structured field", () => {
     const manyo = driverById("manyo")!.caveats.join(" ");
     expect(manyo).toMatch(/20\.64% of H1 2026 revenue against 18\.09%/);

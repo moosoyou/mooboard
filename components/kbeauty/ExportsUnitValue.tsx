@@ -92,7 +92,7 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
             {table && <UnitTable rows={u.rows} />}
           </div>
           <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
-            <span className="font-semibold text-text-dim">Limit.</span> {UNIT_VALUE_LIMIT} <AboutLink entry="signals" className="ml-1" />
+            <span className="font-semibold text-text-dim">Limit.</span> {UNIT_VALUE_LIMIT} <AboutLink entry="signals" />
           </p>
         </>
       )}
