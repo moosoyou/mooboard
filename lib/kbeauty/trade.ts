@@ -563,7 +563,12 @@ export function tradeStatus(a: {
   source: "banked" | "fixture";
 }): TradeStatus {
   const expected = expectedLatest(a.now);
-  const lastRun = a.runs[0] ?? null;
+  // The newest run of the MONTHLY CYCLE. A history fill (a backfill with an
+  // --until before the newest published month, tradeRefresh.ts) writes its
+  // run row with no expected month; it says nothing about this month's
+  // release, and taken as the last run it would read as "not checked since"
+  // on a feed the cron had checked that morning.
+  const lastRun = a.runs.find((r) => r.expectedPeriod != null) ?? a.runs[0] ?? null;
   const next = a.latestBanked ? nextRelease(a.latestBanked, a.now) : null;
   const header = a.latestBanked
     ? `Korea Customs · FOB USD · monthly · through ${monthLabel(a.latestBanked)} · ${
