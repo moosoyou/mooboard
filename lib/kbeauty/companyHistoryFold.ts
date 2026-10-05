@@ -971,7 +971,9 @@ function coverageText(record: CompanyHistoryRecord, view: HistoryView): string |
   const a = parts.reduce((t, v) => t! + v!, 0)!;
   const period = n === 4 ? `FY${year}` : n === 2 ? `H1 ${year}` : n === 1 ? `1Q${String(year).slice(2)}` : `9M ${year}`;
   const names = listWords(view.lines.filter((l) => compared.some((s) => s.lineId === l.id)).map((l) => l.label.split(" (")[0].split(" / ")[0]));
-  return `${names} ${compared.length > 1 ? "were" : "was"} ${pct1(a / tot)} of ${period} revenue on this basis (${bn(a)} of ${bn(tot)}).`;
+  // "Parent sales abroad were …": a single line named for its sales is still plural.
+  const plural = compared.length > 1 || /\bsales\b/i.test(names);
+  return `${names} ${plural ? "were" : "was"} ${pct1(a / tot)} of ${period} revenue on this basis (${bn(a)} of ${bn(tot)}).`;
 }
 
 /** One company's ten-year history: every view, every line, both measures. */

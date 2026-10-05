@@ -169,14 +169,18 @@ function Plot({
 
   // X labels: the year at each first quarter, skipped when crowded; the last quarter at the right end.
   // Labels start at their slot's left edge (a year label is ~26px wide at 10px mono, the end label ~26px).
+  // A first slot that is not a first quarter (4Q17) is labelled as its quarter, and only when it fits before
+  // the first year: labelled "2017", it pushed "2018" out and the axis read 2017, 2019, 2020 at 1440px.
   const xl: { k: number; text: string }[] = [];
   let lastLeft = -Infinity;
   slots.forEach((s, k) => {
-    if (!(s.q.endsWith("Q1") || k === 0)) return;
+    if (!s.q.endsWith("Q1")) return;
     if (left(k) - lastLeft < 40) return;
     xl.push({ k, text: s.q.slice(0, 4) });
     lastLeft = left(k);
   });
+  if (!slots[0].q.endsWith("Q1") && (!xl.length || left(xl[0].k) - left(0) >= 34)) xl.unshift({ k: 0, text: slots[0].label.replace(/^4Q to /, "") });
+  lastLeft = xl.length ? left(xl[xl.length - 1].k) : -Infinity;
   const endText = slots[n - 1].label.replace(/^4Q to /, "");
   const showEnd = cx(n - 1) - lastLeft >= 60;
 
