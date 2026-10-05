@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { BREADTH_HATCH_LEGEND } from "../signalsText";
 import { buildTradePayload } from "../trade";
-import { breadthSeries } from "../tradeBreadth";
+import { breadthChartMonths, breadthSeries, hasBreadthReading } from "../tradeBreadth";
 import { syntheticCells } from "./companyFixtures";
 
 /**
@@ -33,7 +32,7 @@ describe("Release 2 sections — placement", () => {
       at('title="Destination × category"'),
       at("<ExportsUnitValue "),
       at("Seasonal overlay"),
-      at("Mix shift"),
+      at("<ExportsMixShift "),
       at("<ExportsDevices "),
       at(">Method</summary>"),
     ];
@@ -59,7 +58,8 @@ describe("Release 2 sections — placement", () => {
     const lines = s.indexOf("<LinesTable e={e} totals={totals} />");
     const conc = s.indexOf('<Fold title="Concentration"');
     const grid = s.indexOf('<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">');
-    const shelf = s.indexOf('<Fold title="On Amazon · last 30 days"');
+    // On Amazon's fold is CompanyShelf's own, so a company with no complete read has no empty fold.
+    const shelf = s.indexOf("<CompanyShelf e={e} wide={wide} />");
     // Release 3's link to the four names' 10-year card stays last in the card.
     const history = s.indexOf("10-year view →");
     expect(lines > -1 && history > -1).toBe(true);
@@ -84,7 +84,7 @@ describe("Release 2 sections — words", () => {
     expect(C("ExportsBreadth.tsx")).toContain('title="Breadth and concentration"');
     expect(C("ExportsUnitValue.tsx")).toContain('title="Volume and unit value"');
     expect(C("ShelfConcentration.tsx")).toContain(">Who holds the K-beauty shelf<");
-    expect(C("CompaniesPanel.tsx")).toContain('title="On Amazon · last 30 days"');
+    expect(C("CompanyShelf.tsx")).toContain('const FOLD_TITLE = "On Amazon · last 30 days";');
     expect(C("CompaniesPanel.tsx")).toContain('title="Concentration"');
   });
 
@@ -103,23 +103,22 @@ describe("Release 2 sections — words", () => {
   });
 });
 
-describe("Breadth · the hatch's legend", () => {
-  it("names both things the hatch is drawn for — never 'not read' for months that were read", () => {
-    // Live: Sheet masks around Oct 2019 — fourteen months read in full, hatched for the definition change, under a
-    // legend that said only "not read — never counted as falling".
-    expect(BREADTH_HATCH_LEGEND).toBe("not read in full, or not comparable (definition change)");
+describe("Breadth · months without a reading", () => {
+  it("draws no hatch and no legend for them: a month without a complete reading is a plain gap, and the chart starts at the first reading", () => {
     const s = C("ExportsBreadth.tsx");
-    // The count chart hatches a month whole for World unread AND for a definition change; both legends say so in the same words.
-    expect(s).toMatch(/if \(m\.state === "world_unread" \|\| m\.state === "break"\) \{\s*return <rect [^>]*fill=\{`url\(#bh-/);
-    expect(s.match(/\{BREADTH_HATCH_LEGEND\}/g)?.length).toBe(2);
-    expect(s).not.toMatch(/not read — never counted as falling/);
-    expect(s).toMatch(/<span className="text-caution">\{BREADTH_HATCH_LEGEND\}<\/span> — never counted as falling/);
-    // The months it is drawn for were read: every member of every slot, the category's code split inside the windows.
+    expect(s).not.toMatch(/BREADTH_HATCH_LEGEND|HatchPattern|UNREAD_HATCH|url\(#bh-|never counted as falling/);
+    expect(s).toMatch(/if \(!hasBreadthReading\(m\)\) return null;/);
+    // Sheet masks around Oct 2019: every member read, but the code split sits inside the windows — no reading there.
     const cells = syntheticCells("2018-01", "2021-09", { month: {} });
     const p = buildTradePayload({ cells, runs: [], now: new Date("2021-10-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2018-01" });
-    const broken = breadthSeries(p.bases.all, p.periods, "sheet_masks").filter((m) => m.state === "break");
+    const series = breadthSeries(p.bases.all, p.periods, "sheet_masks");
+    const broken = series.filter((m) => m.state === "break");
     expect(broken.length).toBeGreaterThan(0);
-    expect(breadthSeries(p.bases.all, p.periods, "sheet_masks").some((m) => m.state === "world_unread")).toBe(false);
+    for (const m of broken) expect(hasBreadthReading(m), m.period).toBe(false);
+    expect(series.some((m) => m.state === "world_unread")).toBe(false);
+    // The chart's months start at the first reading, so the split's months before it are not an empty run on the axis.
+    const shown = breadthChartMonths(series);
+    expect(shown.length === 0 || hasBreadthReading(shown[0])).toBe(true);
   });
 });
 
@@ -189,10 +188,11 @@ describe("Release 2 sections — widths", () => {
     expect(s).toMatch(/`\$\{shortMonth\(m\.period\)\} ’\$\{String\(periodYear\(m\.period\)\)\.slice\(2\)\}`/);
     expect(s).toMatch(/const ticks = contributionTicks\(lo, hi, k\);/);
   });
-  it("keeps the shelf table's dates on one line beside a cell of ticker chips ('to 5' / 'Oct', 'since 20' / 'Sep' at 1440)", () => {
+  it("keeps the shelf table's window date on one line beside a cell of ticker chips ('to 5' / 'Oct' at 1440) — and prints no days-read count", () => {
     const s = C("ShelfConcentration.tsx");
-    expect(s).toMatch(/<span className="num whitespace-nowrap text-text-dim">\s*\{l\.window\.days\} of 7 <span className="text-micro text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
-    expect(s).toMatch(/<span className="whitespace-nowrap text-micro">collected since \{dayMonthLabel\(i\.since\)\}<\/span>/);
+    expect(s).toMatch(/<span className="num block whitespace-nowrap text-micro font-normal text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
+    expect(s).toMatch(/<span className="num whitespace-nowrap text-micro text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
+    expect(s).not.toMatch(/l\.window\.days\} of 7|collected since/);
   });
 });
 

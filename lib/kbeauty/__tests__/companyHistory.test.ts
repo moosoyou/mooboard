@@ -196,7 +196,7 @@ describe("declared histories: words that stay true", () => {
   });
 
   it("scope LG H&H's 'no combined line' to the quarters the 2017–2020 events touch", () => {
-    expect(LG.notes).toContain("No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).");
+    expect(LG.notShown).toContain("No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).");
   });
 });
 

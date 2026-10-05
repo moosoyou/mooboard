@@ -758,7 +758,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // Release 3 review (2026-10-03): three parent-level transfers, not two — the FY2023 report's I.라 list adds the
       // 2023-08 Jincheon plant transfer (ap-jincheon) to the 2019-10 Osulloc and 2021-09 Estra ones.
       note:
-        "Amorepacific Corporation's own revenue (separate statements), by region. Most of each foreign line is sales to the company's own overseas subsidiaries — the related-party note puts sales to the US and Canadian subsidiaries at 84% of FY2025 North America — so this basis shows the parent's own sales, mostly within the group, not demand in the region. It also includes rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales: Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis (Goutal products the parent resold in Korea are). The parent's own perimeter changed three times: the Osulloc tea business was transferred out on 2019-10-01 (Korea only), Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22), and the Jincheon plant's green-tea production was transferred out on 2023-08-01 (Korea only, 3Q23–3Q24); comparisons spanning any of them are withheld. Korea includes duty-free sales: it is not domestic demand.",
+        "Amorepacific Corporation's own revenue (separate statements), by region. Most of each foreign line is sales to the company's own overseas subsidiaries — the related-party note puts sales to the US and Canadian subsidiaries at 84% of FY2025 North America — so this basis shows the parent's own sales, mostly within the group, not demand in the region. It also includes rent, services and royalties (about 2–4% of the total in FY2019–FY2025), and it excludes the consolidated subsidiaries' own sales: Tata Harper, COSRX and Goutal are subsidiaries, so their arrivals and exits are not in this basis (Goutal products the parent resold in Korea are). The parent's own perimeter changed three times: the Osulloc tea business was transferred out on 2019-10-01 (Korea only), Estra was merged into it on 2021-09-01 (every line, 3Q21–3Q22), and the Jincheon plant's green-tea production was transferred out on 2023-08-01 (Korea only, 3Q23–3Q24); no comparison spans any of them. Korea includes duty-free sales: it is not domestic demand.",
       lines: [
         { id: "asia", label: "Asia (아시아)", series: [`${P}.asia`] },
         { id: "north_america", label: "North America (북미)", series: [`${P}.north_america`] },
@@ -851,7 +851,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       },
       buckets: ALL,
       compared: true,
-      note: "Everything outside Korea, Asia and North America. Small for most of the decade, so many quarters fall under the small-base bar and show no rate.",
+      note: "Everything outside Korea, Asia and North America.",
       throughQuarter: "2026-Q2",
       points: PARENT_OTHER,
       anchors: PARENT_OTHER_ANCHORS,
@@ -1015,7 +1015,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       comparator: { link: "market", mapping: "composite", regions: ["EU27", "UK", "ME"], outside: "Africa and non-EU Europe (Rest of world); Russia is not placed" },
       buckets: ALL,
       compared: true,
-      listedOnly: "One like-for-like quarter (1Q24): COSRX from May 2024 and the Goutal exit in 2025 withhold every later one.",
+      listedOnly: "One like-for-like quarter (1Q24): COSRX from May 2024 and the Goutal exit in 2025 leave every later one not compared.",
       // OVERRIDE (ap-events skeptic, retry 2026-10-03): the Middle East's EMEA placement rests on the 1Q25 deck p.9
       // (Ramadan sets in the EMEA text) and the FY2023 DART narrative — not on the 4Q23 deck's p.14 footnote, which
       // concerns domestic operating profit.
@@ -1128,7 +1128,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2021-Q3", to: "2022-Q3" },
       label: "Estra merged into the parent and Cosvision consolidated, 2021-09-01",
-      text: "On 2021-09-01 two subsidiaries of the holding company (Amorepacific Group) came into this company: Estra, a derma-cosmetics and health-functional-food maker, was merged into the parent, and Cosvision, a cosmetics manufacturer, became a wholly owned subsidiary by share exchange. Both were combinations under common control, booked at carrying amounts, and no earlier period was restated on either basis. Estra is in the parent-only and consolidated bases from that day, Cosvision (a subsidiary) in the consolidated one only. Neither filing splits their revenue by region, so every line is withheld.",
+      text: "On 2021-09-01 two subsidiaries of the holding company (Amorepacific Group) came into this company: Estra, a derma-cosmetics and health-functional-food maker, was merged into the parent, and Cosvision, a cosmetics manufacturer, became a wholly owned subsidiary by share exchange. Both were combinations under common control, booked at carrying amounts, and no earlier period was restated on either basis. Estra is in the parent-only and consolidated bases from that day, Cosvision (a subsidiary) in the consolidated one only. Neither filing splits their revenue by region, so no line is compared across it.",
       // Release 3 review (2026-10-03): ₩57,655mn is NOT Cosvision's FY2021 revenue. The same report's share-exchange
       // follow-up table (합병등 전후의 재무사항 비교표; 1차연도 = 2021, the year of the 2021-09-01 exchange) gives its 2021
       // actual revenue as ₩170,630mn, and FY2022's subsidiary summary and 2차연도 both give ₩162,411mn — so the
@@ -1323,10 +1323,12 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
   ],
   notes: [
     "Sizes of acquisitions and exits are printed beside the chart as facts; they are never netted out of any figure.",
-    "Korea is never set against exports: it has no destination.",
     "Innisfree and Etude are Amorepacific Holdings companies, not this company's brands; Innisfree products sold through this company's overseas subsidiaries are inside its overseas lines.",
     "One basis per chart: the DART note and the IR deck allocate the same revenue differently (DART Korea ₩1,197.0bn against IR Korea Business ₩1,237.2bn in H1 2026).",
-    "Not shown: the IR 2015–2022 regions and the 2023-geography IR Asia (another allocation of the same years), and the 2014–2016 DART taxonomy with China on its own (it predates the customs bank) — Reference tables only.",
+  ],
+  notShown: [
+    "Korea is never set against exports: it has no destination.",
+    "The IR 2015–2022 regions and the 2023-geography IR Asia (another allocation of the same years), and the 2014–2016 DART taxonomy with China on its own (it predates the customs bank).",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
   reviewed: "2026-10-03",

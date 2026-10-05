@@ -22,6 +22,7 @@ import {
   readsAs,
   regionsPhrase,
   rowCautions,
+  tabHasCaution,
   rowModel,
   shortLineLabel,
   sparkGeometry,
@@ -183,23 +184,21 @@ describe("market cells", () => {
   const read = (over: Partial<MarketRead>): MarketRead => ({ growth: null, weighted: false, groups: [], ...over });
 
   it("print a rate when there is one", () => {
-    expect(marketCellOf(read({ growth: 0.268 }))).toMatchObject({ value: 0.268, text: "+26.8%", caution: false });
+    expect(marketCellOf(read({ growth: 0.268 }))).toMatchObject({ value: 0.268, text: "+26.8%" });
   });
 
-  it("are amber when a read gap, a missing feed or a code change withholds them — and neutral for a small base", () => {
-    const w = (kind: "unread" | "unavailable" | "definition_break" | "small_base") => marketCellOf(read({ withheld: { kind, text: `why ${kind}`, gaps: ["EU-27: 26 of 27 read in May 2026"] } }));
-    expect(w("unread")).toMatchObject({ text: "withheld", caution: true, title: "why unread", gaps: ["EU-27: 26 of 27 read in May 2026"] });
-    expect(w("unavailable")).toMatchObject({ text: "not available", caution: true });
-    expect(w("definition_break")).toMatchObject({ text: "not comparable", caution: true });
-    expect(w("small_base")).toMatchObject({ text: "small base", caution: false });
+  it("are blank — no word, no amber — when the rate is not complete, whatever the reason", () => {
+    for (const kind of ["unread", "unavailable", "definition_break", "small_base"] as const) {
+      expect(marketCellOf(read({ withheld: { kind, text: `why ${kind}`, gaps: ["EU-27: 26 of 27 read in May 2026"] } })), kind).toEqual({ value: null, text: "", title: "" });
+    }
   });
 
-  it("say why a line is not compared, neutrally", () => {
+  it("are blank for a line not compared (its reason is in the Reference profile)", () => {
     const korea = by(FULL, "apr").fold.lines.find((l) => l.id === "korea")!;
-    expect(marketCell(korea)).toMatchObject({ text: "not compared", caution: false });
+    expect(marketCell(korea)).toEqual({ value: null, text: "", title: "" });
     const canada = by(FULL, "silicon2").fold.lines.find((l) => l.id === "canada")!;
-    expect(marketCell(canada)).toMatchObject({ text: "no comparator", caution: false });
-    expect(marketCell(canada).title).toMatch(/no export region represents it/);
+    expect(marketCell(canada).text).toBe("");
+    expect(canada.notCompared).toMatch(/no export region represents it/);
   });
 });
 
@@ -211,8 +210,7 @@ describe("the row", () => {
     expect(m.marketGrowth).toBe(e.fold.mix!.marketGrowth);
     expect(m.outgrowthPp).toBe(e.fold.mix!.outgrowthPp);
     expect(m.weights).toBe("at H1 2025 mix");
-    expect(m.linesText).toBe("1 of 1 line read");
-    expect(m.caution).toBe(false);
+    expect("linesText" in m).toBe(false);
     const g = rowModel(e).companyGrowth;
     expect(g.usd).toBe(e.fold.mix!.company.usd.growth);
     expect(g.scope).toMatch(/^Korea entity · \d+% of H1 2025 revenue$/);
@@ -221,73 +219,65 @@ describe("the row", () => {
     expect(g.usd! * 100).toBeCloseTo(m.marketGrowth! * 100 + m.outgrowthPp!, 9);
   });
 
-  it("withholds the mix in amber, counting the lines read and naming every gap", () => {
+  it("leaves the mix and outgrowth blank — no count of lines read, no amber — when a market is not fully read", () => {
     const e = by(PARTIAL, "silicon2");
-    const m = mixCell(e);
-    expect(m).toMatchObject({ state: "withheld", marketGrowth: null, outgrowthPp: null, reason: "Withheld", caution: true });
-    const cmp = e.fold.lines.filter((l) => l.compared);
-    const read = cmp.filter((l) => l.market?.growth != null).length;
-    expect(read).toBeLessThan(cmp.length);
-    expect(m.linesText).toBe(`${read} of ${cmp.length} lines read`);
-    expect(m.title).toMatch(/EU-27: 26 of 27 read in May 2026/);
-    // The company's own growth is still there: it is not what was unread.
+    expect(mixCell(e)).toEqual({ state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" });
+    // The company's own growth is still there: it is complete.
     expect(rowModel(e).companyGrowth.usd).not.toBeNull();
   });
 
-  it("is neutral, not amber, for a company that discloses no regional split", () => {
+  it("shows only the total for a company that discloses no regional split", () => {
     const e = by(FULL, "ifamily-sc");
-    expect(mixCell(e)).toMatchObject({ state: "not_disclosed", reason: "Regional split not disclosed", caution: false });
-    // No compared revenue, so no figure in the compared-growth column: the
-    // total sits on its own faint line, never in the column's place.
-    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "no regional split", usd: null, krw: null, total: e.fold.total.usd.growth, reason: null });
-    expect(nowcastCell(e.nowcast)).toMatchObject({ caution: false, sub: "no regional mix to weigh", value: null });
+    expect(mixCell(e).state).toBe("none");
+    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "", usd: null, krw: null, total: e.fold.total.usd.growth });
+    expect(nowcastCell(e.nowcast)).toBeNull();
     expect(rowCautions(e)).toEqual([]);
   });
 
-  it("says when the market is in but USD growth is not, in amber", () => {
+  it("leaves the USD figures out, with no chip, when a USD/KRW average is missing — KRW stays", () => {
     const p = payload({ fx: fxMap((label) => (label === "H1 2025" ? null : 1400)) });
     const e = by(p, "cosmax");
-    expect(mixCell(e)).toMatchObject({ state: "no_usd", caution: true, outgrowthPp: null });
-    expect(rowCautions(e).map((c) => c.label)).toContain("FX withheld");
-    expect(rowModel(e).companyGrowth.reason).toBe("USD/KRW average not available");
+    expect(mixCell(e).state).toBe("none");
+    expect(rowCautions(e)).toEqual([]);
+    const g = rowModel(e).companyGrowth;
+    expect(g.usd).toBeNull();
+    expect(g.krw).not.toBeNull();
+    expect(fxText(e.fold.fx.prior, "H1 2025")).toBeNull();
   });
 });
 
 describe("the quarter-so-far cell", () => {
-  it("reads its markets at the latest mix, with how many months are in", () => {
-    const c = nowcastCell(by(FULL, "cosmax").nowcast);
-    expect(c).toMatchObject({ head: "Q3 2026 so far", sub: "its markets · 2 of 3 months", caution: false });
+  it("names the months published first — 'Jul–Aug 2026 · 2 of 3 months of Q3' — and the value", () => {
+    const c = nowcastCell(by(FULL, "cosmax").nowcast)!;
+    expect(c).toMatchObject({ head: "Quarter so far", sub: "Jul–Aug 2026 · 2 of 3 months of Q3" });
     expect(c.value).toBe(by(FULL, "cosmax").nowcast!.marketGrowth);
     expect(c.title).toMatch(/A market reading, not a revenue estimate\./);
   });
 
-  it("is withheld in amber when a line's newest months are not fully read", () => {
-    // Germany unread for July 2026, inside Q3.
+  it("is blank when a month of the quarter is not fully read", () => {
+    // Germany unread for July 2026, inside Q3 (August, the board month, is read).
     const p = payload({ skip: (partner, _hs, period) => partner === "DE" && period === "2026-07" });
-    const c = nowcastCell(by(p, "silicon2").nowcast);
-    expect(c.caution).toBe(true);
-    expect(c.value).toBeNull();
-    expect(c.sub).toMatch(/^withheld · \d+ of \d+ lines read · 2 of 3 months$/);
-    expect(c.title).toMatch(/EU-27/);
+    expect(by(p, "silicon2").nowcast!.state).toBe("partial");
+    expect(nowcastCell(by(p, "silicon2").nowcast)).toBeNull();
   });
 
-  it("is amber when exports could not be read at all", () => {
-    expect(nowcastCell(null, "Export store could not be read: boom")).toMatchObject({ caution: true, sub: "exports not available", title: "Export store could not be read: boom" });
+  it("is blank when exports could not be read at all", () => {
+    expect(nowcastCell(null)).toBeNull();
   });
 });
 
-describe("row cautions — situational only", () => {
-  it("flag VT's derived shares, LG H&H's weak export links and CLIO's weak EMEA link", () => {
-    expect(rowCautions(by(FULL, "vt")).map((c) => c.label)).toContain("Derived shares");
-    expect(rowCautions(by(FULL, "lg-hnh")).map((c) => c.label)).toContain("2 weak export links");
-    expect(rowCautions(by(FULL, "clio")).map((c) => c.label)).toContain("Weak export link");
+describe("row cautions — the one must-not-miss caution only", () => {
+  it("flags no provenance: VT's derived shares, a composite line or a price note are not row chips", () => {
+    expect(rowCautions(by(FULL, "vt"))).toEqual([]);
+    expect(rowCautions(by(FULL, "lg-hnh"))).toEqual([]);
+    expect(rowCautions(by(FULL, "clio"))).toEqual([]);
   });
 
   it("flag nothing for an ODM read in full: the World proxy is the stated method, not a caution", () => {
     for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(rowCautions(by(FULL, id)), id).toEqual([]);
   });
 
-  it("flag a comparison that is composite only", () => {
+  it("flag a comparison that is composite only — and nothing for a missing price", () => {
     const d = testDriver([line("a", ["JP", "CN"], 10_000, 12_000), line("b", ["EU27", "UK"], 10_000, 11_000), line("korea", [], 10_000, 10_000)]);
     const p = buildCompaniesPayload({
       now: NOW,
@@ -296,16 +286,35 @@ describe("row cautions — situational only", () => {
       fx: fxMap(),
       prices: { result: null, failed: [] },
     });
-    const labels = rowCautions(p.companies[0]).map((c) => c.label);
-    expect(labels).toContain("Composite only");
-    expect(labels).toContain("Price not read");
+    expect(rowCautions(p.companies[0]).map((c) => c.label)).toEqual(["Composite only"]);
+    expect(tabHasCaution(p.companies)).toBe(true);
   });
 
-  it("flag a price read that failed, or a price caution from the fold", () => {
-    const p = payload({ prices: { result: null, error: "no KRX session calendar", failed: [] } });
-    expect(rowCautions(by(p, "apr"))).toContainEqual({ label: "Price not read", title: "no KRX session calendar" });
-    const flagged = { ...PRICES, members: PRICES.members.map((m) => (m.symbol === "114840.KQ" ? { ...m, flags: [{ kind: "break", caution: true, text: "An unadjusted corporate action." }] } : m)) } as unknown as EquityIndexResult;
-    expect(rowCautions(by(payload({ prices: { result: flagged, failed: [] } }), "ifamily-sc"))).toContainEqual({ label: "Price data note", title: "An unadjusted corporate action." });
+  it("explains amber in the legend only when the tab shows some: a composite chip, a composite-only row, a ±30% start", () => {
+    const parts = (lines: Parameters<typeof testDriver>[0]) =>
+      buildCompaniesPayload({
+        now: NOW,
+        drivers: [testDriver(lines)],
+        exports: { ctx: marketContext(syntheticCells("2025-01", "2026-08", GROWTH)), source: "banked", banner: null, state: "current", message: "", behind: false, readFailed: false },
+        fx: fxMap(),
+        prices: { result: null, failed: [] },
+      });
+    const direct = parts([line("a", ["JP"], 10_000, 12_000), line("korea", [], 10_000, 10_000)]);
+    expect(tabHasCaution(direct.companies)).toBe(false);
+    // One composite line beside a direct one: no row chip, but the line's chip is amber.
+    const mixed = parts([line("a", ["JP"], 10_000, 12_000), line("b", ["EU27", "UK"], 10_000, 11_000)]);
+    expect(rowCautions(mixed.companies[0])).toEqual([]);
+    expect(tabHasCaution(mixed.companies)).toBe(true);
+    // Live data has composites (APR, CLIO, Amorepacific), so the key stays there.
+    expect(tabHasCaution(FULL.companies)).toBe(true);
+  });
+
+  it("leaves a stale price's and a break-spanning period's excess out of the stock cell", () => {
+    const stale = { ...PRICES, members: PRICES.members.map((m) => (m.symbol === "114840.KQ" ? { ...m, flags: [{ kind: "stale", caution: true, text: "carried" }] } : m)) } as unknown as EquityIndexResult;
+    const e = by(payload({ prices: { result: stale, failed: [] } }), "ifamily-sc");
+    expect(e.stock.stale).toBe(true);
+    expect(e.stock.periods.every((p) => p.excessPp == null && p.stock == null)).toBe(true);
+    expect(rowCautions(e)).toEqual([]);
   });
 });
 
@@ -314,22 +323,22 @@ describe("the driver card's sentence", () => {
     expect(readsAs(by(FULL, "cosmax"))).toEqual(by(FULL, "cosmax").fold.readsAs);
   });
 
-  it("says what is withheld and that nothing is estimated, with the numbers that are in", () => {
+  it("keeps only the complete clauses when a market is not fully read — no word about what is missing", () => {
     const e = by(PARTIAL, "silicon2");
-    const t = readsAs(e).text;
-    expect(t).toMatch(/^Silicon2's compared revenue \(the lines with an export comparator\) rose \d+\.\d% in USD \(H1 2026 against H1 2025\)\. /);
-    expect(t).toMatch(/Market growth at its H1 2025 mix is withheld until every destination behind EU has been read; nothing is estimated in the meantime\.$/);
+    const t = readsAs(e)!.text;
+    expect(t).toMatch(/^Silicon2's compared revenue \(the lines with an export comparator\) rose \d+\.\d% in USD \(H1 2026 against H1 2025\)\.$/);
+    expect(t).not.toMatch(/withheld|estimated|not read/);
   });
 
-  it("says plainly that iFamily SC discloses no regional split", () => {
-    expect(readsAs(by(FULL, "ifamily-sc")).text).toMatch(/^iFamily SC discloses no regional revenue split, so there is no mix to weigh exports by\. Its total revenue (rose|fell) /);
+  it("reads iFamily SC's total revenue only", () => {
+    expect(readsAs(by(FULL, "ifamily-sc"))!.text).toMatch(/^iFamily SC's total revenue (rose|fell) \d+\.\d% in USD \(H1 2026 against H1 2025\)\.$/);
   });
 
   it("never carries a verdict word, for any company, complete or partial", () => {
     for (const p of [FULL, PARTIAL]) {
       for (const e of p.companies) {
         const r = readsAs(e);
-        expect(`${r.text} ${r.limit ?? ""}`, e.companyId).not.toMatch(VERDICT);
+        expect(`${r?.text ?? ""} ${r?.limit ?? ""}`, e.companyId).not.toMatch(VERDICT);
       }
     }
     expect(COMPANIES_LEDE).not.toMatch(VERDICT);
@@ -364,10 +373,11 @@ describe("compared revenue, never called the company's growth", () => {
     expect(comparedGrowthLabel(by(FULL, "cosmecca"))).toBe("Korea entities' revenue growth");
   });
 
-  it("keeps the FX reason for a withheld rate, and the total on its own line", () => {
+  it("leaves the USD growth out — no reason printed — when a USD/KRW average is missing", () => {
     const p = payload({ fx: fxMap((label) => (label === "H1 2025" ? null : 1400)) });
     const g = companyGrowthCell(by(p, "cosmax"));
-    expect(g).toMatchObject({ usd: null, total: null, reason: "USD/KRW average not available" });
+    expect(g).toMatchObject({ usd: null, total: null });
+    expect("reason" in g).toBe(false);
   });
 
   it("states in the lede that compared revenue is not total revenue", () => {
@@ -424,20 +434,17 @@ describe("the card's sum row", () => {
     expect(contributionTotals(by(FULL, "ifamily-sc").fold)).toBeNull();
   });
 
-  it("keeps the company side and withholds the market side when a line is unread", () => {
-    const t = contributionTotals(by(PARTIAL, "silicon2").fold)!;
-    expect(t.companyPp).not.toBeNull();
-    expect(t.marketPp).toBeNull();
-    expect(t.outgrowthPp).toBeNull();
+  it("is left out unless all three terms are complete", () => {
+    expect(contributionTotals(by(PARTIAL, "silicon2").fold)).toBeNull();
   });
 });
 
 describe("FX text", () => {
-  it("names the rate, the closes behind it and the source — or the reason it is withheld, in amber", () => {
+  it("names the rate, the closes behind it and the source — and is left out when the average was not read", () => {
     const s = SPANS[0];
-    expect(fxText(fxAt(1481.558, s), "H1 2026")).toEqual({ text: "H1 2026: ₩1,481.6 per US$, mean of 120 daily closes (Yahoo KRW=X).", caution: false });
-    expect(fxText(fxAt(null, s, "the period has not ended"), "H1 2026")).toEqual({ text: "H1 2026: withheld — the period has not ended", caution: true });
-    expect(fxText(null, "H1 2026").caution).toBe(true);
+    expect(fxText(fxAt(1481.558, s), "H1 2026")).toEqual({ text: "H1 2026: ₩1,481.6 per US$, mean of 120 daily closes (Yahoo KRW=X)." });
+    expect(fxText(fxAt(null, s, "the period has not ended"), "H1 2026")).toBeNull();
+    expect(fxText(null, "H1 2026")).toBeNull();
   });
 });
 
@@ -468,7 +475,8 @@ describe("every row can open its Reference profile", () => {
 
 // ─── Release 2: concentration as filed ──────────────────────────────────────
 
-import { TEN_PCT_FOOTNOTE, concentrationRows, customerLine, historyLinkText, regionLine } from "../companiesView";
+import { concentrationRows, customerLine, historyLinkText, regionLine } from "../companiesView";
+import { CONCENTRATION_LIMIT } from "../signalsText";
 import { historyRecord } from "../companyHistory";
 
 import { driverById } from "../companyDrivers";
@@ -494,38 +502,39 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
   };
 
   it("prints the largest customer with its basis, period, whether it is named, a derived mark and the prior", () => {
-    expect(rows("clio").customers.text).toBe("Largest customer: 35.7% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 31.6%");
-    expect(rows("clio").customers.bar).toBeCloseTo(0.3574, 6);
-    expect(rows("clio").customers.tick).toBeCloseTo(0.3158, 6);
-    expect(rows("clio").customers.derived[0]).toBe("H1 2026: ₩59,030,832k ÷ consolidated revenue ₩165,153,041,056 = 35.74%");
-    expect(rows("vt").customers.text).toBe("Largest customer: 11.6% of revenue, H1 2026 (consolidated, unnamed); H1 2025: 19.2%");
-    expect(rows("vt").customers.derived[0]).toMatch(/Printed ratio 0\.1160/);
+    expect(rows("clio").customers!.text).toBe("Largest customer: 35.7% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 31.6%");
+    expect(rows("clio").customers!.bar).toBeCloseTo(0.3574, 6);
+    expect(rows("clio").customers!.tick).toBeCloseTo(0.3158, 6);
+    expect(rows("clio").customers!.derived[0]).toBe("H1 2026: ₩59,030,832k ÷ consolidated revenue ₩165,153,041,056 = 35.74%");
+    expect(rows("vt").customers!.text).toBe("Largest customer: 11.6% of revenue, H1 2026 (consolidated, unnamed); H1 2025: 19.2%");
+    expect(rows("vt").customers!.derived[0]).toMatch(/Printed ratio 0\.1160/);
     // Silicon2's figure is the largest of the customers II.4 NAMES, per business unit: no more than that is claimed.
-    expect(rows("silicon2").customers.text).toBe("Largest named customer: 4.1% of revenue, H1 2026 (consolidated, Boots UK); H1 2025: 5.5% (Orien Trade Group)");
+    expect(rows("silicon2").customers!.text).toBe("Largest named customer: 4.1% of revenue, H1 2026 (consolidated, Boots UK); H1 2025: 5.5% (Orien Trade Group)");
     expect(driverById("silicon2")!.customers.measure).toBe("largest_named");
   });
 
   it("prints top-N shares as stated, approximate where the filing says so, named where it names them", () => {
-    expect(rows("cnc-intl").customers.text).toBe("Top three customers: about 24.5% of revenue, H1 2026 report (consolidated, unnamed); H1 2025 report: about 28.0%");
-    expect(rows("kolmar-korea").customers.text).toBe("Top five customers: 36.0% of revenue, H1 2026 report (parent, named in the filing); H1 2025 report: 34.2%");
-    expect(rows("kolmar-korea").customers.title).toContain("H1 2026 report: Atomy, Goodai Global, CJ Olive Young, The Pure Lab, The Founders");
+    expect(rows("cnc-intl").customers!.text).toBe("Top three customers: about 24.5% of revenue, H1 2026 report (consolidated, unnamed); H1 2025 report: about 28.0%");
+    expect(rows("kolmar-korea").customers!.text).toBe("Top five customers: 36.0% of revenue, H1 2026 report (parent, named in the filing); H1 2025 report: 34.2%");
+    expect(rows("kolmar-korea").customers!.title).toContain("H1 2026 report: Atomy, Goodai Global, CJ Olive Young, The Pure Lab, The Founders");
   });
 
   it("states the two absences in words — never a blank, never 0% — and prints no prior that was not disclosed", () => {
-    expect(rows("amorepacific").customers.text).toBe("No customer at 10% of revenue or more is disclosed (H1 2026); H1 2025 likewise");
-    expect(rows("dalba-global").customers.text).toBe("Largest customer: 10.1% of revenue, H1 2026 (consolidated, unnamed, derived); none at 10% or more in H1 2025");
-    expect(rows("dalba-global").customers.tick).toBeNull();
-    expect(rows("cosmecca").customers.text).toBe("Largest customer: 16.0% of revenue, H1 2026 (parent, unnamed, derived); none at 10% or more in H1 2025");
+    expect(rows("amorepacific").customers!.text).toBe("No customer at 10% of revenue or more is disclosed (H1 2026); H1 2025 likewise");
+    expect(rows("dalba-global").customers!.text).toBe("Largest customer: 10.1% of revenue, H1 2026 (consolidated, unnamed, derived); none at 10% or more in H1 2025");
+    expect(rows("dalba-global").customers!.tick).toBeNull();
+    expect(rows("cosmecca").customers!.text).toBe("Largest customer: 16.0% of revenue, H1 2026 (parent, unnamed, derived); none at 10% or more in H1 2025");
+    // Nothing recorded: the line is left out, never "Customers: not recorded".
     const nr = customerLine({ ...driverById("cosmax")!.customers, current: { state: "not_recorded", period: "H1 2026" }, prior: { state: "not_recorded", period: "H1 2025" } });
-    expect(nr).toMatchObject({ text: "Customers: not recorded", faint: true, bar: null, tick: null });
+    expect(nr).toBeNull();
   });
 
   it("prints the largest disclosed region line, export-linked and compared shares", () => {
-    const apr = rows("apr").region;
+    const apr = rows("apr").region!;
     expect(apr.text).toMatch(/^Largest region line: \S.* \d+% of 2Q26 revenue \(2Q25 \d+%\) · 2Q26: export-linked \d+% · compared \d+% \(2Q25 \d+%\)$/);
-    expect(rows("ifamily-sc").region).toMatchObject({ text: "No regional split disclosed", faint: true, bar: null });
+    expect(rows("ifamily-sc").region).toBeNull();
     // Without a fold (not loaded yet) the compared share is left out, not guessed.
-    expect(regionLine(driverById("lg-hnh")!, null).text).toBe("Largest region line: Korea 66% of H1 2026 revenue (H1 2025 68%) · H1 2026: export-linked 34%");
+    expect(regionLine(driverById("lg-hnh")!, null)!.text).toBe("Largest region line: Korea 66% of H1 2026 revenue (H1 2025 68%) · H1 2026: export-linked 34%");
   });
 
   it("names the period of every share, and prints the prior compared share the identity's 'Covers x%' states", () => {
@@ -533,12 +542,12 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     for (const id of ["apr", "silicon2", "amorepacific", "lg-hnh", "clio"]) {
       const d = driverById(id)!;
       const fold = companiesPayload().companies.find((c) => c.companyId === id)!.fold;
-      const t = rows(id).region.text;
+      const t = rows(id).region!.text;
       expect(t, id).toContain(` · ${d.current.label}: export-linked `);
       expect(t, id).toContain(` · compared ${Math.round(fold.mix!.coverage.current * 100)}% (${d.prior.label} ${Math.round(fold.mix!.coverage.prior * 100)}%)`);
       expect(fold.readsAs!.limit, id).toContain(`Covers ${Math.round(fold.mix!.coverage.prior * 100)}% of ${d.prior.label} revenue.`);
     }
-    expect(rows("apr").region.text).toMatch(/ · 2Q26: export-linked 92% · compared 92% \(2Q25 77%\)$/);
+    expect(rows("apr").region!.text).toMatch(/ · 2Q26: export-linked 92% · compared 92% \(2Q25 77%\)$/);
   });
 
   it("puts a line's share on the revenue bar's basis where an elimination line exists — never a gross line over net revenue", () => {
@@ -547,13 +556,13 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     const cosmax = driverById("cosmax")!;
     const parent = cosmax.lines.find((l) => l.id === "parent")!;
     expect(Math.round((parent.current / cosmax.total.current) * 100)).toBe(64);
-    expect(rows("cosmax").region.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(65% of H1 2025 revenue\)$/);
-    expect(rows("kolmar-korea").region.text).toMatch(/^Largest disclosed line: Korea parent 47% of H1 2026 revenue before eliminations /);
+    expect(rows("cosmax").region!.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(65% of H1 2025 revenue\)$/);
+    expect(rows("kolmar-korea").region!.text).toMatch(/^Largest disclosed line: Korea parent 47% of H1 2026 revenue before eliminations /);
     let checked = 0;
     for (const d of COMPANY_DRIVERS) {
       if (d.regionalSplit === "not_disclosed") continue;
       const fold = companiesPayload().companies.find((c) => c.companyId === d.companyId)!.fold;
-      const r = concentrationRows(d, fold).region;
+      const r = concentrationRows(d, fold).region!;
       const bar = mixBar(fold, "current");
       const top = [...bar.segments].sort((a, b) => b.share - a.share)[0];
       if (!d.lines.some((l) => l.current < 0)) {
@@ -575,7 +584,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
   it("brackets the identity's own 'Covers x%' on every card — an ODM with an elimination line included", () => {
     // Live, Cosmax read "compared 56% (H1 2025 55%)" — the bar's gross basis — beside "Covers 65% of H1 2025
     // revenue" and the table's "Korea entity · 65% of H1 2025 revenue": two H1 2025 compared shares, 10pp apart.
-    expect(rows("cosmax").region.text).toContain(" · compared 56% (65% of H1 2025 revenue)");
+    expect(rows("cosmax").region!.text).toContain(" · compared 56% (65% of H1 2025 revenue)");
     expect(companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold.readsAs!.limit).toContain("Covers 65% of H1 2025 revenue.");
     let elims = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -584,7 +593,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
       if (!fold.mix) continue;
       const covers = Math.round(fold.mix.coverage.prior * 100);
       expect(fold.readsAs!.limit, d.companyId).toContain(`Covers ${covers}% of ${d.prior.label} revenue.`);
-      const r = concentrationRows(d, fold).region;
+      const r = concentrationRows(d, fold).region!;
       if (d.lines.some((l) => l.current < 0)) {
         // The line's own shares are before eliminations; the bracket says its basis in the identity's words.
         expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(${covers}% of ${d.prior.label} revenue\\)$`));
@@ -606,17 +615,17 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     const korea = s2.lines.find((l) => l.id === "korea")!;
     expect(s2.lines.filter((l) => !l.exportLinked)).toEqual([korea]);
     expect(Math.round((1 - korea.current / s2.total.current) * 100)).toBe(98);
-    expect(regionLine(s2, null).text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98%");
-    expect(rows("silicon2").region.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98% · compared 72% (H1 2025 67%)");
+    expect(regionLine(s2, null)!.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98%");
+    expect(rows("silicon2").region!.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98% · compared 72% (H1 2025 67%)");
     // d'Alba's Canada (₩8.8bn) is the same case: 72%, beside 70% compared.
     // Its shares are before eliminations, so the bracket names its basis: the identity's "Covers 59% of H1 2025 revenue".
-    expect(rows("dalba-global").region.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(59% of H1 2025 revenue\)$/);
+    expect(rows("dalba-global").region!.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(59% of H1 2025 revenue\)$/);
   });
 
   it("never prints an export-linked share below the compared share for a company whose lines are regions", () => {
     for (const d of COMPANY_DRIVERS) {
       if (d.kind === "odm" || d.regionalSplit === "not_disclosed") continue;
-      const m = rows(d.companyId).region.text.match(/ · [^·:]+: export-linked (\d+)% · compared (\d+)% \([^)]+\)$/);
+      const m = rows(d.companyId).region!.text.match(/ · [^·:]+: export-linked (\d+)% · compared (\d+)% \([^)]+\)$/);
       expect(m, d.companyId).not.toBeNull();
       expect(Number(m![1]), d.companyId).toBeGreaterThanOrEqual(Number(m![2]));
     }
@@ -627,25 +636,25 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(driverById("vt")!.basis).toMatch(/Separate \(parent\) basis/);
     const vt = rows("vt");
     // Beside it, the customer line names its own (consolidated) basis.
-    expect(vt.customers.text).toMatch(/\(consolidated, unnamed\)/);
-    expect(vt.region.text).toBe("Largest region line: Japan 29% of H1 2026 parent revenue (H1 2025 41%) · H1 2026: export-linked 65% · compared 65% (H1 2025 68%)");
-    expect(vt.region.title).toContain("Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue.");
+    expect(vt.customers!.text).toMatch(/\(consolidated, unnamed\)/);
+    expect(vt.region!.text).toBe("Largest region line: Japan 29% of H1 2026 parent revenue (H1 2025 41%) · H1 2026: export-linked 65% · compared 65% (H1 2025 68%)");
+    expect(vt.region!.title).toContain("Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue.");
     for (const id of ["apr", "silicon2", "lg-hnh", "cosmax"]) {
-      expect(rows(id).region.text, id).not.toMatch(/parent revenue/);
-      expect(rows(id).region.title, id).not.toMatch(/Parent \(separate\)/);
+      expect(rows(id).region!.text, id).not.toMatch(/parent revenue/);
+      expect(rows(id).region!.title, id).not.toMatch(/Parent \(separate\)/);
     }
   });
 
   it("never counts an ODM's proxy line as export-linked — Genic books about 92% of revenue in Korea", () => {
     // The whole Korea parent, domestic sales included, is compared with World
     // exports only because onward destinations are not disclosed.
-    expect(regionLine(driverById("genic")!, null).text).toBe("Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · H1 2026: compared via a proxy 100%");
+    expect(regionLine(driverById("genic")!, null)!.text).toBe("Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · H1 2026: compared via a proxy 100%");
     // Cosmecca's consolidation adjustments (−₩34.2bn) put its shares on the bar's gross basis, as the bar says.
-    expect(regionLine(driverById("cosmecca")!, null).text).toBe("Largest disclosed line: Korea parent 68% of H1 2026 revenue before eliminations (H1 2025 53%) · H1 2026: compared via a proxy 76%");
-    expect(rows("genic").region.text).toMatch(/ · H1 2026: compared via a proxy 100% · compared \d+% \(H1 2025 \d+%\)$/);
-    expect(rows("genic").region.title).toMatch(/Compared via a proxy: .*not counted as export-linked\./);
+    expect(regionLine(driverById("cosmecca")!, null)!.text).toBe("Largest disclosed line: Korea parent 68% of H1 2026 revenue before eliminations (H1 2025 53%) · H1 2026: compared via a proxy 76%");
+    expect(rows("genic").region!.text).toMatch(/ · H1 2026: compared via a proxy 100% · compared \d+% \(H1 2025 \d+%\)$/);
+    expect(rows("genic").region!.title).toMatch(/Compared via a proxy: .*not counted as export-linked\./);
     for (const d of COMPANY_DRIVERS) {
-      const t = regionLine(d, null).text;
+      const t = regionLine(d, null)?.text ?? "";
       if (d.kind === "odm") {
         expect(t, d.companyId).toMatch(/^Largest disclosed line: /);
         expect(t, d.companyId).not.toMatch(/export-linked/);
@@ -659,23 +668,23 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
   it("prints export-linked beside the proxy clause when an entity has region-mapped lines too", () => {
     const d = driverById("cosmecca")!;
     const mixed = { ...d, lines: d.lines.map((l) => (l.id === d.lines[2].id ? { ...l, mapping: "direct" as const } : l)) };
-    expect(regionLine(mixed, null).text).toBe("Largest disclosed line: Korea parent 68% of H1 2026 revenue before eliminations (H1 2025 53%) · H1 2026: export-linked 8% · compared via a proxy 68%");
+    expect(regionLine(mixed, null)!.text).toBe("Largest disclosed line: Korea parent 68% of H1 2026 revenue before eliminations (H1 2025 53%) · H1 2026: export-linked 8% · compared via a proxy 68%");
   });
 
-  it("is neutral for every company — never amber, never green or red — and carries the 10% footnote", () => {
+  it("is neutral for every company — never amber, never green or red — with one Limit for the 10% rule", () => {
     for (const d of COMPANY_DRIVERS) {
       const r = concentrationRows(d, null);
-      expect(r.customers.tone, d.companyId).toBe("neutral");
-      expect(r.region.tone, d.companyId).toBe("neutral");
-      expect(r.footnote).toBe(TEN_PCT_FOOTNOTE);
-      expect(r.customers.text.length, d.companyId).toBeGreaterThan(10);
+      if (r.customers) expect(r.customers.tone, d.companyId).toBe("neutral");
+      if (r.region) expect(r.region.tone, d.companyId).toBe("neutral");
+      expect("footnote" in r).toBe(false);
+      if (r.customers) expect(r.customers.text.length, d.companyId).toBeGreaterThan(10);
     }
   });
 
-  it("states the 10% rule as what the notes must disclose — Silicon2's 4.1% and the top-N shares come from the business section", () => {
-    expect(rows("silicon2").customers.text).toMatch(/^Largest named customer: 4\.1% of revenue/);
-    expect(TEN_PCT_FOOTNOTE).toMatch(/^The notes must disclose a customer at 10% of revenue or more/);
-    expect(TEN_PCT_FOOTNOTE).toMatch(/the business section sometimes names smaller ones/);
-    expect(TEN_PCT_FOOTNOTE).not.toMatch(/only at 10%/);
+  it("states the 10% rule once, in the Limit — as what the notes must disclose", () => {
+    expect(rows("silicon2").customers!.text).toMatch(/^Largest named customer: 4\.1% of revenue/);
+    expect(CONCENTRATION_LIMIT).toMatch(/The notes must disclose a customer at 10% of revenue or more/);
+    expect(CONCENTRATION_LIMIT).toMatch(/'no customer at 10% or more' means none that large, not none/);
+    expect(CONCENTRATION_LIMIT).not.toMatch(/only at 10%/);
   });
 });

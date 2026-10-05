@@ -90,6 +90,18 @@ export function detailCoverage(rows: { rank: number; title?: string }[], total: 
   return { titled: rows.length - blind.length, total, blindBands: bands, partial: blind.length > 0 };
 }
 
+/**
+ * The Today view's Limit line, generated from the capture's own coverage:
+ * "Counts are floors: 9 of 100 slots on this ladder carry no title and are not
+ * attributed." Null when every slot carries a title (the counts are then not
+ * floors). Read from the ladder, never a fixed rank band.
+ */
+export function floorLine(c: DetailCoverage): string | null {
+  if (!c.partial) return null;
+  const untitled = c.total - c.titled;
+  return `Counts are floors: ${untitled} of ${c.total} slot${c.total === 1 ? "" : "s"} on this ladder carry no title and are not attributed.`;
+}
+
 export interface ShelfDiff {
   /** The full ladder, annotated — this is what the Billboard renders. */
   rows: ShelfRow[];

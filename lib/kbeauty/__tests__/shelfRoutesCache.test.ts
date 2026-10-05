@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { SHELF_CACHE_CONTROL } from "../cachePolicy";
-import { LADDERS_5MK, LADDERS_PRIOR } from "../fixtures/ladders5mk";
+import { LADDERS_5MK, LADDERS_PRIOR, ladderFixtureEnabled } from "../fixtures/ladders5mk";
 
 /**
  * Edge caching on the shelf read routes. The ladders route set no
@@ -37,12 +37,28 @@ describe("ladders route", () => {
     expect(res.headers.get("cache-control")).toBe(SHELF_CACHE_CONTROL);
   });
 
-  it("caches the fixture 200 too", async () => {
+  it("answers an empty store with no ladders — never the fixture unless KB_LADDER_FIXTURE=1 in development — cached", async () => {
     store.hasBankedData.mockResolvedValue(false);
     const res = await ladders();
     expect(res.status).toBe(200);
-    expect((await res.json()).source).toBe("fixture");
+    expect(await res.json()).toEqual({ latest: {}, prior: {}, source: "banked", capturedAt: null });
     expect(res.headers.get("cache-control")).toBe(SHELF_CACHE_CONTROL);
+  });
+
+  it("serves the fixture only with KB_LADDER_FIXTURE=1 outside production", async () => {
+    const env = { ...process.env };
+    try {
+      process.env.KB_LADDER_FIXTURE = "1";
+      store.hasBankedData.mockResolvedValue(false);
+      const res = await ladders();
+      expect((await res.json()).source).toBe("fixture");
+      expect(ladderFixtureEnabled({ KB_LADDER_FIXTURE: "1", NODE_ENV: "development" })).toBe(true);
+      expect(ladderFixtureEnabled({ KB_LADDER_FIXTURE: "1", NODE_ENV: "production" })).toBe(false);
+      expect(ladderFixtureEnabled({ KB_LADDER_FIXTURE: "1", NODE_ENV: "development", VERCEL_ENV: "production" })).toBe(false);
+      expect(ladderFixtureEnabled({ NODE_ENV: "development" })).toBe(false);
+    } finally {
+      process.env = env;
+    }
   });
 
   it("never caches a failed read", async () => {

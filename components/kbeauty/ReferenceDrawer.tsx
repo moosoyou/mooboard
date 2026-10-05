@@ -7,7 +7,10 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { todayIso } from "@/lib/kbeauty/localDate";
-import { ABOUT_THE_DATA } from "@/lib/kbeauty/aboutData";
+import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "@/lib/kbeauty/aboutData";
+import { useCompanies } from "@/lib/kbeauty/useCompanies";
+import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import {
   byTier,
   companySources,
@@ -365,7 +368,7 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
         <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Review by</dt>
         <dd className={`num ${past ? "text-caution" : "text-text-dim"}`}>{c.reviewBy ?? "no date set"}</dd>
 
-        {c.confidence !== "unresolved" && (
+        {c.confidence !== "unresolved" && (c.channelMateriality ?? "unassessed") !== "unassessed" && (
           <>
             <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Amazon channel</dt>
             <dd className="text-text-dim">
@@ -393,6 +396,9 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
           )}
         </dd>
       </dl>
+
+      {/* The 14 core names: the revenue lines not compared with exports, each with its declared reason. */}
+      <NotCompared companyId={c.id} />
 
       {/* The four names with a 10-year view: their whole filed history, every break and its source. */}
       {isHistoryCompany(c.id) && (
@@ -456,14 +462,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
         <p className="mt-2 text-label text-text-faint">
           Grouped by <b className="text-text-dim">owner</b>, brands nested underneath. A name opens its profile; a ticker opens its price chart.
         </p>
-        {(stale.size > 0 || quotesQ.isError || quotesQ.isPartial) && (
-          <p className="mt-1 text-label text-caution">
-            {stale.size > 0 && `${stale.size} mapping${stale.size === 1 ? "" : "s"} past review date — confidence downgraded. `}
-            {quotesQ.isError && "Quotes unavailable — prices not shown (the map itself is unaffected)."}
-            {quotesQ.isPartial &&
-              `Prices unavailable for ${quotesQ.missing.length} of ${tickers.length} names — those rows show no change (the map itself is unaffected).`}
-          </p>
-        )}
+        {stale.size > 0 && <p className="mt-1 text-label text-caution">{`${stale.size} mapping${stale.size === 1 ? "" : "s"} past review date — confidence downgraded.`}</p>}
       </div>
 
       {/* Never a silent cut: the count says how much of the map is on screen. */}
@@ -507,7 +506,7 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
   return (
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
-        One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing, no figure is estimated in its place, and a figure derived rather than printed says so, and how.
+        One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing or a figure is incomplete, it is left out — never estimated; each entry says what the board leaves out, and why.
       </p>
       <div className="mt-3 space-y-4">
         {ABOUT_THE_DATA.map((s) => (
@@ -535,10 +534,82 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
                   </ul>
                 </dd>
               </div>
+              {s.leavesOut.length > 0 && (
+                <div>
+                  <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">{LEAVES_OUT_HEADING}</dt>
+                  <dd className="mt-0.5">
+                    <ul className="list-disc space-y-0.5 pl-4 text-text-dim">
+                      {s.leavesOut.map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                    {s.id === "amazon" && <ShelfCoverage />}
+                  </dd>
+                </div>
+              )}
             </dl>
           </article>
         ))}
       </div>
     </section>
+  );
+}
+
+/**
+ * A core company's revenue lines that are exported but NOT compared, each
+ * with its declared reason (companyDrivers `notComparedWhy`, the register
+ * rule, or the generic one) — read from the Companies payload (the tab's own
+ * query), so it is the same record the tab folded. Nothing for a company
+ * outside the 14, or while the payload is not loaded.
+ */
+function NotCompared({ companyId }: { companyId: string }) {
+  const q = useCompanies();
+  const e = q.data?.companies.find((x) => x.companyId === companyId);
+  const lines = e?.fold.lines.filter((l) => l.exportLinked && !l.compared && l.notCompared) ?? [];
+  if (!lines.length) return null;
+  return (
+    <section aria-label="Not compared" className="mt-3 border-t border-border pt-3">
+      <h3 className="text-micro font-semibold uppercase tracking-wider text-text-faint">
+        Not compared with exports · {e!.fold.current.label} against {e!.fold.prior.label}
+      </h3>
+      <ul className="mt-1 space-y-1 text-label leading-snug">
+        {lines.map((l) => (
+          <li key={l.id} className="text-text-dim">
+            <span className="text-text">{l.label}</span>
+            <span className="block text-micro text-text-faint">{l.notCompared}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The Amazon entry's live coverage facts, which the Shelf · History view no
+ * longer prints on its face: the attributed share of banked slot-days, the
+ * untitled share by rank band, and the listed owners with no attributed slot
+ * in the window (a floor, not proof of absence). Read from the Beauty ladder's
+ * history (the Shelf tab's own query); nothing while it is not loaded.
+ */
+function ShelfCoverage() {
+  const q = useShelfHistory(SHELF_NODE);
+  const h = q.data;
+  if (!h || !h.window.dates.length) return null;
+  const present = new Set(h.owners.map((o) => o.id));
+  const absent = KBEAUTY_COMPANIES.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && !present.has(c.id));
+  const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
+      <li>
+        On the Beauty ladder, {h.window.first} to {h.window.last}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
+        <span className="num">{h.blindByBand["81-100"]}%</span>.
+      </li>
+      {absent.length > 0 && (
+        <li>
+          Listed owners with no attributed slot on any observed day, all markets, in the window (a floor, not proof of absence): {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
+        </li>
+      )}
+    </ul>
   );
 }

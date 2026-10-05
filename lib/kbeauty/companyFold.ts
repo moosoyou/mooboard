@@ -9,12 +9,13 @@ import {
 } from "./companyDrivers";
 import { niceDate, type EquityIndexResult, type PeriodId } from "./equityIndex";
 import type { FxAverage } from "./fx";
-import { MIX_NOTE_PP, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
-import { SMALL_BASE_USD, destinationSeries, indexCells, latestComplete, restOfWorldSeries, type CellSeries, type Index } from "./trade";
+import { MIX_NOTE_PP, NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
+import { SMALL_BASE_USD, boardMonth, destinationSeries, indexCells, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
-import { addMonths, makePeriod, monthLabel, periodRange, periodYear, quarterKey, type Period } from "./tradePeriods";
+import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, periodYear, quarterKey, type Period } from "./tradePeriods";
 import { REGIONS, WORLD, compositionChanges, membersAt, seriesLabel, type SeriesKey } from "./tradeRegions";
 import type { TradeCell, TradeVintage } from "./tradeTypes";
+import type { HistoryEvent } from "./companyHistory/types";
 
 /**
  * The Companies fold: each company's growth against the growth of the export
@@ -45,15 +46,19 @@ import type { TradeCell, TradeVintage } from "./tradeTypes";
  *  · outgrowth: company USD growth − market growth, in percentage points.
  *
  * WHAT IS NEVER DONE. A line whose market was not fully read — any member of
- * any mapped region unread for any month of either window — has its market
- * growth WITHHELD and named, never estimated; the mix is then withheld too,
- * rather than recomputed over the lines that remain (that would be a
- * different mix wearing the same name). No composite score, no regression on
- * a handful of quarters, no verdict: "outgrowth" is a difference, and the
- * sentences say "difference".
+ * any mapped region unread for any month of either window — has no market
+ * growth, never an estimate; the mix then has none either, rather than one
+ * recomputed over the lines that remain (that would be a different mix
+ * wearing the same name). The face shows neither; the Reference states the
+ * rule. A line whose window a declared acquisition, disposal or exit touches
+ * (the 10-year register, `applyRegister`) is not compared at all — the same
+ * like-for-like rule the 10-year view applies. No composite score, no
+ * regression on a handful of quarters, no verdict: "outgrowth" is a
+ * difference, and the sentences say "difference".
  *
  * THE NOWCAST is the same market arithmetic for the running quarter so far
- * (n of 3 months) at the company's CURRENT disclosed mix — the latest mix is
+ * (the months published, through the board month) at the company's CURRENT
+ * disclosed mix — the latest mix is
  * the best guess at the quarter being reported next. Its track record needs
  * no table for the MARKET side: the store is append-only and vintaged, so
  * `nowcastAsOf(date)` rebuilds exactly what the banked export vintages said
@@ -88,12 +93,23 @@ export interface MarketContext {
   idx: Index;
   periods: Period[];
   at: Map<Period, number>;
-  /** Newest month whose World all-cosmetics total is complete. */
-  latestComplete: Period | null;
+  /**
+   * The board month (trade.ts `boardMonth`): the newest month with World and
+   * every named partner read — the one "latest month" the Exports tab, the
+   * Overview, the Companies quarter so far and the 10-year running point share.
+   */
+  boardMonth: Period | null;
   cache: Map<string, CellSeries>;
 }
 
-export function marketContext(cells: TradeCell[]): MarketContext {
+/**
+ * `cells` indexed, with the board month decided from them — or, for a reader
+ * that reads only some partners (the 10-year route reads a company's mapped
+ * partners), from `opts.boardFrom`: recent cells of World and every named
+ * partner, read for that purpose alone. The board month is never decided on a
+ * partial partner set: World and every named partner, every line.
+ */
+export function marketContext(cells: TradeCell[], opts: { boardFrom?: TradeCell[] } = {}): MarketContext {
   const idx = indexCells(cells);
   let first: Period | null = null;
   let last: Period | null = null;
@@ -102,7 +118,7 @@ export function marketContext(cells: TradeCell[]): MarketContext {
     if (last == null || c.period > last) last = c.period;
   }
   const periods = first && last ? periodRange(first, last) : [];
-  return { idx, periods, at: new Map(periods.map((p, i) => [p, i])), latestComplete: latestComplete(idx), cache: new Map() };
+  return { idx, periods, at: new Map(periods.map((p, i) => [p, i])), boardMonth: boardMonth(opts.boardFrom ? indexCells(opts.boardFrom) : idx), cache: new Map() };
 }
 
 const ALL_BUCKET_DEFS = BASES.all.buckets;
@@ -352,7 +368,6 @@ export interface LineFold {
   mappingNote: string;
   regions: { key: SeriesKey; label: string }[];
   outside?: string;
-  weakLink?: string;
   derived?: string;
   note: string;
   exportLinked: boolean;
@@ -428,6 +443,61 @@ function months(span: MonthSpan): Period[] {
 
 export function isCompared(line: RevenueLine): boolean {
   return line.exportLinked && line.mapping !== "none" && line.regions.length > 0;
+}
+
+// ─── The register rule (one like-for-like rule with the 10-year view) ───────
+
+/** The last ISO day of a month. */
+function lastDayOf(p: Period): string {
+  const [y, m] = p.split("-").map(Number);
+  return `${p}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Does a declared event touch a comparison that runs from the first day of
+ * `window.from` to the last day of `window.to`? The 10-year view's rule
+ * (companyHistoryFold.ruleWithholds) on a month span: an event dated anywhere
+ * in its range that falls after the window's first day and on or before its
+ * last. An event on the very first day sits inside both perimeters, so it
+ * does not touch. Only `withhold` events count; a `note` never does.
+ */
+export function registerTouches(e: Pick<HistoryEvent, "date" | "effect">, window: { from: Period; to: Period }): boolean {
+  return e.effect === "withhold" && e.date.from <= lastDayOf(window.to) && e.date.to > `${window.from}-01`;
+}
+
+/** The register events that hold a line out of its company's comparison, oldest first. */
+export function registerHolds(driver: CompanyDriver, line: RevenueLine, events: readonly HistoryEvent[] | null | undefined): HistoryEvent[] {
+  if (!events?.length || !line.historySeries || !isCompared(line)) return [];
+  const window = { from: driver.prior.from, to: driver.current.to };
+  return events.filter((e) => e.lines.includes(line.historySeries!) && registerTouches(e, window)).sort((a, b) => (a.date.from < b.date.from ? -1 : 1));
+}
+
+/**
+ * The company's record with the register applied: a compared line whose
+ * window (prior.from to current.to) a declared `withhold` event on its
+ * history series touches is not compared — mapping `none`, no regions — and
+ * says why in `notComparedWhy`. Computed from the dates each time, so the rule
+ * lifts by itself once the window no longer contains the event. The 10-year
+ * chart already applies it; both views sit on one tab, so they never disagree.
+ */
+export function applyRegister(driver: CompanyDriver, events: readonly HistoryEvent[] | null | undefined): CompanyDriver {
+  if (!events?.length) return driver;
+  let changed = false;
+  const lines = driver.lines.map((line): RevenueLine => {
+    const hits = registerHolds(driver, line, events);
+    if (!hits.length) return line;
+    changed = true;
+    const what = hits.map((e) => `${e.label} (${e.size ?? "size not disclosed"})`).join("; ");
+    const rest = { ...line };
+    delete rest.outside;
+    return {
+      ...rest,
+      mapping: "none",
+      regions: [],
+      notComparedWhy: `Not compared for ${driver.current.label} against ${driver.prior.label}: ${what} — a declared perimeter change inside the window (the 10-year register), so the two periods are not like for like.`,
+    };
+  });
+  return changed ? { ...driver, lines } : driver;
 }
 
 function money(cur: number, prior: number): Money {
@@ -553,6 +623,12 @@ function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["reads
   return { text, limit };
 }
 
+/** Why an export-linked line is not compared: its declared reason, or the generic one. */
+export function notComparedReason(line: RevenueLine, disclosed: boolean): string {
+  if (line.notComparedWhy) return line.notComparedWhy;
+  return disclosed ? "Exported, but no export region represents it." : "No destination is disclosed for this revenue.";
+}
+
 /** One company's driver fold. */
 export function foldCompany(input: FoldInput): CompanyFold {
   const { driver, market, fx } = input;
@@ -615,14 +691,11 @@ export function foldCompany(input: FoldInput): CompanyFold {
       mappingNote: MAPPING_NOTE[line.mapping],
       regions: line.regions.map((k) => ({ key: k, label: seriesLabel(k) })),
       ...(line.outside ? { outside: line.outside } : {}),
-      ...(line.weakLink ? { weakLink: line.weakLink } : {}),
       ...(line.derived ? { derived: line.derived } : {}),
       note: line.note,
       exportLinked: line.exportLinked,
       compared: isCmp,
-      ...(line.exportLinked && !isCmp
-        ? { notCompared: disclosed ? "Exported, but no export region represents it." : "No destination is disclosed for this revenue." }
-        : {}),
+      ...(line.exportLinked && !isCmp ? { notCompared: notComparedReason(line, disclosed) } : {}),
       krw,
       usd,
       share: { prior: line.prior / driver.total.prior, current: line.current / driver.total.current },
@@ -684,7 +757,16 @@ export interface NowcastFold {
   weightsLabel: string;
   marketGrowth: number | null;
   lines: { id: string; label: string; weight: number; market: MarketRead }[];
-  state: "ok" | "partial" | "no_data" | "not_disclosed";
+  /**
+   *  · ok           every compared line's market was read for the months published;
+   *  · partial      a line's market was not fully read — no reading;
+   *  · no_lines     the company has no compared line (LG H&H while the LG Pra.L
+   *                 acquisition sits in its window) — no reading;
+   *  · no_data      no month of the quarter is banked;
+   *  · not_disclosed no regional split.
+   * Only `ok` carries a value; the face shows nothing for the others.
+   */
+  state: "ok" | "partial" | "no_lines" | "no_data" | "not_disclosed";
   gaps: string[];
   note: string;
 }
@@ -699,11 +781,12 @@ export function quarterMonths(q: string): Period[] {
 
 /**
  * Quarter-so-far market growth at the company's current mix: the months of
- * `quarter` (default: the quarter of the newest complete World month) that
- * are banked, against the same months a year earlier.
+ * `quarter` (default: the quarter of the board month) published through the
+ * board month, against the same months a year earlier — a complete fact for
+ * those months, never a projection of the quarter.
  */
 export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: string): NowcastFold {
-  const q = quarter ?? (ctx.latestComplete ? quarterKey(ctx.latestComplete) : null);
+  const q = quarter ?? (ctx.boardMonth ? quarterKey(ctx.boardMonth) : null);
   const base = {
     companyId: driver.companyId,
     quarter: q,
@@ -714,7 +797,7 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: str
   if (driver.regionalSplit === "not_disclosed") {
     return { ...base, months: 0, monthsIn: [], marketGrowth: null, lines: [], state: "not_disclosed", gaps: [], note: "No regional split is disclosed, so there is no mix to weigh exports by." };
   }
-  const monthsIn = q && ctx.latestComplete ? quarterMonths(q).filter((p) => p <= ctx.latestComplete!) : [];
+  const monthsIn = q && ctx.boardMonth ? quarterMonths(q).filter((p) => p <= ctx.boardMonth!) : [];
   if (!q || !monthsIn.length) {
     return {
       ...base,
@@ -724,11 +807,17 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: str
       lines: [],
       state: "no_data",
       gaps: [],
-      note: q ? `No month of ${q} is banked yet.` : "No month is banked yet.",
+      // The board month needs World and every named partner, every line: a month with cells but a partner
+      // still unread is "not read in full", never "not banked".
+      note: q ? `No month of ${q} is read in full yet.` : "No month is read in full yet.",
     };
   }
   const prior = monthsIn.map((p) => addMonths(p, -12));
   const compared = driver.lines.filter(isCompared);
+  const soFar = monthsSoFarLabel(monthsIn[monthsIn.length - 1]);
+  if (!compared.length) {
+    return { ...base, months: monthsIn.length, monthsIn, marketGrowth: null, lines: [], state: "no_lines", gaps: [], note: "No revenue line is compared, so there is no mix to weigh exports by." };
+  }
   const curSum = compared.reduce((s, l) => s + l.current, 0);
   const lines = compared.map((line) => ({
     id: line.id,
@@ -738,17 +827,16 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: str
   }));
   const bad = lines.filter((l) => l.market.withheld);
   const gaps = bad.map((l) => `${l.label}: ${l.market.withheld!.text}${(l.market.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
-  const span = monthsIn.length === 1 ? monthLabel(monthsIn[0]) : `${monthLabel(monthsIn[0])} to ${monthLabel(monthsIn[monthsIn.length - 1])}`;
   return {
     ...base,
     months: monthsIn.length,
     monthsIn,
-    marketGrowth: bad.length || !lines.length ? null : lines.reduce((s, l) => s + l.weight * l.market.growth!, 0),
+    marketGrowth: bad.length ? null : lines.reduce((s, l) => s + l.weight * l.market.growth!, 0),
     lines,
     state: bad.length ? "partial" : "ok",
     gaps,
     note:
-      `${q} so far: ${monthsIn.length} of 3 months (${span}) against the same months of ${periodYear(prior[0])}, ` +
+      `${soFar.text}: exports to the compared lines' regions against ${soFar.priorRange}, ` +
       `weighted by ${driver.current.label} revenue shares — the latest disclosed mix. A market reading, not a revenue estimate.`,
   };
 }
@@ -796,8 +884,15 @@ export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
  * on `date` to reproduce what was shown then (see the header).
  */
 export function nowcastAsOf(driver: CompanyDriver, vintages: TradeVintage[], date: string, quarter?: string): NowcastFold & { asOf: string } {
-  const n = nowcast(driver, marketContext(cellsAsOf(vintages, date)), quarter);
-  if (n.state === "no_data") n.note = `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+  const cells = cellsAsOf(vintages, date);
+  const n = nowcast(driver, marketContext(cells), quarter);
+  // "Nothing banked" only when no cell of the months read was banked by then; otherwise cells were banked but no
+  // month had World and every named partner read, every line (the board month) — say exactly that.
+  if (n.state === "no_data") {
+    n.note = cells.length
+      ? `No month${n.quarter ? ` of ${n.quarter}` : ""} was read in full (World and every named partner, every line) by the end of ${date} (KST).`
+      : `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+  }
   return { asOf: date, ...n };
 }
 
@@ -827,8 +922,10 @@ export interface StockExcess {
     /** stock − index, percentage points. */
     excessPp: number | null;
   }[];
-  /** Situational flags from the price fold (an unadjusted corporate action, a stale price). */
+  /** Situational flags from the price fold (an unadjusted corporate action, a stale price) — for the Reference, not the face. */
   cautions: string[];
+  /** The latest close is carried (no bar for several sessions): every period's figures are left out. */
+  stale?: boolean;
   /** The stock against its index over the 1Y window, both 100 at its start; null when not drawable. */
   spark: StockSpark | null;
   error?: string;
@@ -916,9 +1013,15 @@ export function stockExcess(result: EquityIndexResult | null, driver: CompanyDri
   const bench = result.benchmarks.find((b) => b.symbol === benchmark.symbol);
   const excluded = result.excluded.find((x) => x.symbol === driver.ticker);
   const error = excluded ? `Price history not usable: ${excluded.reason}` : !member ? "No price history was read." : bench?.error ? `${benchmark.label} not read: ${bench.error}` : undefined;
+  // FACTS ONLY. A carried close (no bar for several sessions) makes every
+  // period's change incomplete, and a period spanning a ±30% break compares
+  // two price bases: those figures are left out, not flagged.
+  const stale = (member?.flags ?? []).some((f) => f.kind === "stale");
+  const breakDates = member?.series?.breakDates ?? [];
   out.periods = EXCESS_PERIODS.map((id) => {
     const d = defs.find((p) => p.id === id);
-    const s = member?.returns[id] ?? null;
+    const spans = d?.from != null && d?.to != null && breakDates.some((x) => d.from! < x && x <= d.to!);
+    const s = stale || spans ? null : (member?.returns[id] ?? null);
     const b = bench && !bench.error ? bench.returns[id] : null;
     return {
       id,
@@ -931,6 +1034,7 @@ export function stockExcess(result: EquityIndexResult | null, driver: CompanyDri
       excessPp: s != null && b != null ? (s - b) * 100 : null,
     };
   });
+  if (stale) out.stale = true;
   out.cautions = (member?.flags ?? []).filter((f) => f.caution).map((f) => f.text);
   return error ? { ...out, error } : out;
 }
@@ -944,9 +1048,11 @@ export const COMPANIES_METHOD: string[] = [
   `Market growth at mix weights each compared line by its share of the compared revenue in the PRIOR period (base-period weights). The current-period-weight figure is shown only as a note when it differs by more than ${MIX_NOTE_PP}pp.`,
   "Outgrowth = compared revenue USD growth − market growth, in percentage points; with base-period weights the lines' contributions add up exactly to the compared totals.",
   "A line that spans several export regions is compared to their sum, so the sum's own country mix stands in for the company's — flagged as composite.",
-  "A line whose markets were not fully read is withheld and named, never estimated, and the mix is withheld with it.",
-  `A line under ${SMALL_LINE_LABEL} a month in the prior period shows its values but no growth rate (small base); it still counts in the mix.`,
-  "The nowcast is quarter-so-far market growth at the company's latest disclosed mix (current-period weights) — a market reading, not a revenue estimate.",
+  NOT_FULLY_READ_RULE,
+  REGISTER_RULE,
+  WEAK_LINK_RULE,
+  `A line under ${SMALL_LINE_LABEL} a month in the prior period shows its values but no growth rate; it still counts in the mix.`,
+  "The quarter so far is market growth for the months published, at the company's latest disclosed mix (current-period weights) — a market reading, not a revenue estimate.",
   "Excess return is the share price change minus its own exchange index's change (KOSPI for .KS, KOSDAQ for .KQ), in percentage points: split-adjusted closes, not dividend-adjusted, the same price basis as the Overview's K-beauty equal-weight line.",
 ];
 
@@ -1016,13 +1122,16 @@ export interface CompaniesParts {
   prices: { result: EquityIndexResult | null; error?: string; failed: string[] };
   /** Pin the nowcast quarter ("2026-Q3"); default: the running quarter. */
   quarter?: string;
+  /** The 10-year register's events by company (companyHistory/*.ts), applied to each record before it is folded (`applyRegister`). */
+  registers?: Map<string, readonly HistoryEvent[]>;
 }
 
 export const spanKey = (s: { from: Period; to: Period }) => `${s.from}..${s.to}`;
 
 export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
   const { drivers, exports: ex, fx, prices } = parts;
-  const companies: CompanyEntry[] = drivers.map((driver) => {
+  const companies: CompanyEntry[] = drivers.map((declared) => {
+    const driver = applyRegister(declared, parts.registers?.get(declared.companyId));
     const fold = foldCompany({
       driver,
       market: ex.ctx,
@@ -1064,7 +1173,7 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
     gaps,
     cacheKind,
     method: COMPANIES_METHOD,
-    exports: { source: ex.source, banner: ex.banner, state: ex.state, message: ex.message, latestBanked: ex.ctx?.latestComplete ?? null },
+    exports: { source: ex.source, banner: ex.banner, state: ex.state, message: ex.message, latestBanked: ex.ctx?.boardMonth ?? null },
     fx: [...fxSeen].map((k) => fx.get(k)).filter((f): f is FxAverage => !!f),
     prices: {
       asOf: prices.result?.asOf ?? null,

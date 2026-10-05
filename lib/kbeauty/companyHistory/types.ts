@@ -254,8 +254,10 @@ export interface CompanyHistoryRecord {
   header: string;
   /** A fixed limit sentence for every line without its own (`HistorySeries.limit`), where one applies to the whole company. */
   limit?: string;
-  /** Neutral standing notes (seasonality, what is not shown and why). */
+  /** Neutral standing notes about the method, printed on the card (seasonality, derived quarters, sizes never netted out). */
   notes: string[];
+  /** What the card does not show, and why — printed in the Reference's Long-run disclosure only, never on the card. */
+  notShown?: string[];
   /** When the figures were last re-derived from the filings. */
   reviewed: string;
   sources: { what: string; url: string; where?: string }[];

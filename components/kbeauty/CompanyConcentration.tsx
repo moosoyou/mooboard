@@ -15,16 +15,16 @@ import { ShareBar } from "./SignalBits";
  *
  * NEUTRAL BY RULE (lib/kbeauty/companiesView.ts): a high share is not a data
  * caution, so never amber, and not a movement, so never green or red. No
- * table column, no Overview presence, no sort across companies. A gap is
- * "Not recorded", faint — never a blank and never 0%.
+ * table column, no Overview presence, no sort across companies. A line with
+ * nothing recorded (no customer figure, no regional split) is left out —
+ * never a 0%; the 10% rule is stated once, in the Limit.
  */
 export function CompanyConcentration({ e }: { e: CompanyEntry }) {
   const rows = useMemo(() => concentrationRows(e.record, e.fold), [e]);
   return (
     <div className="space-y-2">
-      <Line l={rows.customers} what="Customers" />
-      <Line l={rows.region} what="Revenue lines" />
-      <p className="max-w-[110ch] text-micro leading-snug text-text-faint">{rows.footnote}</p>
+      {rows.customers && <Line l={rows.customers} what="Customers" />}
+      {rows.region && <Line l={rows.region} what="Revenue lines" />}
       <p className="max-w-[110ch] text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">Limit.</span> {CONCENTRATION_LIMIT} <AboutLink entry="signals" />
       </p>

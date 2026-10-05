@@ -440,7 +440,8 @@ describe("the nowcast", () => {
     // Current shares 0.75 / 0.25 (the base-period mix would give 30%).
     expect(n.marketGrowth).toBeCloseTo(0.75 * 0.2 + 0.25 * 0.4, 12);
     expect(n.state).toBe("ok");
-    expect(n.note).toMatch(/^2026-Q3 so far: 2 of 3 months \(Jul 2026 to Aug 2026\) against the same months of 2025, weighted by H1 2026 revenue shares/);
+    // The months published lead: a fact for those months, never a projection of the quarter.
+    expect(n.note).toMatch(/^Jul–Aug 2026 · 2 of 3 months of Q3: exports to the compared lines' regions against Jul–Aug 2025, weighted by H1 2026 revenue shares/);
   });
 
   it("can be pinned to a quarter", () => {
@@ -449,17 +450,32 @@ describe("the nowcast", () => {
     expect(n.months).toBe(3);
   });
 
-  it("is partial, named, when a line's newest month is not fully read", () => {
+  it("stops at the board month: a partner's newest month not read moves the quarter so far back a month", () => {
     const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-08", "2026-08"));
+    expect(n.monthsIn).toEqual(["2026-07"]);
+    expect(n.state).toBe("ok");
+  });
+
+  it("has no reading (partial) when an older month of the quarter is not fully read", () => {
+    const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-07", "2026-08"));
+    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
     expect(n.state).toBe("partial");
     expect(n.marketGrowth).toBeNull();
-    expect(n.gaps).toEqual([expect.stringMatching(/^Line jp: .* Japan: 0 of 1 read in Aug 2026\.$/)]);
+    expect(n.gaps).toEqual([expect.stringMatching(/^Line jp: .* Japan: 0 of 1 read in Jul 2026\.$/)]);
+  });
+
+  it("has a no_lines state — never 'ok' with no figure — when no line is compared", () => {
+    const none = testDriver([line("kr", [], 100_000, 120_000, "none")]);
+    const n = nowcast(none, ctxOf(g, undefined, "2026-08"));
+    expect(n.state).toBe("no_lines");
+    expect(n.marketGrowth).toBeNull();
+    expect(n.lines).toEqual([]);
   });
 
   it("says so when nothing of the quarter is banked", () => {
     const n = nowcast(d, ctxOf(g, undefined, "2026-06"), "2026-Q3");
     expect(n.state).toBe("no_data");
-    expect(n.note).toBe("No month of 2026-Q3 is banked yet.");
+    expect(n.note).toBe("No month of 2026-Q3 is read in full yet.");
   });
 
   it("knows its quarters", () => {
@@ -509,6 +525,20 @@ describe("nowcastAsOf — the track record from banked vintages", () => {
     const n = nowcastAsOf(d, vintages, "2026-09-30");
     expect(n.state).toBe("no_data");
     expect(n.note).toBe("Nothing had been banked by the end of 2026-09-30 (KST).");
+  });
+
+  it("says no month was read in full — not 'nothing banked' — when a named partner was banked only later", () => {
+    // Live, 4 Oct 2026: every month was banked except the Russia–Central Asia partners, first read on 5 Oct, so
+    // no month had World and every named partner — the board month the quarter so far stops at.
+    const late = new Set(["RU", "KZ"]);
+    const v = vintages.map((x) => (late.has(x.partner) ? { ...x, firstSeen: "2026-10-05" } : x));
+    const n4 = nowcastAsOf(d, v, "2026-10-04");
+    expect(n4.state).toBe("no_data");
+    expect(n4.note).toBe("No month was read in full (World and every named partner, every line) by the end of 2026-10-04 (KST).");
+    expect(n4.note).not.toMatch(/banked/);
+    expect(nowcastAsOf(d, v, "2026-10-04", "2026-Q3").note).toBe("No month of 2026-Q3 was read in full (World and every named partner, every line) by the end of 2026-10-04 (KST).");
+    // The next day the partners are in, and the quarter so far is there.
+    expect(nowcastAsOf(d, v, "2026-10-05").state).toBe("ok");
   });
 
   it("reads the months the reconstruction needs, with the year before", () => {

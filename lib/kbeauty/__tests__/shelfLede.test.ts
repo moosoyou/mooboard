@@ -115,8 +115,10 @@ describe("describeMovement wording", () => {
 
   it("handles a decline without editorialising", () => {
     expect(describeMovement({ ...base, netSkus: -2, falls: 3, exits: 2, markets: ["US"] })).toBe(
-      "-2 SKUs · 3 falling · 2 dropped across 1 market",
+      "−2 SKUs · 3 falling · 2 dropped across 1 market",
     );
+    // A true minus sign (U+2212) like the rest of the board, and a singular for one.
+    expect(describeMovement({ ...base, netSkus: -1, markets: ["US"] })).toBe("−1 SKU across 1 market");
   });
 
   it("says 'steady' when nothing changed", () => {

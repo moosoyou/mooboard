@@ -179,15 +179,21 @@ describe("the shelf markets", () => {
 describe("exports for the Overview", () => {
   const c = cube({ WORLD: 1.3, US: 1.2, JP: 0.9, CN: 1.15, UK: 1.005, TW: 0.95 }, { unread: { EU27: { from: "2026-08", missing: [10, 27] } } });
 
-  it("is the Exports tab's own lede — nothing re-derived", () => {
+  it("is the Exports tab's own lede — nothing re-derived; the two ends named only over every destination", () => {
     const d = demandRead(c.cube, c.periods, c.destinations)!;
     expect(d.lede.period).toBe("2026-08");
     expect(d.lede.world.usd).toBe(130_000_000);
     expect(d.lede.world.yoy.delta.pct).toBeCloseTo(0.3, 10);
-    expect(d.lede.fastest?.label).toBe("United States");
-    expect(d.lede.weakest?.label).toBe("Japan");
-    expect(d.lede.withheld.map((w) => w.key)).toEqual(["EU27"]);
+    // EU-27 not read: a ranking over ten of eleven is not a complete fact, so neither end is named.
+    expect(d.lede.fastest).toBeNull();
+    expect(d.lede.weakest).toBeNull();
+    expect(Object.keys(d.lede)).not.toContain("withheld");
     expect(d.destinations).toBe(11);
+    const full = cube({ WORLD: 1.3, US: 1.2, JP: 0.9, CN: 1.15, UK: 1.005, TW: 0.95 });
+    const f = demandRead(full.cube, full.periods, full.destinations)!;
+    expect(f.lede.fastest?.label).toBe("United States");
+    expect(f.lede.weakest?.label).toBe("Japan");
+    expect(f.lede.of).toBe(11);
   });
 
   it("reads a region's 3-month YoY at World's newest month, or the reason it has none", () => {
@@ -225,12 +231,8 @@ describe("the agreement rule", () => {
     for (const a of D) for (const b of D) expect(agreement(a, b), `${a}/${b}`).toBe(a === b ? "agree" : "diverge");
   });
 
-  it("is n/a whenever either side is missing or the shelf is split", () => {
-    for (const a of [...D, null]) {
-      expect(agreement(a, null)).toBe("na");
-      expect(agreement(a, "mixed")).toBe("na");
-    }
-    for (const b of D) expect(agreement(null, b)).toBe("na");
+  it("reads a split shelf as mixed — never agree or diverge", () => {
+    for (const a of D) expect(agreement(a, "mixed")).toBe("mixed");
   });
 
   it("combines several Amazon markets only when they point the same way", () => {
@@ -257,43 +259,47 @@ describe("the cross-check", () => {
   const rows = crossCheck(trade, shelf);
   const row = (k: string) => rows.find((r) => r.def.key === k)!;
 
-  it("reads the five markets in their fixed order, China on exports only", () => {
-    expect(rows.map((r) => r.def.label)).toEqual(["United States", "Japan", "EU-27", "United Kingdom", "China"]);
+  it("reads the four markets with an Amazon marketplace, in their fixed order — China has none, so no row", () => {
+    expect(CROSS_MARKETS.map((m) => m.label)).toEqual(["United States", "Japan", "EU-27", "United Kingdom"]);
     expect(CROSS_MARKETS.find((m) => m.key === "EU27")!.amazon).toEqual(["DE", "FR", "ES"]);
-    expect(row("CN").shelf).toEqual([]);
-    expect(row("CN")).toMatchObject({ read: "na", naReason: "no_amazon" });
+    // EU-27's exports are not read and Spain has no change: the row is left out, not shown as n/a.
+    expect(rows.map((r) => r.def.key)).toEqual(["US", "JP", "UK"]);
   });
 
-  it("agrees, diverges or is n/a by the rule — and says why it is n/a", () => {
+  it("agrees or diverges by the rule, on rows whose two sides are both complete", () => {
     expect(row("US")).toMatchObject({ read: "agree", shelfDirection: "up" });
-    expect(row("US").exports?.direction).toBe("up");
+    expect(row("US").exports.direction).toBe("up");
     expect(row("JP")).toMatchObject({ read: "diverge" });
     expect(row("UK")).toMatchObject({ read: "agree", shelfDirection: "flat" });
-    expect(row("EU27")).toMatchObject({ read: "na", naReason: "exports_withheld", shelfDirection: "down" });
+    for (const r of rows) {
+      expect(r.exports.pct, r.def.key).not.toBeNull();
+      expect(r.shelf.length, r.def.key).toBe(r.def.amazon.length);
+    }
   });
 
-  it("keeps each Amazon market's own figure and reason — nothing averaged", () => {
-    expect(row("EU27").shelf.map((s) => [s.market, s.delta, s.direction])).toEqual([
+  it("keeps each Amazon market's own figure — nothing averaged", () => {
+    const read = cube({ EU27: 1.1, US: 1.2 });
+    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [shelfRead("DE", "Germany", 1, -2), shelfRead("FR", "France", 1, -1.5), shelfRead("ES", "Spain", 1, -1.5), shelfRead("US", "US", 1, 2)]);
+    const eu = r.find((x) => x.def.key === "EU27")!;
+    expect(eu.shelf.map((x) => [x.market, x.delta, x.direction])).toEqual([
       ["DE", -2, "down"],
       ["FR", -1.5, "down"],
-      ["ES", null, null],
+      ["ES", -1.5, "down"],
     ]);
-    expect(row("EU27").shelf[2]).toMatchObject({ caution: true, brands: 2 });
+    expect(eu).toMatchObject({ shelfDirection: "down", read: "diverge" });
+    // Japan and the UK have no shelf read here: no row.
+    expect(r.map((x) => x.def.key)).toEqual(["US", "EU27"]);
   });
 
-  it("calls a split shelf n/a, not a disagreement", () => {
+  it("calls a split shelf mixed, not a disagreement", () => {
     const read = cube({ EU27: 1.1 });
-    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [shelfRead("DE", "Germany", 1, 2), shelfRead("FR", "France", 1, -2), shelfRead("ES", "Spain", 1, null)]);
-    expect(r.find((x) => x.def.key === "EU27")).toMatchObject({ read: "na", naReason: "shelf_mixed", shelfDirection: "mixed" });
-    expect(r.find((x) => x.def.key === "US")).toMatchObject({ read: "na", naReason: "shelf_withheld" });
-    expect(r.find((x) => x.def.key === "US")!.shelf[0]).toMatchObject({ detail: "no ladder read", caution: true, brands: null });
+    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [shelfRead("DE", "Germany", 1, 2), shelfRead("FR", "France", 1, -2), shelfRead("ES", "Spain", 1, 1.5)]);
+    expect(r.find((x) => x.def.key === "EU27")).toMatchObject({ read: "mixed", shelfDirection: "mixed" });
   });
 
-  it("builds every row while a payload is missing, naming which side", () => {
-    expect(crossCheck(null, shelf).every((r) => r.naReason === "exports_unavailable" && r.exports === null)).toBe(true);
-    const noShelf = crossCheck(trade, null);
-    expect(noShelf.find((r) => r.def.key === "US")).toMatchObject({ read: "na", naReason: "shelf_unavailable", shelf: [] });
-    expect(noShelf.find((r) => r.def.key === "CN")!.naReason).toBe("no_amazon");
+  it("has no rows while either payload is missing", () => {
+    expect(crossCheck(null, shelf)).toEqual([]);
+    expect(crossCheck(trade, null)).toEqual([]);
   });
 });
 
@@ -327,17 +333,18 @@ describe("the Brands tile's read of the latest pair", () => {
     expect(b.baseline).toBe(false);
   });
 
-  it("names the markets it left out, and the dates of the pair", () => {
-    expect(b.unread).toEqual(["JP"]);
-    expect(b.noPrior).toEqual(["UK"]);
+  it("pools only the markets read on the header pair — states its dates, never the markets left out", () => {
     expect(b.latestDate).toBe("2026-10-01");
     expect(b.priorDate).toBe("2026-09-30");
+    expect(Object.keys(b)).not.toEqual(expect.arrayContaining(["unread"]));
+    expect(Object.keys(b)).not.toEqual(expect.arrayContaining(["noPrior"]));
   });
 
   it("reports a baseline — no usable prior anywhere — rather than a quiet day", () => {
     const base = brandsRead({ UK: latest.UK });
     expect(base).toMatchObject({ baseline: true, lede: null, entrants: [], climb: null });
-    const quiet = brandsRead({ US: prior.US }, { US: prior.US });
+    // The same ladder a day later: a pair, and nothing moved.
+    const quiet = brandsRead({ US: { ...prior.US, date: "2026-10-01" } }, { US: prior.US });
     expect(quiet).toMatchObject({ baseline: false, lede: null, climb: null });
   });
 });
@@ -374,9 +381,9 @@ describe("the Stocks tile", () => {
   it("sets the All-members line against BOTH exchange indices, as differences in pp", () => {
     expect(s.rows.map((r) => r.label)).toEqual(["K-beauty, all members", "KOSPI", "KOSDAQ"]);
     expect(s.rows[0].returns.ytd).toBe(0.236);
-    expect(s.vs.kospi.ytd).toBeCloseTo(-38.7, 10);
-    expect(s.vs.kosdaq.ytd).toBeCloseTo(31.1, 10);
-    expect(s.vs.kospi["1m"]).toBeNull();
+    expect(s.vs.kospi!.ytd).toBeCloseTo(-38.7, 10);
+    expect(s.vs.kosdaq!.ytd).toBeCloseTo(31.1, 10);
+    expect(s.vs.kospi!["1m"]).toBeNull();
     expect(s.members).toEqual({ n: 3, kospi: 1, kosdaq: 2 });
     expect(s.periods.map((p) => p.id)).toEqual(["1m", "3m", "ytd", "1y"]);
   });
@@ -388,21 +395,20 @@ describe("the Stocks tile", () => {
     expect(s.spark?.kosdaq?.[0]).toBe(100);
   });
 
-  it("chips what is situationally missing, and nothing when the read is whole", () => {
-    expect(s.cautions).toEqual([]);
-    const gaps = stocksRead(
+  it("leaves out an index that was not read, and the whole read when a member was not — never a caution chip", () => {
+    expect(Object.keys(s)).not.toContain("cautions");
+    // KOSPI not read; KOSDAQ absent from this read: only the All-members row, and no "against" figure for either.
+    const noIndex = stocksRead(
       eqResult({
-        calendar: { sessions: 5, offSessionBars: [], unprintedSessions: ["2026-10-01"], commonGaps: [] },
         benchmarks: [{ symbol: "^KS11", label: "KOSPI", levels: null, returns: eqResult().benchmarks[0].returns, error: "HTTP 429" }],
-        excluded: [
-          { symbol: "9.KS", companyId: "x", name: "Failed Co", basket: "odm", reason: "read failed" },
-          { symbol: "8.KS", companyId: "y", name: "Gone Co", basket: "odm", reason: "delisted", gone: true },
-        ],
-      }),
+        excluded: [{ symbol: "8.KS", companyId: "y", name: "Gone Co", basket: "odm", reason: "delisted", gone: true }],
+      } as never),
     )!;
-    expect(gaps.cautions.map((c) => c.label)).toEqual(["Latest close not posted", "KOSPI not read", "1 member not read", "Survivorship"]);
-    expect(gaps.rows[2].returns.ytd).toBeNull(); // KOSDAQ absent from this read
-    expect(gaps.vs.kospi.ytd).toBeCloseTo(23.6 - 62.3, 10);
+    expect(noIndex.rows.map((r) => r.label)).toEqual(["K-beauty, all members"]);
+    expect(noIndex.vs).toEqual({ kospi: null, kosdaq: null });
+    // A member not read: the equal-weight line's inputs are incomplete — no read at all.
+    const failed = stocksRead(eqResult({ excluded: [{ symbol: "9.KS", companyId: "x", name: "Failed Co", basket: "odm", reason: "read failed" }] } as never));
+    expect(failed).toBeNull();
   });
 
   it("is null without an All-members line", () => {
@@ -442,10 +448,10 @@ describe("the Companies tile's groups", () => {
   it("puts every company in exactly one group, in declared order — never sorted by outgrowth", () => {
     for (const p of [FULL, PARTIAL]) {
       const r = companiesRead(p);
-      const ids = [...r.faster, ...r.slower, ...r.level, ...r.withheld, ...r.notCompared].map((c) => c.companyId);
+      const ids = [...r.faster, ...r.slower, ...r.level, ...r.notCompared].map((c) => c.companyId);
       expect(ids.sort()).toEqual(COMPANY_DRIVERS.map((d) => d.companyId).sort());
       const order = COMPANY_DRIVERS.map((d) => d.companyId);
-      for (const g of [r.faster, r.slower, r.withheld]) {
+      for (const g of [r.faster, r.slower, r.notCompared]) {
         const idx = g.map((c) => order.indexOf(c.companyId));
         expect(idx).toEqual([...idx].sort((a, b) => a - b));
       }
@@ -461,15 +467,19 @@ describe("the Companies tile's groups", () => {
     for (const c of [...r.faster, ...r.slower]) expect(mixCell(FULL.companies.find((e) => e.companyId === c.companyId)!).state).toBe("ok");
   });
 
-  it("calls a company withheld exactly when the tab withholds it, with the reason", () => {
+  it("counts a company as not compared exactly when the tab has no complete comparison for it — no reason on the face", () => {
     const r = companiesRead(PARTIAL);
-    expect(r.withheld.length).toBeGreaterThan(0);
-    for (const w of r.withheld) {
-      expect(mixCell(PARTIAL.companies.find((e) => e.companyId === w.companyId)!).state).toBe("withheld");
-      expect(w.why).toBe("unread");
+    // Germany unread for May 2026: the companies whose H1 windows hold it are not compared.
+    expect(r.notCompared.length).toBeGreaterThan(companiesRead(FULL).notCompared.length);
+    for (const c of r.notCompared) expect(mixCell(PARTIAL.companies.find((e) => e.companyId === c.companyId)!).state, c.companyId).toBe("none");
+    for (const c of [...r.faster, ...r.slower, ...r.level]) expect(mixCell(PARTIAL.companies.find((e) => e.companyId === c.companyId)!).state, c.companyId).toBe("ok");
+    for (const c of r.notCompared) expect(Object.keys(c), c.companyId).not.toContain("why");
+    // No USD/KRW, or no export store: nobody is compared.
+    for (const p of [companies({ fx: null }), companies({ noExports: true })]) {
+      const x = companiesRead(p);
+      expect([x.faster, x.slower, x.level]).toEqual([[], [], []]);
+      expect(x.notCompared.length).toBe(COMPANY_DRIVERS.length);
     }
-    expect(companiesRead(companies({ fx: null })).withheld.every((w) => w.why === "fx")).toBe(true);
-    expect(companiesRead(companies({ noExports: true })).withheld.every((w) => w.why === "unavailable")).toBe(true);
   });
 
   it("calls an outgrowth that prints 0.0pp level — not slower — even at −0.04pp", () => {
@@ -490,7 +500,7 @@ describe("the Companies tile's groups", () => {
 
   it("names iFamily SC as not compared — no regional split — and states the periods", () => {
     const r = companiesRead(FULL);
-    expect(r.notCompared.find((c) => c.companyId === "ifamily-sc")?.why).toBe("not_disclosed");
+    expect(r.notCompared.map((c) => c.companyId)).toEqual(["ifamily-sc"]);
     expect(r.periods[0].label).toBe("H1 2026 vs H1 2025");
     expect(r.periods.find((p) => p.label === "2Q26 vs 2Q25")?.names).toEqual(["APR Corp", "CLIO Cosmetics"]);
   });
@@ -566,10 +576,11 @@ describe("'since you last looked'", () => {
     const c = cube({}, { unread: { UK: { from: "2026-08", missing: [0, 1] } } });
     const p = companies({ skip: GERMANY_UNREAD });
     const s = snapshotOf({ demand: demandRead(c.cube, c.periods, c.destinations), companies: p });
-    expect(s.exports).toEqual({ latest: "2026-08", withheld: ["UK"] });
+    // The record keeps its v1 shape; nothing withheld is remembered, because nothing withheld is shown.
+    expect(s.exports).toEqual({ latest: "2026-08", withheld: [] });
     const r = companiesRead(p);
     expect(s.companies?.compared).toEqual([...r.faster, ...r.slower, ...r.level].map((x) => x.companyId));
-    expect(s.companies?.withheld).toEqual(r.withheld.map((x) => x.companyId));
+    expect(s.companies?.withheld).toEqual([]);
     expect(s.companies?.periods.apr).toBe("2Q26");
     expect(snapshotOf({})).toEqual({});
   });
@@ -677,12 +688,16 @@ describe("the visit record carries breadth (optional; VISIT_KEY stays v1)", () =
     expect(snapBreadth({ breadth: { period: "2026-08", n: "7", m: 8 } as never })).toBeNull();
   });
 
-  it("snapshots n of m read and the unread count at the lede month", () => {
+  it("snapshots n of m compared at the lede month — a complete reading only", () => {
+    // Russia unread from Jul 2026: the board month is Jun 2026, and the reading there is complete.
     const cells = cellsFor("2025-01", "2026-08", { region: { US: 1.4 } }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
     const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2025-01" });
     const d = demandRead(p.bases.all, p.periods, p.destinations)!;
-    expect(d.breadth!.period).toBe("2026-08");
-    expect(snapshotOf({ demand: d }).breadth).toEqual({ period: "2026-08", n: d.breadth!.up, m: 9, u: 2 });
+    expect(d.breadth!.period).toBe("2026-06");
+    expect(snapshotOf({ demand: d }).breadth).toEqual({ period: "2026-06", n: d.breadth!.up, m: 11, u: 0 });
     expect(d.contributions!.state).toBe("ok");
+    // A reading with a destination not read is never remembered.
+    const partial = { ...d, breadth: { ...d.breadth!, unread: ["RUCA" as const] } };
+    expect(snapshotOf({ demand: partial as never }).breadth).toBeUndefined();
   });
 });

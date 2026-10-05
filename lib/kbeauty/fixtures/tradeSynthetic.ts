@@ -111,8 +111,12 @@ export interface SyntheticOptions {
   months?: number;
 }
 
-/** The newest-month member left unread, and the revised cell. */
-export const SYNTHETIC_UNREAD = { partner: "MY" } as const;
+/**
+ * A member left unread for one month three months before the fixture's end —
+ * an older hole, so the board month is still the newest (a destination with a
+ * month not read is a blank there, as on the live board) — and the revised cell.
+ */
+export const SYNTHETIC_UNREAD = { partner: "MY", monthsBack: 3 } as const;
 export const SYNTHETIC_REVISION = { partner: "US", hs10: "3304991000", monthsBack: 2, factor: 0.96 } as const;
 
 /**
@@ -124,6 +128,7 @@ export function syntheticTradeCells(o: SyntheticOptions): TradeCell[] {
   const start = addMonths(o.through, -(months - 1));
   const periods = periodRange(start, o.through);
   const revisedAt = addMonths(o.through, -SYNTHETIC_REVISION.monthsBack);
+  const unreadAt = addMonths(o.through, -SYNTHETIC_UNREAD.monthsBack);
   const out: TradeCell[] = [];
   for (const period of periods) {
     for (const hs10 of ALL_TRADE_CODES) {
@@ -142,7 +147,7 @@ export function syntheticTradeCells(o: SyntheticOptions): TradeCell[] {
         worldValue += value;
         worldQty += qty;
         if (partner === "ROW") continue;
-        if (partner === SYNTHETIC_UNREAD.partner && period === o.through) continue;
+        if (partner === SYNTHETIC_UNREAD.partner && period === unreadAt) continue;
         const revised = partner === SYNTHETIC_REVISION.partner && hs10 === SYNTHETIC_REVISION.hs10 && period === revisedAt;
         out.push({
           partner, hs10, period, value, qty,

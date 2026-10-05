@@ -4,14 +4,12 @@ import path from "node:path";
 import { historyRecord } from "../companyHistory";
 import type { CompanyHistoryRecord } from "../companyHistory/types";
 import { marketContext } from "../companyFold";
-import { BANNED_WORDS, drawnSeries, eventLetters, foldCompanyHistory, historyFxKeys, reasonText, smallBaseOnly as foldSmallBaseOnly, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
+import { BANNED_WORDS, drawnSeries, eventLetters, foldCompanyHistory, historyFxKeys, quarterRange, smallBaseOnly, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import {
-  HELD_FLAGS,
   HISTORY_IDENTITY,
   HISTORY_LEDE,
   HISTORY_LEDE_SHORT,
-  SMALL_BASE_LEGEND,
   TRAILING_PREFIX,
   Y_CLIP,
   chartDomain,
@@ -21,31 +19,25 @@ import {
   eventCode,
   eventDate,
   eventHeadline,
+  eventTag,
   isDrawn,
   listDates,
   NOT_COMPARED_HEADING,
-  reasonCodes,
   exportsLegend,
   eventWindow,
   latestPoint,
   BREAKS_SHOWN,
-  TABLE_WHY_HEADER,
-  TABLE_WHY_TITLE,
   breakListLink,
   disclosureCount,
   lflRanges,
+  latestCompared,
   lineEvents,
-  listedLines,
-  listedSummary,
   qLabel,
   readout,
-  reasonsText,
+  runningText,
   signedTicks,
-  smallBaseOnly,
   sharePct,
   shareText,
-  smallBaseClause,
-  smallBaseRanges,
   sourceLabel,
   sourceParts,
   docName,
@@ -78,22 +70,22 @@ const view = (f: CompanyHistoryFold, basis: string) => f.views.find((v) => v.bas
 const line = (f: CompanyHistoryFold, basis: string, id: string): HistoryLineFold => view(f, basis).lines.find((l) => l.id === id)!;
 
 describe("which lines are drawn", () => {
-  it("draws compared lines with a comparator, and lists the rest with one sentence each", () => {
+  it("draws compared lines with a comparator; every other line is left off the card, its reason in Reference", () => {
     expect(drawnLines(view(AP, "parent_separate")).map((l) => l.id)).toEqual(["asia", "north_america", "other"]);
     expect(drawnLines(view(AP, "dart_consolidated")).map((l) => l.id)).toEqual(["asia", "north_america", "other"]);
-    // EMEA has one like-for-like quarter: listed, not drawn.
+    // EMEA has one like-for-like quarter: not drawn.
     expect(drawnLines(view(AP, "ir")).map((l) => l.id)).toEqual(["greater_china", "other_asia", "americas"]);
-    expect(listedLines(view(AP, "ir")).map((x) => x.line.id)).toEqual(["emea", "korea"]);
-    expect(listedLines(view(AP, "ir"))[0].reason).toMatch(/^One like-for-like quarter \(1Q24\)/);
-    // LG H&H: China and Other Asia only; six regions listed with why — Japan and North America included (link 'none').
+    // LG H&H: China and Other Asia only — Japan and North America have no export link ('none').
     expect(drawnLines(view(LG, "dart_consolidated")).map((l) => l.id)).toEqual(["china", "other_asia"]);
-    expect(listedLines(view(LG, "dart_consolidated")).map((x) => x.line.id).sort()).toEqual(["europe", "japan", "korea", "latin_america", "north_america", "other"]);
-    for (const x of listedLines(view(LG, "dart_consolidated"))) expect(x.reason.length, x.line.id).toBeGreaterThan(20);
-    // ODMs: both lines against the World; Kolmar's parent China listed.
+    expect(view(LG, "dart_consolidated").lines.filter((l) => !isDrawn(l)).map((l) => l.id).sort()).toEqual(["europe", "japan", "korea", "latin_america", "north_america", "other"]);
+    // ODMs: both lines against the World; Kolmar's parent China not drawn.
     expect(drawnLines(view(CX, "parent_separate")).map((l) => l.id)).toEqual(["revenue", "exports"]);
     expect(drawnLines(view(KM, "parent_separate")).map((l) => l.id)).toEqual(["revenue", "abroad"]);
-    expect(listedLines(view(KM, "parent_separate")).map((x) => x.line.id)).toEqual(["china"]);
+    expect(view(KM, "parent_separate").lines.filter((l) => !isDrawn(l)).map((l) => l.id)).toEqual(["china"]);
     for (const f of [CX, KM]) for (const l of drawnLines(f.views[0])) expect(l.regions.map((r) => r.key), `${f.companyId} ${l.id}`).toEqual(["WORLD"]);
+    // The card has no "Not compared" list of its own: what is left out is said once, in Reference.
+    const card = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/CompanyHistoryView.tsx"), "utf8");
+    expect(card).not.toMatch(/NOT_COMPARED_HEADING|function NotCompared\(/);
   });
 });
 
@@ -103,46 +95,31 @@ describe("Reference's Long-run disclosure", () => {
     // Middle East" in Reference while the card listed it, not drawn (one like-for-like quarter).
     const emea = line(AP, "ir", "emea");
     expect(isDrawn(emea)).toBe(false);
-    expect(disclosureComparison(emea)).toEqual({
-      text: "Not compared on this basis: One like-for-like quarter (1Q24): COSRX from May 2024 and the Goutal exit in 2025 withhold every later one.",
-      compared: false,
-    });
-    expect(disclosureComparison(line(LG, "dart_consolidated", "japan")).text).toBe("Not compared on this basis: no export comparison");
+    expect(disclosureComparison(emea).compared).toBe(false);
+    expect(disclosureComparison(emea).text).toMatch(/^Not compared on this basis: One like-for-like quarter \(1Q24\)/);
+    // A line with no export link says the record's own reason, never a bare "no export comparison".
+    const japan = line(LG, "dart_consolidated", "japan");
+    expect(disclosureComparison(japan).text).toBe(`Not compared on this basis: ${japan.notCompared!.replace(/^Not compared:\s*/, "")}`);
+    expect(disclosureComparison(japan).text).toMatch(/Ginza Stefany/);
     expect(disclosureComparison(line(AP, "ir", "americas")).text).toMatch(/^market link, approximate — Korean exports to the United States$/);
     for (const f of ALL)
-      for (const v of f.views) {
-        const listed = new Set(listedLines(v).map((x) => x.line.id));
+      for (const v of f.views)
         for (const l of v.lines) {
           const d = disclosureComparison(l);
           expect(d.compared, `${f.companyId} ${v.basis} ${l.id}`).toBe(isDrawn(l));
-          expect(d.text.startsWith(NOT_COMPARED_HEADING), `${f.companyId} ${v.basis} ${l.id}`).toBe(listed.has(l.id));
-          if (!d.compared) expect(d.text, l.id).not.toMatch(/ link, /);
+          expect(d.text.startsWith(NOT_COMPARED_HEADING), `${f.companyId} ${v.basis} ${l.id}`).toBe(!isDrawn(l));
+          if (!d.compared) {
+            expect(d.text, l.id).not.toMatch(/ link, /);
+            expect(d.text.length - NOT_COMPARED_HEADING.length, `${f.companyId} ${v.basis} ${l.id}`).toBeGreaterThan(10);
+          }
         }
-      }
     const lr = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
     expect(lr).toMatch(/\{disclosureComparison\(l\)\.text\}/);
     expect(lr).not.toMatch(/comparator\.link === "none"/);
-    expect(fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/CompanyHistoryView.tsx"), "utf8")).toMatch(/\{NOT_COMPARED_HEADING\}/);
   });
 });
 
-describe("lines listed, not compared", () => {
-  it("print their like-for-like count and point to the table, never a rate of their own", () => {
-    // Judged spec: a line that is not compared shows its year-on-year in the table only — beside the reason it
-    // is not compared, a bare rate reads as a finding (and LG H&H Latin America's newest is a negative quarter).
-    let n = 0;
-    for (const f of ALL)
-      for (const v of f.views)
-        for (const { line: l } of listedLines(v)) {
-          const s = listedSummary(l);
-          expect(s, `${f.companyId} ${v.basis} ${l.id}`).not.toMatch(/%|USD|KRW|latest/);
-          expect(s, `${f.companyId} ${v.basis} ${l.id}`).toMatch(/table below$/);
-          n++;
-        }
-    expect(n).toBeGreaterThanOrEqual(10);
-    expect(listedSummary(line(LG, "dart_consolidated", "japan"))).toMatch(/^\d+ of \d+ quarters like-for-like since 1Q16 · /);
-  });
-
+describe("a line's share", () => {
   it("state a share under a tenth of a percent in words, not as 0.0%", () => {
     expect(sharePct(0.00037)).toBe("under 0.1%");
     expect(sharePct(0.0005)).toBe("0.1%");
@@ -162,15 +139,27 @@ describe("the legend's dashed line", () => {
 });
 
 describe("the x-axis", () => {
-  it("starts at the first comparable quarter — 4Q17 on a bank from Sep 2016 — and ends at the quarter the exports have reached", () => {
+  it("starts at the comparable span the summaries count from, and ends at the quarter the exports have reached", () => {
     for (const [f, basis] of [[AP, "parent_separate"], [AP, "dart_consolidated"], [LG, "dart_consolidated"], [CX, "parent_separate"]] as const) {
-      const d = chartDomain(view(f, basis), "quarter");
-      expect(d[0], `${f.companyId} ${basis}`).toBe("2017-Q4");
+      const v = view(f, basis);
+      const d = chartDomain(v, "quarter");
+      const first = drawnLines(v)
+        .filter((l) => l.counts.quarter.firstCompared)
+        .map((l) => l.counts.quarter.since!)
+        .sort()[0];
+      expect(d[0], `${f.companyId} ${basis}`).toBe(first);
+      // The card's one "since": the header names the quarter the axis starts at.
+      expect(v.header, `${f.companyId} ${basis}`).toMatch(new RegExp(` · since ${qLabel(first)}$`));
       // Exports through Aug 2026: 3Q26 is the running quarter, one slot past the last filing.
       expect(d[d.length - 1], `${f.companyId} ${basis}`).toBe("2026-Q3");
     }
+    // LG H&H's first comparison is 1Q22, but its span runs from 4Q17: the years before show as gaps, as
+    // interior gaps do, and the header and every line's summary share "since 4Q17".
+    const lg = view(LG, "dart_consolidated");
+    expect(chartDomain(lg, "quarter")[0]).toBe("2017-Q4");
+    expect(lg.header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
+    for (const l of drawnLines(lg)) if (l.counts.quarter.firstCompared) expect(l.text.summary, l.id).toMatch(/ since 4Q17[ .]/);
     expect(chartDomain(view(KM, "parent_separate"), "quarter")[0]).toBe("2018-Q3");
-    expect(chartDomain(view(AP, "ir"), "quarter")[0]).toBe("2024-Q1");
     // The trailing measure ends at the last filed quarter (no running point there).
     const t = chartDomain(view(AP, "parent_separate"), "trailing");
     expect(t[t.length - 1]).toBe("2026-Q2");
@@ -184,60 +173,43 @@ describe("the x-axis", () => {
 });
 
 describe("the chart never draws a quarter that is not like-for-like", () => {
-  it("leaves a gap in BOTH lines, with an amber tick (or a held dot) on the zero line instead", () => {
-    let withheld = 0;
+  it("draws only compared quarters — both lines together — and leaves every other quarter an unmarked gap", () => {
+    let gaps = 0;
     for (const f of ALL)
       for (const v of f.views)
         for (const l of drawnLines(v))
           for (const m of ["quarter", "trailing"] as const) {
             const d = chartDomain(v, m);
             for (const s of chartModel(l, m, d).slots) {
-              if (s.point?.state !== "withheld") continue;
-              withheld++;
+              // No tick, no held dot, no hatch: a slot carries its numbers or nothing.
+              expect(Object.keys(s).sort(), `${f.companyId} ${l.id} ${s.q}`).toEqual(["company", "diffPp", "label", "markers", "market", "point", "q"]);
+              if (s.point?.state === "compared") {
+                expect(s.company, `${f.companyId} ${l.id} ${s.q}`).not.toBeNull();
+                expect(s.market, `${f.companyId} ${l.id} ${s.q}`).not.toBeNull();
+                continue;
+              }
+              gaps++;
               expect(s.company, `${f.companyId} ${l.id} ${s.q}`).toBeNull();
               expect(s.market, `${f.companyId} ${l.id} ${s.q}`).toBeNull();
               expect(s.diffPp).toBeNull();
-              // One mark: an amber tick, a held dot, or — for a small base alone — a neutral tick.
-              expect([s.tick, s.held, s.small].filter(Boolean).length, `${s.q}: one mark, never two`).toBe(1);
-              expect(s.small, `${f.companyId} ${l.id} ${s.q}`).toBe(smallBaseOnly(s.point));
             }
           }
-    expect(withheld).toBeGreaterThan(100);
+    expect(gaps).toBeGreaterThan(100);
   });
 
-  it("draws a small year-earlier base as a neutral tick, not an amber break — Amorepacific's parent Other", () => {
+  it("leaves a small year-earlier base and a held figure as plain gaps — Amorepacific's parent Other, Cosmax's 3Q18", () => {
     const l = line(AP, "parent_separate", "other");
     const model = chartModel(l, "quarter", chartDomain(view(AP, "parent_separate"), "quarter"));
     const at = (q: string) => model.slots.find((s) => s.q === q)!;
-    // 2Q18: under the bar and nothing else — a gap with a neutral tick. 3Q21: Estra's merger too — amber.
-    expect(at("2018-Q2")).toMatchObject({ company: null, market: null, tick: false, held: false, small: true });
-    expect(at("2021-Q3")).toMatchObject({ tick: true, small: false });
-    expect(model.slots.filter((s) => s.small).length).toBe(12);
-    // Its words are neutral too: the readout, the table code, and the stat box when it is the newest quarter.
-    const r = readout(AP, l, at("2018-Q2"), "quarter");
-    expect(r.parts[0]).toEqual({ text: "small base, no rate: 2Q17 is under the small-base bar (₩1bn a month)", tone: "faint" });
-    expect(SMALL_BASE_LEGEND).toBe("small base — the year-earlier figure under ₩1bn a month: no rate, not a break");
-    const p = at("2018-Q2").point!;
-    const small = statBoxes(AP, { ...l, quarters: l.quarters.filter((x) => x.q <= p.q) }, "quarter")!;
-    expect(small.boxes[2]).toMatchObject({ label: "Difference", value: "no rate", caution: false });
-    expect(small.boxes[2].outline).toBeFalsy();
-    // The fold and the view agree on what a small base alone is.
-    for (const f of ALL) for (const v of f.views) for (const ln of v.lines) for (const x of [...ln.quarters, ...ln.trailing]) expect(smallBaseOnly(x), `${ln.id} ${x.q}`).toBe(foldSmallBaseOnly(x));
-  });
-
-  it("draws a held point (a conflict, a suspect figure) as the amber dot", () => {
-    // Cosmax's 2017Q3 export print conflicts; 3Q18 compares against it — a tick there, since 3Q18 itself is not held.
-    const l = line(CX, "parent_separate", "exports");
-    const s = chartModel(l, "quarter", chartDomain(view(CX, "parent_separate"), "quarter")).slots.find((x) => x.q === "2018-Q3")!;
-    expect(s.point?.state).toBe("withheld");
-    expect(s.tick).toBe(true);
-    // A quarter whose own figure is held is a dot.
-    for (const f of ALL)
-      for (const v of f.views)
-        for (const ln of drawnLines(v)) {
-          const d = chartDomain(v, "quarter");
-          for (const x of chartModel(ln, "quarter", d).slots) if (x.held) expect(HELD_FLAGS).toContain(x.point!.flag);
-        }
+    expect(smallBaseOnly(at("2018-Q2").point!)).toBe(true);
+    expect(at("2018-Q2")).toMatchObject({ company: null, market: null, diffPp: null });
+    expect(at("2021-Q3")).toMatchObject({ company: null, market: null, diffPp: null });
+    // The readout of a gap is its quarter label alone — what is missing, and why, is the Reference's.
+    expect(readout(AP, l, at("2018-Q2"), "quarter")).toEqual({ head: "2Q18", parts: [] });
+    // Cosmax's 2017Q3 export print conflicts; 3Q18 compares against it — a gap.
+    const cx = chartModel(line(CX, "parent_separate", "exports"), "quarter", chartDomain(view(CX, "parent_separate"), "quarter")).slots.find((x) => x.q === "2018-Q3")!;
+    expect(cx.point?.state).toBe("withheld");
+    expect(cx).toMatchObject({ company: null, market: null });
   });
 
   it("reads the y-scale off like-for-like points only, clipped at ±150%", () => {
@@ -259,32 +231,35 @@ describe("the chart never draws a quarter that is not like-for-like", () => {
           }
   });
 
-  it("hatches a like-for-like quarter whose export months were not all read — never a gap that reads as nothing", () => {
+  it("leaves out a like-for-like quarter whose export months were not all read — no hatch, and never the company line alone", () => {
     const cells = CELLS.filter((c) => !(c.partner === "RU" && c.period === "2025-02"));
     const f = fold("amorepacific", cells);
     const l = line(f, "parent_separate", "other");
     const s = chartModel(l, "quarter", chartDomain(view(f, "parent_separate"), "quarter")).slots.find((x) => x.q === "2025-Q1")!;
-    expect(s.unread).toBe(true);
-    expect(s.company).not.toBeNull();
+    expect(s.point!.state).toBe("market_withheld");
+    expect(s.point!.yoy.usd).not.toBeNull();
+    expect(s.company).toBeNull();
     expect(s.market).toBeNull();
-    expect(s.tick).toBe(false);
   });
 });
 
 describe("what the chart marks", () => {
   it("divides LG H&H's two runs at 1Q18 and never joins them", () => {
     const l = line(LG, "dart_consolidated", "china");
-    const model = chartModel(l, "quarter", chartDomain(view(LG, "dart_consolidated"), "quarter"));
+    // On a frame that reaches back to 4Q17 the hand-over is a divider.
+    const model = chartModel(l, "quarter", quarterRange("2017-Q4", "2026-Q3"));
     expect(model.dividers).toEqual([{ index: 1, label: "IFRS 15 basis from 1Q18" }]);
     expect(model.slots[0].point!.series).toBe("lghh.pre.china");
     expect(model.slots[1].point!.series).toBe("lghh.dart.china");
+    // The card's own frame starts at the span (4Q17), so the hand-over — a fact about the filings — is drawn there too.
+    expect(chartModel(l, "quarter", chartDomain(view(LG, "dart_consolidated"), "quarter")).dividers).toEqual([{ index: 1, label: "IFRS 15 basis from 1Q18" }]);
   });
 
   it("ends Cosmax's direct exports where they stop being disclosed", () => {
     const l = line(CX, "parent_separate", "exports");
     const d = chartDomain(view(CX, "parent_separate"), "quarter");
     const model = chartModel(l, "quarter", d);
-    expect(model.end).toEqual({ index: d.indexOf("2025-Q2"), label: "not disclosed from 3Q25" });
+    expect(model.end).toEqual({ index: d.indexOf("2025-Q2"), label: "ends 2Q25 (no longer disclosed)" });
     expect(model.running).toBeNull();
     expect(chartModel(line(CX, "parent_separate", "revenue"), "quarter", d).end).toBeNull();
   });
@@ -294,6 +269,7 @@ describe("what the chart marks", () => {
     const q = chartModel(l, "quarter", chartDomain(view(AP, "parent_separate"), "quarter"));
     expect(q.running).toMatchObject({ label: "3Q26", months: 2, of: 3 });
     expect(q.running!.growth).not.toBeNull();
+    expect(runningText(q.running!).text).toMatch(/^Jul–Aug 2026 \(2 of 3 months of 3Q26\): exports [+−]\d+\.\d% against Jul–Aug 2025; the company has not filed the quarter$/);
     expect(chartModel(l, "trailing", chartDomain(view(AP, "parent_separate"), "trailing")).running).toBeNull();
   });
 
@@ -335,8 +311,6 @@ describe("what the chart marks", () => {
     expect(osulloc.marker).toBeNull();
     expect(eventCode(osulloc)).toBe(`#${osulloc.number}`);
     expect(eventCode(AP.events.find((e) => e.id === "ap-tata")!)).toBe("T7");
-    const korea = line(AP, "parent_separate", "korea");
-    expect(korea.quarters.flatMap((p) => reasonCodes(AP, p))).toContain(`#${osulloc.number}`);
     // Reference prints [letter] only where there is one.
     const lr = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
     expect(lr).toMatch(/\{e\.marker \? `\[\$\{e\.marker\}\] ` : ""\}/);
@@ -368,47 +342,81 @@ describe("what the chart marks", () => {
 });
 
 describe("the stat boxes", () => {
-  it("print the line's newest quarter: company, exports, and the difference coloured by its sign", () => {
+  it("print the line's newest COMPARED quarter, dated — company, exports, and the difference coloured by its sign", () => {
+    let n = 0;
     for (const f of ALL)
       for (const v of f.views)
-        for (const l of drawnLines(v)) {
-          const s = statBoxes(f, l, "quarter")!;
-          const p = latestPoint(l, "quarter")!;
-          expect(p.q, `${f.companyId} ${l.id}`).toBe(l.latest!.q);
-          if (p.state === "compared") {
-            expect(s.boxes[2].diffPp).toBeCloseTo(l.latest!.diffPp!, 9);
-            expect(s.boxes[2].outline).toBeFalsy();
+        for (const l of drawnLines(v))
+          for (const m of ["quarter", "trailing"] as const) {
+            const s = statBoxes(f, l, m);
+            const p = latestCompared(l, m);
+            if (!p) {
+              expect(s, `${f.companyId} ${l.id} ${m}`).toBeNull();
+              continue;
+            }
+            expect(s!.period, `${f.companyId} ${l.id} ${m}`).toMatch(/^Latest compared · /);
+            expect(s!.boxes[2].diffPp).toBeCloseTo(p.diffPp!, 9);
+            for (const b of s!.boxes) expect(Object.keys(b), `${f.companyId} ${l.id}`).not.toEqual(expect.arrayContaining(["outline"]));
+            for (const b of s!.boxes) expect(`${b.value} ${b.sub}`, `${f.companyId} ${l.id}`).not.toMatch(/withheld|not like-for-like|no rate|as filed/);
+            n++;
           }
-          if (p.state === "withheld") {
-            // The amber outline, with the fold's own words — or, for a small base alone, neutral, in the same words.
-            expect(s.boxes[2].outline).toBe(smallBaseOnly(p) ? undefined : true);
-            expect(s.boxes[2].sub).toBe(l.latest!.withheld);
-            expect(s.boxes[0].sub).toMatch(/as filed$/);
-          }
-        }
+    expect(n).toBeGreaterThan(20);
   });
 
-  it("say the Goutal exit when Amorepacific's DART Other is not like-for-like", () => {
-    const s = statBoxes(AP, line(AP, "dart_consolidated", "other"), "quarter")!;
-    expect(s.boxes[2]).toMatchObject({ value: "withheld", outline: true, caution: true });
-    expect(s.boxes[2].sub).toMatch(/^not like-for-like: Goutal business terminated/);
+  it("read LG H&H China's 1Q25 and Amorepacific's DART Other's newest comparison, not a withheld latest quarter", () => {
+    // LG Pra.L (Jun 2025) holds 2Q25–2Q26: the boxes date their quarter rather than say why the newer ones are gaps.
+    expect(statBoxes(LG, line(LG, "dart_consolidated", "china"), "quarter")!.period).toBe("Latest compared · 1Q25 against 1Q24");
+    const other = line(AP, "dart_consolidated", "other");
+    const s = statBoxes(AP, other, "quarter")!;
+    expect(latestPoint(other, "quarter")!.state).toBe("withheld");
+    expect(s.period).toBe(`Latest compared · ${latestCompared(other, "quarter")!.label} against ${qLabel(latestCompared(other, "quarter")!.prior!.q)}`);
+    expect(s.boxes[2].value).toMatch(/^[+−]\d+\.\dpp$/);
+  });
+});
+
+describe("a declared event that is not a break", () => {
+  it("is tagged 'noted, not a break' in the list and the readout — a break never is", () => {
+    const tagged = ALL.flatMap((f) => f.events).filter((e) => eventTag(e) != null);
+    const breaks = ALL.flatMap((f) => f.events).filter((e) => eventTag(e) == null);
+    expect(tagged.length).toBeGreaterThan(0);
+    expect(breaks.length).toBeGreaterThan(0);
+    for (const e of tagged) expect(e.effect !== "withhold" || !e.window, e.id).toBe(true);
+    for (const e of breaks) expect(e.effect === "withhold" && !!e.window, e.id).toBe(true);
+    // Live: Kolmar's 2Q26 is compared, and its marker (MOD Materials, a subsidiary) reads as a note, not a break.
+    const l = line(KM, "parent_separate", "revenue");
+    const s = chartModel(l, "quarter", chartDomain(view(KM, "parent_separate"), "quarter")).slots.find((x) => x.q === "2026-Q2")!;
+    expect(s.point?.state).toBe("compared");
+    const r = readout(KM, l, s, "quarter");
+    const ev = r.parts.filter((x) => x.tone === "faint").map((x) => x.text);
+    expect(ev.length).toBeGreaterThan(0);
+    for (const t of ev) expect(t).toMatch(/\(noted, not a break\)$/);
+    // The card prints the tag beside the headline.
+    expect(fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/CompanyHistoryView.tsx"), "utf8")).toMatch(/\{eventTag\(e\) && <span className="text-text-faint"> · \{eventTag\(e\)\}<\/span>\}/);
   });
 });
 
 describe("words", () => {
-  it("say a reason exactly as the fold does", () => {
+  it("read a quarter that is not compared as its label and its event letters only — never a reason on the face", () => {
     let n = 0;
-    for (const f of ALL) {
-      const r = historyRecord(f.companyId)!;
+    for (const f of ALL)
       for (const v of f.views)
-        for (const l of v.lines)
-          for (const p of [...l.quarters, ...l.trailing])
-            if (p.reasons.length) {
-              n++;
-              expect(reasonsText(f, l, p), `${f.companyId} ${l.id} ${p.q}`).toBe([...new Set(p.reasons.map((x) => reasonText(r, p.series, x)))].join("; "));
-            }
-    }
-    expect(n).toBeGreaterThan(200);
+        for (const l of drawnLines(v)) {
+          const d = chartDomain(v, "quarter");
+          for (const s of chartModel(l, "quarter", d).slots) {
+            if (s.point?.state === "compared") continue;
+            const r = readout(f, l, s, "quarter");
+            expect(r.head).toBe(s.label);
+            expect(r.parts.map((x) => x.text)).toEqual(
+              s.markers.map((mk) => {
+                const e = f.events.find((x) => x.id === mk.id)!;
+                return `${mk.marker} · ${e.label}${eventTag(e) ? ` (${eventTag(e)})` : ""}`;
+              }),
+            );
+            for (const x of r.parts) expect(x.text, `${f.companyId} ${l.id} ${s.q}`).not.toMatch(/withheld|not read|small base|no rate|not like-for-like/);
+            n++;
+          }
+        }
+    expect(n).toBeGreaterThan(50);
   });
 
   it("never use a causal or verdict word, never 'sustainability', never promise ten years", () => {
@@ -429,8 +437,8 @@ describe("words", () => {
     expect(eventDate(ev("ap-goutal-merger"))).toBe("Oct–Dec 2023");
     expect(eventDate(ev("kolmar-mod"))).toBe("Jan–Jun 2026");
     expect(eventDate(ev("ap-goutal-exit"))).toBe("2025");
-    expect(eventWindow(ev("ap-cosrx"))).toBe("withholds 2Q24–2Q25");
-    expect(eventWindow(ev("ap-taxonomy-2017"))).toBe("noted; nothing withheld");
+    expect(eventWindow(ev("ap-cosrx"))).toBe("not compared 2Q24–2Q25");
+    expect(eventWindow(ev("ap-taxonomy-2017"))).toBe("a note");
     for (const e of [...AP.events, ...LG.events, ...CX.events, ...KM.events]) expect(eventDate(e), e.id).toMatch(/^(?:\d{1,2} )?(?:[A-Z][a-z]{2}(?:–[A-Z][a-z]{2})? )?\d{4}$/);
   });
 
@@ -547,15 +555,9 @@ describe("words", () => {
     expect(ranges.join(", ")).toMatch(/3Q25–2Q26$/);
   });
 
-  it("count and list the small-base quarters apart from the like-for-like ones — never as unexplained missing quarters", () => {
-    // Live, Amorepacific's parent Other read "like-for-like 17 of 35 quarters since 4Q17: 1Q18, 3Q18, …" with the
-    // twelve small-base quarters in neither the count nor the ranges: eighteen quarters read as breaks against six amber ticks.
+  it("count the like-for-like quarters as ranges in Reference — the small-base bar is stated once, in the leaves-out list", () => {
     const other = line(AP, "parent_separate", "other");
-    expect(smallBaseRanges(other.quarters)).toEqual(["2Q18", "4Q18–1Q19", "4Q19–1Q20", "3Q20–2Q21", "4Q22", "3Q23", "1Q24"]);
-    const t = disclosureCount(other)!;
-    expect(t).toBe(
-      `like-for-like 17 of 35 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}; 12 on a small base (the year-earlier figure under ₩1bn a month: no rate, not a break): 2Q18, 4Q18–1Q19, 4Q19–1Q20, 3Q20–2Q21, 4Q22, 3Q23, 1Q24`,
-    );
+    expect(disclosureCount(other)).toBe(`like-for-like 17 of 35 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}`);
     // Every quarter in the span is like-for-like, a small base, or one of the breaks — the remainder is the breaks alone.
     const c = other.counts.quarter;
     const breaks = other.quarters.filter((p) => p.state === "withheld" && !smallBaseOnly(p)).length;
@@ -568,22 +570,6 @@ describe("words", () => {
     const disclosure = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
     expect(disclosure).toMatch(/disclosureCount\(l\)/);
     expect(disclosure).not.toMatch(/lflRanges/);
-  });
-
-  it("count a listed line's small-base quarters apart too", () => {
-    expect(smallBaseClause(3)).toBe("3 on a small base (the year-earlier figure under ₩1bn a month: no rate, not a break)");
-    let seen = 0;
-    for (const f of ALL)
-      for (const v of f.views)
-        for (const l of v.lines) {
-          const s = listedSummary(l);
-          const c = l.counts.quarter;
-          if (c.small > 0 && c.n > 0) {
-            expect(s, `${f.companyId} ${l.id}`).toContain(`${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)}; ${smallBaseClause(c.small)} · `);
-            seen++;
-          } else expect(s, `${f.companyId} ${l.id}`).not.toMatch(/small base/);
-        }
-    expect(seen).toBeGreaterThanOrEqual(1);
   });
 
   it("put zero on a tick, whatever the range", () => {
@@ -604,14 +590,10 @@ describe("the card's hues", () => {
   const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/GrowthPairChart.tsx"), "utf8");
   const card = fs.readFileSync(path.join(ROOT, "components/kbeauty/CompanyHistoryView.tsx"), "utf8");
 
-  it("keeps event letters and dividers neutral; amber only on the not-comparable tick, a held dot and the unread hatch", () => {
+  it("keeps event letters and dividers neutral, and draws no amber at all: no tick, no held dot, no hatch", () => {
     expect(chart).toMatch(/the event lane[\s\S]{0,400}className="fill-text-dim"/);
-    const amber = chart.match(/(stroke|fill|text|bg|border)-caution(-mark)?/g) ?? [];
-    // On the plot: one tick (stroke) and one dot (fill), nothing else; the hatch is the shared caution pattern.
-    expect(amber.filter((c) => c.startsWith("stroke-") || c.startsWith("fill-"))).toEqual(["fill-caution-mark", "stroke-caution-mark"]);
-    // Off the plot: the readout's and the legend's caution text and keys only.
-    expect(new Set(amber)).toEqual(new Set(["fill-caution-mark", "stroke-caution-mark", "text-caution", "bg-caution-mark"]));
-    expect(chart).toMatch(/<HatchPattern id=/);
+    expect(chart.match(/(stroke|fill|text|bg|border)-caution(-mark)?/g) ?? []).toEqual([]);
+    expect(chart).not.toMatch(/HatchPattern|UNREAD_HATCH|s\.tick|s\.held|s\.small|s\.unread/);
   });
 
   it("prints the Reads-as sentence of the measure shown, beside the stat boxes of the same measure", () => {
@@ -636,17 +618,10 @@ describe("the card's hues", () => {
     for (const src of [chart, fs.readFileSync(path.join(ROOT, "components/kbeauty/HistoryTable.tsx"), "utf8")]) expect(src).not.toMatch(/4Q to/);
   });
 
-  it("draws the small-base tick neutral and says so in the legend; the table's small-base code is neutral too", () => {
-    expect(chart).toMatch(/s\.small \? \(\s*<line [^>]*className="stroke-text-faint"/);
-    expect(chart).toMatch(/any\(\(s\) => s\.small\) && \(\s*<span>/);
-    expect(chart).toMatch(/\{SMALL_BASE_LEGEND\}/);
+  it("gives the table no 'why' column and no amber: a rate is printed or the cell is blank", () => {
     const table = fs.readFileSync(path.join(ROOT, "components/kbeauty/HistoryTable.tsx"), "utf8");
-    expect(table).toMatch(/smallBaseOnly\(p\) \? "text-text-faint" : "text-caution"/);
-    // The column holding the small-base rows says so in its header, and its tooltip says which is amber.
-    expect(table).toMatch(/title=\{TABLE_WHY_TITLE\}>\s*\{TABLE_WHY_HEADER\}/);
-    expect(table).not.toMatch(/>Not like-for-like</);
-    expect(TABLE_WHY_HEADER).toBe("Not like-for-like · small base");
-    expect(TABLE_WHY_TITLE).toContain(`Grey: ${SMALL_BASE_LEGEND}.`);
+    expect(table).not.toMatch(/TABLE_WHY|text-caution|Not like-for-like|small base/);
+    expect(card).not.toMatch(/SMALL_BASE_LEGEND|small base/);
   });
 
   it("names the break-list link by its visible words first, at every width (label in name)", () => {
@@ -669,7 +644,9 @@ describe("the card's hues", () => {
           for (const w of [m!.phone, m!.wide]) expect(`${w.label}${w.context}`.startsWith(w.label), `${f.companyId} ${l.id}`).toBe(true);
         }
     // No aria-label replaces the words; the context is screen-reader text inside each width's span.
-    const breaks = card.slice(card.indexOf("function Breaks("), card.indexOf("function NotCompared("));
+    const from = card.indexOf("function Breaks(");
+    const next = card.indexOf("\nfunction ", from + 1);
+    const breaks = card.slice(from, next < 0 ? undefined : next);
     expect(breaks).not.toMatch(/aria-label=/);
     expect(breaks).toMatch(/\{more\.phone\.label\}\s*<span className="sr-only">\{more\.phone\.context\}<\/span>/);
     expect(breaks).toMatch(/\{more\.wide\.label\}\s*<span className="sr-only">\{more\.wide\.context\}<\/span>/);

@@ -125,7 +125,7 @@ export const COMPANIES_VIEWS: readonly CompaniesViewDef[] = [
   {
     id: "history",
     label: "10-year view",
-    title: "Amorepacific, LG H&H, Cosmax and Kolmar Korea: each disclosed revenue line quarter by quarter against Korea Customs exports to its regions, every declared break withheld",
+    title: "Amorepacific, LG H&H, Cosmax and Kolmar Korea: each disclosed revenue line quarter by quarter against Korea Customs exports to its regions, a quarter a declared break touches left as a gap",
   },
 ];
 
