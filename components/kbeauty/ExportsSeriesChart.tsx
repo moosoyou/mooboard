@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { movementOf, type CellSeries, type View } from "@/lib/kbeauty/trade";
 import { formatPct, formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { MONTHLY_BARS, chartPoints, coverageText, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
-import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
-import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
+import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
+import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { DeltaText, Swatch, useWidth } from "./ExportsBits";
 
 /**
  * One export series as the tab draws it: grey bars (value, or $/kg), a
@@ -14,12 +14,14 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * green up, red down, grey flat — on its own scale, so a change is never read
  * off the height of a bar.
  *
- * WHAT A BAR NEVER IS. A month with an unread member is hatched in the caution
- * hue across the bar area (not a short bar, not a gap that reads as zero); a
- * quarter or year still in progress is an empty slot marked "2/3", not a
- * short bar that reads as a collapse; a line that did not exist yet (sheet
- * masks before Oct 2019) is simply absent. Calendar-shifted and revised
- * periods are marked C and R in a lane above the bars, in the caution hue.
+ * WHAT A BAR NEVER IS. A period whose months are not all read is a plain gap —
+ * never a short bar, never a mark that annotates what is missing; a quarter or
+ * year still in progress is not on the chart (each is the sum of its months);
+ * a line that did not exist yet (sheet masks before Oct 2019) starts at its
+ * first month. A change that is not shown (a small base, a definition change)
+ * leaves its slot in the YoY strip empty. Calendar-shifted and revised periods
+ * are marked C and R in a lane above the bars, in the caution hue: those are
+ * cautions about figures that ARE shown.
  *
  * The readout above the chart shows the hovered (or tapped, or arrow-keyed)
  * period, and the newest one otherwise — every value on the chart is readable
@@ -52,7 +54,6 @@ export function ExportsSeriesChart({
   const pts = useMemo(() => chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined), [series, periods, view, measure]);
   const [hover, setHover] = useState<number | null>(null);
   const [ref, w] = useWidth<HTMLDivElement>();
-  const uid = useId().replace(/:/g, "");
   const H = FLAG + barsHeight + GAP + STRIP + AXIS;
 
   const latest = useMemo(() => {
@@ -67,7 +68,7 @@ export function ExportsSeriesChart({
       {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} />}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
-          <Plot pts={pts} w={w} H={H} barsHeight={barsHeight} view={view} measure={measure} hover={hover} focus={focus} setHover={setHover} uid={uid} label={label} />
+          <Plot pts={pts} w={w} H={H} barsHeight={barsHeight} view={view} measure={measure} hover={hover} focus={focus} setHover={setHover} label={label} />
         )}
       </div>
       <Legend pts={pts} view={view} measure={measure} />
@@ -85,7 +86,6 @@ function Plot({
   hover,
   focus,
   setHover,
-  uid,
   label,
 }: {
   pts: ChartPoint[];
@@ -97,7 +97,6 @@ function Plot({
   hover: number | null;
   focus: number;
   setHover: (k: number | null) => void;
-  uid: string;
   label: string;
 }) {
   const n = pts.length;
@@ -169,7 +168,6 @@ function Plot({
       onMouseLeave={() => setHover(null)}
       onBlur={() => setHover(null)}
     >
-      <HatchPattern id={`hatch-${uid}`} />
       {/* gridlines and value ticks */}
       {ticks.map((t) => (
         <g key={t}>
@@ -184,21 +182,7 @@ function Plot({
 
       {pts.map((p, k) => {
         const x = cx(k) - barW / 2;
-        if (p.value == null) {
-          if (p.missing || p.note) {
-            return <rect key={p.key} x={left(k) + 0.5} y={FLAG} width={Math.max(1, band - 1)} height={barsHeight} fill={`url(#hatch-${uid})`} />;
-          }
-          if (!p.complete && p.months > 0) {
-            return band >= 22 ? (
-              <text key={p.key} x={cx(k)} y={base - 4} fontSize={9} textAnchor="middle" className="fill-text-faint" fontFamily={mono}>
-                {p.months}/{p.len}
-              </text>
-            ) : (
-              <circle key={p.key} cx={cx(k)} cy={base - 3} r={1.5} className="fill-text-faint" />
-            );
-          }
-          return null;
-        }
+        if (p.value == null) return null;
         const top = y(p.value);
         const h = Math.max(0, base - top);
         const r = Math.min(3, barW / 2, h);
@@ -235,11 +219,7 @@ function Plot({
       </text>
       {pts.map((p, k) => {
         const pct = p.yoy.pct;
-        if (pct == null) {
-          if (p.yoy.why === "small_base") return <circle key={`y${p.key}`} cx={cx(k)} cy={mid} r={1.6} className="fill-text-faint" />;
-          if (p.yoy.why === "break") return <line key={`y${p.key}`} x1={cx(k)} x2={cx(k)} y1={mid - 5} y2={mid + 5} className="stroke-caution-mark" strokeWidth={1.5} />;
-          return null;
-        }
+        if (pct == null) return null;
         const mv = movementOf(pct) ?? "flat";
         const clipped = Math.abs(pct) > cap;
         const h = Math.max(1, (Math.min(Math.abs(pct), cap) / cap) * half);
@@ -288,7 +268,7 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
         {periodKeyLabel(p.key)}
         {!hovered && <span className="font-normal text-text-faint"> · newest shown</span>}
       </b>
-      {p.value != null ? (
+      {p.value != null && (
         <>
           <span className="font-semibold text-text">{formatMeasure(p.value, measure)}</span>
           {p.pop && <DeltaText d={p.pop} label={pop} />}
@@ -298,18 +278,6 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
             {measure === "usd" ? `${formatTonnes(p.kg)} · ${formatPerKg(p.perKg)}` : `${formatUsd(p.usd)} · ${formatTonnes(p.kg)}`}
           </span>
         </>
-      ) : p.missing ? (
-        <span className="text-caution">{coverageText(p.missing)} — withheld, not zero</span>
-      ) : p.note ? (
-        <span className="text-caution">{p.note}</span>
-      ) : p.notDefined ? (
-        <span className="text-text-faint">the customs line did not exist yet</span>
-      ) : !p.complete && p.months > 0 ? (
-        <span className="text-text-faint">
-          {p.months} of {p.len} months in — shown once the {view === "quarterly" ? "quarter" : "year"} is complete
-        </span>
-      ) : (
-        <span className="text-text-faint">not published yet</span>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
       {p.revised && (
@@ -342,16 +310,8 @@ function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
-      {any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => !!p.revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
-      {any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
-      {any((p) => !!p.missing || !!p.note) && (
-        <span>
-          <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
-          not every member read — withheld, not zero
-        </span>
-      )}
     </p>
   );
 }

@@ -144,7 +144,24 @@ describe("companies route", () => {
     expect(silicon2.fold.mix.marketGrowth).toBeNull();
     // World is its own read, not a sum of partners: the ODMs are untouched.
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "cosmax").state).toBe("complete");
-    expect(body.companies.find((c: { companyId: string }) => c.companyId === "lg-hnh").fold.lines.find((l: { id: string }) => l.id === "china").market.growth).not.toBeNull();
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific").fold.lines.find((l: { id: string }) => l.id === "greater_china").market.growth).not.toBeNull();
+  });
+
+  it("applies the 10-year register: a line a declared acquisition, disposal or exit touches is not compared", async () => {
+    const body = await (await get()).json();
+    const lg = body.companies.find((c: { companyId: string }) => c.companyId === "lg-hnh");
+    // LG Pra.L (Jun 2025) sits in H1 2025–H1 2026 on every LG H&H line: no line is compared.
+    expect(lg.fold.mix.comparedLines).toBe(0);
+    expect(lg.fold.lines.find((l: { id: string }) => l.id === "china").notCompared).toMatch(/^Not compared for H1 2026 against H1 2025: LG Pra\.L beauty-device brand and assets acquired from LG Electronics, 2025-06 \(size not disclosed\)/);
+    expect(lg.nowcast.state).toBe("no_lines");
+    // The Goutal exit (2025) takes Amorepacific's EMEA out; its other lines stay compared.
+    const ap = body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific");
+    expect(ap.fold.lines.find((l: { id: string }) => l.id === "emea").compared).toBe(false);
+    expect(ap.fold.lines.find((l: { id: string }) => l.id === "emea").notCompared).toMatch(/Goutal business terminated/);
+    expect(ap.fold.mix.comparedLines).toBe(3);
+    // Cosmax and Kolmar: no event in the window.
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "cosmax").fold.mix.comparedLines).toBe(1);
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "kolmar-korea").fold.mix.comparedLines).toBe(1);
   });
 
   it("names a failed price read, keeps every other company, and caches for five minutes", async () => {

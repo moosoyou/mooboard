@@ -6,7 +6,7 @@ import { formatPct, formatPerKg, formatTonnes } from "@/lib/kbeauty/tradeFormat"
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { lastIndex } from "@/lib/kbeauty/tradeView";
 import { UNIT_AXIS, UNIT_VALUE_BUCKETS, unitAxisLabels, unitAxisX, unitValueSplit, type UnitValueBucket, type UnitValueRow } from "@/lib/kbeauty/tradeBreadth";
-import { UNIT_VALUE_3M_NOTE, UNIT_VALUE_LEGEND, UNIT_VALUE_LIMIT, unitIdentityText, unitTone, unitValueText, unitWhyText } from "@/lib/kbeauty/signalsText";
+import { UNIT_VALUE_LEGEND, UNIT_VALUE_LIMIT, unitIdentityText, unitTone, unitValueText } from "@/lib/kbeauty/signalsText";
 import { SHORT_DEST, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
 import { TONE_TEXT } from "./SignalBits";
@@ -19,15 +19,15 @@ import { TONE_TEXT } from "./SignalBits";
  *
  * Only in the three buckets of one or two customs lines (Skincare,
  * Functional & sun care, Sheet masks) and only on the All cosmetics basis:
- * anywhere else $/kg moves mostly with the product mix, and the section says
- * so instead of drawing it.
+ * anywhere else $/kg moves mostly with the product mix, and the section is
+ * left out (the Reference says why, per basis).
  *
  * THE CHART. One % axis with a zero line, clipped to −60%…+150% (an arrow at
  * the edge carries the number). Hollow ○ = kilograms YoY, filled ● = dollars
  * per kilogram YoY, both in the text colour — two series, not directions. The
  * value change sits at the right in the movement colours (grey within ±1%),
- * the $/kg level faint beneath it. A row whose split is withheld says why, in
- * amber where it is about this read (not read, not comparable, weight missing).
+ * the $/kg level faint beneath it. A destination with no split is left out —
+ * the row's only job is the split — and so is the section when World has none.
  */
 
 const { lo: LO, hi: HI, ticks: TICKS } = UNIT_AXIS;
@@ -38,47 +38,62 @@ const MONO = "var(--font-mono), monospace";
 const FOOTNOTED = new Set(["HK"]);
 
 export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: Period[] }) {
-  const [bucket, setBucket] = useState<UnitValueBucket>("skincare");
-  const [len, setLen] = useState<3 | 12>(12);
+  const [pickedBucket, setBucket] = useState<UnitValueBucket>("skincare");
+  const [pickedLen, setLen] = useState<3 | 12>(12);
   const [table, setTable] = useState(false);
   const end = lastIndex(cube.series.WORLD.total?.value ?? []);
+  // Only the categories and windows where World has a split are offered, so a
+  // toggle never lands on a section with nothing to draw.
+  const offered = useMemo(() => {
+    const ok = (b: UnitValueBucket, l: 3 | 12) => {
+      if (end < 0) return false;
+      const w = unitValueSplit(cube, periods, end, l, b);
+      return w.state === "ok" && w.rows[0]?.k != null && w.rows[0]?.p != null;
+    };
+    return UNIT_VALUE_BUCKETS.flatMap((b) => ([12, 3] as const).filter((l) => ok(b, l)).map((l) => ({ b, l })));
+  }, [cube, periods, end]);
+  const has = (b: UnitValueBucket, l: 3 | 12) => offered.some((o) => o.b === b && o.l === l);
+  const bucket: UnitValueBucket = offered.some((o) => o.b === pickedBucket) ? pickedBucket : (offered[0]?.b ?? pickedBucket);
+  const len: 3 | 12 = has(bucket, pickedLen) ? pickedLen : (offered.find((o) => o.b === bucket)?.l ?? pickedLen);
   const u = useMemo(() => (end >= 0 ? unitValueSplit(cube, periods, end, len, bucket) : null), [cube, periods, end, len, bucket]);
   const labelOf = (b: string) => cube.buckets.find((x) => x.key === b)?.label ?? b;
   const text = u ? unitValueText(u, labelOf(bucket)) : null;
+  const rows = u ? u.rows.filter((r) => r.k != null && r.p != null) : [];
+
+  // Another basis, or World with no split: nothing complete to draw.
+  if (!u || u.state !== "ok" || u.rows[0]?.k == null || u.rows[0]?.p == null) return null;
 
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
       <SectionHeader title="Volume and unit value">
         Value YoY split exactly into kilograms and dollars per kilogram, inside one category of one or two customs lines; All cosmetics basis, USD.
       </SectionHeader>
-      {!u || u.state === "basis" ? (
-        <p className="max-w-[110ch] text-data text-text-dim">{u?.reason ?? "No complete month of World exports yet."}</p>
-      ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
             <Toggle<UnitValueBucket>
               label="Category"
               value={bucket}
               onChange={setBucket}
-              options={UNIT_VALUE_BUCKETS.map((b) => ({ key: b, label: labelOf(b), title: cube.buckets.find((x) => x.key === b)?.tooltip }))}
+              options={UNIT_VALUE_BUCKETS.filter((b) => offered.some((o) => o.b === b)).map((b) => ({ key: b, label: labelOf(b), title: cube.buckets.find((x) => x.key === b)?.tooltip }))}
             />
             <Toggle<"12" | "3">
               label="Window"
               value={String(len) as "12" | "3"}
               onChange={(v) => setLen(v === "3" ? 3 : 12)}
-              options={[
-                { key: "12", label: "12 months" },
-                { key: "3", label: "3 months", title: UNIT_VALUE_3M_NOTE },
-              ]}
+              options={(
+                [
+                  { key: "12", label: "12 months" },
+                  { key: "3", label: "3 months" },
+                ] as const
+              ).filter((o) => has(bucket, o.key === "3" ? 3 : 12))}
             />
-            {len === 3 && <span className="text-label text-text-faint">{UNIT_VALUE_3M_NOTE}</span>}
           </div>
           {text && <p className="max-w-[120ch] text-data leading-snug text-text">{text.text}</p>}
           <div className="mt-3 max-w-[900px] rounded-lg border border-border bg-panel p-3">
             <p className="mb-1 text-micro text-text-faint">
               {labelOf(bucket)} · {len} months to {monthLabel(u.period)} against a year earlier · {UNIT_VALUE_LEGEND}
             </p>
-            <DotPlot rows={u.rows} />
+            <DotPlot rows={rows} />
             <p className="mt-1.5 text-micro text-text-faint">
               † Hong Kong is largely a re-export hub: its kilograms and dollars per kilogram describe goods passing through, not Hong Kong demand. Faint beneath each value: dollars per
               kilogram over the window. Where the two changes meet, the ring is drawn around the dot.
@@ -86,13 +101,12 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
             <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">
               {table ? "Hide the table" : "Show as a table"}
             </button>
-            {table && <UnitTable rows={u.rows} />}
+            {table && <UnitTable rows={rows} />}
           </div>
           <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
             <span className="font-semibold text-text-dim">Limit.</span> {UNIT_VALUE_LIMIT} <AboutLink entry="signals" />
           </p>
         </>
-      )}
     </section>
   );
 }
@@ -126,7 +140,6 @@ function DotPlot({ rows }: { rows: UnitValueRow[] }) {
 
 function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: number) => number; pw: number }) {
   const tone = unitTone(r);
-  const why = unitWhyText(r);
   const title = unitIdentityText(r);
   const border = first ? "border-b border-border-strong" : "";
   return (
@@ -137,8 +150,7 @@ function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: numb
         {FOOTNOTED.has(r.key) && <span className="text-text-faint">†</span>}
       </span>
       <div className={`min-w-0 ${border}`} title={title}>
-        {pw > 0 &&
-          (r.k != null && r.p != null ? (
+        {pw > 0 && r.k != null && r.p != null && (
             <svg width={pw} height={ROW_H} className="block" role="img" aria-label={title}>
               {TICKS.map((t) => (t === 0 ? null : <line key={t} x1={x(t)} x2={x(t)} y1={0} y2={ROW_H} stroke="var(--chart-grid)" strokeWidth={1} />))}
               <line x1={x(0)} x2={x(0)} y1={0} y2={ROW_H} className="stroke-text-faint" strokeWidth={1} />
@@ -148,15 +160,10 @@ function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: numb
               <Dot v={r.k} x={x} pw={pw} filled={false} around={meets(r.k, r.p, x)} />
               <Dot v={r.p} x={x} pw={pw} filled />
             </svg>
-          ) : (
-            // Withheld: the reason in words, as text that wraps — never a mark.
-            <p className={`border-l border-text-faint py-1 pl-1.5 text-micro leading-tight ${tone.split === "caution" ? "text-caution" : "text-text-faint"}`} style={{ marginLeft: x(0) }}>
-              {why ?? "no reading"}
-            </p>
-          ))}
+          )}
       </div>
       <span className={`flex h-full flex-col justify-center text-right leading-tight ${border}`} title={title}>
-        <span className={`num block text-label ${TONE_TEXT[tone.value]}`}>{r.v != null ? formatPct(r.v) : "—"}</span>
+        <span className={`num block text-label ${TONE_TEXT[tone.value]}`}>{r.v != null ? formatPct(r.v) : ""}</span>
         {r.perKg.cur != null && <span className="num block text-micro text-text-faint">{formatPerKg(r.perKg.cur)}</span>}
       </span>
     </>
@@ -213,8 +220,7 @@ function UnitTable({ rows }: { rows: UnitValueRow[] }) {
             <th scope="col" className="py-0.5 pr-2 text-right font-normal">Kilograms YoY</th>
             <th scope="col" className="py-0.5 pr-2 text-right font-normal">$/kg YoY</th>
             <th scope="col" className="py-0.5 pr-2 text-right font-normal">$/kg</th>
-            <th scope="col" className="py-0.5 pr-2 text-right font-normal">Weight</th>
-            <th scope="col" className="py-0.5 font-normal">Note</th>
+            <th scope="col" className="py-0.5 text-right font-normal">Weight</th>
           </tr>
         </thead>
         <tbody>
@@ -225,8 +231,7 @@ function UnitTable({ rows }: { rows: UnitValueRow[] }) {
               <td className="num py-0.5 pr-2 text-right text-text">{formatPct(r.k)}</td>
               <td className="num py-0.5 pr-2 text-right text-text">{formatPct(r.p)}</td>
               <td className="num py-0.5 pr-2 text-right text-text-dim">{formatPerKg(r.perKg.cur)}</td>
-              <td className="num py-0.5 pr-2 text-right text-text-dim">{formatTonnes(r.kg.cur)}</td>
-              <td className={`py-0.5 ${unitTone(r).split === "caution" ? "text-caution" : "text-text-faint"}`}>{unitWhyText(r) ?? ""}</td>
+              <td className="num py-0.5 text-right text-text-dim">{formatTonnes(r.kg.cur)}</td>
             </tr>
           ))}
         </tbody>

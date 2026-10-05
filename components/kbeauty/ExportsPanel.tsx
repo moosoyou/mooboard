@@ -5,8 +5,9 @@ import { TradeError, useTrade, type TradePayload } from "@/lib/kbeauty/useTrade"
 import { EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
 import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
-import { addMonths, monthLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { coverageText, exportsLede, formatMeasure, headline, quarterLabel, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
+import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { exportsLede, formatMeasure, headline, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
+import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
@@ -25,18 +26,20 @@ import { ExportsUnitValue } from "./ExportsUnitValue";
  * chart on Amazon; this says how much left Korea, and for where.
  *
  * ONE FILTER ROW scopes the whole tab — basis (All cosmetics / HS 3304 / MFDS
- * basis), view (monthly / quarterly / annual) and measure (USD / $ per kg) —
- * and every panel re-reads the same monthly rows at read time, so a toggle
- * never refetches and a quarter is always the sum of its months.
+ * basis) and view (monthly / quarterly / annual) — and every panel re-reads
+ * the same monthly rows at read time, so a toggle never refetches and a
+ * quarter is always the sum of its months. Values are FOB US dollars; unit
+ * value ($ per kg) is read only in Volume and unit value, inside buckets of
+ * one or two customs lines, where it is not mostly product mix.
  *
- * STATES, never collapsed into one another: loading; a failed load (caution —
- * not an empty feed); a store not set up; a feed not connected yet (neutral:
- * a known configuration state; a development build also lists what turns it
- * on); nothing banked yet;
- * and the board, whose header says whether the newest month is current, not
- * yet published by Korea Customs, or failed to fetch. The dev-only synthetic
- * fixture renders under a sticky "Sample data — not real figures" banner that
- * cannot scroll out of view.
+ * FACTS ONLY. The axis ends at the board month (lib/kbeauty/trade.ts
+ * `boardMonth`), so its newest month is read in full; an older month not read
+ * is a plain gap; a section with nothing complete to show is left out. A tab
+ * that cannot load at all says so in one neutral line (a development build
+ * also lists what turns the feed on). The header says "through" the board
+ * month and when the next is due; the feed's run log is for maintainers
+ * (?maint=1). The dev-only synthetic fixture renders under a sticky "Sample
+ * data — not real figures" banner that cannot scroll out of view.
  *
  * SECTION ORDER — the reading order: World → is it broad → who added it →
  * the grid → kilograms or dollars per kilogram → the seasonal, mix and device
@@ -62,12 +65,10 @@ const VIEW_OPTIONS: { key: View; label: string }[] = [
  */
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
-const MEASURE_OPTIONS: { key: Measure; label: string; title: string }[] = [
-  { key: "usd", label: "USD", title: "Value, FOB US dollars" },
-  { key: "perKg", label: "$ per kg", title: "Unit value: dollars ÷ net kilograms over the same period. It moves with the product mix as much as with price." },
-];
+/** The one line a tab that cannot load at all shows: neutral, no error text. */
+export const EXPORTS_UNAVAILABLE = "The export series could not be loaded.";
 
-export function ExportsPanel() {
+export function ExportsPanel({ maint = false }: { maint?: boolean }) {
   // The whole bank (from 2016-09), so the breadth count runs from its first
   // reading in Nov 2017; the Overview keeps the default window and reads the
   // identical latest month.
@@ -78,30 +79,20 @@ export function ExportsPanel() {
     <div className="relative flex h-full flex-col overflow-y-auto">
       {q.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Loading the export series…</p>
-      ) : notProvisioned ? (
-        <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Trade store not provisioned</p>
-          <p className="mt-1 max-w-[80ch] text-data text-caution">
-            {SHOW_SETUP ? (
-              <>
-                A data.go.kr key is set but the trade tables are not — a configuration state, not an empty feed. Run <code className="num">scripts/kbeauty-trade.sql</code> in Supabase, then reload.
-              </>
-            ) : (
-              "The export store is not set up yet — a configuration state, not an empty feed."
-            )}
-          </p>
-          {SHOW_SETUP && <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>}
-        </div>
       ) : q.isError ? (
         <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Couldn’t load the export series</p>
-          <p className="mt-1 max-w-[80ch] text-data text-caution">A failed load, not an empty feed — nothing is shown because nothing could be read.</p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
+          <p className="text-data text-text-dim">{EXPORTS_UNAVAILABLE}</p>
+          {SHOW_SETUP && notProvisioned && (
+            <p className="mt-1 max-w-[80ch] text-label text-text-faint">
+              Development: a data.go.kr key is set but the trade tables are not. Run <code className="num">scripts/kbeauty-trade.sql</code> in Supabase, then reload.
+            </p>
+          )}
+          {SHOW_SETUP && <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>}
         </div>
       ) : q.data.periods.length === 0 ? (
         <FeedNotReady data={q.data} />
       ) : (
-        <Board data={q.data} />
+        <Board data={q.data} maint={maint} />
       )}
     </div>
   );
@@ -109,53 +100,47 @@ export function ExportsPanel() {
 
 /* ── no data yet ──────────────────────────────────────────────────── */
 
+/** Nothing on the axis: one neutral line; a development build also lists what turns the feed on. */
 function FeedNotReady({ data }: { data: TradePayload }) {
   const s = data.status;
-  const failed = s.state === "fetch_failed";
   return (
     <div className="max-w-[90ch] px-4 py-6">
-      <p className="text-sm font-semibold text-text">{s.message}</p>
-      {failed && <p className="mt-1 text-data text-caution">A failed fetch, not an empty market — no figure is shown because none was read.</p>}
-      <p className="mt-2 text-data text-text-dim">
-        When connected, this tab shows Korean cosmetics exports by destination from Korea Customs — monthly, FOB US dollars and net kilograms — for World, ten destinations and
-        Rest of world, split into Skincare, Functional &amp; sun care, Makeup, Sheet masks and Other cosmetics, with home beauty devices on a panel of their own. Nothing on it is
-        estimated or filled in the meantime.
-      </p>
-      {s.state === "not_connected" && !SHOW_SETUP && (
-        <p className="mt-2 text-data text-text-dim">Figures will appear once the Korea Customs feed is connected and its history has been loaded.</p>
-      )}
-      {s.state === "not_connected" && SHOW_SETUP && (
+      <p className="text-data text-text-dim">{EXPORTS_UNAVAILABLE}</p>
+      {SHOW_SETUP && (
         <>
-          <p className="mt-3 text-micro uppercase tracking-wider text-text-faint">What turns it on</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-data text-text-dim">
-            <li>
-              Register at data.go.kr and request use (활용신청) of datasets <span className="num">15100475</span> and <span className="num">15101609</span>. The development key is
-              issued automatically.
-            </li>
-            <li>
-              Run <code className="num">scripts/kbeauty-trade.sql</code> in the Supabase SQL editor
-              {data.storeProvisioned === false ? " — the trade tables do not exist yet" : ""}.
-            </li>
-            <li>
-              Put the key in <code className="num">.env.local</code> only, run <code className="num">npm run backfill:kb-trade -- --probe</code> and settle the key-day checklist in{" "}
-              <code className="num">lib/kbeauty/tradeSource.ts</code> (the dollar unit first) before any scheduled run can bank a figure.
-            </li>
-            <li>
-              Set <code className="num">DATA_GO_KR_SERVICE_KEY</code> in Vercel (Production) and redeploy — a running deployment does not see a new variable.
-            </li>
-            <li>
-              Run <code className="num">npm run backfill:kb-trade</code> once for the history. The scheduled run then refreshes on the 15th–28th of each month, around 10:10 KST.
-            </li>
-          </ol>
+          <p className="mt-2 text-label text-text-faint">Development: {s.message}</p>
+          {s.state === "not_connected" && (
+            <>
+              <p className="mt-3 text-micro uppercase tracking-wider text-text-faint">What turns it on</p>
+              <ol className="mt-1 list-decimal space-y-1 pl-5 text-data text-text-dim">
+                <li>
+                  Register at data.go.kr and request use (활용신청) of datasets <span className="num">15100475</span> and <span className="num">15101609</span>. The development key is
+                  issued automatically.
+                </li>
+                <li>
+                  Run <code className="num">scripts/kbeauty-trade.sql</code> in the Supabase SQL editor
+                  {data.storeProvisioned === false ? " — the trade tables do not exist yet" : ""}.
+                </li>
+                <li>
+                  Put the key in <code className="num">.env.local</code> only, run <code className="num">npm run backfill:kb-trade -- --probe</code> and settle the key-day checklist in{" "}
+                  <code className="num">lib/kbeauty/tradeSource.ts</code> (the dollar unit first) before any scheduled run can bank a figure.
+                </li>
+                <li>
+                  Set <code className="num">DATA_GO_KR_SERVICE_KEY</code> in Vercel (Production) and redeploy — a running deployment does not see a new variable.
+                </li>
+                <li>
+                  Run <code className="num">npm run backfill:kb-trade</code> once for the history. The scheduled run then refreshes on the 15th–28th of each month, around 10:10 KST.
+                </li>
+              </ol>
+            </>
+          )}
+          {s.lastRun && (
+            <p className="mt-3 text-label text-text-faint">
+              Last run {kstStamp(s.lastRun.ranAt)} · {s.lastRun.status.replace(/_/g, " ")}
+              {s.lastRun.note ? ` · ${s.lastRun.note}` : ""}
+            </p>
+          )}
         </>
-      )}
-      {s.lastRun && (
-        <p className="mt-3 text-label text-text-faint">
-          Last run {kstStamp(s.lastRun.ranAt)} · {s.lastRun.status.replace(/_/g, " ")}
-          {/* A not-configured run's note names the missing env variable —
-              operator detail, kept off the public site. */}
-          {s.lastRun.note && (SHOW_SETUP || s.lastRun.status !== "not_configured") ? ` · ${s.lastRun.note}` : ""}
-        </p>
       )}
     </div>
   );
@@ -163,16 +148,20 @@ function FeedNotReady({ data }: { data: TradePayload }) {
 
 /* ── the board ────────────────────────────────────────────────────── */
 
-function Board({ data }: { data: TradePayload }) {
+/** The tab reads value in US dollars; unit value lives in Volume and unit value only. */
+const MEASURE: Measure = "usd";
+
+function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
   const [basis, setBasis] = useState<BasisKey>("all");
   const [view, setView] = useState<View>("monthly");
-  const [measure, setMeasure] = useState<Measure>("usd");
+  const measure = MEASURE;
   const [picked, setPicked] = useState<Pick | null>(null);
   const cube = data.bases[basis];
   const periods = data.periods;
   const world = cube.series.WORLD.total!;
   const h = useMemo(() => headline(world, periods, measure), [world, periods, measure]);
   const lede = useMemo(() => exportsLede(cube, periods, data.destinations), [cube, periods, data.destinations]);
+  const hasGrid = useMemo(() => gridWindow(world, periods, view) != null, [world, periods, view]);
   // A picked cell survives a basis change only if that basis has the bucket.
   const pickedSeries = picked ? cube.series[picked.dest]?.[picked.bucket] : undefined;
   const pickedLabel = picked ? `${data.destinations.find((d) => d.key === picked.dest)?.label ?? picked.dest} · ${bucketLabel(cube, picked.bucket)}` : "";
@@ -180,7 +169,7 @@ function Board({ data }: { data: TradePayload }) {
   return (
     <>
       {data.banner && <SampleBanner text={data.banner} />}
-      <StatusStrip status={data.status} />
+      <StatusStrip status={data.status} maint={maint} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-2">
         <Toggle<BasisKey>
@@ -190,23 +179,19 @@ function Board({ data }: { data: TradePayload }) {
           options={(["all", "hs3304", "mfds"] as BasisKey[]).map((k) => ({ key: k, label: data.bases[k].label, title: data.bases[k].note }))}
         />
         <Toggle<View> label="View" value={view} onChange={setView} options={VIEW_OPTIONS} />
-        <Toggle<Measure> label="Value" value={measure} onChange={setMeasure} options={MEASURE_OPTIONS} />
       </div>
       <p className="border-b border-border px-4 py-1.5 text-label text-text-faint">
         {cube.inferred && <span className="mr-1.5 rounded border border-dashed border-border-strong px-1 text-micro font-semibold uppercase tracking-wider text-text-dim">inferred mapping</span>}
         <b className="font-semibold text-text-dim">{cube.label}:</b> {cube.note}
-        {measure === "perKg" && " Unit value is dollars ÷ net kilograms over the period — it moves with the product mix as much as with price."}
       </p>
 
       {lede && <LedeBar lede={lede} basisLabel={cube.label} />}
 
       <section className="border-b border-border px-4 pb-4 pt-4">
-        {h ? <HeadlineTiles h={h} measure={measure} /> : <p className="text-data text-text-dim">No complete month of World exports on this basis yet.</p>}
-        <div className="mt-4">
+        {h && <HeadlineTiles h={h} measure={measure} />}
+        <div className={h ? "mt-4" : ""}>
           <SectionHeader title={`World · ${cube.label} · ${view}${view === "monthly" ? ", last 36 months" : ""}`}>
-            {view === "monthly"
-              ? "Raw MoM is mostly seasonality; read the 3-month line and the YoY strip."
-              : `Each ${view === "quarterly" ? "quarter" : "year"} is summed from its months when you read it; the one in progress is marked, not drawn short.`}
+            {view === "monthly" ? "Raw MoM is mostly seasonality; read the 3-month line and the YoY strip." : `Each ${view === "quarterly" ? "quarter" : "year"} is the sum of its months.`}
           </SectionHeader>
           <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`World, ${cube.label}`} barsHeight={170} />
         </div>
@@ -214,6 +199,7 @@ function Board({ data }: { data: TradePayload }) {
 
       <ExportsBreadth cube={cube} periods={periods} />
 
+      {hasGrid && (
       <section className="border-b border-border px-4 pb-4 pt-4">
         <SectionHeader title="Destination × category" />
         <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} />
@@ -229,26 +215,17 @@ function Board({ data }: { data: TradePayload }) {
           </div>
         )}
       </section>
+      )}
 
       <ExportsUnitValue cube={cube} periods={periods} />
 
-      <section className="border-b border-border px-4 pb-4 pt-4">
-        <SectionHeader title={`Seasonal overlay · World · ${cube.label}`}>Each year January to December; this year in the text colour, earlier years fading with age.</SectionHeader>
-        <div className="max-w-[1100px]">
-          <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} />
-        </div>
-      </section>
+      <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} title={`Seasonal overlay · World · ${cube.label}`} />
 
-      <section className="border-b border-border px-4 pb-4 pt-4">
-        <SectionHeader title={`Mix shift · share of World · ${cube.label}`}>
-          Trailing-12-month share of World exports by value. Small multiples each start at zero on their own scale; the change is against the twelve months a year earlier.
-        </SectionHeader>
-        <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} />
-      </section>
+      <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} />
 
       <ExportsDevices devices={data.devices} periods={periods} view={view} measure={measure} />
 
-      <Footer data={data} />
+      <Footer data={data} maint={maint} />
     </>
   );
 }
@@ -276,18 +253,18 @@ function SampleBanner({ text }: { text: string }) {
 }
 
 /**
- * The feed's freshness in one line. "Not yet published" is the normal state
- * between the 1st and ~15th and is neutral; a failed or partial fetch, a
- * month nobody has checked, or a key that went missing is a caution.
+ * The feed's freshness in one line: "Korea Customs · FOB USD · monthly ·
+ * through Aug 2026 · next ≈ 15 Oct", computed from the board month. The run
+ * state and the last check are an operator's log, shown only to maintainers
+ * (?maint=1).
  */
-function StatusStrip({ status }: { status: TradeStatus }) {
-  const warn = status.state === "fetch_failed" || status.state === "partial" || status.state === "stale" || status.state === "not_connected";
-  const showMessage = status.state !== "current" && status.state !== "fixture";
+function StatusStrip({ status, maint }: { status: TradeStatus; maint: boolean }) {
+  const showMessage = maint && status.state !== "current" && status.state !== "fixture";
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2">
       <span className="text-label uppercase tracking-wider text-text-dim">{status.header}</span>
-      {showMessage && <span className={`text-label ${warn ? "text-caution" : "text-text-dim"}`}>{status.message}</span>}
-      {status.lastRun && status.state !== "fixture" && (
+      {showMessage && <span className="text-label text-text-dim">{status.message}</span>}
+      {maint && status.lastRun && status.state !== "fixture" && (
         <span className="text-micro text-text-faint">
           last checked {kstStamp(status.lastRun.ranAt)} · {status.lastRun.status.replace(/_/g, " ")}
         </span>
@@ -299,116 +276,153 @@ function StatusStrip({ status }: { status: TradeStatus }) {
 /**
  * The lede sentence. A calendar-shifted YoY carries its marker inline — the
  * lede is the one line a reader may take away, and a Sep 2026 "−9%" that is
- * two lost Chuseok working days must not travel without it.
+ * two lost Chuseok working days must not travel without it. A change that is
+ * not shown takes its label and its marker with it.
  */
 function LedeBar({ lede, basisLabel }: { lede: NonNullable<ReturnType<typeof exportsLede>>; basisLabel: string }) {
   const h = lede.world;
   return (
     <div className="border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
-        <b className="font-semibold">{monthLabel(lede.period)}</b> <span className="text-text-dim">{basisLabel}</span> <b className="num font-semibold">{formatUsd(h.usd)}</b>{" "}
-        <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" />
-        {h.shift && (
-          <span className="text-caution" title={h.shift.note}>
+        <b className="font-semibold">{monthLabel(lede.period)}</b> <span className="text-text-dim">{basisLabel}</span> <b className="num font-semibold">{formatUsd(h.usd)}</b>
+        {h.yoy.delta.pct != null && (
+          <>
             {" "}
-            (calendar-shifted: {h.shift.festival}
-            {h.pair?.pct != null && (
-              <>
-                ; {shortMonth(h.shift.pair[0])}–{shortMonth(h.shift.pair[1])} combined <DeltaText className="num" d={h.pair} />
-              </>
+            <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" />
+            {h.shift && (
+              <span className="text-caution" title={h.shift.note}>
+                {" "}
+                (calendar-shifted: {h.shift.festival}
+                {h.pair?.pct != null && (
+                  <>
+                    ; {shortMonth(h.shift.pair[0])}–{shortMonth(h.shift.pair[1])} combined <DeltaText className="num" d={h.pair} />
+                  </>
+                )}
+                )
+              </span>
             )}
-            )
-          </span>
-        )}{" "}
-        <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy3mma} label="3‑mo YoY" />
-        {h.shift3 && (
-          <span className="text-caution" title={h.shift3.note}>
+          </>
+        )}
+        {h.yoy3mma.pct != null && (
+          <>
             {" "}
-            (calendar-shifted)
-          </span>
+            <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy3mma} label="3‑mo YoY" />
+            {h.shift3 && (
+              <span className="text-caution" title={h.shift3.note}>
+                {" "}
+                (calendar-shifted)
+              </span>
+            )}
+          </>
         )}
         {lede.fastest && lede.weakest && (
           <>
             {" "}
-            <span className="text-text-faint">· fastest on 3‑mo YoY</span> <span className="text-text-dim">{lede.fastest.label}</span> <DeltaText className="num" d={{ pct: lede.fastest.pct, why: null }} />{" "}
-            <span className="text-text-faint">· slowest</span> <span className="text-text-dim">{lede.weakest.label}</span> <DeltaText className="num" d={{ pct: lede.weakest.pct, why: null }} />
+            <span className="text-text-faint">· of the {lede.of} destinations, fastest on 3‑mo YoY</span> <span className="text-text-dim">{lede.fastest.label}</span>{" "}
+            <DeltaText className="num" d={{ pct: lede.fastest.pct, why: null }} /> <span className="text-text-faint">· slowest</span> <span className="text-text-dim">{lede.weakest.label}</span>{" "}
+            <DeltaText className="num" d={{ pct: lede.weakest.pct, why: null }} />
           </>
         )}
       </p>
-      {lede.withheld.length > 0 && (
-        <p className="mt-0.5 text-label text-caution">
-          Withheld for {shortMonth(lede.period)}:{" "}
-          {lede.withheld.map((w) => `${w.label}${w.missing ? ` (${coverageText(w.missing)})` : w.note ? " (datasets disagree)" : ""}`).join(", ")} — a total with a member unread is not shown.
-        </p>
-      )}
     </div>
   );
 }
 
+/**
+ * The headline tiles. A tile whose main figure is a change that is not shown
+ * is left out (the grid closes up); the quarter to date names its months
+ * first, as a fact for the months published.
+ */
 function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
   const month = monthLabel(h.period);
   const priorYear = monthLabel(addMonths(h.period, -12));
-  const qStart = addMonths(h.period, -(h.qtd.months - 1));
+  const qtd = monthsSoFarLabel(h.period);
   const range = (from: Period, to: Period) => (from === to ? shortMonth(to) : `${shortMonth(from)}–${shortMonth(to)}`);
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Tile label={`Latest month · ${month}`} value={formatMeasure(h.value, measure)}>
-          <p>
-            <DeltaText d={h.mom} label="MoM" />
-            {h.momBand && (
-              <span className="num">
+  const tiles: React.ReactNode[] = [
+    <Tile key="latest" label={`Latest month · ${month}`} value={formatMeasure(h.value, measure)}>
+      {h.mom.pct != null && (
+        <p>
+          <DeltaText d={h.mom} label="MoM" />
+          {h.momBand && (
+            <span className="num">
+              {" "}
+              · {shortMonth(h.period)}’s MoM over the prior {h.momBand.n} years: {pctRange(h.momBand.min, h.momBand.max)}
+            </span>
+          )}
+        </p>
+      )}
+      {h.revised && <p className="text-caution">Revised {pctSigned(h.revised.pct)} since first banked ({formatUsd(h.revised.first)}).</p>}
+    </Tile>,
+  ];
+  if (h.yoy.delta.pct != null) {
+    tiles.push(
+      <Tile key="yoy" label="YoY" value={<DeltaText d={h.yoy.delta} />}>
+        <p>
+          against {formatMeasure(h.yoy.prior, measure)} in {priorYear}
+        </p>
+        {h.shift && (
+          <p className="text-caution">
+            Calendar-shifted: {h.shift.note}
+            {h.pair?.pct != null && (
+              <>
                 {" "}
-                · {shortMonth(h.period)}’s MoM over the prior {h.momBand.n} years: {pctRange(h.momBand.min, h.momBand.max)}
-              </span>
+                Combined: <DeltaText d={h.pair} />
+              </>
             )}
           </p>
-          {h.revised && <p className="text-caution">Revised {pctSigned(h.revised.pct)} since first banked ({formatUsd(h.revised.first)}).</p>}
-          {h.withheldAfter && (
-            <p className="text-caution">
-              {monthLabel(h.withheldAfter.period)} withheld{h.withheldAfter.missing ? ` — ${coverageText(h.withheldAfter.missing)}` : h.withheldAfter.note ? ` — ${h.withheldAfter.note}` : ""}.
-            </p>
-          )}
-        </Tile>
-        <Tile label="YoY" value={<DeltaText d={h.yoy.delta} />}>
-          <p>
-            against {formatMeasure(h.yoy.prior, measure)} in {priorYear}
-          </p>
-          {h.shift && (
-            <p className="text-caution">
-              Calendar-shifted: {h.shift.note}
-              {h.pair && (h.pair.pct != null ? <> Combined: <DeltaText d={h.pair} /></> : " Combined YoY once both months are out.")}
-            </p>
-          )}
-        </Tile>
-        <Tile label="3-month YoY" value={<DeltaText d={h.yoy3mma} />}>
-          <p>
-            {range(addMonths(h.period, -2), h.period)} {h.period.slice(0, 4)} against the same months a year earlier
-          </p>
-          {h.shift3 && <p className="text-caution">Calendar-shifted: {h.shift3.note}</p>}
-        </Tile>
-        <Tile label={`Quarter to date · ${quarterLabel(h.period)}`} value={<DeltaText d={h.qtd.delta} />}>
-          <p>
-            <b className="font-semibold text-text-dim">
-              {h.qtd.months} of 3 months
-            </b>{" "}
-            ({range(qStart, h.period)}) · {formatMeasure(h.qtd.value, measure)} vs {formatMeasure(h.qtd.prior, measure)}
-          </p>
-          {h.qtd.shift && <p className="text-caution">Calendar-shifted: {h.qtd.shift.note}</p>}
-        </Tile>
-      </div>
+        )}
+      </Tile>,
+    );
+  }
+  if (h.yoy3mma.pct != null) {
+    tiles.push(
+      <Tile key="yoy3" label="3-month YoY" value={<DeltaText d={h.yoy3mma} />}>
+        <p>
+          {range(addMonths(h.period, -2), h.period)} {h.period.slice(0, 4)} against the same months a year earlier
+        </p>
+        {h.shift3 && <p className="text-caution">Calendar-shifted: {h.shift3.note}</p>}
+      </Tile>,
+    );
+  }
+  if (h.qtd.delta.pct != null) {
+    tiles.push(
+      <Tile key="qtd" label="Quarter to date" value={<DeltaText d={h.qtd.delta} />}>
+        <p>
+          <b className="font-semibold text-text-dim">{qtd.text}</b> · {formatMeasure(h.qtd.value, measure)} vs {formatMeasure(h.qtd.prior, measure)} in {qtd.priorRange}
+        </p>
+        {h.qtd.shift && <p className="text-caution">Calendar-shifted: {h.qtd.shift.note}</p>}
+      </Tile>,
+    );
+  }
+  return (
+    <>
+      <div className={`grid grid-cols-2 gap-2 ${tiles.length >= 4 ? "lg:grid-cols-4" : tiles.length === 3 ? "lg:grid-cols-3" : ""}`}>{tiles}</div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label text-text-faint">
         <span>
-          <b className="font-semibold text-text-dim">YTD</b> ({range(`${h.period.slice(0, 4)}-01`, h.period)}) <span className="num text-text">{formatMeasure(h.ytd.value, measure)}</span> · <DeltaText d={h.ytd.delta} label="YoY" />
-          {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
+          <b className="font-semibold text-text-dim">YTD</b> ({range(`${h.period.slice(0, 4)}-01`, h.period)}) <span className="num text-text">{formatMeasure(h.ytd.value, measure)}</span>
+          {h.ytd.delta.pct != null && (
+            <>
+              {" "}
+              · <DeltaText d={h.ytd.delta} label="YoY" />
+              {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
+            </>
+          )}
         </span>
-        <span>
-          <b className="font-semibold text-text-dim">Trailing 12 months</b> <span className="num text-text">{formatMeasure(h.t12m.value, measure)}</span> · <DeltaText d={h.t12m.delta} label="YoY" />
-        </span>
+        {h.t12m.value != null && (
+          <span>
+            <b className="font-semibold text-text-dim">Trailing 12 months</b> <span className="num text-text">{formatMeasure(h.t12m.value, measure)}</span>
+            {h.t12m.delta.pct != null && (
+              <>
+                {" "}
+                · <DeltaText d={h.t12m.delta} label="YoY" />
+              </>
+            )}
+          </span>
+        )}
         <span>
           <b className="font-semibold text-text-dim">{shortMonth(h.period)} volume</b>{" "}
           <span className="num">
-            {formatTonnes(h.kg)} · {measure === "usd" ? formatPerKg(h.perKg) : formatUsd(h.usd)}
+            {formatTonnes(h.kg)} · {formatPerKg(h.perKg)}
           </span>
         </span>
       </p>
@@ -421,8 +435,9 @@ const pctRange = (a: number, b: number) => `${pctSigned(a)} to ${pctSigned(b)}`;
 
 /* ── footer ───────────────────────────────────────────────────────── */
 
-function Footer({ data }: { data: TradePayload }) {
-  const run = data.status.lastRun;
+/** The method, folded; the feed's run log only for maintainers (?maint=1). */
+function Footer({ data, maint }: { data: TradePayload; maint: boolean }) {
+  const run = maint && data.source === "banked" ? data.status.lastRun : null;
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>
@@ -442,15 +457,15 @@ function Footer({ data }: { data: TradePayload }) {
           comparison starts from that read, not KCS’s first release.
         </p>
       </details>
-      {run && data.source === "banked" && (
+      {run && (
         <p className="mt-2">
           <b className="font-medium text-text-dim">Feed</b> last run {kstStamp(run.ranAt)} · {run.status.replace(/_/g, " ")} · {run.ok} of {run.requested} calls answered
           {run.failed ? `, ${run.failed} failed` : ""} · {run.inserted} rows banked{run.note ? ` · ${run.note}` : ""}
         </p>
       )}
-      {run && data.source === "banked" && run.failedKeys.length > 0 && (
+      {run && run.failedKeys.length > 0 && (
         <details className="mt-1">
-          <summary className="cursor-pointer text-caution">{run.failedKeys.length} calls did not answer on the last run</summary>
+          <summary className="cursor-pointer text-text-dim">{run.failedKeys.length} calls did not answer on the last run</summary>
           <ul className="num mt-1 max-h-40 overflow-y-auto pl-4">
             {run.failedKeys.map((k) => (
               <li key={k}>{k}</li>

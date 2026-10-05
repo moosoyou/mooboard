@@ -8,8 +8,9 @@ import {
   destinationSeries,
   gridAt,
   gridWindow,
+  boardMonth,
+  boardMonthOf,
   indexCells,
-  latestCompleteWorld,
   mixShift,
   momBand,
   monthMetrics,
@@ -126,7 +127,7 @@ describe("views, computed from monthly rows at read time", () => {
     expect(q2.perKg).toBeCloseTo(30);
   });
 
-  it("marks the trailing partial quarter incomplete instead of drawing a short bar", () => {
+  it("gives a closed quarter with a month not shown no value — a gap, never a short bar", () => {
     const q = viewPoints(s, PERIODS, "quarterly");
     const q3 = q.find((x) => x.key === "2026-Q3")!;
     expect(q3.complete).toBe(false);
@@ -135,6 +136,13 @@ describe("views, computed from monthly rows at read time", () => {
     expect(q3.yoy.pct).toBeNull();
     // The axis runs to Dec 2026 with Sep-Dec unpublished; Q4 is not invented.
     expect(q.find((x) => x.key === "2026-Q4")?.value ?? null).toBeNull();
+  });
+
+  it("draws no point for the quarter or year still in progress at the axis end (no '2/3' slot)", () => {
+    const toAug = PERIODS.slice(0, at("2026-08") + 1);
+    expect(viewPoints(s, toAug, "quarterly").map((x) => x.key)).not.toContain("2026-Q3");
+    expect(viewPoints(s, toAug, "quarterly").at(-1)!.key).toBe("2026-Q2");
+    expect(viewPoints(s, toAug, "annual").map((x) => x.key)).not.toContain("2026");
   });
 
   it("sums complete years, and leaves a quarter that began before the axis out", () => {
@@ -487,16 +495,28 @@ describe("home beauty devices", () => {
   });
   const now = new Date("2026-01-20T00:00:00Z");
 
-  it("names a country whose newest month was not read instead of ranking the rest up past it", () => {
-    const holed = devCells.filter((c) => !(c.partner === "US" && c.hs10 === "8543702020" && c.period === "2025-12"));
+  it("returns a country with a month of the window not read apart from the ranking (the panel then leaves the table out)", () => {
+    // An OLDER month: the newest month is the board month, read in full.
+    const holed = devCells.filter((c) => !(c.partner === "US" && c.hs10 === "8543702020" && c.period === "2025-06"));
     const payload = buildTradePayload({ cells: holed, runs: [], now, keyConfigured: true, source: "banked" });
     const last = payload.periods.indexOf("2025-12");
-    // World itself was read, so the panel still heads Dec 2025.
+    expect(last).toBe(payload.periods.length - 1);
     expect(payload.devices.series.WORLD.value[last]).toBe(7_500_000);
     const top = topDestinations(payload.devices, payload.periods, last);
     expect(top.ranked.map((d) => d.iso2)).toEqual(["JP", "CN"]);
-    // …and the United States is not silently gone: it is named, with the month.
-    expect(top.unread).toEqual([{ iso2: "US", name: "United States", months: ["2025-12"] }]);
+    expect(top.unread).toEqual([{ iso2: "US", name: "United States", months: ["2025-06"] }]);
+  });
+
+  it("ends the axis at the board month: a newest month with a partner not read is not on the board", () => {
+    const holed = devCells.filter((c) => !(c.partner === "US" && c.hs10 === "8543702020" && c.period === "2025-12"));
+    expect(boardMonthOf(holed)).toBe("2025-11");
+    const payload = buildTradePayload({ cells: holed, runs: [], now, keyConfigured: true, source: "banked" });
+    expect(payload.periods.at(-1)).toBe("2025-11");
+    expect(payload.status.latestBanked).toBe("2025-11");
+    expect(payload.status.header).toMatch(/through Nov 2025/);
+    // The cosmetics lines count too, not only the device line: a partner missing one cosmetics cell holds the month back.
+    const holed2 = devCells.filter((c) => !(c.partner === "JP" && c.hs10 === COSMETICS_CODES[0] && c.period === "2025-12"));
+    expect(boardMonth(indexCells(holed2))).toBe("2025-11");
   });
 
   it("ranks a country whose year-earlier window had an unread month, and says why it has no YoY", () => {
@@ -572,7 +592,7 @@ describe("feed status", () => {
       source: "banked",
     });
     expect(partial.state).toBe("partial");
-    expect(partial.message).toBe("Aug 2026 World total is in; the destinations are not fully banked yet (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
+    expect(partial.message).toBe("Aug 2026 is banked; the last run left calls for the next one (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
     // The next run finished the cycle.
     expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "ok" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
     // A partial run for an OLDER expected month says nothing about this one.
@@ -622,27 +642,31 @@ describe("synthetic fixture", () => {
     expect(banked.banner).toBeNull();
   });
 
-  it("exercises an unread member in the newest month", () => {
-    expect(payload.bases.all.series.ASEAN.total!.missing![last]).toEqual([9, 10]);
-    expect(payload.bases.all.series.ROW.total!.value[last]).toBeNull();
-    expect(payload.bases.all.series.WORLD.total!.value[last]).not.toBeNull();
-    expect(fx.some((c) => c.partner === SYNTHETIC_UNREAD.partner && c.period === through)).toBe(false);
+  it("ends at the board month — its own end, every member read — with Malaysia's older hole a blank, not a stop", () => {
+    expect(fx.some((c) => c.partner === SYNTHETIC_UNREAD.partner && c.period === "2026-05")).toBe(false);
+    expect(boardMonthOf(fx)).toBe("2026-08");
+    expect(payload.periods.at(-1)).toBe("2026-08");
+    // Every destination is complete at the board month; ASEAN (Malaysia's bloc) has no value in May.
+    for (const k of ["WORLD", "ASEAN", "ROW", "US"] as const) expect(payload.bases.all.series[k].total!.value[last]).not.toBeNull();
+    expect(payload.bases.all.series.ASEAN.total!.value[payload.periods.indexOf("2026-05")]).toBeNull();
+    // With Malaysia's newest month unread instead, the board stops a month earlier.
+    expect(boardMonthOf(fx.filter((c) => !(c.partner === "MY" && c.period === through)))).toBe("2026-07");
   });
 
   it("exercises a revision and a full set of tiles", () => {
     const us = payload.bases.all.series.US.skincare!;
+    // Revised two months before the fixture's end (the board month).
     expect(revisionAt(us, last - 2)).not.toBeNull();
     for (const b of ["all", "hs3304", "mfds"] as const) {
       const t = payload.tiles[b]!;
-      expect(t.latest.period).toBe(through);
+      expect(t.latest.period).toBe("2026-08");
       expect(t.latest.yoy.pct).not.toBeNull();
       expect(t.qtd.months).toBe(2);
     }
   });
 
-  it("has no negative values and a World that complete-reads through the last month", () => {
+  it("has no negative values", () => {
     expect(fx.every((c) => c.value >= 0 && c.qty >= 0)).toBe(true);
-    expect(latestCompleteWorld(fx)).toBe(through);
   });
 
   it("keeps the payload a size the edge can hold comfortably", () => {

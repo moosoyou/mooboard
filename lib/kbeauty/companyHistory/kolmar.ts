@@ -257,7 +257,7 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2019-Q4", to: "2020-Q3" },
       label: "Toothpaste moved into parent cosmetics (restated from 9M19)",
-      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all Korea-located customers). The line excludes it to 3Q19 and includes it from 4Q19, so comparisons spanning the boundary are withheld.",
+      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all Korea-located customers). The line excludes it to 3Q19 and includes it from 4Q19, so comparisons spanning the boundary are not compared.",
       size: "Restatement deltas: 9M19 +₩16.5bn, FY2019 +₩23.4bn, 1Q20 +₩6.7bn, H1 2020 +₩13.5bn (toothpaste revenue itself is never disclosed)",
       source: `${DART("20201116002013")} II footnote 주3; ${DART("20210318001200")} separate note 27`,
     },
@@ -334,8 +334,10 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
     },
   ],
   windows: [],
-  notes: [
+  notShown: [
     "Not compared: parent China (mostly Kolmar's own plants), parent US to 2Q25 (its intra-group share is unknown, mostly under ₩3bn a quarter), France from 4Q24 (a customer-domicile line with three year-on-year points), and the plant lines (Wuxi, Beijing, US, Canada: local production).",
+  ],
+  notes: [
     "The old 'Other' column was mostly France from about 2H23 (60% of FY2024, 74% of H1 2025); it is never spread across Asian destinations.",
     "The business section's broad export column (2016Q1–2023Q3) is about twice the customer-location total and another definition: never spliced.",
   ],

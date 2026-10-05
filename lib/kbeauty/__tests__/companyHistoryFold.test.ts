@@ -240,7 +240,8 @@ describe("pinned like-for-like counts on the bank from 2016-09", () => {
     for (const l of [china, oa])
       for (const q of quarterRange("2025-Q2", "2026-Q2")) expect(l.quarters.find((p) => p.q === q)!.reasons, `${l.id} ${q}`).toContainEqual({ kind: "event", id: "lghh-prael" });
     for (const l of LG.views[0].lines) expect(l.quarters.find((p) => p.q === "2026-Q2")!.reasons, l.id).toContainEqual({ kind: "event", id: "lghh-prael" });
-    expect(china.latest).toMatchObject({ q: "2026-Q2", state: "withheld", withheld: "not like-for-like: LG Pra.L beauty-device brand and assets acquired from LG Electronics, 2025-06" });
+    expect(china.latest).toMatchObject({ q: "2026-Q2", state: "withheld" });
+    expect(Object.keys(china.latest!)).not.toContain("withheld");
     expect(oa.quarters.find((p) => p.q === "2021-Q4")!.reasons).toEqual(expect.arrayContaining([{ kind: "event", id: "lghh-reach-euthymol" }]));
     expect(LG.views[0].lines.map((l) => l.id)).toEqual(["china", "other_asia", "japan", "north_america", "europe", "korea", "latin_america", "other"]);
     expect(LG.views[0].lines.filter((l) => l.compared).map((l) => l.id)).toEqual(["china", "other_asia"]);
@@ -322,17 +323,19 @@ describe("the arithmetic", () => {
     expect(f.gaps.join(" ")).toMatch(/USD\/KRW average for 3Q24/);
     // Counted apart from an unread export month, and named for what failed: the exports were read in full.
     expect(l.counts.quarter).toMatchObject({ k: 33, unread: 0, fxMissing: 2 });
-    expect(l.text.summary).toMatch(/^Like-for-like quarters: 35 of 35 since 4Q17; compared with exports in 33 \(USD\/KRW not read in 2\) · above its market in /);
-    expect(l.text.summary).not.toMatch(/exports not read/);
+    // The face states what was compared; why the other two were not is the Reference's.
+    expect(l.text.summary).toMatch(/^Compared: 33 of 35 quarters since 4Q17 · above its market in \d+ of 33 · latest four compared: /);
+    expect(l.text.summary).not.toMatch(/not read/);
   });
 
-  it("names each cause when both the exports and USD/KRW are short, and neither when nothing is", () => {
+  it("counts each cause apart when both the exports and USD/KRW are short, and names neither on the face", () => {
     const r = historyRecord("amorepacific")!;
     const cells = CELLS.filter((c) => !(c.partner === "RU" && c.period === "2025-02"));
     const f = foldCompanyHistory({ record: r, market: marketContext(cells), fx: flatFx(r, 1400, { "2024-Q3": null }) });
     const other = line(f, "parent_separate", "other");
     expect(other.counts.quarter).toMatchObject({ unread: 2, fxMissing: 2 });
-    expect(other.text.summary).toContain("(exports not read in full in 2; USD/KRW not read in 2)");
+    expect(other.text.summary).toMatch(/^Compared: \d+ of 35 quarters since 4Q17 · above its market in /);
+    expect(other.text.summary).not.toMatch(/not read|withheld|USD\/KRW/);
     for (const f0 of [AP, LG, CX, KM]) for (const v of f0.views) for (const l of v.lines) if (l.text.summary) expect(l.text.summary, l.id).not.toMatch(/not read/);
   });
 
@@ -349,7 +352,7 @@ describe("the arithmetic", () => {
       expect(p.market!.withheld!.kind).toBe("unread");
     }
     expect(other.counts.quarter.lfl - other.counts.quarter.k).toBe(2);
-    expect(other.text.summary).toMatch(/exports not read in full in 2/);
+    expect(other.text.summary).not.toMatch(/not read/);
     expect(f.state).toBe("partial");
     expect(f.gaps.join(" ")).toMatch(/Russia & Central Asia: 5 of 6 read in Feb 2025/);
     // Asia is untouched.
@@ -362,10 +365,10 @@ describe("the arithmetic", () => {
     const other = line(f, "dart_consolidated", "other");
     expect(other.counts.quarter.k).toBe(0);
     expect(other.counts.quarter.lfl).toBeGreaterThan(0);
-    expect(other.text.summary).toMatch(/^Like-for-like quarters: \d+ of 35 since 4Q17; compared with exports in 0 \(exports not read in full in \d+\) · latest four: /);
+    expect(other.text.summary).toBe("Compared: 0 of 35 quarters since 4Q17.");
     expect(other.text.summary).not.toContain("above its market");
     // A line with comparisons keeps the clause.
-    expect(line(f, "dart_consolidated", "asia").text.summary).toMatch(/ · above its market in \d+ of 22 · latest four: /);
+    expect(line(f, "dart_consolidated", "asia").text.summary).toMatch(/ · above its market in \d+ of 22 · latest four compared: /);
   });
 
   it("puts every quarter whose market window starts before the bank outside the span, uncounted", () => {
@@ -378,7 +381,7 @@ describe("the arithmetic", () => {
     expect(none.gaps[0]).toMatch(/not connected/);
   });
 
-  it("keeps the span at the bank's when the store cannot be read: the same n and since, 'since 4Q17', nothing earlier 'not read'", () => {
+  it("keeps the span at the bank's when the store cannot be read: the same n and since, nothing compared, nothing earlier counted", () => {
     // The store down (or empty) used to make every quarter with a prior "exports not read": counted, hatched
     // amber, and the span widened to 1Q15 on Amorepacific's parent basis.
     for (const id of ["amorepacific", "lg-hnh", "cosmax", "kolmar-korea"]) {
@@ -387,7 +390,9 @@ describe("the arithmetic", () => {
       const down = foldCompanyHistory({ record: r, market: null, marketUnavailable: "Export store could not be read: timeout", fx: flatFx(r) });
       for (const v of down.views) {
         const vOk = ok.views.find((x) => x.basis === v.basis)!;
-        expect(v.header, `${id} ${v.basis}`).toBe(vOk.header.replace("exports through Aug 2026", "exports not read"));
+        // Nothing compared: the header names the filings alone — no "exports not read", no "since".
+        expect(vOk.header, `${id} ${v.basis}`).toMatch(/^filings through \dQ\d\d · exports through Aug 2026/);
+        expect(v.header, `${id} ${v.basis}`).toBe(vOk.header.split(" · ")[0]);
         for (const l of v.lines) {
           const lOk = vOk.lines.find((x) => x.id === l.id)!;
           for (const m of ["quarter", "trailing"] as const) {
@@ -404,9 +409,9 @@ describe("the arithmetic", () => {
     const asia = line(down, "dart_consolidated", "asia");
     expect(asia.counts.quarter).toMatchObject({ n: 35, lfl: 22, k: 0, unread: 22, since: "2017-Q4" });
     expect(asia.quarters.find((p) => p.q === "2017-Q3")!.state).toBe("before_bank");
-    expect(asia.text.summary).toMatch(/^Like-for-like quarters: 22 of 35 since 4Q17; compared with exports in 0 \(exports not read in full in 22\) · latest four: /);
+    expect(asia.text.summary).toBe("Compared: 0 of 35 quarters since 4Q17.");
     expect(line(down, "parent_separate", "asia").counts.quarter).toMatchObject({ n: 35, since: "2017-Q4" });
-    expect(down.views.find((v) => v.basis === "parent_separate")!.header).toBe("filings through 2Q26 · exports not read · since 4Q17");
+    expect(down.views.find((v) => v.basis === "parent_separate")!.header).toBe("filings through 2Q26");
   });
 
   it("counts a small year-earlier base apart from the breaks — Amorepacific's parent Other", () => {
@@ -415,9 +420,11 @@ describe("the arithmetic", () => {
     // Seventeen quarters are under the bar; five of them (3Q21–3Q22) are Estra's too, so twelve are small base alone.
     expect(small.map((p) => p.q)).toEqual(["2018-Q2", "2018-Q4", "2019-Q1", "2019-Q4", "2020-Q1", "2020-Q3", "2020-Q4", "2021-Q1", "2021-Q2", "2022-Q4", "2023-Q3", "2024-Q1"]);
     expect(other.counts.quarter).toMatchObject({ n: 35, lfl: 17, k: 17, small: 12 });
-    expect(other.text.summary).toMatch(/^Like-for-like quarters: 17 of 35 since 4Q17; 12 on a small base \(the year-earlier figure under ₩1bn a month, so no rate\) · above its market in \d+ of 17 · latest four: /);
+    // Counted apart, but the face says only what was compared: no "small base" clause.
+    expect(other.text.summary).toMatch(/^Compared: 17 of 35 quarters since 4Q17 · above its market in \d+ of 17 · latest four compared: /);
     expect(other.counts.trailing.small).toBe(5);
-    expect(other.text.trailingSummary).toMatch(/; 5 on a small base \(/);
+    expect(other.text.summary).not.toMatch(/small base/);
+    expect(other.text.trailingSummary).not.toMatch(/small base/);
     // A quarter with a break AND a small base is a break.
     const estra = other.quarters.find((p) => p.q === "2021-Q3")!;
     expect(smallBaseOnly(estra)).toBe(false);
@@ -460,8 +467,13 @@ describe("the arithmetic", () => {
     expect(l.running).toMatchObject({ quarter: "2026-Q3", label: "3Q26", months: 2, of: 3, monthsIn: ["2026-07", "2026-08"] });
     expect(l.running!.market.growth).not.toBeNull();
     expect(Object.keys(l)).not.toContain("trailingRunning");
-    // A line whose next quarter is already declared withheld says so.
-    expect(line(AP, "dart_consolidated", "other").running!.companyWithheld).toMatch(/Goutal/);
+    // The running quarter is the market's months read in full — a fact; it carries no company clause.
+    expect(Object.keys(line(AP, "dart_consolidated", "other").running!)).not.toContain("companyWithheld");
+    // It runs through the board month: China unread for Aug 2026 ends the board at Jul 2026.
+    const short = marketContext(CELLS.filter((c) => !(c.partner === "CN" && c.period === "2026-08")));
+    expect(short!.boardMonth).toBe("2026-07");
+    const f = foldCompanyHistory({ record: historyRecord("lg-hnh")!, market: short, fx: flatFx(historyRecord("lg-hnh")!) });
+    expect(line(f, "dart_consolidated", "china").running).toMatchObject({ quarter: "2026-Q3", months: 1, monthsIn: ["2026-07"] });
   });
 
   it("prints a composite comparator's own mix at the first and last full 12-month windows", () => {
@@ -525,24 +537,24 @@ describe("the templated sentences", () => {
 
   it("states counts, the market and the difference in fixed templates", () => {
     const asia = line(AP, "dart_consolidated", "asia");
-    expect(asia.text.summary).toMatch(/^Like-for-like quarters: 22 of 35 since 4Q17 · above its market in \d+ of 22 · latest four: 3Q25 [+−]\d+\.\dpp, 4Q25 [+−]\d+\.\dpp, 1Q26 [+−]\d+\.\dpp, 2Q26 [+−]\d+\.\dpp\.$/);
-    expect(line(AP, "dart_consolidated", "other").text.summary).toMatch(/latest four: 3Q25 not like-for-like, 4Q25 not like-for-like, 1Q26 not like-for-like, 2Q26 not like-for-like\.$/);
+    expect(asia.text.summary).toMatch(/^Compared: 22 of 35 quarters since 4Q17 · above its market in \d+ of 22 · latest four compared: 3Q25 [+−]\d+\.\dpp, 4Q25 [+−]\d+\.\dpp, 1Q26 [+−]\d+\.\dpp, 2Q26 [+−]\d+\.\dpp\.$/);
+    // The latest four are the four newest COMPARED quarters: a withheld quarter is never named on the face.
+    const apOther = line(AP, "dart_consolidated", "other");
+    expect(apOther.text.summary).not.toMatch(/not like-for-like/);
+    expect(apOther.counts.quarter.latestFour.map((x) => x.q)).toEqual(compared(apOther).slice(-4));
     expect(line(LG, "dart_consolidated", "china").text.readsAs).toMatch(
       /^The latest quarter compared is 1Q25: LG H&H's China revenue (rose|fell) \d+\.\d% in USD in 1Q25 against 1Q24 \([+−]\d+\.\d% in KRW\); Korea's cosmetics exports to China (rose|fell|were unchanged)( \d+\.\d%)? over the same months — a difference of [+−]\d+\.\dpp\.$/,
     );
     expect(LG.views[0].coverage).toBe("China and Other Asia accounted for 14.5% of H1 2026 revenue on this basis (₩469.2bn of ₩3,234.0bn).");
     // One line whose label is plural: the verb agrees whatever the label (live, 3 Oct: "Parent sales abroad was 7.2%").
     expect(KM.views[0].coverage).toBe("Parent sales abroad accounted for 7.2% of H1 2026 revenue on this basis (₩55.6bn of ₩773.4bn).");
-    expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
+    // "since" is the first quarter compared on a drawn line (Other Asia, 1Q22), not the start of the span.
+    expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 1Q22");
     expect(line(KM, "parent_separate", "revenue").text.limit).toBe(
       "More than 92% of Kolmar's revenue goes to Korea-located brand owners, who do the exporting; its link to customs data is indirect by construction.",
     );
-    // The latest stat box turns into the reason when the latest quarter is withheld.
-    expect(line(AP, "dart_consolidated", "other").latest).toMatchObject({
-      q: "2026-Q2",
-      state: "withheld",
-      withheld: "not like-for-like: Goutal business terminated (one-off costs booked 4Q25); the quarter its revenue stopped is not disclosed",
-    });
+    // The latest disclosed quarter keeps its state; the stat boxes read the newest compared one (companyHistoryView).
+    expect(line(AP, "dart_consolidated", "other").latest).toMatchObject({ q: "2026-Q2", state: "withheld" });
   });
 
   it("fits the mapping note and the limit to each line: a World-only composite reads one series; an ODM's export line has its own limit", () => {

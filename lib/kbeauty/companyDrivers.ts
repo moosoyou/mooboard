@@ -133,8 +133,24 @@ export interface RevenueLine {
   exportLinked: boolean;
   /** The part of the line no compared region covers, in words. */
   outside?: string;
-  /** A situational reason to doubt the export link — shown in the caution hue. */
-  weakLink?: string;
+  /**
+   * Why an export-linked line is NOT compared, when there is a declared
+   * reason (a line whose revenue is only weakly linked to Korean exports —
+   * mostly local production, or domestic duty-free — gets mapping `none` and
+   * says why here, rather than being compared under a caveat). Printed in the
+   * company's Reference profile in place of the generic "no export region
+   * represents it"; never on the face of the board.
+   */
+  notComparedWhy?: string;
+  /**
+   * The 10-year register's series this line is (companyHistory/*.ts), for the
+   * companies whose history is on the board. The like-for-like rule of the
+   * 10-year view applies to the line through it: a declared `withhold` event
+   * on this series inside the line's window means the line is not compared
+   * (companyFold.applyRegister). Required on every compared line of a company
+   * with a register (a test pins it).
+   */
+  historySeries?: string;
   /** Derived (by subtraction or from rounded shares) rather than printed. */
   derived?: string;
   note: string;
@@ -1168,12 +1184,14 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         label: "EMEA",
         current: 3_541,
         prior: 3_138,
-        mapping: "composite",
-        regions: ["EU27", "UK", "ME", "RUCA"],
+        // Rule 4 (fact-only, 2026-10-05): weakly linked to exports, so not
+        // compared — the same rule as CLIO's Other line.
+        mapping: "none",
+        regions: [],
         exportLinked: true,
-        outside: "Africa and non-EU Europe, in Rest of world",
-        weakLink: "EMEA and Other together hold at least ₩3.03bn of the 2Q25 Korean duty-free sales (derived), so EMEA's link to exports is low-confidence.",
-        note: "No country split, and the deck does not define EMEA; Russia & Central Asia is included on the assumption that any CIS sales are booked here (not disclosed).",
+        notComparedWhy:
+          "Not compared: the IR deck counts Korean duty-free (domestic sales to travellers) as overseas and books it somewhere in Greater China, EMEA and Other. EMEA and Other together held at least ₩3.03bn of 2Q25 duty-free (derived) against EMEA's whole 2Q25 base of ₩3.14bn, so the filing cannot rule out that almost all of EMEA is domestic duty-free rather than exports; no location is given for 2Q26.",
+        note: "No country split, and the deck does not define EMEA.",
       },
       {
         id: "other",
@@ -1491,8 +1509,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "partial",
         regions: ["ASEAN"],
         exportLinked: true,
-        weakLink: "Essentially sell-in to one related-party distributor: sales to PT. Style Korean Indonesia (a 49% associate) were 97.8% of this line in H1 2026 and 90.0% in H1 2025.",
-        note: "One member of ASEAN-10.",
+        note: "One member of ASEAN-10. Sales to PT. Style Korean Indonesia, a 49% associate, were 97.8% of this line in H1 2026 and 90.0% in H1 2025; they are Silicon2's own Korean exports.",
       },
       {
         id: "canada",
@@ -1607,6 +1624,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "approximate",
         regions: ["US"],
         exportLinked: true,
+        historySeries: "amorepacific.ir.americas",
         outside: "Canada and Latin America (Sephora Mexico entry in 2Q26), in Rest of world; the US weight is not disclosed",
         note: "Contains COSRX (consolidated in both periods), Innisfree products sold through opco subsidiaries, and Tata Harper — a US brand made in the US (Tata's Natural Alchemy, ₩35.0bn in FY2025, about 5.6% of FY2025 Americas), never a Korean export.",
       },
@@ -1618,8 +1636,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["EU27", "UK", "ME"],
         exportLinked: true,
+        historySeries: "amorepacific.ir.emea",
         outside: "Africa and non-EU Europe, in Rest of world; whether Russia is here is not stated (Amorepacific Russia LLC, ₩5.9bn in FY2025, is immaterial either way)",
-        note: "Europe, the Middle East and Africa are not split; the Middle East is inside (Ramadan sets under EMEA). The Goutal fragrance business was exited in 2025, a base effect of undisclosed size.",
+        note: "Europe, the Middle East and Africa are not split; the Middle East is inside (Ramadan sets under EMEA).",
       },
       {
         id: "greater_china",
@@ -1629,6 +1648,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["CN", "HK", "TW"],
         exportLinked: true,
+        historySeries: "amorepacific.ir.greater_china",
         note: "Defined as Mainland China + Hong Kong SAR + Taiwan, so the three export regions match the definition exactly. Some revenue is made at the Shanghai plant and is never a Korean export.",
       },
       {
@@ -1639,6 +1659,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["JP", "ASEAN"],
         exportLinked: true,
+        historySeries: "amorepacific.ir.other_asia",
         outside: "India and Australia, in Rest of world",
         note: "Prior restated by the company (Japan revenue-recognition change from Q3 2025). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia.",
       },
@@ -1726,6 +1747,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "approximate",
         regions: ["CN"],
         exportLinked: true,
+        historySeries: "lghh.dart.china",
         outside: "Hong Kong, if Hong Kong customers are booked here (not disclosed; Hong Kong is in neither comparator)",
         note: "Provisional match: an LG H&H HK LIMITED sits under the Shanghai trading subsidiary, and the table has no Hong Kong line. Some China revenue is made locally (Avon Guangzhou plant). IR 'China' is larger in both years.",
       },
@@ -1734,12 +1756,16 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         label: "Japan (일본)",
         current: 203_277,
         prior: 219_706,
-        mapping: "direct",
-        regions: ["JP"],
+        // Rule 4 (fact-only, 2026-10-05): mostly local production, so not
+        // compared. The reason is the 10-year record's skeptic-confirmed
+        // sentence word for word (lghh.ts, lghh.dart.japan; a test pins it).
+        mapping: "none",
+        regions: [],
         exportLinked: true,
-        weakLink:
-          "Largely local subsidiaries: Ginza Stefany and Everlife had entity revenue equal to about 94% of FY2025 Japan revenue (an entity-to-region ratio, not a composition); local brands and a Saitama plant, Korean-made share not disclosed.",
-        note: "Close to the IR figure.",
+        historySeries: "lghh.dart.japan",
+        notComparedWhy:
+          "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
+        note: "Close to the IR figure. Local brands and a Saitama plant; the Korean-made share is not disclosed.",
       },
       {
         id: "other_asia",
@@ -1749,6 +1775,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["TW", "ASEAN"],
         exportLinked: true,
+        historySeries: "lghh.dart.other_asia",
         outside: "Hong Kong (placement not disclosed) and other Asia such as India, in Rest of world",
         note: "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally.",
       },
@@ -1757,12 +1784,13 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         label: "North America (북미)",
         current: 395_584,
         prior: 297_549,
-        mapping: "approximate",
-        regions: ["US"],
+        // Rule 4 (fact-only, 2026-10-05): see japan.
+        mapping: "none",
+        regions: [],
         exportLinked: true,
-        outside: "Canada, in Rest of world",
-        weakLink:
-          "Largely not K-beauty exports: The Avon Company, Avon Canada and The Creme Shop (a US brand) had entity revenue equal to about 57.5% of FY2025 North America (about 63% with the Boinca group) — an entity-to-region ratio. The Avon US sale closed 2026-09-01 and Avon Canada is to follow, so the line steps down from Q3 2026.",
+        historySeries: "lghh.dart.north_america",
+        notComparedWhy:
+          "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio.",
         note: "Slide 6 says overseas growth was led by North America and that Dr.Groot grew at a triple-digit rate (geography not stated); slide 7 places Dr.Groot's push in North America (Sephora, Costco). Boinca Distribution Canada was newly set up in FY2025, not acquired.",
       },
       {
@@ -1783,6 +1811,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["EU27", "UK"],
         exportLinked: true,
+        historySeries: "lghh.dart.europe",
         outside: "non-EU continental Europe, if included (not stated), in Rest of world",
         note: "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.9% of revenue.",
       },
@@ -1868,6 +1897,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
+        historySeries: "cosmax.parent.revenue",
         note: "Sells mostly to Korean brand owners (medicube, Anua, Jung Saem Mool and Biodance named in the Q2'26 deck), plus direct exports; the domestic/export split and destinations are not disclosed. Includes ₩56.7bn (H1 2025 ₩37.4bn) of sales to overseas subsidiaries, which are Korean exports, and ₩5.5bn (₩7.5bn) to Korean subsidiaries; excluding all intra-group sales it grew +19.1% against +20.2%. Mix: skincare 61.0%, makeup 32.5%.",
       },
       {
@@ -1955,6 +1985,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
+        historySeries: "kolmar-korea.parent.revenue",
         note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which moves to an affiliate on a planned 2026-11-02, breaking the series from November. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
       },
       {

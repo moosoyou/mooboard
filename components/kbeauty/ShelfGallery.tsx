@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
+import { diffShelf, floorLine, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
-import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
-import { EXPRESSION_CHIP, isTradable } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, isTradable, ownerEstablished } from "@/lib/kbeauty/signal";
+import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 
 /**
@@ -22,6 +22,10 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  * "All brands" falls back to a single-market view, since an unfiltered
  * cross-market list would imply a comparability between a #1 in ES and a #1 in
  * US that does not exist.
+ *
+ * FACTS ONLY: a market whose capture was rejected is left out of the chips and
+ * the groups; a brand's view leaves out the markets it does not chart in; a
+ * brand whose owner is not established shows no owner, chip or ticker.
  */
 
 /**
@@ -54,16 +58,17 @@ export function ShelfGallery({
   priors?: Record<string, ShelfCapture>;
   onSelect?: (symbol: string) => void;
 }) {
-  const markets = useMemo(() => Object.keys(captures), [captures]);
-  const [market, setMarket] = useState<string>(markets[0]);
   const [brand, setBrand] = useState<string | null>(null);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
-  const coverage = useMemo(() => new Set(silicon2Universe()), []);
 
   const perMarket = useMemo(
-    () => Object.fromEntries(markets.map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null).diff])),
-    [captures, priors, markets],
+    () => Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null).diff])),
+    [captures, priors],
   );
+  // A rejected capture is left out of the chips and the groups.
+  const markets = useMemo(() => Object.keys(captures).filter((m) => !perMarket[m].rejected), [captures, perMarket]);
+  const [picked, setMarket] = useState<string>(markets[0]);
+  const market = markets.includes(picked) ? picked : markets[0];
 
   /** Every attributed SKU across every marketplace. */
   const all = useMemo<Item[]>(
@@ -94,14 +99,13 @@ export function ShelfGallery({
   const shown = useMemo(() => {
     if (brand) {
       const items = all.filter((i) => i.row.brand === brand);
-      // Keep EVERY market, including ones where this brand has no rows: absence
-      // is information ("not in ES's visible slots") and is different again from
-      // a market that failed to read. Filtering them out made that honest state
-      // unreachable dead code.
-      return markets.map((m) => ({
-        market: m,
-        items: items.filter((i) => i.market === m).sort((a, b) => a.row.rank - b.row.rank),
-      }));
+      // Only the markets the brand charts in: an empty group carries no fact.
+      return markets
+        .map((m) => ({
+          market: m,
+          items: items.filter((i) => i.market === m).sort((a, b) => a.row.rank - b.row.rank),
+        }))
+        .filter((g) => g.items.length > 0);
     }
     return [
       {
@@ -155,7 +159,7 @@ export function ShelfGallery({
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
                       <span className="num text-tradable">{ticker}</span>
-                    ) : r.res ? (
+                    ) : ownerEstablished(r.res) && r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
                         // An inherited pending state names whose filing it is.
@@ -170,9 +174,7 @@ export function ShelfGallery({
                         {EXPRESSION_CHIP[r.res.expression].short}
                         {r.res.pendingVia && ` · via ${r.res.pendingVia.nameEn}`}
                       </span>
-                    ) : (
-                      <span className="text-caution">unmapped</span>
-                    )}
+                    ) : null}
                     <span className="num text-text-faint">best #{r.best}</span>
                   </span>
                 </span>
@@ -191,18 +193,19 @@ export function ShelfGallery({
               {brand ? `${brand} · charting SKUs` : "K-beauty SKUs in the Amazon Top 100"}
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
-              Beauty &amp; Personal Care · {captures[markets[0]]?.date}
+              Beauty &amp; Personal Care{!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
             </span>
           </div>
 
           {selected ? (
             <p className="mt-0.5 text-data text-text-dim">
               <b className="num text-text">{selected.total}</b> SKUs across{" "}
-              <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets ·{" "}
-              {selected.res ? (
-                <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
-              ) : (
-                "parent not verified"
+              <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets
+              {ownerEstablished(selected.res) && selected.res && (
+                <>
+                  {" · "}
+                  <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
+                </>
               )}
               {(() => {
                 // `via` is printed, never swallowed: the ticker belongs to a
@@ -219,7 +222,8 @@ export function ShelfGallery({
               })()}
               {" · "}
               {markets
-                .map((m) => `${m} ${selected.byMarket[m] ?? 0}`)
+                .filter((m) => selected.byMarket[m])
+                .map((m) => `${m} ${selected.byMarket[m]}`)
                 .join(" · ")}
             </p>
           ) : (
@@ -236,16 +240,18 @@ export function ShelfGallery({
                       : "border-border text-text-faint hover:text-text-dim"
                   }`}
                 >
-                  {m} · {perMarket[m].rejected ? "?" : perMarket[m].rows.filter((r) => r.brand).length}
+                  {m} · {perMarket[m].rows.filter((r) => r.brand).length}
                 </button>
               ))}
             </div>
           )}
 
-          <p className="mt-1 text-label text-text-dim">
-            Counts are lower bounds — ranks 31–50 and 81–100 arrive without product detail, so a SKU
-            sitting there is invisible here.
-          </p>
+          {(() => {
+            // Generated from the ladder's own coverage (shelf.floorLine): one market's, or each charted market's.
+            const lines = (brand ? shown.map((g) => g.market) : [market]).map((m) => floorLine(perMarket[m].coverage)).filter((x): x is string => !!x);
+            const line = brand && lines.length ? `${lines[0].split(":")[0]}: some slots on these ladders carry no title and are not attributed.` : lines[0];
+            return line ? <p className="mt-1 text-label text-text-dim">{line}</p> : null;
+          })()}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -261,15 +267,7 @@ export function ShelfGallery({
                   </span>
                 </h3>
               )}
-              {perMarket[group.market].rejected ? (
-                <p className="px-4 py-3 text-data text-caution">
-                  Couldn’t check {group.market} — unread, not empty.
-                </p>
-              ) : group.items.length === 0 ? (
-                <p className="px-4 py-3 text-data text-text-faint">
-                  Not in {group.market}’s visible slots.
-                </p>
-              ) : (
+              {group.items.length === 0 ? null : (
                 <ul className="divide-y divide-border/30">
                   {group.items.map(({ row, res }) => {
                     const tone = rankTone(row.rank);
@@ -359,19 +357,14 @@ export function ShelfGallery({
                           )}
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-label">
                             {!brand && <BrandName brand={row.brand!} asOf={captures[group.market]?.date} className="font-semibold text-text" />}
-                            {!coverage.has(row.brand!) && (
-                              <span className="text-text-faint">outside coverage</span>
-                            )}
-                            {res ? (
+                            {ownerEstablished(res) && res && (
                               <CompanyName id={res.company.id} className="text-text-dim">
                                 {res.company.nameEn}
                               </CompanyName>
-                            ) : (
-                              <span className="text-caution">parent not verified</span>
                             )}
                             {ticker ? (
                               <span className="num text-tradable">{ticker}</span>
-                            ) : res ? (
+                            ) : ownerEstablished(res) && res ? (
                               <span
                                 className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
                                 title={

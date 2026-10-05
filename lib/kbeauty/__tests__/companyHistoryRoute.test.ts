@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { COMPANY_HISTORY_CACHE_CONTROL, COMPANY_HISTORY_FAILED_CACHE_CONTROL, COMPANY_HISTORY_PARTIAL_CACHE_CONTROL, companyHistoryCacheControl } from "../cachePolicy";
 import { FX_HISTORY_FROM } from "../fx";
 import type { DailyHistory } from "../yahooDaily";
+import { NAMED_PARTNERS } from "../tradeRegions";
 import { syntheticCells } from "./companyFixtures";
 
 /**
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 describe("company-history route", () => {
-  it("answers a company complete, reading only its partners and USD/KRW from 2014-12-20, cached six hours", async () => {
+  it("answers a company complete, reading its partners from 2014 and every other partner for the board month only, cached six hours", async () => {
     const res = await get("?company=lg-hnh");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_CACHE_CONTROL);
@@ -75,17 +76,19 @@ describe("company-history route", () => {
     expect(body.state).toBe("complete");
     expect(body.gaps).toEqual([]);
     expect(body.companyId).toBe("lg-hnh");
-    // Partners: China, Taiwan, ASEAN-10 and World — nothing else — read in groups of at most eight, side by side.
+    // Its own partners — China, Taiwan, ASEAN-10 and World — from 2014, in groups of at most eight, side by side.
     const calls = store.readTradeCells.mock.calls.map((c) => c[0] as { since: string; partners: string[] });
-    expect(calls).toHaveLength(2);
-    for (const q of calls) {
-      expect(q.partners.length).toBeLessThanOrEqual(8);
-      expect(q.since).toBe("2014-01");
-    }
-    const all = calls.flatMap((q) => q.partners);
-    expect(new Set(all).size).toBe(13);
-    expect(all).toHaveLength(13);
-    expect(all).toContain("WORLD");
+    for (const q of calls) expect(q.partners.length).toBeLessThanOrEqual(8);
+    const own = calls.filter((q) => q.since === "2014-01").flatMap((q) => q.partners);
+    expect(new Set(own).size).toBe(13);
+    expect(own).toHaveLength(13);
+    expect(own).toContain("WORLD");
+    // Every other named partner for the six months before the expected month only — the board month needs them all.
+    const rest = calls.filter((q) => q.since !== "2014-01");
+    expect(new Set(rest.map((q) => q.since))).toEqual(new Set(["2026-02"]));
+    const board = rest.flatMap((q) => q.partners);
+    expect(board.filter((p) => own.includes(p))).toEqual([]);
+    expect(new Set([...own, ...board]).size).toBe(1 + NAMED_PARTNERS.length);
     expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
     expect(yahoo.fetchDailyHistory.mock.calls[0].slice(0, 2)).toEqual(["KRW=X", FX_HISTORY_FROM]);
     const china = body.history.views[0].lines.find((l: { id: string }) => l.id === "china");
@@ -101,7 +104,7 @@ describe("company-history route", () => {
     expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
   });
 
-  it("is partial for fifteen minutes while Russia & Central Asia is unread, naming it; an ODM on World alone stays complete", async () => {
+  it("is partial for fifteen minutes while Russia & Central Asia is unread, naming it; an ODM on World alone keeps every comparison", async () => {
     const unread = new Set(["RU", "KZ", "KG", "UZ", "TJ", "TM"]);
     store.readTradeCells.mockImplementation((q: { since: string; partners?: string[] }) => readCells(q).then((cs) => cs.filter((c) => !unread.has(c.partner))));
     const res = await get("?company=amorepacific");
@@ -115,8 +118,13 @@ describe("company-history route", () => {
     expect(other.counts.quarter.lfl).toBe(16);
     const asia = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "asia");
     expect(asia.counts.quarter.k).toBe(22);
+    // Cosmax reads World alone, so its comparisons are whole; but with a named partner never read there is no
+    // board month — no "exports through", no quarter so far — as on the Exports tab.
     const cx = await (await get("?company=cosmax")).json();
-    expect(cx.state).toBe("complete");
+    expect(cx.history.views[0].lines[0].counts.quarter.k).toBe(35);
+    expect(cx.exports.latestBanked).toBeNull();
+    expect(cx.history.views[0].header).toBe("filings through 2Q26 · since 4Q17");
+    expect(cx.history.views[0].lines[0].running).toBeNull();
   });
 
   it("keeps the declared history when the store cannot be read: partial, the failure named", async () => {
@@ -133,7 +141,8 @@ describe("company-history route", () => {
     expect(rev.counts.quarter.k).toBe(0);
     // The span is still the bank's: a failed read never widens it to quarters the bank cannot hold.
     expect(rev.counts.quarter).toMatchObject({ n: 32, since: "2018-Q3", unread: 28, fxMissing: 0 });
-    expect(body.history.views[0].header).toBe("filings through 2Q26 · exports not read · since 3Q18");
+    // Nothing compared: the header names the filings alone.
+    expect(body.history.views[0].header).toBe("filings through 2Q26");
   });
 
   it("keeps Amorepacific's comparison span at 4Q17 when the store cannot be read — no pre-bank quarter called 'not read'", async () => {
@@ -143,7 +152,7 @@ describe("company-history route", () => {
     type L = { id: string; compared: boolean; comparator: { link: string }; counts: { quarter: { since: string | null } }; quarters: { q: string; state: string }[] };
     for (const v of body.history.views as { basis: string; header: string; lines: L[] }[]) {
       if (v.basis === "ir") continue;
-      expect(v.header, v.basis).toMatch(/ · exports not read · since 4Q17$/);
+      expect(v.header, v.basis).toBe("filings through 2Q26");
       for (const l of v.lines) {
         // A line with no export comparison (Korea) counts its own span; a compared one starts inside the bank.
         if (l.compared && l.comparator.link !== "none" && l.counts.quarter.since) expect(l.counts.quarter.since >= "2017-Q4", `${v.basis} ${l.id}`).toBe(true);
@@ -161,10 +170,10 @@ describe("company-history route", () => {
     expect(p.state).toBe("fx_withheld");
     expect(p.yoy.krw).not.toBeNull();
     expect(p.yoy.usd).toBeNull();
-    // The summary names the USD/KRW read, never the exports, which were read in full.
+    // The summary states what was compared — nothing — and names no failed read.
     const summary: string = body.history.views[0].lines[0].text.summary;
-    expect(summary).toMatch(/\(USD\/KRW not read in 35\)/);
-    expect(summary).not.toMatch(/exports not read/);
+    expect(summary).toBe("Compared: 0 of 35 quarters since 4Q17.");
+    expect(summary).not.toMatch(/not read/);
   });
 
   it("answers 400 without a company and 404 for one with no ten-year view, uncached", async () => {

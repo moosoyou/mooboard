@@ -13,7 +13,8 @@ import {
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/kbeauty/fixtures/tradeSynthetic";
 import { FX_HISTORY_FROM, FX_SYMBOL, fxQuarterAverages, type FxAverage } from "@/lib/kbeauty/fx";
 import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
-import { expectedLatest, monthsBetween, type Period } from "@/lib/kbeauty/tradePeriods";
+import { addMonths, expectedLatest, monthsBetween, type Period } from "@/lib/kbeauty/tradePeriods";
+import { NAMED_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
 import { readTradeCells, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
 import type { TradeCell, TradeRunRow } from "@/lib/kbeauty/tradeTypes";
@@ -62,6 +63,15 @@ function readPartnerCells(since: Period, partners: string[]): Promise<TradeCell[
   for (let i = 0; i < partners.length; i += PARTNERS_PER_READ) groups.push(partners.slice(i, i + PARTNERS_PER_READ));
   return pooled(groups, READ_CONCURRENCY, (g) => readTradeCells({ since, partners: g })).then((xs) => xs.flat());
 }
+
+/**
+ * Months read for the board month (trade.ts `boardMonth`): the newest month
+ * with World and every named partner read. A company's own read covers only
+ * its mapped partners, so the rest are read for these recent months alone —
+ * about sixty partners × six months, one page — and the running point stops
+ * at the same month as the Exports tab and the Companies quarter so far.
+ */
+const BOARD_LOOKBACK_MONTHS = 6;
 
 /**
  * USD/KRW averages of FINISHED quarters, kept for the life of the server
@@ -134,18 +144,22 @@ async function historyPayload(record: NonNullable<ReturnType<typeof historyRecor
   const expected = expectedLatest(now);
   const since = historyFirstMonth(record);
   const partners = historyPartners(record);
+  const boardSince = addMonths(expected, -BOARD_LOOKBACK_MONTHS);
+  const others = [WORLD, ...NAMED_PARTNERS].filter((p) => !partners.includes(p));
 
   const fxKeys = historyFxKeys(record);
   const fxNeeded = fxKeys.filter((k) => !FX_MEMO.has(k));
 
   const fixture = tradeFixtureEnabled();
-  const tradeRead: Promise<{ cells: TradeCell[]; runs: TradeRunRow[] } | { error: string }> = fixture
-    ? Promise.resolve({
-        cells: syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 }).filter((c) => partners.includes(c.partner)),
-        runs: syntheticRuns(expected),
-      })
-    : Promise.all([readPartnerCells(since, partners), readTradeRuns()]).then(
-        ([cells, runs]) => ({ cells, runs }),
+  const tradeRead: Promise<{ cells: TradeCell[]; board: TradeCell[]; runs: TradeRunRow[] } | { error: string }> = fixture
+    ? Promise.resolve(
+        (() => {
+          const all = syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 });
+          return { cells: all.filter((c) => partners.includes(c.partner)), board: all.filter((c) => c.period >= boardSince), runs: syntheticRuns(expected) };
+        })(),
+      )
+    : Promise.all([readPartnerCells(since, partners), others.length ? readPartnerCells(boardSince, others) : Promise.resolve([]), readTradeRuns()]).then(
+        ([cells, rest, runs]) => ({ cells, board: [...cells.filter((c) => c.period >= boardSince), ...rest], runs }),
         (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
       );
   const fxRead: Promise<{ bars: { date: string; close: number }[] } | { error: string } | null> = fxNeeded.length
@@ -173,10 +187,10 @@ async function historyPayload(record: NonNullable<ReturnType<typeof historyRecor
       unavailable = message;
     }
   } else {
-    ctx = trade.cells.length ? marketContext(trade.cells) : null;
+    ctx = trade.cells.length ? marketContext(trade.cells, { boardFrom: trade.board }) : null;
     const source = fixture ? "fixture" : "banked";
-    const st = tradeStatus({ latestBanked: ctx?.latestComplete ?? null, runs: trade.runs, now, keyConfigured, source });
-    ex = { source, banner: fixture ? SAMPLE_BANNER : null, state: st.state, message: st.message, latestBanked: ctx?.latestComplete ?? null, partners: partners.length };
+    const st = tradeStatus({ latestBanked: ctx?.boardMonth ?? null, runs: trade.runs, now, keyConfigured, source });
+    ex = { source, banner: fixture ? SAMPLE_BANNER : null, state: st.state, message: st.message, latestBanked: ctx?.boardMonth ?? null, partners: partners.length };
     if (!ctx) unavailable = st.message;
     else if (st.state !== "current") gaps.push(`Exports: ${st.message}`);
   }

@@ -318,9 +318,28 @@ describe("verification corrections", () => {
     for (const id of ["uae", "russia", "indonesia", "malaysia"]) expect(s.lines.find((l) => l.id === id)!.mapping, id).toBe("partial");
   });
 
-  it("marks LG H&H's Japan and North America links as weak", () => {
+  it("does not compare LG H&H's Japan and North America (weakly linked: mostly local businesses), nor CLIO's EMEA", () => {
     const lg = driverById("lg-hnh")!;
-    for (const id of ["japan", "north_america"]) expect(lg.lines.find((l) => l.id === id)!.weakLink, id).toBeTruthy();
+    for (const id of ["japan", "north_america"]) {
+      const l = lg.lines.find((x) => x.id === id)!;
+      expect(l.mapping, id).toBe("none");
+      expect(l.regions, id).toEqual([]);
+      expect(l.exportLinked, id).toBe(true);
+      expect(l.notComparedWhy, id).toMatch(/^Not compared: /);
+    }
+    // Ratio wording only, never "largely" or "mostly" (the 10-year record's skeptic-confirmed figures).
+    expect(lg.lines.find((x) => x.id === "japan")!.notComparedWhy).toMatch(/94\.5% of FY2025 Japan revenue/);
+    expect(lg.lines.find((x) => x.id === "north_america")!.notComparedWhy).toMatch(/63\.2% of FY2025 North America \(Avon US alone 42\.1%\)/);
+    for (const l of lg.lines) expect(l.notComparedWhy ?? "", l.id).not.toMatch(/\b(largely|mostly)\b/);
+    const clio = driverById("clio")!.lines.find((x) => x.id === "emea")!;
+    expect(clio.mapping).toBe("none");
+    expect(clio.notComparedWhy).toMatch(/duty-free/);
+    // Silicon2's Indonesia stays compared: its sales are Silicon2's own Korean exports.
+    const idn = driverById("silicon2")!.lines.find((x) => x.id === "indonesia")!;
+    expect(idn.mapping).toBe("partial");
+    expect(idn.note).toMatch(/97\.8%/);
+    // No line anywhere carries a caveated comparison any more.
+    for (const d of COMPANY_DRIVERS) for (const l of d.lines) expect("weakLink" in l, `${d.companyId} ${l.id}`).toBe(false);
   });
 
   it("puts Manyo's Middle East in Asia, not Other", () => {

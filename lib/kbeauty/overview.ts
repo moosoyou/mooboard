@@ -5,11 +5,11 @@ import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type Ma
 import { MARKETS } from "./marketplaces";
 import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
 import { READ_COVERAGE_WARN, isTradable } from "./signal";
-import { brandMovements, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
+import { brandMovements, poolablePair, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
 import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
 import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
-import { breadthAt, contributions, type BreadthMonth, type Contributions } from "./tradeBreadth";
+import { breadthAt, contributions, hasBreadthReading, type BreadthMonth, type Contributions } from "./tradeBreadth";
 import { dayMonthLabel, type Period } from "./tradePeriods";
 import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
@@ -519,19 +519,20 @@ export function combineDirections(dirs: (Direction | null)[]): Direction | "mixe
   return known.every((d) => d === known[0]) ? known[0] : "mixed";
 }
 
-export type AgreementState = "agree" | "diverge" | "na";
+export type AgreementState = "agree" | "diverge" | "mixed";
 
 /**
- * THE AGREEMENT RULE, the only judgement the cross-check makes:
+ * THE AGREEMENT RULE, the only judgement the cross-check makes, on a row whose
+ * two sides are both complete:
  *  · agree — both directions are the same (up and up, down and down, flat and flat);
- *  · diverge — both are known and differ;
- *  · n/a — either is unknown (withheld, not read, no marketplace) or the
- *    shelf markets themselves point different ways.
+ *  · diverge — they differ;
+ *  · mixed — the row's Amazon markets themselves point different ways (EU-27
+ *    is Germany, France and Spain).
  * It says nothing about size, lag or cause, and it is never summed across
  * markets into a count of agreements.
  */
-export function agreement(exports: Direction | null, shelf: Direction | "mixed" | null): AgreementState {
-  if (exports == null || shelf == null || shelf === "mixed") return "na";
+export function agreement(exports: Direction, shelf: Direction | "mixed"): AgreementState {
+  if (shelf === "mixed") return "mixed";
   return exports === shelf ? "agree" : "diverge";
 }
 
@@ -541,90 +542,71 @@ export interface CrossMarketDef {
   key: string;
   label: string;
   region: RegionKey;
-  /** Amazon marketplaces read for this market; empty = exports only. */
+  /** Amazon marketplaces read for this market. */
   amazon: string[];
 }
 
-/** The five markets the cross-check reads, in a fixed display order: US, Japan, EU-27, UK, then China (no Amazon marketplace read). */
+/**
+ * The markets the cross-check reads, in a fixed display order. China is not
+ * among them: it has no Amazon marketplace (Amazon closed it in 2019), and a
+ * cross-check row exists only to compare two sides — the Reference says so.
+ */
 export const CROSS_MARKETS: CrossMarketDef[] = [
   { key: "US", label: "United States", region: "US", amazon: ["US"] },
   { key: "JP", label: "Japan", region: "JP", amazon: ["JP"] },
   { key: "EU27", label: "EU-27", region: "EU27", amazon: ["DE", "FR", "ES"] },
   { key: "UK", label: "United Kingdom", region: "UK", amazon: ["UK"] },
-  // No Amazon marketplace is read for China (Amazon closed its China
-  // marketplace in 2019); the row is there so the largest-but-one export
-  // destination is not silently missing from the comparison.
-  { key: "CN", label: "China", region: "CN", amazon: [] },
 ];
 
 export interface CrossShelf {
   market: string;
   label: string;
-  delta: number | null;
-  direction: Direction | null;
-  detail: string | null;
-  caution: boolean;
-  /** Brands on the latest ladder; null when the market has no read ladder. */
-  brands: number | null;
-  date: string | null;
+  delta: number;
+  direction: Direction;
+  /** Brands on the latest ladder. */
+  brands: number;
+  date: string;
 }
-
-export type NaReason = "exports_unavailable" | "exports_withheld" | "no_amazon" | "shelf_unavailable" | "shelf_withheld" | "shelf_mixed";
 
 export interface CrossRow {
   def: CrossMarketDef;
-  /** Null when the export payload is not available at all. */
-  exports: (RegionRead & { direction: Direction | null }) | null;
+  exports: RegionRead & { pct: number; direction: Direction };
   shelf: CrossShelf[];
-  /** Null when the shelf payload is not available at all. */
-  shelfDirection: Direction | "mixed" | null;
+  shelfDirection: Direction | "mixed";
   read: AgreementState;
-  /** Why the read is n/a — first reason wins, exports before shelf. */
-  naReason: NaReason | null;
 }
 
 /**
- * The cross-check rows. Either payload may be missing (loading, failed); the
- * rows are still built, with the missing side n/a and named, so a slow feed
- * never hides the other side's numbers.
+ * The cross-check rows — only where BOTH sides are complete: the export
+ * region's 3-month YoY, and a 30-day change for every Amazon market in the
+ * row. A row with either side incomplete is left out (a cross-check row
+ * exists only to compare); with either payload missing there are no rows.
  */
 export function crossCheck(
   trade: { cube: BasisCube; periods: Period[]; end: number } | null,
   shelf: ShelfMarketRead[] | null,
   markets: CrossMarketDef[] = CROSS_MARKETS,
 ): CrossRow[] {
-  const byMarket = new Map((shelf ?? []).map((m) => [m.market, m]));
-  return markets.map((def) => {
-    const ex = trade ? regionRead(trade.cube, trade.periods, def.region, trade.end) : null;
-    const exports = ex ? { ...ex, direction: exportsDirection(ex.pct) } : null;
-    const cells: CrossShelf[] = shelf
-      ? def.amazon.map((m) => {
-          const r = byMarket.get(m);
-          return {
-            market: m,
-            label: MARKET_NAME[m] ?? m,
-            delta: r?.change.delta ?? null,
-            direction: shelfDirection(r?.change.delta ?? null),
-            detail: r ? r.change.detail : "no ladder read",
-            caution: r ? r.change.caution : true,
-            brands: r?.latest ? r.brands.length : null,
-            date: r?.latest?.date ?? null,
-          };
-        })
-      : [];
-    const shelfDirectionOf = shelf ? combineDirections(cells.map((c) => c.direction)) : null;
-    const read = agreement(exports?.direction ?? null, shelfDirectionOf);
-    let naReason: NaReason | null = null;
-    if (read === "na") {
-      if (!exports) naReason = "exports_unavailable";
-      else if (exports.direction == null) naReason = "exports_withheld";
-      else if (!def.amazon.length) naReason = "no_amazon";
-      else if (!shelf) naReason = "shelf_unavailable";
-      else if (shelfDirectionOf === "mixed") naReason = "shelf_mixed";
-      else naReason = "shelf_withheld";
+  if (!trade || !shelf) return [];
+  const byMarket = new Map(shelf.map((m) => [m.market, m]));
+  const out: CrossRow[] = [];
+  for (const def of markets) {
+    const ex = regionRead(trade.cube, trade.periods, def.region, trade.end);
+    const exDir = exportsDirection(ex.pct);
+    if (ex.pct == null || !exDir || !def.amazon.length) continue;
+    const cells: CrossShelf[] = [];
+    for (const m of def.amazon) {
+      const r = byMarket.get(m);
+      const delta = r?.change.delta ?? null;
+      const direction = shelfDirection(delta);
+      if (!r?.latest || delta == null || !direction) break;
+      cells.push({ market: m, label: MARKET_NAME[m] ?? m, delta, direction, brands: r.brands.length, date: r.latest.date });
     }
-    return { def, exports, shelf: cells, shelfDirection: shelfDirectionOf, read, naReason };
-  });
+    if (cells.length !== def.amazon.length) continue;
+    const shelfDirectionOf = combineDirections(cells.map((c) => c.direction))!;
+    out.push({ def, exports: { ...ex, pct: ex.pct, direction: exDir }, shelf: cells, shelfDirection: shelfDirectionOf, read: agreement(exDir, shelfDirectionOf) });
+  }
+  return out;
 }
 
 // ─── Brands: the shelf lede, at Overview length ─────────────────────────────
@@ -632,15 +614,13 @@ export function crossCheck(
 export interface BrandsRead {
   /** The Shelf tab's own lede; null on a quiet day or with no usable prior. */
   lede: ShelfLede | null;
-  /** No market had a usable prior capture — movement is unobserved, not zero. */
+  /** No market had a usable prior capture — there is no pair to read (the tile is left out). */
   baseline: boolean;
   /** Brands with at least one SKU new or returning to a ladder, most entries first. */
   entrants: { brand: string; entries: number; markets: string[] }[];
   /** The largest single-SKU climb, when one cleared the move threshold. */
   climb: { brand: string; ranks: number } | null;
-  unread: string[];
-  noPrior: string[];
-  /** Newest and prior capture dates across the markets read. */
+  /** The header pair: the newest capture date and its prior — only markets with exactly this pair are pooled. */
   latestDate: string | null;
   priorDate: string | null;
 }
@@ -652,26 +632,30 @@ export interface BrandsRead {
  * Entrants keep the lede's ASIN-level guard: an SKU is "new" only when its
  * ASIN was absent from the prior ladder entirely, so a listing that merely
  * gained a title is not an entry.
+ *
+ * ONE PAIR OF DAYS. Only the markets whose (prior, latest) captures are the
+ * header pair are pooled (shelfLede.poolablePair): a market whose prior
+ * capture is older — Japan 2 Oct → 4 Oct with 3 Oct failed — is a two-day
+ * move, and pooling it under "4 Oct → 5 Oct" would label it a one-day move.
  */
-export function brandsRead(latest: Record<string, ShelfCapture>, prior?: Record<string, ShelfCapture>): BrandsRead {
-  const { movements, baseline, unread, noPrior } = brandMovements(latest, prior);
+export function brandsRead(allLatest: Record<string, ShelfCapture>, allPrior?: Record<string, ShelfCapture>): BrandsRead {
+  const pair = poolablePair(allLatest, allPrior);
+  const latest = pair.latest;
+  const prior = pair.prior;
+  const { movements, baseline } = brandMovements(latest, prior);
   const lede = shelfLede(latest, prior);
   const entrants = movements
     .filter((m) => m.entries > 0)
     .map((m) => ({ brand: m.brand, entries: m.entries, markets: m.markets }))
     .sort((a, b) => b.entries - a.entries || a.brand.localeCompare(b.brand));
   const best = movements.reduce<BrandMovement | null>((b, m) => (m.bestClimb > (b?.bestClimb ?? 0) ? m : b), null);
-  const dates = Object.values(latest).map((c) => c.date).sort();
-  const priorDates = Object.values(prior ?? {}).map((c) => c.date).sort();
   return {
     lede,
     baseline,
     entrants,
     climb: best && best.bestClimb > 0 ? { brand: best.brand, ranks: best.bestClimb } : null,
-    unread,
-    noPrior,
-    latestDate: dates[dates.length - 1] ?? null,
-    priorDate: priorDates[priorDates.length - 1] ?? null,
+    latestDate: pair.latestDate,
+    priorDate: pair.priorDate,
   };
 }
 
@@ -684,12 +668,11 @@ export interface StocksRead {
   asOf: string;
   /** Members in the line at the latest close, by exchange. */
   members: { n: number; kospi: number; kosdaq: number };
-  rows: { id: "all" | "^KS11" | "^KQ11"; label: string; returns: Record<StockPeriod, number | null>; error?: string }[];
+  /** The K-beauty line first, then each index that was read. */
+  rows: { id: "all" | "^KS11" | "^KQ11"; label: string; returns: Record<StockPeriod, number | null> }[];
   periods: { id: StockPeriod; label: string; detail: string; from: string | null }[];
-  /** All-members return minus each index's, in pp, per period. */
-  vs: { kospi: Record<StockPeriod, number | null>; kosdaq: Record<StockPeriod, number | null> };
-  /** Situational gaps in this read (amber). */
-  cautions: { label: string; title: string }[];
+  /** All-members return minus each index's, in pp, per period; null for an index that was not read. */
+  vs: { kospi: Record<StockPeriod, number | null> | null; kosdaq: Record<StockPeriod, number | null> | null };
   /** The last year rebased to 100, for the tile's sparkline. */
   spark: { dates: string[]; all: (number | null)[]; kospi: (number | null)[] | null; kosdaq: (number | null)[] | null } | null;
 }
@@ -705,6 +688,11 @@ const rebase = (xs: (number | null)[]): (number | null)[] => {
  * list, which today is KOSDAQ), so showing one index would hide how far the
  * other one moved. Excess is in percentage points, a difference, never a
  * ratio and never a score.
+ *
+ * FACTS ONLY. An index that was not read has no row and no "against" figure;
+ * with a member not read, the equal-weight line's inputs are incomplete, so
+ * there is no read at all (null — the tile is left out). Delisted members
+ * (survivorship) are stated in the Reference.
  */
 export function stocksRead(r: EquityIndexResult): StocksRead | null {
   const all = r.lines.find((l) => l.id === "all");
@@ -721,14 +709,10 @@ export function stocksRead(r: EquityIndexResult): StocksRead | null {
       return [p, a != null && x != null ? (a - x) * 100 : null];
     })) as Record<StockPeriod, number | null>;
   const inNow = r.members.filter((m) => m.inIndexNow);
-  const cautions: StocksRead["cautions"] = [];
-  const notYet = r.calendar.unprintedSessions.filter((d) => d > r.asOf);
-  if (notYet.length) cautions.push({ label: "Latest close not posted", title: `The provider has not posted the ${notYet.join(", ")} bar for KOSPI or KOSDAQ yet, so the line stands at the ${r.asOf} close.` });
-  for (const b of r.benchmarks) if (b.error) cautions.push({ label: `${b.label} not read`, title: `${b.label}: ${b.error}` });
-  const failed = r.excluded.filter((x) => !x.gone);
-  if (failed.length) cautions.push({ label: `${failed.length} member${failed.length === 1 ? "" : "s"} not read`, title: failed.map((x) => `${x.name}: ${x.reason}`).join("\n") });
-  const gone = r.excluded.filter((x) => x.gone);
-  if (gone.length) cautions.push({ label: "Survivorship", title: gone.map((x) => `${x.name}: ${x.reason}`).join("\n") });
+  // A member not read: the equal-weight line's inputs are incomplete.
+  if (r.excluded.some((x) => !x.gone)) return null;
+  const ksOk = ks && !ks.error ? ks : null;
+  const kqOk = kq && !kq.error ? kq : null;
 
   const p1y = r.periods.find((p) => p.id === "1y");
   let spark: StocksRead["spark"] = null;
@@ -736,22 +720,21 @@ export function stocksRead(r: EquityIndexResult): StocksRead | null {
   const to = r.dates.indexOf(r.asOf);
   if (from >= 0 && to > from) {
     const cut = (xs: (number | null)[] | null | undefined) => (xs ? rebase(xs.slice(from, to + 1)) : null);
-    spark = { dates: r.dates.slice(from, to + 1), all: cut(all.levels)!, kospi: cut(ks?.levels), kosdaq: cut(kq?.levels) };
+    spark = { dates: r.dates.slice(from, to + 1), all: cut(all.levels)!, kospi: cut(ksOk?.levels), kosdaq: cut(kqOk?.levels) };
   }
   return {
     asOf: r.asOf,
     members: { n: inNow.length, kospi: inNow.filter((m) => m.symbol.endsWith(".KS")).length, kosdaq: inNow.filter((m) => m.symbol.endsWith(".KQ")).length },
     rows: [
       { id: "all", label: "K-beauty, all members", returns: allRet },
-      { id: "^KS11", label: "KOSPI", returns: pick(ks?.returns ?? {}), ...(ks?.error ? { error: ks.error } : {}) },
-      { id: "^KQ11", label: "KOSDAQ", returns: pick(kq?.returns ?? {}), ...(kq?.error ? { error: kq.error } : {}) },
+      ...(ksOk ? [{ id: "^KS11" as const, label: "KOSPI", returns: pick(ksOk.returns) }] : []),
+      ...(kqOk ? [{ id: "^KQ11" as const, label: "KOSDAQ", returns: pick(kqOk.returns) }] : []),
     ],
     periods: STOCK_PERIODS.map((id) => {
       const p = r.periods.find((x) => x.id === id);
       return { id, label: p?.label ?? id.toUpperCase(), detail: p?.detail ?? "", from: p?.from ?? null };
     }),
-    vs: { kospi: diff(ks), kosdaq: diff(kq) },
-    cautions,
+    vs: { kospi: ksOk ? diff(ksOk) : null, kosdaq: kqOk ? diff(kqOk) : null },
     spark,
   };
 }
@@ -815,8 +798,6 @@ export function returnSince(dates: string[], levels: (number | null)[] | null | 
 
 // ─── Companies: faster / slower than their markets ──────────────────────────
 
-export type WithheldWhy = "unread" | "unavailable" | "not_comparable" | "no_rate" | "fx";
-
 export interface CompanyGroupEntry {
   companyId: string;
   name: string;
@@ -841,9 +822,8 @@ export interface CompaniesRead {
   slower: CompanyGroupEntry[];
   /** Outgrowth that prints as 0.0pp. */
   level: CompanyGroupEntry[];
-  withheld: (CompanyGroupEntry & { why: WithheldWhy })[];
-  /** No regional split disclosed, or no export comparator for any line. */
-  notCompared: (CompanyGroupEntry & { why: "not_disclosed" | "no_lines" })[];
+  /** Every other company: no complete comparison (the Reference says which and why). */
+  notCompared: CompanyGroupEntry[];
   total: number;
   /** "H1 2026 vs H1 2025" → company names, most common first. */
   periods: { label: string; names: string[] }[];
@@ -852,7 +832,7 @@ export interface CompaniesRead {
 /**
  * The companies fold, grouped for one sentence. Classification is the
  * Companies tab's own (`mixCell`), so the tile can never call a company
- * compared that the tab withholds. Groups keep the DECLARED order of the
+ * compared that the tab does not show as compared. Groups keep the DECLARED order of the
  * companies, never sorted by outgrowth: a sort is a league table, and the
  * Companies tab refuses one for the same reason.
  *
@@ -861,7 +841,7 @@ export interface CompaniesRead {
  * "faster" here, red is "slower", and a printed 0.0pp is neither.
  */
 export function companiesRead(p: CompaniesPayload): CompaniesRead {
-  const out: CompaniesRead = { faster: [], slower: [], level: [], withheld: [], notCompared: [], total: p.companies.length, periods: [] };
+  const out: CompaniesRead = { faster: [], slower: [], level: [], notCompared: [], total: p.companies.length, periods: [] };
   const periods = new Map<string, string[]>();
   for (const e of p.companies) {
     const f = e.fold;
@@ -875,22 +855,8 @@ export function companiesRead(p: CompaniesPayload): CompaniesRead {
       const pp = c.outgrowthPp!;
       const printed = Number(pp.toFixed(1));
       (printed > 0 ? out.faster : printed < 0 ? out.slower : out.level).push({ ...base, pp });
-    } else if (c.state === "not_disclosed" || c.state === "no_lines") {
-      out.notCompared.push({ ...base, why: c.state });
-    } else if (c.state === "no_usd") {
-      out.withheld.push({ ...base, why: "fx" });
     } else {
-      const kinds = f.lines.filter((l) => l.compared && l.market?.growth == null).map((l) => l.market?.withheld?.kind);
-      const why: WithheldWhy = kinds.every((k) => k === "unread")
-        ? "unread"
-        : kinds.includes("unavailable")
-          ? "unavailable"
-          : kinds.includes("definition_break")
-            ? "not_comparable"
-            : kinds.includes("unread")
-              ? "unread"
-              : "no_rate";
-      out.withheld.push({ ...base, why });
+      out.notCompared.push(base);
     }
   }
   out.periods = [...periods].map(([label, names]) => ({ label, names })).sort((a, b) => b.names.length - a.names.length);
@@ -914,8 +880,9 @@ export const DEFAULT_WINDOW_DAYS = 7;
 
 /**
  * What the Overview remembers of the board as the reader last saw it — only
- * what a dated feed cannot answer by itself: which export month was newest
- * and which destinations were withheld, and which companies were compared.
+ * what a dated feed cannot answer by itself: which export month was newest,
+ * and which companies were compared. (`withheld` fields are read from older
+ * records and never written.)
  * (Shelf captures and KRX closes are dated, so their "since" is computed
  * from the dates, and needs nothing stored.)
  */
@@ -1018,14 +985,15 @@ export function withSnapshot(rec: VisitRecord, snap: OverviewSnapshot): VisitRec
 /** The snapshot of what is on screen now. */
 export function snapshotOf(parts: { demand?: DemandRead | null; companies?: CompaniesPayload | null }): OverviewSnapshot {
   const out: OverviewSnapshot = {};
-  if (parts.demand) out.exports = { latest: parts.demand.lede.period, withheld: parts.demand.lede.withheld.map((w) => w.key) };
+  if (parts.demand) out.exports = { latest: parts.demand.lede.period, withheld: [] };
   const b = parts.demand?.breadth;
-  if (b && b.state === "ok") out.breadth = { period: b.period, n: b.up, m: b.of, u: b.unread.length };
+  // Only a complete reading is remembered, so a change is only ever read between two complete readings.
+  if (b && hasBreadthReading(b)) out.breadth = { period: b.period, n: b.up, m: b.of, u: 0 };
   if (parts.companies) {
     const r = companiesRead(parts.companies);
     out.companies = {
       compared: [...r.faster, ...r.slower, ...r.level].map((c) => c.companyId),
-      withheld: r.withheld.map((c) => c.companyId),
+      withheld: [],
       periods: Object.fromEntries(parts.companies.companies.map((c) => [c.companyId, c.fold.current.label])),
     };
   }

@@ -1,9 +1,8 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { CompanyHistoryFold, HistoryLineFold } from "@/lib/kbeauty/companyHistoryFold";
 import {
-  SMALL_BASE_LEGEND,
   TRAILING_PREFIX,
   chartLabel,
   chartModel,
@@ -16,8 +15,9 @@ import {
   type ChartModel,
   type HistoryMeasure,
 } from "@/lib/kbeauty/companyHistoryView";
-import { MOVEMENT_TONE, UNREAD_HATCH, moveText } from "@/lib/kbeauty/signal";
-import { HatchPattern, Swatch, useWidth } from "./ExportsBits";
+import { monthsSoFarLabel } from "@/lib/kbeauty/tradePeriods";
+import { MOVEMENT_TONE, moveText } from "@/lib/kbeauty/signal";
+import { Swatch, useWidth } from "./ExportsBits";
 
 /**
  * One company line against its export market, quarter by quarter: the
@@ -26,17 +26,16 @@ import { HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * a lane of neutral event letters, the difference in pp (green/red), and the
  * line's share of revenue by fiscal year — all on ONE x-scale.
  *
- * WHAT IS NEVER DRAWN. A quarter that is not like-for-like is a gap in both
- * lines, never joined across and never a hollow point (its as-filed rate is
- * in the table), so an acquisition's spike cannot set the scale; it gets an
- * amber tick on the zero line, as the Exports chart marks a definition
- * break. A quarter withheld only for its small year-earlier base is a gap
- * with a NEUTRAL tick: no rate, but not a break. A rate beyond ±150% is
- * drawn at the edge with its number. Rules and words:
+ * WHAT IS NEVER DRAWN. A quarter that is not like-for-like is simply a gap in
+ * both lines — never joined across, never a hollow point, and no tick, dot or
+ * hatch whose only job is to flag what is missing — so an acquisition's spike
+ * cannot set the scale. Facts about the filings stay, neutral: the event
+ * letters, the run divider, the end of a line no longer disclosed. A rate
+ * beyond ±150% is drawn at the edge with its number. Rules and words:
  * lib/kbeauty/companyHistoryView.ts.
  *
  * The readout above shows the hovered (tapped, arrow-keyed) quarter, and the
- * newest one otherwise; every value is also in "Show the numbers".
+ * newest compared one otherwise; every value is also in "Show the numbers".
  */
 
 const TOP = 16;
@@ -63,14 +62,14 @@ export function GrowthPairChart({
   const model = useMemo(() => chartModel(line, measure, domain), [line, measure, domain]);
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const uid = useId().replace(/:/g, "");
   const phone = w != null && w < 480;
   const MAIN = phone ? 150 : 168;
   const withShare = shareShown(line);
   const H = TOP + MAIN + LANE + GAP + DIFF + (withShare ? GAP + SHARE : 0) + AXIS;
 
-  // The newest quarter the company has filed (the running quarter is one hover away, and in the legend).
+  // The newest quarter compared (the stat boxes read the same one; the running quarter is one hover away).
   const latest = useMemo(() => {
+    for (let k = model.slots.length - 1; k >= 0; k--) if (model.slots[k].diffPp != null) return k;
     for (let k = model.slots.length - 1; k >= 0; k--) if (model.slots[k].point) return k;
     return model.slots.length - 1;
   }, [model]);
@@ -93,7 +92,6 @@ export function GrowthPairChart({
             focus={focus}
             hover={hover}
             setHover={setHover}
-            uid={uid}
           />
         )}
       </div>
@@ -114,7 +112,6 @@ function Plot({
   focus,
   hover,
   setHover,
-  uid,
 }: {
   fold: CompanyHistoryFold;
   line: HistoryLineFold;
@@ -127,7 +124,6 @@ function Plot({
   focus: number;
   hover: number | null;
   setHover: (k: number | null) => void;
-  uid: string;
 }) {
   const { slots, y: Y } = model;
   const n = slots.length;
@@ -211,8 +207,6 @@ function Plot({
       onMouseLeave={() => setHover(null)}
       onBlur={() => setHover(null)}
     >
-      <HatchPattern id={`hatch-${uid}`} />
-
       {/* y gridlines and ticks */}
       {Y.ticks.map((t) => (
         <g key={t}>
@@ -225,12 +219,6 @@ function Plot({
 
       {/* the focused quarter */}
       <rect x={left(focus)} y={TOP} width={band} height={dTop + DIFF - TOP} className="fill-text/[0.05]" />
-
-      {/* exports not read in full: hatched, never a gap that reads as nothing */}
-      {slots.map((s, k) => (s.unread ? <rect key={`u${s.q}`} x={left(k) + 0.5} y={TOP} width={Math.max(1, band - 1)} height={MAIN} fill={`url(#hatch-${uid})`} /> : null))}
-      {model.running && model.running.growth == null && model.running.unread && (
-        <rect x={left(model.running.index) + 0.5} y={TOP} width={Math.max(1, band - 1)} height={MAIN} fill={`url(#hatch-${uid})`} />
-      )}
 
       {/* zero line */}
       <line x1={PADL} x2={w - PADR} y1={y0} y2={y0} className="stroke-border-strong" strokeWidth={1} />
@@ -266,17 +254,6 @@ function Plot({
         </g>
       )}
 
-      {/* not like-for-like: an amber tick on the zero line; a held quarter: an amber dot; a small base: a neutral tick */}
-      {slots.map((s, k) =>
-        s.held ? (
-          <circle key={`t${s.q}`} cx={cx(k)} cy={y0} r={2.5} className="fill-caution-mark" />
-        ) : s.tick ? (
-          <line key={`t${s.q}`} x1={cx(k)} x2={cx(k)} y1={y0 - 5} y2={y0 + 5} className="stroke-caution-mark" strokeWidth={1.5} />
-        ) : s.small ? (
-          <line key={`t${s.q}`} x1={cx(k)} x2={cx(k)} y1={y0 - 4} y2={y0 + 4} className="stroke-text-faint" strokeWidth={1.5} />
-        ) : null,
-      )}
-
       {/* the market: dashed, faint */}
       {mktSegs.map((seg) =>
         seg.length > 1 ? (
@@ -296,8 +273,8 @@ function Plot({
       )}
       {lastComp != null && <circle cx={cx(lastComp)} cy={y(comp(lastComp)!)} r={3.5} className="fill-text stroke-panel" strokeWidth={2} />}
 
-      {/* the market's quarter so far: hollow, dashed, at the right edge */}
-      {model.running && model.running.growth != null && (
+      {/* the market's quarter so far, for the months published: hollow, dashed, at the right edge */}
+      {model.running && (
         <circle cx={cx(model.running.index)} cy={y(model.running.growth)} r={3.5} className="fill-panel stroke-text-faint" strokeWidth={1.5} strokeDasharray="1.5 1.5" />
       )}
 
@@ -394,7 +371,7 @@ function Plot({
 
 function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHistoryFold; line: HistoryLineFold; model: ChartModel; k: number; measure: HistoryMeasure; hovered: boolean }) {
   const s = model.slots[k];
-  if (!s) return <p className="min-h-[1.4em] text-label text-text-faint">No quarter to compare.</p>;
+  if (!s) return null;
   const r = model.running && model.running.index === k && !s.point ? runningText(model.running) : null;
   const ro = readout(fold, line, s, measure);
   const share = model.share.find((x) => k >= x.from && k <= x.to);
@@ -405,10 +382,10 @@ function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHist
         {!hovered && <span className="font-normal text-text-faint"> · newest shown</span>}
       </b>
       {r ? (
-        <span className={r.caution ? "text-caution" : "text-text-dim"}>{r.text}</span>
+        <span className="text-text-dim">{r.text}</span>
       ) : (
         ro.parts.map((p, i) => (
-          <span key={i} className={p.tone === "diff" ? `font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}` : p.tone === "caution" ? "text-caution" : p.tone === "faint" ? "text-text-faint" : "text-text"}>
+          <span key={i} className={p.tone === "diff" ? `font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}` : p.tone === "faint" ? "text-text-faint" : "text-text"}>
             {p.text}
           </span>
         ))
@@ -439,35 +416,11 @@ function Legend({ line, model, withShare }: { line: HistoryLineFold; model: Char
         above · <Swatch kind="bar" className={MOVEMENT_TONE.down.swatch} />
         below its market
       </span>
-      {any((s) => s.tick) && (
-        <span className="text-caution">
-          <i aria-hidden className="mr-1 inline-block h-2.5 w-[1.5px] bg-caution-mark align-middle" />
-          not like-for-like — a gap, as filed in the table
-        </span>
-      )}
-      {any((s) => s.small) && (
-        <span>
-          <i aria-hidden className="mr-1 inline-block h-2 w-[1.5px] bg-text-faint align-middle" />
-          {SMALL_BASE_LEGEND}
-        </span>
-      )}
-      {any((s) => s.held) && (
-        <span className="text-caution">
-          <i aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-caution-mark align-middle" />
-          quarter held (conflict or suspect figure)
-        </span>
-      )}
-      {(any((s) => s.unread) || (model.running?.growth == null && !!model.running?.unread)) && (
-        <span>
-          <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
-          exports not read in full — withheld, not zero
-        </span>
-      )}
       {any((s) => s.markers.length > 0) && <span>letters: declared events, listed below</span>}
-      {model.running?.growth != null && (
+      {model.running && (
         <span>
           <i aria-hidden className="mr-1 inline-block size-2 rounded-full border border-dashed border-text-faint align-middle" />
-          exports, {model.running.label} so far ({model.running.months} of {model.running.of} months)
+          exports, {monthsSoFarLabel(model.running.to, model.running.label).text}
         </span>
       )}
       {withShare && model.share.length > 0 && <span>bottom strip: the line’s share of revenue by year</span>}

@@ -102,10 +102,3 @@ export function pickNode(selected: string | null, offers: HistoryNodeOffers): st
   return null;
 }
 
-/** The line under the selector naming what is held back, or null. */
-export function thinNodesNote(thin: NodeOffer[], min: number = MIN_HISTORY_DAYS): string | null {
-  if (!thin.length) return null;
-  const parts = thin.map((n) => `${n.label.split("·")[0].trim()} (${n.days} banked day${n.days === 1 ? "" : "s"})`);
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Not offered yet: ${list}. A ladder joins this view once one of its markets has ${min} banked days — the fewest its 7-vs-7 comparisons need.`;
-}

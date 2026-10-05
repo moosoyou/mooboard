@@ -141,9 +141,8 @@ export const UNWEIGHED_MAX = 0.005;
  */
 export const EXPORT_GUARDRAILS: string[] = [
   "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude Korean brands made abroad.",
-  "Hong Kong is largely a re-export hub; its figure is not Hong Kong demand.",
-  "Hubs — the Netherlands, Poland, the UAE, Singapore — take goods bound elsewhere, so country splits misattribute demand; read the blocs.",
-  "Shipments are not sell-through: they reach shelves after transit and distributor and retailer stocking, an unmeasured lag, so a month's exports are not that month's demand.",
+  "Hong Kong is largely a re-export hub, and the Netherlands, Poland, the UAE and Singapore take goods bound elsewhere: a country's figure is not its demand; read the blocs.",
+  "Shipments are not sell-through: they reach shelves after an unmeasured lag, so a month's exports are not that month's demand.",
 ];
 
 // ─── Payload shapes ─────────────────────────────────────────────────────────
@@ -215,11 +214,11 @@ export type TradeState =
 
 export interface TradeStatus {
   state: TradeState;
-  /** One sentence for the header strip. Amber is the UI's call; the words are here. */
+  /** One sentence about the feed — an operator's log, shown only at ?maint=1. */
   message: string;
   keyConfigured: boolean;
   expectedLatest: Period;
-  /** Newest month whose World all-cosmetics total is complete. */
+  /** The board month (`boardMonth`): World and every named partner read in full. */
   latestBanked: Period | null;
   next: { period: Period; approxDate: string; overdue: boolean } | null;
   /** 'Korea Customs · FOB USD · monthly · through Aug 2026 · next ≈ 15 Oct'. */
@@ -452,19 +451,34 @@ function deviceCube(idx: Index, periods: Period[]): DeviceCube {
   return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
 }
 
-/** Newest month whose World total on the all-cosmetics basis is complete. */
-export function latestCompleteWorld(cells: TradeCell[]): Period | null {
-  return latestComplete(indexCells(cells));
-}
-
-/** `latestCompleteWorld` on an index already built. */
-export function latestComplete(idx: Index): Period | null {
+/**
+ * THE BOARD MONTH: the newest month in which World AND every named partner is
+ * read for every cosmetics line and the device line. It is the one "latest
+ * month" every surface uses — the Exports axis ends there, the header says
+ * "through" it, the Companies quarter so far and the 10-year running point
+ * stop at it — so no two surfaces disagree about which month is latest.
+ *
+ * WHY NOT WORLD ALONE. Every release cycle from the 15th, the World total
+ * lands a day to three before the ~60 partners behind it. A World-only latest
+ * month put a month on the board whose destinations were not read yet, and
+ * every surface filled with figures it could not complete. Ending at the board
+ * month means the newest month on the axis is always read in full; a hole in
+ * an older month stays a plain gap.
+ */
+export function boardMonth(idx: Index): Period | null {
   const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
+  const codes = [...COSMETICS_CODES, DEVICE_LINE.hs10];
   for (const p of months) {
-    const sum = sumMembers(idx, [WORLD], COSMETICS_CODES, p);
-    if (sum && sum.read === 1) return p;
+    const members = [WORLD, ...namedPartnersAt(p)];
+    const sum = sumMembers(idx, members, codes, p);
+    if (sum && sum.read === sum.of) return p;
   }
   return null;
+}
+
+/** `boardMonth` from raw cells. */
+export function boardMonthOf(cells: TradeCell[]): Period | null {
+  return boardMonth(indexCells(cells));
 }
 
 export interface BuildInput {
@@ -481,9 +495,10 @@ export interface BuildInput {
 
 export function buildTradePayload(input: BuildInput): TradePayload {
   const idx = indexCells(input.cells);
-  const latestBanked = latestComplete(idx);
-  const newestAny = input.cells.reduce<Period | null>((m, c) => (m == null || c.period > m ? c.period : m), null);
-  const end = newestAny;
+  // The axis ends at the board month: a month whose destinations are not all
+  // read yet is not on the board at all, so the newest month shown is complete.
+  const latestBanked = boardMonth(idx);
+  const end = latestBanked;
   const months = Math.min(MAX_WINDOW_MONTHS, Math.max(13, input.windowMonths ?? DEFAULT_WINDOW_MONTHS));
   let first = end ? addMonths(end, -(months - 1)) : null;
   if (first && input.since && first < input.since) first = input.since;
@@ -569,14 +584,11 @@ export function tradeStatus(a: {
   }
   const left = (r: TradeRunRow) => `last run ${kstStamp(r.ranAt)}: ${r.failed} failed, ${r.requested - r.ok - r.failed} left for the next run`;
   if (a.latestBanked >= expected) {
-    // WORLD IN IS NOT THE CYCLE DONE. `latestBanked` is the World total, which
-    // the plan reads first; the ~60 partners behind it take two or three runs
-    // in exact mode, and until they land the grid, the lede and the mix shift
-    // withhold them "n of m read". Saying "current" in that window put a
-    // neutral all-clear above a board full of amber. A partial run for THIS
-    // expected month is the signal the cycle is still going.
+    // `latestBanked` is the board month — World and every named partner read —
+    // so reaching the expected month means the cycle is banked in full. A
+    // partial run for it can only be the device or a revision pass.
     if (lastRun && lastRun.expectedPeriod === expected && lastRun.status === "partial") {
-      return { ...base, state: "partial", message: `${exp} World total is in; the destinations are not fully banked yet (${left(lastRun)}).` };
+      return { ...base, state: "partial", message: `${exp} is banked; the last run left calls for the next one (${left(lastRun)}).` };
     }
     return { ...base, state: "current", message: `Through ${monthLabel(a.latestBanked)}.` };
   }
@@ -849,11 +861,12 @@ export interface ViewPoint {
 }
 
 /**
- * The series at a view. A quarter or year is shown only when all its months
- * are; the trailing partial one is included with `complete: false` and no
- * value, so the chart can say "Q3: 2 of 3 months" instead of drawing a short
- * bar that reads as a collapse. A quarter or year that began before the axis
- * is left out.
+ * The series at a view. Each quarter or year is the sum of its months, and a
+ * point exists only for a period that has closed on the axis: the one still in
+ * progress is not a point at all (a short bar would read as a collapse, and a
+ * "2 of 3" slot is a placeholder, not a figure). A quarter or year that began
+ * before the axis is left out. A closed period with a month not shown carries
+ * no value — a plain gap.
  */
 export function viewPoints(s: CellSeries, periods: Period[], view: View): ViewPoint[] {
   const out: ViewPoint[] = [];
@@ -886,12 +899,10 @@ export function viewPoints(s: CellSeries, periods: Period[], view: View): ViewPo
   const len = view === "quarterly" ? 3 : 12;
   const closes = (p: Period) => (view === "quarterly" ? endsQuarter(p) : periodMonth(p) === 12);
   periods.forEach((p, i) => {
-    const isLast = i === periods.length - 1;
-    if (!closes(p) && !isLast) return;
-    const span = view === "quarterly" ? ((periodMonth(p) - 1) % 3) + 1 : periodMonth(p);
-    if (i - span + 1 < 0) return;
+    if (!closes(p)) return;
+    if (i - len + 1 < 0) return;
     const key = view === "quarterly" ? quarterKey(p) : String(periodYear(p));
-    out.push(point(i, len, key, key, span));
+    out.push(point(i, len, key, key, len));
   });
   return out;
 }

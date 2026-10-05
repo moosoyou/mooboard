@@ -47,6 +47,35 @@ export interface ShelfLede {
   noPrior: string[];
 }
 
+/**
+ * THE HEADER PAIR, and the markets a pooled day-over-day read may pool: the
+ * newest capture date across the markets, and the prior date of the market(s)
+ * captured on it (the newest such prior). Only a market whose own (prior,
+ * latest) pair IS the header pair is pooled; any other — a market whose newest
+ * capture is older, or whose prior is (Japan 2 Oct → 4 Oct, 3 Oct failed) —
+ * appears only under its own chip, with its own interval. Labelling a two-day
+ * move as one day would be a factual error, not a caveat.
+ */
+export function poolablePair(
+  captures: Record<string, ShelfCapture>,
+  priors?: Record<string, ShelfCapture>,
+): { latest: Record<string, ShelfCapture>; prior: Record<string, ShelfCapture> | undefined; latestDate: string | null; priorDate: string | null; pooled: string[] } {
+  const markets = Object.keys(captures);
+  const latestDate = markets.map((m) => captures[m].date).sort().at(-1) ?? null;
+  if (!latestDate) return { latest: {}, prior: priors ? {} : undefined, latestDate: null, priorDate: null, pooled: [] };
+  const atLatest = markets.filter((m) => captures[m].date === latestDate);
+  const priorDate = atLatest.map((m) => priors?.[m]?.date).filter((d): d is string => !!d && d < latestDate).sort().at(-1) ?? null;
+  const pooled = atLatest.filter((m) => (priorDate == null ? !priors?.[m] : priors?.[m]?.date === priorDate));
+  const latest = Object.fromEntries(pooled.map((m) => [m, captures[m]]));
+  const prior = priors ? Object.fromEntries(pooled.filter((m) => priors[m]).map((m) => [m, priors[m]])) : undefined;
+  return { latest, prior, latestDate, priorDate, pooled };
+}
+
+/** A market's own pair, "2 Oct → 4 Oct" style dates (ISO), for its chip and rows. */
+export function marketPair(m: string, captures: Record<string, ShelfCapture>, priors?: Record<string, ShelfCapture>): { latest: string | null; prior: string | null } {
+  return { latest: captures[m]?.date ?? null, prior: priors?.[m]?.date ?? null };
+}
+
 /** Per-brand movement across every marketplace, most notable first. */
 export function brandMovements(
   captures: Record<string, ShelfCapture>,

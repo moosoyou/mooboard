@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { HistoryError, useShelfHistories, type HistoryPayload } from "@/lib/kbeauty/useShelfHistory";
-import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, thinNodesNote, type NodeRead } from "@/lib/kbeauty/historyNodes";
+import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, type NodeRead } from "@/lib/kbeauty/historyNodes";
 import {
   BARE_TOLERANCE,
   compareWindows,
-  coverageSpan,
   type BackdropDay,
   type ListingTenure,
   type MarketCalendar,
@@ -16,10 +15,9 @@ import {
 import { DURABLE_LABEL, heroBoundEstablished, mainMarket, ownerRead } from "@/lib/kbeauty/historyText";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES } from "@/lib/kbeauty/nodes";
-import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking";
 import type { Expression } from "@/lib/kbeauty/types";
-import { EXPRESSION_CHIP, markTone, READ_COVERAGE_WARN, UNREAD_HATCH } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, markTone } from "@/lib/kbeauty/signal";
 import { BrandList, CompanyName } from "./ReferenceLinks";
 import { ShelfConcentration } from "./ShelfConcentration";
 
@@ -34,18 +32,21 @@ import { ShelfConcentration } from "./ShelfConcentration";
  * ribbons with a templated so-what.
  *
  * WHAT IS DELIBERATELY ABSENT: composite scores, cross-market pooling of ranks,
- * growth percentages, fitted curves, and zero rows for companies the node never
- * reaches. Absent owners are one sentence; a missing day is a hatched gap; a
- * count under bare slots is a floor; a hero share is "≤" only when the bound
- * is established. Coverage is printed on the same row as every comparison.
+ * growth percentages, fitted curves, zero rows for companies the node never
+ * reaches, and owners whose parent is not established. FACTS ONLY: a day not
+ * read is a plain gap (a strip starts at the day its market joined the
+ * ladder); a count under untitled slots is a floor, marked ≥; a hero share is
+ * shown only as an established bound ("≤"); a 7-vs-7 change only where its
+ * windows pass the gates. The gates, the owners not on the board and the
+ * coverage stats are stated in the Reference.
  */
 
+/** Lanes by how the brand reaches a ticker. Owners whose parent is not established have no lane (and no row, no card). */
 const LANES: { key: Expression; title: string }[] = [
   { key: "direct", title: "Direct · listed, consolidated" },
   { key: "diluted", title: "Diluted · listed, minority or equity-method" },
   { key: "ipo_pending", title: "IPO pending" },
   { key: "none_private", title: "Private · no tradable expression" },
-  { key: "unresolved", title: "Parent not verified" },
 ];
 
 /** Rank band → opacity. One hue, four lightness steps: sequential by
@@ -66,8 +67,10 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const nice = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7)) - 1]}`;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const label = (m: string) => MARKET_LABEL[m] ?? m;
-/** An unread day is a caution — the one place on this chart that must not be read. */
-const HATCH = UNREAD_HATCH;
+
+/** The one line the History view shows when it cannot load at all: neutral, no error text. */
+export const HISTORY_UNAVAILABLE = "The shelf history could not be loaded.";
+const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
 /** A listing's title without its brand prefix, whatever the brand's word count. */
 function shortTitle(li: ListingTenure): string {
@@ -78,8 +81,8 @@ function shortTitle(li: ListingTenure): string {
 export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   // Every node is read, because which nodes to OFFER depends on each one's
-  // banked days (historyNodes.ts): a ladder under MIN_HISTORY_DAYS is held
-  // back from the selector and named beneath it, never silently dropped.
+  // banked days (historyNodes.ts): a ladder under MIN_HISTORY_DAYS is left out
+  // of the selector; the rule is stated once, in the Reference.
   const all = useShelfHistories(NODE_KEYS);
   const reads: Record<string, NodeRead> = {};
   NODE_KEYS.forEach((k, i) => {
@@ -89,7 +92,6 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
   const offers = historyNodeOffers(NODE_OPTIONS, reads);
   const node = pickNode(picked, offers);
   const q = node ? all[NODE_KEYS.indexOf(node)] : null;
-  const thinNote = thinNodesNote(offers.thin);
   // Present the ledger's markets in the board's order, once, for every child.
   const data = useMemo(() => (q?.data ? { ...q.data, markets: orderMarkets(q.data.markets) } : undefined), [q?.data]);
   const nodeLabel = NODE_OPTIONS.find((n) => n.key === node)?.label ?? node ?? "";
@@ -123,39 +125,22 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
             </span>
           )}
         </div>
-        {/* Neutral, not amber: a ladder still accruing days is the collector
-            working as declared, not a problem with this read. */}
-        {thinNote && <p className="mt-1 max-w-[110ch] text-label text-text-faint">{thinNote}</p>}
       </div>
 
-      {!q ? (
-        offers.pending.length > 0 ? (
-          <p className="px-4 py-6 text-xs text-text-dim">Folding the banked history…</p>
-        ) : (
-          <p className="px-4 py-6 text-xs text-text-dim">
-            No ladder has {MIN_HISTORY_DAYS} banked days yet, so there is no history to read. History accrues from the first day the collector reads a node.
-          </p>
-        )
-      ) : q.isPending ? (
+      {(!q && offers.pending.length > 0) || q?.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Folding the banked history…</p>
-      ) : notProvisioned ? (
+      ) : !q && !offers.shown.length && offers.pending.length === 0 && Object.values(reads).every((r) => r.state === "ok") ? (
+        // A standing count, not a failure: no ladder has banked enough days to read yet.
+        <p className="px-4 py-6 text-data text-text-dim">No ladder has {MIN_HISTORY_DAYS} banked days yet.</p>
+      ) : !q || q.isError || !data || data.window.dates.length === 0 ? (
         <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Store not provisioned</p>
-          <p className="mt-1 max-w-[80ch] text-data text-caution">
-            The history tables are not set up yet — this is a configuration state, not an empty shelf. Run <code className="num">scripts/kbeauty-history.sql</code> in Supabase, then reload.
-          </p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error?.message}</p>
+          <p className="text-data text-text-dim">{HISTORY_UNAVAILABLE}</p>
+          {SHOW_SETUP && notProvisioned && (
+            <p className="mt-1 max-w-[80ch] text-label text-text-faint">
+              Development: the history tables are not set up. Run <code className="num">scripts/kbeauty-history.sql</code> in Supabase, then reload.
+            </p>
+          )}
         </div>
-      ) : q.isError ? (
-        <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Couldn’t load the history</p>
-          <p className="mt-1 text-data text-caution">A failed load, not an empty shelf — nothing is shown because nothing could be read.</p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
-        </div>
-      ) : !data || data.window.dates.length === 0 ? (
-        <p className="px-4 py-6 text-xs text-text-dim">
-          No captures banked yet for {nodeLabel}. History accrues from the first day the collector reads this node.
-        </p>
       ) : (
         <>
           <Backdrop data={data} />
@@ -165,13 +150,15 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
             <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Longevity by listing</h3>
               <p className="text-label text-text-faint">
-                One row per listing (the top {RIBBON_ROWS} by rank-weighted slot-days), one cell per day; fill is the rank band held. Empty = read and absent. Hatched = not read. Titles link to the listing on the marketplace it was read from.
+                One row per listing (the top {RIBBON_ROWS} by rank-weighted slot-days), one cell per day read; fill is the rank band held, an empty cell on the track is read and absent. Titles link to the listing on the marketplace it was read from.
               </p>
             </header>
             <div className="grid gap-3 lg:grid-cols-2">
-              {data.owners.map((o) => (
-                <TenureCard key={o.id} owner={o} data={data} nodeLabel={nodeLabel} />
-              ))}
+              {data.owners
+                .filter((o) => o.expression !== "unresolved")
+                .map((o) => (
+                  <TenureCard key={o.id} owner={o} data={data} nodeLabel={nodeLabel} />
+                ))}
             </div>
           </section>
           <Stamps data={data} nodeLabel={nodeLabel} />
@@ -190,7 +177,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">K-beauty backdrop · slots held by mapped Korean brands, per market</h3>
-        <p className="text-label text-text-faint">A floor: bare slots (rank + ASIN, no title yet) are the shaded band above the line. Failed captures are hatched, never interpolated.</p>
+        <p className="text-label text-text-faint">A floor: bare slots (rank + ASIN, no title yet) are the shaded band above the line. A day without a capture is a gap, never interpolated.</p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {data.markets.map((m) => (
@@ -201,57 +188,42 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-text-dim align-middle" />attributed K-brand slots (floor)</span>
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
-        <span><i className="mr-1 inline-block size-2.5 border border-border align-middle" style={{ background: HATCH }} />capture failed or not read</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
       </p>
     </section>
   );
 }
 
-function Strip({ market, dates, days, calendar, maxY, since }: { market: string; dates: string[]; days: BackdropDay[]; calendar: MarketCalendar; maxY: number; since?: string }) {
+function Strip({ market, dates: allDates, days, calendar, maxY, since }: { market: string; dates: string[]; days: BackdropDay[]; calendar: MarketCalendar; maxY: number; since?: string }) {
   const W = 220, H = 64, PADL = 14, PADR = 26, PADT = 8, PADB = 4;
+  // The strip starts on the day its market joined the ladder (`ShelfNode.since`): the days before are not on it.
+  const dates = useMemo(() => (since ? allDates.filter((d) => d >= since) : allDates), [allDates, since]);
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
-  const calBy = useMemo(() => new Map(calendar.days.map((d) => [d.date, d])), [calendar]);
-  // The axis stays shared across markets so strips line up; only the
-  // market's own coverage is drawn and counted. See `ShelfNode.since`.
-  const span = coverageSpan(dates, since).length;
-  const readShare = span ? calendar.observed.length / span : 0;
-  const lowCoverage = readShare < READ_COVERAGE_WARN;
   const x = (i: number) => PADL + (i / Math.max(1, dates.length - 1)) * (W - PADR - PADL);
   const y = (v: number) => PADT + (1 - v / maxY) * (H - PADT - PADB);
   const last = days[days.length - 1];
   const li = dates.indexOf(last?.date ?? "");
   // Last 7 vs prior 7 observed days — the same windows the scorecard uses, so
-  // the two surfaces cannot disagree; nothing is printed under 14 days.
+  // the two surfaces cannot disagree. Shown only where the windows pass the
+  // gates (14 days read, no break inside them, steady untitled slots).
   const enough = days.length >= 14;
   const prior7 = mean(days.slice(-14, -7).map((b) => b.k));
   const last7 = mean(days.slice(-7).map((b) => b.k));
   const bare0 = mean(days.slice(-14, -7).map((b) => b.bare));
   const bare1 = mean(days.slice(-7).map((b) => b.bare));
-  // A break inside the two windows makes them incomparable, exactly as
-  // compareWindows rules for the scorecard — this card used to print a 7-vs-7
-  // the scorecard beside it withheld, while claiming the two "cannot disagree".
   const inWindow = new Set(days.slice(-14).map((b) => b.date));
   const brk = enough ? calendar.breaks.find((b) => inWindow.has(b.date)) : undefined;
-  const bareOk = Math.abs(bare1 - bare0) < BARE_TOLERANCE;
-  const comparable = enough && !brk && bareOk;
+  const comparable = enough && !brk && Math.abs(bare1 - bare0) < BARE_TOLERANCE;
 
   let path = "";
   let tradablePath = "";
   let pen = false;
-  const hatch: React.ReactNode[] = [];
   const bars: React.ReactNode[] = [];
   const hits: React.ReactNode[] = [];
   dates.forEach((d, i) => {
     const b = byDate.get(d);
-    if (!b && since && d < since) {
-      pen = false; // before this market joined the ladder — drawn once, below
-      return;
-    }
     if (!b) {
-      const c = calBy.get(d);
-      hatch.push(<rect key={d} x={x(i) - 1.5} y={PADT} width={3} height={H - PADT - PADB} fill={`url(#hatch-${market})`}><title>{`${nice(d)} · ${c?.state === "failed" ? `capture failed: ${c.reason ?? ""}` : "not read"}`}</title></rect>);
-      pen = false;
+      pen = false; // a day not read: a plain gap
       return;
     }
     path += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(b.k).toFixed(1)}`;
@@ -260,43 +232,27 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
     if (b.bare) bars.push(<rect key={`b${d}`} x={x(i) - 1.6} y={y(b.k + b.bare)} width={3.2} height={Math.max(0, y(b.k) - y(b.k + b.bare))} className="fill-text/10" />);
     hits.push(
       <rect key={`h${d}`} x={x(i) - 2} y={PADT} width={4} height={H - PADT - PADB} fill="transparent">
-        <title>{`${label(market)} · ${nice(d)}\n${b.k} attributed K-brand slots (floor)\n${b.kt} of them with a listed owner you can buy\n${b.bare} bare (untitled) → floor + bare ${b.k + b.bare}, not a ceiling\nTop-30: ${b.k30} attributed${b.top30Complete ? " (exact)" : ` (${b.bare30} untitled in the top 30)`}`}</title>
+        <title>{`${label(market)} · ${nice(d)}\n${b.bare ? "≥" : ""}${b.k} attributed K-brand slots\n${b.kt} of them with a listed owner you can buy\n${b.bare} untitled slots\nTop-30: ${b.top30Complete ? "" : "≥"}${b.k30} attributed`}</title>
       </rect>,
     );
   });
+  const ownDate = last && last.date !== allDates[allDates.length - 1] ? nice(last.date) : null;
 
   return (
     <div className="rounded-lg border border-border bg-panel p-2.5">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
         <b className="shrink-0 text-data font-semibold text-text">{label(market)}</b>
-        <span
-          className={`num text-micro ${lowCoverage ? "text-caution" : "text-text-faint"}`}
-          title={lowCoverage ? `${Math.round(100 * readShare)}% of days read${since ? ` since ${nice(since)}` : ""} — below ${Math.round(READ_COVERAGE_WARN * 100)}%, and gaps are never interpolated` : undefined}
-        >
-          {calendar.observed.length} of {span} days read{since && since > dates[0] ? ` · since ${nice(since)}` : ""}
-        </span>
+        {/* A market whose newest read is older than the others' prints its own date. */}
+        <span className="num text-micro text-text-faint">{ownDate ? `to ${ownDate}` : since && since > allDates[0] ? `since ${nice(since)}` : ""}</span>
       </div>
       {/* Uniform scaling: the viewBox keeps its aspect, so text and the end
           marker are never stretched; the height follows the card's width. */}
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full overflow-visible" aria-label={`${label(market)} K-brand slots per day`}>
-        <defs>
-          <pattern id={`hatch-${market}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="1" height="4" className="fill-caution-mark/50" />
-          </pattern>
-        </defs>
         <line x1={PADL} x2={W - PADR} y1={y(0)} y2={y(0)} className="stroke-border" strokeWidth={1} />
         <line x1={PADL} x2={W - PADR} y1={y(10)} y2={y(10)} stroke="var(--chart-grid)" strokeWidth={1} />
         {maxY >= 20 && <line x1={PADL} x2={W - PADR} y1={y(20)} y2={y(20)} stroke="var(--chart-grid)" strokeWidth={1} />}
         <text x={0} y={y(10) - 2} fontSize={7} className="fill-text-faint" fontFamily="var(--font-mono), monospace">10</text>
         {maxY >= 20 && <text x={0} y={y(20) - 2} fontSize={7} className="fill-text-faint" fontFamily="var(--font-mono), monospace">20</text>}
-        {since && since > dates[0] && (() => {
-          // One band for the days before this market joined the ladder: not a
-          // failure, so neither hatched nor amber — and not blank either.
-          const i = dates.findIndex((d) => d >= since);
-          const x1 = i < 0 ? W - PADR : x(i) - 1.5;
-          return <rect x={PADL} y={PADT} width={Math.max(0, x1 - PADL)} height={H - PADT - PADB} className="fill-text/[0.06]"><title>{`not yet collected — ${label(market)} joined this ladder on ${nice(since)}`}</title></rect>;
-        })()}
-        {hatch}
         {bars}
         {/* Every attributed K-brand slot, owned by anyone — neutral. */}
         <path d={path} fill="none" className="stroke-text-dim" strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
@@ -305,7 +261,7 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
         {last && li >= 0 && (
           <>
             <circle cx={x(li)} cy={y(last.k)} r={3} className="fill-text-dim stroke-panel" strokeWidth={1.5} />
-            <text x={x(li) + 6} y={y(last.k) + 3.5} fontSize={9} className="fill-text" fontFamily="var(--font-mono), monospace">{last.k}</text>
+            <text x={x(li) + 6} y={y(last.k) + 3.5} fontSize={9} className="fill-text" fontFamily="var(--font-mono), monospace">{last.bare ? "≥" : ""}{last.k}</text>
             <circle cx={x(li)} cy={y(last.kt)} r={3} className="fill-tradable-mark stroke-panel" strokeWidth={1.5} />
             {/* Labelled only when there is room below the total's label. */}
             {y(last.kt) - y(last.k) >= 9 && (
@@ -316,19 +272,18 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
         {hits}
       </svg>
       <div className="mt-1.5 flex justify-between text-micro text-text-faint">
-        {enough ? (
+        {comparable ? (
           <span>
             prior 7 <b className="num text-text">{prior7.toFixed(1)}</b> · last 7 <b className="num text-text">{last7.toFixed(1)}</b>
-            {comparable ? "" : brk ? (
-              <span className="text-caution"> · not comparable: {brk.kind === "reshuffle" ? `node reshuffled on ${nice(brk.date)}` : `continuity unobservable before ${nice(brk.date)}`}</span>
-            ) : (
-              <span className="text-caution"> · bare {bare0.toFixed(1)}→{bare1.toFixed(1)}: not comparable</span>
-            )}
           </span>
         ) : (
-          <span>fewer than 14 days read — no 7-vs-7</span>
+          <span />
         )}
-        <span>top-30 <b className="num text-text">{last?.k30 ?? "—"}</b>{last && !last.top30Complete ? <span className="text-caution"> ({last.bare30} untitled)</span> : ""}</span>
+        {last && (
+          <span>
+            top-30 <b className="num text-text">{last.top30Complete ? "" : "≥"}{last.k30}</b>
+          </span>
+        )}
       </div>
     </div>
   );
@@ -336,15 +291,11 @@ function Strip({ market, dates, days, calendar, maxY, since }: { market: string;
 
 /* ── scorecard ────────────────────────────────────────────────────── */
 
-function Scorecard({ data, nodeLabel, onSelect }: { data: HistoryPayload; nodeLabel: string; onSelect?: (symbol: string) => void }) {
+function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string; onSelect?: (symbol: string) => void }) {
   const s2 = useMemo(() => {
     const latest = SILICON2_PERIODS[SILICON2_PERIODS.length - 1];
     return new Map(SILICON2_TOP10[latest].map((b, i) => [b, i + 1]));
   }, []);
-  const present = new Set(data.owners.map((o) => o.id));
-  const absentListed = KBEAUTY_COMPANIES.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && !present.has(c.id));
-  const absentPrivate = KBEAUTY_COMPANIES.filter((c) => !c.listed && c.tier === "brand_owner" && !present.has(c.id)).length;
-  const bareNow = data.markets.map((m) => data.backdrop[m][data.backdrop[m].length - 1]?.bare ?? 0);
 
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
@@ -357,15 +308,16 @@ function Scorecard({ data, nodeLabel, onSelect }: { data: HistoryPayload; nodeLa
           <thead>
             <tr className="border-b border-border-strong text-left align-bottom text-micro uppercase tracking-wider text-text-faint">
               <th className="px-2 py-1.5 font-semibold">Owner<small className="block font-normal normal-case tracking-normal">brand · expression</small></th>
-              <th className="px-2 py-1.5 font-semibold">Where · how much<small className="block font-normal normal-case tracking-normal">days present / days read · slots on latest day (bare)</small></th>
+              <th className="px-2 py-1.5 font-semibold">Where · how much<small className="block font-normal normal-case tracking-normal">days present / days read · slots on latest day (≥ a floor)</small></th>
               <th className="px-2 py-1.5 font-semibold">How durable<small className="block font-normal normal-case tracking-normal">listings {DURABLE_LABEL} / titled listings · top-10 listing-days</small></th>
-              <th className="px-2 py-1.5 font-semibold">How concentrated<small className="block font-normal normal-case tracking-normal">top listing’s share of rank-weighted slot-days, main market</small></th>
+              <th className="px-2 py-1.5 font-semibold">How concentrated<small className="block font-normal normal-case tracking-normal">top listing’s bounded share of rank-weighted slot-days, main market</small></th>
               <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">median of last 7 vs prior 7 observed days, main market</small></th>
               <th className="px-2 py-1.5 font-semibold">Who owns it</th>
             </tr>
           </thead>
           <tbody>
             {LANES.map((lane) => {
+              // An owner whose parent is not established has no lane and no row (LANES has none for it).
               const rows = data.owners.filter((o) => o.expression === lane.key);
               if (!rows.length) return null;
               return (
@@ -379,20 +331,6 @@ function Scorecard({ data, nodeLabel, onSelect }: { data: HistoryPayload; nodeLa
           </tbody>
         </table>
       </div>
-      <p className="mt-2 max-w-[100ch] text-label text-text-faint">
-        <b className="font-medium text-text-dim">No attributed slot on any observed day, all markets, this window:</b>{" "}
-        {absentListed.length
-          ? absentListed.map((c, i) => (
-              <span key={c.id}>
-                {i > 0 && " · "}
-                <CompanyName id={c.id}>{c.nameEn}</CompanyName>
-                {c.ticker ? ` ${c.ticker}` : ""}
-              </span>
-            ))
-          : "none of the listed owners"}
-        .
-        No titled slot was attributed to them on the {nodeLabel} ladder — a floor, not proof of absence: bare slots ({bareNow.join("/")} on the latest ladders) and titles the map does not match may still hold their listings. {absentPrivate} mapped private owners are likewise unattributed.
-      </p>
     </section>
   );
 }
@@ -408,18 +346,15 @@ function RowGroup({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
+/** The 7-vs-7 change where its windows pass the gates; otherwise a blank cell. */
 function MoveCell({ m }: { m: MarketPresence }) {
   const c = compareWindows(m.series, m.breaks);
-  if (!c) return <b className="font-semibold text-text">window not readable</b>;
+  if (!c || !c.comparable) return null;
   return (
     <>
       <b className="num font-semibold text-text">{c.slotsPrior} → {c.slotsLast}</b> slots
-      <span className="num block text-micro text-text-faint">best #{c.bestPrior ?? "—"} → #{c.bestLast ?? "—"}</span>
-      {c.comparable ? (
-        <span className="num block text-micro text-text-faint">{label(m.marketplace)} · bare {c.barePrior.toFixed(1)} → {c.bareLast.toFixed(1)}{c.reason ? ` · best withheld: ${c.reason}` : ""}</span>
-      ) : (
-        <span className="block text-micro text-caution">not comparable: {c.reason}</span>
-      )}
+      {c.bestPrior != null && c.bestLast != null && <span className="num block text-micro text-text-faint">best #{c.bestPrior} → #{c.bestLast}</span>}
+      <span className="num block text-micro text-text-faint">{label(m.marketplace)}</span>
     </>
   );
 }
@@ -457,18 +392,18 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
               // known denominator, not a dash that reads as "not read".
               const bare = data.backdrop[m][data.backdrop[m].length - 1]?.bare ?? 0;
               return (
-                <div key={m} className="text-micro text-text-faint" title={`${label(m)}: read on ${cal.observed.length} days, no attributed slot on any · ${bare} bare on the latest ladder`}>
+                <div key={m} className="text-micro text-text-faint" title={`${label(m)}: read on ${cal.observed.length} days, no attributed slot on any`}>
                   <span className="font-semibold tracking-wider">{m}</span>
                   <span className="mt-0.5 block h-1 rounded bg-panel-2" />
-                  <span className="num">0/{cal.observed.length} · 0<span className="text-text-faint"> ({bare})</span></span>
+                  <span className="num">0/{cal.observed.length} · {bare ? "≥" : ""}0</span>
                 </div>
               );
             }
             return (
-              <div key={m} className="text-micro text-text-dim" title={`${label(m)}: present ${x.presenceDays} of ${x.observed} days read · latest day ${x.latestSlots} slots${x.latestBest ? `, best #${x.latestBest}` : ""} · ${x.bareLatest} bare · best in window #${x.best}`}>
+              <div key={m} className="text-micro text-text-dim" title={`${label(m)}: present ${x.presenceDays} of ${x.observed} days read · latest day ${x.bareLatest ? "≥" : ""}${x.latestSlots} slots${x.latestBest ? `, best #${x.latestBest}` : ""} · best in window #${x.best}`}>
                 <span className="font-semibold tracking-wider text-text">{m}</span>
                 <span className="mt-0.5 block h-1 overflow-hidden rounded bg-panel-2"><i className={`block h-full rounded ${markTone(o.expression).bg}`} style={{ width: `${Math.round((100 * x.presenceDays) / x.observed)}%` }} /></span>
-                <span className="num">{x.presenceDays}/{x.observed} · {x.latestSlots}<span className="text-text-faint"> ({x.bareLatest})</span></span>
+                <span className="num">{x.presenceDays}/{x.observed} · {x.bareLatest ? "≥" : ""}{x.latestSlots}</span>
               </div>
             );
           })}
@@ -480,11 +415,11 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
       </td>
       <td className="px-2 py-2">
         {main.listingCount < 2 ? (
-          <><b className="font-semibold text-text">single visible listing</b><span className="block text-micro text-text-faint">{label(main.marketplace)} · no concentration stated</span></>
-        ) : (
+          <><b className="font-semibold text-text">single visible listing</b><span className="block text-micro text-text-faint">{label(main.marketplace)}</span></>
+        ) : !heroBoundEstablished(main) ? null : (
           <>
-            <b className="num font-semibold text-text">{heroBoundEstablished(main) ? "≤ " : ""}{Math.round((main.heroShare ?? 0) * 100)}%</b>
-            <span className="block text-micro text-text-faint">{label(main.marketplace)} · {heroBoundEstablished(main) ? "bound established every observed day" : `among attributed listings · bound on ${main.boundDays} of ${main.observed} days`}</span>
+            <b className="num font-semibold text-text">≤ {Math.round((main.heroShare ?? 0) * 100)}%</b>
+            <span className="block text-micro text-text-faint">{label(main.marketplace)}</span>
             {heroUrl ? (
               <a href={heroUrl} target="_blank" rel="noopener noreferrer" className="block max-w-[26ch] truncate text-micro text-text-faint hover:text-text hover:underline" title={`${main.heroTitle ?? main.heroAsin} · ${label(main.marketplace)}`}>{main.heroTitle ?? main.heroAsin}</a>
             ) : (
@@ -521,7 +456,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const chip = EXPRESSION_CHIP[o.expression];
   const tone = markTone(o.expression);
   const since = collectedSince(data.node, mk.marketplace);
-  const span = coverageSpan(data.window.dates, since).length;
+  const lastRead = cal.observed[cal.observed.length - 1];
   const rows = mk.listings.slice(0, RIBBON_ROWS);
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
@@ -550,29 +485,27 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
         </div>
       </header>
 
+      {/* Only the stats that pass their gates: a hero share only as an established bound, a 7-vs-7 only where comparable. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Present" value={<>{mk.presenceDays}<small className="text-label font-normal text-text-faint"> / {mk.observed} days</small></>} sub={`${label(mk.marketplace)} · ${span - mk.observed} not read${since ? ` since ${nice(since)}` : ""}`} />
+        <Stat label="Present" value={<>{mk.presenceDays}<small className="text-label font-normal text-text-faint"> / {mk.observed} days read</small></>} sub={`${label(mk.marketplace)}${lastRead ? ` · to ${nice(lastRead)}` : ""}`} />
         <Stat label="Durable listings" value={<>{mk.durable}<small className="text-label font-normal text-text-faint"> / {mk.listingCount}</small></>} sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`} />
         {mk.listingCount < 2 ? (
-          <Stat label="Concentration" value={<>single<small className="text-label font-normal text-text-faint"> listing</small></>} sub="no share stated by rule" />
+          <Stat label="Concentration" value={<>single<small className="text-label font-normal text-text-faint"> listing</small></>} sub={label(mk.marketplace)} />
         ) : (
-          <Stat label="Hero share" value={<>{bound ? "≤" : ""}{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub={bound ? "bound established every observed day" : `among attributed · bound on ${mk.boundDays}/${mk.observed} days`} />
+          bound && <Stat label="Hero share" value={<>≤{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub="of rank-weighted slot-days" />
         )}
-        {!c ? (
-          <Stat label="Best rank, 7 vs 7" value="—" sub="window not readable" />
-        ) : (
-          <Stat label="Best rank, 7 vs 7" value={<>#{c.bestPrior ?? "—"} → #{c.bestLast ?? "—"}</>} sub={c.comparable ? `slots ${c.slotsPrior} → ${c.slotsLast} · comparable coverage${c.reason ? ` · best withheld: ${c.reason}` : ""}` : `not comparable: ${c.reason}`} warn={!c.comparable} />
+        {c && c.comparable && c.bestPrior != null && c.bestLast != null && (
+          <Stat label="Best rank, 7 vs 7" value={<>#{c.bestPrior} → #{c.bestLast}</>} sub={`slots ${c.slotsPrior} → ${c.slotsLast}`} />
         )}
       </div>
 
-      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} tone={tone} since={since} />
+      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} tone={tone} />
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-micro text-text-faint">
         {[["rank 1–10", BAND_OPACITY(1)], ["11–30", BAND_OPACITY(11)], ["31–50", BAND_OPACITY(31)], ["51–100", BAND_OPACITY(51)]].map(([l, op]) => (
           <span key={String(l)}><i className={`mr-1 inline-block size-2.5 rounded-sm align-middle ${tone.swatch}`} style={{ opacity: op as number }} />{l}</span>
         ))}
-        <span><i className="mr-1 inline-block size-2.5 border border-border align-middle" style={{ background: HATCH }} />not read</span>
-        {since && since > data.window.dates[0] && <span><i className="mr-1 inline-block size-2.5 border border-border bg-text/10 align-middle" />not yet collected — {label(mk.marketplace)} joined this ladder on {nice(since)}</span>}
+        <span><i className="mr-1 inline-block size-2.5 rounded-sm bg-panel-2 align-middle" />read, not on the ladder{since && since > data.window.dates[0] ? ` (read from ${nice(since)})` : ""}</span>
         {rows.some((li) => li.elsewhere.length > 0) && <span><i className={`mr-1 inline-block size-2.5 rounded-sm border align-middle ${tone.border}`} />on the ladder, credited to a different owner that day</span>}
         <span>count before title = days present (≥ means on the chart since the first read day)</span>
         {mk.listingCount > rows.length && <span className="num">{rows.length} of {mk.listingCount} listings shown, by rank-weighted slot-days</span>}
@@ -581,25 +514,33 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
       <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 border-t border-border pt-2 text-data">
         <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Shows</dt><dd className="max-w-[72ch] text-text-dim">{read.shows}</dd>
         <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Cannot say</dt><dd className="max-w-[72ch] text-text-dim">{read.cannot}</dd>
-        <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Watch</dt><dd className="max-w-[72ch] text-text-dim">{read.watch}</dd>
+        {read.watch && (
+          <>
+            <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Watch</dt><dd className="max-w-[72ch] text-text-dim">{read.watch}</dd>
+          </>
+        )}
       </dl>
     </article>
   );
 }
 
-function Stat({ label: l, value, sub, warn }: { label: string; value: React.ReactNode; sub: string; warn?: boolean }) {
+function Stat({ label: l, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
   return (
     <div className="min-w-0 rounded border border-border px-2 py-1.5">
       <span className="block text-micro uppercase tracking-wider text-text-faint">{l}</span>
       <span className="num block text-base font-semibold leading-tight text-text">{value}</span>
-      <span className={`block text-micro ${warn ? "text-caution" : "text-text-faint"}`}>{sub}</span>
+      <span className="block text-micro text-text-faint">{sub}</span>
     </div>
   );
 }
 
-function Ribbon({ rows, mk, cal, dates, tone, since }: { rows: ListingTenure[]; mk: MarketPresence; cal: MarketCalendar; dates: string[]; tone: ReturnType<typeof markTone>; since?: string }) {
+/**
+ * The tenure ribbon keeps its calendar axis, but its track is drawn only on
+ * the days read — so a blank cell ON the track still means "read, and the
+ * listing was absent", and a day not read has no track at all (a plain gap).
+ */
+function Ribbon({ rows, mk, cal, dates, tone }: { rows: ListingTenure[]; mk: MarketPresence; cal: MarketCalendar; dates: string[]; tone: ReturnType<typeof markTone> }) {
   const obsIdx = useMemo(() => new Map(cal.observed.map((d, i) => [d, i])), [cal]);
-  const calBy = useMemo(() => new Map(cal.days.map((d) => [d.date, d])), [cal]);
   const breakBy = useMemo(() => new Map(cal.breaks.map((b) => [b.date, b])), [cal]);
   const CW = 9, CH = 12, GAP = 1, AX = 14;
   const W = dates.length * (CW + GAP);
@@ -623,11 +564,6 @@ function Ribbon({ rows, mk, cal, dates, tone, since }: { rows: ListingTenure[]; 
           })}
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block overflow-visible" aria-label={`tenure ribbon ${label(m)}`}>
-          <defs>
-            <pattern id={`hatch2-${m}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="1" height="4" className="fill-caution-mark/50" />
-            </pattern>
-          </defs>
           {dates.map((d, i) => {
             const x = i * (CW + GAP);
             const oi = obsIdx.get(d);
@@ -635,25 +571,8 @@ function Ribbon({ rows, mk, cal, dates, tone, since }: { rows: ListingTenure[]; 
             const tick = (i === 0 || (d.endsWith("-01") && i >= 3)) ? (
               <text x={nearEnd ? x + CW : x} y={H - 3} fontSize={8} textAnchor={nearEnd ? "end" : "start"} className="fill-text-faint" fontFamily="var(--font-mono), monospace">{nice(d)}</text>
             ) : null;
-            // Before the market joined this ladder. NOT blank: a blank cell
-            // already means "read, and the listing was absent", so drawing
-            // uncollected days blank would claim reads that never happened.
-            if (oi == null && since && d < since)
-              return (
-                <g key={d}>
-                  <rect x={x} y={0} width={CW} height={H - AX} className="fill-text/10"><title>{`${nice(d)} · not yet collected — ${label(m)} joined this ladder on ${nice(since)}`}</title></rect>
-                  {tick}
-                </g>
-              );
-            if (oi == null) {
-              const c = calBy.get(d);
-              return (
-                <g key={d}>
-                  <rect x={x} y={0} width={CW} height={H - AX} fill={`url(#hatch2-${m})`}><title>{`${nice(d)} · ${c?.state === "failed" ? `capture failed: ${c.reason ?? ""}` : "not read"}`}</title></rect>
-                  {tick}
-                </g>
-              );
-            }
+            // A day not read: no track, no mark — a plain gap.
+            if (oi == null) return <g key={d}>{tick}</g>;
             const brk = breakBy.get(d);
             return (
               <g key={d}>
@@ -664,9 +583,9 @@ function Ribbon({ rows, mk, cal, dates, tone, since }: { rows: ListingTenure[]; 
                     return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className={tone.fill} fillOpacity={BAND_OPACITY(rk)}><title>{`${li.brand} · ${label(m)} · ${nice(d)} · rank #${rk}${rk === li.peak ? " · peak" : ""}`}</title></rect>;
                   if (li.elsewhere.includes(oi))
                     return <rect key={li.asin} x={x + 0.5} y={y + 0.5} width={CW - 1} height={CH - 1} rx={1.5} fill="transparent" className={tone.stroke} strokeWidth={1}><title>{`${li.brand} · ${nice(d)} · on the ladder, credited to a different owner that day`}</title></rect>;
-                  return <rect key={li.asin} x={x} y={y} width={CW} height={CH} fill="transparent"><title>{`${li.brand} · ${nice(d)} · read, not in the Top-100`}</title></rect>;
+                  return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className="fill-panel-2"><title>{`${li.brand} · ${nice(d)} · read, not in the Top-100`}</title></rect>;
                 })}
-                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-caution-mark" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "node reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
+                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-text-faint" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "node reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
                 {tick}
               </g>
             );
@@ -683,10 +602,7 @@ function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-micro text-text-faint">
       <span><b className="font-medium text-text-dim">Node</b> Amazon Best Sellers · {nodeLabel} · 07:00 KST snapshot · {data.windowDays}-day window</span>
-      <span><b className="font-medium text-text-dim">K-mapped share of banked slot-days</b> <span className="num">{data.totalSlotDays ? ((100 * data.attributedSlotDays) / data.totalSlotDays).toFixed(1) : "0.0"}%</span></span>
-      <span><b className="font-medium text-text-dim">Untitled by rank band</b> 1–30 <span className="num">{data.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{data.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{data.blindByBand["51-80"]}%</span> · 81–100 <span className="num">{data.blindByBand["81-100"]}%</span></span>
       <span><b className="font-medium text-text-dim">Not captured</b> price, seller of record, coupons</span>
-      {data.runsTruncated && <span className="text-caution"><b className="font-medium">Failure reasons truncated</b> — the oldest failed days show as “not read”</span>}
       <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed at read time against the live universe map</span>
     </p>
   );

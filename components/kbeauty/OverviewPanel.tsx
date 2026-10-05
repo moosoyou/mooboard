@@ -31,25 +31,22 @@ import {
 } from "@/lib/kbeauty/overview";
 import {
   AGREEMENT_RULE,
+  CHANGES_FOOTER,
   SHELF_RULE,
-  WITHHELD_SHORT,
   breadthChangeLines,
   breadthLine,
   brandsChangeLines,
-  brandsChips,
   brandsText,
   clocksText,
   companiesChangeLines,
-  companiesChips,
   companiesText,
   crossReadText,
-  demandChips,
   demandText,
   exportsCellText,
   exportsChangeLines,
   ownerChangeLines,
+  pairText,
   shelfChangeLines,
-  shelfChips,
   shelfText,
   sinceText,
   slots,
@@ -57,11 +54,10 @@ import {
   stocksText,
   type ChangeLine,
   type ChangeSource,
-  type QualityChip,
   type ReadsAs,
 } from "@/lib/kbeauty/overviewText";
 import { describeMovement } from "@/lib/kbeauty/shelfLede";
-import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished } from "@/lib/kbeauty/signal";
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { dayMonthLabel, monthLabel } from "@/lib/kbeauty/tradePeriods";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
@@ -84,12 +80,12 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  *    export markets, half-yearly filings — the one tile that combines two
  *    sources, under the rule its tab prints). Each carries a "Reads as" sentence from a fixed
  *    template (lib/kbeauty/overviewText.ts — never generated text), always
- *    with its limit, and amber chips where its coverage is thin. Each links
- *    to the tab or view it summarises.
- *  · A CROSS-CHECK BY MARKET that puts exports beside the shelf and says only
- *    whether the two DIRECTIONS agree, diverge or cannot be compared. It
- *    states the two clocks, because a monthly series with a fortnight's lag
- *    and a daily ladder do not describe the same weeks.
+ *    with its limit. Each links to the tab or view it summarises.
+ *  · A CROSS-CHECK BY MARKET that puts exports beside the shelf, only where
+ *    both sides are complete, and says only whether the two DIRECTIONS agree,
+ *    diverge, or (Amazon markets in one row) point different ways. It states
+ *    the two clocks, because a monthly series with a fortnight's lag and a
+ *    daily ladder do not describe the same weeks.
  *  · WHAT CHANGED since the reader last looked, remembered per browser.
  *
  * NO COMPOSITE SCORE, no ranking, no verdict. Every number here is one a tab
@@ -98,15 +94,16 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  * it. The arithmetic is lib/kbeauty/overview.ts, pinned by tests; this file
  * lays it out.
  *
- * EVERY FEED FAILS ON ITS OWN. Five queries, five tiles: one that is loading
- * or failed renders its own state and the other four still read. The
- * queries are the tabs' own (same keys), so opening a tab after the Overview
- * costs nothing.
+ * FACTS ONLY. Five queries, five tiles: a tile whose feed failed, or that has
+ * nothing complete to show, is left out entirely — no shell, no chip — and
+ * the others still read. Within a tile, a figure whose inputs are incomplete
+ * is left out. What the board leaves out, and why, is stated once, in the
+ * Reference. The queries are the tabs' own (same keys), so opening a tab
+ * after the Overview costs nothing.
  *
  * HUE, as everywhere on the board: green/red only for movement (through
- * signal.ts, with its flat bands), blue only for a ticker you can buy, amber
- * only for a read that is situationally weak; the sparkline is neutral, and
- * links and the selected state keep accent-2.
+ * signal.ts, with its flat bands), blue only for a ticker you can buy; the
+ * sparkline is neutral, and links and the selected state keep accent-2.
  */
 
 export function OverviewPanel({
@@ -126,13 +123,21 @@ export function OverviewPanel({
   const comp = useCompanies();
   const visit = useOverviewVisit();
 
-  const tradeData = trade.data && trade.data.periods.length ? trade.data : null;
+  // Fixture numbers are not facts: a tile that would sit under a sample banner is left out.
+  const tradeData = trade.data && trade.data.periods.length && !trade.data.banner ? trade.data : null;
+  const laddersData = ladders.data && ladders.data.source !== "fixture" ? ladders.data : null;
   const demand = useMemo(() => (tradeData ? demandRead(tradeData.bases.all, tradeData.periods, tradeData.destinations) : null), [tradeData]);
   const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
   const owners = useMemo(() => (history.data ? largestOwner(history.data) : null), [history.data]);
-  const brands = useMemo(() => (ladders.data?.latest && Object.keys(ladders.data.latest).length ? brandsRead(ladders.data.latest, ladders.data.prior) : null), [ladders.data]);
+  const brands = useMemo(() => (laddersData?.latest && Object.keys(laddersData.latest).length ? brandsRead(laddersData.latest, laddersData.prior) : null), [laddersData]);
   const stocks = useMemo(() => (eq.data ? stocksRead(eq.data) : null), [eq.data]);
-  const companies = useMemo(() => (comp.data ? companiesRead(comp.data) : null), [comp.data]);
+  const compData = comp.data && !comp.data.exports.banner ? comp.data : null;
+  const companies = useMemo(() => (compData ? companiesRead(compData) : null), [compData]);
+  const companiesRa = companies ? companiesText(companies) : null;
+  const demandRa = demand ? demandText(demand) : null;
+  const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
+  const brandsRa = brands ? brandsText(brands) : null;
+  const stocksRa = stocks ? stocksText(stocks) : null;
   const rows = useMemo(
     () => crossCheck(tradeData && demand ? { cube: tradeData.bases.all, periods: tradeData.periods, end: demand.lede.world.index } : null, markets),
     [tradeData, demand, markets],
@@ -142,8 +147,8 @@ export function OverviewPanel({
   // loaded are written; a part that failed keeps its previous snapshot.
   const { saveSnapshot } = visit;
   useEffect(() => {
-    if (demand || comp.data) saveSnapshot(snapshotOf({ demand, companies: comp.data ?? null }));
-  }, [demand, comp.data, saveSnapshot]);
+    if (demand || compData) saveSnapshot(snapshotOf({ demand, companies: compData }));
+  }, [demand, compData, saveSnapshot]);
 
   const go = (tab: BoardTab, view?: ShelfView) => (onOpen ? () => onOpen(tab, view) : undefined);
 
@@ -157,14 +162,9 @@ export function OverviewPanel({
         </p>
       </header>
 
-      {trade.data?.banner && (
-        <div role="note" className="sticky top-0 z-20 border-b-2 border-caution-mark bg-panel px-4 py-1.5">
-          <p className="text-sm font-bold uppercase tracking-wider text-caution">{trade.data.banner} — exports</p>
-        </div>
-      )}
-
       <div className="grid gap-3 px-3 py-3 sm:px-4 md:grid-cols-2 xl:grid-cols-3">
         {/* ── Companies — the headline tile: outgrowing or lagging their markets ── */}
+        {(comp.isPending || companiesRa) && (
         <Tile
           kicker="Companies"
           source="revenue vs their markets"
@@ -175,16 +175,12 @@ export function OverviewPanel({
         >
           {comp.isPending ? (
             <Pending what="filings, exports and closes" />
-          ) : comp.isError ? (
-            <Failed what="the companies view" message={comp.error.message} />
-          ) : !companies ? null : (
+          ) : companies && companiesRa ? (
             <>
-              {comp.data?.exports.banner && <p className="mb-1 text-label font-semibold text-caution">{comp.data.exports.banner}</p>}
               <CompanyGroups r={companies} />
-              <ReadsAsBlock r={companiesText(companies)} />
+              <ReadsAsBlock r={companiesRa} />
             </>
-          )}
-          <Chips chips={companies ? companiesChips(companies) : []} />
+          ) : null}
           {/* Numbers unchanged; a way into the long run for the four names that have one. */}
           {historyLink && (
             <p className="mt-2 text-label text-text-faint">
@@ -203,8 +199,10 @@ export function OverviewPanel({
             </p>
           )}
         </Tile>
+        )}
 
         {/* ── Exports ── */}
+        {(trade.isPending || demandRa) && (
         <Tile
           kicker="Exports"
           source="Korea Customs, FOB USD"
@@ -215,42 +213,20 @@ export function OverviewPanel({
         >
           {trade.isPending ? (
             <Pending what="the export series" />
-          ) : trade.isError ? (
-            <Failed what="exports" message={trade.error.message} />
-          ) : !tradeData ? (
-            // Not connected, nothing banked, a failed first fetch: the feed's own words.
-            <p className={`text-xs ${trade.data.status.state === "fetch_failed" || trade.data.status.state === "stale" ? "text-caution" : "text-text-dim"}`}>{trade.data.status.message}</p>
-          ) : !demand ? (
-            <p className="text-xs text-text-dim">No complete month of World exports on the all-cosmetics basis yet — nothing is shown rather than a partial total.</p>
-          ) : (
+          ) : demand && demandRa && tradeData ? (
             <>
               <Big value={formatUsd(demand.lede.world.usd)} sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`} />
-              <dl className="mt-2 grid grid-cols-3 gap-2">
-                <Stat label="YoY">
-                  <DeltaText className="num" d={demand.lede.world.yoy.delta} />
-                </Stat>
-                <Stat label="3-month YoY">
-                  <DeltaText className="num" d={demand.lede.world.yoy3mma} />
-                </Stat>
-                <Stat label="Highest 3-month YoY">
-                  {demand.lede.fastest ? (
-                    <>
-                      <span className="text-text-dim">{demand.lede.fastest.label}</span> <DeltaText className="num" d={{ pct: demand.lede.fastest.pct, why: null }} />
-                    </>
-                  ) : (
-                    <span className="text-text-faint">—</span>
-                  )}
-                </Stat>
-              </dl>
+              <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
-              {tradeData && <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />}
-              <ReadsAsBlock r={demandText(demand)} />
+              <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />
+              <ReadsAsBlock r={demandRa} />
             </>
-          )}
-          <Chips chips={trade.data ? demandChips(demand, trade.data.status) : []} />
+          ) : null}
         </Tile>
+        )}
 
         {/* ── Shelf ── */}
+        {(history.isPending || shelfRa) && (
         <Tile
           kicker="Shelf"
           source="Amazon Beauty · Top 100"
@@ -261,60 +237,49 @@ export function OverviewPanel({
         >
           {history.isPending ? (
             <Pending what="the banked ladders" />
-          ) : history.isError ? (
-            <Failed what="shelf history" message={history.error.message} />
-          ) : !markets?.some((m) => m.latest) ? (
-            <p className="text-xs text-text-dim">No ladder banked on this node yet — nothing is shown rather than a zero.</p>
-          ) : (
+          ) : markets && shelfRa ? (
             <>
-              <ShelfTable markets={markets} owners={owners} onSelect={onSelect} />
-              <ReadsAsBlock r={shelfText(markets, owners ?? undefined)} />
+              <ShelfTable markets={markets.filter((m) => m.latest)} owners={owners} onSelect={onSelect} />
+              <ReadsAsBlock r={shelfRa} />
             </>
-          )}
-          <Chips chips={markets ? shelfChips(markets) : []} />
+          ) : null}
         </Tile>
+        )}
 
         {/* ── Brands ── */}
+        {(ladders.isPending || brandsRa) && (
         <Tile
           kicker="Brands"
           source="latest pair of captures"
-          asOf={brands?.latestDate ? (brands.priorDate ? `${dayMonthLabel(brands.priorDate)} → ${dayMonthLabel(brands.latestDate)}` : dayMonthLabel(brands.latestDate)) : undefined}
-          asOfTitle={ladders.data?.source === "fixture" ? "Demo snapshot — the collector has not run" : "Each market's latest capture against its prior one"}
+          asOf={brands ? (pairText(brands) ?? undefined) : undefined}
+          asOfTitle="The markets captured on both days of the pair"
           open={go("shelf", "movement")}
           openLabel="Shelf · Movement"
         >
           {ladders.isPending ? (
             <Pending what="the ladders" />
-          ) : ladders.isError ? (
-            <Failed what="the ladders" message={ladders.error.message} />
-          ) : !brands ? (
-            <p className="text-xs text-text-dim">No captures available yet.</p>
-          ) : (
+          ) : brands && brandsRa ? (
             <>
-              {ladders.data?.source === "fixture" && <p className="mb-1 text-label font-semibold text-caution">Demo snapshot — the collector has not run; not live data.</p>}
               <BrandsFigures b={brands} onSelect={onSelect} />
-              <ReadsAsBlock r={brandsText(brands)} />
+              <ReadsAsBlock r={brandsRa} />
             </>
-          )}
-          <Chips chips={brands ? brandsChips(brands) : []} />
+          ) : null}
         </Tile>
+        )}
 
         {/* ── Stocks ── */}
+        {(eq.isPending || stocksRa) && (
         <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
           {eq.isPending ? (
             <Pending what="daily closes" />
-          ) : eq.isError ? (
-            <Failed what="the K-beauty price line" message={eq.error.message} />
-          ) : !stocks ? (
-            <p className="text-xs text-text-dim">The K-beauty equal-weight line is not in this read.</p>
-          ) : (
+          ) : stocks && stocksRa ? (
             <>
               <StocksFigures s={stocks} />
-              <ReadsAsBlock r={stocksText(stocks)} />
+              <ReadsAsBlock r={stocksRa} />
             </>
-          )}
-          <Chips chips={stocks?.cautions ?? []} />
+          ) : null}
         </Tile>
+        )}
 
         {/* ── What changed ── */}
         <ChangesTile
@@ -328,7 +293,7 @@ export function OverviewPanel({
                   ...ownerChangeLines(history.data ?? null, visit.window.since),
                   ...brandsChangeLines(brands, visit.window.since),
                   ...stocksChangeLines(eq.data ?? null, visit.window.since),
-                  ...companiesChangeLines(comp.data ?? null, visit.window.prevSnap),
+                  ...companiesChangeLines(compData, visit.window.prevSnap),
                 ]
               : []
           }
@@ -338,7 +303,9 @@ export function OverviewPanel({
         />
       </div>
 
-      <CrossCheck rows={rows} pending={trade.isPending || history.isPending} exportsPeriod={demand?.lede.period ?? null} shelfLatest={markets ? newestIso(markets) : null} />
+      {(trade.isPending || history.isPending || rows.length > 0) && (
+        <CrossCheck rows={rows} pending={trade.isPending || history.isPending} exportsPeriod={demand?.lede.period ?? null} shelfLatest={markets ? newestIso(markets) : null} />
+      )}
     </div>
   );
 }
@@ -392,16 +359,6 @@ function Pending({ what }: { what: string }) {
   return <p className="text-xs text-text-dim">Loading {what}…</p>;
 }
 
-/** A failed read is a caution, never an empty finding — and never the down-red. */
-function Failed({ what, message }: { what: string; message: string }) {
-  return (
-    <div>
-      <p className="text-xs text-caution">Couldn’t load {what} — a failed read, not a finding. Nothing is shown because nothing could be read.</p>
-      <p className="mt-0.5 break-words text-micro text-text-faint">{message}</p>
-    </div>
-  );
-}
-
 function Big({ value, sub }: { value: ReactNode; sub: ReactNode }) {
   return (
     <div>
@@ -431,21 +388,6 @@ function ReadsAsBlock({ r }: { r: ReadsAs }) {
         <span className="font-semibold text-text-dim">Limit.</span> {r.limit}
       </p>
     </div>
-  );
-}
-
-/** Amber, always: a chip on the Overview exists only to say a read is thin. */
-function Chips({ chips }: { chips: QualityChip[] }) {
-  if (!chips.length) return null;
-  return (
-    <ul className="mt-2 flex flex-wrap gap-1" aria-label="Data quality">
-      {chips.map((c) => (
-        <li key={c.label} title={c.title} className="rounded border border-caution-mark bg-caution-tint px-1 text-micro font-semibold text-caution">
-          {c.label}
-          <span className="sr-only">: {c.title}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -488,34 +430,45 @@ function DemandBars({ months }: { months: { period: string; value: number | null
   );
 }
 
+/** The Exports tile's stats: only the rates that exist; the highest destination only over the complete set. */
+function ExportStats({ demand }: { demand: NonNullable<ReturnType<typeof demandRead>> }) {
+  const h = demand.lede.world;
+  const stats: ReactNode[] = [];
+  if (h.yoy.delta.pct != null)
+    stats.push(
+      <Stat key="yoy" label="YoY">
+        <DeltaText className="num" d={h.yoy.delta} />
+      </Stat>,
+    );
+  if (h.yoy3mma.pct != null)
+    stats.push(
+      <Stat key="yoy3" label="3-month YoY">
+        <DeltaText className="num" d={h.yoy3mma} />
+      </Stat>,
+    );
+  if (demand.lede.fastest)
+    stats.push(
+      <Stat key="hi" label="Highest 3-month YoY">
+        <span className="text-text-dim">{demand.lede.fastest.label}</span> <DeltaText className="num" d={{ pct: demand.lede.fastest.pct, why: null }} />
+      </Stat>,
+    );
+  if (!stats.length) return null;
+  return <dl className={`mt-2 grid gap-2 ${stats.length === 3 ? "grid-cols-3" : stats.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>{stats}</dl>;
+}
+
 /**
- * The Exports tab's breadth count, one line under the tile's three stats —
- * how many destination blocs rose on the 3-month YoY out of those read, and
- * the largest contributing bloc only under that tab's rule. While blocs are
- * unread it carries an amber chip naming them.
+ * The Exports tab's breadth count, one line under the tile's stats, in the
+ * same words — only for a month with a complete reading (every bloc read).
  */
 function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandRead>> }) {
   const b = breadthLine(demand);
   if (!b) return null;
-  return (
-    <p className="mt-2 text-label leading-snug text-text-dim">
-      {b.text}
-      {b.chip && (
-        <>
-          {" "}
-          <span title={b.chip.title} className="inline-block whitespace-nowrap rounded border border-caution-mark bg-caution-tint px-1 text-micro font-semibold text-caution">
-            {b.chip.label}
-            <span className="sr-only">: {b.chip.title}</span>
-          </span>
-        </>
-      )}
-    </p>
-  );
+  return <p className="mt-2 text-label leading-snug text-text-dim">{b}</p>;
 }
 
 /* ── shelf ──────────────────────────────────────────────────────────── */
 
-const TOP_OWNER_RULE = `Top owner: the owner with the most attributed K-brand slots a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, as a mean of slots against all attributed K-brand slots; its change is against the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier, under the 30-day change's own rule. Where a different owner held the most then, it is named instead of a change.`;
+const TOP_OWNER_RULE = `Top owner: the owner with the most attributed K-brand slots a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, as a mean of slots against all attributed K-brand slots; its change is against the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier, shown under the 30-day change's own rule. Where a different owner held the most then, it is named instead of a change.`;
 
 function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[]; owners: TopOwnerRead[] | null; onSelect?: (symbol: string) => void }) {
   const top = newestIso(markets);
@@ -560,28 +513,23 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
                     </>
                   )}
                 </th>
-                <td className="num py-0.5 pr-2 text-right text-text">
-                  {m.latest ? (
-                    <span title={`${m.latest.k} attributed · ${m.latest.bare} bare (untitled) — a floor: untitled slots and brands the map does not know are not counted · ${m.latest.kt} with a listed owner you can buy`}>
-                      {m.latest.k}
-                      {m.latest.bare > 0 && <span className="text-micro text-text-faint"> +{m.latest.bare} bare</span>}
-                    </span>
-                  ) : (
-                    <span className="text-caution">not read</span>
-                  )}
+                {/* ≥ marks a floor: some slots on the ladder carry no title, so the count can only be higher. */}
+                <td className="num py-0.5 pr-2 text-right text-text" title={`${m.latest!.kt} with a listed owner you can buy`}>
+                  {m.latest!.bare > 0 ? "≥" : ""}
+                  {m.latest!.k}
                 </td>
                 <td className="num py-0.5 pr-2 text-right">
                   <ShelfChangeCell m={m} />
                 </td>
-                <td className="num py-0.5 pr-2 text-right text-text-dim">{m.latest ? m.brands.length : "—"}</td>
+                <td className="num py-0.5 pr-2 text-right text-text-dim">{m.brands.length}</td>
                 {owners && (
                   <td className="hidden py-0.5 @lg:table-cell">
                     <TopOwnerCell r={ownerOf.get(m.market) ?? null} onSelect={onSelect} />
                   </td>
                 )}
               </tr>
-              {/* In a narrow tile the owner is a sub-line of its market's row. */}
-              {owners && (
+              {/* In a narrow tile the owner is a sub-line of its market's row — left out when no owner is named. */}
+              {owners && ownerOf.get(m.market)?.now && (
                 <tr className="border-b border-border/50 @lg:hidden">
                   <td colSpan={4} className="pb-1 pl-3">
                     <TopOwnerCell r={ownerOf.get(m.market) ?? null} onSelect={onSelect} sub />
@@ -603,15 +551,11 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
  * different owner held the most then, that owner's name instead of a change.
  */
 function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; onSelect?: (symbol: string) => void; sub?: boolean }) {
-  if (!r || !r.now) {
-    return (
-      <span className="text-micro text-text-faint" title={r?.change.detail ?? undefined}>
-        {sub ? "Top owner: " : ""}not named — too few days read
-      </span>
-    );
-  }
+  // No owner named (too few days read in the window): the cell is blank.
+  if (!r || !r.now) return null;
   const n = r.now;
   const c = r.change;
+  // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
   const change =
     c.delta != null ? (
       <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier`}>
@@ -621,15 +565,7 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
       <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
         was {c.previous?.name}
       </span>
-    ) : c.why === "not_collected" ? (
-      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
-        under 30 days
-      </span>
-    ) : (
-      <span className={`text-micro ${c.caution ? "text-caution" : "text-text-faint"}`} title={c.detail ?? undefined}>
-        {c.why === "thin" ? "too few days" : "not comparable"}
-      </span>
-    );
+    ) : null;
   return (
     <span className={`flex flex-wrap items-baseline gap-x-1.5 ${sub ? "text-label" : "text-data"}`} title={TOP_OWNER_RULE}>
       {sub && <span className="text-micro uppercase tracking-wider text-text-faint">Top owner</span>}
@@ -650,26 +586,14 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   );
 }
 
+/** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. */
 function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change"> }) {
   const c = m.change;
-  if (c.delta != null) {
-    const dir = shelfDirection(c.delta)!;
-    return (
-      <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}`}>
-        {slots(c.delta)}
-      </span>
-    );
-  }
-  if (c.why === "not_collected") {
-    return (
-      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
-        under 30 days
-      </span>
-    );
-  }
+  if (c.delta == null) return null;
+  const dir = shelfDirection(c.delta)!;
   return (
-    <span className="text-micro text-caution" title={c.detail ?? undefined}>
-      {c.why === "thin" ? "too few days" : "not comparable"}
+    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}`}>
+      {slots(c.delta)}
     </span>
   );
 }
@@ -680,7 +604,6 @@ const BRAND_INDEX = buildIndex(KBEAUTY_COMPANIES);
 
 function BrandsFigures({ b, onSelect }: { b: NonNullable<ReturnType<typeof brandsRead>>; onSelect?: (symbol: string) => void }) {
   const asOf = b.latestDate ?? undefined;
-  if (b.baseline) return <p className="text-xs text-text-dim">No usable prior capture — movement is unobserved, not zero.</p>;
   return (
     <div className="space-y-1.5 text-data">
       {b.lede ? (
@@ -723,7 +646,8 @@ function BrandsFigures({ b, onSelect }: { b: NonNullable<ReturnType<typeof brand
  */
 function Ticker({ brand, asOf, onSelect }: { brand: string; asOf?: string; onSelect?: (symbol: string) => void }) {
   const res = resolveBrand(BRAND_INDEX, brand, asOf ?? "");
-  if (!res) return null;
+  // An owner that is not established shows no ticker and no chip.
+  if (!res || !ownerEstablished(res)) return null;
   const { ticker, via } = exposureOf(res);
   if (ticker) {
     return (
@@ -768,12 +692,16 @@ function StocksFigures({ s }: { s: StocksRead }) {
             <span>
               <i aria-hidden className="mr-1 inline-block h-0.5 w-3 bg-text align-middle" />K-beauty, {s.members.n} names
             </span>
-            <span>
-              <i aria-hidden className="mr-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />KOSPI
-            </span>
-            <span>
-              <i aria-hidden className="mr-1 inline-block w-3 border-t border-dotted border-text-faint align-middle" />KOSDAQ
-            </span>
+            {s.spark.kospi && (
+              <span>
+                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />KOSPI
+              </span>
+            )}
+            {s.spark.kosdaq && (
+              <span>
+                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dotted border-text-faint align-middle" />KOSDAQ
+              </span>
+            )}
             <span>1Y, rebased to 100</span>
           </figcaption>
         </figure>
@@ -795,12 +723,12 @@ function StocksFigures({ s }: { s: StocksRead }) {
         <tbody>
           {s.rows.map((r) => (
             <tr key={r.id} className="border-b border-border/50 text-data last:border-0">
-              <th scope="row" className={`py-0.5 pr-2 text-left font-normal ${r.id === "all" ? "text-text" : "text-text-dim"}`} title={r.error}>
+              <th scope="row" className={`py-0.5 pr-2 text-left font-normal ${r.id === "all" ? "text-text" : "text-text-dim"}`}>
                 {r.id === "all" ? "K-beauty" : r.label}
               </th>
               {s.periods.map((p) => (
                 <td key={p.id} className={`num py-0.5 pl-2 text-right ${moveText(r.returns[p.id])}`}>
-                  {formatPct(r.returns[p.id])}
+                  {r.returns[p.id] != null ? formatPct(r.returns[p.id]) : ""}
                 </td>
               ))}
             </tr>
@@ -824,14 +752,6 @@ function CompanyGroups({ r }: { r: CompaniesRead }) {
         <span className={`num ${moveText(c.pp == null ? null : c.pp / 100)}`}>{formatPp(c.pp)}</span>
       </span>
     ));
-  const names = (xs: CompanyGroupEntry[]) =>
-    xs.map((c, i) => (
-      <span key={c.companyId}>
-        {i > 0 && ", "}
-        <CompanyName id={c.companyId}>{c.name}</CompanyName>
-      </span>
-    ));
-  const withheldWhys = [...new Set(r.withheld.map((w) => w.why))];
   return (
     <div className="space-y-1.5 text-data">
       <Group label="Compared revenue growth above their markets" empty="none">
@@ -841,32 +761,14 @@ function CompanyGroups({ r }: { r: CompaniesRead }) {
         {r.slower.length ? withPp(r.slower) : null}
       </Group>
       {r.level.length > 0 && <Group label="Level, to one decimal">{withPp(r.level)}</Group>}
-      {r.withheld.length > 0 && (
-        <Group label={`Withheld · ${withheldWhys.map((w) => WITHHELD_SHORT[w]).join("; ")}`} caution>
-          <span className="text-text-dim">{names(r.withheld)}</span>
-        </Group>
-      )}
-      {r.notCompared.length > 0 && (
-        <Group label="Not compared">
-          <span className="text-text-dim">
-            {r.notCompared.map((c, i) => (
-              <span key={c.companyId}>
-                {i > 0 && ", "}
-                <CompanyName id={c.companyId}>{c.name}</CompanyName>
-                <span className="text-text-faint"> — {c.why === "not_disclosed" ? "no regional split" : "no export comparator"}</span>
-              </span>
-            ))}
-          </span>
-        </Group>
-      )}
     </div>
   );
 }
 
-function Group({ label, caution = false, empty, children }: { label: string; caution?: boolean; empty?: string; children: ReactNode }) {
+function Group({ label, empty, children }: { label: string; empty?: string; children: ReactNode }) {
   return (
     <div>
-      <span className={`block text-micro uppercase tracking-wider ${caution ? "text-caution" : "text-text-faint"}`}>{label}</span>
+      <span className="block text-micro uppercase tracking-wider text-text-faint">{label}</span>
       {children ?? <span className="text-text-faint">{empty}</span>}
     </div>
   );
@@ -916,17 +818,13 @@ function ChangesTile({
               >
                 {s.label}
               </button>
-              <span className={l.caution ? "text-caution" : "text-text-dim"}>{l.text}</span>
+              <span className="text-text-dim">{l.text}</span>
             </li>
           );
         })}
         {pending && <li className="text-label text-text-faint">Some sources are still loading…</li>}
       </ul>
-      {w && !companiesTracked && (
-        <p className="mt-auto pt-2 text-micro leading-snug text-text-faint">
-          Which companies can be compared, and which export destinations are read, is tracked from your next visit in this browser. Stored in this browser only, never sent anywhere.
-        </p>
-      )}
+      {w && !companiesTracked && <p className="mt-auto pt-2 text-micro leading-snug text-text-faint">{CHANGES_FOOTER}</p>}
     </section>
   );
 }
@@ -934,10 +832,9 @@ function ChangesTile({
 /* ── cross-check ────────────────────────────────────────────────────── */
 
 /**
- * While either feed is still loading, the rows are not drawn: a side that
- * has not arrived yet would otherwise read "not loaded" in amber — a
- * failure claimed of a read still in flight. Amber is kept for a read that
- * settled and failed.
+ * Rows only where both sides are complete (overview.crossCheck); while either
+ * feed is still loading, the rows are not drawn. With no complete row the
+ * section is left out (the caller).
  */
 function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: CrossRow[]; pending: boolean; exportsPeriod: string | null; shelfLatest: string | null }) {
   return (
@@ -945,7 +842,7 @@ function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: Cross
       <header className="mb-2">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Cross-check by market</h3>
         <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-faint">
-          Exports’ 3-month YoY beside the 30-day change in Amazon K-brand slots. The Read column says only whether the two directions agree, diverge or cannot be compared — it never weighs them.
+          Exports’ 3-month YoY beside the 30-day change in Amazon K-brand slots, where both are complete. The Read column says only whether the two directions agree or diverge — it never weighs them.
         </p>
       </header>
 
@@ -1041,29 +938,20 @@ function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: Cross
 
 function ExportsCell({ r }: { r: CrossRow }) {
   const c = exportsCellText(r);
-  const tone = r.exports?.pct != null ? MOVEMENT_TONE[r.exports.direction!].text : c.caution ? "text-caution" : "text-text-faint";
   return (
-    <span className={`num ${tone}`} title={c.title}>
+    <span className={`num ${MOVEMENT_TONE[r.exports.direction].text}`} title={c.title}>
       {c.text}
     </span>
   );
 }
 
 function ShelfCells({ r }: { r: CrossRow }) {
-  if (!r.def.amazon.length) return <span className="text-text-faint">no Amazon marketplace read</span>;
-  if (!r.shelf.length) return <span className="text-caution">shelf not loaded</span>;
   return (
     <span className="flex flex-wrap gap-x-3">
       {r.shelf.map((c) => (
         <span key={c.market}>
           {r.shelf.length > 1 && <span className="whitespace-nowrap text-text-dim">{c.label} </span>}
-          {c.delta != null ? (
-            <span className={`num ${MOVEMENT_TONE[c.direction!].text}`}>{slots(c.delta)}</span>
-          ) : (
-            <span className={`text-micro ${c.caution ? "text-caution" : "text-text-faint"}`} title={c.detail ?? undefined}>
-              {c.detail ?? "withheld"}
-            </span>
-          )}
+          <span className={`num ${MOVEMENT_TONE[c.direction].text}`}>{slots(c.delta)}</span>
         </span>
       ))}
     </span>
@@ -1071,14 +959,13 @@ function ShelfCells({ r }: { r: CrossRow }) {
 }
 
 function BrandsCells({ r }: { r: CrossRow }) {
-  if (!r.def.amazon.length || !r.shelf.length) return <span className="text-text-faint">—</span>;
   return (
     <span className="num text-text-dim">
       {r.shelf.map((c, i) => (
-        <span key={c.market} title={c.date ? `${c.label}: mapped brands on the ${dayMonthLabel(c.date)} ladder — a floor` : `${c.label}: no ladder read`}>
+        <span key={c.market} title={`${c.label}: mapped brands on the ${dayMonthLabel(c.date)} ladder — a floor`}>
           {i > 0 && " · "}
           {r.shelf.length > 1 && <span className="text-text-faint">{c.label} </span>}
-          {c.brands ?? "—"}
+          {c.brands}
         </span>
       ))}
     </span>
@@ -1090,7 +977,7 @@ function ReadCell({ r }: { r: CrossRow }) {
   const t = crossReadText(r);
   return (
     <span>
-      <span className={`whitespace-nowrap ${r.read === "na" ? "text-text-faint" : "font-semibold text-text"}`}>{t.label}</span>
+      <span className={`whitespace-nowrap ${r.read === "mixed" ? "text-text-dim" : "font-semibold text-text"}`}>{t.label}</span>
       {t.reason && <span className="text-micro text-text-faint"> — {t.reason}</span>}
     </span>
   );

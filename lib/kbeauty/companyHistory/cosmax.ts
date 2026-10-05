@@ -246,6 +246,8 @@ export const COSMAX_HISTORY: CompanyHistoryRecord = {
   windows: [],
   notes: [
     "Exports' share of parent revenue is shown under the export line, year by year; quarter by quarter it was 26–32% in 2018–2021 and 19–24% in 2024–2Q25.",
+  ],
+  notShown: [
     "Overseas entities and the IR deck's five regions (Korea, East, West, Indonesia, Thailand) and the quarterly consolidated 국내/아시아/미국 note are local production by entity location: made and sold abroad, never compared.",
     "The Shanghai entity was restated for 2022 (2022Q4 ₩99.8bn, not ₩83.6bn), and from 1Q25 part of its sales are booked through COS HONGKONG BUSINESS — China business, not the customs Hong Kong market.",
     "The business section's group 'exports' include overseas subsidiaries' cross-border sales, so they are not exports from Korea.",

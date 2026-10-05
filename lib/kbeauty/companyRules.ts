@@ -23,3 +23,14 @@ export const SMALL_LINE_LABEL = `₩${(SMALL_LINE_KRW_MN_PER_MONTH / 1_000).toLo
 
 /** The current-weight mix is mentioned only when it differs from the base-weight mix by more than this (pp). */
 export const MIX_NOTE_PP = 5;
+
+/**
+ * The Companies tab's two rules for what is NOT compared, in the words its
+ * Method list and the Reference's "What the board leaves out" share (one
+ * source, so the two never drift).
+ */
+export const NOT_FULLY_READ_RULE = "A line whose markets are not fully read is not shown, and nor is the company's market comparison.";
+export const REGISTER_RULE = "A line touched by a declared acquisition, disposal or exit in its window is not compared (the 10-year register).";
+/** Rule 4 of the fact-only board: a weak comparison is dropped, not caveated. */
+export const WEAK_LINK_RULE =
+  "A revenue line only weakly linked to Korean exports — mostly local production, or domestic duty-free sales booked as overseas — is not compared (mapping none), rather than compared under a caveat; its reason is on the company's profile.";

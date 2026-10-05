@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { CellSeries } from "@/lib/kbeauty/trade";
 import type { Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, formatTick, niceTicks, seasonLines, spreadLabels, type Measure, type SeasonLine } from "@/lib/kbeauty/tradeView";
-import { Swatch, useWidth } from "./ExportsBits";
+import { SectionHeader, Swatch, useWidth } from "./ExportsBits";
 
 /**
  * The seasonal overlay: one Jan-Dec line per year, so a month is read against
@@ -38,7 +38,7 @@ function lastAt(values: (number | null)[]): number {
   return -1;
 }
 
-export function ExportsSeasonal({ series, periods, measure, label }: { series: CellSeries; periods: Period[]; measure: Measure; label: string }) {
+export function ExportsSeasonal({ series, periods, measure, label, title }: { series: CellSeries; periods: Period[]; measure: Measure; label: string; title: string }) {
   const lines = useMemo(() => seasonLines(series, periods, measure, 6), [series, periods, measure]);
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -47,17 +47,24 @@ export function ExportsSeasonal({ series, periods, measure, label }: { series: C
   const defaultMonth = current ? lastAt(current.values) : 11;
   const month = hover ?? Math.max(0, defaultMonth);
 
-  if (!lines.length) return <p className="text-data text-text-dim">No months to overlay yet.</p>;
+  // Nothing to overlay: the section is left out.
+  if (!lines.length) return null;
 
   return (
-    <div className="min-w-0">
+    <section className="border-b border-border px-4 pb-4 pt-4">
+      <SectionHeader title={title}>Each year January to December; this year in the text colour, earlier years fading with age.</SectionHeader>
+    <div className="min-w-0 max-w-[1100px]">
       <p className="num flex min-h-[1.4em] flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label" aria-live="polite">
         <b className="font-semibold text-text">{MONTHS[month]}</b>
-        {[...lines].reverse().map((l) => (
-          <span key={l.year} className={l.current ? "font-semibold text-text" : "text-text-dim"}>
-            <span className="text-text-faint">{l.year}</span> {formatMeasure(l.values[month], measure)}
-          </span>
-        ))}
+        {/* A year with no value for the month is left out of the readout. */}
+        {[...lines]
+          .reverse()
+          .filter((l) => l.values[month] != null)
+          .map((l) => (
+            <span key={l.year} className={l.current ? "font-semibold text-text" : "text-text-dim"}>
+              <span className="text-text-faint">{l.year}</span> {formatMeasure(l.values[month], measure)}
+            </span>
+          ))}
       </p>
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && <Plot lines={lines} past={past} w={w} measure={measure} month={month} hovered={hover} setHover={setHover} label={label} />}
@@ -75,9 +82,9 @@ export function ExportsSeasonal({ series, periods, measure, label }: { series: C
             {current.year} (current)
           </span>
         )}
-        <span>A missing month is a gap, never a zero.</span>
       </p>
     </div>
+    </section>
   );
 }
 

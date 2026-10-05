@@ -440,7 +440,8 @@ describe("the nowcast", () => {
     // Current shares 0.75 / 0.25 (the base-period mix would give 30%).
     expect(n.marketGrowth).toBeCloseTo(0.75 * 0.2 + 0.25 * 0.4, 12);
     expect(n.state).toBe("ok");
-    expect(n.note).toMatch(/^2026-Q3 so far: 2 of 3 months \(Jul 2026 to Aug 2026\) against the same months of 2025, weighted by H1 2026 revenue shares/);
+    // The months published lead: a fact for those months, never a projection of the quarter.
+    expect(n.note).toMatch(/^Jul–Aug 2026 · 2 of 3 months of Q3: exports to the compared lines' regions against Jul–Aug 2025, weighted by H1 2026 revenue shares/);
   });
 
   it("can be pinned to a quarter", () => {
@@ -449,11 +450,26 @@ describe("the nowcast", () => {
     expect(n.months).toBe(3);
   });
 
-  it("is partial, named, when a line's newest month is not fully read", () => {
+  it("stops at the board month: a partner's newest month not read moves the quarter so far back a month", () => {
     const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-08", "2026-08"));
+    expect(n.monthsIn).toEqual(["2026-07"]);
+    expect(n.state).toBe("ok");
+  });
+
+  it("has no reading (partial) when an older month of the quarter is not fully read", () => {
+    const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-07", "2026-08"));
+    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
     expect(n.state).toBe("partial");
     expect(n.marketGrowth).toBeNull();
-    expect(n.gaps).toEqual([expect.stringMatching(/^Line jp: .* Japan: 0 of 1 read in Aug 2026\.$/)]);
+    expect(n.gaps).toEqual([expect.stringMatching(/^Line jp: .* Japan: 0 of 1 read in Jul 2026\.$/)]);
+  });
+
+  it("has a no_lines state — never 'ok' with no figure — when no line is compared", () => {
+    const none = testDriver([line("kr", [], 100_000, 120_000, "none")]);
+    const n = nowcast(none, ctxOf(g, undefined, "2026-08"));
+    expect(n.state).toBe("no_lines");
+    expect(n.marketGrowth).toBeNull();
+    expect(n.lines).toEqual([]);
   });
 
   it("says so when nothing of the quarter is banked", () => {

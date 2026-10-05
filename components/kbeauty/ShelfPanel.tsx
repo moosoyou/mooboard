@@ -7,8 +7,9 @@ import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
-import { describeMovement, shelfLede } from "@/lib/kbeauty/shelfLede";
-import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
+import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
+import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
+import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { LATEST_PAIR_VIEWS, SHELF_VIEWS, type ShelfView } from "@/lib/kbeauty/boardTabs";
@@ -63,15 +64,9 @@ export function ShelfPanel({
         </nav>
         <span className="ml-auto hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint sm:inline">
           {latestPair
-            ? ladders.data?.source === "banked"
-              ? // Count what is on screen, never the configured market list:
-                // the fixture carries five markets and the collector now reads
-                // six, so a MARKETS-derived count would credit the demo
-                // snapshot with a market it does not contain.
-                `${Object.keys(latest ?? {}).length} marketplaces · banked ${ladders.data.capturedAt ?? ""}`
-              : ladders.data
-                ? `${Object.keys(latest ?? {}).length} marketplaces · demo snapshot, collector not yet run`
-                : ""
+            ? latest && Object.keys(latest).length
+              ? capturedHeader(latest)
+              : ""
             : view === "history"
               ? "Up to 180 days of banked reads · longevity and trend"
               : "Yearly, then quarterly · Silicon2 IR"}
@@ -87,15 +82,8 @@ export function ShelfPanel({
         {latestPair &&
           (ladders.isPending ? (
             <p className="px-4 py-6 text-xs text-text-dim">Loading captured ladders…</p>
-          ) : ladders.isError ? (
-            <div className="px-4 py-6">
-              <p className="text-sm font-semibold text-text">Couldn’t load the ladders</p>
-              <p className="mt-1 text-data text-caution">
-                This is a failed load, not an empty shelf — no SKU counts are shown because none could be read.
-              </p>
-            </div>
-          ) : !latest || Object.keys(latest).length === 0 ? (
-            <p className="px-4 py-6 text-xs text-text-dim">No captures available yet.</p>
+          ) : ladders.isError || !latest || Object.keys(latest).length === 0 ? (
+            <p className="px-4 py-6 text-data text-text-dim">{LADDERS_UNAVAILABLE}</p>
           ) : view === "today" ? (
             <ShelfGallery captures={latest} priors={prior} onSelect={onSelect} />
           ) : (
@@ -108,8 +96,25 @@ export function ShelfPanel({
   );
 }
 
+/** The one line a Today or Movement view that cannot load shows: neutral, no error text. */
+export const LADDERS_UNAVAILABLE = "The Amazon ladders could not be loaded.";
+
 /**
- * The lede — what today's shelf data says, in one factual line.
+ * "6 marketplaces · 5 Oct · JP 4 Oct": the newest capture date, and each
+ * market whose own newest capture is on another day, with its date — never
+ * one market's date standing for all.
+ */
+export function capturedHeader(latest: Record<string, ShelfCapture>): string {
+  const markets = Object.keys(latest);
+  const newest = markets.map((m) => latest[m].date).sort().at(-1) ?? "";
+  const other = markets.filter((m) => latest[m].date !== newest).map((m) => `${m} ${dayMonthLabel(latest[m].date)}`);
+  return [`${markets.length} marketplaces`, dayMonthLabel(newest), ...other].join(" · ");
+}
+
+/**
+ * The lede — what today's shelf data says, in one factual line, over the
+ * markets captured on both days of the header pair (shelfLede.poolablePair):
+ * a market on another pair of days is read under its own chip in Movement.
  *
  * Arithmetic only: counts, directions, magnitudes, and the ticker that carries
  * them. Renders nothing when nothing moved — a quiet day should look quiet,
@@ -124,27 +129,27 @@ function ShelfLedeBar({
   prior?: Record<string, ShelfCapture>;
   state: { isPending: boolean; isError: boolean };
 }) {
-  // Three distinct states, never collapsed: still loading, failed, loaded.
-  if (state.isPending) return null;
-  if (state.isError)
-    return (
-      <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
-        <p className="text-xs text-caution">Ladder data couldn’t be loaded — no read is shown rather than a misleading one.</p>
-      </div>
-    );
+  // Loading or failed: no lede (the view below says the ladders could not be loaded).
+  if (state.isPending || state.isError) return null;
   if (!latest) return null;
-  const lede = shelfLede(latest, prior);
+  const pair = poolablePair(latest, prior);
+  const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
-  const anyDate = Object.values(latest)[0]?.date ?? "";
+  const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
 
   return (
     <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
+        {pair.priorDate && pair.latestDate && (
+          <span className="num text-text-faint">
+            {dayMonthLabel(pair.priorDate)} → {dayMonthLabel(pair.latestDate)} ·{" "}
+          </span>
+        )}
         <BrandName brand={lede.top.brand} asOf={anyDate} className="font-semibold" />{" "}
         <span className="text-text-dim">{describeMovement(lede.top)}</span>
-        {res && (
+        {res && ownerEstablished(res) && (
           <>
             {" — "}
             <CompanyName id={res.company.id} className="text-text-dim">
@@ -180,7 +185,7 @@ function ShelfLedeBar({
           </span>
         )}
       </p>
-      {(lede.runnersUp.length > 0 || lede.unread.length > 0 || lede.noPrior.length > 0) && (
+      {lede.runnersUp.length > 0 && (
         <p className="mt-0.5 text-label text-text-faint">
           {lede.runnersUp.map((r, i) => (
             <span key={r.brand}>
@@ -188,18 +193,6 @@ function ShelfLedeBar({
               <BrandName brand={r.brand} asOf={anyDate} /> {describeMovement(r)}
             </span>
           ))}
-          {lede.unread.length > 0 && (
-            <span className="text-caution">
-              {lede.runnersUp.length > 0 ? " · " : ""}
-              {lede.unread.join(", ")} unread — excluded from this read
-            </span>
-          )}
-          {lede.noPrior.length > 0 && (
-            <span className="text-caution">
-              {lede.runnersUp.length > 0 || lede.unread.length > 0 ? " · " : ""}
-              {lede.noPrior.join(", ")} — no prior capture, excluded
-            </span>
-          )}
         </p>
       )}
     </div>

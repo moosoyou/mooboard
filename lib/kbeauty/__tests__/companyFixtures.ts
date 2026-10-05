@@ -1,6 +1,6 @@
 import type { CategoryBasis, CompanyDriver, LineMapping, MonthSpan, RevenueLine } from "../companyDrivers";
 import type { FxAverage } from "../fx";
-import { BASES, COSMETICS_CODES, lineExists, type BucketKey } from "../tradeCodes";
+import { ALL_TRADE_CODES, BASES, lineExists, type BucketKey } from "../tradeCodes";
 import { periodRange, periodYear, type Period } from "../tradePeriods";
 import { NAMED_PARTNERS, REGIONS, WORLD, type RegionKey, type SeriesKey } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
@@ -36,14 +36,15 @@ export function factor(g: Growth, region: RegionKey | "ROW", hs10: string, perio
 }
 
 /**
- * Every named partner and World, every basket line, every month from `from`
- * to `to`. `skip` drops a cell (an unread member); World is the named
- * partners plus Rest of world, so Rest of world grows at `region.ROW`.
+ * Every named partner and World, every basket line and the device line (the
+ * board month needs both read), every month from `from` to `to`. `skip` drops
+ * a cell (an unread member); World is the named partners plus Rest of world,
+ * so Rest of world grows at `region.ROW`.
  */
 export function syntheticCells(from: Period, to: Period, g: Growth = {}, skip?: (partner: string, hs10: string, period: Period) => boolean): TradeCell[] {
   const out: TradeCell[] = [];
   for (const period of periodRange(from, to)) {
-    for (const hs10 of COSMETICS_CODES) {
+    for (const hs10 of ALL_TRADE_CODES) {
       if (!lineExists(hs10, period)) continue;
       let named = 0;
       for (const partner of NAMED_PARTNERS) {

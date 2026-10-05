@@ -22,9 +22,12 @@ import type { LinkProps } from "./links";
 /**
  * A company profile's "Long-run disclosure" (Reference drawer), for the four
  * names with a 10-year view: every series it files by region, its basis and
- * span, the quarters that are like-for-like, and every declared break with
- * its date, disclosed size and source — the whole register the card's break
- * list shows the newest of. Read from the same lazily fetched payload as the
+ * span, the quarters that are like-for-like, each line's note and export
+ * link, what the card does not show and why (a line not compared carries the
+ * record's own reason), and every declared break with its date, disclosed
+ * size and source — the whole register the card's break list shows the
+ * newest of. This is where the 10-year view's omissions are documented; the
+ * card itself shows only what it compares. Read from the same lazily fetched payload as the
  * card (one query key), so opening it from the card costs nothing.
  *
  * `anchor="breaks"` — the card's "+N more in Reference" — scrolls the drawer
@@ -55,6 +58,8 @@ export function LongRunDisclosure({
 }) {
   const q = useCompanyHistory(companyId);
   const link = historyLink?.(companyId);
+  // A history that could not be read is left out of the profile, with no shell.
+  if (q.isError) return null;
   return (
     <section aria-label="Long-run disclosure" className="mt-3 border-t border-border pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -72,13 +77,7 @@ export function LongRunDisclosure({
           </a>
         )}
       </div>
-      {q.isPending ? (
-        <p className="mt-1 text-label text-text-faint">Reading the declared history…</p>
-      ) : q.isError ? (
-        <p className="mt-1 text-label text-caution">The history could not be read: {q.error.message}</p>
-      ) : (
-        <Body f={q.data.history} anchor={anchor} />
-      )}
+      {q.isPending ? <p className="mt-1 text-label text-text-faint">Reading the declared history…</p> : <Body f={q.data.history} anchor={anchor} />}
     </section>
   );
 }
@@ -108,17 +107,30 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
                   <span className="num text-text-faint">
                     {l.runs.map((r) => `${runSpan(r)}${l.runs.length > 1 ? ` (${r.label})` : ""}`).join(" · ")}
                   </span>
-                  {/* Split as the card splits it: a line it lists under "Not compared on this basis" reads so here, never as a market link. */}
+                  {/* Split as the card splits it (isDrawn): a line the card does not chart reads "Not compared on this basis" here, with the record's reason. */}
                   <span className="block text-micro text-text-faint">
                     {disclosureComparison(l).text}
                     {count && ` · ${count}`}
                   </span>
+                  <span className="block text-micro text-text-faint">{l.note}</span>
+                  {l.comparator.link !== "none" && <span className="block text-micro text-text-faint">{l.linkNote}</span>}
                 </li>
               );
             })}
           </ul>
         </div>
       ))}
+
+      {f.notShown.length > 0 && (
+        <div>
+          <p className="font-semibold text-text">Not on the 10-year card</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
+            {f.notShown.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div id={PROFILE_ANCHOR_ID.breaks} ref={breaksRef} className="scroll-mt-2">
         <p className="font-semibold text-text">Declared breaks, in date order</p>

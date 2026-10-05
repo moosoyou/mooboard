@@ -49,7 +49,12 @@ export type Measure = "usd" | "perKg";
 /** Why a change is not shown. Null when it is. */
 export type Why = "small_base" | "break" | "no_prior" | "unread" | "no_weight" | "incomplete";
 
-/** Words for each `Why`, short enough for a grid cell's tooltip or a readout. */
+/**
+ * Words for each `Why`. Never printed on the face of the board — a change that
+ * is not shown is simply blank there — but the Reference's "What the board
+ * leaves out, and why" is generated from these, so the rule and its words
+ * live in one place.
+ */
 export const WHY_TEXT: Record<Why, string> = {
   small_base: "small base — the prior period averages under $1mn a month, so no % is shown",
   break: "not comparable — the series' definition changes between the two periods",
@@ -141,14 +146,15 @@ export interface ChartPoint {
 export const MONTHLY_BARS = 36;
 
 /**
- * The series at a view, in a measure, ready to draw. A point that is not
- * complete, not read in full or not defined carries a null value and the
- * reason — never a short bar. `last` keeps only the newest points (the monthly
- * view draws MONTHLY_BARS).
+ * The series at a view, in a measure, ready to draw. A point that is not read
+ * in full carries a null value — a plain gap, never a short bar. A series
+ * whose lines start inside the axis (Sheet masks from Oct 2019) starts at its
+ * first month: the periods before it are not points at all. `last` keeps only
+ * the newest points (the monthly view draws MONTHLY_BARS).
  */
 export function chartPoints(s: CellSeries, periods: Period[], view: View, measure: Measure, last?: number): ChartPoint[] {
   const vps = viewPoints(s, periods, view);
-  const pts = vps.map((vp): ChartPoint => {
+  const all = vps.map((vp): ChartPoint => {
     const start = vp.end - vp.len + 1;
     const notDefined = !!s.undefinedBefore && (start < 0 || periods[Math.max(0, start)] < s.undefinedBefore);
     const value = vp.complete ? (measure === "usd" ? vp.value : vp.perKg) : null;
@@ -180,21 +186,13 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
       notDefined,
     };
   });
+  const pts = all.filter((p) => !p.notDefined);
   return last != null && pts.length > last ? pts.slice(-last) : pts;
 }
 
 function firstNote(s: CellSeries, from: number, to: number): string | undefined {
   for (let i = Math.max(0, from); i <= to; i++) if (s.notes?.[i]) return s.notes[i];
   return undefined;
-}
-
-/**
- * Member coverage in words: "9 of 10 read" for a bloc, and plain "not read"
- * for a destination of one (World, a single country) — "0 of 1 read" is the
- * same fact made to look like arithmetic.
- */
-export function coverageText(m: [number, number]): string {
-  return m[1] === 1 ? "not read" : `${m[0]} of ${m[1]} read`;
 }
 
 // ─── Headline ───────────────────────────────────────────────────────────────
@@ -227,12 +225,6 @@ export interface Headline {
   /** When shifted: the festival's two months combined, YoY (null until both are out). */
   pair: Delta | null;
   revised: Revision | null;
-  /**
-   * The newest month on the axis when it is NOT the headline month — withheld
-   * because a member was unread, or with a note — so the tile can say "Aug
-   * withheld: 9 of 10 read" instead of silently showing July as the latest.
-   */
-  withheldAfter?: { period: Period; missing?: [number, number]; note?: string };
 }
 
 /**
@@ -256,8 +248,8 @@ function figure(s: CellSeries, periods: Period[], end: number, len: number, meas
 }
 
 /**
- * The tiles: the newest month the series shows (never the end of the axis —
- * a month with an unread member is not the latest figure), its MoM against
+ * The tiles: the newest month the series shows (the axis ends at the board
+ * month, so for World it is that month), its MoM against
  * its own seasonal range, YoY, 3-month YoY, quarter-to-date "n of 3", YTD and
  * the trailing twelve months.
  */
@@ -268,9 +260,6 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
   const ytdMonths = periodMonth(periods[i]);
   const shift = calendarShift(periods[i], 1);
   const pair: Delta | null = shift ? pairDelta(s, periods, shift) : null;
-  const end = s.value.length - 1;
-  const withheldAfter =
-    i < end && (s.missing?.[end] || s.notes?.[end]) ? { period: periods[end], missing: s.missing?.[end], note: s.notes?.[end] } : undefined;
   return {
     period: periods[i],
     index: i,
@@ -289,7 +278,6 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     shift,
     pair: measure === "usd" ? pair : null,
     revised: revisionAt(s, i, 1),
-    withheldAfter,
   };
 }
 
@@ -425,27 +413,6 @@ export function ppMovement(pp: number | null): Movement | null {
   return "flat";
 }
 
-/**
- * Why a trailing-window share of World is not shown at `end`, when the reason
- * is an unread member: the destination's worst coverage inside the window, or
- * World's. Null when the share is shown — or when it is missing only because
- * the axis does not yet hold `len` months, which is not a caution.
- *
- * The mix-shift headline used to print a bare "—" for the United States or
- * China in a month one of them was withheld; the reason is the difference
- * between "not read yet" and "no exports", and the board's rule is that
- * unread says so, in amber.
- */
-export function shareWithheld(dest: CellSeries, world: CellSeries, end: number, len = 12): { who: "destination" | "world"; missing: [number, number] } | null {
-  if (end - len + 1 < 0) return null;
-  const d = windowSum(dest, end, len);
-  const w = windowSum(world, end, len);
-  if (d.value != null && w.value != null) return null;
-  if (d.missing) return { who: "destination", missing: d.missing };
-  if (w.missing) return { who: "world", missing: w.missing };
-  return null;
-}
-
 /** Newest index with a value in `xs`, or -1. */
 export function lastIndex(xs: (number | null)[]): number {
   for (let i = xs.length - 1; i >= 0; i--) if (xs[i] != null) return i;
@@ -463,20 +430,24 @@ export interface LedeDestination {
 export interface Lede {
   period: Period;
   world: Headline;
-  /** Destinations with the highest and lowest 3-month YoY in that month. */
+  /**
+   * The destinations with the highest and lowest 3-month YoY that month —
+   * named only when EVERY destination has one: a ranking over an incomplete
+   * set is not a complete fact.
+   */
   fastest: LedeDestination | null;
   weakest: LedeDestination | null;
-  /** Destinations not shown that month, and why. */
-  withheld: { key: SeriesKey; label: string; missing?: [number, number]; note?: string }[];
+  /** How many destinations the ranking covers (all of them, when named). */
+  of: number;
 }
 
 /**
  * The one arithmetic sentence the tab leads with: the World total at its
- * newest month, its YoY and 3-month YoY, which destination grew fastest and
- * slowest on the 3-month YoY (the steadier of the two headline measures, and
- * the one a single lumpy month cannot top), and which were withheld. USD only:
- * the lede is about how much left Korea. No adjectives, no ranking beyond the
- * two ends.
+ * newest month, its YoY and 3-month YoY, and which destination grew fastest
+ * and slowest on the 3-month YoY (the steadier of the two headline measures,
+ * and the one a single lumpy month cannot top) — when every destination has
+ * one. USD only: the lede is about how much left Korea. No adjectives, no
+ * ranking beyond the two ends.
  */
 export function exportsLede(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): Lede | null {
   const world = cube.series.WORLD.total;
@@ -485,25 +456,23 @@ export function exportsLede(cube: BasisCube, periods: Period[], destinations: De
   if (!h) return null;
   const i = h.index;
   const ranked: LedeDestination[] = [];
-  const withheld: Lede["withheld"] = [];
+  let of = 0;
   for (const d of destinations) {
     if (d.key === "WORLD") continue;
     const s = cube.series[d.key]?.total;
     if (!s) continue;
-    if (s.value[i] == null) {
-      withheld.push({ key: d.key, label: d.label, missing: s.missing?.[i], note: s.notes?.[i] });
-      continue;
-    }
+    of += 1;
     const pct = deltaOf(s, periods, i, 3, 12, "usd").pct;
     if (pct != null) ranked.push({ key: d.key, label: d.label, pct });
   }
   ranked.sort((x, y) => y.pct - x.pct);
+  const complete = ranked.length >= 2 && ranked.length === of;
   return {
     period: h.period,
     world: h,
-    fastest: ranked.length >= 2 ? ranked[0] : null,
-    weakest: ranked.length >= 2 ? ranked[ranked.length - 1] : null,
-    withheld,
+    fastest: complete ? ranked[0] : null,
+    weakest: complete ? ranked[ranked.length - 1] : null,
+    of,
   };
 }
 

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES_ASOF_PAST_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL, companiesCacheControl } from "@/lib/kbeauty/cachePolicy";
 import { COMPANY_DRIVERS } from "@/lib/kbeauty/companyDrivers";
+import { COMPANY_HISTORIES } from "@/lib/kbeauty/companyHistory";
 import {
+  applyRegister,
   buildCompaniesPayload,
   marketContext,
   nowcastAsOf,
@@ -53,6 +55,14 @@ const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not
  * a failed read) is retried on the next request.
  */
 const FX_MEMO = new Map<string, FxAverage>();
+
+/**
+ * The 10-year register's events by company. Applied to each record before it
+ * is folded (companyFold.applyRegister): a compared line whose window a
+ * declared acquisition, disposal or exit touches is not compared — the same
+ * like-for-like rule the 10-year view applies.
+ */
+const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 
 async function pooled<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -174,7 +184,7 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
   } else {
     const ctx = trade.cells.length ? marketContext(trade.cells) : null;
     const source = fixture ? "fixture" : "banked";
-    const st = tradeStatus({ latestBanked: ctx?.latestComplete ?? null, runs: trade.runs, now, keyConfigured, source });
+    const st = tradeStatus({ latestBanked: ctx?.boardMonth ?? null, runs: trade.runs, now, keyConfigured, source });
     ex = {
       ctx,
       source,
@@ -244,7 +254,7 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
     priceError = e instanceof Error ? e.message : String(e);
   }
 
-  return buildCompaniesPayload({ now, drivers, exports: ex, fx, prices: { result, error: priceError, failed }, quarter });
+  return buildCompaniesPayload({ now, drivers, exports: ex, fx, prices: { result, error: priceError, failed }, quarter, registers: REGISTERS });
 }
 
 async function trackRecord(date: string, quarter: string | undefined, now: Date): Promise<NextResponse> {
@@ -264,7 +274,7 @@ async function trackRecord(date: string, quarter: string | undefined, now: Date)
   const companies: { companyId: string; name: string; nowcast: NowcastFold & { asOf: string } }[] = COMPANY_DRIVERS.map((d) => ({
     companyId: d.companyId,
     name: d.name,
-    nowcast: nowcastAsOf(d, vintages, date, quarter),
+    nowcast: nowcastAsOf(applyRegister(d, REGISTERS.get(d.companyId)), vintages, date, quarter),
   }));
   return NextResponse.json(
     { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, companies },

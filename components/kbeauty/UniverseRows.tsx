@@ -229,7 +229,9 @@ export function OwnerRow({
             {/* Not asked of the synthetic bucket: it is not a company, so
                 "how much of its business does this shelf see" has no
                 answer to give. */}
+            {/* Not asked of an unassessed company either: a chip saying nobody has judged it is not a fact (the Reference's Amazon entry counts them). */}
             {company.confidence !== "unresolved" &&
+              (company.channelMateriality ?? "unassessed") !== "unassessed" &&
               (() => {
                 const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
                 return (
@@ -323,7 +325,7 @@ export function OwnerRow({
                   )}
                   {window && <span className="text-text-faint"> · {window}</span>}
                   {rt.disclosedIn && <span className="text-text-faint"> · {rt.disclosedIn}</span>}
-                  {!rt.disclosed && <span className="text-caution"> · reported, not disclosed</span>}
+                  {!rt.disclosed && <span className="text-text-faint"> · reported, not disclosed</span>}
                 </NotedLine>
               );
             })}

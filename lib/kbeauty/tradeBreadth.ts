@@ -43,7 +43,7 @@ export const BLOCK_SLOTS: SeriesKey[] = [...REGION_KEYS, "ROW"];
 export const BREADTH_WINDOW = 3;
 
 /** Below this many readable slots (read, comparable, small base included) a
- *  month's count still prints with its denominator, but no sentence reads it. */
+ *  month has no breadth reading: it is a gap in the count, and no sentence reads it. */
 export const MIN_READABLE_SLOTS = 6;
 
 /**
@@ -168,10 +168,31 @@ export function breadthSeries(cube: BasisCube, periods: Period[], bucket: Bucket
   return out;
 }
 
+/**
+ * A month has a breadth reading — a complete count — only when World is read
+ * and comparable, every bloc is read, and enough slots are readable. A bloc
+ * left out BY RULE (a small base, a definition change) leaves the
+ * denominator, which the sentence names as "compared"; a bloc NOT READ makes
+ * the count incomplete, so the month has none. Anything else is a gap.
+ */
+export function hasBreadthReading(m: BreadthMonth): boolean {
+  return m.state === "ok" && !m.thin && m.unread.length === 0;
+}
+
 /** The newest month with a breadth reading, or null. */
 export function latestBreadth(series: BreadthMonth[]): BreadthMonth | null {
-  for (let j = series.length - 1; j >= 0; j--) if (series[j].state === "ok") return series[j];
+  for (let j = series.length - 1; j >= 0; j--) if (hasBreadthReading(series[j])) return series[j];
   return null;
+}
+
+/**
+ * The count chart's months: from the first month with a reading (Sheet masks'
+ * first comparable month is Dec 2020, after the Oct 2019 code split), so a
+ * category never opens on a run of gaps.
+ */
+export function breadthChartMonths(series: BreadthMonth[]): BreadthMonth[] {
+  const first = series.findIndex(hasBreadthReading);
+  return first < 0 ? [] : series.slice(first);
 }
 
 // ─── (b) Contributions: pp of World growth by bloc, with an exact residual ──
@@ -218,31 +239,14 @@ export interface Contributions {
 
 const NAMED_BLOCS = BLOCK_SLOTS.filter((k) => k !== "ROW");
 
-/** Why a bloc is not drawn, in the words every place that names it uses (the residual's label, the bar, the table). */
-const NOT_DRAWN_WORD: Record<Why, string> = {
-  unread: "not read",
-  break: "not comparable",
-  no_prior: "no prior on the axis",
-  small_base: "small base",
-  no_weight: "no weight reported",
-  incomplete: "period not complete",
-};
-
-/** "not read", "not comparable" or "no prior on the axis" — a bloc folded into the residual, by its reason. */
-export function notDrawnWord(why?: Why): string {
-  return NOT_DRAWN_WORD[why ?? "unread"];
-}
-
 /**
- * "Rest of world", or "Rest of world + blocs not read (Middle East, Russia &
- * Central Asia)" — and, should a bloc be folded in for any other reason, each
- * named with it: "Rest of world + blocs not drawn (Middle East: not read;
- * EU-27: not comparable)".
+ * Whether the contributions can be drawn: World read and comparable, and
+ * every bloc drawn. A bloc that cannot be drawn would have to be folded into
+ * the residual, which then stops being Rest of world — so the card is left
+ * out instead.
  */
-export function residualLabel(notRead: { label: string; why?: Why }[]): string {
-  if (!notRead.length) return "Rest of world";
-  if (notRead.every((n) => !n.why || n.why === "unread")) return `Rest of world + blocs not read (${notRead.map((n) => n.label).join(", ")})`;
-  return `Rest of world + blocs not drawn (${notRead.map((n) => `${n.label}: ${notDrawnWord(n.why)}`).join("; ")})`;
+export function contributionsDrawn(c: Contributions | null): c is Contributions {
+  return !!c && c.state === "ok" && c.notRead.length === 0;
 }
 
 function contributionsCore(cube: BasisCube, periods: Period[], end: number, len: number, bucket: BucketOrTotal): Omit<Contributions, "ghost"> {
@@ -282,7 +286,7 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
   const r = W! - sum;
   const rp = Wp! - sumPrior;
   const rpp = ((r - rp) / Wp!) * 100;
-  slots.push({ key: RESIDUAL, label: residualLabel(notRead), pp: rpp, value: r, prior: rp, movement: ppMovement(rpp) });
+  slots.push({ key: RESIDUAL, label: "Rest of world", pp: rpp, value: r, prior: rp, movement: ppMovement(rpp) });
 
   const pct = W! / Wp! - 1;
   let largest: Contributions["largest"] = null;
@@ -431,18 +435,6 @@ export interface UnitValueSplit {
 
 export function isUnitValueBucket(b: BucketOrTotal): b is UnitValueBucket {
   return (UNIT_VALUE_BUCKETS as readonly string[]).includes(b);
-}
-
-/**
- * Release 1's "$ per kg" measure toggle stays; in that mode a cell whose
- * bucket pools more than MAX_UNIT_VALUE_LINES customs lines (Makeup, Other
- * cosmetics, the total, MFDS skincare) carries a neutral "mix" marker: its
- * $/kg moves with what is in the basket as much as with price.
- */
-export function perKgMix(cube: BasisCube, bucket: BucketOrTotal): boolean {
-  const def = BASES[cube.key];
-  const codes = bucket === "total" ? def.buckets.flatMap((b) => b.codes) : (def.buckets.find((b) => b.key === bucket)?.codes ?? []);
-  return codes.length > MAX_UNIT_VALUE_LINES;
 }
 
 /** "a", "a and b", "a, b and c". */

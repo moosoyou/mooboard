@@ -25,6 +25,8 @@ import {
   quarterName,
   readsAs,
   rowModel,
+  concentrationRows,
+  nowcastCell,
   sparkGeometry,
   usdMn,
   type MarketCell,
@@ -68,9 +70,10 @@ import type { LinkProps } from "./links";
  *
  * HUE, as everywhere on the board: blue for the ticker (you can buy it),
  * green/red for the DIFFERENCES (outgrowth, excess return — through
- * `moveText`, so a 0.0 never lights up), amber only where this read is
- * situationally weak (a withheld market, composite-only, derived shares, a
- * weak export link, a failed price or FX read). The sparkline and the mix
+ * `moveText`, so a 0.0 never lights up), amber only for a caution about a
+ * complete figure (a comparison on composites alone, a share-price line drawn
+ * from a ±30% break). A figure whose inputs are incomplete is left out — a
+ * blank cell — and the Reference says which and why. The sparkline and the mix
  * bar are neutral: the stock is the text colour, its index a dashed grey,
  * regions a lightness ramp of one grey — a region has no hue of its own.
  * Interface state (an expanded row) keeps accent-2.
@@ -155,11 +158,7 @@ function LatestPeriod({ companyLink, onSelect }: { companyLink: (id: HistoryComp
       {q.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Reading 14 companies’ filings, Korea Customs exports and daily closes…</p>
       ) : q.isError ? (
-        <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Couldn’t build the Companies view</p>
-          <p className="mt-1 max-w-[80ch] text-data text-caution">A failed read, not a finding: no comparison is shown because none could be computed.</p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
-        </div>
+        <p className="px-4 py-6 text-data text-text-dim">{COMPANIES_UNAVAILABLE}</p>
       ) : (
         <Loaded data={q.data} companyLink={companyLink} onSelect={onSelect} />
       )}
@@ -167,18 +166,19 @@ function LatestPeriod({ companyLink, onSelect }: { companyLink: (id: HistoryComp
   );
 }
 
+/** The one line the tab body shows when it cannot load at all: neutral, no error text. */
+export const COMPANIES_UNAVAILABLE = "The Companies view is not available right now.";
+
 function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; companyLink: (id: HistoryCompanyId) => LinkProps; onSelect?: (symbol: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
-  const rows = useMemo(() => data.companies.map((e) => ({ e, row: rowModel(e, data.exports.message), bar: mixBar(e.fold) })), [data]);
+  const rows = useMemo(() => data.companies.map((e) => ({ e, row: rowModel(e), bar: mixBar(e.fold) })), [data]);
   const sparkDates = data.prices.spark?.dates ?? [];
+  // Fixture numbers are not facts: a body that would sit under the sample
+  // banner is left out (the fixture never reaches a deployed build).
+  if (data.exports.banner) return <p className="px-4 py-6 text-data text-text-dim">{COMPANIES_UNAVAILABLE}</p>;
   return (
     <>
-      {data.exports.banner && (
-        <div role="note" className="sticky top-0 z-20 border-b-2 border-caution-mark bg-panel px-4 py-2">
-          <p className="text-sm font-bold uppercase tracking-wider text-caution">{data.exports.banner}</p>
-        </div>
-      )}
       <StatusStrip data={data} />
       <Legend data={data} />
 
@@ -238,9 +238,9 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
 /* ── status and legend ──────────────────────────────────────────────── */
 
 /**
- * The as-of line for each of the three clocks the tab joins, and the feed's
- * own state. The backfill message is amber — it is situational, and it is
- * why most withheld cells are withheld.
+ * The as-of line for each of the three clocks the tab joins: the filing
+ * periods, the board month the exports run through, the price close. Facts
+ * only — a clock that was not read is left out of the line.
  */
 function StatusStrip({ data }: { data: CompaniesPayload }) {
   const periods = new Map<string, string[]>();
@@ -249,8 +249,6 @@ function StatusStrip({ data }: { data: CompaniesPayload }) {
     periods.set(k, [...(periods.get(k) ?? []), c.fold.name]);
   }
   const [main, ...others] = [...periods].sort((a, b) => b[1].length - a[1].length);
-  const exportsWarn = data.exports.state !== "current";
-  const otherGaps = data.gaps.filter((g) => g.source !== "exports");
   return (
     <section className="border-b border-border px-4 py-2 text-label text-text-faint">
       <p className="flex flex-wrap gap-x-4 gap-y-0.5">
@@ -263,28 +261,18 @@ function StatusStrip({ data }: { data: CompaniesPayload }) {
             </span>
           ))}
         </span>
-        <span>
-          Exports through <span className="num text-text-dim">{data.exports.latestBanked ? monthLabel(data.exports.latestBanked) : "—"}</span> · Korea Customs, FOB USD
-        </span>
-        <span>
-          Prices: <span className="num text-text-dim">{data.prices.asOf ? `${niceDate(data.prices.asOf)} close` : "not read"}</span>
-        </span>
+        {data.exports.latestBanked && (
+          <span>
+            Exports through <span className="num text-text-dim">{monthLabel(data.exports.latestBanked)}</span> · Korea Customs, FOB USD
+          </span>
+        )}
+        {data.prices.asOf && (
+          <span>
+            Prices: <span className="num text-text-dim">{niceDate(data.prices.asOf)} close</span>
+          </span>
+        )}
         <span>USD at each period’s average USD/KRW</span>
       </p>
-      {exportsWarn && (
-        <p className="mt-1 max-w-[110ch] leading-snug text-caution">
-          {data.exports.message} A comparison whose destinations are not all read is withheld and named, never estimated.
-        </p>
-      )}
-      {otherGaps.length > 0 && (
-        <ul className="mt-1 space-y-0.5">
-          {otherGaps.map((g) => (
-            <li key={g.text} className="max-w-[110ch] leading-snug text-caution">
-              {g.text}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }
@@ -304,7 +292,7 @@ function Legend({ data }: { data: CompaniesPayload }) {
       </span>
       <span>
         <span className={MOVEMENT_TONE.up.text}>green</span> / <span className={MOVEMENT_TONE.down.text}>red</span>: direction of a difference ·{" "}
-        <span className="text-caution">amber</span>: withheld or weak for this read
+        <span className="text-caution">amber</span>: a caution about the figure beside it
       </span>
     </p>
   );
@@ -423,51 +411,45 @@ function TableRows(p: RowProps) {
   );
 }
 
-/** Compared revenue growth, its scope, and the filing's total growth faint beneath — never the total in its place. */
+/** Compared revenue growth, its scope, and the filing's total growth faint beneath — never the total in its place. A figure that is not complete is left out. */
 function GrowthCell({ g }: { g: RowModel["companyGrowth"] }) {
   return (
     <div title={g.basis}>
-      <span className="num text-data font-semibold text-text">{g.usd == null ? "—" : pct(g.usd)}</span>
-      {g.reason ? (
-        <span className="block text-micro text-caution">{g.reason}</span>
-      ) : (
-        g.krw != null && <span className="num block text-micro text-text-faint">KRW {pct(g.krw)}</span>
-      )}
-      <span className="block text-micro leading-tight text-text-faint">{g.scope}</span>
-      <span className="num block text-micro leading-tight text-text-faint">total {pct(g.total)}</span>
+      {g.usd != null && <span className="num text-data font-semibold text-text">{pct(g.usd)}</span>}
+      {g.usd != null && g.krw != null && <span className="num block text-micro text-text-faint">KRW {pct(g.krw)}</span>}
+      {g.scope && <span className="block text-micro leading-tight text-text-faint">{g.scope}</span>}
+      {g.total != null && <span className="num block text-micro leading-tight text-text-faint">total {pct(g.total)}</span>}
     </div>
   );
 }
 
+/** "+39.1% · at 2Q25 mix" — only when every term is complete. */
 function MixValue({ row }: { row: RowModel }) {
   const m = row.mix;
-  if (m.state === "not_disclosed") return <span className="text-micro leading-tight text-text-faint" title={m.title}>{m.reason}</span>;
+  if (m.state !== "ok" || m.marketGrowth == null) return null;
   return (
     <div title={m.title || undefined}>
-      {m.marketGrowth != null ? (
-        <span className="num text-data font-semibold text-text">{pct(m.marketGrowth)}</span>
-      ) : (
-        <span className={`text-data font-semibold ${m.caution ? "text-caution" : "text-text-faint"}`}>{m.reason}</span>
-      )}
+      <span className="num text-data font-semibold text-text">{pct(m.marketGrowth)}</span>
       {m.weights && <span className="block text-micro text-text-faint">{m.weights}</span>}
-      <span className={`block text-micro ${m.state === "withheld" && m.caution ? "text-caution" : "text-text-faint"}`}>{m.linesText}</span>
     </div>
   );
 }
 
 function OutgrowthValue({ row }: { row: RowModel }) {
   const m = row.mix;
-  if (m.outgrowthPp == null) return <span className="text-data text-text-faint">—</span>;
+  if (m.state !== "ok" || m.outgrowthPp == null) return null;
   return <PpText v={m.outgrowthPp} className="text-data font-semibold" />;
 }
 
+/** The quarter so far for the months published — or a blank cell. */
 function NowcastValue({ row }: { row: RowModel }) {
   const n = row.nowcast;
+  if (!n) return null;
   return (
     <div title={n.title}>
       <span className="block text-micro text-text-faint">{n.head}</span>
-      {n.value != null && <span className="num text-data font-semibold text-text">{pct(n.value)}</span>}
-      <span className={`block text-micro leading-tight ${n.caution ? "text-caution" : "text-text-faint"}`}>{n.sub}</span>
+      <span className="num text-data font-semibold text-text">{pct(n.value)}</span>
+      <span className="block text-micro leading-tight text-text-faint">{n.sub}</span>
     </div>
   );
 }
@@ -477,7 +459,7 @@ function NowcastValue({ row }: { row: RowModel }) {
 function Spark({ e, dates, w = 112, h = 34 }: { e: CompanyEntry; dates: string[]; w?: number; h?: number }) {
   const sp = e.stock.spark;
   const geo = useMemo(() => (sp ? sparkGeometry(sp.stock, sp.index, w, h) : null), [sp, w, h]);
-  if (!sp || !geo) return <div style={{ width: w, height: h }} className="flex items-center text-micro text-text-faint">no 1Y line</div>;
+  if (!sp || !geo) return null;
   const oneY = excess(e.stock, "1y");
   const label =
     `${e.fold.name} against ${e.stock.benchmark.label} from ${niceDate(sp.from)} to ${dates.length ? niceDate(dates[dates.length - 1]) : "the latest close"}, both rebased to 100` +
@@ -493,29 +475,28 @@ function Spark({ e, dates, w = 112, h = 34 }: { e: CompanyEntry; dates: string[]
   );
 }
 
+/** The 1Y line and the excess returns that are complete; nothing when neither is. */
 function StockCell({ e, dates }: { e: CompanyEntry; dates: string[] }) {
   const s = e.stock;
-  if (s.error && !s.spark) return <span className="text-micro text-caution">{s.error}</span>;
-  const three = excess(s, "3m");
-  const ytd = excess(s, "ytd");
-  const oneY = excess(s, "1y");
+  const rows = (["3m", "ytd", "1y"] as const).map((id) => ({ id, label: id === "3m" ? "3M" : id === "ytd" ? "YTD" : "1Y", p: excess(s, id) })).filter((r) => r.p?.excessPp != null);
+  if (!s.spark && !rows.length) return null;
   return (
     <div className="flex items-center gap-2">
       <Spark e={e} dates={dates} />
-      <dl className="grid grid-cols-[auto_auto] gap-x-1.5 text-micro leading-tight">
-        <dt className="text-text-faint" title={three?.detail}>3M</dt>
-        <dd className="text-right">
-          <PpText v={three?.excessPp} />
-        </dd>
-        <dt className="text-text-faint" title={ytd?.detail}>YTD</dt>
-        <dd className="text-right">
-          <PpText v={ytd?.excessPp} />
-        </dd>
-        <dt className="text-text-faint" title={oneY?.detail}>1Y</dt>
-        <dd className="text-right">
-          <PpText v={oneY?.excessPp} />
-        </dd>
-      </dl>
+      {rows.length > 0 && (
+        <dl className="grid grid-cols-[auto_auto] gap-x-1.5 text-micro leading-tight">
+          {rows.map((r) => (
+            <Fragment key={r.id}>
+              <dt className="text-text-faint" title={r.p?.detail}>
+                {r.label}
+              </dt>
+              <dd className="text-right">
+                <PpText v={r.p?.excessPp} />
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -568,23 +549,30 @@ function CompanyCard(p: RowProps) {
       <div className="mt-2">
         <MixBarView bar={bar} compact />
       </div>
+      {/* Only the cells with a complete figure; the compared-growth cell always carries at least the total. */}
       <div className="mt-2 grid grid-cols-3 gap-2">
         <div>
-          <span className="block text-micro text-text-faint">Compared growth</span>
+          <span className="block text-micro text-text-faint">{row.companyGrowth.usd != null ? "Compared growth" : "Revenue"}</span>
           <GrowthCell g={row.companyGrowth} />
         </div>
-        <div>
-          <span className="block text-micro text-text-faint">Market at its mix</span>
-          <MixValue row={row} />
-        </div>
-        <div>
-          <span className="block text-micro text-text-faint">Outgrowth</span>
-          <OutgrowthValue row={row} />
-        </div>
+        {row.mix.state === "ok" && (
+          <>
+            <div>
+              <span className="block text-micro text-text-faint">Market at its mix</span>
+              <MixValue row={row} />
+            </div>
+            <div>
+              <span className="block text-micro text-text-faint">Outgrowth</span>
+              <OutgrowthValue row={row} />
+            </div>
+          </>
+        )}
       </div>
-      <div className="mt-2">
-        <NowcastValue row={row} />
-      </div>
+      {row.nowcast && (
+        <div className="mt-2">
+          <NowcastValue row={row} />
+        </div>
+      )}
       <button
         type="button"
         onClick={toggle}
@@ -614,11 +602,12 @@ function Section({ title, children, className = "" }: { title: string; children:
   );
 }
 
+/** A market growth, or nothing: a rate that is not complete leaves its cell blank. */
 function MarketText({ c }: { c: MarketCell }) {
-  if (c.value != null) return <span className="num text-text" title={c.title || undefined}>{pct(c.value)}</span>;
+  if (c.value == null) return null;
   return (
-    <span className={c.caution ? "text-caution" : "text-text-faint"} title={c.title || undefined}>
-      {c.text}
+    <span className="num text-text" title={c.title || undefined}>
+      {pct(c.value)}
     </span>
   );
 }
@@ -633,19 +622,17 @@ const MAPPING_WORD: Record<LineFold["mapping"], string> = {
 };
 
 /**
- * The mapping word as a chip. "composite" is amber: the comparator is a sum
- * whose own country mix stands in for the company's undisclosed one, which is
- * exactly the kind of number not to lean on. The others are neutral outlines
- * with the definition as their tooltip.
+ * The mapping word as a chip — one neutral outline for every mapping
+ * (composite, approximate, partial, proxy, direct), here and on the 10-year
+ * card: each is a sum or a stand-in of read data, labelled for what it is,
+ * with the definition as its tooltip. The one must-not-miss caution — a
+ * company whose WHOLE comparison rests on composites — is the row's amber
+ * "Composite only" chip.
  */
 function MappingChip({ l }: { l: LineFold }) {
   if (l.mapping === "none") return null;
-  const composite = l.mapping === "composite";
   return (
-    <span
-      title={l.mappingNote}
-      className={`inline-block rounded border px-1 text-micro ${composite ? "border-caution-mark bg-caution-tint font-semibold text-caution" : "border-border text-text-faint"}`}
-    >
+    <span title={l.mappingNote} className="inline-block rounded border border-border px-1 text-micro text-text-faint">
       {MAPPING_WORD[l.mapping]}
     </span>
   );
@@ -674,14 +661,21 @@ function DriverCard({
   const ra = readsAs(e);
   const totals = contributionTotals(f);
   const odm = r.kind === "odm";
+  const fxLines = [fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].filter((t): t is { text: string } => t != null);
+  const conc = concentrationRows(r, f);
+  const nowcastShown = nowcastCell(e.nowcast) != null;
+  const stockShown = stockDetailShown(e);
+  const secondaryShown = f.secondary?.mix?.marketGrowth != null && f.secondary.mix.outgrowthPp != null;
   return (
     <div className="space-y-4">
-      {/* The sentence: deterministic, numbers and their limit. */}
-      <div>
-        <p className="max-w-[110ch] text-data leading-snug text-text">{ra.text}</p>
-        {ra.limit && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-faint">{ra.limit}</p>}
-        {f.mix?.currentWeights.note && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{f.mix.currentWeights.note}</p>}
-      </div>
+      {/* The sentence: deterministic, numbers and their limit — complete clauses only. */}
+      {ra && (
+        <div>
+          <p className="max-w-[110ch] text-data leading-snug text-text">{ra.text}</p>
+          {ra.limit && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-faint">{ra.limit}</p>}
+          {f.mix?.currentWeights.note && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{f.mix.currentWeights.note}</p>}
+        </div>
+      )}
 
       <Identity e={e} />
 
@@ -693,20 +687,23 @@ function DriverCard({
         <LinesTable e={e} totals={totals} />
       </Section>
 
-      <Fold title="Concentration" defaultOpen={wide}>
-        <CompanyConcentration e={e} />
-      </Fold>
+      {(conc.customers || conc.region) && (
+        <Fold title="Concentration" defaultOpen={wide}>
+          <CompanyConcentration e={e} />
+        </Fold>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Section title={f.disclosure === "not_disclosed" ? "Customs categories (recorded, not compared)" : "Customs categories compared"}>
+        {/* With no line compared this period (iFamily SC; LG H&H while LG Pra.L sits in its window), the categories are a record, not a comparison. */}
+        <Section title={f.disclosure === "not_disclosed" || !f.mix?.comparedLines ? "Customs categories (recorded, not compared)" : "Customs categories compared"}>
           <ul className="space-y-1 text-label leading-snug">
             {r.categories.groups.map((g) => (
               <li key={g.id}>
-                <span className={g.compared && g.buckets.length ? "text-text" : "text-text-faint"}>{g.label}</span>
+                <span className={g.compared && g.buckets.length && f.mix?.comparedLines ? "text-text" : "text-text-faint"}>{g.label}</span>
                 <span className="text-text-faint">
                   {" "}
                   → {g.buckets.length ? g.buckets.map((b) => BUCKET_LABEL.get(b) ?? b).join(" + ") : "no customs match"}
-                  {!(g.compared && g.buckets.length) && " · not compared"}
+                  {!!f.mix?.comparedLines && !(g.compared && g.buckets.length) && " · not compared"}
                 </span>
                 {g.note && <span className="block text-micro text-text-faint">{g.note}</span>}
               </li>
@@ -714,41 +711,40 @@ function DriverCard({
           </ul>
           <p className="mt-1 text-micro leading-snug text-text-faint">{r.categories.rationale}</p>
           {r.categories.weightsBasis && <p className="mt-1 text-micro text-text-faint">Weights: {r.categories.weightsBasis}</p>}
-          {f.secondary && (
+          {f.secondary && secondaryShown && (
             <div className="mt-2 rounded border border-border p-2">
               <p className="text-label text-text">
-                Context, not the default: {f.secondary.label}
-                {f.secondary.mix?.marketGrowth != null ? (
-                  <>
-                    {" "}
-                    · market <span className="num">{pct(f.secondary.mix.marketGrowth)}</span>, difference <PpText v={f.secondary.mix.outgrowthPp} />
-                  </>
-                ) : (
-                  <span className="text-caution"> · withheld</span>
-                )}
+                Context, not the default: {f.secondary.label} · market <span className="num">{pct(f.secondary.mix!.marketGrowth)}</span>, difference{" "}
+                <PpText v={f.secondary.mix!.outgrowthPp} />
               </p>
               <p className="mt-0.5 text-micro leading-snug text-text-faint">{f.secondary.note}</p>
             </div>
           )}
         </Section>
 
-        <Section title="Quarter so far">
-          <NowcastDetail e={e} />
-        </Section>
+        {nowcastShown && (
+          <Section title="Quarter so far">
+            <NowcastDetail e={e} />
+          </Section>
+        )}
 
-        <Section title={`Share price vs ${e.stock.benchmark.label}`}>
-          <StockDetail e={e} data={data} />
-        </Section>
+        {stockShown && (
+          <Section title={`Share price vs ${e.stock.benchmark.label}`}>
+            <StockDetail e={e} data={data} />
+          </Section>
+        )}
 
-        <Section title="USD/KRW used">
-          <ul className="space-y-0.5 text-label leading-snug">
-            {[fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].map((t) => (
-              <li key={t.text} className={t.caution ? "text-caution" : "text-text-dim"}>
-                {t.text}
-              </li>
-            ))}
-          </ul>
-        </Section>
+        {fxLines.length > 0 && (
+          <Section title="USD/KRW used">
+            <ul className="space-y-0.5 text-label leading-snug">
+              {fxLines.map((t) => (
+                <li key={t.text} className="text-text-dim">
+                  {t.text}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
 
         <Section title="Sources">
           <ul className="space-y-1 text-label leading-snug">
@@ -763,18 +759,16 @@ function DriverCard({
           </ul>
         </Section>
 
-        <Section title="Caveats">
-          {r.caveats.length ? (
+        <Section title={r.caveats.length ? "Caveats" : "Provenance"}>
+          {r.caveats.length > 0 && (
             <ul className="list-disc space-y-0.5 pl-4 text-label leading-snug text-text-dim">
               {r.caveats.map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
-          ) : (
-            <p className="text-label text-text-faint">None recorded.</p>
           )}
-          <p className="mt-2 text-micro text-text-faint">
-            Confidence: {r.confidence === "likely" ? <span className="text-caution">derived from rounded shares</span> : r.confidence === "not_disclosed" ? "no regional split disclosed" : "verified against the cited sources"} ·
+          <p className={`${r.caveats.length ? "mt-2 " : ""}text-micro text-text-faint`}>
+            Confidence: {r.confidence === "likely" ? "derived from rounded shares" : r.confidence === "not_disclosed" ? "no regional split disclosed" : "verified against the cited sources"} ·
             re-derived {niceDate(r.reviewed)} ·{" "}
             <CompanyName id={e.companyId} className="text-text-dim">
               open the company profile
@@ -783,9 +777,7 @@ function DriverCard({
         </Section>
       </div>
 
-      <Fold title="On Amazon · last 30 days" defaultOpen={wide}>
-        <CompanyShelf e={e} />
-      </Fold>
+      <CompanyShelf e={e} wide={wide} />
 
       {/* The four names with a long-run history: one link to their 10-year card, last in the card. */}
       {isHistoryCompany(e.companyId) && (
@@ -803,43 +795,50 @@ function DriverCard({
   );
 }
 
-/** The identity, with this company's numbers in it. */
+/** The identity, with this company's numbers in it — only when all three terms are complete; the total revenue sentence always. */
 function Identity({ e }: { e: CompanyEntry }) {
   const f = e.fold;
   const m = f.mix;
   const t = f.total;
+  const complete = !!m && m.comparedLines > 0 && m.company.usd.growth != null && m.marketGrowth != null && m.outgrowthPp != null;
+  const usd = t.usd.prior != null && t.usd.current != null && t.usd.growth != null;
   return (
     <div className="rounded border border-border bg-panel px-3 py-2">
-      {m && m.comparedLines > 0 ? (
+      {complete && (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-data">
           <span>
             <span className="text-text-faint">{comparedGrowthLabel(e)} </span>
-            <span className="num font-semibold text-text">{pct(m.company.usd.growth)}</span>
+            <span className="num font-semibold text-text">{pct(m!.company.usd.growth)}</span>
           </span>
           <span className="text-text-faint">=</span>
           <span>
             <span className="text-text-faint">market growth at its {f.prior.label} mix </span>
-            {m.marketGrowth != null ? <span className="num font-semibold text-text">{pct(m.marketGrowth)}</span> : <span className="font-semibold text-caution">withheld</span>}
+            <span className="num font-semibold text-text">{pct(m!.marketGrowth)}</span>
           </span>
           <span className="text-text-faint">+</span>
           <span>
             <span className="text-text-faint">outgrowth </span>
-            {m.outgrowthPp != null ? <PpText v={m.outgrowthPp} className="font-semibold" /> : <span className="text-text-faint">—</span>}
+            <PpText v={m!.outgrowthPp} className="font-semibold" />
           </span>
         </p>
-      ) : (
-        <p className="text-data text-text-dim">
-          {f.disclosure === "not_disclosed" ? "Regional split not disclosed: no market comparison, so this company is read by its stock (and its shelf) only." : "No line has an export comparator."}
-        </p>
       )}
-      <p className="mt-1 text-label text-text-faint">
-        {m && m.comparedLines > 0 && (
+      <p className={`${complete ? "mt-1 " : ""}text-label text-text-faint`}>
+        {complete && (
           <>
-            Over the {m.comparedLines} compared line{m.comparedLines === 1 ? "" : "s"}, {Math.round(m.coverage.prior * 100)}% of {f.prior.label} revenue, weighted by {m.weightsLabel}.{" "}
+            Over the {m!.comparedLines} compared line{m!.comparedLines === 1 ? "" : "s"}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue, weighted by {m!.weightsLabel}.{" "}
           </>
         )}
-        Total revenue <span className="num text-text-dim">{usdMn(t.usd.prior)}</span> → <span className="num text-text-dim">{usdMn(t.usd.current)}</span> ({pct(t.usd.growth)} USD,{" "}
-        {pct(t.krw.growth)} KRW; {krwMn(t.krw.current)} in {f.current.label}).
+        {usd ? (
+          <>
+            Total revenue <span className="num text-text-dim">{usdMn(t.usd.prior)}</span> → <span className="num text-text-dim">{usdMn(t.usd.current)}</span> ({pct(t.usd.growth)} USD,{" "}
+            {pct(t.krw.growth)} KRW; {krwMn(t.krw.current)} in {f.current.label}).
+          </>
+        ) : (
+          <>
+            Total revenue <span className="num text-text-dim">{krwMn(t.krw.prior)}</span> → <span className="num text-text-dim">{krwMn(t.krw.current)}</span>
+            {t.krw.growth != null && <> ({pct(t.krw.growth)} KRW)</>}.
+          </>
+        )}
       </p>
     </div>
   );
@@ -880,13 +879,13 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
               <td className="py-1 pr-2 text-text" colSpan={3}>
                 Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span>
               </td>
-              <td className="num py-1 pr-2 text-right text-text">{totals.companyPp == null ? "—" : pct(totals.companyPp / 100)}</td>
-              <td className="num py-1 pr-2 text-right">{totals.marketPp == null ? <span className="text-caution">withheld</span> : pct(totals.marketPp / 100)}</td>
+              <td className="num py-1 pr-2 text-right text-text">{pct(totals.companyPp! / 100)}</td>
+              <td className="num py-1 pr-2 text-right">{pct(totals.marketPp! / 100)}</td>
               <td className="py-1 pr-2 text-right">
                 <PpText v={totals.outgrowthPp} />
               </td>
               <td className="num whitespace-nowrap py-1 text-right text-text-dim">
-                {ppNum(totals.companyPp)} · {totals.marketPp == null ? "—" : ppNum(totals.marketPp)} · <PpText v={totals.outgrowthPp} bare />
+                {ppNum(totals.companyPp)} · {ppNum(totals.marketPp)} · <PpText v={totals.outgrowthPp} bare />
               </td>
             </tr>
           )}
@@ -902,8 +901,7 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
           <li className="rounded border border-border-strong p-2 text-label">
             <p className="font-semibold text-text">Compared lines together</p>
             <p className="num mt-0.5 text-text-dim">
-              company {pct(totals.companyPp == null ? null : totals.companyPp / 100)} · market{" "}
-              {totals.marketPp == null ? <span className="text-caution">withheld</span> : pct(totals.marketPp / 100)} · outgrowth <PpText v={totals.outgrowthPp} />
+              company {pct(totals.companyPp! / 100)} · market {pct(totals.marketPp! / 100)} · outgrowth <PpText v={totals.outgrowthPp} />
             </p>
           </li>
         )}
@@ -912,36 +910,28 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
   );
 }
 
+/** The regions a compared line is set against; nothing for a line that is not compared (its outline says so). */
 function regionsText(l: LineFold): string {
-  return l.regions.length ? l.regions.map((x) => x.label).join(" + ") : "—";
+  return l.compared ? l.regions.map((x) => x.label).join(" + ") : "";
 }
 
-/** Growth in USD with KRW alongside — or why there is no rate. */
+/** Growth in USD with KRW alongside — only the rates that exist (a small base has none). */
 function GrowthText({ l }: { l: LineFold }) {
-  if (l.smallBase) return <span className="text-text-faint" title={`Under ${SMALL_LINE_LABEL} a month in the prior period: values shown, no growth rate.`}>small base</span>;
-  if (l.krw.growth == null) return <span className="text-text-faint">—</span>;
+  if (l.krw.growth == null) return null;
   return (
     <span className="num whitespace-nowrap">
-      <span className="text-text">{l.usd.growth == null ? "—" : pct(l.usd.growth)}</span> <span className="text-text-faint">({pct(l.krw.growth)})</span>
+      {l.usd.growth != null && <span className="text-text">{pct(l.usd.growth)} </span>}
+      <span className="text-text-faint">({pct(l.krw.growth)})</span>
     </span>
   );
 }
 
-/** Notes that sit under a line: what the comparison leaves out, and what is weak or withheld about it. */
+/** Notes that sit under a line: its scope and provenance, neutral. Why a line is not compared is in the Reference profile. */
 function LineNotes({ l }: { l: LineFold }) {
-  const c = marketCell(l);
   return (
     <div className="space-y-0.5 text-micro leading-snug">
-      {c.caution && (
-        <p className="text-caution">
-          {c.title}
-          {c.gaps.length > 0 && ` ${c.gaps.join("; ")}.`}
-        </p>
-      )}
-      {l.weakLink && <p className="text-caution">Weak export link: {l.weakLink}</p>}
-      {l.outside && <p className="text-text-faint">Outside the comparison: {l.outside}.</p>}
+      {l.compared && l.outside && <p className="text-text-faint">Outside the comparison: {l.outside}.</p>}
       {l.derived && <p className="text-text-faint">Derived: {l.derived}.</p>}
-      {l.notCompared && l.exportLinked && <p className="text-text-faint">{l.notCompared}</p>}
       <p className="max-w-[110ch] text-text-faint">{l.note}</p>
     </div>
   );
@@ -950,15 +940,16 @@ function LineNotes({ l }: { l: LineFold }) {
 function LineRows({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   const c = marketCell(l);
   const k = l.contribution;
+  const kComplete = !!k && k.companyPp != null && k.marketPp != null && k.outgrowthPp != null;
   return (
     <Fragment>
       <tr className="align-top">
         <td className="pt-1.5 pr-2">
           <span className="text-text">{l.label}</span> <MappingChip l={l} />
         </td>
-        <td className="pt-1.5 pr-2 text-text-dim">{l.compared ? regionsText(l) : <span className="text-text-faint">{c.text}</span>}</td>
+        <td className="pt-1.5 pr-2 text-text-dim">{regionsText(l)}</td>
         <td className="num pt-1.5 pr-2 text-right">
-          <span className="text-text">{usdMn(l.usd.current)}</span>
+          <span className="text-text">{l.usd.current != null ? usdMn(l.usd.current) : krwMn(l.krw.current)}</span>
           <span className="block text-micro text-text-faint">
             {Math.round(l.share.prior * 100)}% → {Math.round(l.share.current * 100)}%
           </span>
@@ -966,22 +957,22 @@ function LineRows({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
         <td className="pt-1.5 pr-2 text-right">
           <GrowthText l={l} />
         </td>
-        <td className="pt-1.5 pr-2 text-right">{l.compared ? <MarketText c={c} /> : <span className="text-text-faint">—</span>}</td>
-        <td className="pt-1.5 pr-2 text-right">{l.outgrowthPp != null ? <PpText v={l.outgrowthPp} /> : <span className="text-text-faint">—</span>}</td>
+        <td className="pt-1.5 pr-2 text-right">
+          <MarketText c={c} />
+        </td>
+        <td className="pt-1.5 pr-2 text-right">{l.outgrowthPp != null && <PpText v={l.outgrowthPp} />}</td>
         <td className="num whitespace-nowrap pt-1.5 text-right text-text-dim">
-          {k ? (
+          {kComplete && (
             <>
-              {ppNum(k.companyPp)} · {k.marketPp == null ? "—" : ppNum(k.marketPp)} · {k.outgrowthPp == null ? "—" : <PpText v={k.outgrowthPp} bare />}
+              {ppNum(k!.companyPp)} · {ppNum(k!.marketPp)} · <PpText v={k!.outgrowthPp} bare />
             </>
-          ) : (
-            <span className="text-text-faint">—</span>
           )}
         </td>
       </tr>
       <tr className="border-b border-border/60">
         <td colSpan={7} className="pb-1.5 pr-2">
           <LineNotes l={l} />
-          <span className="sr-only">{`Prior period ${f.prior.label}: ${usdMn(l.usd.prior)}`}</span>
+          <span className="sr-only">{`Prior period ${f.prior.label}: ${l.usd.prior != null ? usdMn(l.usd.prior) : krwMn(l.krw.prior)}`}</span>
         </td>
       </tr>
     </Fragment>
@@ -995,24 +986,34 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
       <p>
         <span className="text-text">{l.label}</span> <MappingChip l={l} />
       </p>
-      <p className="text-micro text-text-faint">{l.compared ? `Compared with: ${regionsText(l)}` : l.exportLinked ? "Exported; no export comparator" : "Not compared"}</p>
+      {l.compared && <p className="text-micro text-text-faint">Compared with: {regionsText(l)}</p>}
       <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
         <dt className="text-text-faint">{f.current.label}</dt>
         <dd className="num text-right text-text">
-          {usdMn(l.usd.current)} <span className="text-text-faint">({Math.round(l.share.current * 100)}%)</span>
+          {l.usd.current != null ? usdMn(l.usd.current) : krwMn(l.krw.current)} <span className="text-text-faint">({Math.round(l.share.current * 100)}%)</span>
         </dd>
-        <dt className="text-text-faint">Growth, USD (KRW)</dt>
-        <dd className="text-right">
-          <GrowthText l={l} />
-        </dd>
-        {l.compared && (
+        {l.krw.growth != null && (
+          <>
+            <dt className="text-text-faint">Growth, USD (KRW)</dt>
+            <dd className="text-right">
+              <GrowthText l={l} />
+            </dd>
+          </>
+        )}
+        {c.value != null && (
           <>
             <dt className="text-text-faint">Market</dt>
             <dd className="text-right">
               <MarketText c={c} />
             </dd>
+          </>
+        )}
+        {l.outgrowthPp != null && (
+          <>
             <dt className="text-text-faint">Outgrowth</dt>
-            <dd className="text-right">{l.outgrowthPp != null ? <PpText v={l.outgrowthPp} /> : <span className="text-text-faint">—</span>}</dd>
+            <dd className="text-right">
+              <PpText v={l.outgrowthPp} />
+            </dd>
           </>
         )}
       </dl>
@@ -1023,18 +1024,16 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   );
 }
 
+/** The quarter so far for the months published — shown only when complete (`nowcastCell`). */
 function NowcastDetail({ e }: { e: CompanyEntry }) {
   const n = e.nowcast;
-  if (!n) return <p className="text-label text-caution">Korea Customs exports are not available, so there is no quarter-so-far reading.</p>;
+  const cell = nowcastCell(n);
+  if (!n || !cell) return null;
   return (
     <div className="text-label leading-snug">
-      {n.marketGrowth != null ? (
-        <p className="text-text">
-          {quarterName(n.quarter)} so far: its markets <span className="num font-semibold">{pct(n.marketGrowth)}</span>, {n.months} of {n.of} months
-        </p>
-      ) : n.state === "partial" ? (
-        <p className="text-caution">{quarterName(n.quarter)} so far: withheld until every destination is read.</p>
-      ) : null}
+      <p className="text-text">
+        {cell.sub}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
+      </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
       {n.lines.length > 0 && (
         <ul className="mt-1 space-y-0.5">
@@ -1051,62 +1050,56 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
           })}
         </ul>
       )}
-      {n.gaps.length > 0 && (
-        <ul className="mt-1 space-y-0.5">
-          {n.gaps.map((g) => (
-            <li key={g} className="text-micro text-caution">
-              {g}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
 
+/** Whether the share-price section has anything complete to show. */
+function stockDetailShown(e: CompanyEntry): boolean {
+  return !!e.stock.spark || e.stock.periods.some((p) => p.stock != null && p.index != null && p.excessPp != null);
+}
+
+/** The 1Y line and the periods whose three figures are complete; the price basis and as-of. */
 function StockDetail({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
   const s = e.stock;
+  const rows = s.periods.filter((p) => p.stock != null && p.index != null && p.excessPp != null);
   return (
     <div className="text-label">
       {/* At 320px the spark (150px) and the table (~162px) do not fit side by side: the table wraps under the spark,
           and scrolls inside its own box if even that is too narrow — the page never scrolls sideways. */}
       <div className="flex flex-wrap items-start gap-3">
         <Spark e={e} dates={data.prices.spark?.dates ?? []} w={150} h={46} />
-        <div className="min-w-0 max-w-full overflow-x-auto">
-          <table className="border-collapse text-micro">
-            <thead>
-              <tr className="text-text-faint">
-                <th scope="col" className="pr-2 text-left font-normal" />
-                <th scope="col" className="pr-2 text-right font-normal">Stock</th>
-                <th scope="col" className="pr-2 text-right font-normal">{s.benchmark.label}</th>
-                <th scope="col" className="text-right font-normal">Excess</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.periods.map((p) => (
-                <tr key={p.id} title={p.detail}>
-                  <th scope="row" className="pr-2 text-left font-normal text-text-faint">{p.label}</th>
-                  <td className="num pr-2 text-right text-text-dim">{pct(p.stock)}</td>
-                  <td className="num pr-2 text-right text-text-dim">{pct(p.index)}</td>
-                  <td className="text-right">
-                    <PpText v={p.excessPp} />
-                  </td>
+        {rows.length > 0 && (
+          <div className="min-w-0 max-w-full overflow-x-auto">
+            <table className="border-collapse text-micro">
+              <thead>
+                <tr className="text-text-faint">
+                  <th scope="col" className="pr-2 text-left font-normal" />
+                  <th scope="col" className="pr-2 text-right font-normal">Stock</th>
+                  <th scope="col" className="pr-2 text-right font-normal">{s.benchmark.label}</th>
+                  <th scope="col" className="text-right font-normal">Excess</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((p) => (
+                  <tr key={p.id} title={p.detail}>
+                    <th scope="row" className="pr-2 text-left font-normal text-text-faint">{p.label}</th>
+                    <td className="num pr-2 text-right text-text-dim">{pct(p.stock)}</td>
+                    <td className="num pr-2 text-right text-text-dim">{pct(p.index)}</td>
+                    <td className="text-right">
+                      <PpText v={p.excessPp} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
       <p className="mt-1 text-micro text-text-faint">
-        Split-adjusted closes, not dividend-adjusted; {s.asOf ? `as of the ${niceDate(s.asOf)} close` : "no close read"}.
+        Split-adjusted closes, not dividend-adjusted{s.asOf ? `; as of the ${niceDate(s.asOf)} close` : ""}.
       </p>
-      {s.spark?.startNote && <p className={`mt-0.5 text-micro ${s.spark.startNote.caution ? "text-caution" : "text-text-faint"}`}>{s.spark.startNote.text}</p>}
-      {s.error && <p className="mt-0.5 text-micro text-caution">{s.error}</p>}
-      {s.cautions.map((c) => (
-        <p key={c} className="mt-0.5 text-micro text-caution">
-          {c}
-        </p>
-      ))}
+      {s.spark?.startNote && <p className="mt-0.5 text-micro text-text-faint">{s.spark.startNote.text}</p>}
     </div>
   );
 }

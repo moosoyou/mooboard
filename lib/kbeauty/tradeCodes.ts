@@ -231,7 +231,7 @@ export const BASES: Record<BasisKey, Basis> = {
       {
         key: "sheet_masks",
         label: "Sheet masks",
-        tooltip: "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. The line exists from late 2019 (first customs ruling to it: Oct 2019; the exact start month is confirmed from the data once the feed is connected).",
+        tooltip: "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. A line of its own from Oct 2019.",
         codes: ["3307904000"],
       },
       {

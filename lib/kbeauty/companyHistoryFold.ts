@@ -333,19 +333,26 @@ export interface HistoryCounts {
   fxMissing: number;
   /** Withheld for the small-base bar alone (`smallBaseOnly`): no rate, but not a perimeter break. */
   small: number;
+  /** The first quarter of the comparable span. */
   since: string | null;
-  latestFour: { q: string; label: string; diffPp: number | null; state: HistoryPointState; smallBase: boolean }[];
+  /** The first quarter compared — the clocks' "since" and the axis start. */
+  firstCompared: string | null;
+  /** The four newest COMPARED points, oldest first. */
+  latestFour: { q: string; label: string; diffPp: number }[];
 }
 
+/**
+ * The running quarter's exports for the months published (through the board
+ * month) — a complete fact for those months, never a projection; null when any
+ * month is not read in full (or the market has no rate).
+ */
 export interface HistoryRunning {
   quarter: string;
   label: string;
   months: number;
   of: 3;
   monthsIn: Period[];
-  market: HistoryMarket;
-  /** The company's own comparison for this quarter will be withheld when filed (a declared event covers it). */
-  companyWithheld: string | null;
+  market: HistoryMarket & { growth: number };
 }
 
 export interface HistoryMix {
@@ -377,7 +384,7 @@ export interface HistoryLineFold {
   /** The line's share of total revenue by fiscal year (the latest year to date). */
   share: { period: string; share: number | null }[];
   counts: { quarter: HistoryCounts; trailing: HistoryCounts };
-  /** The stat boxes: the line's latest disclosed quarter. */
+  /** The line's latest disclosed quarter (the stat boxes read the newest COMPARED point; see companyHistoryView.statBoxes). */
   latest: {
     q: string;
     label: string;
@@ -386,7 +393,6 @@ export interface HistoryLineFold {
     market: number | null;
     diffPp: number | null;
     state: HistoryPointState;
-    withheld: string | null;
   } | null;
   /** `readsAs` reads the newest single quarter compared, `trailingReadsAs` the newest trailing year: the card prints the one its Measure shows. */
   text: { summary: string | null; trailingSummary: string | null; readsAs: string | null; trailingReadsAs: string | null; limit: string };
@@ -424,6 +430,8 @@ export interface CompanyHistoryFold {
   header: string;
   limit: string | null;
   notes: string[];
+  /** What the card does not show, and why — the Reference's Long-run disclosure prints it. */
+  notShown: string[];
   /** The customs bank's span, as read. */
   bank: { from: Period | null; through: Period | null };
   views: HistoryViewFold[];
@@ -828,43 +836,28 @@ function countsOf(points: HistoryPointFold[]): HistoryCounts {
     fxMissing: inSpan.filter((p) => p.state === "fx_withheld").length,
     small: inSpan.filter(smallBaseOnly).length,
     since: inSpan[0]?.q ?? null,
-    latestFour: inSpan.slice(-4).map((p) => ({ q: p.q, label: p.label, diffPp: p.diffPp, state: p.state, smallBase: smallBaseOnly(p) })),
+    firstCompared: cmp[0]?.q ?? null,
+    latestFour: cmp.slice(-4).map((p) => ({ q: p.q, label: p.label, diffPp: p.diffPp! })),
   };
 }
 
-const STATE_WORD: Record<HistoryPointState, string> = {
-  compared: "",
-  like_for_like: "like-for-like",
-  withheld: "not like-for-like",
-  market_withheld: "exports not read in full",
-  fx_withheld: "USD/KRW not read",
-  before_bank: "before the customs bank",
-  no_prior: "no year-earlier figure",
-  not_disclosed: "not disclosed",
-};
-
-/** The summary's words for its small-base count; the latest-four list says "small base". */
-export const SMALL_BASE_WORDS = `small base (the year-earlier figure under ${SMALL_LINE_LABEL} a month, so no rate)`;
-
+/**
+ * "Compared: 17 of 35 quarters since 4Q17 · above its market in 9 of 17 ·
+ * latest four compared: 3Q25 +1.0pp, …". Facts only: how many periods were
+ * compared out of the comparable span, and the four newest compared. Why the
+ * others were not compared is the declared-breaks list and the Reference.
+ */
 function summaryText(counts: HistoryCounts, trailing: boolean): string | null {
   if (!counts.n) return null;
   const since = pointLabel(counts.since!);
-  const head = trailing ? "Trailing four quarters, like-for-like" : "Like-for-like quarters";
-  // Why a like-for-like quarter was not compared, each cause by name: the export feed and the USD/KRW read fail
-  // apart, and a Yahoo failure must never read as exports not read.
-  const missing = [
-    ...(counts.unread > 0 ? [`exports not read in full in ${counts.unread}`] : []),
-    ...(counts.fxMissing > 0 ? [`USD/KRW not read in ${counts.fxMissing}`] : []),
-  ];
-  const four = counts.latestFour.map((x) => `${x.label} ${x.state === "compared" ? fmtPp(x.diffPp!) : x.smallBase ? "small base" : STATE_WORD[x.state]}`).join(", ");
+  const unit = trailing ? "trailing years" : "quarters";
+  const four = counts.latestFour.map((x) => `${x.label} ${fmtPp(x.diffPp)}`).join(", ");
   return (
-    `${head}: ${counts.lfl} of ${counts.n} since ${since}` +
-    // A small base is not a perimeter break: counted apart, so "17 of 35" is not read as eighteen breaks.
-    (counts.small > 0 ? `; ${counts.small} on a ${SMALL_BASE_WORDS}` : "") +
-    (missing.length ? `; compared with exports in ${counts.k} (${missing.join("; ")})` : "") +
-    // "above its market in 0 of 0" says nothing: with no quarter compared the clause is left out.
+    `Compared: ${counts.k} of ${counts.n} ${unit} since ${since}` +
+    // "above its market in 0 of 0" says nothing: with no period compared the clause is left out.
     (counts.k > 0 ? ` · above its market in ${counts.a} of ${counts.k}` : "") +
-    ` · latest four: ${four}.`
+    (four ? ` · latest ${counts.latestFour.length === 1 ? "one" : NUMBER_WORDS[counts.latestFour.length]} compared: ${four}` : "") +
+    "."
   );
 }
 
@@ -892,10 +885,10 @@ function readsAsText(record: CompanyHistoryRecord, s: HistorySeries, label: stri
 function mixOf(c: Ctx, s: HistorySeries): HistoryLineFold["mix"] {
   const comp = s.comparator;
   if (comp.link === "none" || comp.regions.length < 2 || !s.compared) return null;
-  if (!c.market || !c.market.periods.length) return { windows: [], note: "Korea Customs exports are not available." };
+  if (!c.market || !c.market.periods.length) return null;
   const ctx = c.market;
   const codes = codesFor(s.buckets);
-  const periods = ctx.periods.filter((p) => !ctx.latestComplete || p <= ctx.latestComplete);
+  const periods = ctx.periods.filter((p) => !ctx.boardMonth || p <= ctx.boardMonth);
   const read = (months: Period[]) => {
     const vals = comp.regions.map((k) => readMonths(ctx, [k], codes, months).value);
     if (vals.some((v) => v == null)) return null;
@@ -920,7 +913,8 @@ function mixOf(c: Ctx, s: HistorySeries): HistoryLineFold["mix"] {
       break;
     }
   }
-  return { windows, note: windows.length ? null : "No 12-month window has every member read yet." };
+  // No complete window: no line at all.
+  return windows.length ? { windows, note: null } : null;
 }
 
 /** The line's share of total revenue by fiscal year (the latest year to date). */
@@ -985,17 +979,17 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
   }
   const counts = { quarter: countsOf(quarters), trailing: countsOf(trailing) };
 
-  // The running quarter's market so far (single-quarter mode only), for a line still disclosed.
+  // The running quarter's market for the months published (single-quarter mode only), for a line still
+  // disclosed — through the board month, and only when every month is read in full and the market has a rate.
   let running: HistoryRunning | null = null;
   const ctx = c.market;
-  if (main.compared && main.comparator.link !== "none" && ctx?.latestComplete && main.throughQuarter === record.throughQuarter) {
-    const q = quarterKey(ctx.latestComplete) as QuarterKey;
+  if (main.compared && main.comparator.link !== "none" && ctx?.boardMonth && main.throughQuarter === record.throughQuarter) {
+    const q = quarterKey(ctx.boardMonth) as QuarterKey;
     if (q > main.throughQuarter) {
-      const monthsIn = quarterMonths(q).filter((p) => p <= ctx.latestComplete!);
+      const monthsIn = quarterMonths(q).filter((p) => p <= ctx.boardMonth!);
       const prior = monthsIn.map((p) => addMonths(p, -12));
       const m = marketFor(c, main, monthsIn, prior)!;
-      const hold = c.events.filter((e) => e.effect === "withhold" && e.lines.includes(main.id) && (ruleWithholds(e.date, q, 4) || declaredHolds(e, q, 4)));
-      running = { quarter: q, label: pointLabel(q), months: monthsIn.length, of: 3, monthsIn, market: m, companyWithheld: hold.length ? hold.map((e) => e.label).join("; ") : null };
+      if (m.growth != null && !m.withheld) running = { quarter: q, label: pointLabel(q), months: monthsIn.length, of: 3, monthsIn, market: { ...m, growth: m.growth } };
     }
   }
 
@@ -1010,10 +1004,6 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
         market: lastPoint.market?.growth ?? null,
         diffPp: lastPoint.diffPp,
         state: lastPoint.state,
-        withheld:
-          lastPoint.state === "withheld"
-            ? `${smallBaseOnly(lastPoint) ? "no rate" : "not like-for-like"}: ${[...new Set(lastPoint.reasons.map((r) => reasonText(record, lastPoint.series, r)))].join("; ")}`
-            : null,
       }
     : null;
 
@@ -1022,10 +1012,6 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
   if (unread.length) {
     const lastW = unread[unread.length - 1].market!.withheld as Withheld;
     gaps.push(`${line.label} (${view.chip.split(" · ")[0]}): exports not read in full for ${unread.length} quarter${unread.length > 1 ? "s" : ""}${lastW.gaps?.length ? ` — ${lastW.gaps.join("; ")}` : ` — ${lastW.text}`}`);
-  }
-  if (running?.market.withheld && running.market.withheld.kind !== "before_bank") {
-    const w = running.market.withheld as Withheld;
-    gaps.push(`${line.label} (${view.chip.split(" · ")[0]}), ${running.label} so far: ${w.gaps?.length ? w.gaps.join("; ") : w.text}`);
   }
 
   const comp = main.comparator;
@@ -1110,14 +1096,15 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     const lines = view.lines.map((l) => foldLine(ctx, view, l));
     for (const l of lines) gaps.push(...l.gaps);
     const folds = lines.map((l) => l.fold);
+    // "since" is the first quarter compared on any drawn line of the view.
     const since = folds
       .filter((l) => l.compared && l.comparator.link !== "none" && !l.listedOnly)
-      .map((l) => l.counts.quarter.since)
+      .map((l) => l.counts.quarter.firstCompared)
       .filter((x): x is string => !!x)
       .sort()[0];
     const header = [
       `filings through ${pointLabel(record.throughQuarter)}`,
-      input.market?.latestComplete ? `exports through ${monthLabel(input.market.latestComplete)}` : "exports not read",
+      ...(input.market?.boardMonth ? [`exports through ${monthLabel(input.market.boardMonth)}`] : []),
       ...(since ? [`since ${pointLabel(since)}`] : []),
     ].join(" · ");
     return { basis: view.basis, isDefault: view.basis === record.defaultBasis, chip: view.chip, note: view.note, header, coverage: coverageText(record, view), lines: folds };
@@ -1147,7 +1134,8 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     header: record.header,
     limit: record.limit ?? null,
     notes: record.notes,
-    bank: { from: input.market?.periods[0] ?? null, through: input.market?.latestComplete ?? null },
+    notShown: record.notShown ?? [],
+    bank: { from: input.market?.periods[0] ?? null, through: input.market?.boardMonth ?? null },
     views,
     events,
     windows: record.windows,
@@ -1173,11 +1161,9 @@ export function historySentences(f: CompanyHistoryFold): string[] {
     out.push(v.header);
     if (v.coverage) out.push(v.coverage);
     for (const l of v.lines) {
-      for (const t of [l.text.summary, l.text.trailingSummary, l.text.readsAs, l.text.trailingReadsAs, l.latest?.withheld]) if (t) out.push(t);
-      if (l.running?.companyWithheld) out.push(l.running.companyWithheld);
+      for (const t of [l.text.summary, l.text.trailingSummary, l.text.readsAs, l.text.trailingReadsAs]) if (t) out.push(t);
     }
   }
   return out;
 }
 
-export { STATE_WORD as HISTORY_STATE_WORDS };

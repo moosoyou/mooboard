@@ -3,11 +3,10 @@
 import { useMemo } from "react";
 import { gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
-import { WHY_TEXT, coverageText, formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
+import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
-import { MAX_UNIT_VALUE_LINES, perKgMix } from "@/lib/kbeauty/tradeBreadth";
 import { DeltaText, Swatch } from "./ExportsBits";
 
 /**
@@ -17,12 +16,10 @@ import { DeltaText, Swatch } from "./ExportsBits";
  * Each cell carries its value and its YoY together, in figures. The
  * background says only which way it moved — green up, red down, grey inside
  * ±1% — and the YoY is set in bold at |YoY| ≥ 25%; the numbers themselves
- * stay in the text colours. A cell that cannot carry a % says why instead of
- * going blank: "small base" (neutral, value still shown), "not comparable"
- * (caution: the definition changed under it), "prior unread" (caution: the
- * year-earlier window had an unread member), or "n of m read" (caution: a
- * member of the destination was not read, so the total is withheld — never a
- * partial sum that would read as a fall).
+ * stay in the text colours. A cell with no % (a small base, a definition
+ * change, a year-earlier month not read) shows its value and nothing under
+ * it, with no tint; a cell whose value is not complete, or whose line did not
+ * exist yet, is blank. The rules are stated once, in the Reference.
  *
  * A window whose festival moved month against a year earlier (Seollal,
  * Chuseok) gets ONE caution line under its label: every cell shares the
@@ -56,19 +53,12 @@ export function ExportsGrid({
   }, [cube, periods, w, measure]);
   const shifted = useMemo(() => (w ? gridShift(cube.series.WORLD.total!, periods, w, measure) : null), [cube, periods, w, measure]);
 
-  if (!w) {
-    return (
-      <p className="text-data text-text-dim">
-        No complete {view === "quarterly" ? "quarter" : view === "annual" ? "year" : "month"} of World exports on the axis yet — the grid starts at the first one.
-      </p>
-    );
-  }
+  if (!w) return null;
 
-  const cols: { key: BucketOrTotal; label: string; title: string; mix: boolean }[] = [
-    ...cube.buckets.map((b) => ({ key: b.key as BucketOrTotal, label: b.label, title: `${b.tooltip}\n\n${b.codes.map((c) => `${c.hs10}  ${c.titleKo} — ${c.titleEn}`).join("\n")}`, mix: false })),
-    { key: "total" as BucketOrTotal, label: "Total", title: `Every line in ${cube.label}.`, mix: false },
-  ].map((c) => ({ ...c, mix: measure === "perKg" && perKgMix(cube, c.key) }));
-  const anyMix = cols.some((c) => c.mix);
+  const cols: { key: BucketOrTotal; label: string; title: string }[] = [
+    ...cube.buckets.map((b) => ({ key: b.key as BucketOrTotal, label: b.label, title: `${b.tooltip}\n\n${b.codes.map((c) => `${c.hs10}  ${c.titleKo} — ${c.titleEn}`).join("\n")}` })),
+    { key: "total" as BucketOrTotal, label: "Total", title: `Every line in ${cube.label}.` },
+  ];
   const windowLabel = periodKeyLabel(w.label);
 
   return (
@@ -79,15 +69,12 @@ export function ExportsGrid({
       {shifted && (
         <p className="-mt-1 mb-2 max-w-[120ch] text-label text-caution">
           Calendar-shifted — every YoY below: {shifted.shift.note}
-          {shifted.pair &&
-            (shifted.pair.pct != null ? (
-              <>
-                {" "}
-                World {shortMonth(shifted.shift.pair[0])}–{shortMonth(shifted.shift.pair[1])} combined: <DeltaText d={shifted.pair} />.
-              </>
-            ) : (
-              ` World ${shortMonth(shifted.shift.pair[0])}–${shortMonth(shifted.shift.pair[1])} combined YoY once both months are out.`
-            ))}
+          {shifted.pair?.pct != null && (
+            <>
+              {" "}
+              World {shortMonth(shifted.shift.pair[0])}–{shortMonth(shifted.shift.pair[1])} combined: <DeltaText d={shifted.pair} />.
+            </>
+          )}
         </p>
       )}
       <div className="overflow-x-auto rounded-lg border border-border">
@@ -127,11 +114,9 @@ export function ExportsGrid({
                             title={cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure)}
                             className={`block w-full px-2 py-1 text-right ${sel ? "outline outline-2 -outline-offset-2 outline-accent-2" : "hover:bg-panel-2/70"}`}
                           >
-                            <CellBody cell={cell} measure={measure} mix={c.mix} />
+                            <CellBody cell={cell} measure={measure} />
                           </button>
-                        ) : (
-                          <span className="block px-2 py-1 text-right text-text-faint">—</span>
-                        )}
+                        ) : null}
                       </td>
                     );
                   })}
@@ -157,71 +142,18 @@ export function ExportsGrid({
         <span>
           <b className="font-bold text-text-dim">bold</b> = |YoY| ≥ 25%
         </span>
-        <span>small base = prior period under $1mn a month: value shown, no %</span>
-        <span>
-          <span className="text-caution">n of m read</span> = a member was not read; the total is withheld, not partial
-          {" · "}
-          <span className="text-caution">prior unread</span> = the same for the year-earlier period, so no %
-        </span>
-        <span>Hong Kong is largely re-export; hubs (NL, PL, UAE, SG) misattribute demand — read the blocs.</span>
-        {anyMix && <span title={MIX_TITLE}>mix = $ per kg of a bucket of more than {MAX_UNIT_VALUE_LINES} customs lines: mostly product mix, not price</span>}
       </p>
     </>
   );
 }
 
-/** "mix": in $ per kg, a bucket of more than MAX_UNIT_VALUE_LINES customs lines moves mostly with what is in it. Neutral — a standing fact, not a caution. */
-const MIX_TITLE = `More than ${MAX_UNIT_VALUE_LINES} customs lines in this bucket: its $ per kg moves mostly with the product mix inside it, not with price. Volume and unit value reads the single- and two-line buckets.`;
-
-function CellBody({ cell, measure, mix = false }: { cell: GridViewCell; measure: Measure; mix?: boolean }) {
-  if (cell.notDefined) {
-    return (
-      <>
-        <span className="num block text-text-faint">—</span>
-        <span className="block text-micro text-text-faint">line not yet defined</span>
-      </>
-    );
-  }
-  if (cell.value == null) {
-    if (cell.missing) {
-      return (
-        <>
-          <span className="num block text-caution">{coverageText(cell.missing)}</span>
-          <span className="block text-micro text-caution">withheld</span>
-        </>
-      );
-    }
-    return (
-      <>
-        <span className="num block text-text-faint">—</span>
-        {cell.note && <span className="block text-micro text-caution">not shown</span>}
-      </>
-    );
-  }
+function CellBody({ cell, measure }: { cell: GridViewCell; measure: Measure }) {
+  if (cell.notDefined || cell.value == null) return null;
   const d = cell.delta;
   return (
     <>
-      <span className="num block text-text">
-        {mix && (
-          <span className="mr-1 align-[1px] text-micro font-normal text-text-faint" title={MIX_TITLE}>
-            mix
-          </span>
-        )}
-        {formatMeasure(cell.value, measure)}
-      </span>
-      {d.pct != null ? (
-        <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>{formatPct(d.pct)}</span>
-      ) : d.why === "break" ? (
-        <span className="block text-micro text-caution">not comparable</span>
-      ) : d.why === "small_base" ? (
-        <span className="block text-micro text-text-faint">small base</span>
-      ) : d.why === "unread" ? (
-        // The value is shown, so it is the year-earlier window that had an
-        // unread member — a read gap, amber like every other, not a faint dash.
-        <span className="block text-micro text-caution">prior unread</span>
-      ) : (
-        <span className="block text-micro text-text-faint">—</span>
-      )}
+      <span className="num block text-text">{formatMeasure(cell.value, measure)}</span>
+      {d.pct != null && <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>{formatPct(d.pct)}</span>}
     </>
   );
 }
@@ -237,13 +169,9 @@ function cellTitle(
   measure: Measure,
 ): string {
   const head = `${dest} · ${bucket} · ${windowLabel}`;
-  if (cell.notDefined) return `${head}\nThe customs line did not exist yet for this period.`;
-  if (cell.value == null) {
-    if (cell.missing) return `${head}\n${coverageText(cell.missing)} — the total is withheld rather than shown partial.`;
-    return `${head}\n${cell.note ?? "Not shown."}`;
-  }
+  if (cell.notDefined || cell.value == null) return `${head}\nClick for the series.`;
   const s = cube.series[cell.destination][cell.bucket]!;
   const prior = measureOfWindow(s, w.end - 12, w.len, measure);
-  const change = cell.delta.pct != null ? `YoY ${formatPct(cell.delta.pct)} against ${formatMeasure(prior, measure)}` : `No YoY: ${cell.delta.why ? WHY_TEXT[cell.delta.why] : "not available"}.`;
-  return `${head}\n${formatMeasure(cell.value, measure)}\n${change}\nClick for the series.`;
+  const change = cell.delta.pct != null ? `\nYoY ${formatPct(cell.delta.pct)} against ${formatMeasure(prior, measure)}` : "";
+  return `${head}\n${formatMeasure(cell.value, measure)}${change}\nClick for the series.`;
 }

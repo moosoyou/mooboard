@@ -82,6 +82,16 @@ export const EXPRESSION_CHIP: Record<Expression, Chip> = {
   },
 };
 
+/**
+ * Is a brand's owner ESTABLISHED? An attribution that is not verified is not a
+ * fact, so a brand whose parent is not established (or not in the map) shows
+ * its name and its SKUs only — no owner, no ?/NOT VERIFIED chip, no ticker, no
+ * rail, no lane, no row of its own. The Reference lists such brands.
+ */
+export function ownerEstablished(r: { expression: Expression } | null | undefined): r is { expression: Exclude<Expression, "unresolved"> } {
+  return !!r && r.expression !== "unresolved";
+}
+
 /** Can this brand be bought, in any form, today? Direct and diluted only — an
  *  IPO in preparation is a watch item, not an exposure. */
 export function isTradable(e: Expression | null | undefined): boolean {
@@ -138,9 +148,7 @@ export function railShadow(e: Expression | null | undefined): string {
       ? "var(--tradable-mark)"
       : e === "ipo_pending"
         ? "color-mix(in srgb, var(--tradable-mark) 45%, transparent)"
-        : e === "unresolved"
-          ? "var(--caution-mark)"
-          : "var(--border)";
+        : "var(--border)";
   return `inset 3px 0 0 0 ${colour}`;
 }
 

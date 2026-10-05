@@ -47,16 +47,6 @@ export function ShareBar({ share, prior, tradable = false, label, className = ""
   );
 }
 
-/** Amber, always: a chip exists to say this read is situationally weak. */
-export function CautionChip({ label, title }: { label: string; title?: string }) {
-  return (
-    <span title={title} className="inline-block whitespace-nowrap rounded border border-caution-mark bg-caution-tint px-1 text-micro font-semibold text-caution">
-      {label}
-      {title && <span className="sr-only">: {title}</span>}
-    </span>
-  );
-}
-
 /**
  * A titled section that can fold shut — open by default where there is room
  * (the lg table), shut on a phone, where the driver card is already long. The
