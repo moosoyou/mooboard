@@ -25,6 +25,7 @@ import {
   quarterName,
   readsAs,
   rowModel,
+  tabHasCaution,
   concentrationRows,
   nowcastCell,
   sparkGeometry,
@@ -45,6 +46,7 @@ import { CompanyName } from "./ReferenceLinks";
 import { CompanyHistoryView } from "./CompanyHistoryView";
 import { Fold } from "./SignalBits";
 import type { LinkProps } from "./links";
+import { COMPANIES_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
@@ -166,8 +168,6 @@ function LatestPeriod({ companyLink, onSelect }: { companyLink: (id: HistoryComp
   );
 }
 
-/** The one line the tab body shows when it cannot load at all: neutral, no error text. */
-export const COMPANIES_UNAVAILABLE = "The Companies view is not available right now.";
 
 function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; companyLink: (id: HistoryCompanyId) => LinkProps; onSelect?: (symbol: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -291,8 +291,13 @@ function Legend({ data }: { data: CompaniesPayload }) {
         not compared (domestic, overseas plants, no export region)
       </span>
       <span>
-        <span className={MOVEMENT_TONE.up.text}>green</span> / <span className={MOVEMENT_TONE.down.text}>red</span>: direction of a difference ·{" "}
-        <span className="text-caution">amber</span>: a caution about the figure beside it
+        <span className={MOVEMENT_TONE.up.text}>green</span> / <span className={MOVEMENT_TONE.down.text}>red</span>: direction of a difference
+        {tabHasCaution(data.companies) && (
+          <>
+            {" · "}
+            <span className="text-caution">amber</span>: a caution about the figure beside it
+          </>
+        )}
       </span>
     </p>
   );
@@ -622,17 +627,21 @@ const MAPPING_WORD: Record<LineFold["mapping"], string> = {
 };
 
 /**
- * The mapping word as a chip — one neutral outline for every mapping
- * (composite, approximate, partial, proxy, direct), here and on the 10-year
- * card: each is a sum or a stand-in of read data, labelled for what it is,
- * with the definition as its tooltip. The one must-not-miss caution — a
- * company whose WHOLE comparison rests on composites — is the row's amber
- * "Composite only" chip.
+ * The mapping word as a chip, with the definition as its tooltip. Every
+ * mapping is a sum or a stand-in of read data, labelled for what it is; the
+ * COMPOSITE chip wears amber (here and on the 10-year card) — a situational
+ * caution about a complete comparison that a reader must not miss: the
+ * comparator sums several export regions in undisclosed proportions, so its
+ * own country mix stands in for the company's. The others are neutral.
  */
 function MappingChip({ l }: { l: LineFold }) {
   if (l.mapping === "none") return null;
+  const composite = l.mapping === "composite";
   return (
-    <span title={l.mappingNote} className="inline-block rounded border border-border px-1 text-micro text-text-faint">
+    <span
+      title={l.mappingNote}
+      className={`inline-block rounded border px-1 text-micro ${composite ? "border-caution-mark bg-caution-tint font-semibold text-caution" : "border-border text-text-faint"}`}
+    >
       {MAPPING_WORD[l.mapping]}
     </span>
   );
@@ -1099,7 +1108,8 @@ function StockDetail({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
       <p className="mt-1 text-micro text-text-faint">
         Split-adjusted closes, not dividend-adjusted{s.asOf ? `; as of the ${niceDate(s.asOf)} close` : ""}.
       </p>
-      {s.spark?.startNote && <p className="mt-0.5 text-micro text-text-faint">{s.spark.startNote.text}</p>}
+      {/* A line drawn from a ±30% break is a caution about the drawn line (amber); a later first close is neutral. */}
+      {s.spark?.startNote && <p className={`mt-0.5 text-micro ${s.spark.startNote.caution ? "text-caution" : "text-text-faint"}`}>{s.spark.startNote.text}</p>}
     </div>
   );
 }

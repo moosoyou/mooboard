@@ -79,6 +79,12 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  */
 export const SMALL_BASE_USD = 1_000_000;
 
+/**
+ * The small-base bar as a method fact, printed once under each table whose
+ * change cells it can blank — what the number is, not a caveat on a cell.
+ */
+export const SMALL_BASE_RULE = `YoY is shown where the year-earlier base averages $${SMALL_BASE_USD / 1e6}mn a month or more.`;
+
 /** A cell whose latest vintage differs from its first BANKED vintage by more
  *  than this is flagged as revised. The first banked vintage is the first read
  *  this store holds — for a month loaded by the initial backfill, that read,

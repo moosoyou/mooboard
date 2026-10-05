@@ -400,6 +400,14 @@ export const UNIT_VALUE_ROWS: SeriesKey[] = ["WORLD", ...BLOCK_SLOTS];
 /** A bucket pools more customs lines than this → its $/kg is mostly product mix. */
 export const MAX_UNIT_VALUE_LINES = 2;
 
+/**
+ * Whether a series of `lines` customs lines may print a $ per kg: at most
+ * MAX_UNIT_VALUE_LINES. A $/kg pooled over more lines moves mostly with
+ * product mix, so the board does not print one — not in a headline, not in a
+ * chart's readout (the Reference says so, from this same constant).
+ */
+export const unitValueOffered = (lines: number): boolean => lines > 0 && lines <= MAX_UNIT_VALUE_LINES;
+
 export type UnitWhy = Why | "weight_missing";
 
 export interface UnitValueRow {

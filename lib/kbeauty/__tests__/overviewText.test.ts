@@ -469,10 +469,11 @@ describe("what changed since you last looked", () => {
       JP: { days: days("2026-09-25", "2026-09-29", () => 10) },
     });
 
-    it("counts the captures banked after the reader looked — the morning's included — and never names a market with fewer", () => {
+    it("counts the captures banked after the reader looked — the morning's included — 'up to' when the markets differ", () => {
       expect(shelfChangeLines(null, SINCE)).toEqual([]);
-      // 30 Sep 00:56 KST: the 30 Sep capture (07:00) is new.
-      expect(shelfChangeLines(h, SINCE)).toEqual([{ source: "shelf", text: "Amazon: 2 new daily captures through 1 Oct." }]);
+      // 30 Sep 00:56 KST: the 30 Sep capture (07:00) is new. Germany has one of the two, Japan none: the
+      // largest count is not every market's, so it reads "up to" — never "2" as if every market had two.
+      expect(shelfChangeLines(h, SINCE)).toEqual([{ source: "shelf", text: "Amazon: up to 2 new daily captures through 1 Oct." }]);
       expect(shelfChangeLines(h, "2026-09-30T23:30:00Z")).toEqual([{ source: "shelf", text: "Amazon: no new daily capture (latest 1 Oct)." }]);
       const all = ledger("2026-09-25", "2026-10-01", { US: { days: days("2026-09-25", "2026-10-01", () => 1) } });
       expect(shelfChangeLines(all, "2026-09-30T00:00:00Z")[0].text).toBe("Amazon: 1 new daily capture through 1 Oct.");

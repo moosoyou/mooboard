@@ -14,6 +14,7 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { LATEST_PAIR_VIEWS, SHELF_VIEWS, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
+import { LADDERS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
  * Shelf — every shelf view as one tab.
@@ -96,8 +97,6 @@ export function ShelfPanel({
   );
 }
 
-/** The one line a Today or Movement view that cannot load shows: neutral, no error text. */
-export const LADDERS_UNAVAILABLE = "The Amazon ladders could not be loaded.";
 
 /**
  * "6 marketplaces · 5 Oct · JP 4 Oct": the newest capture date, and each

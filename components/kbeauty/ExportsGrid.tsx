@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
+import { SMALL_BASE_RULE, gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
@@ -105,7 +105,9 @@ export function ExportsGrid({
                     const cell = cells.get(`${d.key}|${c.key}`);
                     const sel = picked?.dest === d.key && picked.bucket === c.key;
                     return (
-                      <td key={c.key} className={`p-0 align-middle ${cell?.movement ? MOVEMENT_TONE[cell.movement].tint : ""} ${c.key === "total" ? "border-l border-border-strong" : ""}`}>
+                      // A cell with no rate keeps the panel's own fill: any grey would read as "flat" (the legend's grey). Why it has
+                      // no rate is the method line under the table (SMALL_BASE_RULE), not a mark on the cell.
+                      <td key={c.key} className={`p-0 align-middle ${cell?.movement ? MOVEMENT_TONE[cell.movement].tint : "bg-panel"} ${c.key === "total" ? "border-l border-border-strong" : ""}`}>
                         {cell ? (
                           <button
                             type="button"
@@ -142,6 +144,7 @@ export function ExportsGrid({
         <span>
           <b className="font-bold text-text-dim">bold</b> = |YoY| ≥ 25%
         </span>
+        <span>{SMALL_BASE_RULE}</span>
       </p>
     </>
   );

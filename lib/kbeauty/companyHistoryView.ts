@@ -31,7 +31,9 @@ import { monthLabel, monthsSoFarLabel, type Period } from "./tradePeriods";
  *    in the market line;
  *  · facts about the filings stay, drawn neutral: declared events as lettered
  *    markers under the axis, the run divider, the end-of-disclosure marker;
- *  · the axis starts at the first quarter compared on any drawn line;
+ *  · the axis starts at the comparable span the lines' summaries count from,
+ *    so quarters before the first comparison are gaps like any other and the
+ *    card has one "since";
  *  · the y-domain is read off like-for-like points only, clipped at ±150%,
  *    with a labelled arrow at the edge for anything beyond.
  */
@@ -262,14 +264,17 @@ export interface ChartModel {
 
 /**
  * The quarters on the x-axis, shared by every drawn line of a view so the
- * frame does not move when the reader switches lines: from the first quarter
- * COMPARED on any of them to the newest quarter filed — or, in single-quarter
- * mode, the quarter the export months have reached. Empty when no drawn line
- * has a compared point: then there is no chart (and no basis toggle for it).
+ * frame does not move when the reader switches lines: from the start of the
+ * comparable span (the "since" the line's own summary counts from) to the
+ * newest quarter filed — or, in single-quarter mode, the quarter the export
+ * months have reached. A quarter before the first comparison is a gap like
+ * any other, so the whole span shows and the card has one "since". Empty when
+ * no drawn line has a compared point: then there is no chart (and no basis
+ * toggle for it).
  */
 export function chartDomain(view: HistoryViewFold, m: HistoryMeasure): string[] {
-  const lines = drawnLines(view);
-  const since = lines.map((l) => l.counts[m].firstCompared).filter((x): x is string => !!x && Q_RE.test(x));
+  const lines = drawnLines(view).filter((l) => !!l.counts[m].firstCompared);
+  const since = lines.map((l) => l.counts[m].since ?? l.counts[m].firstCompared).filter((x): x is string => !!x && Q_RE.test(x));
   if (!since.length) return [];
   let to = -Infinity;
   for (const l of lines) {
@@ -517,6 +522,17 @@ export function lineEvents(f: Pick<CompanyHistoryFold, "events">, line: HistoryL
   return f.events.filter((e) => e.lines.some((s) => ids.has(s))).sort((a, b) => withholds(b) - withholds(a) || b.number - a.number);
 }
 
+/**
+ * A declared event that does not break the line — a note: outside this line's
+ * perimeter (a subsidiary on a parent-only basis), or immaterial — is tagged
+ * as such wherever it is listed or read out, so a compared quarter beside it
+ * never looks like the like-for-like rule was broken. Null for a break.
+ */
+export const NOT_A_BREAK = "noted, not a break";
+export function eventTag(e: Pick<HistoryEventFold, "effect" | "window">): string | null {
+  return e.effect === "withhold" && e.window ? null : NOT_A_BREAK;
+}
+
 /** The card shows this many of a line's breaks on a phone, and this many from `md`; the rest are in Reference. */
 export const BREAKS_SHOWN = { phone: 2, wide: 4 } as const;
 
@@ -641,7 +657,7 @@ export function readout(
   }
   for (const mk of s.markers) {
     const e = f.events.find((x) => x.id === mk.id);
-    if (e) parts.push({ text: `${mk.marker} · ${e.label}`, tone: "faint" });
+    if (e) parts.push({ text: `${mk.marker} · ${e.label}${eventTag(e) ? ` (${eventTag(e)})` : ""}`, tone: "faint" });
   }
   return { head, parts };
 }

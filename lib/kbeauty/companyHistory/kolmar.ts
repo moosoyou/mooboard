@@ -257,7 +257,7 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2019-Q4", to: "2020-Q3" },
       label: "Toothpaste moved into parent cosmetics (restated from 9M19)",
-      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all Korea-located customers). The line excludes it to 3Q19 and includes it from 4Q19, so comparisons spanning the boundary are not compared.",
+      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all Korea-located customers). The line excludes it to 3Q19 and includes it from 4Q19, so no comparison spans the boundary.",
       size: "Restatement deltas: 9M19 +₩16.5bn, FY2019 +₩23.4bn, 1Q20 +₩6.7bn, H1 2020 +₩13.5bn (toothpaste revenue itself is never disclosed)",
       source: `${DART("20201116002013")} II footnote 주3; ${DART("20210318001200")} separate note 27`,
     },

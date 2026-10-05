@@ -335,7 +335,7 @@ export interface HistoryCounts {
   small: number;
   /** The first quarter of the comparable span. */
   since: string | null;
-  /** The first quarter compared — the clocks' "since" and the axis start. */
+  /** The first quarter compared (the axis and the clocks' "since" start at `since`, the span). */
   firstCompared: string | null;
   /** The four newest COMPARED points, oldest first. */
   latestFour: { q: string; label: string; diffPp: number }[];
@@ -1096,10 +1096,12 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     const lines = view.lines.map((l) => foldLine(ctx, view, l));
     for (const l of lines) gaps.push(...l.gaps);
     const folds = lines.map((l) => l.fold);
-    // "since" is the first quarter compared on any drawn line of the view.
+    // "since" is the start of the comparable span of the drawn lines that have a
+    // compared quarter — the quarter the chart's axis starts at and each line's
+    // summary ("Compared: k of n quarters since …") counts from: one anchor per card.
     const since = folds
-      .filter((l) => l.compared && l.comparator.link !== "none" && !l.listedOnly)
-      .map((l) => l.counts.quarter.firstCompared)
+      .filter((l) => l.compared && l.comparator.link !== "none" && !l.listedOnly && !!l.counts.quarter.firstCompared)
+      .map((l) => l.counts.quarter.since ?? l.counts.quarter.firstCompared)
       .filter((x): x is string => !!x)
       .sort()[0];
     const header = [

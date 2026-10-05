@@ -21,8 +21,8 @@ import { breadthLine, companiesText, demandText } from "../overviewText";
 import { INCUMBENCY_MIN_SPAN } from "../shelfConcentration";
 import * as signalsText from "../signalsText";
 import { breadthText, unitValueText } from "../signalsText";
-import { SMALL_BASE_USD, UNWEIGHED_MAX, buildTradePayload } from "../trade";
-import { MIN_READABLE_SLOTS, breadthAt, contributions, unitValueBasisReason, unitValueSplit } from "../tradeBreadth";
+import { SMALL_BASE_RULE, SMALL_BASE_USD, UNWEIGHED_MAX, buildTradePayload } from "../trade";
+import { MIN_READABLE_SLOTS, breadthAt, contributions, unitValueBasisReason, unitValueOffered, unitValueSplit } from "../tradeBreadth";
 import { CODE_SPLITS } from "../tradeCodes";
 import { monthLabel } from "../tradePeriods";
 import * as tradeView from "../tradeView";
@@ -116,10 +116,41 @@ describe("the face's source carries no incomplete-data placeholder", () => {
     for (const k of ["demandChips", "shelfChips", "brandsChips", "companiesChips"]) expect(Object.keys(overviewText), k).not.toContain(k);
   });
 
+  it("keeps amber where it marks a caution about a complete figure (rule 7): the composite chip on both cards, the ±30% start note", () => {
+    for (const f of ["CompaniesPanel.tsx", "CompanyHistoryView.tsx"]) {
+      const src = fs.readFileSync(path.join(DIR, f), "utf8");
+      expect(src, f).toMatch(/const composite = [^;]*=== "composite";[\s\S]{0,240}composite \? "border-caution-mark bg-caution-tint font-semibold text-caution" : "border-border text-text-faint"/);
+    }
+    expect(fs.readFileSync(path.join(DIR, "CompaniesPanel.tsx"), "utf8")).toMatch(/startNote\.caution \? "text-caution" : "text-text-faint"/);
+  });
+
+  it("prints a $ per kg only for a series of at most two customs lines, and no clause whose figure is missing", () => {
+    expect([0, 1, 2, 3, 33].map(unitValueOffered)).toEqual([false, true, true, false, false]);
+    const panel = stripComments(fs.readFileSync(path.join(DIR, "ExportsPanel.tsx"), "utf8"));
+    // The headline's volume is tonnes only — the all-cosmetics $/kg pools 33 lines.
+    expect(panel).not.toMatch(/formatPerKg\(h\.perKg\)/);
+    expect(panel).toMatch(/\{h\.kg != null && \(/);
+    expect(panel).toMatch(/\{h\.ytd\.value != null && \(/);
+    const chart = stripComments(fs.readFileSync(path.join(DIR, "ExportsSeriesChart.tsx"), "utf8"));
+    expect(chart).toMatch(/perKgShown=\{unitValueOffered\(lines\)\}/);
+    expect(chart).not.toMatch(/`\$\{formatTonnes\(p\.kg\)\} · \$\{formatPerKg\(p\.perKg\)\}`/);
+    expect(fs.readFileSync(path.join(DIR, "ExportsDevices.tsx"), "utf8")).toMatch(/lines=\{1\}/);
+  });
+
+  it("states the small-base bar once under each table it can blank, and gives a cell with no rate the panel's fill", () => {
+    expect(SMALL_BASE_RULE).toBe("YoY is shown where the year-earlier base averages $1mn a month or more.");
+    expect(SMALL_BASE_RULE).not.toMatch(INCOMPLETE);
+    for (const f of ["ExportsGrid.tsx", "ExportsDevices.tsx"]) expect(fs.readFileSync(path.join(DIR, f), "utf8"), f).toMatch(/\{SMALL_BASE_RULE\}/);
+    expect(fs.readFileSync(path.join(DIR, "ExportsGrid.tsx"), "utf8")).toMatch(/cell\?\.movement \? MOVEMENT_TONE\[cell\.movement\]\.tint : "bg-panel"/);
+  });
+
   it("gives every section that fails to load one neutral line, and no setup hint outside development", () => {
-    const exportsPanel = fs.readFileSync(path.join(DIR, "ExportsPanel.tsx"), "utf8");
-    expect(exportsPanel).toMatch(/"The export series could not be loaded\."/);
-    expect(fs.readFileSync(path.join(DIR, "CompaniesPanel.tsx"), "utf8")).toMatch(/"The Companies view is not available right now\."/);
+    // The words live once, in lib/kbeauty/unavailable.ts (pinned in unavailable.test.ts); the tabs import them.
+    const lines = fs.readFileSync(path.join(__dirname, "../unavailable.ts"), "utf8");
+    expect(lines).toMatch(/"The export series could not be loaded\."/);
+    expect(lines).toMatch(/"The Companies view is not available right now\."/);
+    expect(fs.readFileSync(path.join(DIR, "ExportsPanel.tsx"), "utf8")).toMatch(/\{EXPORTS_UNAVAILABLE\}/);
+    expect(fs.readFileSync(path.join(DIR, "CompaniesPanel.tsx"), "utf8")).toMatch(/\{COMPANIES_UNAVAILABLE\}/);
     expect(fs.readFileSync(path.join(DIR, "CompanyHistoryView.tsx"), "utf8")).toMatch(/10-year view could not be loaded\./);
   });
 });

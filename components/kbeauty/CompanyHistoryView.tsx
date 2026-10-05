@@ -16,6 +16,7 @@ import {
   drawnLines,
   eventDate,
   eventHeadline,
+  eventTag,
   lineEvents,
   lineShort,
   listDates,
@@ -33,6 +34,7 @@ import { CompanyName, useReferenceApi } from "./ReferenceLinks";
 import { GrowthPairChart } from "./GrowthPairChart";
 import { HistoryTable } from "./HistoryTable";
 import { Toggle } from "./ExportsBits";
+import { historyCardUnavailable } from "@/lib/kbeauty/unavailable";
 import type { LinkProps } from "./links";
 
 /**
@@ -54,8 +56,9 @@ import type { LinkProps } from "./links";
  * and why, is the Reference's Long-run disclosure — the one place that says
  * what the board leaves out.
  *
- * HUE: blue only on the ticker; green/red only on a difference. Event
- * markers, mapping chips and every standing note are neutral.
+ * HUE: blue only on the ticker; green/red only on a difference; amber only
+ * on a composite mapping chip (a caution about a complete comparison). Event
+ * markers, the other mapping chips and every standing note are neutral.
  */
 
 export function CompanyHistoryView({
@@ -168,6 +171,7 @@ function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect
         </div>
 
         {line && <LineBody f={f} view={view} line={line} measure={measure} domain={domain} />}
+        {offered.length === 0 && <NotDrawn data={data} f={f} view={view} />}
 
         <section className="mt-4 border-t border-border pt-3">
           {f.notes.length > 0 && (
@@ -238,13 +242,19 @@ function CardHeader({ f, view, onSelect }: { f: CompanyHistoryFold; view: Histor
 }
 
 /**
- * The mapping word as a chip, Release 1's vocabulary — one neutral outline for
- * every mapping, as on the Companies driver card; the definition is the title.
+ * The mapping word as a chip, Release 1's vocabulary, as on the Companies
+ * driver card; the definition is the title. A composite comparator wears
+ * amber — a caution about a complete comparison (several regions summed in
+ * undisclosed proportions); every other mapping is a neutral outline.
  */
 function MappingChip({ line }: { line: HistoryLineFold }) {
   if (line.comparator.link === "none") return null;
+  const composite = line.comparator.mapping === "composite";
   return (
-    <span title={line.mappingNote ?? undefined} className="inline-block rounded border border-border px-1 text-micro text-text-faint">
+    <span
+      title={line.mappingNote ?? undefined}
+      className={`inline-block rounded border px-1 text-micro ${composite ? "border-caution-mark bg-caution-tint font-semibold text-caution" : "border-border text-text-faint"}`}
+    >
       {line.comparator.mapping}
     </span>
   );
@@ -311,6 +321,31 @@ function LineBody({
   );
 }
 
+/**
+ * No line can be drawn. When that is because a feed did not load (the export
+ * series, or USD/KRW), the card says so in one neutral line — never an empty
+ * shell — and keeps each comparable line's revenue AS FILED, which needs
+ * neither feed's comparison: complete facts from the filings.
+ */
+function NotDrawn({ data, f, view }: { data: CompanyHistoryPayload; f: CompanyHistoryFold; view: HistoryViewFold }) {
+  const why = historyCardUnavailable(data);
+  if (!why) return null;
+  const lines = view.lines.filter((l) => l.comparator.link !== "none" && !l.listedOnly && l.quarters.some((p) => p.krwMn != null));
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-data text-text-dim">{why}</p>
+      {lines.map((l) => (
+        <details key={l.id} className="rounded border border-border px-3 py-2">
+          <summary className="cursor-pointer text-micro font-semibold uppercase tracking-wider text-text-faint hover:text-text-dim">
+            {lineShort(l.label)} · revenue as filed
+          </summary>
+          <HistoryTable fold={f} line={l} measure="quarter" companyOnly caption={`${f.name}, ${l.label}: quarter by quarter, as filed`} />
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function Stat({ b }: { b: StatBox }) {
   return (
     <div className="min-w-0 rounded border border-border px-2 py-1.5">
@@ -342,6 +377,7 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
               <span className="min-w-0 text-text-dim">
                 <span className="num text-text-faint">{e.number}. </span>
                 <span className="num">{eventDate(e)}</span> · <span className="text-text">{eventHeadline(e)}</span>
+                {eventTag(e) && <span className="text-text-faint"> · {eventTag(e)}</span>}
                 {src.href && (
                   <>
                     {" · "}

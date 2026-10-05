@@ -20,6 +20,7 @@ import type { Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, markTone } from "@/lib/kbeauty/signal";
 import { BrandList, CompanyName } from "./ReferenceLinks";
 import { ShelfConcentration } from "./ShelfConcentration";
+import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
  * Shelf history — longevity and trend over the banked window (the last 180
@@ -68,8 +69,6 @@ const nice = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const label = (m: string) => MARKET_LABEL[m] ?? m;
 
-/** The one line the History view shows when it cannot load at all: neutral, no error text. */
-export const HISTORY_UNAVAILABLE = "The shelf history could not be loaded.";
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
 /** A listing's title without its brand prefix, whatever the brand's word count. */

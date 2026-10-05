@@ -94,6 +94,25 @@ export function laneSpanText(l: Pick<LaneRead, "span">): string {
   return l.span.full ? "the last 30 days" : `${dayMonthLabel(l.span.from)} – ${dayMonthLabel(l.span.to)}`;
 }
 
+/** Calendar days from `from` to `to`, both counted. */
+const calendarDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/**
+ * What a lane's share is taken over, worded by what it is. The share is the
+ * company's slot-days ÷ attributed K-brand slot-days on the days READ, so it
+ * is "over the last 30 days" only when every day of the span was read;
+ * otherwise it is "on the 28 days read in the last 30" — the definition of the
+ * number, never a 28-day figure printed as a 30-day one.
+ */
+export function laneShareSpanText(l: Pick<LaneRead, "span" | "days">): string {
+  const length = calendarDays(l.span.from, l.span.to);
+  const all = l.days >= length;
+  if (l.span.full) return all ? `over the last ${length} days` : `on the ${l.days} days read in the last ${length}`;
+  const from = dayMonthLabel(l.span.from);
+  const to = dayMonthLabel(l.span.to);
+  return all ? `over ${from} – ${to}` : `on the ${l.days} days read from ${from} to ${to}`;
+}
+
 /**
  * The card's sentence for the company's largest lane — or, for a company with
  * no slot-day on any lane, that fact, only when every ladder was read
@@ -112,7 +131,7 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =
-    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slots over ${laneSpanText(l)}, ` +
+    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slots ${laneShareSpanText(l)}, ` +
     `across ${listingsPhrase(l)} (${l.durable} durable)${topListingClause(l)}.`;
   return { text, limit, notes };
 }

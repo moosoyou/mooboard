@@ -119,6 +119,25 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(companyShelfText("APR Corp", "brand", short).text).toMatch(/^On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over 10 Sep – 29 Sep, /);
   });
 
+  it("words a share taken on fewer days than the span as what it is — never 'the last 30 days'", () => {
+    // Two failed reads inside the 30-day window: the share is a mean over the 28 days read.
+    const gappy = ledgerOf(FROM, TO, { US: (d) => (d === "2026-09-15" || d === "2026-09-16" ? null : usDay(d)), UK: usDay });
+    const read = companyShelf({ beauty: gappy }, { companyId: "apr", ticker: "278470.KS" });
+    const lane = read.lanes.find((l) => l.market === "US")!;
+    expect(lane.span.full).toBe(true);
+    expect(lane.days).toBe(28);
+    const text = companyShelfText("APR Corp", "brand", { ...read, lanes: [lane] }).text!;
+    expect(text).toMatch(/^On Amazon US · Beauty, APR Corp held \d+% of attributed K-brand slots on the 28 days read in the last 30, /);
+    expect(text).not.toMatch(/over the last 30 days/);
+    // A shorter lane with a gap: its own span, and the days read inside it.
+    const shortGappy = companyShelf(
+      { beauty: ledgerOf("2026-09-10", TO, { US: (d) => (d === "2026-09-15" ? null : usDay(d)), UK: usDay }) },
+      { companyId: "apr", ticker: "278470.KS" },
+    );
+    const sl = shortGappy.lanes.find((l) => l.market === "US")!;
+    expect(companyShelfText("APR Corp", "brand", { ...shortGappy, lanes: [sl] }).text).toMatch(/slots on the 19 days read from 10 Sep to 29 Sep, /);
+  });
+
   it("carries Amorepacific's standing note on the Holdings brands", () => {
     const am = companyShelf({ beauty: ROOT }, { companyId: "amorepacific", ticker: "090430.KS" });
     expect(companyShelfText("Amorepacific", "brand", am).notes[0]).toMatch(/^Innisfree and Etude belong to Amorepacific Holdings \(002790\.KS\) and are not counted here/);

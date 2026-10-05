@@ -19,7 +19,7 @@ import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/k
 import { FX_SYMBOL, fxPeriodAverage, type FxAverage } from "@/lib/kbeauty/fx";
 import { publishedKrxHolidays } from "@/lib/kbeauty/krxHolidays";
 import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
-import { COSMETICS_CODES } from "@/lib/kbeauty/tradeCodes";
+import { ALL_TRADE_CODES } from "@/lib/kbeauty/tradeCodes";
 import { addMonths, expectedLatest, kstDate, monthsBetween } from "@/lib/kbeauty/tradePeriods";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
 import { readTradeCells, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
@@ -265,7 +265,11 @@ async function trackRecord(date: string, quarter: string | undefined, now: Date)
   if (date > today) return NextResponse.json({ error: `asOf ${date} is after today (${today} KST)` }, { status: 400 });
   let vintages;
   try {
-    vintages = await readTradeVintages({ periods: trackRecordMonths(date, quarter), codes: COSMETICS_CODES });
+    // Every line, the device line included: the board month as of `date` is
+    // decided on World and every named partner × every line (trade.ts
+    // `boardMonth`), exactly as the board decided it that day. A cosmetics-only
+    // read has no device cells, so no month would ever be complete.
+    vintages = await readTradeVintages({ periods: trackRecordMonths(date, quarter), codes: ALL_TRADE_CODES });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const status = NOT_PROVISIONED.test(message) ? 503 : 500;

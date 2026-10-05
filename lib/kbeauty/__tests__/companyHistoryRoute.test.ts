@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EXPORTS_UNAVAILABLE, FX_UNAVAILABLE, historyCardUnavailable } from "../unavailable";
 import { NextRequest } from "next/server";
 import { COMPANY_HISTORY_CACHE_CONTROL, COMPANY_HISTORY_FAILED_CACHE_CONTROL, COMPANY_HISTORY_PARTIAL_CACHE_CONTROL, companyHistoryCacheControl } from "../cachePolicy";
 import { FX_HISTORY_FROM } from "../fx";
@@ -143,6 +144,10 @@ describe("company-history route", () => {
     expect(rev.counts.quarter).toMatchObject({ n: 32, since: "2018-Q3", unread: 28, fxMissing: 0 });
     // Nothing compared: the header names the filings alone.
     expect(body.history.views[0].header).toBe("filings through 2Q26");
+    // The card is never an empty shell: one neutral line names the feed, and the revenue as filed stays.
+    expect(historyCardUnavailable(body)).toBe(EXPORTS_UNAVAILABLE);
+    expect(rev.comparator.link).not.toBe("none");
+    expect(rev.quarters.filter((p: { krwMn: number | null }) => p.krwMn != null).length).toBeGreaterThan(30);
   });
 
   it("keeps Amorepacific's comparison span at 4Q17 when the store cannot be read — no pre-bank quarter called 'not read'", async () => {
@@ -174,6 +179,10 @@ describe("company-history route", () => {
     const summary: string = body.history.views[0].lines[0].text.summary;
     expect(summary).toBe("Compared: 0 of 35 quarters since 4Q17.");
     expect(summary).not.toMatch(/not read/);
+    // With every quarter's USD/KRW withheld, the card says USD/KRW did not load (the exports did).
+    expect(body.exports.latestBanked).not.toBeNull();
+    expect(body.fx.withheld).toBe(body.fx.periods);
+    expect(historyCardUnavailable(body)).toBe(FX_UNAVAILABLE);
   });
 
   it("answers 400 without a company and 404 for one with no ten-year view, uncached", async () => {

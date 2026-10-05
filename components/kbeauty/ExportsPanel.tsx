@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { TradeError, useTrade, type TradePayload } from "@/lib/kbeauty/useTrade";
 import { EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
 import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
-import { formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
+import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { exportsLede, formatMeasure, headline, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
 import { gridWindow } from "@/lib/kbeauty/trade";
@@ -16,6 +16,7 @@ import { ExportsMixShift } from "./ExportsMixShift";
 import { ExportsSeasonal } from "./ExportsSeasonal";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { ExportsUnitValue } from "./ExportsUnitValue";
+import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
  * Exports — Korean cosmetics exports by destination, monthly, from Korea
@@ -65,8 +66,6 @@ const VIEW_OPTIONS: { key: View; label: string }[] = [
  */
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
-/** The one line a tab that cannot load at all shows: neutral, no error text. */
-export const EXPORTS_UNAVAILABLE = "The export series could not be loaded.";
 
 export function ExportsPanel({ maint = false }: { maint?: boolean }) {
   // The whole bank (from 2016-09), so the breadth count runs from its first
@@ -165,6 +164,8 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
   // A picked cell survives a basis change only if that basis has the bucket.
   const pickedSeries = picked ? cube.series[picked.dest]?.[picked.bucket] : undefined;
   const pickedLabel = picked ? `${data.destinations.find((d) => d.key === picked.dest)?.label ?? picked.dest} · ${bucketLabel(cube, picked.bucket)}` : "";
+  // The picked series' customs lines: its $/kg is printed only for a bucket of at most two.
+  const pickedLines = picked ? (picked.bucket === "total" ? cube.buckets.reduce((n, b) => n + b.codes.length, 0) : (cube.buckets.find((b) => b.key === picked.bucket)?.codes.length ?? Infinity)) : Infinity;
 
   return (
     <>
@@ -211,7 +212,7 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
                 Close
               </button>
             </div>
-            <ExportsSeriesChart series={pickedSeries} periods={periods} view={view} measure={measure} label={pickedLabel} barsHeight={130} />
+            <ExportsSeriesChart series={pickedSeries} periods={periods} view={view} measure={measure} label={pickedLabel} barsHeight={130} lines={pickedLines} />
           </div>
         )}
       </section>
@@ -398,16 +399,19 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
     <>
       <div className={`grid grid-cols-2 gap-2 ${tiles.length >= 4 ? "lg:grid-cols-4" : tiles.length === 3 ? "lg:grid-cols-3" : ""}`}>{tiles}</div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label text-text-faint">
-        <span>
-          <b className="font-semibold text-text-dim">YTD</b> ({range(`${h.period.slice(0, 4)}-01`, h.period)}) <span className="num text-text">{formatMeasure(h.ytd.value, measure)}</span>
-          {h.ytd.delta.pct != null && (
-            <>
-              {" "}
-              · <DeltaText d={h.ytd.delta} label="YoY" />
-              {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
-            </>
-          )}
-        </span>
+        {/* Each clause only when its figure is there: a formatter's "—" never reaches the face. */}
+        {h.ytd.value != null && (
+          <span>
+            <b className="font-semibold text-text-dim">YTD</b> ({range(`${h.period.slice(0, 4)}-01`, h.period)}) <span className="num text-text">{formatMeasure(h.ytd.value, measure)}</span>
+            {h.ytd.delta.pct != null && (
+              <>
+                {" "}
+                · <DeltaText d={h.ytd.delta} label="YoY" />
+                {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
+              </>
+            )}
+          </span>
+        )}
         {h.t12m.value != null && (
           <span>
             <b className="font-semibold text-text-dim">Trailing 12 months</b> <span className="num text-text">{formatMeasure(h.t12m.value, measure)}</span>
@@ -419,12 +423,12 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
             )}
           </span>
         )}
-        <span>
-          <b className="font-semibold text-text-dim">{shortMonth(h.period)} volume</b>{" "}
-          <span className="num">
-            {formatTonnes(h.kg)} · {formatPerKg(h.perKg)}
+        {/* Tonnes only: a $/kg pooled over every cosmetics line moves mostly with product mix (unitValueOffered). */}
+        {h.kg != null && (
+          <span>
+            <b className="font-semibold text-text-dim">{shortMonth(h.period)} volume</b> <span className="num">{formatTonnes(h.kg)}</span>
           </span>
-        </span>
+        )}
       </p>
     </>
   );

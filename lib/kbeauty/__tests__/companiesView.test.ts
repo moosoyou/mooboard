@@ -22,6 +22,7 @@ import {
   readsAs,
   regionsPhrase,
   rowCautions,
+  tabHasCaution,
   rowModel,
   shortLineLabel,
   sparkGeometry,
@@ -286,6 +287,26 @@ describe("row cautions — the one must-not-miss caution only", () => {
       prices: { result: null, failed: [] },
     });
     expect(rowCautions(p.companies[0]).map((c) => c.label)).toEqual(["Composite only"]);
+    expect(tabHasCaution(p.companies)).toBe(true);
+  });
+
+  it("explains amber in the legend only when the tab shows some: a composite chip, a composite-only row, a ±30% start", () => {
+    const parts = (lines: Parameters<typeof testDriver>[0]) =>
+      buildCompaniesPayload({
+        now: NOW,
+        drivers: [testDriver(lines)],
+        exports: { ctx: marketContext(syntheticCells("2025-01", "2026-08", GROWTH)), source: "banked", banner: null, state: "current", message: "", behind: false, readFailed: false },
+        fx: fxMap(),
+        prices: { result: null, failed: [] },
+      });
+    const direct = parts([line("a", ["JP"], 10_000, 12_000), line("korea", [], 10_000, 10_000)]);
+    expect(tabHasCaution(direct.companies)).toBe(false);
+    // One composite line beside a direct one: no row chip, but the line's chip is amber.
+    const mixed = parts([line("a", ["JP"], 10_000, 12_000), line("b", ["EU27", "UK"], 10_000, 11_000)]);
+    expect(rowCautions(mixed.companies[0])).toEqual([]);
+    expect(tabHasCaution(mixed.companies)).toBe(true);
+    // Live data has composites (APR, CLIO, Amorepacific), so the key stays there.
+    expect(tabHasCaution(FULL.companies)).toBe(true);
   });
 
   it("leaves a stale price's and a break-spanning period's excess out of the stock cell", () => {

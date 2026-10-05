@@ -6,6 +6,7 @@ import { formatPct, formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/t
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
 import { DeltaText, Swatch, useWidth } from "./ExportsBits";
 
 /**
@@ -42,6 +43,7 @@ export function ExportsSeriesChart({
   measure,
   label,
   barsHeight = 150,
+  lines = Infinity,
 }: {
   series: CellSeries;
   periods: Period[];
@@ -50,6 +52,8 @@ export function ExportsSeriesChart({
   /** What the series is, for the chart's accessible name. */
   label: string;
   barsHeight?: number;
+  /** The series' customs lines: its $ per kg is printed only when `unitValueOffered` (a pooled one is mostly mix). */
+  lines?: number;
 }) {
   const pts = useMemo(() => chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined), [series, periods, view, measure]);
   const [hover, setHover] = useState<number | null>(null);
@@ -65,7 +69,7 @@ export function ExportsSeriesChart({
 
   return (
     <div className="min-w-0">
-      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} />}
+      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} />}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
           <Plot pts={pts} w={w} H={H} barsHeight={barsHeight} view={view} measure={measure} hover={hover} focus={focus} setHover={setHover} label={label} />
@@ -260,8 +264,14 @@ function periodOf(p: ChartPoint): Period {
   return `${p.key}-12`;
 }
 
-function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean }) {
+function Readout({ p, view, measure, hovered, perKgShown }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean; perKgShown: boolean }) {
   const pop = view === "monthly" ? "MoM" : "QoQ";
+  // Each clause only when its figure is there — never a "—" — and $/kg only for a series of at most two lines.
+  const side =
+    measure === "usd"
+      ? [p.kg != null ? formatTonnes(p.kg) : null, perKgShown && p.perKg != null ? formatPerKg(p.perKg) : null]
+      : [p.usd != null ? formatUsd(p.usd) : null, p.kg != null ? formatTonnes(p.kg) : null];
+  const sideText = side.filter((x): x is string => !!x).join(" · ");
   return (
     <p className="num flex min-h-[1.4em] flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label" aria-live="polite">
       <b className="font-semibold text-text">
@@ -274,9 +284,7 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
           {p.pop && <DeltaText d={p.pop} label={pop} />}
           <DeltaText d={p.yoy} label="YoY" />
           {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
-          <span className="text-text-faint">
-            {measure === "usd" ? `${formatTonnes(p.kg)} · ${formatPerKg(p.perKg)}` : `${formatUsd(p.usd)} · ${formatTonnes(p.kg)}`}
-          </span>
+          {sideText && <span className="text-text-faint">{sideText}</span>}
         </>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}

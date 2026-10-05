@@ -548,8 +548,9 @@ describe("the templated sentences", () => {
     expect(LG.views[0].coverage).toBe("China and Other Asia accounted for 14.5% of H1 2026 revenue on this basis (₩469.2bn of ₩3,234.0bn).");
     // One line whose label is plural: the verb agrees whatever the label (live, 3 Oct: "Parent sales abroad was 7.2%").
     expect(KM.views[0].coverage).toBe("Parent sales abroad accounted for 7.2% of H1 2026 revenue on this basis (₩55.6bn of ₩773.4bn).");
-    // "since" is the first quarter compared on a drawn line (Other Asia, 1Q22), not the start of the span.
-    expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 1Q22");
+    // "since" is the start of the comparable span — the axis start and every summary's "since" — not the
+    // first compared quarter (Other Asia's 1Q22): one anchor on the card.
+    expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
     expect(line(KM, "parent_separate", "revenue").text.limit).toBe(
       "More than 92% of Kolmar's revenue goes to Korea-located brand owners, who do the exporting; its link to customs data is indirect by construction.",
     );

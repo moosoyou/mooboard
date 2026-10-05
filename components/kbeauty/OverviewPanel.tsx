@@ -61,6 +61,20 @@ import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { dayMonthLabel, monthLabel } from "@/lib/kbeauty/tradePeriods";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import {
+  CLOSES_UNAVAILABLE,
+  COMPANIES_UNAVAILABLE,
+  EXPORTS_UNAVAILABLE,
+  HISTORY_UNAVAILABLE,
+  LADDERS_UNAVAILABLE,
+  closesLoaded,
+  companiesLoaded,
+  exportsLoaded,
+  historyLoaded,
+  laddersLoaded,
+  tileSlot,
+  type TileSlot,
+} from "@/lib/kbeauty/unavailable";
 import { useCompanies } from "@/lib/kbeauty/useCompanies";
 import { useEquityIndex } from "@/lib/kbeauty/useEquityIndex";
 import { useLadders } from "@/lib/kbeauty/useLadders";
@@ -94,12 +108,14 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  * it. The arithmetic is lib/kbeauty/overview.ts, pinned by tests; this file
  * lays it out.
  *
- * FACTS ONLY. Five queries, five tiles: a tile whose feed failed, or that has
- * nothing complete to show, is left out entirely — no shell, no chip — and
- * the others still read. Within a tile, a figure whose inputs are incomplete
- * is left out. What the board leaves out, and why, is stated once, in the
- * Reference. The queries are the tabs' own (same keys), so opening a tab
- * after the Overview costs nothing.
+ * FACTS ONLY. Five queries, five tiles. A FAILED LOAD is not incomplete
+ * data (lib/kbeauty/unavailable.ts): a tile whose feed did not load keeps its
+ * slot and prints its tab's own neutral line, so the Overview never looks
+ * complete while a source is missing; a tile whose feed loaded with nothing
+ * complete to show is left out entirely — no shell, no chip. Within a tile, a
+ * figure whose inputs are incomplete is left out. What the board leaves out,
+ * and why, is stated once, in the Reference. The queries are the tabs' own
+ * (same keys), so opening a tab after the Overview costs nothing.
  *
  * HUE, as everywhere on the board: green/red only for movement (through
  * signal.ts, with its flat bands), blue only for a ticker you can buy; the
@@ -142,6 +158,16 @@ export function OverviewPanel({
     () => crossCheck(tradeData && demand ? { cube: tradeData.bases.all, periods: tradeData.periods, end: demand.lede.world.index } : null, markets),
     [tradeData, demand, markets],
   );
+  // Each slot: loading, a feed that did not load (its tab's line), shown, or left out.
+  const slot = {
+    companies: tileSlot(comp, companiesLoaded, !!(companies && companiesRa), COMPANIES_UNAVAILABLE),
+    exports: tileSlot(trade, exportsLoaded, !!(demand && demandRa && tradeData), EXPORTS_UNAVAILABLE),
+    shelf: tileSlot(history, historyLoaded, !!(markets && shelfRa), HISTORY_UNAVAILABLE),
+    brands: tileSlot(ladders, laddersLoaded, !!(brands && brandsRa), LADDERS_UNAVAILABLE),
+    stocks: tileSlot(eq, closesLoaded, !!(stocks && stocksRa), CLOSES_UNAVAILABLE),
+  };
+  // The cross-check needs both feeds; one that did not load is named, once.
+  const crossFailed = [slot.exports, slot.shelf].flatMap((x) => (x.state === "failed" ? [x.line] : []));
 
   // What the reader saw, for the next visit's change list. Only parts that
   // loaded are written; a part that failed keeps its previous snapshot.
@@ -164,7 +190,7 @@ export function OverviewPanel({
 
       <div className="grid gap-3 px-3 py-3 sm:px-4 md:grid-cols-2 xl:grid-cols-3">
         {/* ── Companies — the headline tile: outgrowing or lagging their markets ── */}
-        {(comp.isPending || companiesRa) && (
+        {slot.companies.state !== "omitted" && (
         <Tile
           kicker="Companies"
           source="revenue vs their markets"
@@ -173,8 +199,10 @@ export function OverviewPanel({
           open={go("companies")}
           openLabel="Companies"
         >
-          {comp.isPending ? (
+          {slot.companies.state === "pending" ? (
             <Pending what="filings, exports and closes" />
+          ) : slot.companies.state === "failed" ? (
+            <Unavailable slot={slot.companies} />
           ) : companies && companiesRa ? (
             <>
               <CompanyGroups r={companies} />
@@ -202,7 +230,7 @@ export function OverviewPanel({
         )}
 
         {/* ── Exports ── */}
-        {(trade.isPending || demandRa) && (
+        {slot.exports.state !== "omitted" && (
         <Tile
           kicker="Exports"
           source="Korea Customs, FOB USD"
@@ -211,8 +239,10 @@ export function OverviewPanel({
           open={go("exports")}
           openLabel="Exports"
         >
-          {trade.isPending ? (
+          {slot.exports.state === "pending" ? (
             <Pending what="the export series" />
+          ) : slot.exports.state === "failed" ? (
+            <Unavailable slot={slot.exports} />
           ) : demand && demandRa && tradeData ? (
             <>
               <Big value={formatUsd(demand.lede.world.usd)} sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`} />
@@ -226,7 +256,7 @@ export function OverviewPanel({
         )}
 
         {/* ── Shelf ── */}
-        {(history.isPending || shelfRa) && (
+        {slot.shelf.state !== "omitted" && (
         <Tile
           kicker="Shelf"
           source="Amazon Beauty · Top 100"
@@ -235,8 +265,10 @@ export function OverviewPanel({
           open={go("shelf", "history")}
           openLabel="Shelf · History"
         >
-          {history.isPending ? (
+          {slot.shelf.state === "pending" ? (
             <Pending what="the banked ladders" />
+          ) : slot.shelf.state === "failed" ? (
+            <Unavailable slot={slot.shelf} />
           ) : markets && shelfRa ? (
             <>
               <ShelfTable markets={markets.filter((m) => m.latest)} owners={owners} onSelect={onSelect} />
@@ -247,7 +279,7 @@ export function OverviewPanel({
         )}
 
         {/* ── Brands ── */}
-        {(ladders.isPending || brandsRa) && (
+        {slot.brands.state !== "omitted" && (
         <Tile
           kicker="Brands"
           source="latest pair of captures"
@@ -256,8 +288,10 @@ export function OverviewPanel({
           open={go("shelf", "movement")}
           openLabel="Shelf · Movement"
         >
-          {ladders.isPending ? (
+          {slot.brands.state === "pending" ? (
             <Pending what="the ladders" />
+          ) : slot.brands.state === "failed" ? (
+            <Unavailable slot={slot.brands} />
           ) : brands && brandsRa ? (
             <>
               <BrandsFigures b={brands} onSelect={onSelect} />
@@ -268,10 +302,12 @@ export function OverviewPanel({
         )}
 
         {/* ── Stocks ── */}
-        {(eq.isPending || stocksRa) && (
+        {slot.stocks.state !== "omitted" && (
         <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
-          {eq.isPending ? (
+          {slot.stocks.state === "pending" ? (
             <Pending what="daily closes" />
+          ) : slot.stocks.state === "failed" ? (
+            <Unavailable slot={slot.stocks} />
           ) : stocks && stocksRa ? (
             <>
               <StocksFigures s={stocks} />
@@ -303,8 +339,14 @@ export function OverviewPanel({
         />
       </div>
 
-      {(trade.isPending || history.isPending || rows.length > 0) && (
-        <CrossCheck rows={rows} pending={trade.isPending || history.isPending} exportsPeriod={demand?.lede.period ?? null} shelfLatest={markets ? newestIso(markets) : null} />
+      {(trade.isPending || history.isPending || rows.length > 0 || crossFailed.length > 0) && (
+        <CrossCheck
+          rows={rows}
+          pending={trade.isPending || history.isPending}
+          failed={crossFailed}
+          exportsPeriod={demand?.lede.period ?? null}
+          shelfLatest={markets ? newestIso(markets) : null}
+        />
       )}
     </div>
   );
@@ -357,6 +399,11 @@ function Tile({
 
 function Pending({ what }: { what: string }) {
   return <p className="text-xs text-text-dim">Loading {what}…</p>;
+}
+
+/** A feed that did not load: its tab's own line, neutral — never amber, never error text. */
+function Unavailable({ slot }: { slot: Extract<TileSlot, { state: "failed" }> }) {
+  return <p className="text-data text-text-dim">{slot.line}</p>;
 }
 
 function Big({ value, sub }: { value: ReactNode; sub: ReactNode }) {
@@ -836,7 +883,20 @@ function ChangesTile({
  * feed is still loading, the rows are not drawn. With no complete row the
  * section is left out (the caller).
  */
-function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: CrossRow[]; pending: boolean; exportsPeriod: string | null; shelfLatest: string | null }) {
+function CrossCheck({
+  rows,
+  pending,
+  failed,
+  exportsPeriod,
+  shelfLatest,
+}: {
+  rows: CrossRow[];
+  pending: boolean;
+  /** The lines of the feeds that did not load: the table needs both. */
+  failed: string[];
+  exportsPeriod: string | null;
+  shelfLatest: string | null;
+}) {
   return (
     <section className="border-t border-border px-4 pb-5 pt-4">
       <header className="mb-2">
@@ -848,6 +908,14 @@ function CrossCheck({ rows, pending, exportsPeriod, shelfLatest }: { rows: Cross
 
       {pending ? (
         <Pending what="exports and the Amazon shelf" />
+      ) : failed.length ? (
+        <div className="space-y-0.5">
+          {failed.map((line) => (
+            <p key={line} className="text-data text-text-dim">
+              {line}
+            </p>
+          ))}
+        </div>
       ) : (
         <>
           {/* md and up: a table. */}

@@ -807,7 +807,9 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: str
       lines: [],
       state: "no_data",
       gaps: [],
-      note: q ? `No month of ${q} is banked yet.` : "No month is banked yet.",
+      // The board month needs World and every named partner, every line: a month with cells but a partner
+      // still unread is "not read in full", never "not banked".
+      note: q ? `No month of ${q} is read in full yet.` : "No month is read in full yet.",
     };
   }
   const prior = monthsIn.map((p) => addMonths(p, -12));
@@ -882,8 +884,15 @@ export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
  * on `date` to reproduce what was shown then (see the header).
  */
 export function nowcastAsOf(driver: CompanyDriver, vintages: TradeVintage[], date: string, quarter?: string): NowcastFold & { asOf: string } {
-  const n = nowcast(driver, marketContext(cellsAsOf(vintages, date)), quarter);
-  if (n.state === "no_data") n.note = `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+  const cells = cellsAsOf(vintages, date);
+  const n = nowcast(driver, marketContext(cells), quarter);
+  // "Nothing banked" only when no cell of the months read was banked by then; otherwise cells were banked but no
+  // month had World and every named partner read, every line (the board month) — say exactly that.
+  if (n.state === "no_data") {
+    n.note = cells.length
+      ? `No month${n.quarter ? ` of ${n.quarter}` : ""} was read in full (World and every named partner, every line) by the end of ${date} (KST).`
+      : `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+  }
   return { asOf: date, ...n };
 }
 

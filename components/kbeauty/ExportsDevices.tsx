@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { lastShown, movementOf, topDestinations, type DeviceCube, type View } from "@/lib/kbeauty/trade";
+import { SMALL_BASE_RULE, lastShown, movementOf, topDestinations, type DeviceCube, type View } from "@/lib/kbeauty/trade";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, headline, type Measure } from "@/lib/kbeauty/tradeView";
@@ -86,7 +86,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
             )}
           </div>
           <div className={`mt-3 grid gap-4 ${showTop ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
-            <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`${devices.label}, World`} barsHeight={110} />
+            <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`${devices.label}, World`} barsHeight={110} lines={1} />
             {showTop && (
               <div className="min-w-0">
                 <p className="text-micro uppercase tracking-wider text-text-faint">Top destinations · 12 months to {monthLabel(periods[end])}</p>
@@ -112,7 +112,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
                 </table>
                 <p className="mt-2 text-micro text-text-faint">
                   Countries are read one by one only for the named destinations; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve
-                  months. Hubs (Hong Kong, the Netherlands, Poland, the UAE, Singapore) take goods bound elsewhere; a hub’s rank is not its demand.
+                  months. {SMALL_BASE_RULE} Hubs (Hong Kong, the Netherlands, Poland, the UAE, Singapore) take goods bound elsewhere; a hub’s rank is not its demand.
                 </p>
               </div>
             )}

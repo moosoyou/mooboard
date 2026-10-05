@@ -37,10 +37,11 @@ import { WORLD } from "./tradeRegions";
  *
  * AMBER IS A CAUTION ABOUT A COMPLETE FIGURE that a reader must not miss (the
  * board's colour rules: tokens in app/globals.css, roles in
- * lib/kbeauty/signal.ts): a comparison that rests on composites alone, a
+ * lib/kbeauty/signal.ts): a comparison that rests on composites alone (the
+ * row's "Composite only" chip), a composite mapping chip on a line, a
  * share-price line drawn from a ±30% break. Provenance — figures derived from
- * rounded shares, a composite or proxy mapping on one line, a small base, an
- * ODM's World proxy — is neutral text: amber on every row would say nothing.
+ * rounded shares, a proxy or approximate mapping, an ODM's World proxy — is
+ * neutral text: amber on every row would say nothing.
  *
  * NO VERDICT WORDS. The sentences say "rose", "fell", "difference"; never
  * outperform, beat, strong, weak — the reader decides what a difference means.
@@ -345,6 +346,15 @@ export function rowCautions(e: CompanyEntry): RowCaution[] {
     });
   }
   return out;
+}
+
+/**
+ * Whether the tab shows any amber at all — a row's "Composite only" chip, a
+ * composite mapping chip on a line, or a share-price line drawn from a ±30%
+ * break — so the legend explains amber only when there is amber to explain.
+ */
+export function tabHasCaution(companies: CompanyEntry[]): boolean {
+  return companies.some((e) => rowCautions(e).length > 0 || e.fold.lines.some((l) => l.mapping === "composite") || !!e.stock.spark?.startNote?.caution);
 }
 
 export function rowModel(e: CompanyEntry): RowModel {

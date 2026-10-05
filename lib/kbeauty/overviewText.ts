@@ -361,12 +361,18 @@ export function exportsChangeLines(d: DemandRead | null, status: TradeStatus | n
   return [{ source: "exports", text: `Korea Customs: no new month${next ? `; ${monthLabel(next.period)} ${next.overdue ? "was due" : "is due"} ≈ ${dayMonthLabel(next.approxDate)}` : ""}.` }];
 }
 
-/** "Amazon: 7 new daily captures through 5 Oct." — the most any market has; a market's own count is on the Shelf tab. */
+/**
+ * "Amazon: 7 new daily captures through 5 Oct." when every market has that
+ * many; "Amazon: up to 7 …" when they differ — the most any market has,
+ * never worded as every market's count.
+ */
 export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): ChangeLine[] {
   if (!h) return [];
   const c = capturesSince(h, shelfSeenThrough(sinceIso));
   if (!c.max) return [{ source: "shelf", text: `Amazon: no new daily capture${c.latest ? ` (latest ${dayMonthLabel(c.latest)})` : ""}.` }];
-  return [{ source: "shelf", text: `Amazon: ${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}.` }];
+  // "up to" when the markets' counts differ: the largest count is not every market's.
+  const upTo = c.perMarket.some((p) => p.n < c.max) ? "up to " : "";
+  return [{ source: "shelf", text: `Amazon: ${upTo}${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}.` }];
 }
 
 export function brandsChangeLines(b: BrandsRead | null, sinceIso: string): ChangeLine[] {

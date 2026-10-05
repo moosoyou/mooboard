@@ -19,6 +19,7 @@ import {
   eventCode,
   eventDate,
   eventHeadline,
+  eventTag,
   isDrawn,
   listDates,
   NOT_COMPARED_HEADING,
@@ -138,17 +139,26 @@ describe("the legend's dashed line", () => {
 });
 
 describe("the x-axis", () => {
-  it("starts at the first quarter compared on any drawn line, and ends at the quarter the exports have reached", () => {
+  it("starts at the comparable span the summaries count from, and ends at the quarter the exports have reached", () => {
     for (const [f, basis] of [[AP, "parent_separate"], [AP, "dart_consolidated"], [LG, "dart_consolidated"], [CX, "parent_separate"]] as const) {
       const v = view(f, basis);
       const d = chartDomain(v, "quarter");
-      const first = drawnLines(v).map((l) => l.counts.quarter.firstCompared!).sort()[0];
+      const first = drawnLines(v)
+        .filter((l) => l.counts.quarter.firstCompared)
+        .map((l) => l.counts.quarter.since!)
+        .sort()[0];
       expect(d[0], `${f.companyId} ${basis}`).toBe(first);
+      // The card's one "since": the header names the quarter the axis starts at.
+      expect(v.header, `${f.companyId} ${basis}`).toMatch(new RegExp(` · since ${qLabel(first)}$`));
       // Exports through Aug 2026: 3Q26 is the running quarter, one slot past the last filing.
       expect(d[d.length - 1], `${f.companyId} ${basis}`).toBe("2026-Q3");
     }
-    // LG H&H's first comparison on a drawn line is Other Asia's 1Q22 — the axis no longer opens on years of gaps.
-    expect(chartDomain(view(LG, "dart_consolidated"), "quarter")[0]).toBe("2022-Q1");
+    // LG H&H's first comparison is 1Q22, but its span runs from 4Q17: the years before show as gaps, as
+    // interior gaps do, and the header and every line's summary share "since 4Q17".
+    const lg = view(LG, "dart_consolidated");
+    expect(chartDomain(lg, "quarter")[0]).toBe("2017-Q4");
+    expect(lg.header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
+    for (const l of drawnLines(lg)) if (l.counts.quarter.firstCompared) expect(l.text.summary, l.id).toMatch(/ since 4Q17[ .]/);
     expect(chartDomain(view(KM, "parent_separate"), "quarter")[0]).toBe("2018-Q3");
     // The trailing measure ends at the last filed quarter (no running point there).
     const t = chartDomain(view(AP, "parent_separate"), "trailing");
@@ -241,8 +251,8 @@ describe("what the chart marks", () => {
     expect(model.dividers).toEqual([{ index: 1, label: "IFRS 15 basis from 1Q18" }]);
     expect(model.slots[0].point!.series).toBe("lghh.pre.china");
     expect(model.slots[1].point!.series).toBe("lghh.dart.china");
-    // The card's own frame starts at the first compared quarter (1Q22), after the hand-over: no divider to draw.
-    expect(chartModel(l, "quarter", chartDomain(view(LG, "dart_consolidated"), "quarter")).dividers).toEqual([]);
+    // The card's own frame starts at the span (4Q17), so the hand-over — a fact about the filings — is drawn there too.
+    expect(chartModel(l, "quarter", chartDomain(view(LG, "dart_consolidated"), "quarter")).dividers).toEqual([{ index: 1, label: "IFRS 15 basis from 1Q18" }]);
   });
 
   it("ends Cosmax's direct exports where they stop being disclosed", () => {
@@ -364,6 +374,27 @@ describe("the stat boxes", () => {
   });
 });
 
+describe("a declared event that is not a break", () => {
+  it("is tagged 'noted, not a break' in the list and the readout — a break never is", () => {
+    const tagged = ALL.flatMap((f) => f.events).filter((e) => eventTag(e) != null);
+    const breaks = ALL.flatMap((f) => f.events).filter((e) => eventTag(e) == null);
+    expect(tagged.length).toBeGreaterThan(0);
+    expect(breaks.length).toBeGreaterThan(0);
+    for (const e of tagged) expect(e.effect !== "withhold" || !e.window, e.id).toBe(true);
+    for (const e of breaks) expect(e.effect === "withhold" && !!e.window, e.id).toBe(true);
+    // Live: Kolmar's 2Q26 is compared, and its marker (MOD Materials, a subsidiary) reads as a note, not a break.
+    const l = line(KM, "parent_separate", "revenue");
+    const s = chartModel(l, "quarter", chartDomain(view(KM, "parent_separate"), "quarter")).slots.find((x) => x.q === "2026-Q2")!;
+    expect(s.point?.state).toBe("compared");
+    const r = readout(KM, l, s, "quarter");
+    const ev = r.parts.filter((x) => x.tone === "faint").map((x) => x.text);
+    expect(ev.length).toBeGreaterThan(0);
+    for (const t of ev) expect(t).toMatch(/\(noted, not a break\)$/);
+    // The card prints the tag beside the headline.
+    expect(fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/CompanyHistoryView.tsx"), "utf8")).toMatch(/\{eventTag\(e\) && <span className="text-text-faint"> · \{eventTag\(e\)\}<\/span>\}/);
+  });
+});
+
 describe("words", () => {
   it("read a quarter that is not compared as its label and its event letters only — never a reason on the face", () => {
     let n = 0;
@@ -375,7 +406,12 @@ describe("words", () => {
             if (s.point?.state === "compared") continue;
             const r = readout(f, l, s, "quarter");
             expect(r.head).toBe(s.label);
-            expect(r.parts.map((x) => x.text)).toEqual(s.markers.map((mk) => `${mk.marker} · ${f.events.find((e) => e.id === mk.id)!.label}`));
+            expect(r.parts.map((x) => x.text)).toEqual(
+              s.markers.map((mk) => {
+                const e = f.events.find((x) => x.id === mk.id)!;
+                return `${mk.marker} · ${e.label}${eventTag(e) ? ` (${eventTag(e)})` : ""}`;
+              }),
+            );
             for (const x of r.parts) expect(x.text, `${f.companyId} ${l.id} ${s.q}`).not.toMatch(/withheld|not read|small base|no rate|not like-for-like/);
             n++;
           }

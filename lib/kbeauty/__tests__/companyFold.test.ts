@@ -475,7 +475,7 @@ describe("the nowcast", () => {
   it("says so when nothing of the quarter is banked", () => {
     const n = nowcast(d, ctxOf(g, undefined, "2026-06"), "2026-Q3");
     expect(n.state).toBe("no_data");
-    expect(n.note).toBe("No month of 2026-Q3 is banked yet.");
+    expect(n.note).toBe("No month of 2026-Q3 is read in full yet.");
   });
 
   it("knows its quarters", () => {
@@ -525,6 +525,20 @@ describe("nowcastAsOf — the track record from banked vintages", () => {
     const n = nowcastAsOf(d, vintages, "2026-09-30");
     expect(n.state).toBe("no_data");
     expect(n.note).toBe("Nothing had been banked by the end of 2026-09-30 (KST).");
+  });
+
+  it("says no month was read in full — not 'nothing banked' — when a named partner was banked only later", () => {
+    // Live, 4 Oct 2026: every month was banked except the Russia–Central Asia partners, first read on 5 Oct, so
+    // no month had World and every named partner — the board month the quarter so far stops at.
+    const late = new Set(["RU", "KZ"]);
+    const v = vintages.map((x) => (late.has(x.partner) ? { ...x, firstSeen: "2026-10-05" } : x));
+    const n4 = nowcastAsOf(d, v, "2026-10-04");
+    expect(n4.state).toBe("no_data");
+    expect(n4.note).toBe("No month was read in full (World and every named partner, every line) by the end of 2026-10-04 (KST).");
+    expect(n4.note).not.toMatch(/banked/);
+    expect(nowcastAsOf(d, v, "2026-10-04", "2026-Q3").note).toBe("No month of 2026-Q3 was read in full (World and every named partner, every line) by the end of 2026-10-04 (KST).");
+    // The next day the partners are in, and the quarter so far is there.
+    expect(nowcastAsOf(d, v, "2026-10-05").state).toBe("ok");
   });
 
   it("reads the months the reconstruction needs, with the year before", () => {
