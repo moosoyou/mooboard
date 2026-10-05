@@ -314,10 +314,21 @@ describe("words", () => {
     for (const e of [...AP.events, ...LG.events, ...CX.events, ...KM.events]) expect(eventDate(e), e.id).not.toMatch(/ to /);
   });
 
-  it("list a line's breaks newest first, keeping their date-order numbers", () => {
-    const ev = lineEvents(AP, line(AP, "dart_consolidated", "north_america"));
-    expect(ev.map((e) => e.number)).toEqual([...ev.map((e) => e.number)].sort((a, b) => b - a));
-    expect(ev.map((e) => e.marker)).toContain("T");
+  it("list a line's breaks that withhold first, then its notes, each newest first, keeping their date-order numbers", () => {
+    for (const f of ALL)
+      for (const v of f.views)
+        for (const l of v.lines) {
+          const ev = lineEvents(f, l);
+          const gaps = ev.filter((e) => e.effect === "withhold" && e.window);
+          const notes = ev.filter((e) => !(e.effect === "withhold" && e.window));
+          expect(ev, `${f.companyId} ${v.basis} ${l.id}`).toEqual([...gaps, ...notes]);
+          for (const part of [gaps, notes]) expect(part.map((e) => e.number)).toEqual([...part.map((e) => e.number)].sort((a, b) => b - a));
+        }
+    expect(lineEvents(AP, line(AP, "dart_consolidated", "north_america")).map((e) => e.marker)).toContain("T");
+    // Kolmar's revenue line: its one gapping break (toothpaste in, 4Q19–3Q20) is in the first two — a phone's
+    // list — behind only the declared exit, never behind the three subsidiary notes.
+    const km = lineEvents(KM, line(KM, "parent_separate", "revenue")).map((e) => e.id);
+    expect(km.slice(0, 2)).toEqual(["kolmar-toothpaste-out", "kolmar-toothpaste-in"]);
   });
 
   it("split a source into its words and its link", () => {
@@ -327,6 +338,18 @@ describe("words", () => {
     });
     expect(sourceParts("https://dart.fss.or.kr/a?rcpNo=2 note 8.4")).toEqual({ text: "note 8.4", href: "https://dart.fss.or.kr/a?rcpNo=2" });
     expect(sourceParts(undefined)).toEqual({ text: "", href: null });
+    // Cited by KIND receipt number only: the first receipt, in KIND's viewer; the words stay whole.
+    expect(sourceParts("KIND acptno 20250814001979 (H1 2025 report, II.7); KIND acptno 20260316001500 (FY2025 report)")).toEqual({
+      text: "KIND acptno 20250814001979 (H1 2025 report, II.7); KIND acptno 20260316001500 (FY2025 report)",
+      href: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20250814001979",
+    });
+    // A link stripped from the end leaves no dangling separator.
+    expect(sourceParts("KIND acptno 20200527000596 (영업양도 결정); https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210318001200").text).toBe("KIND acptno 20200527000596 (영업양도 결정)");
+    // Every declared break and quality window links its filing.
+    for (const f of ALL) {
+      for (const e of f.events) expect(sourceParts(e.source).href, `${f.companyId} ${e.id}`).toMatch(/^https:\/\//);
+      for (const w of f.windows) expect(sourceParts(w.source).href, `${f.companyId} ${w.id}`).toMatch(/^https:\/\//);
+    }
   });
 
   it("write like-for-like spans as quarter ranges, and quarter labels the board's way", () => {

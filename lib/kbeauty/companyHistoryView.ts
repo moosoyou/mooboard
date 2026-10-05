@@ -81,14 +81,25 @@ export function krwBn(mn: number | null | undefined): string {
   return `${sign}₩${(Math.abs(mn) / 1000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}bn`;
 }
 
-/** A source string ("H1 2026 report [cur], note 4 — https://…") split into its words and its link. */
+/** KIND's viewer for one disclosure, by its receipt number — the address the declared records use for KIND copies. */
+const KIND_VIEWER = "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=";
+
+/**
+ * A source string ("H1 2026 report [cur], note 4 — https://…") split into its
+ * words and its link. A source cited only by its KIND receipt number ("KIND
+ * acptno 20250814001979 (H1 2025 report …)") links that receipt in KIND's
+ * viewer, so no declared break is left without a way to its filing.
+ */
 export function sourceParts(source: string | undefined): { text: string; href: string | null } {
   if (!source) return { text: "", href: null };
   const m = /(https?:\/\/\S+)/.exec(source);
-  const href = m ? m[1].replace(/[),.;]+$/, "") : null;
+  const kind = m ? null : /\bKIND acptno (\d{14})\b/.exec(source);
+  const href = m ? m[1].replace(/[),.;]+$/, "") : kind ? `${KIND_VIEWER}${kind[1]}` : null;
   const text = source
     .replace(/\s*[—–-]\s*https?:\/\/\S+/g, "")
     .replace(/https?:\/\/\S+/g, "")
+    .trim()
+    .replace(/[;,]+$/, "")
     .trim();
   return { text: text || (href ? new URL(href).hostname.replace(/^www\./, "") : ""), href };
 }
@@ -520,10 +531,18 @@ export function mixText(line: HistoryLineFold): { text: string; caution: boolean
   return { text: `What the summed exports are made of (${when}): ${parts.join(" · ")}.`, caution: false };
 }
 
-/** The line's events, newest first, keeping their numbers (the numbers are the date order). */
+/**
+ * The line's events, keeping their numbers (the numbers are the date order):
+ * first the breaks that withhold quarters, newest first, then the notes that
+ * withhold nothing, newest first. The card shows the first four (two on a
+ * phone), so a break that makes gaps in the chart is never pushed into
+ * Reference by later notes — Kolmar's toothpaste restatement, the only break
+ * gapping its revenue line, sat fifth behind three subsidiary notes.
+ */
 export function lineEvents(f: Pick<CompanyHistoryFold, "events">, line: HistoryLineFold): HistoryEventFold[] {
   const ids = new Set(line.runs.map((r) => r.series));
-  return f.events.filter((e) => e.lines.some((s) => ids.has(s))).sort((a, b) => b.number - a.number);
+  const withholds = (e: HistoryEventFold) => (e.effect === "withhold" && e.window ? 1 : 0);
+  return f.events.filter((e) => e.lines.some((s) => ids.has(s))).sort((a, b) => withholds(b) - withholds(a) || b.number - a.number);
 }
 
 /** "2024-04-30" · "Sep 2021" · "2025" — an event's date at the precision the filing gives. */
