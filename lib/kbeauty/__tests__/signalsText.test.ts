@@ -25,6 +25,7 @@ import {
   laneChangeTone,
   laneConcentrationText,
   ownerTone,
+  residualBeside,
   slotTone,
   slotTooltip,
   unitIdentityText,
@@ -141,6 +142,27 @@ describe("R2.2 Breadth and concentration", () => {
     expect(t2.limit).toMatch(/\(World minus every named country, \d+% of World in these months\)/);
     expect(breadthLimit(c)).not.toMatch(/% of World in these months/);
     expect(contributionsFooter(c2)).toMatch(/^World \+\d+\.\d% = the sum of the bars$/);
+  });
+
+  it("gives Rest of world's pp beside the named bloc when its bar is at least as long — never names it the largest", () => {
+    const end = payload({}).periods.length - 1;
+    const p = payload({ US: 1.2, ROW: 3.0 });
+    const c = contributions(p.bases.all, p.periods, end, 3);
+    const residual = c.slots.find((s) => s.key === RESIDUAL)!;
+    expect(c.largest?.key).toBe("US");
+    expect(residual.pp!).toBeGreaterThan(c.largest!.pp);
+    expect(residualBeside(c)).toEqual({ pp: residual.pp });
+    expect(breadthText(breadthAt(p.bases.all, p.periods, end), c).text).toMatch(
+      /The largest contributing bloc was United States, \+\d+\.\dpp of World's \+\d+\.\d%; Rest of world, every country outside the named blocs taken together, added \+\d+\.\dpp\.$/,
+    );
+    // Equal as printed (live, Aug 2026: both +10.3pp) still reads it; a bar shorter as printed does not.
+    const withResidual = (pp: number) => ({ ...c, slots: c.slots.map((s) => (s.key === RESIDUAL ? { ...s, pp } : s)), largest: { ...c.largest!, pp: 10.28 } });
+    expect(residualBeside(withResidual(10.27))).toEqual({ pp: 10.27 });
+    expect(residualBeside(withResidual(10.24))).toBeNull();
+    // No named bloc, no residual clause.
+    expect(residualBeside({ ...c, largest: null })).toBeNull();
+    const q = payload({ US: 3.0, UK: 1.2 });
+    expect(residualBeside(contributions(q.bases.all, q.periods, end, 3))).toBeNull();
   });
 
   it("names a bloc folded into the residual by its own reason, in the residual label's words — amber only for not read or not comparable", () => {

@@ -84,7 +84,7 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
             <DotPlot rows={u.rows} />
             <p className="mt-1.5 text-micro text-text-faint">
               † Hong Kong is largely a re-export hub: its kilograms and dollars per kilogram describe goods passing through, not Hong Kong demand. Faint beneath each value: dollars per
-              kilogram over the window.
+              kilogram over the window. Where the two changes meet, the ring is drawn around the dot.
             </p>
             <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">
               {table ? "Hide the table" : "Show as a table"}
@@ -150,8 +150,11 @@ function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: numb
             <svg width={pw} height={ROW_H} className="block" role="img" aria-label={title}>
               {TICKS.map((t) => (t === 0 ? null : <line key={t} x1={x(t)} x2={x(t)} y1={0} y2={ROW_H} stroke="var(--chart-grid)" strokeWidth={1} />))}
               <line x1={x(0)} x2={x(0)} y1={0} y2={ROW_H} className="stroke-text-faint" strokeWidth={1} />
+              {/* The ring first, the dot on top with its surface ring. Where the two meet (live: China
+                  Skincare, kilograms and $/kg both −14%) the ring widens around the dot, so neither hides
+                  the other. */}
+              <Dot v={r.k} x={x} pw={pw} filled={false} around={meets(r.k, r.p, x)} />
               <Dot v={r.p} x={x} pw={pw} filled />
-              <Dot v={r.k} x={x} pw={pw} filled={false} />
             </svg>
           ) : (
             // Withheld: the reason in words, as text that wraps — never a mark.
@@ -168,12 +171,22 @@ function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: numb
   );
 }
 
+/** Ring radius around a dot it meets: clears the dot (4.5) and its 2px surface ring. */
+const AROUND_R = 7.5;
+
+/** Both markers on the plot (neither clipped) and closer than a marker's width: the ring is drawn around the dot. */
+function meets(k: number, p: number, x: (v: number) => number): boolean {
+  const on = (v: number) => v >= LO && v <= HI;
+  return on(k) && on(p) && Math.abs(x(k) - x(p)) < 8;
+}
+
 /**
  * One marker: filled ● for $/kg (with a 2px surface ring, so it stays legible
- * where it meets the other), hollow ○ for kilograms. Past the clip, an arrow
- * at the edge and the number beside it.
+ * where it meets the other), hollow ○ for kilograms — wider, around the dot,
+ * where the two meet. Past the clip, an arrow at the edge and the number
+ * beside it.
  */
-function Dot({ v, x, pw, filled }: { v: number; x: (v: number) => number; pw: number; filled: boolean }) {
+function Dot({ v, x, pw, filled, around = false }: { v: number; x: (v: number) => number; pw: number; filled: boolean; around?: boolean }) {
   const cy = ROW_H / 2;
   const clipped = v < LO ? "lo" : v > HI ? "hi" : null;
   if (clipped) {
@@ -193,7 +206,7 @@ function Dot({ v, x, pw, filled }: { v: number; x: (v: number) => number; pw: nu
   return filled ? (
     <circle cx={x(v)} cy={cy} r={4.5} className="fill-text stroke-panel" strokeWidth={2} />
   ) : (
-    <circle cx={x(v)} cy={cy} r={4} className="fill-none stroke-text" strokeWidth={1.5} />
+    <circle cx={x(v)} cy={cy} r={around ? AROUND_R : 4} className="fill-none stroke-text" strokeWidth={1.5} />
   );
 }
 

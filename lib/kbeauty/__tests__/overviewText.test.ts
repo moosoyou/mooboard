@@ -709,6 +709,13 @@ describe("Release 2: the Exports tile's breadth line", () => {
     expect(down.text).toBe("Rose in 0 of 11 read destinations (3-month YoY)");
   });
 
+  it("gives Rest of world's pp in brackets when its bar is at least as long as the named bloc's — still naming the bloc", () => {
+    const r = breadthLine(realDemand({ US: 1.2, ROW: 3.0 }, { allRead: true }))!;
+    expect(r.text).toMatch(
+      /^Rose in 2 of 11 read destinations \(3-month YoY\); largest contributing bloc: United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)$/,
+    );
+  });
+
   it("says when too few destinations are read", () => {
     const d = realDemand({ US: 1.4 }, { allRead: true });
     const thin = { ...d, breadth: { ...d.breadth!, thin: true } };

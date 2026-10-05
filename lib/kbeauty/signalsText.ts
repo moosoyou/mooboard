@@ -6,7 +6,7 @@ import { MARKETS } from "./marketplaces";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { dayMonthLabel, monthLabel } from "./tradePeriods";
-import { BREADTH_WINDOW, notDrawnWord, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
+import { BREADTH_WINDOW, RESIDUAL, notDrawnWord, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
 import { WHY_TEXT, type Why } from "./tradeView";
 import { UNIVERSE_REVIEWED_ON } from "./universe";
 import { UNWEIGHED_MAX, type Movement } from "./trade";
@@ -194,8 +194,28 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalTe
   if (b.unread.length) text += ` Not read in full, so not counted: ${label(b.unread)}.`;
   if (b.broken.length) text += ` Not comparable: ${label(b.broken)}.`;
   if (b.smallBase.length) text += ` Small base, not counted: ${label(b.smallBase)}.`;
-  if (c?.largest && c.world.pct != null) text += ` The largest contributing bloc was ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}.`;
+  if (c?.largest && c.world.pct != null) {
+    const rw = residualBeside(c);
+    text += ` The largest contributing bloc was ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? `; Rest of world, every country outside the named blocs taken together, added ${formatPp(rw.pp)}` : ""}.`;
+  }
   return { text, limit };
+}
+
+/**
+ * Rest of world beside the named bloc. The residual is never named as the
+ * largest contributor — it is several dozen countries, not a bloc — but when
+ * its bar is at least as long as the named bloc's, as printed (to 0.1pp), the
+ * sentence gives its pp too, so "the largest bloc" never reads as "most of
+ * the growth" (live, Aug 2026: United States and Rest of world both +10.3pp).
+ * Only where a bloc is named, so every bloc was read and the residual is
+ * plain Rest of world.
+ */
+export function residualBeside(c?: Contributions | null): { pp: number } | null {
+  if (!c?.largest) return null;
+  const r = c.slots.find((s) => s.key === RESIDUAL);
+  if (r?.pp == null) return null;
+  const tenths = (x: number) => Math.round(x * 10);
+  return tenths(r.pp) >= tenths(c.largest.pp) ? { pp: r.pp } : null;
 }
 
 /** Under the contribution bars: the identity the bars keep. */
