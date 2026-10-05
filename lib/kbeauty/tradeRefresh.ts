@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ALL_TRADE_CODES } from "./tradeCodes";
+import { ALL_TRADE_CODES, LONG_RUN_FROM } from "./tradeCodes";
 import { NAMED_PARTNERS, WORLD } from "./tradeRegions";
 import { addMonths, expectedLatest, kstDate, monthLabel, type Period } from "./tradePeriods";
 import { KCS_API, TradeApiError, fetchTrade, type TradeErrorKind } from "./tradeSource";
@@ -48,8 +48,21 @@ export interface RefreshOptions {
   store: TradeStorePort;
   strategy: "refresh" | "fill";
   now?: Date;
-  /** fill only: the oldest month to ask for (default: 120 months back). */
+  /** fill only: the oldest month to ask for (default LONG_RUN_FROM, 2002-01;
+   *  never earlier than KCS_API.historyFloor, 1995-01, which clamps it). */
   from?: Period;
+  /**
+   * fill only: the newest month to ask for (default: the newest published).
+   * The windows align on it (so a 2002-01..2012-12 fill asks for eleven
+   * calendar years, not years ending in the latest month), and a zero is
+   * proven only up to the earlier of it and the newest published month.
+   * A fill that ends before the newest published month is a HISTORY fill:
+   * its run row carries no expected month, so the board never reads it as
+   * this month's cycle (a capped history run is "partial", which on the
+   * current month's row would put an amber "not fully banked" on a complete
+   * board for the days the history takes).
+   */
+  until?: Period;
   /** Stop STARTING calls this long after the run began. */
   budgetMs?: number;
   /** Stop after this many calls, probes included (the backfill's daily quota guard). */
@@ -97,8 +110,6 @@ export interface RefreshSummary {
 export const FLUSH_AT = 500;
 /** Failed queries named in a run row; the rest are counted. */
 export const MAX_FAILED_KEYS = 200;
-/** A fill with no `from` reaches back ten years. */
-export const FILL_MONTHS = 120;
 const PROBE_CODE = "3304991000";
 const RETRY_BACKOFF_MS = [1_000, 3_000];
 
@@ -120,6 +131,8 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
   };
   const notes: string[] = [];
   if (o.label) notes.push(o.label);
+  /** Set once the window is known: a fill that stops before the newest published month. */
+  let history = false;
 
   /** One call, retried on a transient failure while the budget allows. */
   const call = async (q: { partner: string; hsSgn: string; from: Period; to: Period }) => {
@@ -148,7 +161,7 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
           : s.failedKeys;
       try {
         await o.store.putRun({
-          status, expectedPeriod: expected, newestPeriod: s.publishedThrough,
+          status, expectedPeriod: history ? null : expected, newestPeriod: s.publishedThrough,
           requested: s.requested, ok: s.ok, failed: s.failed, failedKeys, inserted: s.inserted, note: s.note || null,
         });
       } catch (e) {
@@ -190,24 +203,39 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
 
   // ── 2. The window, and what the store already holds ─────────────────────
   let from: Period;
+  /** The newest month asked for and the newest a zero is proven for. */
+  let top: Period = target;
   let floor: Period = KCS_API.historyFloor;
   if (o.strategy === "fill") {
-    from = o.from ?? addMonths(target, -(FILL_MONTHS - 1));
+    from = o.from ?? LONG_RUN_FROM;
     if (from < KCS_API.historyFloor) from = KCS_API.historyFloor;
-    // The API's real history floor is unverified (key-day checklist 5). An
-    // empty answer for a month before it would otherwise be banked as a
-    // proven zero, so the oldest window is probed first — on BOTH services,
-    // which need not reach equally far back — and the floor moved to the
-    // first month both actually show.
+    if (o.until && o.until < target) {
+      top = o.until;
+      history = true;
+    }
+    if (top < from) {
+      notes.push(`nothing to fill: the window ${monthLabel(from)}–${monthLabel(top)} is empty`);
+      return finish("error");
+    }
+    if (history) notes.push(`history window ${monthLabel(from)}–${monthLabel(top)}`);
+    // An empty answer for a month the API does not hold would otherwise be
+    // banked as a proven zero, so the oldest window is probed first — on BOTH
+    // services, which need not reach equally far back — and the floor moved
+    // to the first month both actually show. (KCS_API.historyFloor is the
+    // verified floor, 1995-01; this guards a --from that was mistyped, and any
+    // service that changes its depth.) A month "shows" when it has a ROW,
+    // exports or imports: a row proves the service holds the month, while one
+    // month with no skincare exports to the US would prove nothing, and taking
+    // the floor past it would leave that month unread for every partner.
     try {
       const yearOn = addMonths(from, KCS_API.maxWindowMonths - 1);
-      const to = yearOn < target ? yearOn : target;
+      const to = yearOn < top ? yearOn : top;
       const firsts: Period[] = [];
       for (const partner of [WORLD, "US"]) {
         const oldest = await call({ partner, hsSgn: PROBE_CODE, from, to });
-        const shown = oldest.rows.filter((r) => r.valueUsd > 0).map((r) => r.period).sort();
+        const shown = oldest.rows.map((r) => r.period).sort();
         if (!shown.length) {
-          notes.push(`no ${partner === WORLD ? "World" : "US"} exports shown from ${monthLabel(from)} for a year — the API's history starts later; pass a later --from`);
+          notes.push(`no ${partner === WORLD ? "World" : "US"} rows shown from ${monthLabel(from)} for a year — the API's history starts later; pass a later --from`);
           return finish("error");
         }
         firsts.push(shown[0]);
@@ -231,7 +259,7 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
   const partners = o.partners?.length ? o.partners : [WORLD, ...NAMED_PARTNERS];
   const latest: LatestMap = new Map();
   try {
-    for (const c of await o.store.readCells({ since: from, until: target, partners })) {
+    for (const c of await o.store.readCells({ since: from, until: top, partners })) {
       latest.set(cellKey(c.partner, c.hs10, c.period), { value: c.value, qty: c.qty });
     }
   } catch (e) {
@@ -243,15 +271,15 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
 
   // ── 3. Plan ─────────────────────────────────────────────────────────────
   const plan = planQueries({
-    partners, codes: ALL_TRADE_CODES, from, to: target,
+    partners, codes: ALL_TRADE_CODES, from, to: top,
     mode: KCS_API.hsQueryMode, maxWindowMonths: KCS_API.maxWindowMonths,
     strategy: o.strategy,
     has: (p, c, per) => latest.has(cellKey(p, c, per)),
   });
   s.requested = plan.length;
-  log(`${o.strategy}: target ${target}, window ${from}..${target}, ${plan.length} queries due`);
+  log(`${o.strategy}: target ${target}, window ${from}..${top}, ${plan.length} queries due`);
   if (!plan.length) {
-    notes.push(`${monthLabel(target)} already banked for every partner and line`);
+    notes.push(history ? `${monthLabel(from)}–${monthLabel(top)} already banked for every partner and line` : `${monthLabel(target)} already banked for every partner and line`);
     return finish("up_to_date");
   }
 
@@ -294,7 +322,7 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
       const q = queue.shift()!;
       try {
         const res = await call(q);
-        const b = bankAnswer({ query: q, rows: res.rows, publishedThrough: target, floor, latest, firstSeen });
+        const b = bankAnswer({ query: q, rows: res.rows, publishedThrough: top, floor, latest, firstSeen });
         s.ok += 1;
         s.unchanged += b.unchanged;
         s.zeroFilled += b.zeroFilled;
@@ -316,7 +344,7 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
   s.skipped = queue.length;
 
   // ── 6. Run row ──────────────────────────────────────────────────────────
-  notes.push(`${monthLabel(target)} cycle: ${s.ok} of ${plan.length} queries ok, ${s.failed} failed, ${s.skipped} left`);
+  notes.push(`${history ? `${monthLabel(from)}–${monthLabel(top)}` : `${monthLabel(target)} cycle`}: ${s.ok} of ${plan.length} queries ok, ${s.failed} failed, ${s.skipped} left`);
   if (s.stoppedBy) notes.push(`stopped: ${s.stoppedBy}`);
   if (s.storeError) notes.push(`store write failed: ${s.storeError}`);
   if (s.droppedNonMonth) notes.push(`${s.droppedNonMonth} non-month rows dropped`);

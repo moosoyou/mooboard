@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runTradeRefresh, type TradeStorePort } from "../tradeRefresh";
-import { ALL_TRADE_CODES, lineExists } from "../tradeCodes";
+import { ALL_TRADE_CODES, LONG_RUN_FROM, lineExists } from "../tradeCodes";
+import { KCS_API } from "../tradeSource";
 import { periodFromApi, periodRange, type Period } from "../tradePeriods";
 import type { ObsRow } from "../tradePlan";
 import type { TradeCell, TradeRunRow } from "../tradeTypes";
@@ -316,5 +317,70 @@ describe("the backfill (fill strategy)", () => {
     const second = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2022-09", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
     expect(second.status).toBe("ok");
     expect(second.requested).toBe(first.requested - first.ok);
+  });
+});
+
+describe("the long-run fill", () => {
+  it("defaults to LONG_RUN_FROM, 2002-01, and keeps that floor when World and the US show the month", async () => {
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01" });
+    const mem = memStore();
+    const lines: string[] = [];
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl, dry: true, maxCalls: 4, log: (l) => lines.push(l) });
+    expect(LONG_RUN_FROM).toBe("2002-01");
+    expect(lines.join("\n")).toMatch(/window 2002-01\.\.2026-08/);
+    expect(s.note).not.toMatch(/floor moved/);
+    // The floor probe asked for the oldest year on both services.
+    expect(kcs.seen.slice(2, 4)).toEqual(["WORLD:3304991000:2002-01..2002-12", "US:3304991000:2002-01..2002-12"]);
+  });
+
+  it("clamps a --from before the API's verified floor (1995-01) to it", async () => {
+    expect(KCS_API.historyFloor).toBe("1995-01");
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01" });
+    const lines: string[] = [];
+    await runTradeRefresh({ key: "k", store: memStore().store, strategy: "fill", from: "1990-01", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl, dry: true, maxCalls: 4, log: (l) => lines.push(l) });
+    expect(lines.join("\n")).toMatch(/window 1995-01\.\.2026-08/);
+    expect(kcs.seen.some((q) => /:199[0-4]-/.test(q))).toBe(false);
+  });
+
+  it("takes a month with a row — imports only — as shown: one month with no US skincare exports does not move the floor", async () => {
+    const kcs = fakeKcs({
+      published: "2026-08",
+      floor: "1995-01",
+      // Jan 2002: the US row carries imports only (no exports).
+      value: (p, c, per) => (p === "US" && c === "3304991000" && per === "2002-01" ? 0 : val(p, c, per)),
+    });
+    const s = await runTradeRefresh({ key: "k", store: memStore().store, strategy: "fill", now: NOW, partners: ["WORLD", "US"], fetchImpl: kcs.fetchImpl, dry: true, maxCalls: 4 });
+    expect(s.note).not.toMatch(/floor moved/);
+  });
+
+  it("--until aligns the windows on it, proves zeros only up to it, and asks for nothing later", async () => {
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01", silent: (p, c) => c === "3303002000" });
+    const mem = memStore();
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2002-01", until: "2003-06", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl, label: "backfill" });
+    expect(s.status).toBe("ok");
+    expect(s.publishedThrough).toBe("2026-08");
+    const asked = kcs.seen.slice(4);
+    expect(new Set(asked.map((q) => q.split(":")[2]))).toEqual(new Set(["2002-07..2003-06", "2002-01..2002-06"]));
+    expect(mem.obs.every((r) => r.period >= "2002-01" && r.period <= "2003-06")).toBe(true);
+    const zeros = mem.obs.filter((r) => r.hs10 === "3303002000");
+    expect(zeros.map((r) => r.period).sort()).toEqual(periodRange("2002-01", "2003-06"));
+    expect(zeros.every((r) => r.value_usd === 0)).toBe(true);
+    // 32 lines a month (no sheet masks, no device line yet), every month of the window.
+    expect(mem.obs).toHaveLength(32 * 18);
+  });
+
+  it("writes a history fill's run row with no expected month, so the board never reads it as this month's cycle", async () => {
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01" });
+    const mem = memStore();
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2002-01", until: "2002-12", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl, label: "backfill", maxCalls: 10 });
+    expect(s.status).toBe("partial");
+    expect(mem.runs[0].expectedPeriod).toBeNull();
+    expect(mem.runs[0].newestPeriod).toBe("2026-08");
+    expect(mem.runs[0].note).toMatch(/^backfill · history window Jan 2002–Dec 2002/);
+    expect(mem.runs[0].note).toMatch(/Jan 2002–Dec 2002: \d+ of \d+ queries ok/);
+    // An --until at or past the newest published month is an ordinary fill.
+    const full = memStore();
+    await runTradeRefresh({ key: "k", store: full.store, strategy: "fill", from: "2025-09", until: "2027-01", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
+    expect(full.runs[0].expectedPeriod).toBe("2026-08");
   });
 });

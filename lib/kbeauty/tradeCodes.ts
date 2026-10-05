@@ -45,22 +45,50 @@ export interface HsLine {
    * First month the line exists. Omitted = before any history we read. A
    * bucket made only of lines that do not exist yet has no value for that
    * month (not a zero), and a line that does not exist is not "unread".
+   * The planner never asks for a line before its `since` and the writer never
+   * banks a zero for it, so a missing `since` on a late line would bank every
+   * earlier month as a false zero — permanently, the store being append-only.
    */
   since?: Period;
 }
 
 /**
- * The 33 lines, in HS order. `since` is declared only for the one known split:
- * 3307904000 (sheet masks) was carved out of 3307909000 in 2019 — believed
- * 2019-10, bracketed by customs rulings of 2019-04-18 (a nonwoven mask still
- * ruled to 3307.90-9000) and 2019-10-29 (the first to 3307.90-4000). A ruling
- * date proves the line existed by then, not that it started then; key-day
- * checklist 8 (tradeSource.ts) confirms the month from the first banked month,
- * and `since` stays "2019-10" until then. Whether
- * other lines were created or renumbered at the HS 2017 / HS 2022 revisions is
- * UNVERIFIED until a key exists — the backfill prints each line's first banked
- * month so any late `since` can be declared here (key-day checklist,
- * tradeSource.ts).
+ * The board's long-run start: the first month every basis is ONE definition
+ * from, so the Exports tab's "Since 2002" view, every basis and every
+ * destination share one axis.
+ *
+ * WHY 2002-01. 3401300000 (skin-washing liquids and creams, below) was created
+ * on 2002-01-01 at HS2002, carved from part of HS 3402.20 — a heading outside
+ * the basket whose 2001 lines (3402201000/2000/9000: detergents, cleaners,
+ * other) held no separable skin-wash line (KCS UNI-PASS yearly HSK tables
+ * 2001/2002; WCO 1996→2002 correlation table I). It cannot be bridged, so the
+ * All cosmetics and MFDS totals change definition at 2002-01 and nothing is
+ * drawn across it: starting the axis there withholds nothing. HS 3304, Skincare,
+ * Functional and Makeup do reach back to the API's floor (1995-01), but a
+ * second start year per basis would give destinations different spans.
+ * Its first export record is Feb 2002 (none in Jan 2002) — a month with no
+ * trade, not a gap.
+ *
+ * Not KCS_API.historyFloor (tradeSource.ts), which is where the API's data
+ * begins (1995-01) and only clamps a request.
+ */
+export const LONG_RUN_FROM: Period = "2002-01";
+
+/**
+ * The 33 lines, in HS order, with a dated `since` wherever a line starts after
+ * the API's floor (1995-01) — read from KCS's yearly HSK tables and checked
+ * against the export data (2026-10-05):
+ *  · 3401300000 from 2002-01 (HS2002; its predecessor is outside the basket —
+ *    see LONG_RUN_FROM and CODE_SPLITS);
+ *  · 3307904000 (sheet masks) from 2019-10, carved out of 3307909000 by
+ *    기획재정부고시 제2019-17호 (Ministry of Economy and Finance notice 2019-17,
+ *    issued 2019-09-19, in force 2019-10-01; its old/new table shows
+ *    3307.90-4000 new and the other 3307.90 lines unchanged). The API's first
+ *    month for the line is 2019-10 too.
+ * Every other basket line keeps one code from 1995 to today; only titles were
+ * reworded (2012, 2013, 2025). Exporters moved to the sheet-mask line over
+ * months, not on the day, which is why a bucket holding one side of that split
+ * is not compared across it.
  */
 export const COSMETICS_LINES: HsLine[] = [
   { hs10: "3303001000", titleKo: "향수", titleEn: "Perfume" },
@@ -95,7 +123,7 @@ export const COSMETICS_LINES: HsLine[] = [
   { hs10: "3401119000", titleKo: "기타 (화장용 비누)", titleEn: "Other toilet soap" },
   { hs10: "3401191090", titleKo: "기타 (3401.19 비누)", titleEn: "Other soap in bars (3401.19)" },
   { hs10: "3401200000", titleKo: "그 밖의 모양의 비누", titleEn: "Soap in other forms" },
-  { hs10: "3401300000", titleKo: "피부세척용 유기계면활성제품과 조제품 (액체나 크림 형태의 소매용)", titleEn: "Skin-washing preparations, liquid or cream, for retail sale" },
+  { hs10: "3401300000", titleKo: "피부세척용 유기계면활성제품과 조제품 (액체나 크림 형태의 소매용)", titleEn: "Skin-washing preparations, liquid or cream, for retail sale", since: LONG_RUN_FROM },
 ];
 
 /**
@@ -110,11 +138,19 @@ export const COSMETICS_LINES: HsLine[] = [
  * mixed code full of kitchen and household appliances), 8516.3x (hair tools),
  * 9019.10 (massagers), 8543.70-9090 (salon devices), 9018.90 (medical). Adding
  * any of them would count blenders and clinic lasers as home beauty.
+ *
+ * FROM 2007-01. The code was created at HS2007; before it the same title sat
+ * under 8543891020 (2000-01 to 2006-12), with every sibling line moving with
+ * it. That looks like a one-to-one renumbering, but no KCS 10-digit link table
+ * for 2006→2007 was found, so the two are NOT chained: the series starts in
+ * 2007. The `since` is load-bearing — without it a backfill would ask for
+ * 2002-2006, get empty answers, and bank them as permanent false zeros.
  */
 export const DEVICE_LINE: HsLine = {
   hs10: "8543702020",
   titleKo: "미용기기 (가정형)",
   titleEn: "Home beauty devices",
+  since: "2007-01",
 };
 
 export const DEVICE_PANEL = {
@@ -148,6 +184,10 @@ export function lineExists(hs10: string, period: Period): boolean {
  * a split changes definition at the split month, so its YoY across the split
  * compares two different baskets and is withheld; a bucket holding both sides
  * (or neither) is unaffected.
+ *
+ * `from` may name goods OUTSIDE the basket ("ex3402.20 …", part of a code that
+ * is not one of ours): no bucket ever holds it, so every bucket holding `to`
+ * breaks at the split, which is the truth — the goods were not counted before.
  */
 export interface CodeSplit {
   period: Period;
@@ -158,10 +198,16 @@ export interface CodeSplit {
 
 export const CODE_SPLITS: CodeSplit[] = [
   {
+    period: "2002-01",
+    from: "ex3402.20 (outside the basket)",
+    to: "3401300000",
+    note: "Skin-washing liquids and creams got their own line (3401300000) at HS2002, from part of 3402.20, a heading outside the basket; before 2002 they were not counted.",
+  },
+  {
     period: "2019-10",
     from: "3307909000",
     to: "3307904000",
-    note: "Fabric sheet masks got their own line (3307904000) in late 2019 (first customs ruling to it: Oct 2019); before that they sat inside 3307909000.",
+    note: "Fabric sheet masks got their own line (3307904000) in Oct 2019 (Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019); before that they sat inside 3307909000.",
   },
 ];
 
@@ -231,7 +277,8 @@ export const BASES: Record<BasisKey, Basis> = {
       {
         key: "sheet_masks",
         label: "Sheet masks",
-        tooltip: "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. The line exists from late 2019 (first customs ruling to it: Oct 2019; the exact start month is confirmed from the data once the feed is connected).",
+        tooltip:
+          "3307904000 마스크 팩 — fabric (nonwoven) sheet masks only; hydrogel and wash-off masks are 3304.99. A line of its own from Oct 2019 (Ministry of Economy and Finance notice 2019-17, 기획재정부고시 제2019-17호, in force 1 Oct 2019); before that they sat inside 3307909000.",
         codes: ["3307904000"],
       },
       {
@@ -292,4 +339,13 @@ export function basisCodes(basis: BasisKey): string[] {
 export function definitionBreaks(codes: string[]): CodeSplit[] {
   const set = new Set(codes);
   return CODE_SPLITS.filter((s) => set.has(s.from) !== set.has(s.to));
+}
+
+/**
+ * The definition breaks of `codes` strictly after `from` — the ones that cut
+ * through a series drawn from `from`. A break AT `from` is the axis start, not
+ * a break inside it.
+ */
+export function breaksAfter(codes: string[], from: Period): Period[] {
+  return [...new Set(definitionBreaks(codes).map((s) => s.period))].filter((p) => p > from).sort();
 }
