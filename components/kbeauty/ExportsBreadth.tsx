@@ -6,7 +6,7 @@ import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributionTickLabel, contributionTicks, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
-import { breadthLimit, breadthText, contributionTone, contributionsFooter, foldedSlotText, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
+import { BREADTH_HATCH_LEGEND, breadthLimit, breadthText, contributionTone, contributionsFooter, foldedSlotText, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
 import { HatchPattern, SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
@@ -21,10 +21,13 @@ import { TONE_FILL, TONE_TEXT } from "./SignalBits";
  *
  *  A · COUNT since Nov 2017: per month, how many destination blocs rose on the
  *      3-month YoY (filled, text colour) out of those read (faint column), with
- *      the blocs not read as an amber hatched cap — never counted as falling.
+ *      the blocs not read in full or not comparable as an amber hatched cap —
+ *      never counted as falling; a month whose World was not read in full, or
+ *      whose category changes definition inside the windows, is hatched whole.
  *  B · DIRECTION MATRIX: the eleven slots × the last 24 months (12 where the
  *      card is narrow): green up, red down, grey flat; amber hatch for not read
- *      or not comparable; an empty ring for a small base.
+ *      or not comparable; an empty ring for a small base. Both legends name the
+ *      hatch in the same words (BREADTH_HATCH_LEGEND).
  *  C · CONTRIBUTIONS: each bloc's change in pp of World's year-earlier window,
  *      plus one residual, so the bars add up to World's growth exactly. Fixed
  *      declared order, never sorted; a faint tick for the same months a year
@@ -167,9 +170,10 @@ function CountChart({ series }: { series: BreadthMonth[] }) {
           <Swatch kind="box" className="border-0 bg-text/[0.14]" />
           read, did not rise
         </span>
+        {/* The hatch is drawn for a definition change as well as for months not read: its legend names both, as the matrix's does. */}
         <span>
           <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
-          not read — never counted as falling
+          <span className="text-caution">{BREADTH_HATCH_LEGEND}</span> — never counted as falling
         </span>
       </p>
       {latest && latest.state === "ok" && (
@@ -399,7 +403,7 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
         </span>
         <span>
           <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
-          <span className="text-caution">not read in full, or not comparable</span>
+          <span className="text-caution">{BREADTH_HATCH_LEGEND}</span>
         </span>
       </p>
     </div>

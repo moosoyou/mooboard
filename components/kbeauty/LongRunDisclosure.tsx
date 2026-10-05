@@ -7,14 +7,16 @@ import type { ProfileAnchor } from "@/lib/kbeauty/reference";
 import {
   basisShort,
   eventDate,
+  eventHeadline,
   eventLines,
   eventWindow,
+  disclosureComparison,
   disclosureCount,
+  listDates,
   qLabel,
   runSpan,
   sourceParts,
 } from "@/lib/kbeauty/companyHistoryView";
-import { regionsPhrase } from "@/lib/kbeauty/companiesView";
 import type { LinkProps } from "./links";
 
 /**
@@ -106,8 +108,9 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
                   <span className="num text-text-faint">
                     {l.runs.map((r) => `${runSpan(r)}${l.runs.length > 1 ? ` (${r.label})` : ""}`).join(" · ")}
                   </span>
+                  {/* Split as the card splits it: a line it lists under "Not compared on this basis" reads so here, never as a market link. */}
                   <span className="block text-micro text-text-faint">
-                    {l.comparator.link === "none" ? "No export comparison" : `${l.comparator.link} link, ${l.comparator.mapping} — Korean exports to ${regionsPhrase(l.regions)}`}
+                    {disclosureComparison(l).text}
                     {count && ` · ${count}`}
                   </span>
                 </li>
@@ -119,17 +122,20 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
 
       <div id={PROFILE_ANCHOR_ID.breaks} ref={breaksRef} className="scroll-mt-2">
         <p className="font-semibold text-text">Declared breaks, in date order</p>
+        <p className="text-micro text-text-faint">A letter in brackets is the event’s marker under the 10-year chart — one letter, one event; an event on no charted line has its number only.</p>
         <ol className="mt-1 space-y-1.5">
           {f.events.map((e) => {
             const src = sourceParts(e.source);
             return (
               <li key={e.id} className="text-text-dim">
                 <span className="num text-text-faint">
-                  {e.number}. [{e.marker}] {eventDate(e)} ·{" "}
+                  {e.number}. {e.marker ? `[${e.marker}] ` : ""}
+                  {eventDate(e)} ·{" "}
                 </span>
-                <span className="text-text">{e.label}</span> <span className="text-text-faint">· {eventWindow(e)}</span>
-                <span className="block text-micro text-text-faint">{e.text}</span>
-                {e.size && <span className="block text-micro text-text-faint">Disclosed size, never netted out: {e.size}</span>}
+                {/* One date format through the list, and the date said once: eventHeadline drops the label's own date. */}
+                <span className="text-text">{eventHeadline(e)}</span> <span className="text-text-faint">· {eventWindow(e)}</span>
+                <span className="block text-micro text-text-faint">{listDates(e.text)}</span>
+                {e.size && <span className="block text-micro text-text-faint">Disclosed size, never netted out: {listDates(e.size)}</span>}
                 <span className="block text-micro text-text-faint">On: {eventLines(f, e)}</span>
                 {src.href ? (
                   <a href={src.href} target="_blank" rel="noopener noreferrer" className="text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-accent-2">

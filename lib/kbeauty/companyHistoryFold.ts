@@ -404,7 +404,9 @@ export interface HistoryViewFold {
   lines: HistoryLineFold[];
 }
 
-export interface HistoryEventFold extends HistoryEvent {
+export interface HistoryEventFold extends Omit<HistoryEvent, "marker"> {
+  /** Its chart letter, unique within the company (eventLetters); null for an event on no drawn line. */
+  marker: string | null;
   /** 1-based, in date order: the break list's numbering. */
   number: number;
   /** The quarters it withholds (single-quarter mode), rule ∪ declared; null for a note. */
@@ -512,6 +514,8 @@ interface Ctx {
   /** The bank's first month: as read, or CUSTOMS_BANK_FROM when nothing was read. */
   bankFrom: Period;
   events: HistoryEvent[];
+  /** Event id → its chart letter (eventLetters); an event on no drawn line has none. */
+  letters: Map<string, string>;
   windows: QualityWindow[];
 }
 
@@ -531,7 +535,63 @@ function marketFor(c: Ctx, s: HistorySeries, cur: Period[], prior: Period[]): Hi
 }
 
 function markersFor(c: Ctx, s: HistorySeries, q: string): { id: string; marker: string }[] {
-  return c.events.filter((e) => e.lines.includes(s.id) && (e.markerQuarter ?? quarterOfDate(e.date.from)) === q).map((e) => ({ id: e.id, marker: e.marker }));
+  const out: { id: string; marker: string }[] = [];
+  for (const e of c.events) {
+    const marker = c.letters.get(e.id);
+    if (marker && e.lines.includes(s.id) && (e.markerQuarter ?? quarterOfDate(e.date.from)) === q) out.push({ id: e.id, marker });
+  }
+  return out;
+}
+
+/** Events in date order — the break list's numbering. */
+function eventsInDateOrder(events: HistoryEvent[]): HistoryEvent[] {
+  return [...events].sort((a, b) => (a.date.from < b.date.from ? -1 : a.date.from > b.date.from ? 1 : 0));
+}
+
+/**
+ * Series a 10-year chart draws: every run of a line whose current series is
+ * compared, has a comparator and is not merely listed — the view's isDrawn,
+ * on the record.
+ */
+export function drawnSeries(record: Pick<CompanyHistoryRecord, "views" | "series">): Set<string> {
+  const out = new Set<string>();
+  for (const v of record.views)
+    for (const l of v.lines) {
+      const main = record.series.find((s) => s.id === l.series[l.series.length - 1]);
+      if (main && main.compared && main.comparator.link !== "none" && !main.listedOnly) for (const id of l.series) out.add(id);
+    }
+  return out;
+}
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * One letter per event, never two events on one letter — on a chart, in the
+ * card's break list and in Reference's register alike. Letters mark the
+ * 10-year chart, so only an event on a line it draws gets one (drawnSeries).
+ * In date order each takes its declared letter (T = Tata Harper, C = COSRX)
+ * unless an earlier event of the company holds it, else the next free letter
+ * after it, wrapping at Z. The declared letters repeated (LG H&H's two
+ * Whoo distributors were both M, three Japan acquisitions J, Kolmar's notes
+ * all N), and LG H&H declares 30 events against 26 letters — 12 of them on
+ * its two drawn lines. An event on no drawn line is known by its number.
+ */
+export function eventLetters(record: Pick<CompanyHistoryRecord, "events" | "views" | "series">): Map<string, string> {
+  const drawn = drawnSeries(record);
+  const used = new Set<string>();
+  const out = new Map<string, string>();
+  for (const e of eventsInDateOrder(record.events)) {
+    if (!e.lines.some((id) => drawn.has(id))) continue;
+    const start = Math.max(0, ALPHABET.indexOf(e.marker));
+    for (let k = 0; k < ALPHABET.length; k++) {
+      const letter = ALPHABET[(start + k) % ALPHABET.length];
+      if (used.has(letter)) continue;
+      used.add(letter);
+      out.set(e.id, letter);
+      break;
+    }
+  }
+  return out;
 }
 
 /** Why the company side of a comparison is not like-for-like, for a quarter span. */
@@ -1041,6 +1101,7 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     fx: input.fx,
     bankFrom: input.market?.periods[0] ?? CUSTOMS_BANK_FROM,
     events: record.events,
+    letters: eventLetters(record),
     windows: record.windows,
   };
   const gaps: string[] = [];
@@ -1068,13 +1129,13 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
       for (const p of l.quarters) if (p.state === "fx_withheld") for (const k of [p.q, p.prior?.q]) if (k && !rateOf(input.fx, k)) fxMissing.add(k);
   for (const k of [...fxMissing].sort()) gaps.push(`USD/KRW average for ${pointLabel(k)}: ${input.fx.get(k)?.withheld ?? "not read"}.`);
 
-  const ordered = [...record.events].sort((a, b) => (a.date.from < b.date.from ? -1 : a.date.from > b.date.from ? 1 : 0));
-  const events: HistoryEventFold[] = ordered.map((e, i) => {
-    if (e.effect !== "withhold") return { ...e, number: i + 1, window: null, rule: null };
+  const events: HistoryEventFold[] = eventsInDateOrder(record.events).map((e, i) => {
+    const lettered = { ...e, marker: ctx.letters.get(e.id) ?? null, number: i + 1 };
+    if (e.effect !== "withhold") return { ...lettered, window: null, rule: null };
     const rule = ruleWindow(e.date, 4);
     const from = e.withholds && e.withholds.from < rule.from ? e.withholds.from : rule.from;
     const to = e.withholds && e.withholds.to > rule.to ? e.withholds.to : rule.to;
-    return { ...e, number: i + 1, window: { from, to }, rule };
+    return { ...lettered, window: { from, to }, rule };
   });
   return {
     companyId: record.companyId,

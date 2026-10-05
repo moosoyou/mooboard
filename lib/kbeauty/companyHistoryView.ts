@@ -9,7 +9,7 @@ import type {
 } from "./companyHistoryFold";
 import type { PointFlag } from "./companyHistory/types";
 import { SMALL_LINE_KRW_MN_PER_MONTH } from "./companyRules";
-import { krwMn, usdMn } from "./companiesView";
+import { krwMn, regionsPhrase, usdMn } from "./companiesView";
 import { formatPct, formatPp } from "./tradeFormat";
 import { monthLabel } from "./tradePeriods";
 
@@ -154,9 +154,32 @@ export function drawnLines(view: HistoryViewFold): HistoryLineFold[] {
   return view.lines.filter(isDrawn);
 }
 
+/** Why a line is not drawn, in one sentence — the card's "Not compared on this basis" and Reference both print it. */
+function notDrawnReason(l: HistoryLineFold): string {
+  return l.listedOnly ?? l.notCompared ?? "Not compared.";
+}
+
 /** Every other line, with the one sentence that says why it is not drawn. */
 export function listedLines(view: HistoryViewFold): { line: HistoryLineFold; reason: string }[] {
-  return view.lines.filter((l) => !isDrawn(l)).map((l) => ({ line: l, reason: l.listedOnly ?? l.notCompared ?? "Not compared." }));
+  return view.lines.filter((l) => !isDrawn(l)).map((l) => ({ line: l, reason: notDrawnReason(l) }));
+}
+
+/** The words the card heads its listed lines with, and Reference's Long-run disclosure repeats. */
+export const NOT_COMPARED_HEADING = "Not compared on this basis";
+
+/**
+ * A line's comparison as the Reference profile's Long-run disclosure says it,
+ * split exactly as the card splits it (isDrawn): a drawn line names its
+ * export link and regions; every other line reads "Not compared on this
+ * basis", with the card's own reason where the line has a link on paper.
+ * Amorepacific's IR-deck EMEA has a composite market link but one
+ * like-for-like quarter, so the card lists it — and Reference printed it as
+ * a compared market link.
+ */
+export function disclosureComparison(l: HistoryLineFold): { text: string; compared: boolean } {
+  if (isDrawn(l)) return { text: `${l.comparator.link} link, ${l.comparator.mapping} — Korean exports to ${regionsPhrase(l.regions)}`, compared: true };
+  if (l.comparator.link === "none") return { text: `${NOT_COMPARED_HEADING}: no export comparison`, compared: false };
+  return { text: `${NOT_COMPARED_HEADING}: ${notDrawnReason(l)}`, compared: false };
 }
 
 /**
@@ -235,13 +258,13 @@ export function reasonsText(f: Pick<CompanyHistoryFold, "events" | "windows">, l
   return [...new Set(p.reasons.map((r) => reasonWords(f, line, r, p.series)))].join("; ");
 }
 
-/** The markers of a point's reasons ("C", "E"), for the table's break column. */
+/** The codes of a point's reasons ("C9", "#4"), for the table's break column. */
 export function reasonCodes(f: Pick<CompanyHistoryFold, "events">, p: HistoryPointFold): string[] {
   const out: string[] = [];
   for (const r of p.reasons) {
     if (r.kind === "event") {
       const e = f.events.find((x) => x.id === r.id);
-      if (e) out.push(`${e.marker}${e.number}`);
+      if (e) out.push(eventCode(e));
     } else if (r.kind === "window") out.push("window");
     else if (r.kind === "flag") out.push(`${qLabel(r.q)} held`);
     else out.push("small base");
@@ -608,15 +631,79 @@ export function breakListLink(name: string, count: number): { phone: { label: st
   };
 }
 
-/** "2024-04-30" · "Sep 2021" · "2025" — an event's date at the precision the filing gives. */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL_MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2020-11-13" → "13 Nov 2020"; "2016-06" → "Jun 2016". Null when it is not a calendar date. */
+function dateWords(y: string, m: string, d?: string): string | null {
+  const mi = Number(m);
+  if (!(mi >= 1 && mi <= 12)) return null;
+  if (d == null) return `${MON[mi - 1]} ${y}`;
+  const di = Number(d);
+  return di >= 1 && di <= 31 ? `${di} ${MON[mi - 1]} ${y}` : null;
+}
+
+/**
+ * An event's date at the precision the filing gives, in ONE format for every
+ * precision — day, month (or months) and year in words: "13 Nov 2020",
+ * "Jun 2025", "Oct–Dec 2023" (a quarter), "Jan–Jun 2026" (a half), "2025".
+ * The list used to switch between "2020-11-13", "Jun 2025" and "4Q23".
+ */
 export function eventDate(e: Pick<HistoryEventFold, "date" | "precision">): string {
   const { from, to } = e.date;
-  if (e.precision === "day") return from;
-  if (e.precision === "month") return monthLabel(from.slice(0, 7));
-  if (e.precision === "year") return from.slice(0, 4);
-  if (e.precision === "quarter") return qLabel(`${from.slice(0, 4)}-Q${Math.floor((Number(from.slice(5, 7)) - 1) / 3) + 1}`);
-  if (e.precision === "half") return `${Number(from.slice(5, 7)) <= 6 ? "H1" : "H2"} ${from.slice(0, 4)}`;
-  return `${from} to ${to}`;
+  const [fy, fm, fd] = from.split("-");
+  const [ty, tm] = to.split("-");
+  if (e.precision === "day") return dateWords(fy, fm, fd) ?? from;
+  if (e.precision === "month") return dateWords(fy, fm) ?? from;
+  if (e.precision === "year") return fy;
+  // A quarter or a half: its months, then the year ("Oct–Dec 2023"); across a year end, each month with its year.
+  if (fy === ty) return fm === tm ? `${MON[Number(fm) - 1]} ${fy}` : `${MON[Number(fm) - 1]}–${MON[Number(tm) - 1]} ${fy}`;
+  return `${MON[Number(fm) - 1]} ${fy}–${MON[Number(tm) - 1]} ${ty}`;
+}
+
+/**
+ * Dates written inside an event's words, in the list's one format: ISO days
+ * ("2022-10-27" → "27 Oct 2022"), year-months ("2016-06" → "Jun 2016") and
+ * full month names ("June 2016" → "Jun 2016"). The records keep the forms
+ * the filings were read in; the lists print one.
+ */
+export function listDates(text: string): string {
+  return text
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => dateWords(y, mo, d) ?? m)
+    .replace(/\b(\d{4})-(\d{2})\b(?!-\d)/g, (m, y, mo) => dateWords(y, mo) ?? m)
+    .replace(new RegExp(`\\b(${FULL_MONTH.join("|")}) (\\d{4})\\b`, "g"), (_m, name: string, y: string) => `${MON[FULL_MONTH.indexOf(name)]} ${y}`);
+}
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * An event's headline for a list that prints its date first: the label with
+ * the event's own date taken out ("13 Nov 2020 · REACH (North America,
+ * Europe) and Euthymol (global) rights acquired", not "… acquired
+ * 2020-11-13"), and any other date in the list's format. The label keeps its
+ * date where it stands alone (a withheld quarter's reason, the chart readout).
+ */
+export function eventHeadline(e: Pick<HistoryEventFold, "date" | "precision" | "label">): string {
+  const { from } = e.date;
+  const tokens: string[] = [];
+  if (e.precision === "day") tokens.push(from);
+  if (e.precision === "day" || e.precision === "month") tokens.push(from.slice(0, 7));
+  if (e.precision === "quarter") tokens.push(qLabel(`${from.slice(0, 4)}-Q${Math.floor((Number(from.slice(5, 7)) - 1) / 3) + 1}`));
+  if (e.precision === "half") tokens.push(`${Number(from.slice(5, 7)) <= 6 ? "H1" : "H2"} ${from.slice(0, 4)}`);
+  let t = e.label;
+  for (const tok of tokens) {
+    const x = escapeRe(tok);
+    t = t.replace(new RegExp(`^${x}\\s+`), "").replace(new RegExp(`(?:,\\s*|\\s+(?:on|in|from)\\s+|\\s+)${x}(?![\\w-])`, "g"), "");
+  }
+  // A standard adopted on 1 January: "IFRS 15 from 2018" beside "1 Jan 2018".
+  if (e.precision === "day" && from.endsWith("-01-01")) t = t.replace(new RegExp(`\\s+from\\s+${from.slice(0, 4)}\\b`), "");
+  t = listDates(t).replace(/\s{2,}/g, " ").replace(/\s+([;,)])/g, "$1").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** An event's code in a table cell: its letter and number ("T7"), or the number alone ("#4") for an event on no drawn line. */
+export function eventCode(e: Pick<HistoryEventFold, "marker" | "number">): string {
+  return e.marker ? `${e.marker}${e.number}` : `#${e.number}`;
 }
 
 /** "withholds 2Q24–2Q25" or "a note; nothing withheld". */
@@ -655,7 +742,7 @@ export function readout(
   }
   for (const mk of s.markers) {
     const e = f.events.find((x) => x.id === mk.id);
-    if (e) parts.push({ text: `${e.marker} · ${e.label}`, tone: "faint" });
+    if (e) parts.push({ text: `${mk.marker} · ${e.label}`, tone: "faint" });
   }
   return { head, parts };
 }

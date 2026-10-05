@@ -13,8 +13,11 @@ import {
   latestBreadth,
   perKgMix,
   residualLabel,
+  unitValueBasisReason,
   unitValueSplit,
 } from "../tradeBreadth";
+import { MAX_UNIT_VALUE_LINES, UNIT_AXIS, unitAxisLabels, unitAxisX, unitTickLabel } from "../tradeBreadth";
+import { BASES } from "../tradeCodes";
 import { TICK_CHAR_PX, TICK_GAP_PX, contributionTickLabel, contributionTicks, tickLabelsClear } from "../tradeBreadth";
 import { periodRange, type Period } from "../tradePeriods";
 import { REGIONS, REGION_KEYS, type SeriesKey } from "../tradeRegions";
@@ -298,6 +301,40 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
     expect(unitValueSplit(hs, PERIODS, END, 12, "skincare").state).toBe("basis");
   });
 
+  it("says why there is no unit value on another basis in words true of that basis", () => {
+    // HS 3304's Skincare and Functional & sun care are the very lines All cosmetics reads: the reason is the rule, not
+    // product mix ("this basis pools lines whose $ per kg is mostly product mix" was false there). Its Makeup, and every
+    // MFDS bucket, does pool more than two lines.
+    expect(unitValueBasisReason("hs3304")).toBe(
+      "Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (Skincare, Functional & sun care, Sheet masks). " +
+        "On HS 3304, Skincare and Functional & sun care hold the same customs lines as on All cosmetics — switch the Basis to All cosmetics to read them; " +
+        "Makeup pools 9 customs lines, so its $ per kg moves mostly with the product mix.",
+    );
+    expect(unitValueBasisReason("mfds")).toBe(
+      "Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (Skincare, Functional & sun care, Sheet masks). " +
+        "On the MFDS basis, Skincare (MFDS) pools 4 customs lines, Makeup 9 and Other cosmetics 20, so their $ per kg moves mostly with the product mix.",
+    );
+    for (const key of ["hs3304", "mfds"] as const) {
+      const cube = { ...uvCube(), key } as BasisCube;
+      const u = unitValueSplit(cube, PERIODS, END, 12, "skincare");
+      expect(u.state).toBe("basis");
+      expect(u.reason).toBe(unitValueBasisReason(key));
+      expect(u.reason).not.toMatch(/this basis pools/);
+    }
+    // Every claim checks against the code lists: "the same customs lines" are the same lines; "pools n" is n > 2.
+    const read = BASES.all.buckets.filter((b) => (UNIT_VALUE_BUCKETS as readonly string[]).includes(b.key));
+    const same = (codes: string[]) => read.some((a) => a.codes.length === codes.length && a.codes.every((c) => codes.includes(c)));
+    for (const b of BASES.hs3304.buckets) {
+      if (b.key === "makeup") expect(b.codes.length).toBeGreaterThan(MAX_UNIT_VALUE_LINES);
+      else expect(same(b.codes), b.key).toBe(true);
+    }
+    for (const b of BASES.mfds.buckets) {
+      expect(same(b.codes), b.key).toBe(false);
+      expect(b.codes.length, b.key).toBeGreaterThan(MAX_UNIT_VALUE_LINES);
+      expect(unitValueBasisReason("mfds")).toContain(`${b.label}${b === BASES.mfds.buckets[0] ? " pools" : ""} ${b.codes.length}`);
+    }
+  });
+
   it("follows the fold's guards for the value change: unread, small base", () => {
     const c = uvCube();
     c.series.US.skincare = { ...c.series.US.skincare!, value: c.series.US.skincare!.value.map((v, i) => (i === END ? null : v)), missing: { [END]: [0, 1] } };
@@ -432,5 +469,42 @@ describe("the contribution axis", () => {
           n++;
         }
     expect(n).toBeGreaterThan(10_000);
+  });
+});
+
+describe("the unit-value axis", () => {
+  /** What "never touch" means on screen: neighbours TICK_GAP_PX apart at TICK_CHAR_PX a character, all on the plot. */
+  const clear = (pw: number) => {
+    const l = unitAxisLabels(pw);
+    return l.every((x, i) => x.left >= 0 && x.right <= pw && (i === 0 || x.left - l[i - 1].right >= TICK_GAP_PX - 1e-9));
+  };
+
+  it("labels the ticks the board's way", () => {
+    expect(UNIT_AXIS.ticks.map(unitTickLabel)).toEqual(["−50%", "0", "+50%", "+100%", "+150%"]);
+    expect(unitAxisX(0, 100)).toBeCloseTo(6 + (0.6 / 2.1) * 88, 9);
+    // Clipped at the axis ends.
+    expect(unitAxisX(9, 100)).toBe(unitAxisX(UNIT_AXIS.hi, 100));
+  });
+
+  it("keeps labels apart on a 320px phone: about 100px of plot reads '0  +100%', never '0 +50%100%'", () => {
+    // Live at 320: '+50%' (x 158–182) ran into '+100%' (x 177–207) — the old rule kept the middle three below 260px.
+    expect(unitAxisLabels(100).map((l) => l.text)).toEqual(["0", "+100%"]);
+    expect(clear(100)).toBe(true);
+    // The old set at that width: +50% and +100% overlap.
+    const mid = (t: number) => ({ x: unitAxisX(t, 100), w: unitTickLabel(t).length * TICK_CHAR_PX });
+    expect(mid(0.5).x + mid(0.5).w / 2).toBeGreaterThan(mid(1).x - mid(1).w / 2);
+  });
+
+  it("never lets two labels touch at any width, keeps 0 wherever it fits, and labels every tick on a wide plot", () => {
+    let prev = 0;
+    for (let pw = 12; pw <= 1200; pw++) {
+      const l = unitAxisLabels(pw);
+      expect(clear(pw), `${pw}px: ${l.map((x) => x.text).join(" ")}`).toBe(true);
+      if (pw >= 40) expect(l.map((x) => x.t), `${pw}px`).toContain(0);
+      // A wider plot never shows fewer labels.
+      expect(l.length, `${pw}px`).toBeGreaterThanOrEqual(prev);
+      prev = l.length;
+    }
+    expect(unitAxisLabels(600).map((l) => l.text)).toEqual(["−50%", "0", "+50%", "+100%", "+150%"]);
   });
 });

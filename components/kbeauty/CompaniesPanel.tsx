@@ -1068,30 +1068,34 @@ function StockDetail({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
   const s = e.stock;
   return (
     <div className="text-label">
-      <div className="flex items-start gap-3">
+      {/* At 320px the spark (150px) and the table (~162px) do not fit side by side: the table wraps under the spark,
+          and scrolls inside its own box if even that is too narrow — the page never scrolls sideways. */}
+      <div className="flex flex-wrap items-start gap-3">
         <Spark e={e} dates={data.prices.spark?.dates ?? []} w={150} h={46} />
-        <table className="border-collapse text-micro">
-          <thead>
-            <tr className="text-text-faint">
-              <th scope="col" className="pr-2 text-left font-normal" />
-              <th scope="col" className="pr-2 text-right font-normal">Stock</th>
-              <th scope="col" className="pr-2 text-right font-normal">{s.benchmark.label}</th>
-              <th scope="col" className="text-right font-normal">Excess</th>
-            </tr>
-          </thead>
-          <tbody>
-            {s.periods.map((p) => (
-              <tr key={p.id} title={p.detail}>
-                <th scope="row" className="pr-2 text-left font-normal text-text-faint">{p.label}</th>
-                <td className="num pr-2 text-right text-text-dim">{pct(p.stock)}</td>
-                <td className="num pr-2 text-right text-text-dim">{pct(p.index)}</td>
-                <td className="text-right">
-                  <PpText v={p.excessPp} />
-                </td>
+        <div className="min-w-0 max-w-full overflow-x-auto">
+          <table className="border-collapse text-micro">
+            <thead>
+              <tr className="text-text-faint">
+                <th scope="col" className="pr-2 text-left font-normal" />
+                <th scope="col" className="pr-2 text-right font-normal">Stock</th>
+                <th scope="col" className="pr-2 text-right font-normal">{s.benchmark.label}</th>
+                <th scope="col" className="text-right font-normal">Excess</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {s.periods.map((p) => (
+                <tr key={p.id} title={p.detail}>
+                  <th scope="row" className="pr-2 text-left font-normal text-text-faint">{p.label}</th>
+                  <td className="num pr-2 text-right text-text-dim">{pct(p.stock)}</td>
+                  <td className="num pr-2 text-right text-text-dim">{pct(p.index)}</td>
+                  <td className="text-right">
+                    <PpText v={p.excessPp} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <p className="mt-1 text-micro text-text-faint">
         Split-adjusted closes, not dividend-adjusted; {s.asOf ? `as of the ${niceDate(s.asOf)} close` : "no close read"}.

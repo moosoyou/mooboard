@@ -4,7 +4,7 @@ import path from "node:path";
 import { historyRecord } from "../companyHistory";
 import type { CompanyHistoryRecord } from "../companyHistory/types";
 import { marketContext } from "../companyFold";
-import { BANNED_WORDS, foldCompanyHistory, historyFxKeys, reasonText, smallBaseOnly as foldSmallBaseOnly, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
+import { BANNED_WORDS, drawnSeries, eventLetters, foldCompanyHistory, historyFxKeys, reasonText, smallBaseOnly as foldSmallBaseOnly, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import {
   HELD_FLAGS,
@@ -16,8 +16,15 @@ import {
   Y_CLIP,
   chartDomain,
   chartModel,
+  disclosureComparison,
   drawnLines,
+  eventCode,
   eventDate,
+  eventHeadline,
+  isDrawn,
+  listDates,
+  NOT_COMPARED_HEADING,
+  reasonCodes,
   exportsLegend,
   eventWindow,
   latestPoint,
@@ -86,6 +93,35 @@ describe("which lines are drawn", () => {
     expect(drawnLines(view(KM, "parent_separate")).map((l) => l.id)).toEqual(["revenue", "abroad"]);
     expect(listedLines(view(KM, "parent_separate")).map((x) => x.line.id)).toEqual(["china"]);
     for (const f of [CX, KM]) for (const l of drawnLines(f.views[0])) expect(l.regions.map((r) => r.key), `${f.companyId} ${l.id}`).toEqual(["WORLD"]);
+  });
+});
+
+describe("Reference's Long-run disclosure", () => {
+  it("reads a line the card lists under 'Not compared on this basis' the same way — never as a compared market link", () => {
+    // Live: Amorepacific IR EMEA read "market link, composite — Korean exports to EU-27, the United Kingdom and the
+    // Middle East" in Reference while the card listed it, not drawn (one like-for-like quarter).
+    const emea = line(AP, "ir", "emea");
+    expect(isDrawn(emea)).toBe(false);
+    expect(disclosureComparison(emea)).toEqual({
+      text: "Not compared on this basis: One like-for-like quarter (1Q24): COSRX from May 2024 and the Goutal exit in 2025 withhold every later one.",
+      compared: false,
+    });
+    expect(disclosureComparison(line(LG, "dart_consolidated", "japan")).text).toBe("Not compared on this basis: no export comparison");
+    expect(disclosureComparison(line(AP, "ir", "americas")).text).toMatch(/^market link, approximate — Korean exports to the United States$/);
+    for (const f of ALL)
+      for (const v of f.views) {
+        const listed = new Set(listedLines(v).map((x) => x.line.id));
+        for (const l of v.lines) {
+          const d = disclosureComparison(l);
+          expect(d.compared, `${f.companyId} ${v.basis} ${l.id}`).toBe(isDrawn(l));
+          expect(d.text.startsWith(NOT_COMPARED_HEADING), `${f.companyId} ${v.basis} ${l.id}`).toBe(listed.has(l.id));
+          if (!d.compared) expect(d.text, l.id).not.toMatch(/ link, /);
+        }
+      }
+    const lr = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
+    expect(lr).toMatch(/\{disclosureComparison\(l\)\.text\}/);
+    expect(lr).not.toMatch(/comparator\.link === "none"/);
+    expect(fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/CompanyHistoryView.tsx"), "utf8")).toMatch(/\{NOT_COMPARED_HEADING\}/);
   });
 });
 
@@ -260,6 +296,51 @@ describe("what the chart marks", () => {
     expect(chartModel(l, "trailing", chartDomain(view(AP, "parent_separate"), "trailing")).running).toBeNull();
   });
 
+  it("gives each event on a drawn line a letter of its own — one letter, one event, on a chart and in Reference", () => {
+    // Live: LG H&H Other Asia showed M twice (MILLE 2018-07, Malaysia 2019-01), Kolmar N three times, Cosmax N twice,
+    // Amorepacific DART Other R twice; LG H&H's Reference list used [K] four times. LG H&H declares 30 events.
+    for (const f of ALL) {
+      const letters = f.events.map((e) => e.marker).filter((m): m is string => !!m);
+      expect(new Set(letters).size, f.companyId).toBe(letters.length);
+      for (const m of letters) expect(m, f.companyId).toMatch(/^[A-Z]$/);
+      const drawn = new Set(f.views.flatMap((v) => v.lines.filter(isDrawn).flatMap((l) => l.runs.map((r) => r.series))));
+      for (const e of f.events) expect(e.marker != null, `${f.companyId} ${e.id}`).toBe(e.lines.some((id) => drawn.has(id)));
+      // On every chart, a letter stands for one event and an event for one letter.
+      for (const v of f.views)
+        for (const l of drawnLines(v))
+          for (const m of ["quarter", "trailing"] as const) {
+            const marks = chartModel(l, m, chartDomain(v, m)).slots.flatMap((s) => s.markers);
+            const byLetter = new Map<string, Set<string>>();
+            for (const x of marks) byLetter.set(x.marker, new Set([...(byLetter.get(x.marker) ?? []), x.id]));
+            for (const [letter, ids] of byLetter) expect(ids.size, `${f.companyId} ${v.basis} ${l.id} ${m}: ${letter}`).toBe(1);
+          }
+    }
+    const lg = (id: string) => LG.events.find((e) => e.id === id)!;
+    expect(LG.events.length).toBe(30);
+    expect(LG.events.filter((e) => e.marker).length).toBe(12);
+    expect([lg("lghh-mille").marker, lg("lghh-malaysia-whoo").marker]).toEqual(["M", "N"]);
+    // A declared letter is kept by the first event to hold it: T = Tata Harper, C = COSRX.
+    expect(AP.events.find((e) => e.id === "ap-tata")!.marker).toBe("T");
+    expect(AP.events.find((e) => e.id === "ap-cosrx")!.marker).toBe("C");
+    expect(KM.events.map((e) => e.marker)).toEqual(["P", "N", "O", "Q", "R", "S"]);
+    // The fold's letters are eventLetters' own, and drawnSeries is the view's isDrawn on the record.
+    for (const f of ALL) {
+      const r = historyRecord(f.companyId)!;
+      expect(Object.fromEntries(eventLetters(r))).toEqual(Object.fromEntries(f.events.filter((e) => e.marker).map((e) => [e.id, e.marker])));
+      expect([...drawnSeries(r)].sort()).toEqual([...new Set(f.views.flatMap((v) => drawnLines(v).flatMap((l) => l.runs.map((x) => x.series))))].sort());
+    }
+    // An event on no drawn line (Amorepacific's Korea-only transfers) is known by its number: "#5" in a table.
+    const osulloc = AP.events.find((e) => e.id === "ap-osulloc")!;
+    expect(osulloc.marker).toBeNull();
+    expect(eventCode(osulloc)).toBe(`#${osulloc.number}`);
+    expect(eventCode(AP.events.find((e) => e.id === "ap-tata")!)).toBe("T7");
+    const korea = line(AP, "parent_separate", "korea");
+    expect(korea.quarters.flatMap((p) => reasonCodes(AP, p))).toContain(`#${osulloc.number}`);
+    // Reference prints [letter] only where there is one.
+    const lr = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
+    expect(lr).toMatch(/\{e\.marker \? `\[\$\{e\.marker\}\] ` : ""\}/);
+  });
+
   it("puts declared events under their quarter as neutral letters, including quarters with no comparison", () => {
     const l = line(AP, "dart_consolidated", "north_america");
     const model = chartModel(l, "quarter", chartDomain(view(AP, "dart_consolidated"), "quarter"));
@@ -339,13 +420,58 @@ describe("words", () => {
       }
   });
 
-  it("date an event at the precision the filing gives", () => {
+  it("date an event at the precision the filing gives, in one format for every precision", () => {
     const ev = (id: string) => [...AP.events, ...LG.events, ...KM.events].find((e) => e.id === id)!;
-    expect(eventDate(ev("ap-tata"))).toBe("2022-10-27");
+    // The list switched between "2020-11-13", "Jun 2025" and "4Q23"; now day, month(s) and year in words throughout.
+    expect(eventDate(ev("ap-tata"))).toBe("27 Oct 2022");
+    expect(eventDate(ev("lghh-prael"))).toBe("Jun 2025");
+    expect(eventDate(ev("ap-goutal-merger"))).toBe("Oct–Dec 2023");
+    expect(eventDate(ev("kolmar-mod"))).toBe("Jan–Jun 2026");
     expect(eventDate(ev("ap-goutal-exit"))).toBe("2025");
     expect(eventWindow(ev("ap-cosrx"))).toBe("withholds 2Q24–2Q25");
     expect(eventWindow(ev("ap-taxonomy-2017"))).toBe("noted; nothing withheld");
-    for (const e of [...AP.events, ...LG.events, ...CX.events, ...KM.events]) expect(eventDate(e), e.id).not.toMatch(/ to /);
+    for (const e of [...AP.events, ...LG.events, ...CX.events, ...KM.events]) expect(eventDate(e), e.id).toMatch(/^(?:\d{1,2} )?(?:[A-Z][a-z]{2}(?:–[A-Z][a-z]{2})? )?\d{4}$/);
+  });
+
+  it("say an event's date once in a list: the headline drops the label's own date, and every other date is in the list's format", () => {
+    const ev = (id: string) => ALL.flatMap((f) => f.events).find((e) => e.id === id)!;
+    // Live, LG H&H in Reference: "2020-11-13 · REACH … acquired 2020-11-13".
+    expect(eventHeadline(ev("lghh-reach-euthymol"))).toBe("REACH (North America, Europe) and Euthymol (global) rights acquired");
+    expect(eventHeadline(ev("ap-tata"))).toBe("Tata Harper acquired; made and sold in the US");
+    expect(eventHeadline(ev("lghh-hk"))).toBe("LG H&H HK Ltd acquired; booking line not disclosed");
+    expect(eventHeadline(ev("lghh-prael"))).toBe("LG Pra.L beauty-device brand and assets acquired from LG Electronics");
+    expect(eventHeadline(ev("ap-taxonomy-2017"))).toBe("Regional taxonomy changed; 2016 restated onto it");
+    expect(eventHeadline(ev("lghh-ifrs15"))).toBe("IFRS 15, with 2017 restated");
+    expect(eventHeadline(ev("kolmar-mod"))).toBe("MOD Materials sold (a subsidiary)");
+    // A label that starts with its date starts with a capital once the date is gone.
+    expect(eventHeadline(ev("ap-ir-2026-labels"))).toBe("Relabels, same definitions");
+    const MONTHS_FULL = /\b(?:January|February|March|April|June|July|August|September|October|November|December) \d{4}\b/;
+    for (const f of ALL)
+      for (const e of f.events) {
+        const h = eventHeadline(e);
+        const { from } = e.date;
+        const own = [from, from.slice(0, 7), eventDate(e)];
+        if (e.precision === "quarter") own.push(qLabel(`${from.slice(0, 4)}-Q${Math.floor((Number(from.slice(5, 7)) - 1) / 3) + 1}`));
+        if (e.precision === "half") own.push(`H1 ${from.slice(0, 4)}`);
+        for (const d of own) expect(h, `${e.id}: ${d}`).not.toContain(d);
+        expect(h.length, e.id).toBeGreaterThan(8);
+        expect(h, e.id).not.toMatch(/^[a-z]|\s{2}|\s[,;)]|\(\s*\)|[,;]$/);
+        // The list's other words carry no second date format either.
+        for (const t of [h, listDates(e.text), listDates(e.size ?? "")]) {
+          expect(t, e.id).not.toMatch(/\b\d{4}-\d{2}\b/);
+          expect(t, e.id).not.toMatch(MONTHS_FULL);
+        }
+      }
+    expect(listDates(ev("ap-tata").text)).toContain("the merger completed on 27 Oct 2022 and it is consolidated from 31 Oct 2022");
+    expect(listDates("in June 2016; liquidated 2025-03; on 2019-01-01; FY2023-24; 2018–2026")).toBe("in Jun 2016; liquidated Mar 2025; on 1 Jan 2019; FY2023-24; 2018–2026");
+    // Both lists print the headline and the list's dates, never the raw label.
+    for (const file of ["LongRunDisclosure.tsx", "CompanyHistoryView.tsx"]) {
+      const src = fs.readFileSync(path.resolve(__dirname, `../../../components/kbeauty/${file}`), "utf8");
+      expect(src, file).toMatch(/\{eventHeadline\(e\)\}/);
+      expect(src, file).not.toMatch(/\{e\.label\}/);
+      expect(src, file).toMatch(/\{listDates\(e\.size\)\}/);
+    }
+    expect(fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8")).toMatch(/\{listDates\(e\.text\)\}/);
   });
 
   it("list a line's breaks that withhold first, then its notes, each newest first, keeping their date-order numbers", () => {

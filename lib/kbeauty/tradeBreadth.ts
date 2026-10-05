@@ -1,4 +1,4 @@
-import { BASES } from "./tradeCodes";
+import { BASES, type BasisKey } from "./tradeCodes";
 import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type BucketOrTotal, type CellSeries, type Movement } from "./trade";
 import { deltaOf, ppMovement, type Why } from "./tradeView";
 import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
@@ -303,8 +303,9 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
 }
 
 /**
- * The width of one character of a contribution-axis label: the labels are
- * text-micro (at most 11px) in Geist Mono, which advances 0.6em a character.
+ * The width of one character of an axis label (the contribution axis and the
+ * unit-value axis): the labels are text-micro (at most 11px) in Geist Mono,
+ * which advances 0.6em a character.
  */
 export const TICK_CHAR_PX = 6.6;
 /** The clear space kept between two neighbouring labels on the contribution axis. */
@@ -444,6 +445,42 @@ export function perKgMix(cube: BasisCube, bucket: BucketOrTotal): boolean {
   return codes.length > MAX_UNIT_VALUE_LINES;
 }
 
+/** "a", "a and b", "a, b and c". */
+function listWords(xs: string[]): string {
+  return xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+/**
+ * Why Volume and unit value is not drawn on another basis — worked out from
+ * the bucket definitions, so it is true of the basis selected. The rule is
+ * the All cosmetics basis only. HS 3304's Skincare and Functional & sun care
+ * are the very customs lines All cosmetics reads, so for them the reason is
+ * that rule, never product mix (the old sentence, "this basis pools lines
+ * whose $ per kg is mostly product mix", was false there); a bucket that
+ * pools more than MAX_UNIT_VALUE_LINES lines (HS 3304's Makeup, every MFDS
+ * bucket) moves mostly with the mix.
+ */
+export function unitValueBasisReason(basis: Exclude<BasisKey, "all">): string {
+  const read = BASES.all.buckets.filter((b) => isUnitValueBucket(b.key));
+  const sameAs = (codes: string[]) => read.find((a) => a.codes.length === codes.length && a.codes.every((c) => codes.includes(c))) ?? null;
+  const def = BASES[basis];
+  const shared = def.buckets.filter((b) => sameAs(b.codes));
+  const pooled = def.buckets.filter((b) => !sameAs(b.codes) && b.codes.length > MAX_UNIT_VALUE_LINES);
+  const on = /\bbasis$/i.test(def.label) ? `the ${def.label}` : def.label;
+  const clauses: string[] = [];
+  if (shared.length) {
+    clauses.push(`${listWords(shared.map((b) => b.label))} ${shared.length === 1 ? "holds" : "hold"} the same customs lines as on All cosmetics — switch the Basis to All cosmetics to read ${shared.length === 1 ? "it" : "them"}`);
+  }
+  if (pooled.length) {
+    const counts = pooled.map((b, i) => (i === 0 ? `${b.label} pools ${b.codes.length} customs lines` : `${b.label} ${b.codes.length}`));
+    clauses.push(`${listWords(counts)}, so ${pooled.length === 1 ? "its" : "their"} $ per kg moves mostly with the product mix`);
+  }
+  return (
+    `Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (${read.map((b) => b.label).join(", ")}).` +
+    (clauses.length ? ` On ${on}, ${clauses.join("; ")}.` : "")
+  );
+}
+
 function unitRow(s: CellSeries | undefined, key: SeriesKey, periods: Period[], end: number, len: number): UnitValueRow {
   const base: UnitValueRow = {
     key,
@@ -496,13 +533,7 @@ function unitRow(s: CellSeries | undefined, key: SeriesKey, periods: Period[], e
  */
 export function unitValueSplit(cube: BasisCube, periods: Period[], end: number, len: 3 | 12, bucket: BucketOrTotal): UnitValueSplit {
   const out = { bucket, period: periods[end], end, len, rows: [] as UnitValueRow[] };
-  if (cube.key !== "all") {
-    return {
-      ...out,
-      state: "basis",
-      reason: "Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (Skincare, Functional & sun care, Sheet masks); this basis pools lines whose $ per kg is mostly product mix.",
-    };
-  }
+  if (cube.key !== "all") return { ...out, state: "basis", reason: unitValueBasisReason(cube.key) };
   if (!isUnitValueBucket(bucket)) {
     const def = bucket === "total" ? null : BASES.all.buckets.find((b) => b.key === bucket);
     const n = bucket === "total" ? BASES.all.buckets.flatMap((b) => b.codes).length : (def?.codes.length ?? 0);
@@ -513,6 +544,70 @@ export function unitValueSplit(cube: BasisCube, periods: Period[], end: number, 
     };
   }
   return { ...out, state: "ok", reason: null, rows: UNIT_VALUE_ROWS.map((k) => unitRow(cube.series[k]?.[bucket], k, periods, end, len)) };
+}
+
+// ─── The unit-value axis ───────────────────────────────────────────────────
+
+/** Volume and unit value's one % axis: clipped to −60%…+150% (an arrow carries a number past it), a gridline at every tick, `pad` px in from each edge. */
+export const UNIT_AXIS = { lo: -0.6, hi: 1.5, ticks: [-0.5, 0, 0.5, 1, 1.5], pad: 6 } as const;
+
+/** A value's x on a plot `pw` px wide, clipped to the axis. */
+export function unitAxisX(v: number, pw: number): number {
+  const { lo, hi, pad } = UNIT_AXIS;
+  return pad + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * Math.max(0, pw - 2 * pad);
+}
+
+/** "0", "+50%", "−50%". */
+export function unitTickLabel(t: number): string {
+  return t === 0 ? "0" : `${t > 0 ? "+" : "−"}${Math.round(Math.abs(t) * 100)}%`;
+}
+
+export interface UnitAxisLabel {
+  t: number;
+  text: string;
+  /** How the label hangs on `at`: from it (the first tick), centred on it, or ending at it (the last). */
+  anchor: "start" | "middle" | "end";
+  at: number;
+  /** Its extent at TICK_CHAR_PX a character — what "never touch" is checked against. */
+  left: number;
+  right: number;
+}
+
+/** The label sets tried, in order: every tick, then fewer — 0 is in every one. */
+const UNIT_LABEL_SETS: readonly (readonly number[])[] = [[-0.5, 0, 0.5, 1, 1.5], [0, 0.5, 1, 1.5], [-0.5, 0, 0.5, 1], [0, 0.5, 1], [0, 1], [0]];
+
+function unitAxisLabel(t: number, pw: number): UnitAxisLabel {
+  const { ticks } = UNIT_AXIS;
+  const text = unitTickLabel(t);
+  const w = text.length * TICK_CHAR_PX;
+  const x = unitAxisX(t, pw);
+  // The end ticks' labels sit inside the plot: the first starts just left of its tick, the last ends just right of it.
+  if (t === ticks[0]) {
+    const at = Math.max(0, x - 10);
+    return { t, text, anchor: "start", at, left: at, right: at + w };
+  }
+  if (t === ticks[ticks.length - 1]) {
+    const at = Math.min(pw, x + 12);
+    return { t, text, anchor: "end", at, left: at - w, right: at };
+  }
+  return { t, text, anchor: "middle", at: x, left: x - w / 2, right: x + w / 2 };
+}
+
+/**
+ * The axis labels for a plot `pw` px wide: the first set whose labels, at
+ * their own widths, keep TICK_GAP_PX between neighbours and stay on the plot.
+ * The gridlines are drawn at every tick whatever is labelled. At 320px the
+ * plot is about 100px and kept "0 +50% +100%" — "+50%" ran into "+100%"
+ * ("0 +50%100%"): the old rule dropped only the end labels below 260px. Empty
+ * where not even "0" fits.
+ */
+export function unitAxisLabels(pw: number): UnitAxisLabel[] {
+  for (const set of UNIT_LABEL_SETS) {
+    const labels = set.map((t) => unitAxisLabel(t, pw));
+    const fits = labels.every((l, i) => l.left >= -1e-9 && l.right <= pw + 1e-9 && (i === 0 || l.left - labels[i - 1].right >= TICK_GAP_PX - 1e-9));
+    if (fits) return labels;
+  }
+  return [];
 }
 
 /** True when a row's split holds: (1 + v) = (1 + k)(1 + p), to `tol`. */

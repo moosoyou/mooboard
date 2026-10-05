@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { BREADTH_HATCH_LEGEND } from "../signalsText";
+import { buildTradePayload } from "../trade";
+import { breadthSeries } from "../tradeBreadth";
+import { syntheticCells } from "./companyFixtures";
 
 /**
  * Release 2's sections, guarded at the source: where they sit, what they are
@@ -99,6 +103,26 @@ describe("Release 2 sections — words", () => {
   });
 });
 
+describe("Breadth · the hatch's legend", () => {
+  it("names both things the hatch is drawn for — never 'not read' for months that were read", () => {
+    // Live: Sheet masks around Oct 2019 — fourteen months read in full, hatched for the definition change, under a
+    // legend that said only "not read — never counted as falling".
+    expect(BREADTH_HATCH_LEGEND).toBe("not read in full, or not comparable (definition change)");
+    const s = C("ExportsBreadth.tsx");
+    // The count chart hatches a month whole for World unread AND for a definition change; both legends say so in the same words.
+    expect(s).toMatch(/if \(m\.state === "world_unread" \|\| m\.state === "break"\) \{\s*return <rect [^>]*fill=\{`url\(#bh-/);
+    expect(s.match(/\{BREADTH_HATCH_LEGEND\}/g)?.length).toBe(2);
+    expect(s).not.toMatch(/not read — never counted as falling/);
+    expect(s).toMatch(/<span className="text-caution">\{BREADTH_HATCH_LEGEND\}<\/span> — never counted as falling/);
+    // The months it is drawn for were read: every member of every slot, the category's code split inside the windows.
+    const cells = syntheticCells("2018-01", "2021-09", { month: {} });
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2021-10-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2018-01" });
+    const broken = breadthSeries(p.bases.all, p.periods, "sheet_masks").filter((m) => m.state === "break");
+    expect(broken.length).toBeGreaterThan(0);
+    expect(breadthSeries(p.bases.all, p.periods, "sheet_masks").some((m) => m.state === "world_unread")).toBe(false);
+  });
+});
+
 describe("Release 2 sections — hues", () => {
   it("maps each tone to the one hue that means it", () => {
     const s = C("SignalBits.tsx");
@@ -172,7 +196,25 @@ describe("Release 2 sections — widths", () => {
   });
 });
 
+describe("Release 1's driver card at 320px", () => {
+  it("lets the share-price table wrap under its spark and scroll in its own box — the page never scrolls sideways", () => {
+    // Live at 320: the 'Share price vs KOSPI/KOSDAQ' table (162px) beside the 150px spark pushed the page 31–37px wide.
+    const s = C("CompaniesPanel.tsx");
+    const i = s.indexOf("function StockDetail");
+    const body = s.slice(i, s.indexOf("\n}\n", i));
+    expect(body).toMatch(/<div className="flex flex-wrap items-start gap-3">\s*<Spark /);
+    expect(body).toMatch(/<div className="min-w-0 max-w-full overflow-x-auto">\s*<table /);
+  });
+});
+
 describe("Release 2 sections — marks", () => {
+  it("labels the unit-value axis with the set that fits at its own widths — no fixed 260px rule", () => {
+    const s = C("ExportsUnitValue.tsx");
+    expect(s).toMatch(/unitAxisLabels\(pw\)\.map\(/);
+    expect(s).not.toMatch(/pw < 260/);
+    expect(s).toMatch(/const x = \(v: number\) => unitAxisX\(v, pw\);/);
+  });
+
   it("draws the kilograms ring under the $/kg dot, and around it where the two meet (live: China Skincare, both −14%)", () => {
     const s = C("ExportsUnitValue.tsx");
     const ring = s.indexOf("<Dot v={r.k}");

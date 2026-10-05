@@ -175,7 +175,11 @@ export type EventKind = "perimeter_in" | "perimeter_out" | "taxonomy" | "restate
 
 export interface HistoryEvent {
   id: string;
-  /** One neutral letter under the axis (T = Tata Harper, C = COSRX …). */
+  /**
+   * The letter this event would like under the axis (T = Tata Harper, C = COSRX …). The fold gives each event on a
+   * drawn line a letter of its own within the company — this one unless an earlier event holds it
+   * (companyHistoryFold.eventLetters) — so a declared letter may repeat here.
+   */
   marker: string;
   /**
    * The event date as an inclusive range of ISO days: one day when the filing

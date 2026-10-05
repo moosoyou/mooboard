@@ -133,6 +133,16 @@ const SLOT_TONE: Record<SlotClass, Tone> = {
   no_prior: "neutral",
 };
 
+/**
+ * The breadth section's amber hatch, in the words both of its legends use: the
+ * count chart draws it for a month whose World was not read in full and for a
+ * month the category's definition changes inside (no count either way), and
+ * as the cap over blocs not read or not comparable; the matrix for each. So it
+ * never reads "not read" alone — fourteen months of Sheet masks around Oct
+ * 2019 were read in full and are hatched for the definition change.
+ */
+export const BREADTH_HATCH_LEGEND = "not read in full, or not comparable (definition change)";
+
 /** A direction-matrix dot: green / red / grey; amber hatch for unread or not comparable; an empty ring for a small base. */
 export function slotTone(c: SlotClass): Tone {
   return SLOT_TONE[c];

@@ -5,7 +5,7 @@ import type { BasisCube } from "@/lib/kbeauty/trade";
 import { formatPct, formatPerKg, formatTonnes } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { lastIndex } from "@/lib/kbeauty/tradeView";
-import { UNIT_VALUE_BUCKETS, unitValueSplit, type UnitValueBucket, type UnitValueRow } from "@/lib/kbeauty/tradeBreadth";
+import { UNIT_AXIS, UNIT_VALUE_BUCKETS, unitAxisLabels, unitAxisX, unitValueSplit, type UnitValueBucket, type UnitValueRow } from "@/lib/kbeauty/tradeBreadth";
 import { UNIT_VALUE_3M_NOTE, UNIT_VALUE_LEGEND, UNIT_VALUE_LIMIT, unitIdentityText, unitTone, unitValueText, unitWhyText } from "@/lib/kbeauty/signalsText";
 import { SHORT_DEST, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
@@ -30,10 +30,7 @@ import { TONE_TEXT } from "./SignalBits";
  * amber where it is about this read (not read, not comparable, weight missing).
  */
 
-const LO = -0.6;
-const HI = 1.5;
-const TICKS = [-0.5, 0, 0.5, 1, 1.5];
-const PAD = 6;
+const { lo: LO, hi: HI, ticks: TICKS } = UNIT_AXIS;
 const ROW_H = 32;
 const MONO = "var(--font-mono), monospace";
 
@@ -100,29 +97,24 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
   );
 }
 
-const pct0 = (v: number) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}%`);
+const ANCHOR_CLASS = { start: "", middle: "-translate-x-1/2", end: "-translate-x-full" } as const;
 
 function DotPlot({ rows }: { rows: UnitValueRow[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const pw = w ?? 0;
-  const x = (v: number) => PAD + ((Math.max(LO, Math.min(HI, v)) - LO) / (HI - LO)) * Math.max(0, pw - 2 * PAD);
+  const x = (v: number) => unitAxisX(v, pw);
   return (
     <div className="grid grid-cols-[5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 sm:grid-cols-[8.5rem_minmax(0,1fr)_5.5rem]">
       <span />
       <div ref={ref} className="relative h-4">
-        {/* Every tick has a gridline; on a narrow plot only the middle three carry a label, so none collide. */}
+        {/* Every tick has a gridline; the labels are the set that fits at their own widths (unitAxisLabels), so none
+            touch — at 320px (a ~100px plot) that is "0" and "+100%". */}
         {pw > 0 &&
-          TICKS.map((t, i) =>
-            pw < 260 && (i === 0 || i === TICKS.length - 1) ? null : (
-              <span
-                key={t}
-                className={`num absolute top-0 whitespace-nowrap text-micro text-text-faint ${i === TICKS.length - 1 ? "-translate-x-full" : i === 0 ? "" : "-translate-x-1/2"}`}
-                style={{ left: i === 0 ? Math.max(0, x(t) - 10) : i === TICKS.length - 1 ? Math.min(pw, x(t) + 12) : x(t) }}
-              >
-                {pct0(t)}
-              </span>
-            ),
-          )}
+          unitAxisLabels(pw).map((l) => (
+            <span key={l.t} className={`num absolute top-0 whitespace-nowrap text-micro text-text-faint ${ANCHOR_CLASS[l.anchor]}`} style={{ left: l.at }}>
+              {l.text}
+            </span>
+          ))}
       </div>
       <span className="text-right text-micro text-text-faint">Value</span>
       {rows.map((r, i) => (

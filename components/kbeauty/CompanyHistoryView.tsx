@@ -9,15 +9,18 @@ import {
   HISTORY_LEDE,
   HISTORY_LEDE_SHORT,
   MEASURES,
+  NOT_COMPARED_HEADING,
   BREAKS_SHOWN,
   basisShort,
   breakListLink,
   chartDomain,
   drawnLines,
   eventDate,
+  eventHeadline,
   eventWindow,
   lineEvents,
   lineShort,
+  listDates,
   listedLines,
   listedSummary,
   mixText,
@@ -376,12 +379,13 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
           const src = sourceParts(e.source);
           return (
             <li key={e.id} className={`${i >= BREAKS_SHOWN.phone ? "hidden md:flex" : "flex"} gap-2 text-label leading-snug`}>
-              <span className="num mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-border px-0.5 text-micro font-semibold text-text-dim" title={`Marker ${e.marker} under the chart`}>
-                {e.marker}
+              {/* Every event on a drawn line has a letter of its own (eventLetters); the guard is for the type. */}
+              <span className="num mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-border px-0.5 text-micro font-semibold text-text-dim" title={e.marker ? `Marker ${e.marker} under the chart` : undefined}>
+                {e.marker ?? ""}
               </span>
               <span className="min-w-0 text-text-dim">
                 <span className="num text-text-faint">{e.number}. </span>
-                <span className="num">{eventDate(e)}</span> · <span className="text-text">{e.label}</span> · <span className="text-text-faint">{eventWindow(e)}</span>
+                <span className="num">{eventDate(e)}</span> · <span className="text-text">{eventHeadline(e)}</span> · <span className="text-text-faint">{eventWindow(e)}</span>
                 {src.href && (
                   <>
                     {" · "}
@@ -390,7 +394,7 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
                     </a>
                   </>
                 )}
-                {e.size && <span className="block text-micro text-text-faint">Disclosed size, never netted out: {e.size}</span>}
+                {e.size && <span className="block text-micro text-text-faint">Disclosed size, never netted out: {listDates(e.size)}</span>}
               </span>
             </li>
           );
@@ -425,7 +429,7 @@ function NotCompared({ f, view }: { f: CompanyHistoryFold; view: HistoryViewFold
   if (!rows.length) return null;
   return (
     <section className="mt-4 border-t border-border pt-3">
-      <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">Not compared on this basis</h4>
+      <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">{NOT_COMPARED_HEADING}</h4>
       <ul className="mt-1 space-y-2">
         {rows.map(({ line, reason }) => {
           const share = line.share[line.share.length - 1];
