@@ -208,7 +208,7 @@ export function shelfLede(
 export function describeMovement(m: BrandMovement): string {
   const bits: string[] = [];
   if (m.netSkus > 0) bits.push(`+${m.netSkus} SKU${m.netSkus === 1 ? "" : "s"}`);
-  else if (m.netSkus < 0) bits.push(`${m.netSkus} SKUs`);
+  else if (m.netSkus < 0) bits.push(`−${-m.netSkus} SKU${m.netSkus === -1 ? "" : "s"}`);
   if (m.climbs) bits.push(`${m.climbs} climbing`);
   if (m.falls) bits.push(`${m.falls} falling`);
   if (m.entries) bits.push(`${m.entries} new`);

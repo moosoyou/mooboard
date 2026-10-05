@@ -389,12 +389,11 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
             if (!x) {
               // Read on every observed day, never attributed: a zero over a
               // known denominator, not a dash that reads as "not read".
-              const bare = data.backdrop[m][data.backdrop[m].length - 1]?.bare ?? 0;
               return (
                 <div key={m} className="text-micro text-text-faint" title={`${label(m)}: read on ${cal.observed.length} days, no attributed slot on any`}>
                   <span className="font-semibold tracking-wider">{m}</span>
                   <span className="mt-0.5 block h-1 rounded bg-panel-2" />
-                  <span className="num">0/{cal.observed.length} · {bare ? "≥" : ""}0</span>
+                  <span className="num">0/{cal.observed.length} · 0</span>
                 </div>
               );
             }

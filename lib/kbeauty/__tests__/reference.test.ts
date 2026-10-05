@@ -511,7 +511,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       expect(all, s).toContain(s);
     }
     // What a reading leaves out is stated once, with the source it gates (Korea Customs, Amazon).
-    for (const s of ["more than 0.5%", "fewer than 14 banked days", "under 80%", "3 or more days behind", "at least 4 days read", "differ by less than 2.5", "less than 1 slot either way is flat", "37 days of collection"]) {
+    for (const s of ["more than 0.5%", "fewer than 14 banked days", "under 80%", "older than the others' prints its own date", "at least 4 days read", "differ by less than 2.5", "less than 1 slot either way is flat", "37 days of collection"]) {
       expect(everywhere, s).toContain(s);
     }
   });
