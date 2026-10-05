@@ -115,11 +115,15 @@ export const MAX_WINDOW_MONTHS = 132;
 export const EXPORTS_TAB_MONTHS = 120;
 
 /**
- * The customs bank's first month: the backfill ran from 2016-09, so the first
- * quarter on its year-earlier quarter is 4Q17 (4Q16 is Oct–Dec 2016). Readers
- * that learn the span from the cells they read use those; this is for the one
- * that read none — the 10-year fold with the export store down — so an absent
- * market can never widen the comparison span to quarters the bank cannot hold.
+ * The first month the Companies 10-year comparison reads from Korea Customs —
+ * the span that comparison is VERIFIED for: the first backfill ran from
+ * 2016-09, so the first quarter on its year-earlier quarter is 4Q17 (4Q16 is
+ * Oct–Dec 2016), and the cards say "since 4Q17". The bank itself reaches
+ * further back (to LONG_RUN_FROM, 2002-01, for the Exports tab's long run),
+ * so the company-history route clamps its read here: an earlier month in the
+ * bank must not quietly extend every card's comparisons to quarters nobody
+ * reviewed. The fold also falls back to it when it read no cells (the export
+ * store down), so an absent market can never widen the span either.
  */
 export const CUSTOMS_BANK_FROM: Period = "2016-09";
 

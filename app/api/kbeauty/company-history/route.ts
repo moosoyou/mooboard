@@ -12,7 +12,7 @@ import {
 } from "@/lib/kbeauty/companyHistoryFold";
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/kbeauty/fixtures/tradeSynthetic";
 import { FX_HISTORY_FROM, FX_SYMBOL, fxQuarterAverages, type FxAverage } from "@/lib/kbeauty/fx";
-import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
+import { CUSTOMS_BANK_FROM, SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
 import { addMonths, expectedLatest, monthsBetween, type Period } from "@/lib/kbeauty/tradePeriods";
 import { NAMED_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
@@ -142,7 +142,10 @@ async function historyPayload(record: NonNullable<ReturnType<typeof historyRecor
   const deadline = nowMs + READ_BUDGET_MS;
   const keyConfigured = serviceKey() != null;
   const expected = expectedLatest(now);
-  const since = historyFirstMonth(record);
+  // Never before CUSTOMS_BANK_FROM, the span the comparison is verified for:
+  // the bank reaches further back (the Exports tab's long run), and reading it
+  // would extend every card's comparisons ("since 4Q17") to unreviewed quarters.
+  const since = [historyFirstMonth(record), CUSTOMS_BANK_FROM].sort().at(-1)!;
   const partners = historyPartners(record);
   const boardSince = addMonths(expected, -BOARD_LOOKBACK_MONTHS);
   const others = [WORLD, ...NAMED_PARTNERS].filter((p) => !partners.includes(p));
