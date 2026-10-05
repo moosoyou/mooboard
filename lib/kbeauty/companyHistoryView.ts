@@ -92,37 +92,73 @@ const KIND_VIEWER = "https://kind.krx.co.kr/common/disclsviewer.do?method=search
  * A source string ("H1 2026 report [cur], note 4 — https://…") split into its
  * words and its link. A source cited only by its KIND receipt number ("KIND
  * acptno 20250814001979 (H1 2025 report …)") links that receipt in KIND's
- * viewer, so no declared break is left without a way to its filing.
+ * viewer, so no declared break is left without a way to its filing. A source
+ * citing several filings keeps each one's name in its words and lists every
+ * link (`links`); `href` is the first, for cells with room for one.
  */
-export function sourceParts(source: string | undefined): { text: string; href: string | null } {
-  if (!source) return { text: "", href: null };
-  const m = /(https?:\/\/\S+)/.exec(source);
-  const kind = m ? null : /\bKIND acptno (\d{14})\b/.exec(source);
-  const href = m ? m[1].replace(/[),.;]+$/, "") : kind ? `${KIND_VIEWER}${kind[1]}` : null;
-  const text = source
-    .replace(/\s*[—–-]\s*https?:\/\/\S+/g, "")
-    .replace(/https?:\/\/\S+/g, "")
+export function sourceParts(source: string | undefined): { text: string; href: string | null; links: { label: string; href: string }[] } {
+  if (!source) return { text: "", href: null, links: [] };
+  const urls = (source.match(/https?:\/\/\S+/g) ?? []).map((u) => u.replace(/[),.;]+$/, ""));
+  const kind = urls.length ? null : /\bKIND acptno (\d{14})\b/.exec(source);
+  const href = urls[0] ?? (kind ? `${KIND_VIEWER}${kind[1]}` : null);
+  const links = urls.map((u) => ({ label: docName(u), href: u }));
+  // One link: the words stand alone and the link carries the filing. Several:
+  // each address becomes its document's name in place ("DART 2018-08-14 note 4
+  // [prior column]; DART 2017-08-14 note 4 [prior column]"), so the words never
+  // lose what they refer to.
+  const text = (
+    urls.length > 1
+      ? source.replace(/\s*[—–]\s*(https?:\/\/\S+)/g, " — $1").replace(/https?:\/\/\S+?(?=[),.;]*(?:\s|$))/g, (u) => docName(u))
+      : source.replace(/\s*[—–-]\s*https?:\/\/\S+/g, "").replace(/https?:\/\/\S+/g, "")
+  )
+    .replace(/\s{2,}/g, " ")
     .trim()
     .replace(/[;,]+$/, "")
     .trim();
-  return { text: text || (href ? new URL(href).hostname.replace(/^www\./, "") : ""), href };
+  return { text: text || (href ? new URL(href).hostname.replace(/^www\./, "") : ""), href, links };
+}
+
+/**
+ * A cited document's short name, read off its address: "DART 2018-08-14" and
+ * "KIND 2020-04-29" by receipt date; an Amorepacific deck by the quarter in its
+ * file name ("IR deck 1Q 2017") — its folder date is when the file was posted,
+ * which for the 2017 decks is 2019; "IR deck" alone when neither is readable.
+ */
+export function docName(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return "source";
+  }
+  const host = u.hostname.replace(/^www\./, "");
+  const receipt = /(?:rcpNo|acptno)=(\d{4})(\d{2})(\d{2})/i.exec(url);
+  if (host.endsWith("dart.fss.or.kr")) return receipt ? `DART ${receipt[1]}-${receipt[2]}-${receipt[3]}` : "DART";
+  if (host.endsWith("kind.krx.co.kr")) return receipt ? `KIND ${receipt[1]}-${receipt[2]}-${receipt[3]}` : "KIND";
+  if (host.endsWith("apgroup.com") || /\.pdf$/i.test(u.pathname)) {
+    const file = u.pathname.split("/").pop() ?? "";
+    const q =
+      /(?:^|[_.\-])([1-4])Q[_ ]?(20\d{2})(?=[_.\-]|$)/i.exec(file) ??
+      /(?:^|[_.\-])(20\d{2})\.([1-4])Q(?=[_.\-]|$)/i.exec(file) ??
+      /(?:^|[_.\-])([1-4])Q(\d{2})(?=[_.\-]|$)/i.exec(file);
+    if (!q) return "IR deck";
+    const [quarter, year] = /^20\d{2}$/.test(q[1]) ? [q[2], q[1]] : [q[1], q[2].length === 2 ? `20${q[2]}` : q[2]];
+    return `IR deck ${quarter}Q ${year}`;
+  }
+  return host;
 }
 
 /**
  * A short name for a point's filing, for a table cell: whose document and
- * when it was filed — "DART 2026-08-14", "KIND 2021-03-16", "IR deck
- * 2026-07-29" — read off the receipt number or the deck's path; "(two
- * filings)" when the figure is one filing's cumulative less another's. The
- * whole source is the link's title.
+ * when it was filed — "DART 2026-08-14", "KIND 2021-03-16", or the deck's
+ * quarter, "IR deck 2Q 2026" (docName); "(two filings)" when the figure is one
+ * filing's cumulative less another's. The whole source is the link's title.
  */
 export function sourceLabel(source: string | undefined): string {
   const { text, href } = sourceParts(source);
   if (!href) return text || "—";
-  const host = new URL(href).hostname.replace(/^www\./, "");
-  const who = host.endsWith("dart.fss.or.kr") ? "DART" : host.endsWith("kind.krx.co.kr") ? "KIND" : host.endsWith("apgroup.com") ? "IR deck" : host;
-  const d = /(?:rcpNo|acptno)=(\d{4})(\d{2})(\d{2})/i.exec(href) ?? /\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(href);
   const two = /\bminus\b/.test(source ?? "") && (source ?? "").match(/https?:\/\//g)!.length + ((source ?? "").match(/rcpNo \d{8}/g)?.length ?? 0) > 1;
-  return `${who}${d ? ` ${d[1]}-${d[2]}-${d[3]}` : ""}${two ? " (two filings)" : ""}`;
+  return `${docName(href)}${two ? " (two filings)" : ""}`;
 }
 
 /** "Parent-company revenue by region · basis not stated" → "Parent-company revenue by region". */

@@ -48,6 +48,7 @@ import {
   smallBaseRanges,
   sourceLabel,
   sourceParts,
+  docName,
   statBoxes,
   viewSentences,
 } from "../companyHistoryView";
@@ -492,19 +493,45 @@ describe("words", () => {
   });
 
   it("split a source into its words and its link", () => {
-    expect(sourceParts("H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/x?acptno=1")).toEqual({
+    expect(sourceParts("H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/x?acptno=1")).toMatchObject({
       text: "H1 2026 report [cur], separate note 4 (revenue by region)",
       href: "https://kind.krx.co.kr/x?acptno=1",
     });
-    expect(sourceParts("https://dart.fss.or.kr/a?rcpNo=2 note 8.4")).toEqual({ text: "note 8.4", href: "https://dart.fss.or.kr/a?rcpNo=2" });
-    expect(sourceParts(undefined)).toEqual({ text: "", href: null });
+    expect(sourceParts("https://dart.fss.or.kr/a?rcpNo=2 note 8.4")).toMatchObject({ text: "note 8.4", href: "https://dart.fss.or.kr/a?rcpNo=2" });
+    expect(sourceParts(undefined)).toEqual({ text: "", href: null, links: [] });
     // Cited by KIND receipt number only: the first receipt, in KIND's viewer; the words stay whole.
-    expect(sourceParts("KIND acptno 20250814001979 (H1 2025 report, II.7); KIND acptno 20260316001500 (FY2025 report)")).toEqual({
+    expect(sourceParts("KIND acptno 20250814001979 (H1 2025 report, II.7); KIND acptno 20260316001500 (FY2025 report)")).toMatchObject({
       text: "KIND acptno 20250814001979 (H1 2025 report, II.7); KIND acptno 20260316001500 (FY2025 report)",
       href: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20250814001979",
     });
     // A link stripped from the end leaves no dangling separator.
     expect(sourceParts("KIND acptno 20200527000596 (영업양도 결정); https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20210318001200").text).toBe("KIND acptno 20200527000596 (영업양도 결정)");
+    // Several filings: each address becomes its document's name in place, and every one is linked.
+    const two = sourceParts("https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20180814001068 note 4 [prior column]; https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20170814000951 note 4 [prior column]");
+    expect(two.text).toBe("DART 2018-08-14 note 4 [prior column]; DART 2017-08-14 note 4 [prior column]");
+    expect(two.links.map((l) => l.label)).toEqual(["DART 2018-08-14", "DART 2017-08-14"]);
+    expect(sourceParts("https://x.dart.fss.or.kr/a?rcpNo=20240814002094 and https://dart.fss.or.kr/a?rcpNo=20241114001073 note 4 [prior columns] against https://dart.fss.or.kr/a?rcpNo=20230814001440").text).toBe(
+      "DART 2024-08-14 and DART 2024-11-14 note 4 [prior columns] against DART 2023-08-14",
+    );
+    expect(sourceParts("FY2023 report I.가-1 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240307000683; FY2024 note 1.4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20250317000456").text).toBe(
+      "FY2023 report I.가-1 — KIND 2024-03-07; FY2024 note 1.4 — KIND 2025-03-17",
+    );
+    // A deck is named by the quarter in its file name, not the folder date it was posted under.
+    expect(docName("https://www.apgroup.com/a/__icsFiles/afieldfile/2019/10/08/Amorepacific_Earnings_Release_1Q_2017.pdf")).toBe("IR deck 1Q 2017");
+    expect(docName("https://www.apgroup.com/a/__icsFiles/afieldfile/2023/08/17/2020.4Q_AMOREPACIFIC_EN.pdf")).toBe("IR deck 4Q 2020");
+    expect(docName("https://www.apgroup.com/a/__icsFiles/afieldfile/2024/04/29/AP_Corp_1Q24_EN_vff.pdf")).toBe("IR deck 1Q 2024");
+    expect(docName("https://www.apgroup.com/a/__icsFiles/afieldfile/2023/07/26/AMOREPACIFIC_2Q23_vf_EN.pdf")).toBe("IR deck 2Q 2023");
+    // No declared source's words keep a bare address, and none is left with only joining words.
+    for (const f of ALL) {
+      const srcs = [...f.events.map((e) => e.source), ...f.windows.map((w) => w.source)];
+      for (const s of srcs) {
+        const p = sourceParts(s);
+        expect(p.text, s).not.toMatch(/https?:\/\//);
+        expect(p.text.replace(/\b(and|against|minus)\b|[;,—\s]/g, ""), s).not.toBe("");
+        const n = (s ?? "").match(/https?:\/\//g)?.length ?? 0;
+        expect(p.links.length, s).toBe(n);
+      }
+    }
     // Every declared break and quality window links its filing.
     for (const f of ALL) {
       for (const e of f.events) expect(sourceParts(e.source).href, `${f.companyId} ${e.id}`).toMatch(/^https:\/\//);
@@ -668,12 +695,14 @@ describe("a point's filing, in a table cell", () => {
     expect(sourceLabel("H1 2026 report [cur], separate note 4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885")).toBe("KIND 2026-08-14");
     expect(sourceLabel("https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814001885 note4 [cur] minus rcpNo 20260515001510 [cur]")).toBe("DART 2026-08-14 (two filings)");
     expect(sourceLabel("https://dart.fss.or.kr/a?rcpNo=20190401004774 note 8.4 minus https://dart.fss.or.kr/a?rcpNo=20181114002603 note 5.4")).toBe("DART 2019-04-01 (two filings)");
-    expect(sourceLabel("https://www.apgroup.com/x/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5")).toBe("IR deck 2026-07-29");
+    // A deck by its quarter, not the date it was posted (the 1Q 2017 deck sits in a 2019 folder).
+    expect(sourceLabel("https://www.apgroup.com/x/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5")).toBe("IR deck 2Q 2026");
+    expect(sourceLabel("https://www.apgroup.com/x/afieldfile/2019/10/08/Amorepacific_Earnings_Release_1Q_2017.pdf p.5")).toBe("IR deck 1Q 2017");
     expect(sourceLabel(undefined)).toBe("—");
-    // Every point of every record gets a dated label.
+    // Every point of every record gets a dated label (a deck: its quarter).
     for (const f of ALL)
       for (const v of f.views)
         for (const l of v.lines)
-          for (const p of l.quarters) if (p.source) expect(sourceLabel(p.source), `${f.companyId} ${l.id} ${p.q}`).toMatch(/^(DART|KIND|IR deck) \d{4}-\d{2}-\d{2}/);
+          for (const p of l.quarters) if (p.source) expect(sourceLabel(p.source), `${f.companyId} ${l.id} ${p.q}`).toMatch(/^((DART|KIND) \d{4}-\d{2}-\d{2}|IR deck [1-4]Q \d{4})/);
   });
 });

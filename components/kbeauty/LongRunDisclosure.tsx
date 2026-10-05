@@ -137,7 +137,21 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
                 <span className="block text-micro text-text-faint">{listDates(e.text)}</span>
                 {e.size && <span className="block text-micro text-text-faint">Disclosed size, never netted out: {listDates(e.size)}</span>}
                 <span className="block text-micro text-text-faint">On: {eventLines(f, e)}</span>
-                {src.href ? (
+                {src.links.length > 1 ? (
+                  // Several filings: the words name each one in place, and each gets its own link.
+                  <span className="block text-micro text-text-faint">
+                    {src.text}
+                    {" — "}
+                    {src.links.map((l, i) => (
+                      <span key={`${l.href}-${i}`}>
+                        {i > 0 && " · "}
+                        <a href={l.href} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-accent-2">
+                          {l.label}
+                        </a>
+                      </span>
+                    ))}
+                  </span>
+                ) : src.href ? (
                   <a href={src.href} target="_blank" rel="noopener noreferrer" className="text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-accent-2">
                     {src.text || "source"}
                   </a>
