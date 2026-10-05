@@ -579,6 +579,17 @@ describe("feed status", () => {
     expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "partial", expectedPeriod: "2026-07" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
   });
 
+  it("reads the newest run of the monthly cycle, never a history fill's run row (no expected month)", () => {
+    const history = run({ ranAt: "2026-09-29T05:00:00.000Z", status: "partial", expectedPeriod: null, note: "backfill · history window Jan 2002–Dec 2012" });
+    // The cron checked Aug this morning and found it partial; a history run after it does not hide that.
+    const partial = tradeStatus({ latestBanked: "2026-07", runs: [history, run({ status: "partial", ok: 6, failed: 1 })], now: NOW, keyConfigured: true, source: "banked" });
+    expect(partial.state).toBe("partial");
+    expect(partial.lastRun?.expectedPeriod).toBe("2026-08");
+    // Nor does a capped history run make a complete board read as partial.
+    expect(tradeStatus({ latestBanked: "2026-08", runs: [history, run({})], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
+    expect(tradeStatus({ latestBanked: "2026-08", runs: [history], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
+  });
+
   it("is neutral on release morning until the first scheduled check has had time to run, then stale", () => {
     const before = tradeStatus({ latestBanked: "2026-07", runs: [run({ expectedPeriod: "2026-07" })], now: new Date("2026-09-15T00:30:00Z"), keyConfigured: true, source: "banked" });
     expect(before.state).toBe("awaiting_release"); // 09:30 KST on the 15th
