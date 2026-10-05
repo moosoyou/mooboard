@@ -15,7 +15,7 @@ import { FX_HISTORY_FROM, FX_SYMBOL, fxQuarterAverages, type FxAverage } from "@
 import { CUSTOMS_BANK_FROM, SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
 import { expectedLatest, monthsBetween, type Period } from "@/lib/kbeauty/tradePeriods";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCells, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCellsPooled, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
 import type { TradeCell, TradeRunRow } from "@/lib/kbeauty/tradeTypes";
 import { fetchDailyHistory } from "@/lib/kbeauty/yahooDaily";
 
@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic";
 /**
  * One company per request: the packed customs rows for its mapped partners
  * and World from the earliest month a comparison needs (about 60 partners ×
- * 120 months for Amorepacific, a few pages), one USD/KRW history back to
+ * 120 months for Amorepacific), read in partner groups side by side
+ * (readTradeCellsPooled), one USD/KRW history back to
  * 2014-12-20 (skipped once every quarter it needs is memoised), and a fold
  * that runs in tens of milliseconds. Every provider read shares one budget
  * inside the limit, as in the companies route.
@@ -33,35 +34,6 @@ export const maxDuration = 60;
 const READ_BUDGET_MS = 45_000;
 
 const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not find|schema cache|42P01|42703/i;
-
-/**
- * The packed customs view answers about a thousand (partner, month) rows a
- * page, and pages run one after another; a whole decade for Amorepacific's
- * ~60 partners is ~7,000 rows — eight sequential pages, ~18 s measured on
- * live data (2026-10-02). So the partners are read in groups small enough for
- * about one page each, a few groups at a time: the same rows, ~4× faster.
- */
-const PARTNERS_PER_READ = 8;
-const READ_CONCURRENCY = 4;
-
-async function pooled<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
-function readPartnerCells(since: Period, partners: string[]): Promise<TradeCell[]> {
-  const groups: string[][] = [];
-  for (let i = 0; i < partners.length; i += PARTNERS_PER_READ) groups.push(partners.slice(i, i + PARTNERS_PER_READ));
-  return pooled(groups, READ_CONCURRENCY, (g) => readTradeCells({ since, partners: g })).then((xs) => xs.flat());
-}
 
 /**
  * USD/KRW averages of FINISHED quarters, kept for the life of the server
@@ -147,7 +119,7 @@ async function historyPayload(record: NonNullable<ReturnType<typeof historyRecor
         cells: syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 }).filter((c) => partners.includes(c.partner)),
         runs: syntheticRuns(expected),
       })
-    : Promise.all([readPartnerCells(since, partners), readTradeRuns()]).then(
+    : Promise.all([readTradeCellsPooled({ since, partners }), readTradeRuns()]).then(
         ([cells, runs]) => ({ cells, runs }),
         (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
       );

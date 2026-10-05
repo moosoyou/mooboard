@@ -1,0 +1,407 @@
+import { describe, expect, it } from "vitest";
+import { compare, indexCells, type CellSeries } from "../trade";
+import { BASES, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
+import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
+import {
+  annualOf,
+  annualShares,
+  axisYears,
+  buildLongRunPayload,
+  cagr,
+  destinationInfo,
+  growthTable,
+  largestByYear,
+  lastFlipYear,
+  ledeLines,
+  lineName,
+  longRunEnd,
+  longRunHeader,
+  longRunLede,
+  maskShareText,
+  noteEvents,
+  noteLands,
+  notesFor,
+  noteText,
+  omissions,
+  periodGrowth,
+  periodSpans,
+  shareMarks,
+  sliceFrom,
+  spanLabel,
+  startAt,
+  yearSpan,
+  yearValue,
+  ytdOf,
+  type LongRunBasis,
+  type LongRunNote,
+} from "../tradeLongRun";
+import { TRADE_NOTES } from "../tradeNotes";
+import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
+import { REGIONS } from "../tradeRegions";
+import type { TradeCell } from "../tradeTypes";
+
+/**
+ * The long run's transforms on hand-built monthly series whose every year is
+ * known: World grows exactly 10% a year from $100mn a month in 2002, and each
+ * bucket and destination is a fixed or linear share of it.
+ */
+const PERIODS = periodRange("2002-01", "2026-08");
+const M = (y: number) => 100e6 * 1.1 ** (y - 2002);
+const yr = (p: Period) => periodYear(p);
+
+function series(f: (p: Period) => number | null, meta: Partial<CellSeries> = {}, periods = PERIODS): CellSeries {
+  return { value: periods.map(f), kg: [], ...meta };
+}
+
+/** Destination shares of World: the United States rises a point a year, China falls one; they tie in 2012. */
+const SHARE: Record<string, (y: number) => number> = {
+  // Whole percents, so the 2012 tie is exact in floating point.
+  US: (y) => (10 + (y - 2002)) / 100,
+  CN: (y) => (30 - (y - 2002)) / 100,
+  JP: () => 0.08,
+  HK: () => 0.05,
+  TW: () => 0.02,
+  ASEAN: () => 0.05,
+  EU27: () => 0.04,
+  UK: () => 0.01,
+  ME: () => 0.02,
+  RUCA: () => 0.03,
+  // A residual larger than any named destination: never "the largest".
+  ROW: () => 0.3,
+};
+
+function basisAll(periods = PERIODS): LongRunBasis {
+  const total = series((p) => M(yr(p)), { breaks: ["2002-01"] }, periods);
+  const part = (share: number, meta: Partial<CellSeries> = {}) => series((p) => share * M(yr(p)), meta, periods);
+  const destinations: LongRunBasis["destinations"] = {};
+  for (const [k, f] of Object.entries(SHARE)) {
+    destinations[k as keyof typeof destinations] = series((p) => (k === "JP" && p === "2016-03" ? null : f(yr(p)) * M(yr(p))), {}, periods);
+  }
+  return {
+    key: "all",
+    label: "All cosmetics",
+    note: "",
+    inferred: false,
+    buckets: BASES.all.buckets.map((b) => ({ key: b.key, label: b.label, tooltip: b.tooltip })),
+    world: {
+      total,
+      skincare: part(0.4),
+      functional: part(0.2),
+      makeup: part(0.15),
+      sheet_masks: series((p) => (p < "2019-10" ? null : 0.05 * M(yr(p))), { undefinedBefore: "2019-10", breaks: ["2019-10"] }, periods),
+      other: series((p) => (p < "2019-10" ? 0.25 : 0.2) * M(yr(p)), { breaks: ["2002-01", "2019-10"] }, periods),
+    },
+    destinations,
+  };
+}
+
+const DESTS = destinationInfo();
+const close = (a: number | null, b: number) => {
+  expect(a).not.toBeNull();
+  expect(Math.abs(a! - b)).toBeLessThan(1e-9);
+};
+
+describe("complete years only", () => {
+  it("draws only calendar years wholly on the axis — no slot for the year in progress", () => {
+    expect(axisYears(PERIODS)).toEqual(periodRange("2002-01", "2025-01").filter((p) => p.endsWith("-01")).map(yr));
+    expect(axisYears(periodRange("2002-03", "2026-12"))[0]).toBe(2003);
+    const t = basisAll().world.total!;
+    const years = annualOf(t, PERIODS);
+    expect(years).toHaveLength(24);
+    expect(years.at(-1)!.year).toBe(2025);
+    expect(yearValue(t, PERIODS, 2002).value).toBeCloseTo(12 * M(2002), 0);
+    // A break AT January is the axis start, not a break inside the year.
+    expect(yearValue(t, PERIODS, 2002).why).toBeNull();
+  });
+
+  it("omits Other cosmetics' 2019 — the definition changes inside it — and its YoY for 2019 and 2020, keeping 2018 and 2020", () => {
+    const o = basisAll().world.other!;
+    expect(yearValue(o, PERIODS, 2019)).toEqual({ year: 2019, value: null, why: "break", at: "2019-10" });
+    expect(yearValue(o, PERIODS, 2018).value).not.toBeNull();
+    expect(yearValue(o, PERIODS, 2020).value).not.toBeNull();
+    const yoy = (y: number) => compare(o, PERIODS, PERIODS.indexOf(`${y}-12`), 12, 12);
+    expect(yoy(2019).broken).toBe(true);
+    expect(yoy(2020).broken).toBe(true);
+    expect(yoy(2021).broken).toBe(false);
+    expect(yoy(2021).pct).toBeCloseTo(0.1, 12);
+  });
+
+  it("starts Sheet masks in 2020, its first complete year", () => {
+    const s = basisAll().world.sheet_masks!;
+    expect(yearSpan(s, PERIODS)).toEqual({ first: 2020, last: 2025 });
+    expect(yearValue(s, PERIODS, 2019).why).toBe("undefined");
+  });
+
+  it("marks a year with a member unread as not drawn, and says why", () => {
+    const jp = basisAll().destinations.JP!;
+    expect(yearValue(jp, PERIODS, 2016)).toEqual({ year: 2016, value: null, why: "not_banked" });
+    const unread: CellSeries = { ...jp, missing: { [PERIODS.indexOf("2016-03")]: [0, 1] } };
+    expect(yearValue(unread, PERIODS, 2016).why).toBe("unread");
+  });
+});
+
+describe("year to date", () => {
+  it("compares the months published with the same months a year earlier, never the full prior year", () => {
+    const y = ytdOf(basisAll().world.total!, PERIODS)!;
+    expect(y).toMatchObject({ year: 2026, months: 8, label: "Jan–Aug 2026", shift: null });
+    expect(y.value).toBeCloseTo(8 * M(2026), 0);
+    expect(y.prior).toBeCloseTo(8 * M(2025), 0);
+    expect(y.pct).toBeCloseTo(0.1, 12);
+  });
+
+  it("carries the calendar-shift marker when the window holds one month of a festival's pair", () => {
+    const periods = periodRange("2002-01", "2026-09");
+    const y = ytdOf(basisAll(periods).world.total!, periods)!;
+    expect(y.label).toBe("Jan–Sep 2026");
+    expect(y.shift?.festival).toBe("Chuseok");
+  });
+
+  it("has none when the axis ends in December — the year is complete", () => {
+    const periods = periodRange("2002-01", "2025-12");
+    expect(ytdOf(basisAll(periods).world.total!, periods)).toBeNull();
+  });
+});
+
+describe("growth by five-year period", () => {
+  it("anchors every five years from the first complete year, the last period running to the latest", () => {
+    expect(periodSpans(2002, 2025)).toEqual([[2002, 2007], [2007, 2012], [2012, 2017], [2017, 2022], [2022, 2025]]);
+    expect(periodSpans(2002, 2027)).toEqual([[2002, 2007], [2007, 2012], [2012, 2017], [2017, 2022], [2022, 2027]]);
+    expect(periodSpans(2002, 2002)).toEqual([]);
+    expect(periodSpans(2002, 2004)).toEqual([[2002, 2004]]);
+    expect(periodSpans(2002, 2025).map(spanLabel)).toEqual(["2002–07", "07–12", "12–17", "17–22", "22–25"]);
+  });
+
+  it("is (end / start)^(1/years) − 1 — a three-year last period included", () => {
+    expect(cagr(100, 161.051, 5)).toBeCloseTo(0.1, 12);
+    expect(cagr(100, 133.1, 3)).toBeCloseTo(0.1, 12);
+    const t = basisAll().world.total!;
+    expect(periodGrowth(t, PERIODS, 2002, 2007).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(t, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
+  });
+
+  it("leaves a cell empty on a break between the endpoints, a missing endpoint, or a small base", () => {
+    const b = basisAll();
+    expect(periodGrowth(b.world.other!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "break", at: "2019-10" });
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "incomplete" });
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.destinations.JP!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.destinations.JP!, PERIODS, 2016, 2021).why).toBe("incomplete");
+    // $0.9mn a month in the start year: under $12mn a year.
+    const small = series((p) => 0.9e6 * 1.1 ** (yr(p) - 2002));
+    expect(periodGrowth(small, PERIODS, 2002, 2007)).toMatchObject({ pct: null, why: "small_base" });
+    expect(periodGrowth(small, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
+  });
+
+  it("lists rows in declared order — World, its buckets, the ten destinations, Rest of world — with the latest year's value and share", () => {
+    const t = growthTable(basisAll(), PERIODS, DESTS)!;
+    expect(t.first).toBe(2002);
+    expect(t.latest).toBe(2025);
+    expect(t.rows.map((r) => r.label)).toEqual([
+      "World", "Skincare", "Functional & sun care", "Makeup", "Sheet masks", "Other cosmetics",
+      ...REGIONS.map((r) => r.label), "Rest of world",
+    ]);
+    const us = t.rows.find((r) => r.dest === "US")!;
+    expect(us.share).toBeCloseTo(0.33, 12);
+    expect(t.rows[0].share).toBe(1);
+    expect(t.rows.find((r) => r.bucket === "sheet_masks")!.cells.map((c) => c.why)).toEqual(["incomplete", "incomplete", "incomplete", "incomplete", null]);
+  });
+});
+
+describe("shares", () => {
+  it("named destinations plus Rest of world make World for a complete year", () => {
+    const b = basisAll();
+    for (const year of [2005, 2019]) {
+      const sum = DESTS.filter((d) => d.key !== "WORLD").reduce((a, d) => a + annualShares(b.destinations[d.key as "US"]!, b.world.total!, PERIODS).find((x) => x.year === year)!.share!, 0);
+      expect(sum).toBeCloseTo(1, 12);
+    }
+  });
+
+  it("marks the first, the highest and the latest share", () => {
+    const b = basisAll();
+    const cn = annualShares(b.destinations.CN!, b.world.total!, PERIODS);
+    const m = shareMarks(cn)!;
+    expect(m.first.year).toBe(2002);
+    expect(m.high.year).toBe(2002);
+    expect(m.latest.year).toBe(2025);
+    close(m.latest.share, 0.07);
+  });
+
+  it("names the largest destination by year as runs: Rest of world never, ties to the one declared first, a year with one unread left out", () => {
+    const runs = largestByYear(basisAll(), PERIODS, DESTS);
+    expect(runs.map((r) => [r.key, r.from, r.to])).toEqual([
+      ["CN", 2002, 2011],
+      ["US", 2012, 2015],
+      ["US", 2017, 2025],
+    ]);
+  });
+
+  it("dates the last flip of two annual shares to the first year the new order was seen", () => {
+    const b = basisAll();
+    const us = annualShares(b.destinations.US!, b.world.total!, PERIODS);
+    const cn = annualShares(b.destinations.CN!, b.world.total!, PERIODS);
+    expect(lastFlipYear(us, cn)).toEqual({ year: 2013, aAhead: true });
+  });
+});
+
+describe("the lede and the header", () => {
+  it("pins both sentences", () => {
+    const l = longRunLede(basisAll(), PERIODS, DESTS)!;
+    expect(ledeLines(l)).toEqual([
+      "All cosmetics: $1.20bn in 2002 and $10.75bn in 2025, +10.0% a year on average. Jan–Aug 2026: $7.88bn, +10.0% on the same months of 2025.",
+      "Largest destination: China 2002–2011; United States 2012–2015; United States 2017–2025.",
+    ]);
+  });
+
+  it("prints the span the data holds, never the declared start", () => {
+    expect(longRunHeader(basisAll(), PERIODS)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Aug 2026");
+    const late = basisAll();
+    late.world.total = series((p) => (p < "2003-04" ? null : M(yr(p))));
+    expect(longRunHeader(late, PERIODS)).toBe("Korea Customs · FOB USD · complete years 2004–2025 · Jan–Aug 2026");
+    expect(ledeLines(longRunLede(late, PERIODS, DESTS)!)[0]).toMatch(/^All cosmetics: \$1\.45bn in 2004 and/);
+  });
+});
+
+describe("single-month entries", () => {
+  const [shampoo, functional] = TRADE_NOTES;
+
+  it("are declared without a single number, lettered in date order", () => {
+    expect(TRADE_NOTES.map((n) => [n.letter, n.period, n.partner, n.hs10])).toEqual([
+      ["a", "2004-12", "CN", "3305100000"],
+      ["b", "2010-12", "CN", "3304999000"],
+    ]);
+    for (const n of TRADE_NOTES) expect(Object.keys(n).sort()).toEqual(["hs10", "id", "letter", "partner", "period", "source"]);
+  });
+
+  it("land only on series holding that partner and line", () => {
+    expect(noteLands(shampoo, "all", "total", "WORLD")).toBe(true);
+    expect(noteLands(shampoo, "all", "other", "WORLD")).toBe(true);
+    expect(noteLands(shampoo, "all", "skincare", "WORLD")).toBe(false);
+    expect(noteLands(shampoo, "all", "total", "CN")).toBe(true);
+    expect(noteLands(shampoo, "all", "total", "US")).toBe(false);
+    expect(noteLands(shampoo, "all", "total", "ROW")).toBe(false);
+    expect(noteLands(shampoo, "hs3304", "total", "WORLD")).toBe(false);
+    expect(noteLands(shampoo, "mfds", "other", "WORLD")).toBe(true);
+    expect(noteLands(functional, "all", "functional", "WORLD")).toBe(true);
+    expect(noteLands(functional, "hs3304", "functional", "WORLD")).toBe(true);
+    expect(noteLands(functional, "mfds", "skincare", "WORLD")).toBe(true);
+    expect(noteLands(functional, "all", "other", "WORLD")).toBe(false);
+    const notes: LongRunNote[] = TRADE_NOTES.map((n) => ({ ...n, text: "x" }));
+    expect(notesFor(notes, "hs3304", "total", "WORLD").map((n) => n.letter)).toEqual(["b"]);
+    expect(noteEvents(notesFor(notes, "all", "total", "CN"))).toEqual([
+      { key: "2004", letter: "a", title: "x" },
+      { key: "2010", letter: "b", title: "x" },
+    ]);
+  });
+
+  it("are worded from the cells: the month, its dollars per kilogram, and the rest of the year's range", () => {
+    expect(lineName("3305100000")).toBe("Shampoo");
+    expect(lineName("3304999000")).toBe("Functional & sun care");
+    const cells: TradeCell[] = periodRange("2004-01", "2004-12").map((period) => {
+      const value = period === "2004-12" ? 30_000_000 : period === "2004-03" ? 1_000_000 : 500_000;
+      return { partner: "CN", hs10: "3305100000", period, value, qty: period === "2004-12" ? 10_000 : 1_000, first: value, vintages: 1 };
+    });
+    expect(noteText(indexCells(cells), shampoo)).toBe("Dec 2004: Shampoo (3305100000) to China $30.0mn at $3000.0/kg; the rest of 2004 to China under that line: $0.50mn–$1.0mn a month.");
+    // A month of the year not banked: the range is left out, not guessed.
+    expect(noteText(indexCells(cells.filter((c) => c.period !== "2004-05")), shampoo)).toBe("Dec 2004: Shampoo (3305100000) to China $30.0mn at $3000.0/kg.");
+    expect(noteText(indexCells([]), shampoo)).toBeNull();
+  });
+});
+
+describe("the method's list of gaps", () => {
+  it("names each year not drawn and each growth cell left empty, once, with the reason", () => {
+    const o = omissions(basisAll(), PERIODS, DESTS);
+    expect(o).toContain("Sheet masks: 2002–2019 not drawn — the line starts in Oct 2019.");
+    expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
+    expect(o).toContain("Japan: 2016 not drawn — not in the bank.");
+    expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
+    expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — not a complete year at one end.");
+    expect(o.filter((x) => x.startsWith("World"))).toEqual([]);
+  });
+
+  it("words the sheet-mask migration from computed shares", () => {
+    expect(
+      maskShareText([
+        { period: "2019-10", share: 0.214 },
+        { period: "2019-12", share: 0.5 },
+        { period: "2021-10", share: 0.82 },
+        { period: "2021-11", share: 0.8 },
+        { period: "2021-12", share: 0.7 },
+      ]),
+    ).toBe("21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021");
+    expect(maskShareText([])).toBeNull();
+  });
+});
+
+describe("slicing a series from a month", () => {
+  it("re-indexes every sparse map", () => {
+    const s: CellSeries = { value: [1, 2, 3, 4], kg: [], first: { 1: 9, 3: 8 }, missing: { 0: [0, 1] } };
+    const out = sliceFrom(s, ["2006-11", "2006-12", "2007-01", "2007-02"], "2007-01");
+    expect(out.periods).toEqual(["2007-01", "2007-02"]);
+    expect(out.series.value).toEqual([3, 4]);
+    expect(out.series.first).toEqual({ 1: 8 });
+    expect(out.series.missing).toBeUndefined();
+  });
+});
+
+describe("starting the view at the first complete year", () => {
+  it("slices every series and the axis together, so a bank from Sep 2016 draws from 2017 and computes the same years", () => {
+    const b = basisAll();
+    b.world.total = series((p) => (p < "2016-09" ? null : M(yr(p))), { breaks: ["2002-01"] });
+    const span = yearSpan(b.world.total, PERIODS)!;
+    expect(span.first).toBe(2017);
+    const v = startAt(b, PERIODS, "2017-01");
+    expect(v.periods[0]).toBe("2017-01");
+    expect(v.basis.world.total!.value).toHaveLength(v.periods.length);
+    expect(v.basis.destinations.US!.value).toHaveLength(v.periods.length);
+    expect(yearValue(v.basis.world.total!, v.periods, 2020).value).toBe(yearValue(b.world.total, PERIODS, 2020).value);
+    expect(growthTable(v.basis, v.periods, DESTS)!.spans).toEqual([[2017, 2022], [2022, 2025]]);
+    expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Aug 2026");
+  });
+});
+
+describe("the payload", () => {
+  const through = "2026-08";
+  const cells = syntheticTradeCells({ through, months: 296 });
+  const p = buildLongRunPayload({ cells, runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
+
+  it("runs from LONG_RUN_FROM to the newest month every partner is read in", () => {
+    // The fixture leaves Malaysia unread in its newest month: that month is not on the axis.
+    expect(SYNTHETIC_UNREAD.partner).toBe("MY");
+    expect(longRunEnd(indexCells(cells))).toBe(addMonths(through, -1));
+    expect(p.periods[0]).toBe(LONG_RUN_FROM);
+    expect(p.periods.at(-1)).toBe("2026-07");
+    expect(p.status.latestBanked).toBe("2026-07");
+  });
+
+  it("is lean: dollars only, World by bucket, each destination's total, the World device line from 2007", () => {
+    expect(p.bases.all.world.total!.kg).toEqual([]);
+    expect(p.bases.all.world.total!.unweighed).toBeUndefined();
+    expect(Object.keys(p.bases.hs3304.world)).toEqual(["skincare", "functional", "makeup", "total"]);
+    expect(Object.keys(p.bases.mfds.destinations)).toHaveLength(11);
+    expect(p.devices.hs10).toBe(DEVICE_LINE.hs10);
+    expect(p.devices.world.undefinedBefore).toBe("2007-01");
+    expect(p.devices.world.value[p.periods.indexOf("2006-12")]).toBeNull();
+    expect(p.devices.world.value[p.periods.indexOf("2007-01")]).toBeGreaterThan(0);
+    // The basis totals that hold the 2002 skin-wash line break at the axis start, and nowhere after it.
+    expect(p.bases.all.world.total!.breaks).toEqual(["2002-01"]);
+    expect(p.bases.hs3304.world.total!.breaks).toBeUndefined();
+    expect(JSON.stringify(p).length).toBeLessThan(600_000);
+  });
+
+  it("words the declared entries from the cells and computes the method's facts", () => {
+    expect(p.notes.map((n) => n.letter)).toEqual(["a", "b"]);
+    expect(p.notes[0].text).toMatch(/^Dec 2004: Shampoo \(3305100000\) to China \$[\d.]+mn at \$[\d.]+\/kg; the rest of 2004 to China under that line: \$[\d.]+mn–\$[\d.]+mn a month\.$/);
+    expect(p.facts.skinWashFirst).toBe("2002-01");
+    // A bank that starts later says nothing about the line's first record.
+    const late = buildLongRunPayload({ cells: syntheticTradeCells({ through, months: 60 }), runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
+    expect(late.facts.skinWashFirst).toBeNull();
+    expect(p.facts.maskShare.map((x) => x.period)).toEqual(["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"]);
+  });
+
+  it("draws every complete year of the World total from 2002", () => {
+    const t = p.bases.all.world.total!;
+    expect(yearSpan(t, p.periods)).toEqual({ first: 2002, last: 2025 });
+    expect(longRunHeader(p.bases.all, p.periods)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Jul 2026");
+  });
+});

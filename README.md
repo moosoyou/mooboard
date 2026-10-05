@@ -187,7 +187,9 @@ tape, catalysts).
   every quarter a declared acquisition, disposal or restatement touches left
   as a gap — never adjusted — and the comparison starting where the customs
   bank allows, 4Q17). Every tab and view is its own address — `/kbeauty`,
-  `/kbeauty/shelf[/today|movement|history|distributor]`, `/kbeauty/exports`,
+  `/kbeauty/shelf[/today|movement|history|distributor]`,
+  `/kbeauty/exports[/history]` (Monthly, and Since 2002: complete calendar
+  years from Jan 2002 by category and destination),
   `/kbeauty/companies`, `/kbeauty/companies/history[/lg-hnh|cosmax|kolmar-korea]`
   — so Back and Forward move between them, a link opens
   the exact view and a refresh keeps it (the whole workspace stays noindex). The
@@ -376,6 +378,9 @@ runner, and only some have their DDL in the repo:
   `captured_at` columns on `kb_run`
 - `scripts/kbeauty-trade.sql` — `kb_trade_obs`, `kb_trade_run`, and the views
   `kb_trade_latest` (ad-hoc queries) and `kb_trade_packed` (what the app reads)
+- `scripts/kbeauty-trade-serving.sql` — optional speed-up: a trigger-maintained
+  `kb_trade_packed_mat` behind `kb_trade_packed` (same rows; the app reads the
+  view either way). Re-run it after any re-run of `kbeauty-trade.sql`
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial

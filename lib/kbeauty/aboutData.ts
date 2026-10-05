@@ -1,6 +1,8 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
 import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
-import { EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { CUSTOMS_BANK_FROM, EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { DEVICE_LINE, LONG_RUN_FROM } from "./tradeCodes";
+import { monthLabel } from "./tradePeriods";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
 import { FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
@@ -117,10 +119,11 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
+    feeds: `Exports — Monthly and Since ${LONG_RUN_FROM.slice(0, 4)}; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check`,
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
-      "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own.",
+      "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own. " +
+      `Since ${LONG_RUN_FROM.slice(0, 4)} reads the same lines in complete calendar years from ${monthLabel(LONG_RUN_FROM)}, in US dollars only.`,
     cadence:
       "Monthly. Confirmed figures are released around the 15th of the following month; the board checks daily from the 15th to the 28th at about 10:10 KST. " +
       "The 13 most recent months are re-read each cycle, and a revision is kept as a new vintage.",
@@ -128,6 +131,12 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       ...EXPORT_GUARDRAILS,
       "A destination is withheld for a month when any of its member countries is unread — while the history load is incomplete, some months show as withheld rather than as a smaller number.",
       "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged.",
+      `Since ${LONG_RUN_FROM.slice(0, 4)} starts in ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a heading outside the basket: before it the All cosmetics and MFDS totals are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
+      `Since ${LONG_RUN_FROM.slice(0, 4)} draws complete calendar years only; the year in progress is compared only with the same months a year earlier. A year or a growth period that cannot be computed is not drawn — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), a member not read, or a start year under $${(12 * SMALL_BASE_USD) / 1e6}mn — and the view's Method lists each one.`,
+      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures; nothing is adjusted or excluded.",
+      "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
+      "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
+      "Months older than the 13 re-read each cycle are as Korea Customs served them when the history was loaded; whether it restates months that old is not known.",
     ],
   },
   {
@@ -211,7 +220,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
       "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
-      "The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The bank has not been extended back to January 2015.",
+      `The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The comparison reads the bank from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the bank holds earlier months.`,
     limits: [
       ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
       "The like-for-like rule: a quarter's comparison is withheld when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +

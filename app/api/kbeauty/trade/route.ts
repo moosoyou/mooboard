@@ -3,13 +3,15 @@ import { TRADE_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL } from "@/lib/kbeauty/ca
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/kbeauty/fixtures/tradeSynthetic";
 import { DEFAULT_WINDOW_MONTHS, MAX_WINDOW_MONTHS, buildTradePayload, type TradePayload } from "@/lib/kbeauty/trade";
 import { addMonths, expectedLatest } from "@/lib/kbeauty/tradePeriods";
+import { tradeServerTiming } from "@/lib/kbeauty/serverTiming";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCells, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCellsPooled, readTradeRuns, type PooledReadStats } from "@/lib/kbeauty/tradeStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** ~5 page reads of the packed view plus a fold over ~150k cells (≈ 0.1-0.3 s
- *  locally). Sixty seconds is margin, not a target. */
+/** The packed view read in partner groups side by side (readTradeCellsPooled)
+ *  plus a fold over ~150k cells (≈ 0.1-0.3 s locally). Sixty seconds is
+ *  margin, not a target; Server-Timing says what a read took. */
 export const maxDuration = 60;
 
 export type { TradePayload };
@@ -62,10 +64,12 @@ export async function GET(req: NextRequest) {
   // months behind still fills its whole axis; the fold clamps the axis to
   // `since` either way.
   const since = addMonths(expectedLatest(now), -(months - 1) - 12);
+  const stats: PooledReadStats = { rows: 0, groups: 0 };
+  const t0 = performance.now();
   let cells;
   let runs;
   try {
-    [cells, runs] = await Promise.all([readTradeCells({ since }), readTradeRuns()]);
+    [cells, runs] = await Promise.all([readTradeCellsPooled({ since }, stats), readTradeRuns()]);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (NOT_PROVISIONED.test(message)) {
@@ -78,8 +82,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: `trade read failed: ${message}`, kind: "failed" }, { status: 500 });
   }
 
+  const t1 = performance.now();
   const payload = buildTradePayload({ cells, runs, now, keyConfigured, source: "banked", windowMonths: months, since });
+  const t2 = performance.now();
   return NextResponse.json(payload, {
-    headers: { "Cache-Control": payload.status.state === "current" ? TRADE_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL },
+    headers: {
+      "Cache-Control": payload.status.state === "current" ? TRADE_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL,
+      "Server-Timing": tradeServerTiming(t1 - t0, t2 - t1, stats),
+    },
   });
 }

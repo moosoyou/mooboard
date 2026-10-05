@@ -1,3 +1,6 @@
+import { LONG_RUN_FROM } from "./tradeCodes";
+import { monthLabel } from "./tradePeriods";
+
 /**
  * The K-beauty board's information architecture — which tabs exist, in what
  * order, which one opens first, and the views inside the Shelf tab.
@@ -16,7 +19,8 @@
  *                of time: today's ladder, the move since the prior capture,
  *                the banked window, and a distributor's book (yearly, then
  *                by results deck).
- *  · Exports   — Korea Customs, monthly.
+ *  · Exports   — Korea Customs: monthly, and the long run since 2002, as
+ *                two views of one tab.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
  * The Universe tab became the Reference drawer (it is a lookup, not a read of
@@ -95,6 +99,46 @@ export const DEFAULT_SHELF_VIEW: ShelfView = "today";
  * banked window or the distributor's ranking table, which it does not describe.
  */
 export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["today", "movement"]);
+
+/* ── Exports views ───────────────────────────────────────────────────── */
+
+/**
+ * The Exports tab reads Korea Customs two ways, as views of ONE tab (the Shelf
+ * pattern), never as a new tab:
+ *
+ *  · Monthly — the latest month, quarter and year to date against a year
+ *    earlier, by destination and category (Release 1-2);
+ *  · Since 2002 — complete calendar years from LONG_RUN_FROM: World, the
+ *    categories and the destinations, growth by five-year period, and home
+ *    beauty devices. It loads its own data only when opened, so the Monthly
+ *    view reads exactly what it read before.
+ *
+ * The label is computed from LONG_RUN_FROM, so the start year is declared
+ * once (tradeCodes.ts).
+ */
+export type ExportsView = "monthly" | "history";
+
+export interface ExportsViewDef {
+  id: ExportsView;
+  label: string;
+  /** The grain and the span — the switcher's tooltip. */
+  title: string;
+}
+
+export const EXPORTS_VIEWS: readonly ExportsViewDef[] = [
+  {
+    id: "monthly",
+    label: "Monthly",
+    title: "Month by month over the last ten years: the latest month, quarter and year to date against a year earlier, by destination and category",
+  },
+  {
+    id: "history",
+    label: `Since ${LONG_RUN_FROM.slice(0, 4)}`,
+    title: `Complete calendar years from ${monthLabel(LONG_RUN_FROM)}: World, the categories and the destinations, growth by five-year period, and home beauty devices`,
+  },
+];
+
+export const DEFAULT_EXPORTS_VIEW: ExportsView = "monthly";
 
 /* ── Companies views ─────────────────────────────────────────────────── */
 

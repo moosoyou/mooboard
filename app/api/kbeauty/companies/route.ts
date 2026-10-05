@@ -20,7 +20,7 @@ import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
 import { COSMETICS_CODES } from "@/lib/kbeauty/tradeCodes";
 import { addMonths, expectedLatest, kstDate, monthsBetween } from "@/lib/kbeauty/tradePeriods";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCells, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCellsPooled, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
 import type { TradeCell, TradeRunRow } from "@/lib/kbeauty/tradeTypes";
 import { fetchDailyHistory, type DailyHistory } from "@/lib/kbeauty/yahooDaily";
 
@@ -144,7 +144,7 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
   const fixture = tradeFixtureEnabled();
   const tradeRead: Promise<{ cells: TradeCell[]; runs: TradeRunRow[] } | { error: string }> = fixture
     ? Promise.resolve({ cells: syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 }), runs: syntheticRuns(expected) })
-    : Promise.all([readTradeCells({ since }), readTradeRuns()]).then(
+    : Promise.all([readTradeCellsPooled({ since }), readTradeRuns()]).then(
         ([cells, runs]) => ({ cells, runs }),
         (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
       );

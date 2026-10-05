@@ -1,9 +1,10 @@
 import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
-import { missingSchema, pageAll } from "./storePaging";
+import { PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
 import { FLOW, SOURCE, type ObsRow } from "./tradePlan";
-import type { Period } from "./tradePeriods";
+import { expectedLatest, monthsBetween, type Period } from "./tradePeriods";
+import { NAMED_PARTNERS, WORLD } from "./tradeRegions";
 import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
 
 /**
@@ -41,8 +42,8 @@ function storeError(what: string, message: string): Error {
   );
 }
 
-/** Packed rows per page request, so a whole-history backfill read of ~60
- *  partners × 130 months pages ~8 times, far inside this backstop. */
+/** Pages per read: a whole-bank sequential read of ~60 partners × 296 months
+ *  (2002-01 on) is ~18 pages, far inside this backstop. */
 const MAX_PACKED_PAGES = 200;
 
 type PackedCell = [number, number, number, number];
@@ -51,17 +52,11 @@ function isPackedCell(v: unknown): v is PackedCell {
   return Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === "number" && Number.isFinite(x));
 }
 
-/**
- * Every cell's latest vintage (with its first banked vintage) for months in
- * [since..until], optionally for some partners only.
- *
- * Paged on (partner, period), which is unique within one source and flow —
- * the view's grouping key — so offset paging can neither repeat nor drop a
- * row. An unexpected cell shape throws: a view edited out from under this
- * reader must fail loud, not fold garbage.
- */
-export async function readTradeCells(q: { since: Period; until?: Period; partners?: string[] }): Promise<TradeCell[]> {
-  const rows = await pageAll<{ partner: string; period: string; cells: Record<string, unknown> }>(
+type PackedRow = { partner: string; period: string; cells: Record<string, unknown> };
+
+/** One paged read of the packed view; `onCount` hears every page's exact count. */
+function readPacked(q: { since: Period; until?: Period; partners?: string[] }, onCount?: (n: number | null) => void): Promise<PackedRow[]> {
+  return pageAll<PackedRow>(
     "kb_trade_packed read",
     (from, to) => {
       let b = db()
@@ -72,7 +67,13 @@ export async function readTradeCells(q: { since: Period; until?: Period; partner
         .gte("period", q.since);
       if (q.until) b = b.lte("period", q.until);
       if (q.partners?.length) b = b.in("partner", q.partners);
-      return b.order("partner", { ascending: true }).order("period", { ascending: true }).range(from, to);
+      const page = b.order("partner", { ascending: true }).order("period", { ascending: true }).range(from, to);
+      return onCount
+        ? page.then((r) => {
+            onCount(r.count);
+            return r;
+          })
+        : page;
     },
     MAX_PACKED_PAGES,
   ).catch((e: unknown) => {
@@ -80,7 +81,11 @@ export async function readTradeCells(q: { since: Period; until?: Period; partner
     // pageAll already names the read; add the fix when the view is missing.
     throw missingSchema(message) ? new Error(`${message} — trade tables not provisioned: run scripts/kbeauty-trade.sql`) : e;
   });
+}
 
+/** Packed rows → cells. An unexpected cell shape throws: a view edited out
+ *  from under this reader must fail loud, not fold garbage. */
+function unpack(rows: PackedRow[]): TradeCell[] {
   const out: TradeCell[] = [];
   for (const r of rows) {
     for (const [hs10, v] of Object.entries(r.cells ?? {})) {
@@ -88,6 +93,97 @@ export async function readTradeCells(q: { since: Period; until?: Period; partner
       out.push({ partner: r.partner, hs10, period: r.period, value: v[0], qty: v[1], first: v[2], vintages: v[3] });
     }
   }
+  return out;
+}
+
+/**
+ * Every cell's latest vintage (with its first banked vintage) for months in
+ * [since..until], optionally for some partners only.
+ *
+ * Paged on (partner, period), which is unique within one source and flow —
+ * the view's grouping key — so offset paging can neither repeat nor drop a
+ * row. One sequential read: the backfill and the cron use it; the read routes
+ * use `readTradeCellsPooled`.
+ */
+export async function readTradeCells(q: { since: Period; until?: Period; partners?: string[] }): Promise<TradeCell[]> {
+  return unpack(await readPacked(q));
+}
+
+/** Partner groups read side by side by `readTradeCellsPooled`. */
+export const POOLED_READS = 6;
+
+/**
+ * Partners per group so one group's months fit in one page: a page holds
+ * PAGE_SIZE packed rows, and a packed row is one (partner, month). 296 months
+ * (2002-01 to 2026-08) → 3 partners a group; 132 → 7; 120 → 8.
+ */
+export function pooledGroupSize(months: number): number {
+  return Math.max(1, Math.floor(PAGE_SIZE / Math.max(1, months)));
+}
+
+export interface PooledReadStats {
+  /** Packed (partner, month) rows read. */
+  rows: number;
+  groups: number;
+}
+
+/**
+ * `readTradeCells` for the read routes: the partners split into groups that
+ * each fit in about one page, POOLED_READS groups at a time.
+ *
+ * WHY. Offset paging over the packed view is sequential, and each page costs
+ * the database the whole window again (measured 2026-10-05: 2.3-2.9 s a page
+ * of ten years, 33 s for the Exports tab cold); groups read side by side cost
+ * about one page's time each. The same rows either way.
+ *
+ * THE COUNT CHECK. Each group's read carries PostgREST's exact count, and the
+ * rows returned must equal the sum of the counts with no (partner, month)
+ * twice — a write landing between two pages of one group can shift offset
+ * paging, and a read that does not add up throws rather than folding a month
+ * short or twice. Partners default to World and every named partner (the
+ * only ones the bank holds). The months for the group size run from `since`
+ * to `until`, or to the newest month that should be published.
+ */
+export async function readTradeCellsPooled(
+  q: { since: Period; until?: Period; partners?: string[] },
+  stats?: PooledReadStats,
+): Promise<TradeCell[]> {
+  const partners = q.partners?.length ? q.partners : [WORLD, ...NAMED_PARTNERS];
+  const end = q.until ?? expectedLatest(new Date());
+  const size = pooledGroupSize(monthsBetween(q.since, end) + 1);
+  const groups: string[][] = [];
+  for (let i = 0; i < partners.length; i += size) groups.push(partners.slice(i, i + size));
+  const counts: (number | null)[] = groups.map(() => null);
+  const reads = await pooled(groups, POOLED_READS, (g, k) => readPacked({ since: q.since, until: q.until, partners: g }, (n) => (counts[k] = n)));
+  const rows = reads.flat();
+  const counted = counts.reduce<number>((a, n) => a + (n ?? 0), 0);
+  if (counts.every((n) => n != null) && rows.length !== counted) {
+    throw new Error(`kb_trade_packed pooled read came back ${rows.length} rows for ${counted} counted — a write landed mid-read; read again`);
+  }
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const k = `${r.partner}|${r.period}`;
+    if (seen.has(k)) throw new Error(`kb_trade_packed pooled read returned ${r.partner} ${r.period} twice — a write landed mid-read; read again`);
+    seen.add(k);
+  }
+  if (stats) {
+    stats.rows = rows.length;
+    stats.groups = groups.length;
+  }
+  return unpack(rows);
+}
+
+/** `fn` over `items`, at most `limit` at a time, results in input order. */
+async function pooled<T, R>(items: T[], limit: number, fn: (t: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return out;
 }
 

@@ -24,7 +24,24 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * The readout above the chart shows the hovered (or tapped, or arrow-keyed)
  * period, and the newest one otherwise — every value on the chart is readable
  * without a tooltip.
+ *
+ * THE LONG RUN'S OPTIONS (ExportsLongRun), each off by default so the Monthly
+ * view draws exactly as before:
+ *  · `completeOnly` — complete periods only: no slot for the period in
+ *    progress (the year-to-date lives in the lede), and a period that cannot
+ *    be drawn is a plain gap, with no hatch, no "n/len", no small-base dot and
+ *    no break tick;
+ *  · `events` — neutral letters in the flag lane (a, b: single-month entries
+ *    the view lists under the chart);
+ *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.
  */
+
+/** A letter in the flag lane at the point keyed `key` ("2004"). */
+export interface ChartEvent {
+  key: string;
+  letter: string;
+  title?: string;
+}
 
 const FLAG = 14;
 const GAP = 10;
@@ -40,6 +57,9 @@ export function ExportsSeriesChart({
   measure,
   label,
   barsHeight = 150,
+  completeOnly = false,
+  events,
+  volume = true,
 }: {
   series: CellSeries;
   periods: Period[];
@@ -48,8 +68,14 @@ export function ExportsSeriesChart({
   /** What the series is, for the chart's accessible name. */
   label: string;
   barsHeight?: number;
+  completeOnly?: boolean;
+  events?: ChartEvent[];
+  volume?: boolean;
 }) {
-  const pts = useMemo(() => chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined), [series, periods, view, measure]);
+  const pts = useMemo(() => {
+    const all = chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined);
+    return completeOnly && all.length && !all[all.length - 1].complete ? all.slice(0, -1) : all;
+  }, [series, periods, view, measure, completeOnly]);
   const [hover, setHover] = useState<number | null>(null);
   const [ref, w] = useWidth<HTMLDivElement>();
   const uid = useId().replace(/:/g, "");
@@ -64,13 +90,27 @@ export function ExportsSeriesChart({
 
   return (
     <div className="min-w-0">
-      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} />}
+      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} completeOnly={completeOnly} volume={volume} />}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
-          <Plot pts={pts} w={w} H={H} barsHeight={barsHeight} view={view} measure={measure} hover={hover} focus={focus} setHover={setHover} uid={uid} label={label} />
+          <Plot
+            pts={pts}
+            w={w}
+            H={H}
+            barsHeight={barsHeight}
+            view={view}
+            measure={measure}
+            hover={hover}
+            focus={focus}
+            setHover={setHover}
+            uid={uid}
+            label={label}
+            completeOnly={completeOnly}
+            events={events}
+          />
         )}
       </div>
-      <Legend pts={pts} view={view} measure={measure} />
+      <Legend pts={pts} view={view} measure={measure} completeOnly={completeOnly} events={events} />
     </div>
   );
 }
@@ -87,6 +127,8 @@ function Plot({
   setHover,
   uid,
   label,
+  completeOnly,
+  events,
 }: {
   pts: ChartPoint[];
   w: number;
@@ -99,6 +141,8 @@ function Plot({
   setHover: (k: number | null) => void;
   uid: string;
   label: string;
+  completeOnly: boolean;
+  events?: ChartEvent[];
 }) {
   const n = pts.length;
   const plotW = Math.max(40, w - PADL - PADR);
@@ -185,6 +229,7 @@ function Plot({
       {pts.map((p, k) => {
         const x = cx(k) - barW / 2;
         if (p.value == null) {
+          if (completeOnly) return null;
           if (p.missing || p.note) {
             return <rect key={p.key} x={left(k) + 0.5} y={FLAG} width={Math.max(1, band - 1)} height={barsHeight} fill={`url(#hatch-${uid})`} />;
           }
@@ -212,14 +257,20 @@ function Plot({
       {/* the 3-month line: text colour, 2px, on top of the bars */}
       {line && <path d={line} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
 
-      {/* flags: C calendar-shifted, R revised — caution, in a lane of their own */}
+      {/* flags: C calendar-shifted, R revised — caution, in a lane of their own;
+          an event's letter in neutral ink beside them */}
       {pts.map((p, k) => {
         const f = `${p.shift ? "C" : ""}${p.revised ? "R" : ""}`;
-        return f ? (
-          <text key={`f${p.key}`} x={cx(k)} y={FLAG - 4} fontSize={8} fontWeight={700} textAnchor="middle" className="fill-caution" fontFamily={mono}>
-            {f}
+        const ev = events?.filter((e) => e.key === p.key) ?? [];
+        if (!f && !ev.length) return null;
+        const letters = ev.map((e) => e.letter).join("");
+        return (
+          <text key={`f${p.key}`} x={cx(k)} y={FLAG - 4} fontSize={8} fontWeight={700} textAnchor="middle" fontFamily={mono}>
+            {ev.length > 0 && <title>{ev.map((e) => e.title ?? e.letter).join("\n")}</title>}
+            {letters && <tspan className="fill-text-dim">{letters}</tspan>}
+            {f && <tspan className="fill-caution">{letters ? ` ${f}` : f}</tspan>}
           </text>
-        ) : null;
+        );
       })}
 
       {/* YoY strip */}
@@ -236,6 +287,7 @@ function Plot({
       {pts.map((p, k) => {
         const pct = p.yoy.pct;
         if (pct == null) {
+          if (completeOnly) return null;
           if (p.yoy.why === "small_base") return <circle key={`y${p.key}`} cx={cx(k)} cy={mid} r={1.6} className="fill-text-faint" />;
           if (p.yoy.why === "break") return <line key={`y${p.key}`} x1={cx(k)} x2={cx(k)} y1={mid - 5} y2={mid + 5} className="stroke-caution-mark" strokeWidth={1.5} />;
           return null;
@@ -280,7 +332,7 @@ function periodOf(p: ChartPoint): Period {
   return `${p.key}-12`;
 }
 
-function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean }) {
+function Readout({ p, view, measure, hovered, completeOnly, volume }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean; completeOnly: boolean; volume: boolean }) {
   const pop = view === "monthly" ? "MoM" : "QoQ";
   return (
     <p className="num flex min-h-[1.4em] flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label" aria-live="polite">
@@ -294,11 +346,13 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
           {p.pop && <DeltaText d={p.pop} label={pop} />}
           <DeltaText d={p.yoy} label="YoY" />
           {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
-          <span className="text-text-faint">
-            {measure === "usd" ? `${formatTonnes(p.kg)} · ${formatPerKg(p.perKg)}` : `${formatUsd(p.usd)} · ${formatTonnes(p.kg)}`}
-          </span>
+          {volume && (
+            <span className="text-text-faint">
+              {measure === "usd" ? `${formatTonnes(p.kg)} · ${formatPerKg(p.perKg)}` : `${formatUsd(p.usd)} · ${formatTonnes(p.kg)}`}
+            </span>
+          )}
         </>
-      ) : p.missing ? (
+      ) : completeOnly ? null : p.missing ? (
         <span className="text-caution">{coverageText(p.missing)} — withheld, not zero</span>
       ) : p.note ? (
         <span className="text-caution">{p.note}</span>
@@ -321,7 +375,7 @@ function Readout({ p, view, measure, hovered }: { p: ChartPoint; view: View; mea
   );
 }
 
-function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure: Measure }) {
+function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[]; view: View; measure: Measure; completeOnly: boolean; events?: ChartEvent[] }) {
   const any = (f: (p: ChartPoint) => boolean) => pts.some(f);
   const unit = view === "monthly" ? "Monthly" : view === "quarterly" ? "Quarterly" : "Annual";
   return (
@@ -342,11 +396,12 @@ function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
-      {any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
+      {!completeOnly && any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
+      {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => !!p.revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
-      {any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
-      {any((p) => !!p.missing || !!p.note) && (
+      {!completeOnly && any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
+      {!completeOnly && any((p) => !!p.missing || !!p.note) && (
         <span>
           <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
           not every member read — withheld, not zero

@@ -10,7 +10,7 @@ import { addMonths, expectedLatest } from "../tradePeriods";
  * (/api/cron/kbeauty-trade), with the store and the refresh mocked.
  */
 const store = vi.hoisted(() => ({
-  readTradeCells: vi.fn(),
+  readTradeCellsPooled: vi.fn(),
   readTradeRuns: vi.fn(),
   putTradeRun: vi.fn(),
   supabaseTradeStore: {},
@@ -21,7 +21,7 @@ vi.mock("@/lib/kbeauty/tradeRefresh", () => refresh);
 
 const ENV = { ...process.env };
 beforeEach(() => {
-  for (const f of [store.readTradeCells, store.readTradeRuns, store.putTradeRun, refresh.runTradeRefresh]) f.mockReset();
+  for (const f of [store.readTradeCellsPooled, store.readTradeRuns, store.putTradeRun, refresh.runTradeRefresh]) f.mockReset();
   delete process.env.DATA_GO_KR_SERVICE_KEY;
   delete process.env.KB_TRADE_FIXTURE;
   process.env.CRON_SECRET = "s3cret";
@@ -40,7 +40,7 @@ const uncached = (res: Response) => expect(res.headers.get("cache-control") ?? "
 describe("read route", () => {
   it("folds banked cells and caches a banked answer for six hours", async () => {
     process.env.DATA_GO_KR_SERVICE_KEY = "k";
-    store.readTradeCells.mockResolvedValue(syntheticTradeCells({ through: expectedLatest(new Date()), months: 30 }));
+    store.readTradeCellsPooled.mockResolvedValue(syntheticTradeCells({ through: expectedLatest(new Date()), months: 30 }));
     store.readTradeRuns.mockResolvedValue([]);
     const res = await read();
     expect(res.status).toBe(200);
@@ -49,15 +49,17 @@ describe("read route", () => {
     expect(body.banner).toBeNull();
     expect(body.status.state).toBe("current");
     expect(res.headers.get("cache-control")).toBe(TRADE_CACHE_CONTROL);
+    // The read and the fold are timed, so a cold read can be measured in production.
+    expect(res.headers.get("server-timing")).toMatch(/^read;dur=[\d.]+;desc="\d+ rows, \d+ groups", fold;dur=[\d.]+$/);
     // It asked for enough history to fill the axis.
-    expect(store.readTradeCells.mock.calls[0][0].since < expectedLatest(new Date())).toBe(true);
+    expect(store.readTradeCellsPooled.mock.calls[0][0].since < expectedLatest(new Date())).toBe(true);
   });
 
   it("caches a feed that is behind the release calendar briefly, so the run that banks the month shows", async () => {
     process.env.DATA_GO_KR_SERVICE_KEY = "k";
     // Banked two months short of what is due: not current.
     const behind = addMonths(expectedLatest(new Date()), -2);
-    store.readTradeCells.mockResolvedValue(syntheticTradeCells({ through: behind, months: 30 }));
+    store.readTradeCellsPooled.mockResolvedValue(syntheticTradeCells({ through: behind, months: 30 }));
     store.readTradeRuns.mockResolvedValue([]);
     const res = await read();
     expect(res.status).toBe(200);
@@ -67,7 +69,7 @@ describe("read route", () => {
   });
 
   it("answers 'not connected' — briefly cached — while there is no key and nothing banked", async () => {
-    store.readTradeCells.mockResolvedValue([]);
+    store.readTradeCellsPooled.mockResolvedValue([]);
     store.readTradeRuns.mockResolvedValue([]);
     const res = await read();
     expect(res.status).toBe(200);
@@ -78,7 +80,7 @@ describe("read route", () => {
   });
 
   it("treats missing tables as 'not connected' without a key, and as a loud 503 with one", async () => {
-    store.readTradeCells.mockRejectedValue(new Error('kb_trade_packed read failed: relation "kb_trade_packed" does not exist'));
+    store.readTradeCellsPooled.mockRejectedValue(new Error('kb_trade_packed read failed: relation "kb_trade_packed" does not exist'));
     store.readTradeRuns.mockResolvedValue([]);
     const noKey = await read();
     expect(noKey.status).toBe(200);
@@ -94,7 +96,7 @@ describe("read route", () => {
   });
 
   it("answers a store failure with an uncached 500, never an empty board", async () => {
-    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    store.readTradeCellsPooled.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
     store.readTradeRuns.mockResolvedValue([]);
     const res = await read();
     expect(res.status).toBe(500);
@@ -111,10 +113,10 @@ describe("read route", () => {
     expect(body.banner).toBe(SAMPLE_BANNER);
     expect(body.status.state).toBe("fixture");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(store.readTradeCells).not.toHaveBeenCalled();
+    expect(store.readTradeCellsPooled).not.toHaveBeenCalled();
 
     (process.env as Record<string, string>).VERCEL_ENV = "production";
-    store.readTradeCells.mockResolvedValue([]);
+    store.readTradeCellsPooled.mockResolvedValue([]);
     store.readTradeRuns.mockResolvedValue([]);
     const prod = await read();
     expect((await prod.json()).source).toBe("banked");

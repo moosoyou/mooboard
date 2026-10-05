@@ -31,7 +31,8 @@ import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
-import { EXPORT_GUARDRAILS } from "../trade";
+import { CUSTOMS_BANK_FROM, EXPORT_GUARDRAILS } from "../trade";
+import { LONG_RUN_FROM } from "../tradeCodes";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -384,6 +385,22 @@ describe("About the data", () => {
     expect(read("app/api/cron/kbeauty-trade/route.ts")).toMatch(/trailing 13 months/);
   });
 
+  it("states the long run's start, its fact-only rule and every gap kind it leaves, as the code has them", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    const all = [customs.feeds, customs.measures, ...customs.limits].join(" ");
+    expect(LONG_RUN_FROM).toBe("2002-01");
+    expect(customs.feeds).toContain("Exports — Monthly and Since 2002");
+    expect(all).toContain("complete calendar years from Jan 2002");
+    expect(all).toContain("starts in Jan 2002, the month the skin-washing line 3401300000 was created");
+    expect(all).toContain("home beauty devices before Jan 2007");
+    expect(all).toContain("Other cosmetics in 2019");
+    expect(all).toContain("a start year under $12mn");
+    expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
+    expect(all).toContain("Jul–Dec 2016");
+    expect(all).toContain("3307902000");
+    expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
+  });
+
   it("states the price cut-off and cache as the code has them", () => {
     const yahoo = ABOUT_THE_DATA.find((s) => s.id === "yahoo")!;
     expect(KRX_CLOSED_BY_KST_MINUTES).toBe(17 * 60);
@@ -481,7 +498,9 @@ describe("About the data", () => {
     expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
     // Never a promise of ten years of comparisons; the extension is not run.
     expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
-    expect(h.cadence).toContain("The bank has not been extended back to January 2015.");
+    // The comparison stays on the span it was reviewed for, however far back the bank reaches.
+    expect(CUSTOMS_BANK_FROM).toBe("2016-09");
+    expect(h.cadence).toContain("The comparison reads the bank from Sep 2016 only, the span it was reviewed for, even where the bank holds earlier months.");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {

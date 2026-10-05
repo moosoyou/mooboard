@@ -1,0 +1,729 @@
+import {
+  BASES,
+  BASIS_KEYS,
+  COSMETICS_CODES,
+  DEVICE_LINE,
+  DEVICE_PANEL,
+  LONG_RUN_FROM,
+  basisCodes,
+  lineExists,
+  lineOf,
+  type BasisKey,
+  type BucketKey,
+} from "./tradeCodes";
+import {
+  SAMPLE_BANNER,
+  SMALL_BASE_USD,
+  compare,
+  destinationSeries,
+  indexCells,
+  restOfWorldSeries,
+  tradeStatus,
+  windowSum,
+  type BucketOrTotal,
+  type CellSeries,
+  type DestinationInfo,
+  type Index,
+  type TradeStatus,
+} from "./trade";
+import { calendarShift, type CalendarShift } from "./tradeCalendar";
+import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
+import { monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
+import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
+import { TRADE_NOTES, type TradeNote } from "./tradeNotes";
+import { crossover } from "./tradeView";
+import type { TradeCell, TradeRunRow } from "./tradeTypes";
+
+/**
+ * The Exports tab's long run — "Since 2002": complete calendar years of Korea
+ * Customs exports from LONG_RUN_FROM, by basis, category and destination.
+ * Pure and client-safe.
+ *
+ * TWO LAYERS, as in trade.ts.
+ *  1. `buildLongRunPayload` (the route runs it): banked cells → a LEAN cube —
+ *     per basis, World by bucket and the basis total, and each destination's
+ *     total only; the World device line; and the declared single-month entries
+ *     (tradeNotes.ts) with their words computed from the cells. Dollars only:
+ *     kilograms are dropped, because this view shows no unit value, which
+ *     halves a payload of 296 months.
+ *  2. Everything else — years, shares, period growth, the lede — is computed
+ *     here at read time from those monthly series, with trade.ts's own
+ *     windowSum and compare, so a year is always the sum of its months and
+ *     the guards are the monthly tab's.
+ *
+ * FACT ONLY. A year is drawn only when all twelve of its months are, the
+ * series' lines all existed for the whole of it, and no definition change
+ * falls inside it. A growth rate needs both of its years drawn, no change
+ * between them and a start year of at least 12 × SMALL_BASE_USD. Anything
+ * else is simply not drawn — no hatch, no amber, no "withheld" label — and
+ * `omissions` lists each such gap once, in words, for the view's Method.
+ * Nothing is adjusted, interpolated or estimated; a single month that carries
+ * a year is lettered and described from the cells, never smoothed.
+ */
+
+// ─── Payload ────────────────────────────────────────────────────────────────
+
+export interface LongRunBasis {
+  key: BasisKey;
+  label: string;
+  note: string;
+  inferred: boolean;
+  buckets: { key: BucketKey; label: string; tooltip: string }[];
+  /** World by bucket, and the basis total ("total"). */
+  world: Partial<Record<BucketOrTotal, CellSeries>>;
+  /** Each named destination and Rest of world: the basis total only. */
+  destinations: Partial<Record<Exclude<SeriesKey, "WORLD">, CellSeries>>;
+}
+
+export interface LongRunNote extends TradeNote {
+  /** The entry in words, from the banked cells; null when the cell is not banked. */
+  text: string | null;
+}
+
+export interface LongRunPayload {
+  source: "banked" | "fixture";
+  /** Non-null ONLY for the synthetic fixture — the UI must show it as a banner. */
+  banner: string | null;
+  status: TradeStatus;
+  /** LONG_RUN_FROM: where the axis starts. */
+  from: Period;
+  /** LONG_RUN_FROM to the newest month read in full. */
+  periods: Period[];
+  bases: Record<BasisKey, LongRunBasis>;
+  devices: { hs10: string; label: string; tooltip: string; excluded: string; notAProxy: string; world: CellSeries };
+  destinations: DestinationInfo[];
+  notes: LongRunNote[];
+  /** Method facts computed from the cells (never typed into the repo). */
+  facts: {
+    /** Sheet masks' share of 3307904000 + 3307909000 (World), in the months the split settled. */
+    maskShare: { period: Period; share: number }[];
+    /** First month with World exports under 3401300000, the 2002 skin-wash line — null unless the bank holds Jan 2002. */
+    skinWashFirst: Period | null;
+  };
+  /** Set (false) only when the trade tables do not exist yet and no key is configured. */
+  storeProvisioned?: false;
+}
+
+/** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
+export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];
+
+/**
+ * The newest month in which World AND every named partner is read for every
+ * line that exists then — the long run's last month. A month whose partners
+ * are still loading is not on the axis, so its year-to-date and its
+ * destinations are always read in full.
+ */
+export function longRunEnd(idx: Index): Period | null {
+  const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
+  const codes = [...COSMETICS_CODES, DEVICE_LINE.hs10];
+  for (const p of months) {
+    if (p < LONG_RUN_FROM) return null;
+    const live = codes.filter((c) => lineExists(c, p));
+    const read = [WORLD, ...namedPartnersAt(p)].every((m) => {
+      const cells = idx.get(m)?.get(p);
+      return !!cells && live.every((c) => cells.has(c));
+    });
+    if (read) return p;
+  }
+  return null;
+}
+
+/** Dollars only: the long run shows no unit value, so kilograms (and the unit-value guard's input) are not sent. */
+function lean(s: CellSeries): CellSeries {
+  const { kg: _kg, unweighed: _unweighed, ...rest } = s;
+  void _kg;
+  void _unweighed;
+  return { ...rest, kg: [] };
+}
+
+/** The destinations, in the order every Exports view lists them. */
+export function destinationInfo(): DestinationInfo[] {
+  return [
+    { key: "WORLD", label: WORLD_SERIES.label, members: [] },
+    ...REGIONS.map((r) => ({ key: r.key, label: r.label, note: r.note, members: r.members.map((m) => ({ iso2: m.iso2, name: m.name })) })),
+    { key: "ROW", label: REST_OF_WORLD.label, note: REST_OF_WORLD.note, members: [] },
+  ];
+}
+
+/**
+ * A line's name in a note: its All cosmetics bucket's label when the line is
+ * that bucket on its own ("Functional & sun care"), otherwise its English
+ * customs title without the parenthesis ("Shampoo").
+ */
+export function lineName(hs10: string): string {
+  const alone = BASES.all.buckets.find((b) => b.codes.length === 1 && b.codes[0] === hs10);
+  if (alone) return alone.label;
+  return (lineOf(hs10)?.titleEn ?? hs10).replace(/\s*\(.*$/, "");
+}
+
+/**
+ * "Dec 2004: Shampoo (3305100000) to China $45.5mn at $1839.8/kg; the rest of
+ * 2004 to China under that line: $0.52mn–$1.1mn a month." Every figure from
+ * the cells; the second clause only when all eleven other months are banked.
+ */
+export function noteText(idx: Index, n: TradeNote): string | null {
+  const byPeriod = idx.get(n.partner);
+  const c = byPeriod?.get(n.period)?.get(n.hs10);
+  if (!c) return null;
+  const who = partnerName(n.partner);
+  const head = `${monthLabel(n.period)}: ${lineName(n.hs10)} (${n.hs10}) to ${who} ${formatUsd(c.value)}${c.qty > 0 ? ` at ${formatPerKg(c.value / c.qty)}` : ""}`;
+  const year = periodYear(n.period);
+  const rest = periodRange(`${year}-01`, `${year}-12`)
+    .filter((p) => p !== n.period)
+    .map((p) => byPeriod?.get(p)?.get(n.hs10)?.value);
+  if (rest.some((v) => v == null)) return `${head}.`;
+  const lo = Math.min(...(rest as number[]));
+  const hi = Math.max(...(rest as number[]));
+  const range = formatUsd(lo) === formatUsd(hi) ? formatUsd(lo) : `${formatUsd(lo)}–${formatUsd(hi)}`;
+  return `${head}; the rest of ${year} to ${who} under that line: ${range} a month.`;
+}
+
+export interface LongRunInput {
+  cells: TradeCell[];
+  runs: TradeRunRow[];
+  now: Date;
+  keyConfigured: boolean;
+  source: "banked" | "fixture";
+}
+
+export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
+  const idx = indexCells(input.cells);
+  const end = longRunEnd(idx);
+  const periods = end ? periodRange(LONG_RUN_FROM, end) : [];
+  const bases = {} as Record<BasisKey, LongRunBasis>;
+  for (const b of BASIS_KEYS) {
+    const def = BASES[b];
+    const all = basisCodes(b);
+    const world: LongRunBasis["world"] = {};
+    for (const k of def.buckets) world[k.key] = lean(destinationSeries(idx, periods, k.codes, () => [WORLD]));
+    world.total = lean(destinationSeries(idx, periods, all, () => [WORLD]));
+    const destinations: LongRunBasis["destinations"] = {};
+    for (const r of REGIONS) destinations[r.key] = lean(destinationSeries(idx, periods, all, (p) => membersAt(r, p), compositionChanges(r)));
+    destinations.ROW = lean(restOfWorldSeries(idx, periods, all));
+    bases[b] = {
+      key: b,
+      label: def.label,
+      note: def.note,
+      inferred: def.inferred,
+      buckets: def.buckets.map((k) => ({ key: k.key, label: k.label, tooltip: k.tooltip })),
+      world,
+      destinations,
+    };
+  }
+  const worldCells = idx.get(WORLD);
+  const maskShare = MASK_SHARE_MONTHS.flatMap((p) => {
+    const a = worldCells?.get(p)?.get("3307904000")?.value;
+    const b = worldCells?.get(p)?.get("3307909000")?.value;
+    return a != null && b != null && a + b > 0 ? [{ period: p, share: a / (a + b) }] : [];
+  });
+  // Only from a bank that holds the line's own first month: on a bank that
+  // starts later, the first month with exports is the bank's start, not the
+  // line's first export record.
+  const skinWashFirst = worldCells?.get(LONG_RUN_FROM)?.has("3401300000")
+    ? ([...worldCells.keys()].filter((p) => p >= LONG_RUN_FROM && (worldCells.get(p)!.get("3401300000")?.value ?? 0) > 0).sort()[0] ?? null)
+    : null;
+  return {
+    source: input.source,
+    banner: input.source === "fixture" ? SAMPLE_BANNER : null,
+    status: tradeStatus({ latestBanked: end, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source }),
+    from: LONG_RUN_FROM,
+    periods,
+    bases,
+    devices: { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, world: lean(destinationSeries(idx, periods, [DEVICE_LINE.hs10], () => [WORLD])) },
+    destinations: destinationInfo(),
+    notes: TRADE_NOTES.map((n) => ({ ...n, text: noteText(idx, n) })),
+    facts: { maskShare, skinWashFirst },
+  };
+}
+
+// ─── Years ──────────────────────────────────────────────────────────────────
+
+/** Why a year is not drawn. */
+export type YearWhy = "undefined" | "break" | "unread" | "not_banked";
+
+export interface YearValue {
+  year: number;
+  value: number | null;
+  why: YearWhy | null;
+  /** The month of the definition change (why "break") or the line's start (why "undefined"). */
+  at?: Period;
+}
+
+/** Calendar years wholly on the axis, oldest first. */
+export function axisYears(periods: Period[]): number[] {
+  if (!periods.length) return [];
+  const first = periodMonth(periods[0]) === 1 ? periodYear(periods[0]) : periodYear(periods[0]) + 1;
+  const lastP = periods[periods.length - 1];
+  const last = periodMonth(lastP) === 12 ? periodYear(lastP) : periodYear(lastP) - 1;
+  const out: number[] = [];
+  for (let y = first; y <= last; y++) out.push(y);
+  return out;
+}
+
+/**
+ * One calendar year of a series: the sum of its twelve months, or null and
+ * why — the line did not exist for all of it, its definition changed inside
+ * it, a member was not read, or the year is not on the axis.
+ */
+export function yearValue(s: CellSeries, periods: Period[], year: number): YearValue {
+  const jan = `${year}-01`;
+  const dec = `${year}-12`;
+  const z = periods.indexOf(dec);
+  if (z < 11 || periods[z - 11] !== jan) return { year, value: null, why: "not_banked" };
+  if (s.undefinedBefore && jan < s.undefinedBefore) return { year, value: null, why: "undefined", at: s.undefinedBefore };
+  const brk = s.breaks?.find((b) => jan < b && b <= dec);
+  if (brk) return { year, value: null, why: "break", at: brk };
+  const w = windowSum(s, z, 12);
+  if (w.value == null) return { year, value: null, why: w.missing || Object.keys(s.notes ?? {}).some((i) => +i >= z - 11 && +i <= z) ? "unread" : "not_banked" };
+  return { year, value: w.value, why: null };
+}
+
+export function annualOf(s: CellSeries, periods: Period[]): YearValue[] {
+  return axisYears(periods).map((y) => yearValue(s, periods, y));
+}
+
+/** First and last drawn year. */
+export function yearSpan(s: CellSeries, periods: Period[]): { first: number; last: number } | null {
+  const drawn = annualOf(s, periods).filter((y) => y.value != null);
+  return drawn.length ? { first: drawn[0].year, last: drawn[drawn.length - 1].year } : null;
+}
+
+export interface Ytd {
+  year: number;
+  /** Months of the year on the axis: 8 for Jan–Aug. */
+  months: number;
+  /** "Jan–Aug 2026" (or "Jan 2026"). */
+  label: string;
+  value: number;
+  /** The same months a year earlier — never the full prior year. */
+  prior: number | null;
+  pct: number | null;
+  shift: CalendarShift | null;
+}
+
+/** The year in progress at the axis end against the same months a year earlier; null when the axis ends in December. */
+export function ytdOf(s: CellSeries, periods: Period[]): Ytd | null {
+  const end = periods.length - 1;
+  if (end < 0) return null;
+  const p = periods[end];
+  const months = periodMonth(p);
+  if (months === 12) return null;
+  const cur = windowSum(s, end, months);
+  if (cur.value == null) return null;
+  const c = compare(s, periods, end, months, 12);
+  const year = periodYear(p);
+  return {
+    year,
+    months,
+    label: months === 1 ? `Jan ${year}` : `Jan–${shortMonth(p)} ${year}`,
+    value: cur.value,
+    prior: c.prior,
+    pct: c.pct,
+    shift: calendarShift(p, months),
+  };
+}
+
+// ─── Growth by period ───────────────────────────────────────────────────────
+
+/** Years per period in the growth table. */
+export const PERIOD_YEARS = 5;
+
+/**
+ * The growth table's periods: every PERIOD_YEARS from the first complete
+ * year, and the last runs to the latest complete year (2002–07 … 2017–22,
+ * 22–25). When the latest year is itself an anchor (2027), the last period
+ * is a full one.
+ */
+export function periodSpans(first: number, latest: number): [number, number][] {
+  const out: [number, number][] = [];
+  let a = first;
+  while (a + PERIOD_YEARS <= latest) {
+    out.push([a, a + PERIOD_YEARS]);
+    a += PERIOD_YEARS;
+  }
+  if (latest > a) out.push([a, latest]);
+  return out;
+}
+
+/** Average growth a year between two values `years` apart: (b / a)^(1/years) − 1. */
+export function cagr(a: number, b: number, years: number): number {
+  return (b / a) ** (1 / years) - 1;
+}
+
+export type GrowthWhy = "incomplete" | "break" | "small_base";
+
+export interface PeriodGrowth {
+  from: number;
+  to: number;
+  pct: number | null;
+  why: GrowthWhy | null;
+  /** The definition change between the endpoints (why "break"). */
+  at?: Period;
+}
+
+/** Average growth a year from `from` to `to`, or why there is none. */
+export function periodGrowth(s: CellSeries, periods: Period[], from: number, to: number): PeriodGrowth {
+  const a = yearValue(s, periods, from);
+  const z = yearValue(s, periods, to);
+  if (a.value == null || z.value == null) return { from, to, pct: null, why: "incomplete" };
+  const brk = s.breaks?.find((b) => `${from}-01` < b && b <= `${to}-12`);
+  if (brk) return { from, to, pct: null, why: "break", at: brk };
+  if (a.value < 12 * SMALL_BASE_USD) return { from, to, pct: null, why: "small_base" };
+  return { from, to, pct: cagr(a.value, z.value, to - from), why: null };
+}
+
+export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
+  incomplete: "not a complete year at one end",
+  break: "the series' definition changes between the two years",
+  small_base: `the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate`,
+};
+
+export interface GrowthRow {
+  key: string;
+  label: string;
+  group: "world" | "destinations";
+  /** A bucket under World (indented), or a total. */
+  bucket: BucketOrTotal;
+  dest: SeriesKey;
+  /** The latest complete year's value and its share of World. */
+  latest: number | null;
+  share: number | null;
+  cells: PeriodGrowth[];
+}
+
+export interface GrowthTable {
+  first: number;
+  latest: number;
+  spans: [number, number][];
+  rows: GrowthRow[];
+}
+
+/**
+ * Rows in declared order, never sorted: World and the basis's buckets, then
+ * the ten destinations and Rest of world. The periods are anchored on the
+ * World total's first complete year, so every row shares the columns.
+ */
+export function growthTable(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): GrowthTable | null {
+  const total = basis.world.total;
+  if (!total) return null;
+  const span = yearSpan(total, periods);
+  if (!span) return null;
+  const spans = periodSpans(span.first, span.last);
+  const worldLatest = yearValue(total, periods, span.last).value;
+  const row = (key: string, label: string, group: GrowthRow["group"], bucket: BucketOrTotal, dest: SeriesKey, s: CellSeries): GrowthRow => {
+    const latest = yearValue(s, periods, span.last).value;
+    return {
+      key,
+      label,
+      group,
+      bucket,
+      dest,
+      latest,
+      share: latest != null && worldLatest ? latest / worldLatest : null,
+      cells: spans.map(([a, b]) => periodGrowth(s, periods, a, b)),
+    };
+  };
+  const rows: GrowthRow[] = [row("WORLD:total", "World", "world", "total", "WORLD", total)];
+  for (const b of basis.buckets) {
+    const s = basis.world[b.key];
+    if (s) rows.push(row(`WORLD:${b.key}`, b.label, "world", b.key, "WORLD", s));
+  }
+  for (const d of destinations) {
+    if (d.key === "WORLD") continue;
+    const s = basis.destinations[d.key as Exclude<SeriesKey, "WORLD">];
+    if (s) rows.push(row(`${d.key}:total`, d.label, "destinations", "total", d.key, s));
+  }
+  return { first: span.first, latest: span.last, spans, rows };
+}
+
+/** "2002–07", "22–25": the first period with its full start year. */
+export function spanLabel([a, b]: [number, number], i: number): string {
+  const yy = (y: number) => String(y).slice(2);
+  return i === 0 ? `${a}–${yy(b)}` : `${yy(a)}–${yy(b)}`;
+}
+
+// ─── Shares ─────────────────────────────────────────────────────────────────
+
+export interface YearShare {
+  year: number;
+  share: number | null;
+}
+
+/** `part`'s share of `whole`, year by year; null where either year is not drawn. */
+export function annualShares(part: CellSeries, whole: CellSeries, periods: Period[]): YearShare[] {
+  return axisYears(periods).map((year) => {
+    const a = yearValue(part, periods, year).value;
+    const b = yearValue(whole, periods, year).value;
+    return { year, share: a != null && b != null && b > 0 ? a / b : null };
+  });
+}
+
+/** First, highest and latest drawn share — the small multiples' labels. Ties for the high go to the earlier year. */
+export function shareMarks(xs: YearShare[]): { first: YearShare; high: YearShare; latest: YearShare } | null {
+  const drawn = xs.filter((x) => x.share != null);
+  if (!drawn.length) return null;
+  const high = drawn.reduce((m, x) => (x.share! > m.share! ? x : m));
+  return { first: drawn[0], high, latest: drawn[drawn.length - 1] };
+}
+
+export interface LargestRun {
+  key: RegionKey;
+  label: string;
+  from: number;
+  to: number;
+}
+
+/**
+ * The largest of the ten named destinations, year by year, as runs. A year
+ * counts only when World and all ten are drawn for it; Rest of world is a
+ * residual of many countries and is never a candidate. A tie goes to the
+ * destination declared first.
+ */
+export function largestByYear(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): LargestRun[] {
+  const named = REGIONS.map((r) => r.key);
+  const label = (k: RegionKey) => destinations.find((d) => d.key === k)?.label ?? k;
+  const runs: LargestRun[] = [];
+  let prevYear: number | null = null;
+  for (const year of axisYears(periods)) {
+    if (!basis.world.total || yearValue(basis.world.total, periods, year).value == null) continue;
+    const vals = named.map((k) => {
+      const s = basis.destinations[k];
+      return s ? yearValue(s, periods, year).value : null;
+    });
+    if (vals.some((v) => v == null)) continue;
+    let best = 0;
+    for (let i = 1; i < vals.length; i++) if (vals[i]! > vals[best]!) best = i;
+    const key = named[best];
+    const last = runs[runs.length - 1];
+    if (last && last.key === key && prevYear === year - 1) last.to = year;
+    else runs.push({ key, label: label(key), from: year, to: year });
+    prevYear = year;
+  }
+  return runs;
+}
+
+/** The newest year in which the order of two annual share series flipped, and who leads after it. */
+export function lastFlipYear(a: YearShare[], b: YearShare[]): { year: number; aAhead: boolean } | null {
+  const f = crossover(
+    a.map((x) => x.share),
+    b.map((x) => x.share),
+  );
+  return f ? { year: a[f.index].year, aAhead: f.aAhead } : null;
+}
+
+// ─── Lede and header ────────────────────────────────────────────────────────
+
+export interface LongRunLede {
+  basisLabel: string;
+  first: { year: number; value: number };
+  latest: { year: number; value: number };
+  /** Average growth a year between them; null where the table's guards withhold it. */
+  cagr: number | null;
+  ytd: Ytd | null;
+  largest: LargestRun[];
+}
+
+export function longRunLede(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): LongRunLede | null {
+  const total = basis.world.total;
+  if (!total) return null;
+  const span = yearSpan(total, periods);
+  if (!span) return null;
+  const first = yearValue(total, periods, span.first).value!;
+  const latest = yearValue(total, periods, span.last).value!;
+  return {
+    basisLabel: basis.label,
+    first: { year: span.first, value: first },
+    latest: { year: span.last, value: latest },
+    cagr: span.last > span.first ? periodGrowth(total, periods, span.first, span.last).pct : null,
+    ytd: ytdOf(total, periods),
+    largest: largestByYear(basis, periods, destinations),
+  };
+}
+
+const years = (r: { from: number; to: number }) => (r.from === r.to ? String(r.from) : `${r.from}–${r.to}`);
+
+/**
+ * The lede's two sentences, deterministic:
+ *  "All cosmetics: $155mn in 2002 and $11.42bn in 2025, +20.6% a year on
+ *   average. Jan–Aug 2026: $9.63bn, +31.2% on the same months of 2025."
+ *  "Largest destination: China 2002–2004; Japan 2005; …"
+ */
+export function ledeLines(l: LongRunLede): string[] {
+  let one =
+    l.first.year === l.latest.year
+      ? `${l.basisLabel}: ${formatUsd(l.latest.value)} in ${l.latest.year}.`
+      : `${l.basisLabel}: ${formatUsd(l.first.value)} in ${l.first.year} and ${formatUsd(l.latest.value)} in ${l.latest.year}${l.cagr != null ? `, ${formatPct(l.cagr)} a year on average` : ""}.`;
+  if (l.ytd) {
+    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}`;
+    if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)} on the same months of ${l.ytd.year - 1}`;
+    if (l.ytd.shift) one += ` (calendar-shifted: ${l.ytd.shift.festival})`;
+    one += ".";
+  }
+  const out = [one];
+  if (l.largest.length) out.push(`Largest destination: ${l.largest.map((r) => `${r.label} ${years(r)}`).join("; ")}.`);
+  return out;
+}
+
+/**
+ * "Korea Customs · FOB USD · complete years 2002–2025 · Jan–Aug 2026" — the
+ * span the World total actually holds, never the declared start: a label must
+ * not claim a year the data does not have.
+ */
+export function longRunHeader(basis: LongRunBasis, periods: Period[]): string {
+  const total = basis.world.total;
+  const span = total ? yearSpan(total, periods) : null;
+  const parts = ["Korea Customs", "FOB USD"];
+  if (span) parts.push(span.first === span.last ? `complete year ${span.first}` : `complete years ${span.first}–${span.last}`);
+  const ytd = total ? ytdOf(total, periods) : null;
+  if (ytd) parts.push(ytd.label);
+  return parts.join(" · ");
+}
+
+// ─── Notes ──────────────────────────────────────────────────────────────────
+
+/**
+ * Does a series hold the entry's (partner, line)? Its codes must include the
+ * line, and its destination the partner in that month — World holds every
+ * partner, Rest of world every partner no named destination counts.
+ */
+export function noteLands(n: Pick<TradeNote, "partner" | "hs10" | "period">, basis: BasisKey, bucket: BucketOrTotal, dest: SeriesKey): boolean {
+  const codes = bucket === "total" ? basisCodes(basis) : (BASES[basis].buckets.find((b) => b.key === bucket)?.codes ?? []);
+  if (!codes.includes(n.hs10)) return false;
+  if (dest === "WORLD") return true;
+  if (dest === "ROW") return !namedPartnersAt(n.period).includes(n.partner);
+  return membersAt(regionByKey(dest), n.period).includes(n.partner);
+}
+
+/** The entries that land on a series, with their words. */
+export function notesFor(notes: LongRunNote[], basis: BasisKey, bucket: BucketOrTotal, dest: SeriesKey): LongRunNote[] {
+  return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest));
+}
+
+/** Chart letters for those entries, keyed by year. */
+export function noteEvents(notes: LongRunNote[]): { key: string; letter: string; title: string }[] {
+  return notes.map((n) => ({ key: String(periodYear(n.period)), letter: n.letter, title: n.text ?? "" }));
+}
+
+// ─── Method ─────────────────────────────────────────────────────────────────
+
+const YEAR_WHY: Record<YearWhy, (at?: Period) => string> = {
+  undefined: (at) => `the line starts in ${at ? monthLabel(at) : "a later month"}`,
+  break: (at) => `the definition changes inside the year${at ? ` (${monthLabel(at)})` : ""}`,
+  unread: () => "not every member read",
+  not_banked: () => "not in the bank",
+};
+
+/**
+ * Every gap the view leaves, once, in words — the years each series does not
+ * draw inside the World total's span, and the growth cells left empty —
+ * grouped by series and reason. Read by the view's Method; nothing on the
+ * charts annotates a gap.
+ */
+export function omissions(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): string[] {
+  const total = basis.world.total;
+  const span = total ? yearSpan(total, periods) : null;
+  if (!span || !total) return [];
+  const out: string[] = [];
+  const series: { label: string; s: CellSeries }[] = [
+    { label: "World", s: total },
+    ...basis.buckets.flatMap((b) => (basis.world[b.key] ? [{ label: b.label, s: basis.world[b.key]! }] : [])),
+    ...destinations
+      .filter((d) => d.key !== "WORLD")
+      .flatMap((d) => {
+        const s = basis.destinations[d.key as Exclude<SeriesKey, "WORLD">];
+        return s ? [{ label: d.label, s }] : [];
+      }),
+  ];
+  for (const { label, s } of series) {
+    const gaps = new Map<string, number[]>();
+    for (let y = span.first; y <= span.last; y++) {
+      const v = yearValue(s, periods, y);
+      if (v.value != null) continue;
+      const why = YEAR_WHY[v.why ?? "not_banked"](v.at);
+      gaps.set(why, [...(gaps.get(why) ?? []), y]);
+    }
+    for (const [why, ys] of gaps) out.push(`${label}: ${yearRunsText(ys)} not drawn — ${why}.`);
+  }
+  const table = growthTable(basis, periods, destinations);
+  if (table) {
+    for (const r of table.rows) {
+      const byWhy = new Map<string, string[]>();
+      r.cells.forEach((c, i) => {
+        if (c.why == null) return;
+        const why = c.why === "break" && c.at ? `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})` : GROWTH_WHY_TEXT[c.why];
+        byWhy.set(why, [...(byWhy.get(why) ?? []), spanLabel(table.spans[i], i)]);
+      });
+      for (const [why, spans] of byWhy) out.push(`Growth ${spans.join(", ")}, ${r.label}: left empty — ${why}.`);
+    }
+  }
+  return out;
+}
+
+/** "2002–2018, 2020". */
+export function yearRunsText(ys: number[]): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < ys.length) {
+    let j = i;
+    while (j + 1 < ys.length && ys[j + 1] === ys[j] + 1) j++;
+    out.push(i === j ? String(ys[i]) : `${ys[i]}–${ys[j]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+/**
+ * The series from `from` on, with its sparse maps re-indexed — the device
+ * line from its first month, so its chart does not open on five empty years.
+ */
+export function sliceFrom(s: CellSeries, periods: Period[], from: Period): { series: CellSeries; periods: Period[] } {
+  const k = periods.indexOf(from);
+  if (k <= 0) return { series: s, periods };
+  const shift = <T>(m?: Record<number, T>): Record<number, T> | undefined => {
+    if (!m) return undefined;
+    const out: Record<number, T> = {};
+    for (const [i, v] of Object.entries(m)) if (+i >= k) out[+i - k] = v;
+    return Object.keys(out).length ? out : undefined;
+  };
+  const series: CellSeries = { ...s, value: s.value.slice(k), kg: s.kg.slice(k) };
+  for (const key of ["missing", "first", "notes", "unweighed"] as const) {
+    const m = shift((s as unknown as Record<string, Record<number, unknown> | undefined>)[key]);
+    if (m) (series as unknown as Record<string, unknown>)[key] = m;
+    else delete (series as unknown as Record<string, unknown>)[key];
+  }
+  return { series, periods: periods.slice(k) };
+}
+
+/**
+ * The basis from `from` on — every series sliced, the axis with it. The view
+ * starts at the World total's first complete year, so a bank that does not
+ * reach LONG_RUN_FROM yet draws no run of empty years before its first one.
+ */
+export function startAt(basis: LongRunBasis, periods: Period[], from: Period): { basis: LongRunBasis; periods: Period[] } {
+  const k = periods.indexOf(from);
+  if (k <= 0) return { basis, periods };
+  const cut = <K extends string>(m: Partial<Record<K, CellSeries>>): Partial<Record<K, CellSeries>> => {
+    const out: Partial<Record<K, CellSeries>> = {};
+    for (const [key, s] of Object.entries(m) as [K, CellSeries][]) out[key] = sliceFrom(s, periods, from).series;
+    return out;
+  };
+  return { basis: { ...basis, world: cut(basis.world), destinations: cut(basis.destinations) }, periods: periods.slice(k) };
+}
+
+/** Sheet masks' share of the two lines, in words: "21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021". */
+export function maskShareText(xs: { period: Period; share: number }[]): string | null {
+  if (!xs.length) return null;
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const parts: string[] = [];
+  const singles = xs.filter((x) => x.period < "2021-10");
+  for (const x of singles) parts.push(`${pct(x.share)} in ${monthLabel(x.period)}`);
+  const late = xs.filter((x) => x.period >= "2021-10");
+  if (late.length) {
+    const lo = Math.min(...late.map((x) => x.share));
+    const hi = Math.max(...late.map((x) => x.share));
+    const range = pct(lo) === pct(hi) ? pct(lo) : `${pct(lo).replace("%", "")}–${pct(hi)}`;
+    const months = late.length === 1 ? monthLabel(late[0].period) : `${shortMonth(late[0].period)}–${shortMonth(late[late.length - 1].period)} ${periodYear(late[0].period)}`;
+    parts.push(`${range} in ${months}`);
+  }
+  return parts.join(", ");
+}
