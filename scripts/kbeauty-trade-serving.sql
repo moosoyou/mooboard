@@ -1,8 +1,16 @@
 -- K-beauty Exports — serving speed: a stored copy behind kb_trade_packed.
 -- Run ONCE in the Supabase SQL editor as `postgres`, while no trade cron or
--- backfill is running (the cron runs 01:10 UTC on the 15th-28th). Safe to
--- re-run. Repo convention: tables are created out-of-band (see the header of
--- lib/kbeauty/tradeStore.supabase.ts); no app deploy is needed before or after.
+-- backfill is running (the cron runs 01:10 UTC on the 15th-28th), at a quiet
+-- hour. Safe to re-run. Repo convention: tables are created out-of-band (see
+-- the header of lib/kbeauty/tradeStore.supabase.ts); no app deploy is needed
+-- before or after.
+--
+-- LOCKS. The transaction holds SHARE on kb_trade_obs throughout (inserts wait;
+-- reads do not). Its two exclusive steps — replacing the trigger, which takes
+-- ACCESS EXCLUSIVE on kb_trade_obs, and re-pointing kb_trade_packed — come
+-- after the initial fill, so the 2-3 s aggregate runs with app reads flowing
+-- and those reads wait only for the short tail to COMMIT. A read that does
+-- wait stalls (well inside the 15 s Supabase fetch timeout); it does not fail.
 --
 -- WHY. kb_trade_packed is a view that aggregates ALL of kb_trade_obs on every
 -- page request, and offset paging makes it do so once per page: measured
@@ -102,21 +110,27 @@ begin
 end
 $$;
 
-drop trigger if exists kb_trade_obs_sync_packed on public.kb_trade_obs;
-create trigger kb_trade_obs_sync_packed
-  after insert on public.kb_trade_obs
-  referencing new table as new_rows
-  for each statement
-  execute function public.kb_trade_packed_mat_sync();
-
 -- 1d. Initial fill from the reference definition. About 7,200 rows today; one
---     whole-table aggregate, measured at about 2-3 s per pass.
+--     whole-table aggregate, measured at about 2-3 s per pass. App reads keep
+--     flowing meanwhile: nothing so far conflicts with them.
 insert into public.kb_trade_packed_mat (source, flow, partner, period, cells, obs_rows)
 select l.source, l.flow, l.partner, l.period, l.cells,
        (select sum((e.value ->> 3)::int)::int from jsonb_each(l.cells) e)
 from public.kb_trade_packed_live l
 on conflict (source, flow, partner, period)
 do update set cells = excluded.cells, obs_rows = excluded.obs_rows;
+
+-- 1d'. The trigger, after the fill: the SHARE lock of step 0 keeps every insert
+--      out until COMMIT, so no row can land between the fill and the trigger.
+--      DROP TRIGGER takes ACCESS EXCLUSIVE on kb_trade_obs (even when there is
+--      no trigger to drop), which blocks reads until COMMIT — hence here, in
+--      the short tail, and not before the fill.
+drop trigger if exists kb_trade_obs_sync_packed on public.kb_trade_obs;
+create trigger kb_trade_obs_sync_packed
+  after insert on public.kb_trade_obs
+  referencing new table as new_rows
+  for each statement
+  execute function public.kb_trade_packed_mat_sync();
 
 -- 1e. Re-point the read view at the stored copy. The columns and types are the
 --     same, so every reader (trade, companies, company-history, cron, backfill)

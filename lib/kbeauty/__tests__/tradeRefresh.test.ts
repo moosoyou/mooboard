@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runTradeRefresh, type TradeStorePort } from "../tradeRefresh";
+import { tradeStatus } from "../trade";
 import { ALL_TRADE_CODES, LONG_RUN_FROM, lineExists } from "../tradeCodes";
 import { KCS_API } from "../tradeSource";
 import { periodFromApi, periodRange, type Period } from "../tradePeriods";
@@ -382,5 +383,78 @@ describe("the long-run fill", () => {
     const full = memStore();
     await runTradeRefresh({ key: "k", store: full.store, strategy: "fill", from: "2025-09", until: "2027-01", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
     expect(full.runs[0].expectedPeriod).toBe("2026-08");
+  });
+});
+
+describe("which run rows speak for this month's cycle", () => {
+  /** The run rows as the store reads them back: newest first, a minute apart. */
+  const asRead = (runs: Omit<TradeRunRow, "ranAt">[]): TradeRunRow[] =>
+    runs.map((r, i) => ({ ...r, ranAt: new Date(NOW.getTime() + i * 60_000).toISOString() })).reverse();
+  const status = (latestBanked: Period, runs: Omit<TradeRunRow, "ranAt">[]) =>
+    tradeStatus({ latestBanked, runs: asRead(runs), now: NOW, keyConfigured: true, source: "banked" });
+
+  it("a long-run fill with no --until over a current bank, capped, names no month — the board stays current", async () => {
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01" });
+    const mem = memStore();
+    // The bank as it stands: Sep 2016 to Aug 2026, every partner and line.
+    await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2016-09", now: NOW, partners: SMALL, fetchImpl: kcs.fetchImpl });
+    expect(mem.runs.at(-1)).toMatchObject({ status: "ok", expectedPeriod: "2026-08" });
+    // The documented long-run fill, cut short by the quota guard.
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", now: NOW, partners: SMALL, fetchImpl: kcs.fetchImpl, label: "backfill", maxCalls: 40 });
+    expect(s.status).toBe("partial");
+    expect(s.stoppedBy).toBe("max_calls");
+    const row = mem.runs.at(-1)!;
+    expect(row).toMatchObject({ status: "partial", expectedPeriod: null, newestPeriod: "2026-08" });
+    expect(row.note).toMatch(/^backfill · Jan 2002–Aug 2026: \d+ of \d+ queries ok/);
+    const st = status("2026-08", mem.runs);
+    expect(st.state).toBe("current");
+    expect(st.message).toBe("Through Aug 2026.");
+    // Nothing left to do names no month either.
+    const done = memStore();
+    await runTradeRefresh({ key: "k", store: done.store, strategy: "fill", from: "2025-09", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
+    const again = await runTradeRefresh({ key: "k", store: done.store, strategy: "fill", from: "2025-09", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
+    expect(again.status).toBe("up_to_date");
+    expect(done.runs.at(-1)!.expectedPeriod).toBeNull();
+  });
+
+  it("a fill that fails in the publication probe names no month, so it never reads as this month's check failing", async () => {
+    const mem = memStore();
+    // The cron checked this morning: Aug not out yet, Jul banked.
+    await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners: ["WORLD", "US"], fetchImpl: fakeKcs({ published: "2026-07" }).fetchImpl });
+    expect(status("2026-07", mem.runs).state).toBe("awaiting_release");
+    // A history fill resumed on a day whose quota is already spent.
+    const spent = fakeKcs({ published: "2026-07", intercept: () => [200, gatewayError("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR")] });
+    const s = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2002-01", until: "2012-12", now: NOW, fetchImpl: spent.fetchImpl, label: "backfill" });
+    expect(s.status).toBe("error");
+    expect(s.note).toMatch(/publication probe failed \(daily_limit\)/);
+    expect(mem.runs.at(-1)!.expectedPeriod).toBeNull();
+    const st = status("2026-07", mem.runs);
+    expect(st.state).toBe("awaiting_release");
+    expect(st.message).toMatch(/^Aug 2026 not yet published by Korea Customs/);
+  });
+
+  it("a fill that does the month's cycle work names it: partial while that work is left, ok once it is done even with older months left", async () => {
+    const kcs = fakeKcs({ published: "2026-08", floor: "1995-01" });
+    const mem = memStore();
+    // Mid-cycle: World has Aug 2026; Malaysia is banked only through Jul.
+    await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2016-09", now: NOW, partners: ["WORLD"], fetchImpl: kcs.fetchImpl });
+    await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2016-09", until: "2026-07", now: NOW, partners: ["MY"], fetchImpl: kcs.fetchImpl });
+    const partners = ["WORLD", "MY"];
+    // World's older year first, then Malaysia's lines — capped before Malaysia's Aug is in.
+    const first = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2015-09", now: NOW, partners, fetchImpl: kcs.fetchImpl, maxCalls: 4 + 33 + 10 });
+    expect(first.stoppedBy).toBe("max_calls");
+    expect(mem.runs.at(-1)).toMatchObject({ status: "partial", expectedPeriod: "2026-08" });
+    expect(mem.runs.at(-1)!.note).toMatch(/Sep 2015–Aug 2026: \d+ of \d+ queries ok, 0 failed, \d+ left \(Aug 2026: \d+ of 34 ok\)/);
+    expect(status("2026-08", mem.runs).state).toBe("partial");
+    // Resumed with every query on Aug answered and one older window left.
+    const second = await runTradeRefresh({ key: "k", store: mem.store, strategy: "fill", from: "2015-09", now: NOW, partners, fetchImpl: kcs.fetchImpl, maxCalls: 4 + (first.requested - first.ok) - 1 });
+    expect(second.status).toBe("partial");
+    expect(second.skipped).toBe(1);
+    expect(mem.obs.filter((r) => r.partner === "MY" && r.period === "2026-08")).toHaveLength(34);
+    const row = mem.runs.at(-1)!;
+    expect(row).toMatchObject({ status: "ok", expectedPeriod: "2026-08" });
+    // Every query on Aug left by the first run answered; the one window left is older.
+    expect(row.note).toMatch(/0 failed, 1 left \(Aug 2026: (\d+) of \1 ok\) · stopped: max_calls/);
+    expect(status("2026-08", mem.runs).state).toBe("current");
   });
 });

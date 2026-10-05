@@ -6,8 +6,9 @@ import { LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
   GROWTH_WHY_TEXT,
-  annualShares,
   axisYears,
+  cardFromText,
+  cardShares,
   growthTable,
   lastFlipYear,
   ledeLines,
@@ -22,6 +23,7 @@ import {
   spanLabel,
   startAt,
   yearSpan,
+  type CardShares,
   type GrowthRow,
   type LongRunBasis,
   type LongRunNote,
@@ -49,7 +51,10 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  * and the Method lists every such gap once, in words. One axis per chart, no
  * hue but movement (green/red, grey inside ±1%): the shares are told apart by
  * weight and labelled at their ends. No blue (nothing here is a ticker), no
- * eras: a period is a calendar span, never a cause.
+ * eras: a period is a calendar span, never a cause. The one amber mark the
+ * view can carry is the World chart's R — a complete year whose total moved
+ * more than 1% since it was first banked (a calendar year holds both months
+ * of each festival pair, so C never arises); the Method says so.
  *
  * ONE FILTER, basis. Every block re-reads the same monthly series, so the
  * toggle never refetches.
@@ -63,7 +68,7 @@ export function ExportsLongRun() {
   return (
     <div className="relative h-full overflow-y-auto">
       {q.isPending ? (
-        <p className="px-4 py-6 text-xs text-text-dim">Loading the export history since {LONG_RUN_FROM.slice(0, 4)}…</p>
+        <p className="px-4 py-6 text-xs text-text-dim">Loading the export history…</p>
       ) : notProvisioned ? (
         <div className="px-4 py-6">
           <p className="text-sm font-semibold text-text">Trade store not provisioned</p>
@@ -290,7 +295,9 @@ const pct1 = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).to
 /**
  * One share of World, year by year, as a small multiple: from zero, on the
  * scale it is given (common across the categories, which are parts of one
- * whole; its own for each destination). Hover or tap a year to read it.
+ * whole; its own for each destination). Hover or tap a year to read it. One
+ * definition per card (cardShares): a card whose series changed definition
+ * inside the axis starts after the change and says so in a neutral line.
  */
 function YearSpark({
   label,
@@ -299,6 +306,7 @@ function YearSpark({
   top,
   marks,
   foot,
+  from,
 }: {
   label: string;
   title?: string;
@@ -306,6 +314,7 @@ function YearSpark({
   top: number;
   marks: { year: number; letter: string; title: string }[];
   foot: React.ReactNode;
+  from?: CardShares["from"];
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -368,6 +377,7 @@ function YearSpark({
         )}
       </div>
       <div className="num mt-1 flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
+      {from && <p className="mt-0.5 text-micro leading-snug text-text-faint">{cardFromText(from)}</p>}
     </div>
   );
 }
@@ -375,10 +385,10 @@ function YearSpark({
 function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: Period[]; notes: LongRunNote[] }) {
   const total = basis.world.total!;
   const rows = useMemo(
-    () => basis.buckets.map((b) => ({ b, shares: basis.world[b.key] ? annualShares(basis.world[b.key]!, total, periods) : [] })),
+    () => basis.buckets.map((b) => ({ b, card: basis.world[b.key] ? cardShares(basis.world[b.key]!, total, periods) : { shares: [], from: null } })),
     [basis, total, periods],
   );
-  const max = Math.max(0, ...rows.flatMap((r) => r.shares.map((s) => s.share ?? 0)));
+  const max = Math.max(0, ...rows.flatMap((r) => r.card.shares.map((s) => s.share ?? 0)));
   const ticks = niceTicks(Math.max(0.05, max));
   const top = ticks[ticks.length - 1];
   return (
@@ -387,17 +397,18 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
         Each category’s share of World by year, all on one scale from 0 to {Math.round(top * 100)}% — they are parts of one whole.
       </SectionHeader>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {rows.map(({ b, shares }) => {
-          const m = shareMarks(shares);
+        {rows.map(({ b, card }) => {
+          const m = shareMarks(card.shares);
           const marks = notesFor(notes, basis.key, b.key, "WORLD").map((n) => ({ year: periodYear(n.period), letter: n.letter, title: n.text ?? "" }));
           return (
             <YearSpark
               key={b.key}
               label={b.label}
               title={b.tooltip}
-              shares={shares}
+              shares={card.shares}
               top={top}
               marks={marks}
+              from={card.from}
               foot={
                 m ? (
                   <>
@@ -422,16 +433,16 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
   const total = basis.world.total!;
   const label = (k: SeriesKey) => data.destinations.find((d) => d.key === k)?.label ?? k;
   const share = useMemo(() => {
-    const m = new Map<SeriesKey, YearShare[]>();
+    const m = new Map<SeriesKey, CardShares>();
     for (const d of data.destinations) {
       if (d.key === "WORLD") continue;
       const s = basis.destinations[d.key as Exclude<SeriesKey, "WORLD">];
-      if (s) m.set(d.key, annualShares(s, total, periods));
+      if (s) m.set(d.key, cardShares(s, total, periods));
     }
     return m;
   }, [basis, total, periods, data.destinations]);
-  const us = share.get("US") ?? [];
-  const cn = share.get("CN") ?? [];
+  const us = share.get("US")?.shares ?? [];
+  const cn = share.get("CN")?.shares ?? [];
   const others = data.destinations.filter((d) => d.key !== "WORLD" && d.key !== "US" && d.key !== "CN");
   const cnMarks = notesFor(data.notes, basis.key, "total", "CN");
   return (
@@ -443,7 +454,8 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
         <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {others.map((d) => {
-            const xs = share.get(d.key) ?? [];
+            const card = share.get(d.key);
+            const xs = card?.shares ?? [];
             const m = shareMarks(xs);
             const top = m ? m.high.share! * 1.15 : 1;
             const tip = [d.note, d.members.length > 1 ? `${d.members.length} countries: ${d.members.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
@@ -455,6 +467,7 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
                 shares={xs}
                 top={top}
                 marks={[]}
+                from={card?.from}
                 foot={
                   m ? (
                     <>
@@ -615,8 +628,8 @@ function Method({ data, basis, periods }: { data: LongRunPayload; basis: LongRun
           <p>
             <b className="font-medium text-text-dim">Code changes</b> Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 (Ministry of Economy and
             Finance notice 2019-17, in force 1 Oct 2019). Exporters moved over months
-            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks start in 2020, Other cosmetics’ 2019 is not drawn, and no rate is computed
-            across the change; MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan 2022; by the code structure
+            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks start in 2020, Other cosmetics’ 2019 is not drawn, its share of World
+            is drawn from 2020 only (a card never joins the two definitions), and no rate is computed across the change; MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan 2022; by the code structure
             such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In Jul–Dec 2016 Korea Customs also
             filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
@@ -646,7 +659,8 @@ function Method({ data, basis, periods }: { data: LongRunPayload; basis: LongRun
           )}
           <p>
             <b className="font-medium text-text-dim">Revisions</b> The thirteen most recent months are re-read each cycle; older months are as Korea Customs served them when the
-            history was loaded. Whether Korea Customs restates months that old is not known.
+            history was loaded. Whether Korea Customs restates months that old is not known. A year whose total has moved more than 1% since it was first banked is marked R
+            above its bar, and its readout gives both figures.
           </p>
           <div>
             <b className="font-medium text-text-dim">Read with care</b>

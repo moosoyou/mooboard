@@ -10,9 +10,14 @@
  * drop the prefix:
  *
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --probe
- *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --from 2002-01 --until 2012-12 --max-calls 9000
+ *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --from 2013-01 --until 2016-08 --max-calls 9000
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --partners WORLD,US --dry
+ *
+ * Pass --until. With no flags at all the fill runs from 2002-01 to the newest
+ * published month: every month the bank lacks, both phases below at once,
+ * several days of quota, including phase 2's months, which wait for the
+ * company-history clamp to be live (below).
  *
  * --probe       ~10 calls, prints the raw answers (key redacted), writes nothing.
  *               Do this FIRST on key day, and flip the switches in KCS_API.
@@ -20,10 +25,13 @@
  *               than KCS_API.historyFloor (1995-01, the API's verified floor):
  *               an earlier --from is clamped to it.
  * --until P     newest month (default: the newest published). The windows align
- *               on it, and zeros are proven only up to it. A fill that ends
- *               before the newest published month is a HISTORY fill: its run
- *               row names no expected month, so the board does not read a
- *               capped history run as this month's cycle.
+ *               on it, and zeros are proven only up to it.
+ *               A fill whose plan holds no query on the newest published
+ *               month (any --until before it, or no --until over a bank that
+ *               already has that month) is a HISTORY fill: its run row names
+ *               no expected month, so the board never reads a capped history
+ *               run, or one that fails at its first call, as this month's
+ *               cycle (lib/kbeauty/tradeRefresh.ts, `history`).
  * --max-calls N stop after N calls, probes included (default 9000 — the dev
  *               key's quota is 10,000 a day, and the cron needs a few).
  * --concurrency calls in flight (default KCS_API.concurrency).

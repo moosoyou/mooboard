@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare, indexCells, type CellSeries } from "../trade";
-import { BASES, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
+import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
   annualOf,
@@ -8,6 +8,11 @@ import {
   axisYears,
   buildLongRunPayload,
   cagr,
+  cardFromText,
+  cardShares,
+  changeText,
+  firstYearOn,
+  lastChangeInside,
   destinationInfo,
   growthTable,
   largestByYear,
@@ -227,6 +232,57 @@ describe("shares", () => {
     close(m.latest.share, 0.07);
   });
 
+  it("keeps one definition per card: Other cosmetics from 2020, after sheet masks got their own line — never joined across the carve-out", () => {
+    const b = basisAll();
+    const other = cardShares(b.world.other!, b.world.total!, PERIODS);
+    expect(other.from).toEqual({ year: 2020, at: "2019-10", text: "sheet masks have had their own line since Oct 2019" });
+    expect(cardFromText(other.from!)).toBe("from 2020 — sheet masks have had their own line since Oct 2019");
+    // 2002-2018 are years of the old definition: drawn by yearValue, not by the card.
+    expect(annualShares(b.world.other!, b.world.total!, PERIODS).find((x) => x.year === 2017)!.share).not.toBeNull();
+    expect(other.shares.filter((x) => x.year < 2020).every((x) => x.share == null)).toBe(true);
+    expect(other.shares).toHaveLength(axisYears(PERIODS).length);
+    const m = shareMarks(other.shares)!;
+    expect(m.first.year).toBe(2020);
+    close(m.first.share, 0.2);
+    close(m.high.share, 0.2);
+    // The view on today's bank, from 2017: the same card, the same first year.
+    const v = startAt(b, PERIODS, "2017-01");
+    const today = cardShares(v.basis.world.other!, v.basis.world.total!, v.periods);
+    expect(shareMarks(today.shares)!.first.year).toBe(2020);
+    expect(today.from?.year).toBe(2020);
+    // Sheet masks start there anyway, and say why; a bucket with no change inside the axis has no line.
+    expect(cardShares(b.world.sheet_masks!, b.world.total!, PERIODS).from?.year).toBe(2020);
+    expect(cardShares(b.world.skincare!, b.world.total!, PERIODS).from).toBeNull();
+    // A change AT the axis start is where the axis starts, not a change inside it.
+    expect(lastChangeInside(PERIODS, b.world.total!)).toBeNull();
+    expect(lastChangeInside(periodRange("2019-10", "2026-08"), b.world.other!)).toBeNull();
+    expect(firstYearOn("2019-10")).toBe(2020);
+    expect(firstYearOn("2020-01")).toBe(2020);
+    expect(changeText("2020-02")).toBe("the destination's membership changes in Feb 2020");
+  });
+
+  it("never starts a card before its series' last change inside the axis — every basis, bucket and destination, on the full axis and from 2017", () => {
+    const p = buildLongRunPayload({ cells: syntheticTradeCells({ through: "2026-08", months: 296 }), runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
+    let checked = 0;
+    for (const key of BASIS_KEYS) {
+      for (const view of [{ basis: p.bases[key], periods: p.periods }, startAt(p.bases[key], p.periods, "2017-01")]) {
+        const total = view.basis.world.total!;
+        const all = [...view.basis.buckets.map((b) => view.basis.world[b.key]!), ...Object.values(view.basis.destinations)];
+        for (const s of all) {
+          const m = shareMarks(cardShares(s, total, view.periods).shares);
+          if (!m) continue;
+          const last = [...(s.breaks ?? []), ...(total.breaks ?? [])].filter((x) => x > view.periods[0] && x <= view.periods.at(-1)!).sort().at(-1);
+          if (last) {
+            checked += 1;
+            for (const x of [m.first, m.high, m.latest]) expect(`${x.year}-01` >= last).toBe(true);
+          }
+        }
+      }
+    }
+    // All cosmetics' Sheet masks and Other cosmetics, on both axes.
+    expect(checked).toBe(4);
+  });
+
   it("names the largest destination by year as runs: Rest of world never, ties to the one declared first, a year with one unread left out", () => {
     const runs = largestByYear(basisAll(), PERIODS, DESTS);
     expect(runs.map((r) => [r.key, r.from, r.to])).toEqual([
@@ -315,6 +371,9 @@ describe("the method's list of gaps", () => {
     expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
     expect(o).toContain("Japan: 2016 not drawn — not in the bank.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
+    // The share card's own cut, beyond the year the series itself does not draw.
+    expect(o).toContain("Other cosmetics, share of World: 2002–2018 not drawn — each card keeps one definition, and sheet masks have had their own line since Oct 2019.");
+    expect(o.filter((x) => x.startsWith("Sheet masks, share of World"))).toEqual([]);
     expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — not a complete year at one end.");
     expect(o.filter((x) => x.startsWith("World"))).toEqual([]);
   });

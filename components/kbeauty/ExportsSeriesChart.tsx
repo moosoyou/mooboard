@@ -30,7 +30,9 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  *  · `completeOnly` — complete periods only: no slot for the period in
  *    progress (the year-to-date lives in the lede), and a period that cannot
  *    be drawn is a plain gap, with no hatch, no "n/len", no small-base dot and
- *    no break tick;
+ *    no break tick. The C and R flags stay: R (a period revised more than 1%
+ *    since first banked) is a fact about the figure drawn, and C cannot arise
+ *    on a calendar year, which holds both months of each festival pair;
  *  · `events` — neutral letters in the flag lane (a, b: single-month entries
  *    the view lists under the chart);
  *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.

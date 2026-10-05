@@ -1,6 +1,7 @@
 import {
   BASES,
   BASIS_KEYS,
+  CODE_SPLITS,
   COSMETICS_CODES,
   DEVICE_LINE,
   DEVICE_PANEL,
@@ -466,6 +467,66 @@ export function shareMarks(xs: YearShare[]): { first: YearShare; high: YearShare
   return { first: drawn[0], high, latest: drawn[drawn.length - 1] };
 }
 
+/**
+ * The last definition change of any of `xs` strictly inside the axis — after
+ * its first month, no later than its last — or null. A change AT the first
+ * month (2002-01, the skin-washing line, on the full axis) is where the axis
+ * starts, not a change inside it.
+ */
+export function lastChangeInside(periods: Period[], ...xs: CellSeries[]): Period | null {
+  if (!periods.length) return null;
+  const a = periods[0];
+  const z = periods[periods.length - 1];
+  const inside = xs.flatMap((s) => s.breaks ?? []).filter((b) => b > a && b <= z).sort();
+  return inside.length ? inside[inside.length - 1] : null;
+}
+
+/** The first calendar year wholly on the definition that starts in `at`: `at`'s own year when it is a January. */
+export function firstYearOn(at: Period): number {
+  return periodMonth(at) === 1 ? periodYear(at) : periodYear(at) + 1;
+}
+
+/**
+ * A definition change in words, from the declared code splits — "sheet masks
+ * have had their own line since Oct 2019" — or, for a destination, its
+ * membership changing.
+ */
+export function changeText(at: Period): string {
+  const split = CODE_SPLITS.find((x) => x.period === at);
+  if (!split) return `the destination's membership changes in ${monthLabel(at)}`;
+  const name = lineName(split.to);
+  return `${name.charAt(0).toLowerCase()}${name.slice(1)} have had their own line since ${monthLabel(at)}`;
+}
+
+export interface CardShares {
+  shares: YearShare[];
+  /** Set when a definition change falls inside the axis: the first year drawn, the change's month, and the change in words. */
+  from: { year: number; at: Period; text: string } | null;
+}
+
+/**
+ * One small multiple's shares of World, on ONE definition. When the series
+ * (or World) changes definition inside the axis, every year before the first
+ * complete year after its last change is left undrawn, so a card never joins
+ * two baskets in one line: Other cosmetics (All cosmetics) held sheet masks
+ * until Oct 2019, and drawn across the carve-out its 2017-18 and 2020-25
+ * segments would read as a fall in the market. The axis stays whole — every
+ * card keeps the same years — and shareMarks' first, high and latest are read
+ * within the one definition.
+ */
+export function cardShares(part: CellSeries, whole: CellSeries, periods: Period[]): CardShares {
+  const shares = annualShares(part, whole, periods);
+  const at = lastChangeInside(periods, part, whole);
+  if (!at) return { shares, from: null };
+  const year = firstYearOn(at);
+  return { shares: shares.map((x) => (x.year < year ? { year: x.year, share: null } : x)), from: { year, at, text: changeText(at) } };
+}
+
+/** "from 2020 — sheet masks have had their own line since Oct 2019": the card's neutral line. */
+export function cardFromText(from: NonNullable<CardShares["from"]>): string {
+  return `from ${from.year} — ${from.text}`;
+}
+
 export interface LargestRun {
   key: RegionKey;
   label: string;
@@ -643,6 +704,16 @@ export function omissions(basis: LongRunBasis, periods: Period[], destinations: 
       gaps.set(why, [...(gaps.get(why) ?? []), y]);
     }
     for (const [why, ys] of gaps) out.push(`${label}: ${yearRunsText(ys)} not drawn — ${why}.`);
+  }
+  // The share cards keep one definition (cardShares): the years a card leaves
+  // out before a change, beyond those the series itself does not draw.
+  for (const { label, s } of series.slice(1)) {
+    const card = cardShares(s, total, periods);
+    if (!card.from) continue;
+    const cut = annualShares(s, total, periods)
+      .filter((x) => x.share != null && x.year >= span.first && x.year < card.from!.year)
+      .map((x) => x.year);
+    if (cut.length) out.push(`${label}, share of World: ${yearRunsText(cut)} not drawn — each card keeps one definition, and ${card.from.text}.`);
   }
   const table = growthTable(basis, periods, destinations);
   if (table) {
