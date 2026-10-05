@@ -5,7 +5,7 @@ import type { BasisCube, BucketOrTotal } from "@/lib/kbeauty/trade";
 import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
-import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
+import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributionTicks, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
 import { breadthLimit, breadthText, contributionTone, contributionsFooter, foldedSlotText, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
@@ -48,7 +48,8 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
   const c3 = useMemo(() => (shown ? contributions(cube, periods, shown.index, 3, bucket) : null), [cube, periods, shown, bucket]);
   const c12 = useMemo(() => (shown ? contributions(cube, periods, shown.index, 12, bucket) : null), [cube, periods, shown, bucket]);
   const c = len === 3 ? c3 : c12;
-  const text = shown ? breadthText(shown, c3) : null;
+  // The count is the 3-month YoY; the contributor clause and the limit's Rest-of-world share follow the toggle, like the bars.
+  const text = shown ? breadthText(shown, c) : null;
   const bucketName = bucket === "total" ? cube.label : (cube.buckets.find((b) => b.key === bucket)?.label ?? bucket);
 
   return (
@@ -92,7 +93,7 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
             </Card>
           </div>
           <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
-            <span className="font-semibold text-text-dim">Limit.</span> {breadthLimit(c3)} <AboutLink entry="signals" />
+            <span className="font-semibold text-text-dim">Limit.</span> {breadthLimit(c)} <AboutLink entry="signals" />
           </p>
         </>
       )}
@@ -375,7 +376,8 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
                       className="fill-text-faint"
                       fontFamily={MONO}
                     >
-                      {c === months.length - 1 ? shortMonth(m.period) : periodMonth(m.period) === 1 ? String(periodYear(m.period)) : `${shortMonth(m.period)} ${String(periodYear(m.period)).slice(2)}`}
+                      {/* "Sep ’24", never "Sep 24", which reads as the board's day-month dates ("20 Sep"). */}
+                      {c === months.length - 1 ? shortMonth(m.period) : periodMonth(m.period) === 1 ? String(periodYear(m.period)) : `${shortMonth(m.period)} ’${String(periodYear(m.period)).slice(2)}`}
                     </text>
                   )}
                 </g>
@@ -406,15 +408,6 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
 
 /* ── C · the contributions ─────────────────────────────────────────── */
 
-/** Clean pp ticks over [lo, hi] (lo ≤ 0 ≤ hi), at most `max` of them. */
-function ppTicks(lo: number, hi: number, max: number): number[] {
-  const span = Math.max(0.5, hi - lo);
-  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => span / s <= max) ?? 100;
-  const out: number[] = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(Math.abs(t) < 1e-9 ? 0 : t);
-  return out;
-}
-
 const LABEL_PX = 46;
 
 function ContributionBars({ c }: { c: Contributions }) {
@@ -432,7 +425,8 @@ function ContributionBars({ c }: { c: Contributions }) {
   const rightRes = hi > 0 ? LABEL_PX : 4;
   const k = tw > 0 ? Math.max(0, tw - leftRes - rightRes) / Math.max(0.5, hi - lo) : 0;
   const x = (v: number) => leftRes + (v - lo) * k;
-  const ticks = ppTicks(lo, hi, tw < 260 ? 3 : 5);
+  // Spaced by pixels, not by count: labels never touch at any card width.
+  const ticks = contributionTicks(lo, hi, k);
   const footer = contributionsFooter(c);
   return (
     <div className="min-w-0">

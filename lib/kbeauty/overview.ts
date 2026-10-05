@@ -186,6 +186,49 @@ export function shelfWindows(days: BackdropDay[], cal: Pick<MarketCalendar, "day
 /** The id the ledger gives listings whose parent is not established — never an owner. */
 export const UNRESOLVED_OWNER = "unresolved";
 
+/**
+ * Listings whose parent is not established: the ledger's fallback id, or —
+ * the case on live data — the map's own "Parent not established" bucket
+ * (`unresolved-indie`), which resolves with expression 'unresolved'. K-brand
+ * slots, never an owner: not counted among owners, never named top owner.
+ */
+export function notAnOwner(id: string, expression?: OwnerHistory["expression"]): boolean {
+  return id === UNRESOLVED_OWNER || expression === "unresolved";
+}
+
+/**
+ * The owners tied with the first at the most slot-days. The order on a tie is
+ * by name, and the alphabet is not a reading, so a consumer that names "the
+ * owner with the most" says it is a tie instead (companyShelf names no brand
+ * on a tie for the same reason).
+ */
+export function tiedAtTop(shares: OwnerShare[]): OwnerShare[] {
+  return shares.length > 1 ? shares.slice(1).filter((o) => o.slots === shares[0].slots) : [];
+}
+
+/**
+ * The top owner of two windows, read across a tie. When one window's top is
+ * a tie and the other window's top is among the tied owners, that owner is
+ * named in both — the shelf did not change hands, the alphabet would have. So
+ * `now.id !== then.id` only when no owner tops both: a real change.
+ */
+export function topPair(nowAll: OwnerShare[], thenAll: OwnerShare[]): { now: OwnerShare | null; then: OwnerShare | null; tiedWith: OwnerShare[]; thenTiedWith: OwnerShare[] } {
+  const top = (xs: OwnerShare[]) => (xs.length ? xs.filter((o) => o.slots === xs[0].slots) : []);
+  const nowTop = top(nowAll);
+  const thenTop = top(thenAll);
+  let now = nowTop[0] ?? null;
+  let then = thenTop[0] ?? null;
+  if (now && then && now.id !== then.id) {
+    const sameNow = nowTop.find((o) => o.id === then!.id);
+    const sameThen = thenTop.find((o) => o.id === now!.id);
+    if (sameNow) now = sameNow;
+    else if (sameThen) then = sameThen;
+  }
+  return { now, then, tiedWith: nowTop.filter((o) => o.id !== now?.id), thenTiedWith: thenTop.filter((o) => o.id !== then?.id) };
+}
+
+const namesOf = (xs: { name: string }[]) => (xs.length <= 1 ? xs.map((x) => x.name).join("") : `${xs.slice(0, -1).map((x) => x.name).join(", ")} and ${xs[xs.length - 1].name}`);
+
 export interface OwnerShare {
   id: string;
   name: string;
@@ -213,9 +256,9 @@ export interface OwnerShare {
 export function ownerShares(days: BackdropDay[], from: string, to: string, owners: OwnerHistory[]): OwnerShare[] {
   const inside = days.filter((d) => d.date >= from && d.date <= to);
   const k = inside.reduce((a, d) => a + d.k, 0);
-  const slots = new Map<string, number>();
-  for (const d of inside) for (const [id, n] of Object.entries(d.owners)) if (id !== UNRESOLVED_OWNER) slots.set(id, (slots.get(id) ?? 0) + n);
   const byId = new Map(owners.map((o) => [o.id, o]));
+  const slots = new Map<string, number>();
+  for (const d of inside) for (const [id, n] of Object.entries(d.owners)) if (!notAnOwner(id, byId.get(id)?.expression)) slots.set(id, (slots.get(id) ?? 0) + n);
   return [...slots.entries()]
     .map(([id, n]): OwnerShare => {
       const o = byId.get(id);
@@ -242,8 +285,10 @@ export type TopOwnerWhy = ShelfWhy | "owner_changed";
 export interface TopOwnerRead {
   market: string;
   label: string;
-  /** The owner with the most K-brand slots over the 7 days to the newest read day. */
+  /** The owner with the most K-brand slots over the 7 days to the newest read day (on a tie, the one `then` names if it is tied; topPair). */
   now: OwnerShare | null;
+  /** Owners with exactly as many slots as `now`: a tie, said as one — never "holds the most". */
+  tiedWith: { id: string; name: string }[];
   /** The owner with the most over the 7 days ending 30 days earlier. */
   then: OwnerShare | null;
   change: {
@@ -280,32 +325,44 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
     // from late September), and topOwnerAsOf already refuses that window.
     const nowAll = w.now.days >= WINDOW_OK_DAYS ? ownerShares(days, w.now.from, w.now.to, h.owners) : [];
     const thenAll = w.then.days >= WINDOW_OK_DAYS ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
-    const now = nowAll[0] ?? null;
-    const then = thenAll[0] ?? null;
+    const pair = topPair(nowAll, thenAll);
+    const { now, then } = pair;
+    const tiedWith = pair.tiedWith.map((o) => ({ id: o.id, name: o.name }));
     const label = MARKET_NAME[m] ?? m;
     if (!now || w.why) {
       const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
-      return { market: m, label, now, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
+      return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
     }
-    if (!then) return { market: m, label, now, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    if (!then) return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    // Read across a tie (topPair): different ids here mean no owner topped both windows.
     if (then.id !== now.id) {
+      const earlier = [then, ...pair.thenTiedWith];
       return {
         market: m,
         label,
         now,
+        tiedWith,
         then,
-        change: { delta: null, direction: null, why: "owner_changed", detail: `${then.name} held the most 30 days earlier`, caution: false, previous: { id: then.id, name: then.name } },
+        change: {
+          delta: null,
+          direction: null,
+          why: "owner_changed",
+          detail: `${namesOf(earlier)} held the most 30 days earlier${earlier.length > 1 ? " (tied)" : ""}`,
+          caution: false,
+          previous: { id: then.id, name: then.name },
+        },
       };
     }
     const delta = now.meanSlots - then.meanSlots;
-    return { market: m, label, now, then, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
+    return { market: m, label, now, tiedWith, then, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
   });
 }
 
 /**
  * The top owner over the SHELF_WINDOW_DAYS days to the newest read day on or
  * before `through`, per market — what the Top owner column showed a reader on
- * that day. Null for a market with fewer than WINDOW_OK_DAYS read days in it.
+ * that day. Null for a market with fewer than WINDOW_OK_DAYS read days in it,
+ * and on a tie at the top.
  */
 export function topOwnerAsOf(h: ShelfHistory, market: string, through: string): OwnerShare | null {
   const days = (h.backdrop[market] ?? []).filter((d) => d.date <= through);
@@ -313,7 +370,9 @@ export function topOwnerAsOf(h: ShelfHistory, market: string, through: string): 
   if (!last) return null;
   const from = addDays(last, -(SHELF_WINDOW_DAYS - 1));
   if (days.filter((d) => d.date >= from).length < WINDOW_OK_DAYS) return null;
-  return ownerShares(days, from, last, h.owners)[0] ?? null;
+  const all = ownerShares(days, from, last, h.owners);
+  // A tie names no top owner: what the column showed was a tie, and a "change" out of one is the alphabet.
+  return tiedAtTop(all).length ? null : (all[0] ?? null);
 }
 
 /** up / down / flat for a 30-day slot change; null when withheld. */

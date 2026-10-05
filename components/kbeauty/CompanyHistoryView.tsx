@@ -282,6 +282,8 @@ function LineBody({
   const stats = statBoxes(f, line, measure);
   const mix = mixText(line);
   const summary = measure === "quarter" ? line.text.summary : line.text.trailingSummary;
+  // The sentence reads the same comparison as the stat boxes beside it: the newest single quarter, or the newest trailing year.
+  const readsAs = measure === "quarter" ? line.text.readsAs : line.text.trailingReadsAs;
   const prefix = `${line.label} (${basisShort(view.chip)})`;
   const lineGaps = gaps.filter((g) => g.startsWith(prefix)).map((g) => g.slice(prefix.length).replace(/^[,:]\s*/, ""));
   return (
@@ -319,10 +321,10 @@ function LineBody({
       <Breaks f={f} line={line} />
 
       <div className="space-y-1">
-        {line.text.readsAs && (
+        {readsAs && (
           <p className="max-w-[110ch] text-data leading-snug text-text">
             <span className="text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as </span>
-            {line.text.readsAs}
+            {readsAs}
           </p>
         )}
         <p className="max-w-[110ch] text-label leading-snug text-text-dim">
@@ -391,8 +393,15 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
           );
         })}
       </ol>
+      {/* Opens the profile AT its numbered break list (Long-run disclosure), the place the words promise. One
+          accessible name whatever the width: the two spans are the same link at two lengths. */}
       {events.length > 2 && api && (
-        <button type="button" onClick={() => api.openCompany(f.companyId)} className="mt-1 rounded-sm text-label text-text-dim underline decoration-dotted underline-offset-2 hover:text-accent-2">
+        <button
+          type="button"
+          onClick={() => api.openCompany(f.companyId, "breaks")}
+          aria-label={`Every declared break of ${f.name}, with sources, in Reference`}
+          className="mt-1 rounded-sm text-label text-text-dim underline decoration-dotted underline-offset-2 hover:text-accent-2"
+        >
           <span className="md:hidden">+{events.length - 2} more in Reference</span>
           {events.length > 4 ? <span className="hidden md:inline">+{events.length - 4} more in Reference</span> : <span className="hidden md:inline">Every break, with sources, in Reference</span>}
         </button>

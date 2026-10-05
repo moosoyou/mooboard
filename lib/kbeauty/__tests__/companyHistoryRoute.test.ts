@@ -131,6 +131,25 @@ describe("company-history route", () => {
     const rev = body.history.views[0].lines.find((l: { id: string }) => l.id === "revenue");
     expect(rev.quarters.length).toBeGreaterThan(30);
     expect(rev.counts.quarter.k).toBe(0);
+    // The span is still the bank's: a failed read never widens it to quarters the bank cannot hold.
+    expect(rev.counts.quarter).toMatchObject({ n: 32, since: "2018-Q3", unread: 28, fxMissing: 0 });
+    expect(body.history.views[0].header).toBe("filings through 2Q26 · exports not read · since 3Q18");
+  });
+
+  it("keeps Amorepacific's comparison span at 4Q17 when the store cannot be read — no pre-bank quarter called 'not read'", async () => {
+    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    const body = await (await get("?company=amorepacific")).json();
+    expect(body.state).toBe("partial");
+    type L = { id: string; compared: boolean; comparator: { link: string }; counts: { quarter: { since: string | null } }; quarters: { q: string; state: string }[] };
+    for (const v of body.history.views as { basis: string; header: string; lines: L[] }[]) {
+      if (v.basis === "ir") continue;
+      expect(v.header, v.basis).toMatch(/ · exports not read · since 4Q17$/);
+      for (const l of v.lines) {
+        // A line with no export comparison (Korea) counts its own span; a compared one starts inside the bank.
+        if (l.compared && l.comparator.link !== "none" && l.counts.quarter.since) expect(l.counts.quarter.since >= "2017-Q4", `${v.basis} ${l.id}`).toBe(true);
+        for (const p of l.quarters) if (p.q < "2017-Q4") expect(p.state, `${v.basis} ${l.id} ${p.q}`).not.toBe("market_withheld");
+      }
+    }
   });
 
   it("keeps KRW growth when the USD/KRW read fails: partial, USD withheld", async () => {
@@ -142,6 +161,10 @@ describe("company-history route", () => {
     expect(p.state).toBe("fx_withheld");
     expect(p.yoy.krw).not.toBeNull();
     expect(p.yoy.usd).toBeNull();
+    // The summary names the USD/KRW read, never the exports, which were read in full.
+    const summary: string = body.history.views[0].lines[0].text.summary;
+    expect(summary).toMatch(/\(USD\/KRW not read in 35\)/);
+    expect(summary).not.toMatch(/exports not read/);
   });
 
   it("answers 400 without a company and 404 for one with no ten-year view, uncached", async () => {

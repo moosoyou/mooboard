@@ -220,6 +220,19 @@ describe("the ways the drawer opens", () => {
     expect(INITIAL_REFERENCE.aboutEntry).toBeNull();
   });
 
+  it("from the 10-year card's '+N more in Reference': the profile AT its break list; any other way in forgets the anchor", () => {
+    const s = run([{ type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }]);
+    expect(s).toMatchObject({ open: true, section: "profile", companyId: "lg-hnh", anchor: "breaks" });
+    expect(INITIAL_REFERENCE.anchor).toBeNull();
+    // A plain name opens the profile at its top; so do a row in the search list and a section button.
+    expect(referenceReducer(s, { type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES) }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "show_company", companyId: "cosmax" }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "section", section: "profile" }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "open_about", entry: "history" }).anchor).toBeNull();
+    // A name the map does not carry still searches for it.
+    expect(targetForCompany("no-such-co", KBEAUTY_COMPANIES, "breaks")).toEqual({ section: "search", query: "no-such-co" });
+  });
+
   it("closes without forgetting, so the header button returns the reader to where they were", () => {
     const opened = run([{ type: "open_target", target: targetForCompany("craver", KBEAUTY_COMPANIES) }, { type: "section", section: "about" }]);
     const closed = referenceReducer(opened, { type: "close" });
@@ -277,12 +290,19 @@ describe("the drawer's wiring", () => {
   });
 
   it("gives the four 10-year companies a Long-run disclosure on their profile, and opens About at an entry", () => {
-    expect(drawer).toMatch(/isHistoryCompany\(c\.id\) && <LongRunDisclosure companyId=\{c\.id\}/);
+    expect(drawer).toMatch(/isHistoryCompany\(c\.id\) && \(\s*<LongRunDisclosure companyId=\{c\.id\}/);
+    // "+N more in Reference" lands on the break list it promises, not the top of the profile.
+    expect(drawer).toMatch(/anchor=\{state\.anchor === "breaks" \? "breaks" : null\}/);
+    expect(drawer).toMatch(/state\.section === "profile" && state\.anchor/);
+    expect(drawer).toMatch(/data-reference-body/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/api\.openCompany\(f\.companyId, "breaks"\)/);
     expect(drawer).toMatch(/id=\{`about-\$\{s\.id\}`\}/);
     expect(drawer).toMatch(/state\.section === "about" && state\.aboutEntry \? body\.querySelector<HTMLElement>\(`#about-\$\{state\.aboutEntry\}`\)/);
     const lr = read("components/kbeauty/LongRunDisclosure.tsx");
     // The same lazily fetched payload as the card (one query key), and a link back to the card that closes the drawer.
     expect(lr).toMatch(/useCompanyHistory\(companyId\)/);
+    expect(lr).toMatch(/<div id=\{PROFILE_ANCHOR_ID\.breaks\} ref=\{breaksRef\}[^>]*>\s*<p className="font-semibold text-text">Declared breaks, in date order<\/p>/);
+    expect(lr).toMatch(/if \(anchor === "breaks" && breaksRef\.current\) scrollBodyTo\(breaksRef\.current\)/);
     expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
   });
 

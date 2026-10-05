@@ -196,7 +196,7 @@ export const COSMAX_HISTORY: CompanyHistoryRecord = {
     {
       basis: "parent_separate",
       chip: "Korea parent (Cosmax Inc.) · separate statements",
-      note: "Second to fourth quarters of revenue are as printed (three-month columns) and fourth quarters full year less nine months; the export line is three-month columns and year-to-date differences.",
+      note: "Second and third quarters of revenue are as printed (three-month columns); fourth quarters are full year less nine months; the export line is three-month columns and year-to-date differences.",
       lines: [
         { id: "revenue", label: "Korea parent revenue", series: ["cosmax.parent.revenue"] },
         { id: "exports", label: "Parent direct exports", series: ["cosmax.parent.exports"] },

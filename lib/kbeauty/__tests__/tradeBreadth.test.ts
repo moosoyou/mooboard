@@ -15,6 +15,7 @@ import {
   residualLabel,
   unitValueSplit,
 } from "../tradeBreadth";
+import { MIN_TICK_PX, contributionTicks } from "../tradeBreadth";
 import { periodRange, type Period } from "../tradePeriods";
 import { REGIONS, REGION_KEYS, type SeriesKey } from "../tradeRegions";
 import { syntheticCells } from "./companyFixtures";
@@ -336,5 +337,25 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
 describe("slots follow the declared regions", () => {
   it("are the ten blocs in tradeRegions order, then Rest of world", () => {
     expect(BLOCK_SLOTS).toEqual([...REGIONS.map((r) => r.key), "ROW"]);
+  });
+});
+
+describe("the contribution axis", () => {
+  it("spaces its pp ticks by pixels, so no two labels touch at any width", () => {
+    // Live at 1440: 0 to +11pp on five ticks put "+7.5pp" and "+10pp" 2px apart.
+    expect(contributionTicks(0, 11.8, 15)).toEqual([0, 5, 10]);
+    expect(contributionTicks(0, 11.8, 30)).toEqual([0, 2.5, 5, 7.5, 10]);
+    // A wide card is not ruled every pp: at most five intervals (live, 12 months at 1024: −3pp to +6pp on ten ticks).
+    expect(contributionTicks(-3.4, 6.4, 73)).toEqual([-2, 0, 2, 4, 6]);
+    expect(contributionTicks(-3.2, 9.5, 12)).toEqual([0, 5]);
+    expect(contributionTicks(-0.6, 0.9, 120)).toEqual([-0.5, 0, 0.5]);
+    for (const k of [4, 9, 15, 22, 35, 60, 140])
+      for (const [lo, hi] of [[0, 11.8], [-4, 24], [-0.7, 1.1], [-40, 60]] as const) {
+        const t = contributionTicks(lo, hi, k);
+        expect(t, `${k} ${lo}..${hi}`).toContain(0);
+        for (let i = 1; i < t.length; i++) expect((t[i] - t[i - 1]) * k, `${k} ${lo}..${hi}`).toBeGreaterThanOrEqual(MIN_TICK_PX - 1e-9);
+        expect(t.length, `${k} ${lo}..${hi}`).toBeLessThanOrEqual(6);
+        for (const x of t) expect(x >= lo - 1e-9 && x <= hi + 1e-9, `${x} in ${lo}..${hi}`).toBe(true);
+      }
   });
 });

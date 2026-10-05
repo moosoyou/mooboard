@@ -19,6 +19,8 @@ export const OWNERS: Record<string, OwnerRef> = {
   founders: { id: "the-founders", name: "The Founders", listed: false, expression: "none_private" },
   // A legal name that ends in its own full stop, as the universe spells it.
   goodai: { id: "goodai-global", name: "GOODAI GLOBAL INC.", listed: false, expression: "ipo_pending" },
+  // The map's own "Parent not established" bucket, as the bridge resolves it (universe.ts `unresolved-indie`).
+  unresolved: { id: "unresolved-indie", name: "Parent not established", listed: false, expression: "unresolved" },
 };
 
 /** COSRX is credited to Amorepacific from this day. */
@@ -33,6 +35,7 @@ const BRAND_OWNER: Record<string, (date: string) => OwnerRef> = {
   EquityBrand: () => OWNERS.equity,
   Anua: () => OWNERS.founders,
   Joseon: () => OWNERS.goodai,
+  LAKA: () => OWNERS.unresolved,
 };
 
 export const attribute = (t: string) => Object.keys(BRAND_OWNER).find((b) => t.startsWith(b)) ?? null;

@@ -308,6 +308,23 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
  * computed, never read from the Rest-of-world series: it is what makes the
  * bars add up whatever is unread, and its label names what it holds.
  */
+/** The closest two pp labels on the contribution axis may sit, centre to centre: "+7.5pp" is about 40px wide. */
+export const MIN_TICK_PX = 48;
+
+/**
+ * Clean pp ticks over [lo, hi] (lo ≤ 0 ≤ hi) for an axis drawn at `pxPerPp`:
+ * the finest step whose labels sit MIN_TICK_PX apart — so no two labels touch
+ * at any width ("+7.5pp" and "+10pp" were 2px apart at 1440 on five ticks) —
+ * and that leaves at most `maxIntervals` intervals, so a wide card is not ruled
+ * every pp.
+ */
+export function contributionTicks(lo: number, hi: number, pxPerPp: number, maxIntervals = 5): number[] {
+  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => s * pxPerPp >= MIN_TICK_PX && (hi - lo) / s <= maxIntervals) ?? 100;
+  const out: number[] = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9; i++) out.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
+  return out;
+}
+
 export function contributions(cube: BasisCube, periods: Period[], end: number, len: 3 | 12 = 3, bucket: BucketOrTotal = "total"): Contributions {
   const core = contributionsCore(cube, periods, end, len, bucket);
   const ghost: Contributions["ghost"] = {};

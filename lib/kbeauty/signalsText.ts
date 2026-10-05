@@ -172,12 +172,23 @@ function windowWords(b: { period: string }): string {
   return `the ${BREADTH_WINDOW} months to ${monthLabel(b.period)}`;
 }
 
+/**
+ * The section's limit. Rest of world's share is the one of the contributions
+ * the card shows — 3 or 12 months, as toggled — and names its months, so it
+ * can never sit beside bars of a different window unlabelled.
+ */
 export function breadthLimit(c?: Contributions | null): string {
-  const share = c && c.state === "ok" && !c.notRead.length && c.residualShare != null ? `, ${pct0(c.residualShare)} of World in these months` : "";
+  const share = c && c.state === "ok" && !c.notRead.length && c.residualShare != null ? `, ${pct0(c.residualShare)} of World in the ${c.len} months to ${monthLabel(c.period)}` : "";
   return `Directions and pp of Korea-reported shipments by destination bloc — Rest of world is one residual (World minus every named country${share}); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; shipments are not sell-through, and a count is not a size (see the contributions beside it).`;
 }
 
-/** The section's sentence: how many blocs rose, which were not counted and why, and the largest contributing bloc when the rule allows one (never the residual). */
+/**
+ * The section's sentence: how many blocs rose, which were not counted and
+ * why, and the largest contributing bloc when the rule allows one (never the
+ * residual). The count is always the 3-month YoY; the contributor clause is
+ * over the window of `c` — the toggle's 3 or 12 months — and says which when
+ * it is not the count's, so it matches the bars beside it.
+ */
 export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalText {
   const limit = breadthLimit(c);
   const month = monthLabel(b.period);
@@ -196,7 +207,8 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalTe
   if (b.smallBase.length) text += ` Small base, not counted: ${label(b.smallBase)}.`;
   if (c?.largest && c.world.pct != null) {
     const rw = residualBeside(c);
-    text += ` The largest contributing bloc was ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? `; Rest of world, every country outside the named blocs taken together, added ${formatPp(rw.pp)}` : ""}.`;
+    const over = c.len === BREADTH_WINDOW ? "The largest contributing bloc was" : `Over the ${c.len} months to ${monthLabel(c.period)}, the largest contributing bloc was`;
+    text += ` ${over} ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? `; Rest of world, every country outside the named blocs taken together, added ${formatPp(rw.pp)}` : ""}.`;
   }
   return { text, limit };
 }
@@ -261,7 +273,9 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
   const ge = l.counts.floor ? "at least " : "";
   let text =
     `${where}, ${ge}${median1(l.counts.brands)} K-brands from ${ge}${median1(l.counts.owners ?? 0)} owners charted on the median day of the ${plural(l.window.days, "day")} read to ${dayMonthLabel(l.window.to)}; ` +
-    `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`;
+    (l.tiedWith.length
+      ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day each (${pct0(l.top.share ?? 0)} each).`
+      : `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`);
   if (l.incumbency.state === "ok") {
     text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier${l.incumbency.censored ? ` (${l.incumbency.censored} of them since the first banked day, so they may have charted earlier)` : ""}.`;
   } else {

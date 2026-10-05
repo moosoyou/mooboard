@@ -607,6 +607,20 @@ export function sparkGeometry(stock: (number | null)[], index: (number | null)[]
   return { stock: path(stock), index: index ? path(index) : null, y100: y(100), end: { x: x(n - 1), stockY: lastOf(stock), indexY: lastOf(index) } };
 }
 
+// ─── The 10-year link (Release 3) ───────────────────────────────────────────
+
+/**
+ * The words beside a driver card's "10-year view →": what the card compares.
+ * An ODM's lines are its Korea parent's, set against Korea's total cosmetics
+ * exports to the World (it never discloses destinations), so "the regions it
+ * maps to" would promise regions its card does not have.
+ */
+export function historyLinkText(kind: CompanyKind): string {
+  return kind === "odm"
+    ? "the Korea parent’s lines, quarter by quarter, against Korea’s total cosmetics exports to the World"
+    : "each disclosed line, quarter by quarter, against Korea’s exports to the regions it maps to";
+}
+
 // ─── Concentration as filed (Release 2) ─────────────────────────────────────
 
 /**
@@ -629,6 +643,8 @@ export interface ConcentrationLine {
   derived: string[];
   /** Notes and sources, one per line, for the tooltip. */
   title: string;
+  /** What the bar is a share of, for its accessible name: "revenue", or "revenue before eliminations". */
+  barOf?: string;
   tone: "neutral";
 }
 
@@ -644,6 +660,7 @@ export const TEN_PCT_FOOTNOTE =
 
 const MEASURE_HEAD: Record<CustomerMeasure, string> = {
   largest: "Largest customer",
+  largest_named: "Largest named customer",
   top3: "Top three customers",
   top5: "Top five customers",
   each_at_10pct: "Customers at 10% or more",
@@ -655,14 +672,17 @@ function customerPct(f: CustomerFigure): string {
   return `${f.approximate ? "about " : ""}${(Math.round(f.pct! * 10 + 1e-9) / 10).toFixed(1)}%`;
 }
 
+/** One customer, not a top-N: its name can be printed. */
+const ONE_CUSTOMER = (m: CustomerMeasure) => m === "largest" || m === "largest_named";
+
 function whoText(f: CustomerFigure, measure: CustomerMeasure): string {
   if (!f.named?.length) return "unnamed";
-  return measure === "largest" && f.named.length === 1 ? f.named[0] : "named in the filing";
+  return ONE_CUSTOMER(measure) && f.named.length === 1 ? f.named[0] : "named in the filing";
 }
 
 function priorClause(c: CustomerConcentration): string {
   const p = c.prior;
-  if (p.state === "value") return `; ${p.period}: ${customerPct(p)}${p.named?.length && c.measure === "largest" ? ` (${whoText(p, c.measure)})` : ""}`;
+  if (p.state === "value") return `; ${p.period}: ${customerPct(p)}${p.named?.length && ONE_CUSTOMER(c.measure) ? ` (${whoText(p, c.measure)})` : ""}`;
   if (p.state === "below_threshold") return `; none at 10% or more in ${p.period}`;
   return "";
 }
@@ -728,6 +748,21 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine {
  *
  * An ODM's lines are legal entities and plants, not regions, so its largest
  * line is the "largest disclosed line".
+ *
+ * ONE BASIS WITH THE REVENUE BAR. Where a line is negative in a period (an
+ * inter-segment elimination, a consolidation adjustment), every share of that
+ * period is of the positive lines' gross sum, "before eliminations" — exactly
+ * what the card's revenue bar draws (`mixBar`). A parent's separate revenue
+ * includes its sales to its own subsidiaries, which only the elimination line
+ * removes: Cosmax's parent ÷ consolidated revenue printed "64%" beside the
+ * bar's 56%, a gross numerator over a net denominator. The compared share
+ * follows, so the line never mixes the two bases.
+ *
+ * PERIODS. The shares after the largest line are the current period's, and
+ * say so; the compared share also prints the prior period's, which is the
+ * share the identity's "Covers x% of {prior} revenue" states (the comparison
+ * weights by the prior period), so the card never shows two unlabelled
+ * "compared" shares.
  */
 export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine {
   if (d.regionalSplit === "not_disclosed") {
@@ -735,32 +770,46 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   }
   const pos = d.lines.filter((l) => l.current > 0);
   const top = [...pos].sort((a, b) => b.current - a.current || d.lines.indexOf(a) - d.lines.indexOf(b))[0];
-  const share = top.current / d.total.current;
-  const prior = top.prior > 0 && d.total.prior > 0 ? top.prior / d.total.prior : null;
-  const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter(keep).reduce((s, l) => s + l.current, 0) / d.total.current;
+  const negIn = (which: "current" | "prior") => d.lines.filter((l) => l[which] < 0);
+  const gross = (which: "current" | "prior") => (negIn(which).length ? d.lines.filter((l) => l[which] > 0).reduce((s, l) => s + l[which], 0) : d.total[which]);
+  const elim = negIn("current");
+  const base = gross("current");
+  const basePrior = gross("prior");
+  const share = top.current / base;
+  const prior = top.prior > 0 && basePrior > 0 ? top.prior / basePrior : null;
+  const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter((l) => keep(l) && l.current > 0).reduce((s, l) => s + l.current, 0) / base;
   const linked = shareOf((l) => l.exportLinked && l.mapping !== "proxy");
   const hasProxy = d.lines.some((l) => l.mapping === "proxy");
   const proxy = shareOf((l) => l.mapping === "proxy");
-  const compared = fold?.mix ? fold.mix.coverage.current : null;
+  const compared = fold?.mix ? (elim.length ? mixBar(fold, "current").comparedShare : fold.mix.coverage.current) : null;
+  const comparedPrior = fold?.mix ? (negIn("prior").length ? mixBar(fold, "prior").comparedShare : fold.mix.coverage.prior) : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
   const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
-  const revenue = d.linesBasis === "parent" ? "parent revenue" : "revenue";
-  const parts = [
-    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} ${revenue}${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+  const revenue = `${d.linesBasis === "parent" ? "parent revenue" : "revenue"}${elim.length ? " before eliminations" : ""}`;
+  const shares = [
     // "export-linked 0%" beside an ODM would read as "exports nothing"; its
     // link is the proxy clause, so a zero is left out where a proxy line exists.
     ...(linked > 0 || !hasProxy ? [`export-linked ${pct0(linked)}`] : []),
     ...(hasProxy ? [`compared via a proxy ${pct0(proxy)}`] : []),
-    ...(compared != null ? [`compared ${pct0(compared)}`] : []),
+    ...(compared != null ? [`compared ${pct0(compared)}${comparedPrior != null ? ` (${d.prior.label} ${pct0(comparedPrior)})` : ""}`] : []),
+  ];
+  const parts = [
+    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} ${revenue}${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+    ...shares.map((x, i) => (i === 0 ? `${d.current.label}: ${x}` : x)),
   ];
   const titleParts = [
     `${top.label}.`,
     ...(d.linesBasis === "parent" ? ["Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue."] : []),
+    ...(elim.length
+      ? [
+          `Before eliminations: shares of the positive lines' gross sum, as the revenue bar draws them; ${andList(elim.map((l) => shortLineLabel(l.label).toLowerCase()))} (${krwMn(elim.reduce((t, l) => t + l.current, 0))}) cannot be a share. A line that includes sales inside the group (a parent's sales to its own subsidiaries) is gross of what that line removes, so its share of consolidated revenue would overstate it.`,
+        ]
+      : []),
     "Export-linked: overseas lines Korean exports can feed, as the revenue table declares them — mapped to an export region or exported with no comparator.",
     ...(hasProxy
       ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),
-    `Compared: lines in the market comparison (${d.current.label}).`,
+    `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's coverage).`,
   ];
   return {
     text: parts.join(" · "),
@@ -769,6 +818,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
     tick: prior,
     derived: top.derived ? [`${shortLineLabel(top.label)}: ${top.derived}`] : [],
     title: titleParts.join(" "),
+    barOf: revenue,
     tone: "neutral",
   };
 }

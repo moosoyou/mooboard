@@ -4,12 +4,15 @@ import path from "node:path";
 import { historyRecord } from "../companyHistory";
 import type { CompanyHistoryRecord } from "../companyHistory/types";
 import { marketContext } from "../companyFold";
-import { BANNED_WORDS, foldCompanyHistory, historyFxKeys, reasonText, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
+import { BANNED_WORDS, foldCompanyHistory, historyFxKeys, reasonText, smallBaseOnly as foldSmallBaseOnly, type CompanyHistoryFold, type HistoryLineFold } from "../companyHistoryFold";
+import { COMPANY_HISTORIES } from "../companyHistory";
 import {
   HELD_FLAGS,
   HISTORY_IDENTITY,
   HISTORY_LEDE,
   HISTORY_LEDE_SHORT,
+  SMALL_BASE_LEGEND,
+  TRAILING_PREFIX,
   Y_CLIP,
   chartDomain,
   chartModel,
@@ -23,8 +26,10 @@ import {
   listedLines,
   listedSummary,
   qLabel,
+  readout,
   reasonsText,
   signedTicks,
+  smallBaseOnly,
   sharePct,
   shareText,
   sourceLabel,
@@ -148,10 +153,32 @@ describe("the chart never draws a quarter that is not like-for-like", () => {
               expect(s.company, `${f.companyId} ${l.id} ${s.q}`).toBeNull();
               expect(s.market, `${f.companyId} ${l.id} ${s.q}`).toBeNull();
               expect(s.diffPp).toBeNull();
-              expect(s.tick !== s.held, `${s.q}: one amber mark, never both`).toBe(true);
+              // One mark: an amber tick, a held dot, or — for a small base alone — a neutral tick.
+              expect([s.tick, s.held, s.small].filter(Boolean).length, `${s.q}: one mark, never two`).toBe(1);
+              expect(s.small, `${f.companyId} ${l.id} ${s.q}`).toBe(smallBaseOnly(s.point));
             }
           }
     expect(withheld).toBeGreaterThan(100);
+  });
+
+  it("draws a small year-earlier base as a neutral tick, not an amber break — Amorepacific's parent Other", () => {
+    const l = line(AP, "parent_separate", "other");
+    const model = chartModel(l, "quarter", chartDomain(view(AP, "parent_separate"), "quarter"));
+    const at = (q: string) => model.slots.find((s) => s.q === q)!;
+    // 2Q18: under the bar and nothing else — a gap with a neutral tick. 3Q21: Estra's merger too — amber.
+    expect(at("2018-Q2")).toMatchObject({ company: null, market: null, tick: false, held: false, small: true });
+    expect(at("2021-Q3")).toMatchObject({ tick: true, small: false });
+    expect(model.slots.filter((s) => s.small).length).toBe(12);
+    // Its words are neutral too: the readout, the table code, and the stat box when it is the newest quarter.
+    const r = readout(AP, l, at("2018-Q2"), "quarter");
+    expect(r.parts[0]).toEqual({ text: "small base, no rate: 2Q17 is under the small-base bar (₩1bn a month)", tone: "faint" });
+    expect(SMALL_BASE_LEGEND).toBe("small base — the year-earlier figure under ₩1bn a month: no rate, not a break");
+    const p = at("2018-Q2").point!;
+    const small = statBoxes(AP, { ...l, quarters: l.quarters.filter((x) => x.q <= p.q) }, "quarter")!;
+    expect(small.boxes[2]).toMatchObject({ label: "Difference", value: "no rate", caution: false });
+    expect(small.boxes[2].outline).toBeFalsy();
+    // The fold and the view agree on what a small base alone is.
+    for (const f of ALL) for (const v of f.views) for (const ln of v.lines) for (const x of [...ln.quarters, ...ln.trailing]) expect(smallBaseOnly(x), `${ln.id} ${x.q}`).toBe(foldSmallBaseOnly(x));
   });
 
   it("draws a held point (a conflict, a suspect figure) as the amber dot", () => {
@@ -264,8 +291,8 @@ describe("the stat boxes", () => {
             expect(s.boxes[2].outline).toBeFalsy();
           }
           if (p.state === "withheld") {
-            // The amber outline, with the fold's own words.
-            expect(s.boxes[2].outline).toBe(true);
+            // The amber outline, with the fold's own words — or, for a small base alone, neutral, in the same words.
+            expect(s.boxes[2].outline).toBe(smallBaseOnly(p) ? undefined : true);
             expect(s.boxes[2].sub).toBe(l.latest!.withheld);
             expect(s.boxes[0].sub).toMatch(/as filed$/);
           }
@@ -386,6 +413,36 @@ describe("the card's hues", () => {
     // Off the plot: the readout's and the legend's caution text and keys only.
     expect(new Set(amber)).toEqual(new Set(["fill-caution-mark", "stroke-caution-mark", "text-caution", "bg-caution-mark"]));
     expect(chart).toMatch(/<HatchPattern id=/);
+  });
+
+  it("prints the Reads-as sentence of the measure shown, beside the stat boxes of the same measure", () => {
+    expect(card).toMatch(/const readsAs = measure === "quarter" \? line\.text\.readsAs : line\.text\.trailingReadsAs;/);
+    expect(card).not.toMatch(/\{line\.text\.readsAs\}/);
+    for (const f of ALL)
+      for (const v of f.views)
+        for (const l of drawnLines(v)) {
+          const s = statBoxes(f, l, "trailing");
+          const p = latestPoint(l, "trailing");
+          if (!s || p?.state !== "compared") continue;
+          // The newest trailing year compared is the one the boxes print, so the two never disagree in sign.
+          expect(l.text.trailingReadsAs, `${f.companyId} ${l.id}`).toContain(`a difference of ${s.boxes[2].value}.`);
+        }
+  });
+
+  it("labels a trailing year '4 quarters to 2Q26' — '4Q to' reads as the fourth quarter on this board", () => {
+    const t = line(AP, "parent_separate", "asia").trailing.find((p) => p.q === "2026-Q2")!;
+    expect(t.label).toBe(`${TRAILING_PREFIX}2Q26`);
+    expect(TRAILING_PREFIX).toBe("4 quarters to ");
+    for (const f of ALL) for (const v of f.views) for (const l of v.lines) for (const p of l.trailing) expect(p.label.startsWith(TRAILING_PREFIX), p.label).toBe(true);
+    for (const src of [chart, fs.readFileSync(path.join(ROOT, "components/kbeauty/HistoryTable.tsx"), "utf8")]) expect(src).not.toMatch(/4Q to/);
+  });
+
+  it("draws the small-base tick neutral and says so in the legend; the table's small-base code is neutral too", () => {
+    expect(chart).toMatch(/s\.small \? \(\s*<line [^>]*className="stroke-text-faint"/);
+    expect(chart).toMatch(/any\(\(s\) => s\.small\) && \(\s*<span>/);
+    expect(chart).toMatch(/\{SMALL_BASE_LEGEND\}/);
+    const table = fs.readFileSync(path.join(ROOT, "components/kbeauty/HistoryTable.tsx"), "utf8");
+    expect(table).toMatch(/smallBaseOnly\(p\) \? "text-text-faint" : "text-caution"/);
   });
 
   it("puts blue only on the ticker", () => {

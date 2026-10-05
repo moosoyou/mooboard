@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import type { DataSourceId } from "@/lib/kbeauty/aboutData";
+import type { ProfileAnchor } from "@/lib/kbeauty/reference";
 
 /**
  * Company and brand NAMES that open the Reference drawer.
@@ -26,7 +27,8 @@ import type { DataSourceId } from "@/lib/kbeauty/aboutData";
  */
 
 export interface ReferenceApi {
-  openCompany: (companyId: string) => void;
+  /** `anchor` opens the profile scrolled to that section ("breaks": the Long-run disclosure's break list). */
+  openCompany: (companyId: string, anchor?: ProfileAnchor) => void;
   /** `asOf` is the date the name was read on, tried after today. */
   openBrand: (brand: string, asOf?: string) => void;
   /** Whether the map can resolve this brand to an owner. */

@@ -933,7 +933,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       },
       buckets: ALL,
       compared: true,
-      note: "Europe (with the Goutal fragrance business, France), the Middle East, Russia and the rest of the world. Its comparator waits on Russia & Central Asia, which the customs bank reads from backfill day 3.",
+      note: "Europe (with the Goutal fragrance business, France), the Middle East, Russia and the rest of the world.",
       throughQuarter: "2026-Q2",
       points: DART_OTHER,
       anchors: DART_OTHER_ANCHORS,

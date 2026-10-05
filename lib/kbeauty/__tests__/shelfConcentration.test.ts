@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, heldLanesNote, laneConcentration, shelfConcentration } from "../shelfConcentration";
-import { concentrationChangeTone, ownerTone } from "../signalsText";
+import { concentrationChangeTone, laneConcentrationText, ownerTone } from "../signalsText";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
 /**
@@ -51,6 +51,71 @@ describe("counts per read day", () => {
       },
     });
     expect(laneConcentration(clean, "US").counts.floor).toBe(false);
+  });
+});
+
+describe("listings whose parent is not established", () => {
+  // LAKA resolves to the map's "Parent not established" bucket, as on live data (id unresolved-indie, not the ledger's
+  // fallback "unresolved"): live, it was counted as an owner in Beauty US, Facial US and Facial DE.
+  const withLaka = ledgerOf(FROM, TO, {
+    US: (d) => {
+      const x = base(d);
+      for (const r of [20, 21, 22, 23]) x.place[r] = L(`LK${r}`, "LAKA tint");
+      return x;
+    },
+  });
+
+  it("are K-brand slots, never an owner: not counted, never named top owner, though they chart the most", () => {
+    const d = dayCounts(withLaka, "US").find((x) => x.date === TO)!;
+    // medicube, Anua, COSRX, Innisfree and LAKA are five K-brands; the owners are still the four of the base ladder.
+    expect([d.brands, d.owners, d.tradable]).toEqual([5, 4, 3]);
+    const l = laneConcentration(withLaka, "US");
+    expect(l.top!.id).toBe("the-founders");
+    expect([l.top, l.second, ...l.tiedWith].map((o) => o?.id)).not.toContain("unresolved-indie");
+    // Their slots stay in the K-brand total the shares are of: 5 + 4 LAKA a day, and Anua's third listing from 25 Sep.
+    expect(l.top!.meanK).toBeCloseTo((2 * 9 + 5 * 10) / 7, 12);
+  });
+});
+
+describe("whole-count medians", () => {
+  it("takes the lower middle day on an even number of read days — never '11.5 owners'", () => {
+    // Six read days in the window to 29 Sep (27 Sep not read); Innisfree charts on three of them: 3 or 4 owners a day.
+    const h = ledgerOf(FROM, TO, {
+      US: (d) => {
+        if (d === "2026-09-27") return null;
+        const x = base(d);
+        delete x.place[70];
+        if (["2026-09-23", "2026-09-25", "2026-09-28"].includes(d)) delete x.place[15];
+        return x;
+      },
+    });
+    const l = laneConcentration(h, "US");
+    expect(l.window.days).toBe(6);
+    expect(l.counts).toEqual({ brands: 3, owners: 3, tradable: 2, floor: false });
+    for (const v of [l.counts.brands, l.counts.owners, l.counts.tradable]) expect(Number.isInteger(v), String(v)).toBe(true);
+  });
+});
+
+describe("a tie at the top", () => {
+  // From 23 Sep APR charts a second listing: two slots a day, as many as The Founders (Anua) before its third from 25 Sep.
+  const tie = (to: string) =>
+    ledgerOf(FROM, to, {
+      US: (d) => {
+        const x = base(d);
+        delete x.place[44];
+        if (d >= "2026-09-23") x.place[30] = L("MC2", "medicube pad");
+        return x;
+      },
+    });
+
+  it("is said as a tie, and the owner both windows share is the one named — never the alphabet's first", () => {
+    const l = laneConcentration(tie(TO), "US");
+    // APR Corp sorts first by name; The Founders held the most over the 7 days before, and still holds as many.
+    expect(l.top!.id).toBe("the-founders");
+    expect(l.tiedWith).toEqual([{ id: "apr", name: "APR Corp" }]);
+    expect(l.change.previousTop).toBeUndefined();
+    expect(l.change.delta).toBe(0);
+    expect(laneConcentrationText(l).text).toMatch(/; The Founders and APR Corp tied for the most K-brand slots, 2\.0 of 6\.0 a day each \(33% each\)\./);
   });
 });
 

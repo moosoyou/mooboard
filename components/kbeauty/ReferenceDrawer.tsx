@@ -28,7 +28,7 @@ import {
 import { isHistoryCompany, type HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
 import { CompanyName } from "./ReferenceLinks";
 import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRows";
-import { LongRunDisclosure } from "./LongRunDisclosure";
+import { LongRunDisclosure, PROFILE_ANCHOR_ID, scrollBodyTo } from "./LongRunDisclosure";
 import type { LinkProps } from "./links";
 
 /**
@@ -133,15 +133,24 @@ function Dialog({
 
   // A new profile or section starts at its top, not wherever the last one
   // was scrolled to — except About the data opened from a section's "How
-  // this is counted →", which starts at the entry that link asked for. The
-  // body is the entry's offset parent (it is `relative`).
+  // this is counted →", which starts at the entry that link asked for, and a
+  // profile opened at an anchor (the 10-year card's "+N more in Reference":
+  // the break list). The body is the entry's offset parent (it is `relative`).
+  // An anchor inside the Long-run disclosure may not be drawn yet (its history
+  // is read lazily): the disclosure scrolls to it itself once it is.
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
+    if (state.section === "profile" && state.anchor) {
+      const at = body.querySelector<HTMLElement>(`#${PROFILE_ANCHOR_ID[state.anchor]}`);
+      if (at) scrollBodyTo(at);
+      else body.scrollTo({ top: 0 });
+      return;
+    }
     const el = state.section === "about" && state.aboutEntry ? body.querySelector<HTMLElement>(`#about-${state.aboutEntry}`) : null;
     if (el) body.scrollTop = Math.max(0, el.offsetTop - 8);
     else body.scrollTo({ top: 0 });
-  }, [state.section, state.companyId, state.aboutEntry]);
+  }, [state.section, state.companyId, state.aboutEntry, state.anchor]);
 
   const groups = useMemo(() => mapGroups(KBEAUTY_COMPANIES, today), [today]);
   const stale = useMemo(() => new Set(staleCompanies(KBEAUTY_COMPANIES, today).map((c) => c.id)), [today]);
@@ -199,7 +208,7 @@ function Dialog({
           </div>
         </header>
 
-        <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div ref={bodyRef} data-reference-body className="relative min-h-0 flex-1 overflow-y-auto">
           {state.section === "profile" && <Profile ctx={ctx} />}
           {state.section === "search" && <Search ctx={ctx} searchRef={searchRef} />}
           {state.section === "about" && <About entry={state.aboutEntry} />}
@@ -386,7 +395,9 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
       </dl>
 
       {/* The four names with a 10-year view: their whole filed history, every break and its source. */}
-      {isHistoryCompany(c.id) && <LongRunDisclosure companyId={c.id} historyLink={ctx.historyLink} onLeave={() => dispatch({ type: "close" })} />}
+      {isHistoryCompany(c.id) && (
+        <LongRunDisclosure companyId={c.id} historyLink={ctx.historyLink} onLeave={() => dispatch({ type: "close" })} anchor={state.anchor === "breaks" ? "breaks" : null} />
+      )}
     </section>
   );
 }

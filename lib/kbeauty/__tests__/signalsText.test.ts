@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { concentrationRows } from "../companiesView";
+import { formatPct, formatPp } from "../tradeFormat";
 import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
 import { companyShelf } from "../companyShelf";
 import { shelfConcentration } from "../shelfConcentration";
@@ -139,9 +142,27 @@ describe("R2.2 Breadth and concentration", () => {
     const c2 = contributions(all.bases.all, all.periods, end, 3);
     const t2 = breadthText(breadthAt(all.bases.all, all.periods, end), c2);
     expect(t2.text).toMatch(/The largest contributing bloc was United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
-    expect(t2.limit).toMatch(/\(World minus every named country, \d+% of World in these months\)/);
-    expect(breadthLimit(c)).not.toMatch(/% of World in these months/);
+    expect(t2.limit).toMatch(/\(World minus every named country, \d+% of World in the 3 months to Aug 2026\)/);
+    expect(breadthLimit(c)).not.toMatch(/% of World in the/);
     expect(contributionsFooter(c2)).toMatch(/^World \+\d+\.\d% = the sum of the bars$/);
+  });
+
+  it("reads the contributor and Rest of world's share over the window the bars show — 12 months when toggled, and says so", () => {
+    // Live, Sheet masks + 12 months: the sentence said "EU-27, +8.2pp" (3 months) beside bars of +11.8pp (12 months).
+    const all = payload({ US: 3.0, UK: 1.2 });
+    const end = all.periods.length - 1;
+    const b = breadthAt(all.bases.all, all.periods, end);
+    const c12 = contributions(all.bases.all, all.periods, end, 12);
+    const t = breadthText(b, c12);
+    // The count stays the 3-month YoY; the contributor clause names its own 12 months.
+    expect(t.text).toMatch(/^In the 3 months to Aug 2026, exports rose against a year earlier in /);
+    expect(t.text).toContain(`Over the 12 months to Aug 2026, the largest contributing bloc was ${c12.largest!.label}, ${formatPp(c12.largest!.pp)} of World's ${formatPct(c12.world.pct!)}`);
+    expect(t.limit).toContain(`, ${Math.round(c12.residualShare! * 100)}% of World in the 12 months to Aug 2026)`);
+    expect(breadthLimit(c12)).toBe(t.limit);
+    // The component passes the toggled contributions to both.
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsBreadth.tsx"), "utf8");
+    expect(src).toMatch(/const text = shown \? breadthText\(shown, c\) : null;/);
+    expect(src).toMatch(/\{breadthLimit\(c\)\}/);
   });
 
   it("gives Rest of world's pp beside the named bloc when its bar is at least as long — never names it the largest", () => {
@@ -304,7 +325,7 @@ describe("R2.5 Concentration as filed", () => {
   it("joins the customer and region lines with the limit, neutral", () => {
     const d = driverById("genic")!;
     const t = concentrationText(concentrationRows(d, null));
-    expect(t.text).toBe("Largest customer: 69.8% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 68.9%. Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · compared via a proxy 100%.");
+    expect(t.text).toBe("Largest customer: 69.8% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 68.9%. Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · H1 2026: compared via a proxy 100%.");
     expect(t.limit).toBe(CONCENTRATION_LIMIT);
     // The notes' 10% rule, not a ceiling on what filings name (Silicon2's Boots UK is 4.1%).
     expect(CONCENTRATION_LIMIT).toMatch(/the notes must disclose a customer at 10% of revenue or more \(K-IFRS 1108 \/ IFRS 8 ¶34\) and the business section sometimes names smaller ones/);

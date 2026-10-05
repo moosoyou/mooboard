@@ -185,6 +185,7 @@ function TopOwner({ l }: { l: LaneConcentration }) {
         <CompanyName id={t.id} className="font-semibold text-text">
           {t.name}
         </CompanyName>
+        {l.tiedWith.length > 0 && <span className="text-micro text-text-faint">tied with {l.tiedWith.map((o) => o.name).join(", ")}</span>}
         {!t.tradable && <span className="text-micro text-text-faint">{t.expression === "none_private" ? "private" : t.expression === "ipo_pending" ? "IPO pending" : "not buyable"}</span>}
         <span className="num text-label text-text-dim">
           {pct(t.share)} <span className="text-text-faint">· {t.meanSlots.toFixed(1)} of {t.meanK.toFixed(1)} a day</span>
@@ -221,7 +222,7 @@ function Incumbency({ l }: { l: LaneConcentration }) {
   if (i.state === "too_new") {
     return (
       <span className="text-label text-text-faint" title={`Counted once the ladder has ${INCUMBENCY_MIN_SPAN} days of collection on this market.`}>
-        — <span className="text-micro">collected since {dayMonthLabel(i.since)}</span>
+        — <span className="whitespace-nowrap text-micro">collected since {dayMonthLabel(i.since)}</span>
       </span>
     );
   }
@@ -243,7 +244,8 @@ function Incumbency({ l }: { l: LaneConcentration }) {
 function Days({ l }: { l: LaneConcentration }) {
   return (
     <span className="flex flex-wrap items-center gap-1 text-label">
-      <span className="num text-text-dim">
+      {/* A date on one line: beside a cell of ticker chips the column narrows, and "to 5" / "Oct" split (Facial, 1440). */}
+      <span className="num whitespace-nowrap text-text-dim">
         {l.window.days} of 7 <span className="text-micro text-text-faint">to {dayMonthLabel(l.window.to)}</span>
       </span>
       {l.coverage.low && (

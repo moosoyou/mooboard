@@ -29,6 +29,10 @@ import { monthLabel } from "./tradePeriods";
  *    perimeter spike can never set the scale;
  *  · a held point (a conflict between two prints, a suspect derived quarter,
  *    a quarter mixing two allocations) is an amber dot instead of the tick;
+ *  · a quarter withheld only because its year-earlier figure is under the
+ *    small-base bar is a gap too, but its tick is NEUTRAL: a small base is
+ *    not a break, and the board never draws one amber (the Exports grid's
+ *    "small base", the breadth matrix's empty ring);
  *  · a quarter whose export months were not all read is hatched in amber;
  *  · declared events are neutral lettered markers under the axis;
  *  · the y-domain is read off like-for-like points only, clipped at ±150%,
@@ -155,6 +159,12 @@ export function listedLines(view: HistoryViewFold): { line: HistoryLineFold; rea
   return view.lines.filter((l) => !isDrawn(l)).map((l) => ({ line: l, reason: l.listedOnly ?? l.notCompared ?? "Not compared." }));
 }
 
+/**
+ * A trailing point's label starts "4 quarters to " — never "4Q to", which on
+ * this board reads as the fourth quarter (4Q25). The fold writes the same words.
+ */
+export const TRAILING_PREFIX = "4 quarters to ";
+
 export function pointsOf(l: HistoryLineFold, m: HistoryMeasure): HistoryPointFold[] {
   return m === "quarter" ? l.quarters : l.trailing;
 }
@@ -194,6 +204,19 @@ export function reasonWords(f: Pick<CompanyHistoryFold, "events" | "windows">, l
   return `${qLabel(r.q)} is under the small-base bar (₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month)`;
 }
 
+/**
+ * Withheld for the small-base bar alone — companyHistoryFold.smallBaseOnly's
+ * twin (this module imports only types from the fold; a test pins the two).
+ * No rate on a tiny year-earlier figure, but not a perimeter break: drawn and
+ * worded neutral.
+ */
+export function smallBaseOnly(p: Pick<HistoryPointFold, "state" | "reasons">): boolean {
+  return p.state === "withheld" && p.reasons.length > 0 && p.reasons.every((r) => r.kind === "small_base");
+}
+
+/** The legend's words for a neutral small-base tick. */
+export const SMALL_BASE_LEGEND = `small base — the year-earlier figure under ₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month: no rate, not a break`;
+
 /** Every reason of a point, de-duplicated, joined. */
 export function reasonsText(f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, p: HistoryPointFold): string {
   return [...new Set(p.reasons.map((r) => reasonWords(f, line, r, p.series)))].join("; ");
@@ -226,6 +249,8 @@ export interface ChartSlot {
   diffPp: number | null;
   /** The company side is not like-for-like: an amber tick on the zero line. */
   tick: boolean;
+  /** Withheld for the small-base bar alone: a neutral tick instead (not a break). */
+  small: boolean;
   /** The quarter itself is held (conflict, suspect, not separable): an amber dot instead of the tick. */
   held: boolean;
   /** Like-for-like, but not every export month of the window was read: hatched. */
@@ -317,14 +342,16 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
     const company = lfl && p!.yoy.usd != null ? p!.yoy.usd : null;
     const market = lfl && p!.market?.growth != null ? p!.market.growth : null;
     const held = !!p && p.state === "withheld" && !!p.flag && HELD_FLAGS.includes(p.flag);
+    const small = !!p && !held && smallBaseOnly(p);
     return {
       q,
-      label: m === "quarter" ? qLabel(q) : `4Q to ${qLabel(q)}`,
+      label: m === "quarter" ? qLabel(q) : `${TRAILING_PREFIX}${qLabel(q)}`,
       point: p,
       company,
       market,
       diffPp: p?.state === "compared" ? p.diffPp : null,
-      tick: !!p && p.state === "withheld" && !held,
+      tick: !!p && p.state === "withheld" && !held && !small,
+      small,
       held,
       unread: !!p && p.state === "market_withheld" && !!p.market?.withheld && p.market.withheld.kind !== "before_bank",
       markers: markersAt.get(q) ?? [],
@@ -461,7 +488,7 @@ export function stateText(s: HistoryPointState): string {
   return STATE_TEXT[s];
 }
 
-/** "2Q26 against 2Q25" · "4Q to 2Q26 against the four before". */
+/** "2Q26 against 2Q25" · "four quarters to 2Q26 against the four to 2Q25". */
 export function periodText(p: HistoryPointFold, m: HistoryMeasure): string {
   if (m === "trailing") return `four quarters to ${qLabel(p.q)} against the four to ${qLabel(p.prior?.q ?? p.q)}`;
   return `${p.label} against ${p.prior ? qLabel(p.prior.q) : "a year earlier"}`;
@@ -492,11 +519,12 @@ export function statBoxes(f: Pick<CompanyHistoryFold, "events" | "windows">, lin
   const p = latestPoint(line, m);
   if (!p) return null;
   const period = periodText(p, m);
-  const withheld = p.state === "withheld";
+  const small = smallBaseOnly(p);
+  const withheld = p.state === "withheld" && !small;
   const company: StatBox = {
     label: `${lineShort(line.label)}, USD`,
     value: pct(p.yoy.usd),
-    sub: p.yoy.krw == null ? (p.state === "no_prior" ? "no year-earlier figure" : "—") : `${pct(p.yoy.krw)} in KRW${withheld ? " · as filed" : ""}`,
+    sub: p.yoy.krw == null ? (p.state === "no_prior" ? "no year-earlier figure" : "—") : `${pct(p.yoy.krw)} in KRW${p.state === "withheld" ? " · as filed" : ""}`,
     caution: p.state === "fx_withheld",
   };
   const mg = marketGap(p);
@@ -508,6 +536,8 @@ export function statBoxes(f: Pick<CompanyHistoryFold, "events" | "windows">, lin
   };
   let diff: StatBox;
   if (p.state === "compared") diff = { label: "Difference", value: pp(p.diffPp), diffPp: p.diffPp, sub: "company − exports, pp", caution: false };
+  // A small base is no rate, not a break: neutral, no amber outline.
+  else if (small) diff = { label: "Difference", value: "no rate", sub: `no rate: ${reasonsText(f, line, p)}`, caution: false };
   else if (withheld) diff = { label: "Difference", value: "withheld", sub: `not like-for-like: ${reasonsText(f, line, p)}`, caution: true, outline: true };
   else if (p.state === "market_withheld") diff = { label: "Difference", value: "withheld", sub: "until every export month of both windows is read", caution: true };
   else if (p.state === "fx_withheld") diff = { label: "Difference", value: "withheld", sub: "a USD/KRW average is missing; the KRW rate is kept", caution: true };
@@ -575,7 +605,8 @@ export function readout(
   if (!p) {
     parts.push({ text: "no comparison for this quarter", tone: "faint" });
   } else if (p.state === "withheld") {
-    parts.push({ text: `not like-for-like: ${reasonsText(f, line, p)}`, tone: "caution" });
+    if (smallBaseOnly(p)) parts.push({ text: `small base, no rate: ${reasonsText(f, line, p)}`, tone: "faint" });
+    else parts.push({ text: `not like-for-like: ${reasonsText(f, line, p)}`, tone: "caution" });
     parts.push({ text: "the as-filed figures are in the table", tone: "faint" });
   } else if (p.state === "before_bank" || p.state === "no_prior" || p.state === "not_disclosed") {
     parts.push({ text: stateText(p.state), tone: "faint" });

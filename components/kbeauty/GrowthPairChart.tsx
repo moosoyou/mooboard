@@ -3,6 +3,8 @@
 import { useId, useMemo, useState } from "react";
 import type { CompanyHistoryFold, HistoryLineFold } from "@/lib/kbeauty/companyHistoryFold";
 import {
+  SMALL_BASE_LEGEND,
+  TRAILING_PREFIX,
   chartLabel,
   chartModel,
   exportsLegend,
@@ -28,8 +30,10 @@ import { HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * lines, never joined across and never a hollow point (its as-filed rate is
  * in the table), so an acquisition's spike cannot set the scale; it gets an
  * amber tick on the zero line, as the Exports chart marks a definition
- * break. A rate beyond ±150% is drawn at the edge with its number. Rules and
- * words: lib/kbeauty/companyHistoryView.ts.
+ * break. A quarter withheld only for its small year-earlier base is a gap
+ * with a NEUTRAL tick: no rate, but not a break. A rate beyond ±150% is
+ * drawn at the edge with its number. Rules and words:
+ * lib/kbeauty/companyHistoryView.ts.
  *
  * The readout above shows the hovered (tapped, arrow-keyed) quarter, and the
  * newest one otherwise; every value is also in "Show the numbers".
@@ -179,9 +183,9 @@ function Plot({
     xl.push({ k, text: s.q.slice(0, 4) });
     lastLeft = left(k);
   });
-  if (!slots[0].q.endsWith("Q1") && (!xl.length || left(xl[0].k) - left(0) >= 34)) xl.unshift({ k: 0, text: slots[0].label.replace(/^4Q to /, "") });
+  if (!slots[0].q.endsWith("Q1") && (!xl.length || left(xl[0].k) - left(0) >= 34)) xl.unshift({ k: 0, text: slots[0].label.replace(TRAILING_PREFIX, "") });
   lastLeft = xl.length ? left(xl[xl.length - 1].k) : -Infinity;
-  const endText = slots[n - 1].label.replace(/^4Q to /, "");
+  const endText = slots[n - 1].label.replace(TRAILING_PREFIX, "");
   const showEnd = cx(n - 1) - lastLeft >= 60;
 
   // Difference strip: its own symmetric scale, capped, with a notch where a bar runs past it.
@@ -262,12 +266,14 @@ function Plot({
         </g>
       )}
 
-      {/* not like-for-like: an amber tick on the zero line; a held quarter: an amber dot */}
+      {/* not like-for-like: an amber tick on the zero line; a held quarter: an amber dot; a small base: a neutral tick */}
       {slots.map((s, k) =>
         s.held ? (
           <circle key={`t${s.q}`} cx={cx(k)} cy={y0} r={2.5} className="fill-caution-mark" />
         ) : s.tick ? (
           <line key={`t${s.q}`} x1={cx(k)} x2={cx(k)} y1={y0 - 5} y2={y0 + 5} className="stroke-caution-mark" strokeWidth={1.5} />
+        ) : s.small ? (
+          <line key={`t${s.q}`} x1={cx(k)} x2={cx(k)} y1={y0 - 4} y2={y0 + 4} className="stroke-text-faint" strokeWidth={1.5} />
         ) : null,
       )}
 
@@ -437,6 +443,12 @@ function Legend({ line, model, withShare }: { line: HistoryLineFold; model: Char
         <span className="text-caution">
           <i aria-hidden className="mr-1 inline-block h-2.5 w-[1.5px] bg-caution-mark align-middle" />
           not like-for-like — a gap, as filed in the table
+        </span>
+      )}
+      {any((s) => s.small) && (
+        <span>
+          <i aria-hidden className="mr-1 inline-block h-2 w-[1.5px] bg-text-faint align-middle" />
+          {SMALL_BASE_LEGEND}
         </span>
       )}
       {any((s) => s.held) && (

@@ -205,7 +205,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
       return asOf && asOf !== today ? [today, asOf] : [today];
     };
     return {
-      openCompany: (id) => dispatch({ type: "open_target", target: targetForCompany(id, KBEAUTY_COMPANIES) }),
+      openCompany: (id, anchor) => dispatch({ type: "open_target", target: targetForCompany(id, KBEAUTY_COMPANIES, anchor) }),
       openBrand: (brand, asOf) => dispatch({ type: "open_target", target: targetForBrand(brand, dates(asOf), idx) }),
       hasBrand: (brand, asOf) => dates(asOf).some((d) => resolveBrand(idx, brand, d) != null),
       openAbout: (entry) => dispatch({ type: "open_about", entry }),

@@ -636,6 +636,7 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
       <CompanyName id={n.id} className="text-text">
         {n.name}
       </CompanyName>
+      {r.tiedWith.length > 0 && <span className="text-micro text-text-faint">tied with {r.tiedWith.map((o) => o.name).join(", ")}</span>}
       {n.tradable && n.ticker && (
         <button type="button" onClick={onSelect ? () => onSelect(n.ticker!) : undefined} title={`${n.name} — open the chart`} className={`num rounded-full border px-1 text-micro font-semibold ${TICKER_CHIP}`}>
           {n.ticker}

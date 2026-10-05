@@ -35,7 +35,7 @@ export function CompanyConcentration({ e }: { e: CompanyEntry }) {
 function Line({ l, what }: { l: ConcentrationLine; what: string }) {
   const title = [l.title, ...l.derived.map((d) => `Derived: ${d}`)].filter(Boolean).join("\n");
   const pct = (x: number | null) => (x == null ? null : `${Math.round(x * 1000) / 10}%`);
-  const label = l.bar != null ? `${what}: ${pct(l.bar)} of revenue${l.tick != null ? `; prior period ${pct(l.tick)}` : ""}` : what;
+  const label = l.bar != null ? `${what}: ${pct(l.bar)} of ${l.barOf ?? "revenue"}${l.tick != null ? `; prior period ${pct(l.tick)}` : ""}` : what;
   return (
     <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-3">
       {/* The bar leads the line, so it sits beside its own number at every width. */}

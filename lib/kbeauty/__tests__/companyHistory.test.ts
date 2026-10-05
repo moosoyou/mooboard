@@ -170,6 +170,36 @@ describe("declared histories: shape", () => {
   });
 });
 
+describe("declared histories: words that stay true", () => {
+  const texts = (r: CompanyHistoryRecord): string[] => [
+    r.header,
+    r.limit ?? "",
+    ...r.notes,
+    ...r.views.flatMap((v) => [v.chip, v.note]),
+    ...r.series.flatMap((s) => [s.label, s.note, s.limit ?? "", s.listedOnly ?? "", s.notCompared ?? "", ...s.points.map((p) => p.note ?? "")]),
+    ...r.events.flatMap((e) => [e.label, e.text, e.size ?? ""]),
+    ...r.windows.map((w) => w.why),
+  ];
+
+  it("say nothing about the state of the customs backfill — the fold reads that live, and a note would go stale", () => {
+    // Amorepacific's DART Other said its comparator "waits on Russia & Central Asia … from backfill day 3" after day 3 ran.
+    for (const r of [...COMPANY_HISTORIES, ...COMPANY_DRIVERS.map((d) => ({ header: d.basis, notes: d.lines.map((l) => l.note) }))]) {
+      const all = "series" in r ? texts(r as CompanyHistoryRecord) : [r.header, ...r.notes];
+      for (const t of all) expect(t, t.slice(0, 80)).not.toMatch(/backfill|backfill day|waits on/i);
+    }
+  });
+
+  it("say where each Cosmax revenue quarter comes from as the points are tagged: fourth quarters are never printed", () => {
+    const rev = byId(CX, "cosmax.parent.revenue");
+    for (const p of rev.points) expect(p.how, p.q).toBe(p.q.endsWith("Q4") ? "derived" : "printed");
+    expect(CX.views[0].note).toBe("Second and third quarters of revenue are as printed (three-month columns); fourth quarters are full year less nine months; the export line is three-month columns and year-to-date differences.");
+  });
+
+  it("scope LG H&H's 'no combined line' to the quarters the 2017–2020 events touch", () => {
+    expect(LG.notes).toContain("No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).");
+  });
+});
+
 describe("declared histories: arithmetic", () => {
   it("adds every series' quarters up to the printed totals it declares — exactly in whole ₩mn, within each quarter's rounding at one decimal", () => {
     // Anchors carry the precision their points do (Release 3 data audit: Cosmax's full years and Kolmar's FY2022

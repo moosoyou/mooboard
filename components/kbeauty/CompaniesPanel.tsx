@@ -21,6 +21,7 @@ import {
   pct,
   pp,
   ppNum,
+  historyLinkText,
   quarterName,
   readsAs,
   rowModel,
@@ -795,7 +796,7 @@ function DriverCard({
           >
             10-year view →
           </a>
-          <span className="text-label text-text-faint"> each disclosed line, quarter by quarter, against Korea’s exports to the regions it maps to</span>
+          <span className="text-label text-text-faint"> {historyLinkText(e.record.kind)}</span>
         </p>
       )}
     </div>

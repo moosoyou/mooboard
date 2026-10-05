@@ -183,7 +183,13 @@ export type CustomerBasis = "consolidated" | "parent";
  * filing gives only the K-IFRS 1108 ¶34 statement, whether ANY customer
  * reached 10% of revenue.
  */
-export type CustomerMeasure = "largest" | "top3" | "top5" | "each_at_10pct";
+/**
+ * `largest_named`: the largest of the customers the business section names
+ * (Silicon2's II.4 lists, per business unit) — the notes name none at 10% or
+ * more, and whether one customer buys from several units is not disclosed, so
+ * "largest customer" would claim more than the filing does.
+ */
+export type CustomerMeasure = "largest" | "largest_named" | "top3" | "top5" | "each_at_10pct";
 /**
  * Two absence states, never a blank and never 0%:
  *  · below_threshold — the note was read and SAYS no customer reached 10%;
@@ -479,7 +485,7 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
   },
   silicon2: {
     basis: "consolidated",
-    measure: "largest",
+    measure: "largest_named",
     current: { state: "value", period: "H1 2026", pct: 4.08, krwMn: 30_563, how: "stated", named: ["Boots UK"] },
     prior: { state: "value", period: "H1 2025", pct: 5.52, krwMn: 28_195, how: "stated", named: ["Orien Trade Group"] },
     notes: [

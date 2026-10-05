@@ -1282,7 +1282,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
   notes: [
     "China is high in every fourth quarter (Double 11); the trailing-four-quarter measure reads through it.",
     "Derived second to fourth quarters carry any re-allocation made within the year; trailing-four-quarter sums cancel it within each year.",
-    "No combined China + Other Asia line: no like-for-like quarter survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
+    "No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
     "The IR deck's five regions are another allocation, re-cut every deck: a Reference cross-check only. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).

@@ -8,10 +8,12 @@ import {
   pp,
   qLabel,
   reasonCodes,
+  smallBaseOnly,
   reasonsText,
   sourceLabel,
   sourceParts,
   stateText,
+  TRAILING_PREFIX,
   usdMn,
   type HistoryMeasure,
 } from "@/lib/kbeauty/companyHistoryView";
@@ -126,7 +128,7 @@ function Row({ fold, line, p, companyOnly, runLabel }: { fold: CompanyHistoryFol
           {p.label}
           {p.prior && (
             <span className="block text-micro text-text-faint">
-              vs {p.label.startsWith("4Q to") ? "4Q to " : ""}
+              vs {p.label.startsWith(TRAILING_PREFIX) ? TRAILING_PREFIX : ""}
               {qLabel(p.prior.q)}
             </span>
           )}
@@ -160,7 +162,8 @@ function Row({ fold, line, p, companyOnly, runLabel }: { fold: CompanyHistoryFol
         )}
         <td className="max-w-[18rem] py-1 pr-2 text-micro leading-snug">
           {withheld ? (
-            <span className="text-caution" title={why}>
+            // A small base is no rate, not a break: its code is neutral; every other reason is amber.
+            <span className={smallBaseOnly(p) ? "text-text-faint" : "text-caution"} title={why}>
               {codes.join(", ")}
               <span className="block text-text-faint">{why}</span>
             </span>
@@ -176,7 +179,7 @@ function Row({ fold, line, p, companyOnly, runLabel }: { fold: CompanyHistoryFol
               {sourceLabel(p.source)}
             </a>
           ) : (
-            <span className="text-text-faint">{src.text || (p.label.startsWith("4Q to") ? "sum of the four quarters" : "—")}</span>
+            <span className="text-text-faint">{src.text || (p.label.startsWith(TRAILING_PREFIX) ? "sum of the four quarters" : "—")}</span>
           )}
         </td>
       </tr>

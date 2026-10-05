@@ -74,7 +74,7 @@ function ladderSentence(): string {
 export const HISTORY_LINK_CLASSES: readonly { id: "shipment" | "market" | "proxy" | "none"; text: string }[] = [
   {
     id: "shipment",
-    text: "A Korean entity's own revenue that its geographic note books outside Korea, set against Korea's exports to the same places: both are goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries and the customs figure every other exporter.",
+    text: "A Korean entity's own revenue that its geographic note books outside Korea, set against Korea's exports to the same places: both are mostly goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries (and whatever services or royalties the filing books there), and the customs figure every other exporter.",
   },
   {
     id: "market",
@@ -216,8 +216,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
       "The like-for-like rule: a quarter's comparison is withheld when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +
         `or when the year-earlier quarter is under the small-base bar (${SMALL_LINE_LABEL} a month, ₩${(SMALL_LINE_KRW_MN_PER_MONTH * 3) / 1000}bn a quarter). The trailing measure applies the rule to all eight of its quarters.`,
-      "A withheld quarter is a gap on the chart. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed beside it, and the as-filed rate stays in the table.",
-      "A market is withheld when any member month of either window was not read, and the comparison with it; a quarter whose windows start before the customs bank is outside the span and not counted.",
+      "A withheld quarter is a gap on the chart. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed beside it, and the as-filed rate stays in the table. A quarter withheld only for its small year-earlier base is a gap with a neutral tick, counted apart: no rate, but not a break.",
+      "A market is withheld when any member month of either window was not read, and the comparison with it; a quarter whose windows start before the customs bank is outside the span and not counted — whether or not the bank could be read.",
       `USD at each quarter's own average USD/KRW (${FX_SYMBOL} daily closes from ${FX_HISTORY_FROM}, under the rules of the price entry: at least ${MIN_CLOSES_PER_MONTH} closes a month, a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median dropped). A quarter whose average is withheld keeps its KRW rate and loses the USD one; a trailing year sums quarterly USD.`,
       "None of the four discloses a category split by region, so every market is all cosmetics; of their geographic notes, only LG H&H's states that regions follow customer location.",
       "An ODM's lines (Cosmax, Kolmar Korea) are set against exports to the World only: where their customers export is not disclosed, so no single-region comparison is ever drawn.",

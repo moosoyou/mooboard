@@ -756,8 +756,15 @@ describe("Release 2: what changed — destinations rising", () => {
 });
 
 describe("Release 2: who holds the most K-brand slots", () => {
-  const read = (label: string, name: string | null): TopOwnerRead =>
-    ({ market: label, label, now: name ? { id: name, name } : null, then: null, change: { delta: null, direction: null, why: null, detail: null, caution: false } }) as unknown as TopOwnerRead;
+  const read = (label: string, name: string | null, tied: string[] = []): TopOwnerRead =>
+    ({
+      market: label,
+      label,
+      now: name ? { id: name, name } : null,
+      tiedWith: tied.map((n) => ({ id: n, name: n })),
+      then: null,
+      change: { delta: null, direction: null, why: null, detail: null, caution: false },
+    }) as unknown as TopOwnerRead;
 
   it("groups markets by the owner that holds the most, most markets first", () => {
     const r = [read("US", "APR Corp"), read("UK", "APR Corp"), read("Germany", "APR Corp"), read("France", "APR Corp"), read("Spain", "APR Corp"), read("Japan", "The Founders")];
@@ -765,6 +772,38 @@ describe("Release 2: who holds the most K-brand slots", () => {
     expect(topOwnerClause(r.slice(0, 5))).toBe("APR Corp holds the most K-brand slots in each of 5 markets (7-day means)");
     expect(topOwnerClause([read("US", "APR Corp")])).toBe("APR Corp holds the most K-brand slots in US (7-day means)");
     expect(topOwnerClause([read("US", null)])).toBeNull();
+  });
+
+  it("says a tie as a tie — no owner 'holds the most' where another holds as many", () => {
+    const r = [read("US", "APR Corp"), read("UK", "APR Corp"), read("Spain", "APR Corp", ["The Founders"])];
+    expect(topOwnerClause(r)).toBe("APR Corp holds the most K-brand slots in 2 of 3 markets; APR Corp and The Founders tie for the most in Spain (7-day means)");
+    expect(topOwnerClause([read("Spain", "APR Corp", ["The Founders"])])).toBe("APR Corp and The Founders tie for the most K-brand slots in Spain (7-day means)");
+  });
+
+  it("reads a tie across the two windows by the owner both share, and prints no change of owner out of one", () => {
+    // US: The Founders (Anua) holds two slots a day; APR (medicube) one, then two from 1 Sep — a tie, APR first by name.
+    const day = (d: string): { place: Record<number, Place> } => ({
+      place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") } : { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") },
+    });
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
+    const us = largestOwner(h).find((r) => r.market === "US")!;
+    expect(us.now!.name).toBe("The Founders");
+    expect(us.tiedWith).toEqual([{ id: "apr", name: "APR Corp" }]);
+    expect(us.change.why).toBeNull();
+    expect(us.change.delta).toBe(0);
+    // Seen before the tie (APR one slot), and now: the column showed The Founders alone, now a tie — no "changed" line.
+    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([]);
+    expect(topOwnerClause([us])).toBe("The Founders and APR Corp tie for the most K-brand slots in US (7-day means)");
+  });
+
+  it("never names 'Parent not established' as an owner — the map's own bucket, not only the ledger's fallback id", () => {
+    const day = (): { place: Record<number, Place> } => ({ place: { 5: L("MC1", "medicube cream"), 3: L("LK1", "LAKA tint"), 4: L("LK2", "LAKA balm"), 6: L("LK3", "LAKA oil") } });
+    const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
+    expect(h.owners.find((o) => o.id === "unresolved-indie")!.expression).toBe("unresolved");
+    const us = largestOwner(h).find((r) => r.market === "US")!;
+    expect(us.now!.name).toBe("APR Corp");
+    expect(us.now!.share).toBeCloseTo(1 / 4, 12);
+    expect(us.tiedWith).toEqual([]);
   });
 
   it("leaves out a market whose current window has under 4 read days, though its change reads 'not collected'", () => {

@@ -1,8 +1,9 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { useCompanyHistory } from "@/lib/kbeauty/useCompanyHistory";
 import type { HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
+import type { ProfileAnchor } from "@/lib/kbeauty/reference";
 import {
   basisShort,
   eventDate,
@@ -23,8 +24,33 @@ import type { LinkProps } from "./links";
  * its date, disclosed size and source — the whole register the card's break
  * list shows the newest of. Read from the same lazily fetched payload as the
  * card (one query key), so opening it from the card costs nothing.
+ *
+ * `anchor="breaks"` — the card's "+N more in Reference" — scrolls the drawer
+ * to the numbered break list once it is drawn: the link promises the rest of
+ * the breaks, not the top of the profile.
  */
-export function LongRunDisclosure({ companyId, historyLink, onLeave }: { companyId: HistoryCompanyId; historyLink?: (id: HistoryCompanyId) => LinkProps; onLeave: () => void }) {
+
+/** Element ids of the profile anchors a link can ask for (reference.ts ProfileAnchor). */
+export const PROFILE_ANCHOR_ID: Record<ProfileAnchor, string> = { breaks: "profile-declared-breaks" };
+
+/** Scroll the Reference drawer's body (never the page) so `el` sits at its top. */
+export function scrollBodyTo(el: HTMLElement): void {
+  const body = el.closest<HTMLElement>("[data-reference-body]");
+  if (!body) return;
+  body.scrollTop = Math.max(0, body.scrollTop + el.getBoundingClientRect().top - body.getBoundingClientRect().top - 8);
+}
+
+export function LongRunDisclosure({
+  companyId,
+  historyLink,
+  onLeave,
+  anchor = null,
+}: {
+  companyId: HistoryCompanyId;
+  historyLink?: (id: HistoryCompanyId) => LinkProps;
+  onLeave: () => void;
+  anchor?: ProfileAnchor | null;
+}) {
   const q = useCompanyHistory(companyId);
   const link = historyLink?.(companyId);
   return (
@@ -49,13 +75,18 @@ export function LongRunDisclosure({ companyId, historyLink, onLeave }: { company
       ) : q.isError ? (
         <p className="mt-1 text-label text-caution">The history could not be read: {q.error.message}</p>
       ) : (
-        <Body f={q.data.history} />
+        <Body f={q.data.history} anchor={anchor} />
       )}
     </section>
   );
 }
 
-function Body({ f }: { f: NonNullable<ReturnType<typeof useCompanyHistory>["data"]>["history"] }) {
+function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistory>["data"]>["history"]; anchor: ProfileAnchor | null }) {
+  const breaksRef = useRef<HTMLDivElement>(null);
+  // Drawn after the drawer's own scroll effect when the history arrives late; drawn with it when cached. Either way, once.
+  useEffect(() => {
+    if (anchor === "breaks" && breaksRef.current) scrollBodyTo(breaksRef.current);
+  }, [anchor, f.companyId]);
   return (
     <div className="mt-1 space-y-3 text-label leading-snug">
       <p className="text-text-dim">{f.header}</p>
@@ -88,7 +119,7 @@ function Body({ f }: { f: NonNullable<ReturnType<typeof useCompanyHistory>["data
         </div>
       ))}
 
-      <div>
+      <div id={PROFILE_ANCHOR_ID.breaks} ref={breaksRef} className="scroll-mt-2">
         <p className="font-semibold text-text">Declared breaks, in date order</p>
         <ol className="mt-1 space-y-1.5">
           {f.events.map((e) => {

@@ -160,6 +160,16 @@ describe("Release 2 sections — widths", () => {
   it("keeps a market's date in the Overview Shelf tile on one line ('Japan · 4 / Oct' split it at 375px)", () => {
     expect(C("OverviewPanel.tsx")).toMatch(/<span className="num whitespace-nowrap text-micro text-text-faint">· \{dayMonthLabel\(m\.latest\.date\)\}<\/span>/);
   });
+  it("writes a month on the breadth matrix's axis as 'Sep ’24' — 'Sep 24' read as the board's day-month dates", () => {
+    const s = C("ExportsBreadth.tsx");
+    expect(s).toMatch(/`\$\{shortMonth\(m\.period\)\} ’\$\{String\(periodYear\(m\.period\)\)\.slice\(2\)\}`/);
+    expect(s).toMatch(/const ticks = contributionTicks\(lo, hi, k\);/);
+  });
+  it("keeps the shelf table's dates on one line beside a cell of ticker chips ('to 5' / 'Oct', 'since 20' / 'Sep' at 1440)", () => {
+    const s = C("ShelfConcentration.tsx");
+    expect(s).toMatch(/<span className="num whitespace-nowrap text-text-dim">\s*\{l\.window\.days\} of 7 <span className="text-micro text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
+    expect(s).toMatch(/<span className="whitespace-nowrap text-micro">collected since \{dayMonthLabel\(i\.since\)\}<\/span>/);
+  });
 });
 
 describe("Release 2 sections — marks", () => {

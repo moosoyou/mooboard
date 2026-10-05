@@ -497,7 +497,7 @@ describe("customer concentration, as filed (Release 2)", () => {
       const c = d.customers;
       expect(c, d.companyId).toBeDefined();
       expect(["consolidated", "parent"], d.companyId).toContain(c.basis);
-      expect(["largest", "top3", "top5", "each_at_10pct"], d.companyId).toContain(c.measure);
+      expect(["largest", "largest_named", "top3", "top5", "each_at_10pct"], d.companyId).toContain(c.measure);
       expect(c.current.period, d.companyId).toMatch(PERIOD);
       expect(c.prior.period, d.companyId).toMatch(PERIOD);
       expect(c.current.period.startsWith("H1 2026"), d.companyId).toBe(true);

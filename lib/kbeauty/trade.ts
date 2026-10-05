@@ -108,6 +108,15 @@ export const MAX_WINDOW_MONTHS = 132;
  */
 export const EXPORTS_TAB_MONTHS = 120;
 
+/**
+ * The customs bank's first month: the backfill ran from 2016-09, so the first
+ * quarter on its year-earlier quarter is 4Q17 (4Q16 is Oct–Dec 2016). Readers
+ * that learn the span from the cells they read use those; this is for the one
+ * that read none — the 10-year fold with the export store down — so an absent
+ * market can never widen the comparison span to quarters the bank cannot hold.
+ */
+export const CUSTOMS_BANK_FROM: Period = "2016-09";
+
 export const SAMPLE_BANNER = "Sample data — not real figures";
 
 /**

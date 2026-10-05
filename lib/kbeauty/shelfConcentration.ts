@@ -5,10 +5,11 @@ import { nodeByKey } from "./nodes";
 import {
   MARKET_NAME,
   SHELF_WINDOW_DAYS,
-  UNRESOLVED_OWNER,
+  notAnOwner,
   ownerShares,
   shelfDirection,
   shelfWindows,
+  topPair,
   type Direction,
   type OwnerShare,
   type ShelfWhy,
@@ -42,11 +43,15 @@ export const INCUMBENCY_MIN_SPAN = 37;
 
 const DAY = 86_400_000;
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
-const median = (xs: number[]): number | null => {
+/**
+ * The median day's count, as a whole count: on an even number of read days the
+ * LOWER middle value — a count of brands or owners is never "11.5", and where
+ * the counts are floors (a bare slot) the lower value keeps "≥" a true floor.
+ */
+const medianCount = (xs: number[]): number | null => {
   const s = [...xs].sort((a, b) => a - b);
   if (!s.length) return null;
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  return s[(s.length - 1) >> 1];
 };
 
 export interface DayCounts {
@@ -73,6 +78,8 @@ export interface LaneConcentration {
   /** Owners that can be bought today and charted in the window — the blue chips. */
   tradableOwners: { id: string; name: string; ticker?: string }[];
   top: OwnerShare | null;
+  /** Owners with exactly as many slot-days as `top`: a tie, said as one. */
+  tiedWith: { id: string; name: string }[];
   /** The runner-up's share — tooltip only. */
   second: OwnerShare | null;
   /** The top owner's own share over the prior window — the faint tick. */
@@ -122,7 +129,8 @@ export function dayCounts(h: ShelfHistory, market: string): DayCounts[] {
           on = true;
         }
       }
-      if (!on || o.id === UNRESOLVED_OWNER) continue;
+      // "Parent not established" charts K-brands but is not an owner (overview.notAnOwner).
+      if (!on || notAnOwner(o.id, o.expression)) continue;
       owners += 1;
       if (isTradable(o.expression)) tradable += 1;
     }
@@ -141,7 +149,9 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
   const counts = dayCounts(h, market).filter((d) => latest && d.date >= w.now.from && d.date <= w.now.to);
   const nowAll = w.now.days ? ownerShares(days, w.now.from, w.now.to, h.owners) : [];
   const thenAll = w.then.days ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
-  const top = nowAll[0] ?? null;
+  // Across a tie, the owner both windows share is named (topPair): the alphabet is not a reading.
+  const pair = topPair(nowAll, thenAll);
+  const top = pair.now;
   const prior = top ? (thenAll.find((o) => o.id === top.id) ?? null) : null;
 
   let change: LaneConcentration["change"];
@@ -160,7 +170,7 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
       why: null,
       detail: null,
       caution: false,
-      ...(thenAll[0] && thenAll[0].id !== top.id ? { previousTop: { id: thenAll[0].id, name: thenAll[0].name } } : {}),
+      ...(pair.then && pair.then.id !== top.id ? { previousTop: { id: pair.then.id, name: pair.then.name } } : {}),
     };
   }
 
@@ -193,14 +203,15 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
     latest,
     window: { from: w.now.from, to: w.now.to, days: w.now.days },
     counts: {
-      brands: median(counts.map((d) => d.brands)),
-      owners: median(counts.map((d) => d.owners)),
-      tradable: median(counts.map((d) => d.tradable)),
+      brands: medianCount(counts.map((d) => d.brands)),
+      owners: medianCount(counts.map((d) => d.owners)),
+      tradable: medianCount(counts.map((d) => d.tradable)),
       floor: counts.some((d) => d.bare > 0),
     },
     tradableOwners: [...tradableOwners.values()],
     top,
-    second: nowAll[1] ?? null,
+    tiedWith: pair.tiedWith.map((o) => ({ id: o.id, name: o.name })),
+    second: nowAll.find((o) => o.id !== top?.id) ?? null,
     prior,
     change,
     incumbency: {

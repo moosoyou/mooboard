@@ -190,12 +190,17 @@ export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${S
 export function topOwnerClause(reads: TopOwnerRead[]): string | null {
   const read = reads.filter((r) => r.now);
   if (!read.length) return null;
+  // A tie is said as one: no owner "holds the most" where another holds as many.
+  const ties = read.filter((r) => r.tiedWith.length).map((r) => ({ names: andList([r.now!.name, ...r.tiedWith.map((o) => o.name)]), market: r.label }));
   const groups = new Map<string, { name: string; markets: string[] }>();
   for (const r of read) {
+    if (r.tiedWith.length) continue;
     const g = groups.get(r.now!.id) ?? { name: r.now!.name, markets: [] };
     g.markets.push(r.label);
     groups.set(r.now!.id, g);
   }
+  const tieText = (t: { names: string; market: string }) => `${t.names} tie for the most in ${t.market}`;
+  if (!groups.size) return `${ties.map((t, i) => (i ? tieText(t) : `${t.names} tie for the most K-brand slots in ${t.market}`)).join("; ")} (7-day means)`;
   const [first, ...rest] = [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
   const lead1 =
     read.length === 1
@@ -203,7 +208,7 @@ export function topOwnerClause(reads: TopOwnerRead[]): string | null {
       : first.markets.length === read.length
         ? `${first.name} holds the most K-brand slots in each of ${read.length} markets`
         : `${first.name} holds the most K-brand slots in ${first.markets.length} of ${read.length} markets`;
-  return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")} (7-day means)`;
+  return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")}${ties.map((t) => `; ${tieText(t)}`).join("")} (7-day means)`;
 }
 
 export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): ReadsAs {
