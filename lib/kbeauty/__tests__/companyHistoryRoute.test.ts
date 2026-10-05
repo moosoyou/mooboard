@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { COMPANY_HISTORY_CACHE_CONTROL, COMPANY_HISTORY_FAILED_CACHE_CONTROL, COMPANY_HISTORY_PARTIAL_CACHE_CONTROL, companyHistoryCacheControl } from "../cachePolicy";
 import { FX_HISTORY_FROM } from "../fx";
+import { CUSTOMS_BANK_FROM } from "../trade";
 import type { DailyHistory } from "../yahooDaily";
 import { syntheticCells } from "./companyFixtures";
 
@@ -80,7 +81,9 @@ describe("company-history route", () => {
     expect(calls).toHaveLength(2);
     for (const q of calls) {
       expect(q.partners.length).toBeLessThanOrEqual(8);
-      expect(q.since).toBe("2014-01");
+      // LG H&H's record starts in 2015, but the read never reaches before the
+      // span the comparison is verified for (CUSTOMS_BANK_FROM).
+      expect(q.since).toBe("2016-09");
     }
     const all = calls.flatMap((q) => q.partners);
     expect(new Set(all).size).toBe(13);
@@ -92,6 +95,24 @@ describe("company-history route", () => {
     expect(china.counts.quarter.k).toBe(11);
     expect(body.fx.withheld).toBe(0);
     expect(body.exports.latestBanked).toBe("2026-08");
+  });
+
+  it("reads customs from CUSTOMS_BANK_FROM at the earliest, so a bank reaching back to 2002 changes no card", async () => {
+    const answer = async (cells: typeof CELLS, company: string) => {
+      store.readTradeCells.mockImplementation((q: { since: string; partners?: string[] }) =>
+        Promise.resolve(cells.filter((c) => c.period >= q.since && (!q.partners || q.partners.includes(c.partner)))),
+      );
+      const body = await (await get(`?company=${company}`)).json();
+      return { history: body.history, gaps: body.gaps, state: body.state };
+    };
+    const long = syntheticCells("2002-01", "2026-08");
+    for (const company of ["amorepacific", "lg-hnh", "cosmax", "kolmar-korea"]) {
+      store.readTradeCells.mockClear();
+      const fromBank = await answer(CELLS, company);
+      const fromLong = await answer(long, company);
+      expect(fromLong, company).toEqual(fromBank);
+      for (const [q] of store.readTradeCells.mock.calls as [{ since: string }][]) expect(q.since >= CUSTOMS_BANK_FROM, company).toBe(true);
+    }
   });
 
   it("memoises finished quarters' USD/KRW: a second request reads no FX", async () => {
