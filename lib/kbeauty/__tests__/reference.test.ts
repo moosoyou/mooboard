@@ -24,7 +24,11 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { LINK_NOTE } from "../companyHistoryFold";
+import { COMPANY_HISTORIES } from "../companyHistory";
+import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { EXPORT_GUARDRAILS } from "../trade";
@@ -209,6 +213,36 @@ describe("the ways the drawer opens", () => {
     expect(s).toMatchObject({ open: true, section: "profile", companyId: "goodai-global", query: "goodai" });
   });
 
+  it("from 'How this is counted →': About the data, at its entry; a plain section change forgets the entry", () => {
+    const s = run([{ type: "open_about", entry: "history" }]);
+    expect(s).toMatchObject({ open: true, section: "about", aboutEntry: "history" });
+    expect(referenceReducer(s, { type: "section", section: "about" }).aboutEntry).toBeNull();
+    expect(INITIAL_REFERENCE.aboutEntry).toBeNull();
+  });
+
+  it("from the 10-year card's '+N more in Reference': the profile AT its break list; any other way in forgets the anchor", () => {
+    const s = run([{ type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }]);
+    expect(s).toMatchObject({ open: true, section: "profile", companyId: "lg-hnh", anchor: "breaks" });
+    expect(INITIAL_REFERENCE.anchor).toBeNull();
+    // A plain name opens the profile at its top; so do a row in the search list and a section button.
+    expect(referenceReducer(s, { type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES) }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "show_company", companyId: "cosmax" }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "section", section: "profile" }).anchor).toBeNull();
+    expect(referenceReducer(s, { type: "open_about", entry: "history" }).anchor).toBeNull();
+    // A name the map does not carry still searches for it.
+    expect(targetForCompany("no-such-co", KBEAUTY_COMPANIES, "breaks")).toEqual({ section: "search", query: "no-such-co" });
+  });
+
+  it("forgets the anchor on close: the header's Reference reopens the profile at its top, not at the break list", () => {
+    // Live at 1024: '+N more', scroll back to the top, close, reopen from the header — the drawer jumped back to the breaks.
+    const at = run([{ type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }]);
+    const closed = referenceReducer(at, { type: "close" });
+    expect(closed).toMatchObject({ open: false, section: "profile", companyId: "lg-hnh", anchor: null });
+    expect(referenceReducer(closed, { type: "open" })).toEqual({ ...at, anchor: null });
+    // The link itself still lands on the breaks, every time it is used.
+    expect(referenceReducer(closed, { type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }).anchor).toBe("breaks");
+  });
+
   it("closes without forgetting, so the header button returns the reader to where they were", () => {
     const opened = run([{ type: "open_target", target: targetForCompany("craver", KBEAUTY_COMPANIES) }, { type: "section", section: "about" }]);
     const closed = referenceReducer(opened, { type: "close" });
@@ -265,9 +299,32 @@ describe("the drawer's wiring", () => {
     expect(drawer).toMatch(/<About /);
   });
 
-  it("opens from a name with a real button that does not also fire the row's ticker click", () => {
-    expect(links.match(/<button\s+type="button"/g)).toHaveLength(2);
-    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand)\(/g)).toHaveLength(2);
+  it("gives the four 10-year companies a Long-run disclosure on their profile, and opens About at an entry", () => {
+    expect(drawer).toMatch(/isHistoryCompany\(c\.id\) && \(\s*<LongRunDisclosure companyId=\{c\.id\}/);
+    // "+N more in Reference" lands on the break list it promises, not the top of the profile.
+    expect(drawer).toMatch(/anchor=\{state\.anchor === "breaks" \? "breaks" : null\}/);
+    expect(drawer).toMatch(/state\.section === "profile" && state\.anchor/);
+    expect(drawer).toMatch(/data-reference-body/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/api\.openCompany\(f\.companyId, "breaks"\)/);
+    expect(drawer).toMatch(/id=\{`about-\$\{s\.id\}`\}/);
+    expect(drawer).toMatch(/state\.section === "about" && state\.aboutEntry \? body\.querySelector<HTMLElement>\(`#about-\$\{state\.aboutEntry\}`\)/);
+    const lr = read("components/kbeauty/LongRunDisclosure.tsx");
+    // The same lazily fetched payload as the card (one query key), and a link back to the card that closes the drawer.
+    expect(lr).toMatch(/useCompanyHistory\(companyId\)/);
+    expect(lr).toMatch(/<div id=\{PROFILE_ANCHOR_ID\.breaks\} ref=\{breaksRef\}[^>]*>\s*<p className="font-semibold text-text">Declared breaks, in date order<\/p>/);
+    expect(lr).toMatch(/if \(anchor === "breaks" && breaksRef\.current\) scrollBodyTo\(breaksRef\.current\)/);
+    expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
+  });
+
+  it("opens from a name — or a section's \"How this is counted\" link — with a real button that does not also fire the row's click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(3);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(3);
+  });
+
+  it("links every Release 2 section to its definitions in About the data", () => {
+    for (const f of ["ExportsBreadth.tsx", "ExportsUnitValue.tsx", "ShelfConcentration.tsx", "CompanyShelf.tsx", "CompanyConcentration.tsx"]) {
+      expect(read(`components/kbeauty/${f}`), f).toMatch(/<AboutLink entry="signals"/);
+    }
   });
 
   it("is reachable from company and brand names on every shelf view and the lede", () => {
@@ -289,8 +346,8 @@ describe("the drawer's wiring", () => {
 /* ── About the data ──────────────────────────────────────────────────── */
 
 describe("About the data", () => {
-  it("has one entry per source, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue"]);
+  it("has one entry per source, then the readings derived from them, each with what it measures, its cadence and lag, and its limits", () => {
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -395,6 +452,38 @@ describe("About the data", () => {
     expect(limits).toContain("not the Bank of Korea's fixing");
   });
 
+  /** The 10-year view's entry, restated from companyHistory/*.ts and companyHistoryFold.ts: each fact pinned. */
+  it("states the company histories as the records and the fold have them", () => {
+    const h = ABOUT_THE_DATA.find((s) => s.id === "history")!;
+    // Link classes: the fold's own words, every class, in order.
+    expect(HISTORY_LINK_CLASSES.map((c) => c.id)).toEqual(["shipment", "market", "proxy", "none"]);
+    for (const c of HISTORY_LINK_CLASSES) expect(c.text, c.id).toBe(LINK_NOTE[c.id]);
+    for (const c of HISTORY_LINK_CLASSES.filter((x) => x.id !== "none")) expect(h.limits, c.id).toContain(`${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`);
+    expect(h.measures).toContain("shipment, market, proxy or none");
+    expect(h.feeds).toContain("Companies › 10-year view");
+    expect(h.feeds).toContain(COMPANY_HISTORIES.map((r) => r.name.replace(" Corp", "")).slice(0, 2).join(", "));
+    // Review date, from the records.
+    const reviewed = Object.fromEntries(COMPANY_HISTORIES.map((r) => [r.companyId, r.reviewed]));
+    expect(reviewed).toEqual({ amorepacific: "2026-10-03", "lg-hnh": "2026-10-03", cosmax: "2026-10-02", "kolmar-korea": "2026-10-03" });
+    expect(h.cadence).toContain("figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02)");
+    // The bases each record declares.
+    const bases = new Set(COMPANY_HISTORIES.flatMap((r) => r.series.map((x) => x.basis)));
+    expect(bases).toEqual(new Set(["parent_separate", "dart_consolidated", "ir", "pre_ifrs15"]));
+    for (const w of ["separate (별도) note", "consolidated DART note", "IR deck's regions", "before IFRS 15"]) expect(h.measures).toContain(w);
+    // The rule's thresholds, from the constants.
+    expect(SMALL_LINE_KRW_MN_PER_MONTH).toBe(1000);
+    expect(h.limits.join(" ")).toContain("₩1bn a month, ₩3bn a quarter");
+    expect(h.limits.join(" ")).toContain(`daily closes from ${FX_HISTORY_FROM}`);
+    expect(h.limits.join(" ")).toContain("at least 15 closes a month");
+    // Only LG H&H's note states its regions' basis.
+    const stated = COMPANY_HISTORIES.filter((r) => r.views.some((v) => /\(stated in the filing\)/.test(v.chip))).map((r) => r.companyId);
+    expect(stated).toEqual(["lg-hnh"]);
+    expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
+    // Never a promise of ten years of comparisons; the extension is not run.
+    expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
+    expect(h.cadence).toContain("The bank has not been extended back to January 2015.");
+  });
+
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {
     const s2 = ABOUT_THE_DATA.find((s) => s.id === "silicon2")!;
     expect(s2.limits.join(" ")).toMatch(/not an Amazon rank and not market share/);
@@ -404,5 +493,41 @@ describe("About the data", () => {
   it("makes no composite score and no forecast", () => {
     const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
+  });
+});
+
+// ─── Release 2: the Derived signals entry ───────────────────────────────────
+
+import { DERIVED_SIGNALS } from "../aboutData";
+import { bannedIn } from "../signalsText";
+
+describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
+  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits].join(" ");
+
+  it("reads every threshold from the constant that decides it", () => {
+    expect(DERIVED_SIGNALS.id).toBe("signals");
+    for (const s of ["above +1%", "$1mn a month", "11 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "more than 0.5%", "at least 14 days", "under 80%", "3 or more days behind", "at least 4 days read", "within 2.5 slots", "within 1 slot", "37 days of collection", "7 days to the newest read day", "last 30 days"]) {
+      expect(all, s).toContain(s);
+    }
+  });
+
+  it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
+    expect(all).toContain("Who holds the K-beauty shelf reads calendar windows");
+    expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
+  });
+
+  it("is the drawer's last entry, and uses no banned word", () => {
+    expect(ABOUT_THE_DATA.at(-1)).toBe(DERIVED_SIGNALS);
+    expect(bannedIn(all)).toEqual([]);
+    expect(all).not.toMatch(/sustainab/i);
+  });
+
+  it("opens from a section's link at its entry; the drawer's own About button asks for no entry", () => {
+    const s = run([{ type: "open_about", entry: "signals" }]);
+    expect(s).toMatchObject({ open: true, section: "about", aboutEntry: "signals" });
+    expect(referenceReducer(s, { type: "section", section: "about" }).aboutEntry).toBeNull();
+    // Closing and reopening from the header keeps where the reader was.
+    const reopened = referenceReducer(referenceReducer(s, { type: "close" }), { type: "open" });
+    expect(reopened).toEqual(s);
   });
 });

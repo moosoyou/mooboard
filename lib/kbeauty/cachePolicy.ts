@@ -159,3 +159,25 @@ export function companiesCacheControl(nowMs: number, kind: "complete" | "exports
  * fifteen-minute policy.
  */
 export const COMPANIES_ASOF_PAST_CACHE_CONTROL = "public, s-maxage=86400, stale-while-revalidate=86400";
+
+/**
+ * Edge cache for /api/kbeauty/company-history (the ten-year view, one company
+ * per request). Its inputs change rarely: declared filings (by commit), a
+ * customs bank that gains a month around the 15th, and USD/KRW quarter
+ * averages that are final once a quarter ends. So:
+ *
+ *  · complete — every compared quarter's market read: six hours fresh and an
+ *    hour stale-while-revalidate, as the trade route's current feed;
+ *  · partial — any export month unread (a backfill in progress, a market not
+ *    yet in the bank), a USD/KRW read that failed, or the store not read:
+ *    the trade route's fifteen minutes, so the run that banks the missing
+ *    partners shows within the quarter hour;
+ *  · failed — the fold or the route threw: never stored anywhere.
+ */
+export const COMPANY_HISTORY_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=3600";
+export const COMPANY_HISTORY_PARTIAL_CACHE_CONTROL = TRADE_EMPTY_CACHE_CONTROL;
+export const COMPANY_HISTORY_FAILED_CACHE_CONTROL = "no-store";
+
+export function companyHistoryCacheControl(kind: "complete" | "partial"): string {
+  return kind === "complete" ? COMPANY_HISTORY_CACHE_CONTROL : COMPANY_HISTORY_PARTIAL_CACHE_CONTROL;
+}

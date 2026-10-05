@@ -106,6 +106,14 @@ export interface BackdropDay {
   kt: number;
   /** Slots with no title yet; their brand is unknowable. */
   bare: number;
+  /**
+   * The best (lowest) rank held by a bare slot that day; null when no slot was
+   * bare. Exported from the fold's own per-day minimum (the one rule 4 reads),
+   * so a window read elsewhere — a company's 30 days — can test the same
+   * bound: a listing that outranked `bareBest` on every day it is weighed over
+   * cannot be out-weighed by a listing the ladder did not title.
+   */
+  bareBest: number | null;
   /** Attributed slots among ranks 1–30. Exact only when `top30Complete`. */
   k30: number;
   /** Bare slots among ranks 1–30 — the reason `top30Complete` is false. */
@@ -448,7 +456,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
         li.title ??= title;
       }
       bareDay.set(d, minBare);
-      backdrop[m].push({ date: d, k, kt, bare, k30, bare30, top30Complete: bare30 === 0, owners: ownersToday });
+      backdrop[m].push({ date: d, k, kt, bare, bareBest: minBare === Infinity ? null : minBare, k30, bare30, top30Complete: bare30 === 0, owners: ownersToday });
     });
   }
 

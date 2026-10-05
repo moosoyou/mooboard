@@ -1,4 +1,4 @@
-import type { CompanyKind } from "./companyDrivers";
+import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, RevenueLine } from "./companyDrivers";
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
@@ -100,6 +100,15 @@ const moved = (g: number) => {
 export function andList(xs: string[]): string {
   if (xs.length <= 1) return xs.join("");
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+/**
+ * Ends a sentence once. Many registered names already end in a full stop
+ * ("GOODAI GLOBAL INC.", "VT Co.", "The Founders Inc."), and a sentence that
+ * closes on one must not print two.
+ */
+export function stop(s: string): string {
+  return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
 /** Region names that read with "the" in a sentence ("exports to the United States"). */
@@ -596,4 +605,238 @@ export function sparkGeometry(stock: (number | null)[], index: (number | null)[]
     return v == null ? null : y(v);
   };
   return { stock: path(stock), index: index ? path(index) : null, y100: y(100), end: { x: x(n - 1), stockY: lastOf(stock), indexY: lastOf(index) } };
+}
+
+// ─── The 10-year link (Release 3) ───────────────────────────────────────────
+
+/**
+ * The words beside a driver card's "10-year view →": what the card compares.
+ * An ODM's lines are its Korea parent's, set against Korea's total cosmetics
+ * exports to the World (it never discloses destinations), so "the regions it
+ * maps to" would promise regions its card does not have.
+ */
+export function historyLinkText(kind: CompanyKind): string {
+  return kind === "odm"
+    ? "the Korea parent’s lines, quarter by quarter, against Korea’s total cosmetics exports to the World"
+    : "each disclosed line, quarter by quarter, against Korea’s exports to the regions it maps to";
+}
+
+// ─── Concentration as filed (Release 2) ─────────────────────────────────────
+
+/**
+ * The driver card's "Concentration" block: the largest customer (or top three
+ * or five, or the ¶34 statement) and the largest disclosed region line, each
+ * as filed for one period pair, with a neutral 0–100% bar and a tick for the
+ * prior period. NEUTRAL BY RULE: a high share is not a data caution, so never
+ * amber, and not a movement, so never green or red — and no column in the
+ * table, no Overview presence, no sort across companies.
+ */
+export interface ConcentrationLine {
+  text: string;
+  /** "Not recorded" lines print faint. */
+  faint: boolean;
+  /** The current share, 0–1, for the bar; null with no figure. */
+  bar: number | null;
+  /** The prior period's share, 0–1, for the tick; null when none was disclosed. */
+  tick: number | null;
+  /** Arithmetic for each derived %, for the tooltip. */
+  derived: string[];
+  /** Notes and sources, one per line, for the tooltip. */
+  title: string;
+  /** What the bar is a share of, for its accessible name: "revenue", or "revenue before eliminations". */
+  barOf?: string;
+  tone: "neutral";
+}
+
+export interface ConcentrationRows {
+  customers: ConcentrationLine;
+  region: ConcentrationLine;
+  /** The footnote on the 10% rule, printed once under the block. */
+  footnote: string;
+}
+
+export const TEN_PCT_FOOTNOTE =
+  "The notes must disclose a customer at 10% of revenue or more (K-IFRS 1108, IFRS 8 ¶34), and seldom name it; the business section sometimes names smaller ones or gives a top-three or top-five share. 'No customer at 10% or more' means none that large, not none.";
+
+const MEASURE_HEAD: Record<CustomerMeasure, string> = {
+  largest: "Largest customer",
+  largest_named: "Largest named customer",
+  top3: "Top three customers",
+  top5: "Top five customers",
+  each_at_10pct: "Customers at 10% or more",
+};
+
+/** "35.7%", "about 24.5%". One decimal, as the filings print most of them. */
+function customerPct(f: CustomerFigure): string {
+  // Half up on the decimal as written: 15.95 is 16.0, not the 15.9 a binary toFixed gives.
+  return `${f.approximate ? "about " : ""}${(Math.round(f.pct! * 10 + 1e-9) / 10).toFixed(1)}%`;
+}
+
+/** One customer, not a top-N: its name can be printed. */
+const ONE_CUSTOMER = (m: CustomerMeasure) => m === "largest" || m === "largest_named";
+
+function whoText(f: CustomerFigure, measure: CustomerMeasure): string {
+  if (!f.named?.length) return "unnamed";
+  return ONE_CUSTOMER(measure) && f.named.length === 1 ? f.named[0] : "named in the filing";
+}
+
+function priorClause(c: CustomerConcentration): string {
+  const p = c.prior;
+  if (p.state === "value") return `; ${p.period}: ${customerPct(p)}${p.named?.length && ONE_CUSTOMER(c.measure) ? ` (${whoText(p, c.measure)})` : ""}`;
+  if (p.state === "below_threshold") return `; none at 10% or more in ${p.period}`;
+  return "";
+}
+
+/** The customer line, from the declared field. */
+export function customerLine(c: CustomerConcentration): ConcentrationLine {
+  const f = c.current;
+  const derived = [f, c.prior].filter((x) => x.how === "derived" || (x.how === "stated" && x.derived)).map((x) => `${x.period}: ${x.derived}`);
+  const title = [
+    ...(f.named && f.named.length > 1 ? [`${f.period}: ${f.named.join(", ")}`] : []),
+    ...(c.prior.named && c.prior.named.length > 1 ? [`${c.prior.period}: ${c.prior.named.join(", ")}`] : []),
+    ...c.notes,
+    ...c.sources.map((s) => `Source: ${s.what} — ${s.where ?? s.url}`),
+  ].join("\n");
+  const tick = c.prior.state === "value" && c.prior.pct != null ? c.prior.pct / 100 : null;
+  if (f.state === "value") {
+    const derivedMark = f.how === "derived" ? ", derived" : "";
+    return {
+      text: `${MEASURE_HEAD[c.measure]}: ${customerPct(f)} of revenue, ${f.period} (${c.basis}, ${whoText(f, c.measure)}${derivedMark})${priorClause(c)}`,
+      faint: false,
+      bar: f.pct! / 100,
+      tick,
+      derived,
+      title,
+      tone: "neutral",
+    };
+  }
+  if (f.state === "below_threshold") {
+    const prior = c.prior.state === "below_threshold" ? `; ${c.prior.period} likewise` : priorClause(c);
+    return {
+      text: `No customer at 10% of revenue or more is disclosed (${f.period}${c.basis === "parent" ? ", parent" : ""})${prior}`,
+      faint: false,
+      bar: null,
+      tick,
+      derived,
+      title,
+      tone: "neutral",
+    };
+  }
+  return { text: "Customers: not recorded", faint: true, bar: null, tick: null, derived, title, tone: "neutral" };
+}
+
+/**
+ * The largest disclosed line's share of revenue, current against prior, with
+ * the export-linked share, the share compared only via a proxy, and the
+ * compared share (the mix's coverage). Each company's own taxonomy: a region,
+ * an entity or a channel, as filed — so it is never compared across companies.
+ *
+ * EXPORT-LINKED is the driver's own declaration (RevenueLine.exportLinked),
+ * the flag the revenue table reads, so the two never disagree: it counts a
+ * line that is exported but has no comparator (Silicon2's Canada and Other
+ * countries, d'Alba's Canada — "no comparator" in the table) as well as every
+ * region-mapped one. It can therefore exceed "compared", and that gap is the
+ * clause's information. A PROXY line is not counted: an ODM's Korea parent
+ * books mostly domestic sales to brand owners (Genic about 92% in Korea,
+ * Kolmar more than 92%), and is compared with World exports only because where
+ * its customers ship onward is not disclosed. Counting it would print Genic
+ * "export-linked 100%"; it gets its own clause instead.
+ *
+ * BASIS. Lines are consolidated unless the driver says otherwise
+ * (`linesBasis`); VT's are the parent's own revenue, so its shares say
+ * "parent revenue" beside a customer line that may be consolidated.
+ *
+ * An ODM's lines are legal entities and plants, not regions, so its largest
+ * line is the "largest disclosed line".
+ *
+ * ONE BASIS WITH THE REVENUE BAR. Where a line is negative in a period (an
+ * inter-segment elimination, a consolidation adjustment), every share of that
+ * period is of the positive lines' gross sum, "before eliminations" — exactly
+ * what the card's revenue bar draws (`mixBar`). A parent's separate revenue
+ * includes its sales to its own subsidiaries, which only the elimination line
+ * removes: Cosmax's parent ÷ consolidated revenue printed "64%" beside the
+ * bar's 56%, a gross numerator over a net denominator. The compared share
+ * follows, so the line never mixes the two bases.
+ *
+ * PERIODS. The shares after the largest line are the current period's, and
+ * say so; the compared share also prints the prior period's, which is the
+ * share the identity's "Covers x% of {prior} revenue" states (the comparison
+ * weights by the prior period), so the card never shows two unlabelled
+ * "compared" shares. That bracket is ALWAYS the identity's figure
+ * (`fold.mix.coverage.prior`, of reported revenue): on the bar's gross basis it
+ * read "H1 2025 55%" beside Cosmax's "Covers 65% of H1 2025 revenue" — two
+ * H1 2025 compared shares on one card. Where the line's own shares are before
+ * eliminations, the bracket says its basis in the identity's own words
+ * ("65% of H1 2025 revenue"), so the two bases are never read as one.
+ */
+export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine {
+  if (d.regionalSplit === "not_disclosed") {
+    return { text: "No regional split disclosed", faint: true, bar: null, tick: null, derived: [], title: "", tone: "neutral" };
+  }
+  const pos = d.lines.filter((l) => l.current > 0);
+  const top = [...pos].sort((a, b) => b.current - a.current || d.lines.indexOf(a) - d.lines.indexOf(b))[0];
+  const negIn = (which: "current" | "prior") => d.lines.filter((l) => l[which] < 0);
+  const gross = (which: "current" | "prior") => (negIn(which).length ? d.lines.filter((l) => l[which] > 0).reduce((s, l) => s + l[which], 0) : d.total[which]);
+  const elim = negIn("current");
+  const base = gross("current");
+  const basePrior = gross("prior");
+  const share = top.current / base;
+  const prior = top.prior > 0 && basePrior > 0 ? top.prior / basePrior : null;
+  const shareOf = (keep: (l: RevenueLine) => boolean) => d.lines.filter((l) => keep(l) && l.current > 0).reduce((s, l) => s + l.current, 0) / base;
+  const linked = shareOf((l) => l.exportLinked && l.mapping !== "proxy");
+  const hasProxy = d.lines.some((l) => l.mapping === "proxy");
+  const proxy = shareOf((l) => l.mapping === "proxy");
+  const compared = fold?.mix ? (elim.length ? mixBar(fold, "current").comparedShare : fold.mix.coverage.current) : null;
+  // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads.
+  const comparedPrior = fold?.mix ? fold.mix.coverage.prior : null;
+  const pct0 = (x: number) => `${Math.round(x * 100)}%`;
+  const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
+  const revenue = `${d.linesBasis === "parent" ? "parent revenue" : "revenue"}${elim.length ? " before eliminations" : ""}`;
+  const shares = [
+    // "export-linked 0%" beside an ODM would read as "exports nothing"; its
+    // link is the proxy clause, so a zero is left out where a proxy line exists.
+    ...(linked > 0 || !hasProxy ? [`export-linked ${pct0(linked)}`] : []),
+    ...(hasProxy ? [`compared via a proxy ${pct0(proxy)}`] : []),
+    ...(compared != null
+      ? [
+          `compared ${pct0(compared)}${
+            comparedPrior == null ? "" : elim.length ? ` (${pct0(comparedPrior)} of ${d.prior.label} revenue)` : ` (${d.prior.label} ${pct0(comparedPrior)})`
+          }`,
+        ]
+      : []),
+  ];
+  const parts = [
+    `${head}: ${shortLineLabel(top.label)} ${pct0(share)} of ${d.current.label} ${revenue}${prior != null ? ` (${d.prior.label} ${pct0(prior)})` : ""}`,
+    ...shares.map((x, i) => (i === 0 ? `${d.current.label}: ${x}` : x)),
+  ];
+  const titleParts = [
+    `${top.label}.`,
+    ...(d.linesBasis === "parent" ? ["Parent (separate) basis: shares of the parent company's own revenue, not consolidated revenue."] : []),
+    ...(elim.length
+      ? [
+          `Before eliminations: shares of the positive lines' gross sum, as the revenue bar draws them; ${andList(elim.map((l) => shortLineLabel(l.label).toLowerCase()))} (${krwMn(elim.reduce((t, l) => t + l.current, 0))}) cannot be a share. A line that includes sales inside the group (a parent's sales to its own subsidiaries) is gross of what that line removes, so its share of consolidated revenue would overstate it.`,
+        ]
+      : []),
+    "Export-linked: overseas lines Korean exports can feed, as the revenue table declares them — mapped to an export region or exported with no comparator.",
+    ...(hasProxy
+      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
+      : []),
+    elim.length
+      ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.prior.label} revenue after eliminations, the period and basis the comparison weights by (the identity's "Covers").`
+      : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
+  ];
+  return {
+    text: parts.join(" · "),
+    faint: false,
+    bar: share,
+    tick: prior,
+    derived: top.derived ? [`${shortLineLabel(top.label)}: ${top.derived}`] : [],
+    title: titleParts.join(" "),
+    barOf: revenue,
+    tone: "neutral",
+  };
+}
+
+export function concentrationRows(d: CompanyDriver, fold: CompanyFold | null): ConcentrationRows {
+  return { customers: customerLine(d.customers), region: regionLine(d, fold), footnote: TEN_PCT_FOOTNOTE };
 }

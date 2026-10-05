@@ -1,5 +1,12 @@
-import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
-import { EXPORT_GUARDRAILS } from "./trade";
+import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
+import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
+import { EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS } from "./tradeBreadth";
+import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
+import { FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
+import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
+import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
+import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS } from "./marketplaces";
 import { NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
@@ -21,13 +28,15 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
  * the code does. No new claims: a limit nobody measured is not written here.
  *
  * The company revenue entry restates the headers and records of
- * companyDrivers.ts and companyFold.ts. Its facts (14 names, the periods, the
+ * companyDrivers.ts and companyFold.ts; the company history entry, those of
+ * companyHistory/*.ts and companyHistoryFold.ts (its link classes are the
+ * fold's LINK_NOTE, word for word, pinned by the test). Its facts (14 names, the periods, the
  * review date, the filing dates read off the DART receipt numbers) are
  * written as text rather than imported, because the declared dataset is
  * server-side and large; reference.test.ts pins each one to the records.
  */
 
-export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue";
+export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
 
 export interface DataSourceNote {
   id: DataSourceId;
@@ -56,6 +65,28 @@ function ladderSentence(): string {
   return parts.join("; ");
 }
 
+/**
+ * The 10-year view's link classes — what a line's revenue IS, relative to
+ * Korea Customs exports. The same words as companyHistoryFold.LINK_NOTE
+ * (pinned equal by reference.test.ts): written here, not imported, because
+ * the fold's module pulls the Companies records into the browser bundle.
+ */
+export const HISTORY_LINK_CLASSES: readonly { id: "shipment" | "market" | "proxy" | "none"; text: string }[] = [
+  {
+    id: "shipment",
+    text: "A Korean entity's own revenue that its geographic note books outside Korea, set against Korea's exports to the same places: both are mostly goods leaving Korea, but the line includes sales to the company's own overseas subsidiaries (and whatever services or royalties the filing books there), and the customs figure every other exporter.",
+  },
+  {
+    id: "market",
+    text: "The group's revenue in the region, set against Korea's exports into it: the line includes output made abroad, and the customs figure every other Korean exporter.",
+  },
+  {
+    id: "proxy",
+    text: "Where the line's sales finally go abroad is not disclosed — most of it goes to Korean brand owners who do the exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
+  },
+  { id: "none", text: "No export comparison." },
+];
+
 /** Lanes the collector reads a day: one per node × marketplace path. */
 export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths).length, 0);
 
@@ -63,7 +94,8 @@ export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths)
  *  the server-only store; pinned equal by the test). */
 export const SHELF_HISTORY_WINDOW_DAYS = 180;
 
-export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
+/** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */
+const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
@@ -168,4 +200,72 @@ export const ABOUT_THE_DATA: readonly DataSourceNote[] = [
       "A comparison whose destinations were not all read for every month, or whose USD/KRW average is missing, is withheld and named, never estimated. The quarter-so-far figure is a market reading at the latest disclosed mix, not a revenue estimate.",
     ],
   },
+  {
+    id: "history",
+    name: "Company history (the 10-year view)",
+    feeds: "Companies › 10-year view — Amorepacific, LG H&H, Cosmax and Kolmar Korea; their profiles' Long-run disclosure",
+    measures:
+      "Revenue by region as each of the four files it, quarter by quarter from as early as 2014, on every basis it discloses — one basis per chart, never spliced: the parent company's separate (별도) note, the consolidated DART note, the IR deck's regions (Amorepacific, from 1Q23), and LG H&H's consolidated note before IFRS 15 as a run of its own. " +
+      "Second to fourth quarters are derived from cumulative figures where only those are printed; every point is tagged printed, derived or restated and links its filing. " +
+      "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
+      "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
+    cadence:
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
+      "The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The bank has not been extended back to January 2015.",
+    limits: [
+      ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
+      "The like-for-like rule: a quarter's comparison is withheld when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +
+        `or when the year-earlier quarter is under the small-base bar (${SMALL_LINE_LABEL} a month, ₩${(SMALL_LINE_KRW_MN_PER_MONTH * 3) / 1000}bn a quarter). The trailing measure applies the rule to all eight of its quarters.`,
+      "A withheld quarter is a gap on the chart. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed beside it, and the as-filed rate stays in the table. A quarter withheld only for its small year-earlier base is a gap with a neutral tick, counted apart: no rate, but not a break.",
+      "A market is withheld when any member month of either window was not read, and the comparison with it; a quarter whose windows start before the customs bank is outside the span and not counted — whether or not the bank could be read.",
+      `USD at each quarter's own average USD/KRW (${FX_SYMBOL} daily closes from ${FX_HISTORY_FROM}, under the rules of the price entry: at least ${MIN_CLOSES_PER_MONTH} closes a month, a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median dropped). A quarter whose average is withheld keeps its KRW rate and loses the USD one; a trailing year sums quarterly USD.`,
+      "None of the four discloses a category split by region, so every market is all cosmetics; of their geographic notes, only LG H&H's states that regions follow customer location.",
+      "An ODM's lines (Cosmax, Kolmar Korea) are set against exports to the World only: where their customers export is not disclosed, so no single-region comparison is ever drawn.",
+      "The counts on each card — like-for-like quarters, and how many of them the line was above its market — are plain counts: no ranking, correlation, regression or blended figure.",
+    ],
+  },
 ];
+
+const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
+
+/**
+ * Release 2's "Derived signals" entry — every definition, threshold and guard
+ * behind Breadth and concentration, Volume and unit value, Who holds the
+ * K-beauty shelf, On Amazon · last 30 days and Concentration, READ FROM THE
+ * CONSTANTS that decide them, so the memo cannot drift from the code.
+ *
+ * Listed last in ABOUT_THE_DATA, after the sources it reads; each section's
+ * "How this is counted →" link opens the drawer at this entry
+ * (`open_about` in reference.ts).
+ */
+export const DERIVED_SIGNALS: DataSourceNote = {
+  id: "signals",
+  name: "Derived signals",
+  feeds:
+    "Exports — Breadth and concentration, Volume and unit value; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+  measures:
+    `Readings of the data above, recomputed at every read; nothing new is fetched. ` +
+    `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat. ` +
+    "Contributions: each bloc's change over the window in percentage points of World's year-earlier window, plus one residual slot (World minus every bloc drawn), so the bars add up to World's growth exactly. " +
+    `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY). ` +
+    `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier. ` +
+    `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank). ` +
+    "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
+  cadence:
+    "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
+  limits: [
+    `An unread destination is never counted as falling: a bloc with any member unread in either window leaves the count and is named. With fewer than ${MIN_READABLE_SLOTS} slots readable the count prints and no sentence reads it.`,
+    `The largest contributing bloc is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was read; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named bloc's, the sentence gives its pp beside it.`,
+    `Dollars per kilogram is withheld when more than ${pctOf(UNWEIGHED_MAX)} of either window's value was shipped with no weight, and where there is no weight at all; never read for Makeup, Other cosmetics or the total, whose $ per kg is mostly product mix.`,
+    `A shelf lane is read with at least ${MIN_HISTORY_DAYS} days in its window; coverage under ${pctOf(READ_COVERAGE_WARN)} of the days collected, and a newest read ${SHELF_STALE_DAYS} or more days behind the ladder's, are marked in amber.`,
+    `A change between two windows needs at least ${WINDOW_OK_DAYS} days read in each ${SHELF_WINDOW_DAYS}-day window (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day one), no reshuffle between them and bare-slot means within ${BARE_TOLERANCE} slots; within ${FLAT_SLOTS} slot either way it is flat.`,
+    `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days. Each prints its days read.`,
+    "Shelf counts are floors while any slot is untitled; equity-accounted owners are named and never counted; the top listing's share is an upper bound ('≤') only when it outranked every untitled slot on every day.",
+    `'Charted ${INCUMBENCY_DAYS} days or more' opens once a ladder has ${INCUMBENCY_MIN_SPAN} days of collection on that market.`,
+    "Customer shares are as filed: 'none at 10% or more' only where the note says so, otherwise 'not recorded'; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
+    "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
+  ],
+};
+
+/** Every entry the drawer's "About the data" lists, in its order: the sources, then the readings derived from them. */
+export const ABOUT_THE_DATA: readonly DataSourceNote[] = [...SOURCE_NOTES, DERIVED_SIGNALS];

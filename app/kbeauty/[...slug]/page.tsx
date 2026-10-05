@@ -1,8 +1,9 @@
 import { kbeautyStaticSlugs } from "@/lib/kbeauty/routeState";
 
-// Every tab and Shelf view under /kbeauty: /kbeauty/shelf[/today|movement|
-// history|distributor], /kbeauty/exports, /kbeauty/companies and, for
-// maintainers, /kbeauty/unmapped?maint=1. The board is rendered by
+// Every tab and view under /kbeauty: /kbeauty/shelf[/today|movement|
+// history|distributor], /kbeauty/exports, /kbeauty/companies,
+// /kbeauty/companies/history[/amorepacific|lg-hnh|cosmax|kolmar-korea] and,
+// for maintainers, /kbeauty/unmapped?maint=1. The board is rendered by
 // app/kbeauty/layout.tsx and derives the tab and view from the path itself
 // (usePathname + lib/kbeauty/routeState.ts), so this page renders nothing: it
 // only makes each address a real route. The known paths are prerendered.

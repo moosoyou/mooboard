@@ -1,3 +1,4 @@
+import type { DataSourceId } from "./aboutData";
 import { buildIndex, eraCovers, resolveBrand, type UniverseIndex } from "./bridge";
 import type { BrandOwnership, Company, ParentLink, Tier } from "./types";
 
@@ -222,6 +223,13 @@ export function reviewPast(company: Company, today: string): boolean {
 
 export type ReferenceSection = "profile" | "search" | "about";
 
+/**
+ * A place inside a company profile a link can ask for: "breaks" is the
+ * Long-run disclosure's numbered break list, where the 10-year card's
+ * "+N more in Reference" promises the rest of the breaks are.
+ */
+export type ProfileAnchor = "breaks";
+
 export const REFERENCE_SECTIONS: readonly { id: ReferenceSection; label: string }[] = [
   { id: "profile", label: "Company profile" },
   { id: "search", label: "Search the map" },
@@ -236,6 +244,14 @@ export interface ReferenceState {
   brand: string | null;
   query: string;
   filter: MapFilter;
+  /**
+   * The "About the data" entry a "How this is counted →" link asked for, so
+   * the drawer opens scrolled to it and marks it; null when About was opened
+   * from its own section button.
+   */
+  aboutEntry: DataSourceId | null;
+  /** The profile section a link asked for, so the drawer opens scrolled to it; null opens the profile at its top. */
+  anchor: ProfileAnchor | null;
 }
 
 /**
@@ -249,17 +265,20 @@ export const INITIAL_REFERENCE: ReferenceState = {
   brand: null,
   query: "",
   filter: "all",
+  aboutEntry: null,
+  anchor: null,
 };
 
 export type ReferenceTarget =
-  | { section: "profile"; companyId: string; brand?: string }
+  | { section: "profile"; companyId: string; brand?: string; anchor?: ProfileAnchor }
   | { section: "search"; query: string };
 
-/** A company name → its profile. An id the map does not hold searches for it
- *  instead, so the drawer says "no match" rather than opening on nothing. */
-export function targetForCompany(companyId: string, companies: Company[]): ReferenceTarget {
+/** A company name → its profile (at `anchor`, when a link asks for one). An id
+ *  the map does not hold searches for it instead, so the drawer says "no
+ *  match" rather than opening on nothing. */
+export function targetForCompany(companyId: string, companies: Company[], anchor?: ProfileAnchor): ReferenceTarget {
   return companies.some((c) => c.id === companyId)
-    ? { section: "profile", companyId }
+    ? { section: "profile", companyId, ...(anchor ? { anchor } : {}) }
     : { section: "search", query: companyId };
 }
 
@@ -288,11 +307,15 @@ export type ReferenceAction =
   | { type: "query"; query: string }
   | { type: "filter"; filter: MapFilter }
   | { type: "show_company"; companyId: string }
+  | { type: "open_about"; entry: DataSourceId }
   | { type: "close" };
 
 /**
  * The drawer's state machine. Closing keeps the section, company and search,
- * so reopening from the header returns the reader to where they were.
+ * so reopening from the header returns the reader to where they were. It
+ * forgets a profile anchor: the anchor is where a link ASKED to land, not
+ * where the reader left off — kept, the header's Reference reopened LG H&H at
+ * its break list after the reader had scrolled back to the top and closed.
  */
 export function referenceReducer(state: ReferenceState, action: ReferenceAction): ReferenceState {
   switch (action.type) {
@@ -300,21 +323,26 @@ export function referenceReducer(state: ReferenceState, action: ReferenceAction)
       return { ...state, open: true };
     case "open_target": {
       const t = action.target;
-      if (t.section === "profile") return { ...state, open: true, section: "profile", companyId: t.companyId, brand: t.brand ?? null };
+      if (t.section === "profile") return { ...state, open: true, section: "profile", companyId: t.companyId, brand: t.brand ?? null, anchor: t.anchor ?? null };
       // A search opened for a specific name clears the filter, or a brand
       // hidden by "Listed" would read as missing from the map.
       return { ...state, open: true, section: "search", query: t.query, filter: "all" };
     }
     case "show_company":
-      return { ...state, section: "profile", companyId: action.companyId, brand: null };
+      return { ...state, section: "profile", companyId: action.companyId, brand: null, anchor: null };
+    case "open_about":
+      // A section's "How this is counted →" link: About, at the entry that
+      // defines the section's numbers.
+      return { ...state, open: true, section: "about", aboutEntry: action.entry, anchor: null };
     case "section":
-      return { ...state, section: action.section };
+      // Picked from the drawer's own buttons: no entry or anchor was asked for.
+      return { ...state, section: action.section, aboutEntry: null, anchor: null };
     case "query":
       return { ...state, query: action.query };
     case "filter":
       return { ...state, filter: action.filter };
     case "close":
-      return { ...state, open: false };
+      return { ...state, open: false, anchor: null };
   }
 }
 

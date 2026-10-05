@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   BOARD_TABS,
+  COMPANIES_VIEWS,
+  DEFAULT_COMPANIES_VIEW,
+  DEFAULT_HISTORY_COMPANY,
+  HISTORY_COMPANIES,
+  isHistoryCompany,
   DEFAULT_SHELF_VIEW,
   DEFAULT_TAB,
   LATEST_PAIR_VIEWS,
@@ -12,6 +17,9 @@ import {
   SHELF_VIEWS,
   visibleTabs,
 } from "../boardTabs";
+
+import { HISTORY_COMPANIES as FOLD_HISTORY_COMPANIES } from "../companyHistoryFold";
+import { COMPANY_HISTORIES } from "../companyHistory";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8");
@@ -78,6 +86,38 @@ describe("the Shelf tab's views", () => {
   });
 });
 
+describe("the Companies tab's views", () => {
+  it("are Latest period · 10-year view, opening on Latest period — views of one tab, not a new tab", () => {
+    expect(COMPANIES_VIEWS.map((v) => v.label)).toEqual(["Latest period", "10-year view"]);
+    expect(DEFAULT_COMPANIES_VIEW).toBe("latest");
+    expect(BOARD_TABS.map((t) => t.id)).toEqual(["overview", "shelf", "exports", "companies", "unmapped"]);
+  });
+
+  it("give the 10-year view the four declared companies, in the declared order, the same everywhere", () => {
+    expect(HISTORY_COMPANIES.map((c) => c.id)).toEqual(["amorepacific", "lg-hnh", "cosmax", "kolmar-korea"]);
+    expect(DEFAULT_HISTORY_COMPANY).toBe("amorepacific");
+    // The client-light list, the fold's list and the declared records never drift apart.
+    expect(HISTORY_COMPANIES.map((c) => ({ companyId: c.id, name: c.label }))).toEqual(FOLD_HISTORY_COMPANIES);
+    expect(COMPANY_HISTORIES.map((r) => r.companyId)).toEqual(HISTORY_COMPANIES.map((c) => c.id));
+    expect(isHistoryCompany("cosmax")).toBe(true);
+    expect(isHistoryCompany("apr")).toBe(false);
+    expect(isHistoryCompany(undefined)).toBe(false);
+  });
+
+  it("never promise ten years of comparisons: the view's own words say what it spans", () => {
+    const title = COMPANIES_VIEWS.find((v) => v.id === "history")!.title;
+    expect(title).not.toMatch(/10 years|ten years/i);
+  });
+
+  it("render the Latest period table and the 10-year card from one panel", () => {
+    const src = read("components/kbeauty/CompaniesPanel.tsx");
+    expect(src).toMatch(/view === "latest" \? <LatestPeriod [^>]*\/> : <CompanyHistoryView company=\{company\}/);
+    // The four names' driver cards link to their 10-year card.
+    expect(src).toMatch(/isHistoryCompany\(e\.companyId\) && \(/);
+    expect(src).toMatch(/\{\.\.\.companyLink\(e\.companyId\)\}/);
+  });
+});
+
 describe("the maintainers flag", () => {
   it("is ?maint=1 and nothing looser", () => {
     expect(MAINT_PARAM).toBe("maint");
@@ -130,6 +170,7 @@ describe("what the board mounts", () => {
 
   it("mounts a panel for every tab and nothing that left the bar", () => {
     for (const p of ["OverviewPanel", "ShelfPanel", "ExportsPanel", "CompaniesPanel", "UnmappedPanel", "ReferenceDrawer"]) expect(src, p).toContain(`<${p}`);
+    expect(src).toMatch(/<CompaniesPanel view=\{companiesView\} company=\{historyCompany\} viewLink=\{companiesViewLink\} companyLink=\{historyLink\}/);
     expect(src).not.toMatch(/<EquityIndexPanel|<KBeautyUniversePanel/);
   });
 

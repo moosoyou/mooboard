@@ -181,9 +181,15 @@ tape, catalysts).
   care + Sheet masks; a comparison with any destination
   unread is withheld and named, never estimated; and each share price against
   its own exchange index. It replaces the Equity index tab, whose route and
-  fold stay). Every tab and Shelf view is its own address — `/kbeauty`,
+  fold stay. Its **10-year view** reads Amorepacific, LG H&H, Cosmax and Kolmar
+  Korea quarter by quarter: each disclosed revenue line, one disclosure basis
+  per chart, against Korea Customs exports to the regions it maps to, with
+  every quarter a declared acquisition, disposal or restatement touches left
+  as a gap — never adjusted — and the comparison starting where the customs
+  bank allows, 4Q17). Every tab and view is its own address — `/kbeauty`,
   `/kbeauty/shelf[/today|movement|history|distributor]`, `/kbeauty/exports`,
-  `/kbeauty/companies` — so Back and Forward move between them, a link opens
+  `/kbeauty/companies`, `/kbeauty/companies/history[/lg-hnh|cosmax|kolmar-korea]`
+  — so Back and Forward move between them, a link opens
   the exact view and a refresh keeps it (the whole workspace stays noindex). The
   tabs and Shelf views are links, so Cmd/Ctrl-click opens one in a new tab; any
   other address under `/kbeauty` is a 404. The

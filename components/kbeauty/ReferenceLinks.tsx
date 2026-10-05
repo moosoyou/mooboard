@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import type { DataSourceId } from "@/lib/kbeauty/aboutData";
+import type { ProfileAnchor } from "@/lib/kbeauty/reference";
 
 /**
  * Company and brand NAMES that open the Reference drawer.
@@ -25,11 +27,14 @@ import { createContext, useContext, type ReactNode } from "react";
  */
 
 export interface ReferenceApi {
-  openCompany: (companyId: string) => void;
+  /** `anchor` opens the profile scrolled to that section ("breaks": the Long-run disclosure's break list). */
+  openCompany: (companyId: string, anchor?: ProfileAnchor) => void;
   /** `asOf` is the date the name was read on, tried after today. */
   openBrand: (brand: string, asOf?: string) => void;
   /** Whether the map can resolve this brand to an owner. */
   hasBrand: (brand: string, asOf?: string) => boolean;
+  /** "About the data", opened at one entry — a section's "How this is counted →". */
+  openAbout: (entry: DataSourceId) => void;
 }
 
 const ReferenceContext = createContext<ReferenceApi | null>(null);
@@ -107,5 +112,29 @@ export function BrandList({ brands, asOf, className }: { brands: string[]; asOf?
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * "How this is counted →": opens Reference › About the data at the entry
+ * that defines the section's numbers, thresholds and guards. Outside a
+ * provider it renders nothing — a link that cannot open would promise a
+ * definition the reader cannot reach.
+ */
+export function AboutLink({ entry, className = "", children = "How this is counted →" }: { entry: DataSourceId; className?: string; children?: ReactNode }) {
+  const api = useReferenceApi();
+  if (!api) return null;
+  return (
+    <button
+      type="button"
+      className={`${className} ${NAME_LINK} text-label text-text-faint`}
+      title="Open the definitions, thresholds and guards in Reference › About the data"
+      onClick={(e) => {
+        e.stopPropagation();
+        api.openAbout(entry);
+      }}
+    >
+      {children}
+    </button>
   );
 }
