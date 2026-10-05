@@ -326,15 +326,23 @@ const TICK_STEPS = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
 const FALLBACK_STEPS = [4];
 
 /**
- * Clean pp ticks over [lo, hi] (lo ≤ 0 ≤ hi) for an axis drawn at `pxPerPp`:
- * the finest step whose labels, at their own widths, never touch ("+7.5pp" and
- * "+10pp" were 2px apart at 1440 on five ticks), that leaves at most
- * `maxIntervals` intervals (a wide card is not ruled every pp), and that marks
- * a value besides 0 wherever any clear step can.
+ * The labelled pp ticks over [lo, hi] (lo ≤ 0 ≤ hi) for an axis drawn at
+ * `pxPerPp`: the finest step whose labels, at their own widths, never touch
+ * ("+7.5pp" and "+10pp" were 2px apart at 1440 on five ticks), that leaves at
+ * most `maxIntervals` intervals (a wide card is not ruled every pp), and that
+ * marks a value besides 0 wherever the range reaches the finest step (½pp).
  *
  * Spaced by each label's width, not by one fixed gap: a 48px floor sized for
  * "+7.5pp" refused "0 +5pp" at 42px apart on a phone (they need 23px), and the
  * next step, 10, fell outside a −4.1 to +8.2pp range — the axis read "0" alone.
+ *
+ * In order: 0 labelled beside a scale tick; else 0's label is dropped and the
+ * scale kept — both sides, else the wider side alone. At 320px the track keeps
+ * about 50px for the bars (46px each side holds the bars' own pp), so "0" and
+ * "+5pp" (22.5px apart at the least) fit no clean step: Skincare over 12
+ * months and Sheet masks over 3 months read "0" alone. The zero rule is drawn
+ * in every row, so a missing "0" loses nothing a missing scale does. 0 is in
+ * the result exactly when it is labelled.
  */
 export function contributionTicks(lo: number, hi: number, pxPerPp: number, maxIntervals = 5): number[] {
   const at = (step: number) => {
@@ -342,13 +350,20 @@ export function contributionTicks(lo: number, hi: number, pxPerPp: number, maxIn
     for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9; i++) out.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
     return out;
   };
-  const clear = (steps: number[]) =>
-    steps
-      .filter((s) => (hi - lo) / s <= maxIntervals)
-      .map(at)
-      .filter((t) => t.every((x, i) => i === 0 || tickLabelsClear(t[i - 1], x, pxPerPp)));
-  const main = clear(TICK_STEPS);
-  return main.find((t) => t.length >= 2) ?? clear(FALLBACK_STEPS).find((t) => t.length >= 2) ?? main[0] ?? [0];
+  const clear = (t: number[]) => t.every((x, i) => i === 0 || tickLabelsClear(t[i - 1], x, pxPerPp));
+  /** The finest step, clean steps before a step of 4, whose ticks — shaped by `pick` — number at least `min` and all clear. */
+  const finest = (pick: (t: number[]) => number[], min: number) => {
+    for (const steps of [TICK_STEPS, FALLBACK_STEPS])
+      for (const s of steps) {
+        if ((hi - lo) / s > maxIntervals) continue;
+        const t = pick(at(s));
+        if (t.length >= min && clear(t)) return t;
+      }
+    return null;
+  };
+  const scaleOnly = (t: number[]) => t.filter((x) => x !== 0);
+  const widerSide = (t: number[]) => t.filter((x) => (hi >= -lo ? x > 0 : x < 0));
+  return finest((t) => t, 2) ?? finest(scaleOnly, 1) ?? finest(widerSide, 1) ?? [0];
 }
 
 /**

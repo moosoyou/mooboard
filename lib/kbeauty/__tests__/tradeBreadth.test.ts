@@ -367,7 +367,8 @@ describe("the contribution axis", () => {
     for (const k of [4, 9, 15, 22, 35, 60, 140])
       for (const [lo, hi] of [[0, 11.8], [-4, 24], [-0.7, 1.1], [-40, 60]] as const) {
         const t = contributionTicks(lo, hi, k);
-        expect(t, `${k} ${lo}..${hi}`).toContain(0);
+        // A scale besides 0, always ("0" gives way where only it would fit: −0.7 to +1.1pp at 4px a pp reads "+1pp").
+        expect(t.some((x) => x !== 0), `${k} ${lo}..${hi}: ${t}`).toBe(true);
         expect(clearAll(t, k), `${k} ${lo}..${hi}: ${t}`).toBe(true);
         expect(t.length, `${k} ${lo}..${hi}`).toBeLessThanOrEqual(6);
         for (const x of t) expect(x >= lo - 1e-9 && x <= hi + 1e-9, `${x} in ${lo}..${hi}`).toBe(true);
@@ -393,7 +394,41 @@ describe("the contribution axis", () => {
           const at = `${tw}px ${lo}..${hi}: ${t.join(" ")}`;
           expect(clearAll(t, k), at).toBe(true);
           expect(t.length, at).toBeLessThanOrEqual(6);
-          if (Math.max(-lo, hi) >= 0.5) expect(t.length, at).toBeGreaterThanOrEqual(2);
+          if (Math.max(-lo, hi) >= 0.5) {
+            expect(t.length, at).toBeGreaterThanOrEqual(2);
+            // From 375 up, 0 keeps its label: it gives way only where nothing else could be marked beside it.
+            expect(t, at).toContain(0);
+          }
+          n++;
+        }
+    expect(n).toBeGreaterThan(10_000);
+  });
+
+  it("marks a scale on a 320px phone too, where '0' gives way to it — the zero rule is in every row", () => {
+    // Live at 320 (a 142px track, about 50px of it for the bars): Skincare over 12 months and Sheet masks over
+    // 3 months read "0" alone — "0" and "+5pp" need 22.5px and had 18 and 20.
+    expect(contributionTicks(-6.1, 7.7, pxPerPp(142, -6.1, 7.7))).toEqual([-5, 5]);
+    expect(contributionTicks(-4.1, 8.2, pxPerPp(142, -4.1, 8.2))).toEqual([5]);
+    // Both sides of 0 where they clear, a step of 4 included; else the wider side alone.
+    expect(contributionTicks(-4.8, 4.8, pxPerPp(142, -4.8, 4.8))).toEqual([-4, 4]);
+    expect(contributionTicks(-15, 15, pxPerPp(142, -15, 15))).toEqual([10]);
+    expect(contributionTicks(-9, 3, pxPerPp(142, -9, 3))).toEqual([-5]);
+    // The same two cards a little wider keep their "0".
+    expect(contributionTicks(-6.1, 7.7, pxPerPp(160, -6.1, 7.7))).toEqual([-5, 0, 5]);
+    expect(contributionTicks(-4.1, 8.2, pxPerPp(160, -4.1, 8.2))).toEqual([0, 5]);
+    // Below half a pp either way there is no clean tick to mark: "0" stays.
+    expect(contributionTicks(-0.3, 0.4, pxPerPp(142, -0.3, 0.4))).toEqual([0]);
+    let n = 0;
+    for (const tw of [120, 142, 160, 175, 185])
+      for (let lo = 0; lo >= -30; lo = Number((lo - 0.3).toFixed(1)))
+        for (let hi = 0; hi <= 30; hi = Number((hi + 0.3).toFixed(1))) {
+          const k = pxPerPp(tw, lo, hi);
+          const t = contributionTicks(lo, hi, k);
+          const at = `${tw}px ${lo}..${hi}: ${t.join(" ")}`;
+          expect(clearAll(t, k), at).toBe(true);
+          expect(t.length, at).toBeLessThanOrEqual(6);
+          for (const x of t) expect(x >= lo - 1e-9 && x <= hi + 1e-9, at).toBe(true);
+          if (Math.max(-lo, hi) >= 0.5) expect(t.some((x) => x !== 0), at).toBe(true);
           n++;
         }
     expect(n).toBeGreaterThan(10_000);

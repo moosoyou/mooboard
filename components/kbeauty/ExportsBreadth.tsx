@@ -426,6 +426,7 @@ function ContributionBars({ c }: { c: Contributions }) {
   const k = tw > 0 ? Math.max(0, tw - leftRes - rightRes) / Math.max(0.5, hi - lo) : 0;
   const x = (v: number) => leftRes + (v - lo) * k;
   // Spaced by each label's width in pixels, not by count: labels never touch, and 0 is never alone where a step fits.
+  // On a 320px phone "0" can give way to the scale ("−5pp  +5pp"); every row still draws the zero rule.
   const ticks = contributionTicks(lo, hi, k);
   const footer = contributionsFooter(c);
   return (
