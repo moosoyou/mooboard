@@ -29,7 +29,7 @@ import {
   topOwnerAsOf,
 } from "./overview";
 import { describeMovement } from "./shelfLede";
-import { breadthText } from "./signalsText";
+import { breadthText, residualBeside } from "./signalsText";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
@@ -136,7 +136,12 @@ export function breadthLine(d: DemandRead | null): { text: string; chip: Quality
   if (b.state !== "ok") return { text: breadthText(b).text, chip };
   if (b.thin) return { text: `Too few destinations read for a breadth reading in ${month}.`, chip };
   const c = d.contributions;
-  const largest = c?.largest && c.world.pct != null ? `; largest contributing bloc: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}` : "";
+  // Rest of world is never the named bloc; its pp follows only when its bar is at least as long (residualBeside).
+  const rw = residualBeside(c);
+  const largest =
+    c?.largest && c.world.pct != null
+      ? `; largest contributing bloc: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)})` : ""}`
+      : "";
   return { text: `Rose in ${b.up} of ${b.of} read destinations (3-month YoY)${largest}`, chip };
 }
 

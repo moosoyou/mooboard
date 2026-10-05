@@ -154,4 +154,19 @@ describe("Release 2 sections — widths", () => {
   it("leaves one space before 'How this is counted →', not a space and a margin", () => {
     for (const f of R2) expect(C(f), f).not.toMatch(/<AboutLink [^>]*className="[^"]*\bml-/);
   });
+  it("keeps a market's date in the Overview Shelf tile on one line ('Japan · 4 / Oct' split it at 375px)", () => {
+    expect(C("OverviewPanel.tsx")).toMatch(/<span className="num whitespace-nowrap text-micro text-text-faint">· \{dayMonthLabel\(m\.latest\.date\)\}<\/span>/);
+  });
+});
+
+describe("Release 2 sections — marks", () => {
+  it("draws the kilograms ring under the $/kg dot, and around it where the two meet (live: China Skincare, both −14%)", () => {
+    const s = C("ExportsUnitValue.tsx");
+    const ring = s.indexOf("<Dot v={r.k}");
+    const dot = s.indexOf("<Dot v={r.p}");
+    expect(ring).toBeGreaterThan(-1);
+    expect(dot).toBeGreaterThan(ring);
+    expect(s).toMatch(/around=\{meets\(r\.k, r\.p, x\)\}/);
+    expect(s).toMatch(/r=\{around \? AROUND_R : 4\}/);
+  });
 });

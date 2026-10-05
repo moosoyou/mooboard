@@ -525,7 +525,13 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
               <tr className={`text-data ${owners ? "border-border/50 @lg:border-b" : "border-b border-border/50 last:border-0"}`}>
                 <th scope="row" className="py-0.5 pr-2 font-normal text-text-dim">
                   {m.label}
-                  {m.latest && top && m.latest.date !== top && <span className="num text-micro text-text-faint"> · {dayMonthLabel(m.latest.date)}</span>}
+                  {/* The date breaks onto its own line as a whole ("Japan · 4 / Oct" split it on a phone). */}
+                  {m.latest && top && m.latest.date !== top && (
+                    <>
+                      {" "}
+                      <span className="num whitespace-nowrap text-micro text-text-faint">· {dayMonthLabel(m.latest.date)}</span>
+                    </>
+                  )}
                 </th>
                 <td className="num py-0.5 pr-2 text-right text-text">
                   {m.latest ? (
