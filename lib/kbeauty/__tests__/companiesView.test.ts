@@ -547,7 +547,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     const cosmax = driverById("cosmax")!;
     const parent = cosmax.lines.find((l) => l.id === "parent")!;
     expect(Math.round((parent.current / cosmax.total.current) * 100)).toBe(64);
-    expect(rows("cosmax").region.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(H1 2025 55%\)$/);
+    expect(rows("cosmax").region.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(65% of H1 2025 revenue\)$/);
     expect(rows("kolmar-korea").region.text).toMatch(/^Largest disclosed line: Korea parent 47% of H1 2026 revenue before eliminations /);
     let checked = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -572,6 +572,32 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(checked).toBeGreaterThanOrEqual(4);
   });
 
+  it("brackets the identity's own 'Covers x%' on every card — an ODM with an elimination line included", () => {
+    // Live, Cosmax read "compared 56% (H1 2025 55%)" — the bar's gross basis — beside "Covers 65% of H1 2025
+    // revenue" and the table's "Korea entity · 65% of H1 2025 revenue": two H1 2025 compared shares, 10pp apart.
+    expect(rows("cosmax").region.text).toContain(" · compared 56% (65% of H1 2025 revenue)");
+    expect(companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold.readsAs!.limit).toContain("Covers 65% of H1 2025 revenue.");
+    let elims = 0;
+    for (const d of COMPANY_DRIVERS) {
+      if (d.regionalSplit === "not_disclosed") continue;
+      const fold = companiesPayload().companies.find((c) => c.companyId === d.companyId)!.fold;
+      if (!fold.mix) continue;
+      const covers = Math.round(fold.mix.coverage.prior * 100);
+      expect(fold.readsAs!.limit, d.companyId).toContain(`Covers ${covers}% of ${d.prior.label} revenue.`);
+      const r = concentrationRows(d, fold).region;
+      if (d.lines.some((l) => l.current < 0)) {
+        // The line's own shares are before eliminations; the bracket says its basis in the identity's words.
+        expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(${covers}% of ${d.prior.label} revenue\\)$`));
+        expect(r.title, d.companyId).toContain(`in brackets their share of ${d.prior.label} revenue after eliminations`);
+        elims++;
+      } else {
+        expect(r.text, d.companyId).toMatch(new RegExp(` · compared ${Math.round(fold.mix.coverage.current * 100)}% \\(${d.prior.label} ${covers}%\\)$`));
+      }
+    }
+    // Cosmax, Cosmecca, Kolmar Korea and C&C International carry an elimination or adjustment line.
+    expect(elims).toBeGreaterThanOrEqual(4);
+  });
+
   it("reads export-linked from each line's own flag, as the revenue table does — Silicon2's Canada and Other countries count", () => {
     const s2 = driverById("silicon2")!;
     // The revenue table calls these two "no comparator": exported, but no export region represents them.
@@ -583,7 +609,8 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(regionLine(s2, null).text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98%");
     expect(rows("silicon2").region.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98% · compared 72% (H1 2025 67%)");
     // d'Alba's Canada (₩8.8bn) is the same case: 72%, beside 70% compared.
-    expect(rows("dalba-global").region.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(H1 2025 \d+%\)$/);
+    // Its shares are before eliminations, so the bracket names its basis: the identity's "Covers 59% of H1 2025 revenue".
+    expect(rows("dalba-global").region.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(59% of H1 2025 revenue\)$/);
   });
 
   it("never prints an export-linked share below the compared share for a company whose lines are regions", () => {

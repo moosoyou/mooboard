@@ -9,7 +9,7 @@ import {
   eventDate,
   eventLines,
   eventWindow,
-  lflRanges,
+  disclosureCount,
   qLabel,
   runSpan,
   sourceParts,
@@ -99,8 +99,7 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
           {v.chip !== basisShort(v.chip) && <p className="text-micro text-text-faint">{v.chip.slice(basisShort(v.chip).length + 3)}</p>}
           <ul className="mt-1 space-y-1">
             {v.lines.map((l) => {
-              const ranges = lflRanges(l.quarters);
-              const c = l.counts.quarter;
+              const count = disclosureCount(l);
               return (
                 <li key={l.id} className="text-text-dim">
                   <span className="text-text">{l.label}</span>{" "}
@@ -109,8 +108,7 @@ function Body({ f, anchor }: { f: NonNullable<ReturnType<typeof useCompanyHistor
                   </span>
                   <span className="block text-micro text-text-faint">
                     {l.comparator.link === "none" ? "No export comparison" : `${l.comparator.link} link, ${l.comparator.mapping} — Korean exports to ${regionsPhrase(l.regions)}`}
-                    {c.n > 0 && ` · like-for-like ${c.lfl} of ${c.n} quarters since ${qLabel(c.since!)}`}
-                    {ranges.length > 0 && `: ${ranges.join(", ")}`}
+                    {count && ` · ${count}`}
                   </span>
                 </li>
               );

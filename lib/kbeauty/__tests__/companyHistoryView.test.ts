@@ -21,6 +21,11 @@ import {
   exportsLegend,
   eventWindow,
   latestPoint,
+  BREAKS_SHOWN,
+  TABLE_WHY_HEADER,
+  TABLE_WHY_TITLE,
+  breakListLink,
+  disclosureCount,
   lflRanges,
   lineEvents,
   listedLines,
@@ -32,6 +37,8 @@ import {
   smallBaseOnly,
   sharePct,
   shareText,
+  smallBaseClause,
+  smallBaseRanges,
   sourceLabel,
   sourceParts,
   statBoxes,
@@ -387,6 +394,45 @@ describe("words", () => {
     expect(ranges.join(", ")).toMatch(/3Q25–2Q26$/);
   });
 
+  it("count and list the small-base quarters apart from the like-for-like ones — never as unexplained missing quarters", () => {
+    // Live, Amorepacific's parent Other read "like-for-like 17 of 35 quarters since 4Q17: 1Q18, 3Q18, …" with the
+    // twelve small-base quarters in neither the count nor the ranges: eighteen quarters read as breaks against six amber ticks.
+    const other = line(AP, "parent_separate", "other");
+    expect(smallBaseRanges(other.quarters)).toEqual(["2Q18", "4Q18–1Q19", "4Q19–1Q20", "3Q20–2Q21", "4Q22", "3Q23", "1Q24"]);
+    const t = disclosureCount(other)!;
+    expect(t).toBe(
+      `like-for-like 17 of 35 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}; 12 on a small base (the year-earlier figure under ₩1bn a month: no rate, not a break): 2Q18, 4Q18–1Q19, 4Q19–1Q20, 3Q20–2Q21, 4Q22, 3Q23, 1Q24`,
+    );
+    // Every quarter in the span is like-for-like, a small base, or one of the breaks — the remainder is the breaks alone.
+    const c = other.counts.quarter;
+    const breaks = other.quarters.filter((p) => p.state === "withheld" && !smallBaseOnly(p)).length;
+    expect(c.lfl + c.small + breaks).toBe(c.n);
+    // A line with no small base says nothing about one, and is otherwise unchanged.
+    const asia = line(AP, "parent_separate", "asia");
+    expect(disclosureCount(asia)).not.toMatch(/small base/);
+    expect(disclosureCount(asia)).toBe(`like-for-like ${asia.counts.quarter.lfl} of ${asia.counts.quarter.n} quarters since 4Q17: ${lflRanges(asia.quarters).join(", ")}`);
+    // The Reference profile prints this count, not its own copy of the like-for-like clause.
+    const disclosure = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/LongRunDisclosure.tsx"), "utf8");
+    expect(disclosure).toMatch(/disclosureCount\(l\)/);
+    expect(disclosure).not.toMatch(/lflRanges/);
+  });
+
+  it("count a listed line's small-base quarters apart too", () => {
+    expect(smallBaseClause(3)).toBe("3 on a small base (the year-earlier figure under ₩1bn a month: no rate, not a break)");
+    let seen = 0;
+    for (const f of ALL)
+      for (const v of f.views)
+        for (const l of v.lines) {
+          const s = listedSummary(l);
+          const c = l.counts.quarter;
+          if (c.small > 0 && c.n > 0) {
+            expect(s, `${f.companyId} ${l.id}`).toContain(`${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)}; ${smallBaseClause(c.small)} · `);
+            seen++;
+          } else expect(s, `${f.companyId} ${l.id}`).not.toMatch(/small base/);
+        }
+    expect(seen).toBeGreaterThanOrEqual(1);
+  });
+
   it("put zero on a tick, whatever the range", () => {
     for (const [lo, hi] of [[-0.3, 0.6], [0.05, 0.4], [-1.5, 1.5], [-0.02, 0.01], [0, 0]]) {
       const t = signedTicks(lo, hi);
@@ -443,6 +489,37 @@ describe("the card's hues", () => {
     expect(chart).toMatch(/\{SMALL_BASE_LEGEND\}/);
     const table = fs.readFileSync(path.join(ROOT, "components/kbeauty/HistoryTable.tsx"), "utf8");
     expect(table).toMatch(/smallBaseOnly\(p\) \? "text-text-faint" : "text-caution"/);
+    // The column holding the small-base rows says so in its header, and its tooltip says which is amber.
+    expect(table).toMatch(/title=\{TABLE_WHY_TITLE\}>\s*\{TABLE_WHY_HEADER\}/);
+    expect(table).not.toMatch(/>Not like-for-like</);
+    expect(TABLE_WHY_HEADER).toBe("Not like-for-like · small base");
+    expect(TABLE_WHY_TITLE).toContain(`Grey: ${SMALL_BASE_LEGEND}.`);
+  });
+
+  it("names the break-list link by its visible words first, at every width (label in name)", () => {
+    // Live: the link read "+6 more in Reference" under an aria-label "Every declared break of LG H&H, with sources,
+    // in Reference" — a voice-control reader saying what they saw matched nothing.
+    expect(breakListLink("LG H&H", 2)).toBeNull();
+    const lg = breakListLink("LG H&H", 8)!;
+    expect(lg.phone).toEqual({ label: "+6 more in Reference", context: " — LG H&H’s declared breaks, with sources" });
+    expect(lg.wide).toEqual({ label: "+4 more in Reference", context: " — LG H&H’s declared breaks, with sources" });
+    expect(breakListLink("Cosmax", 3)!.wide).toEqual({ label: "Every break, with sources, in Reference", context: " — Cosmax’s declared breaks" });
+    for (const f of ALL)
+      for (const v of f.views)
+        for (const l of v.lines) {
+          const n = lineEvents(f, l).length;
+          const m = breakListLink(f.name, n);
+          if (n <= BREAKS_SHOWN.phone) {
+            expect(m, `${f.companyId} ${l.id}`).toBeNull();
+            continue;
+          }
+          for (const w of [m!.phone, m!.wide]) expect(`${w.label}${w.context}`.startsWith(w.label), `${f.companyId} ${l.id}`).toBe(true);
+        }
+    // No aria-label replaces the words; the context is screen-reader text inside each width's span.
+    const breaks = card.slice(card.indexOf("function Breaks("), card.indexOf("function NotCompared("));
+    expect(breaks).not.toMatch(/aria-label=/);
+    expect(breaks).toMatch(/\{more\.phone\.label\}\s*<span className="sr-only">\{more\.phone\.context\}<\/span>/);
+    expect(breaks).toMatch(/\{more\.wide\.label\}\s*<span className="sr-only">\{more\.wide\.context\}<\/span>/);
   });
 
   it("puts blue only on the ticker", () => {

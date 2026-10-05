@@ -217,6 +217,19 @@ export function smallBaseOnly(p: Pick<HistoryPointFold, "state" | "reasons">): b
 /** The legend's words for a neutral small-base tick. */
 export const SMALL_BASE_LEGEND = `small base — the year-earlier figure under ₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month: no rate, not a break`;
 
+/**
+ * "Show the numbers" — the column that says why a quarter has no difference.
+ * It holds the small-base rows as well as the breaks, so its header names both
+ * and its tooltip says which is amber.
+ */
+export const TABLE_WHY_HEADER = "Not like-for-like · small base";
+export const TABLE_WHY_TITLE = `Amber: not like-for-like — a declared break, a quality window or a held figure. Grey: ${SMALL_BASE_LEGEND}. Also: exports or USD/KRW not read, and quarters before the customs bank.`;
+
+/** A count's words for its small-base quarters: "12 on a small base (…: no rate, not a break)". */
+export function smallBaseClause(n: number): string {
+  return `${n} on a small base (the year-earlier figure under ₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month: no rate, not a break)`;
+}
+
 /** Every reason of a point, de-duplicated, joined. */
 export function reasonsText(f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, p: HistoryPointFold): string {
   return [...new Set(p.reasons.map((r) => reasonWords(f, line, r, p.series)))].join("; ");
@@ -575,6 +588,26 @@ export function lineEvents(f: Pick<CompanyHistoryFold, "events">, line: HistoryL
   return f.events.filter((e) => e.lines.some((s) => ids.has(s))).sort((a, b) => withholds(b) - withholds(a) || b.number - a.number);
 }
 
+/** The card shows this many of a line's breaks on a phone, and this many from `md`; the rest are in Reference. */
+export const BREAKS_SHOWN = { phone: 2, wide: 4 } as const;
+
+/**
+ * The words of the card's link to the full break list, at each width: the
+ * visible label, then words for a screen reader that say whose breaks. The
+ * visible label comes FIRST in the accessible name (WCAG 2.5.3, label in
+ * name): an aria-label of other words ("Every declared break of LG H&H…")
+ * meant a voice-control reader saying "click 6 more in Reference" — what the
+ * link reads — matched nothing. Null at a width that shows every break.
+ */
+export function breakListLink(name: string, count: number): { phone: { label: string; context: string }; wide: { label: string; context: string } } | null {
+  if (count <= BREAKS_SHOWN.phone) return null;
+  const more = (n: number) => ({ label: `+${n} more in Reference`, context: ` — ${name}’s declared breaks, with sources` });
+  return {
+    phone: more(count - BREAKS_SHOWN.phone),
+    wide: count > BREAKS_SHOWN.wide ? more(count - BREAKS_SHOWN.wide) : { label: "Every break, with sources, in Reference", context: ` — ${name}’s declared breaks` },
+  };
+}
+
 /** "2024-04-30" · "Sep 2021" · "2025" — an event's date at the precision the filing gives. */
 export function eventDate(e: Pick<HistoryEventFold, "date" | "precision">): string {
   const { from, to } = e.date;
@@ -658,7 +691,8 @@ export function listedSummary(line: HistoryLineFold): string {
   const c = line.counts.quarter;
   const table = "each quarter as filed, with its rate, in the table below";
   if (!line.quarters.some((p) => p.krwMn != null)) return "No disclosed quarter";
-  return c.n ? `${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)} · ${table}` : `No year-on-year quarter yet · ${table}`;
+  // A small base is counted apart, as the card's summary does: "12 of 42" is never read as thirty breaks.
+  return c.n ? `${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)}${c.small > 0 ? `; ${smallBaseClause(c.small)}` : ""} · ${table}` : `No year-on-year quarter yet · ${table}`;
 }
 
 /** Every sentence this module writes for a fold, for the banned-words test. */
@@ -686,6 +720,8 @@ export function viewSentences(f: CompanyHistoryFold): string[] {
       const sh = shareText(l);
       if (sh) out.push(sh);
       out.push(listedSummary(l), exportsLegend(l));
+      const dc = disclosureCount(l);
+      if (dc) out.push(dc);
     }
   for (const e of f.events) out.push(eventDate(e), eventWindow(e));
   return out;
@@ -710,7 +746,33 @@ const IN_SPAN: HistoryPointState[] = ["compared", "withheld", "market_withheld",
 
 /** The like-for-like quarters of a line as ranges: "4Q17–3Q19, 1Q21, 3Q22–2Q26". */
 export function lflRanges(points: HistoryPointFold[]): string[] {
-  const idx = [...new Set(points.filter((p) => Q_RE.test(p.q) && IN_SPAN.includes(p.state) && p.likeForLike).map((p) => qIndex(p.q)))].sort((a, b) => a - b);
+  return quarterRanges(points, (p) => p.likeForLike);
+}
+
+/** The quarters withheld for the small-base bar alone, as ranges — no rate, but not breaks. */
+export function smallBaseRanges(points: HistoryPointFold[]): string[] {
+  return quarterRanges(points, smallBaseOnly);
+}
+
+/**
+ * A line's count for its Long-run disclosure: "like-for-like 17 of 35 quarters
+ * since 4Q17: 1Q18, …; 12 on a small base (…): 1Q21–4Q22, …". The small-base
+ * quarters are counted and listed apart, as the card's summary counts them —
+ * left out of both, the ranges read as eighteen breaks against six amber ticks.
+ */
+export function disclosureCount(line: Pick<HistoryLineFold, "counts" | "quarters">): string | null {
+  const c = line.counts.quarter;
+  if (!c.n) return null;
+  const lfl = lflRanges(line.quarters);
+  const small = c.small > 0 ? smallBaseRanges(line.quarters) : [];
+  return (
+    `like-for-like ${c.lfl} of ${c.n} quarters since ${qLabel(c.since!)}${lfl.length ? `: ${lfl.join(", ")}` : ""}` +
+    (c.small > 0 ? `; ${smallBaseClause(c.small)}${small.length ? `: ${small.join(", ")}` : ""}` : "")
+  );
+}
+
+function quarterRanges(points: HistoryPointFold[], keep: (p: HistoryPointFold) => boolean): string[] {
+  const idx = [...new Set(points.filter((p) => Q_RE.test(p.q) && IN_SPAN.includes(p.state) && keep(p)).map((p) => qIndex(p.q)))].sort((a, b) => a - b);
   const out: string[] = [];
   let start: number | null = null;
   let prev: number | null = null;

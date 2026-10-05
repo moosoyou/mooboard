@@ -15,7 +15,7 @@ import {
   residualLabel,
   unitValueSplit,
 } from "../tradeBreadth";
-import { MIN_TICK_PX, contributionTicks } from "../tradeBreadth";
+import { TICK_CHAR_PX, TICK_GAP_PX, contributionTickLabel, contributionTicks, tickLabelsClear } from "../tradeBreadth";
 import { periodRange, type Period } from "../tradePeriods";
 import { REGIONS, REGION_KEYS, type SeriesKey } from "../tradeRegions";
 import { syntheticCells } from "./companyFixtures";
@@ -341,7 +341,22 @@ describe("slots follow the declared regions", () => {
 });
 
 describe("the contribution axis", () => {
-  it("spaces its pp ticks by pixels, so no two labels touch at any width", () => {
+  /** ExportsBreadth's ContributionBars: 46px kept each side that has a value, the rest is the scale. */
+  const pxPerPp = (tw: number, lo: number, hi: number) => Math.max(0, tw - (lo < 0 ? 46 : 4) - (hi > 0 ? 46 : 4)) / Math.max(0.5, hi - lo);
+  const clearAll = (t: number[], k: number) => t.every((x, i) => i === 0 || tickLabelsClear(t[i - 1], x, k));
+
+  it("labels its ticks the board's way, and measures them by their own width", () => {
+    expect([0, 5, -5, 2.5, -0.5, 10].map(contributionTickLabel)).toEqual(["0", "+5pp", "−5pp", "+2.5pp", "−0.5pp", "+10pp"]);
+    // "0" and "+5pp" need (6.6 + 26.4) / 2 + 6 = 22.5px; "+7.5pp" and "+10pp" need (39.6 + 33) / 2 + 6 = 42.3px.
+    expect(tickLabelsClear(0, 5, 22.5 / 5)).toBe(true);
+    expect(tickLabelsClear(0, 5, 22 / 5)).toBe(false);
+    expect(tickLabelsClear(7.5, 10, 42.3 / 2.5)).toBe(true);
+    expect(tickLabelsClear(7.5, 10, 41 / 2.5)).toBe(false);
+    expect(TICK_CHAR_PX * "+7.5pp".length).toBeCloseTo(39.6, 9);
+    expect(TICK_GAP_PX).toBeGreaterThan(0);
+  });
+
+  it("spaces its pp ticks so no two labels touch at any width", () => {
     // Live at 1440: 0 to +11pp on five ticks put "+7.5pp" and "+10pp" 2px apart.
     expect(contributionTicks(0, 11.8, 15)).toEqual([0, 5, 10]);
     expect(contributionTicks(0, 11.8, 30)).toEqual([0, 2.5, 5, 7.5, 10]);
@@ -353,9 +368,34 @@ describe("the contribution axis", () => {
       for (const [lo, hi] of [[0, 11.8], [-4, 24], [-0.7, 1.1], [-40, 60]] as const) {
         const t = contributionTicks(lo, hi, k);
         expect(t, `${k} ${lo}..${hi}`).toContain(0);
-        for (let i = 1; i < t.length; i++) expect((t[i] - t[i - 1]) * k, `${k} ${lo}..${hi}`).toBeGreaterThanOrEqual(MIN_TICK_PX - 1e-9);
+        expect(clearAll(t, k), `${k} ${lo}..${hi}: ${t}`).toBe(true);
         expect(t.length, `${k} ${lo}..${hi}`).toBeLessThanOrEqual(6);
         for (const x of t) expect(x >= lo - 1e-9 && x <= hi + 1e-9, `${x} in ${lo}..${hi}`).toBe(true);
       }
+  });
+
+  it("keeps a scale tick besides 0 on a phone — the step that clears is never one that falls off the range", () => {
+    // Live at 375, Sheet masks over 3 months: −4.1 to +8.2pp at 8.5px a pp read "0" alone (step 5 refused at 42.5px
+    // under a 48px floor, step 10 off the range); Skincare over 12 months, −6.1 to +7.7pp at 7.6px, likewise.
+    expect(contributionTicks(-4.1, 8.2, 8.5)).toEqual([0, 5]);
+    expect(contributionTicks(-6.1, 7.7, 7.6)).toEqual([-5, 0, 5]);
+    // Where no clean step clears and marks anything but 0, a step of 4 does: −4.8 to +4.8pp on a phone.
+    expect(contributionTicks(-4.8, 4.8, pxPerPp(197, -4.8, 4.8))).toEqual([-4, 0, 4]);
+    // …and never where a clean step works.
+    expect(contributionTicks(0, 11.8, 15)).toEqual([0, 5, 10]);
+    // Every range with a value at least half a pp out (the finest step), at the phone track (197px) and wider.
+    let n = 0;
+    for (const tw of [197, 260, 330, 520, 760, 1100])
+      for (let lo = 0; lo >= -30; lo = Number((lo - 0.3).toFixed(1)))
+        for (let hi = 0; hi <= 30; hi = Number((hi + 0.3).toFixed(1))) {
+          const k = pxPerPp(tw, lo, hi);
+          const t = contributionTicks(lo, hi, k);
+          const at = `${tw}px ${lo}..${hi}: ${t.join(" ")}`;
+          expect(clearAll(t, k), at).toBe(true);
+          expect(t.length, at).toBeLessThanOrEqual(6);
+          if (Math.max(-lo, hi) >= 0.5) expect(t.length, at).toBeGreaterThanOrEqual(2);
+          n++;
+        }
+    expect(n).toBeGreaterThan(10_000);
   });
 });

@@ -233,6 +233,16 @@ describe("the ways the drawer opens", () => {
     expect(targetForCompany("no-such-co", KBEAUTY_COMPANIES, "breaks")).toEqual({ section: "search", query: "no-such-co" });
   });
 
+  it("forgets the anchor on close: the header's Reference reopens the profile at its top, not at the break list", () => {
+    // Live at 1024: '+N more', scroll back to the top, close, reopen from the header — the drawer jumped back to the breaks.
+    const at = run([{ type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }]);
+    const closed = referenceReducer(at, { type: "close" });
+    expect(closed).toMatchObject({ open: false, section: "profile", companyId: "lg-hnh", anchor: null });
+    expect(referenceReducer(closed, { type: "open" })).toEqual({ ...at, anchor: null });
+    // The link itself still lands on the breaks, every time it is used.
+    expect(referenceReducer(closed, { type: "open_target", target: targetForCompany("lg-hnh", KBEAUTY_COMPANIES, "breaks") }).anchor).toBe("breaks");
+  });
+
   it("closes without forgetting, so the header button returns the reader to where they were", () => {
     const opened = run([{ type: "open_target", target: targetForCompany("craver", KBEAUTY_COMPANIES) }, { type: "section", section: "about" }]);
     const closed = referenceReducer(opened, { type: "close" });

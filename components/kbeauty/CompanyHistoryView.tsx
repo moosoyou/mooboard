@@ -9,7 +9,9 @@ import {
   HISTORY_LEDE,
   HISTORY_LEDE_SHORT,
   MEASURES,
+  BREAKS_SHOWN,
   basisShort,
+  breakListLink,
   chartDomain,
   drawnLines,
   eventDate,
@@ -364,15 +366,16 @@ function Stat({ b }: { b: StatBox }) {
 function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
   const events = lineEvents(f, line);
   const api = useReferenceApi();
+  const more = breakListLink(f.name, events.length);
   if (!events.length) return <p className="text-label text-text-faint">No declared break on this line.</p>;
   return (
     <section>
       <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">Declared breaks on this line</h4>
       <ol className="mt-1 space-y-1">
-        {events.slice(0, 4).map((e, i) => {
+        {events.slice(0, BREAKS_SHOWN.wide).map((e, i) => {
           const src = sourceParts(e.source);
           return (
-            <li key={e.id} className={`${i >= 2 ? "hidden md:flex" : "flex"} gap-2 text-label leading-snug`}>
+            <li key={e.id} className={`${i >= BREAKS_SHOWN.phone ? "hidden md:flex" : "flex"} gap-2 text-label leading-snug`}>
               <span className="num mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-border px-0.5 text-micro font-semibold text-text-dim" title={`Marker ${e.marker} under the chart`}>
                 {e.marker}
               </span>
@@ -393,17 +396,23 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
           );
         })}
       </ol>
-      {/* Opens the profile AT its numbered break list (Long-run disclosure), the place the words promise. One
-          accessible name whatever the width: the two spans are the same link at two lengths. */}
-      {events.length > 2 && api && (
+      {/* Opens the profile AT its numbered break list (Long-run disclosure), the place the words promise. No
+          aria-label: the name is the visible label at that width (the other span is display:none, so out of the
+          name too), then screen-reader words saying whose breaks — label in name, for voice control. */}
+      {more && api && (
         <button
           type="button"
           onClick={() => api.openCompany(f.companyId, "breaks")}
-          aria-label={`Every declared break of ${f.name}, with sources, in Reference`}
           className="mt-1 rounded-sm text-label text-text-dim underline decoration-dotted underline-offset-2 hover:text-accent-2"
         >
-          <span className="md:hidden">+{events.length - 2} more in Reference</span>
-          {events.length > 4 ? <span className="hidden md:inline">+{events.length - 4} more in Reference</span> : <span className="hidden md:inline">Every break, with sources, in Reference</span>}
+          <span className="md:hidden">
+            {more.phone.label}
+            <span className="sr-only">{more.phone.context}</span>
+          </span>
+          <span className="hidden md:inline">
+            {more.wide.label}
+            <span className="sr-only">{more.wide.context}</span>
+          </span>
         </button>
       )}
     </section>

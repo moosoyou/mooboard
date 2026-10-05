@@ -312,7 +312,10 @@ export type ReferenceAction =
 
 /**
  * The drawer's state machine. Closing keeps the section, company and search,
- * so reopening from the header returns the reader to where they were.
+ * so reopening from the header returns the reader to where they were. It
+ * forgets a profile anchor: the anchor is where a link ASKED to land, not
+ * where the reader left off — kept, the header's Reference reopened LG H&H at
+ * its break list after the reader had scrolled back to the top and closed.
  */
 export function referenceReducer(state: ReferenceState, action: ReferenceAction): ReferenceState {
   switch (action.type) {
@@ -339,7 +342,7 @@ export function referenceReducer(state: ReferenceState, action: ReferenceAction)
     case "filter":
       return { ...state, filter: action.filter };
     case "close":
-      return { ...state, open: false };
+      return { ...state, open: false, anchor: null };
   }
 }
 

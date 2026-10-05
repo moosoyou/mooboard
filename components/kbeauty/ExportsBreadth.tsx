@@ -5,7 +5,7 @@ import type { BasisCube, BucketOrTotal } from "@/lib/kbeauty/trade";
 import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
-import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributionTicks, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
+import { BLOCK_SLOTS, BREADTH_WINDOW, RESIDUAL, breadthSeries, contributionTickLabel, contributionTicks, contributions, latestBreadth, type BreadthMonth, type ContributionSlot, type Contributions } from "@/lib/kbeauty/tradeBreadth";
 import { breadthLimit, breadthText, contributionTone, contributionsFooter, foldedSlotText, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
@@ -425,7 +425,7 @@ function ContributionBars({ c }: { c: Contributions }) {
   const rightRes = hi > 0 ? LABEL_PX : 4;
   const k = tw > 0 ? Math.max(0, tw - leftRes - rightRes) / Math.max(0.5, hi - lo) : 0;
   const x = (v: number) => leftRes + (v - lo) * k;
-  // Spaced by pixels, not by count: labels never touch at any card width.
+  // Spaced by each label's width in pixels, not by count: labels never touch, and 0 is never alone where a step fits.
   const ticks = contributionTicks(lo, hi, k);
   const footer = contributionsFooter(c);
   return (
@@ -436,7 +436,7 @@ function ContributionBars({ c }: { c: Contributions }) {
           {tw > 0 &&
             ticks.map((t) => (
               <span key={t} className="num absolute top-0 -translate-x-1/2 whitespace-nowrap text-micro text-text-faint" style={{ left: x(t) }}>
-                {t === 0 ? "0" : formatPp(t, Number.isInteger(t) ? 0 : 1)}
+                {contributionTickLabel(t)}
               </span>
             ))}
         </div>

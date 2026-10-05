@@ -13,6 +13,8 @@ import {
   sourceLabel,
   sourceParts,
   stateText,
+  TABLE_WHY_HEADER,
+  TABLE_WHY_TITLE,
   TRAILING_PREFIX,
   usdMn,
   type HistoryMeasure,
@@ -77,7 +79,10 @@ export function HistoryTable({
                 <th scope="col" className="py-1 pr-2 text-right font-semibold">Difference</th>
               </>
             )}
-            <th scope="col" className="py-1 pr-2 font-semibold">Not like-for-like</th>
+            {/* The small-base rows sit in this column too, so the header names both: under "Not like-for-like" alone they read as breaks. */}
+            <th scope="col" className="py-1 pr-2 font-semibold" title={TABLE_WHY_TITLE}>
+              {TABLE_WHY_HEADER}
+            </th>
             <th scope="col" className="py-1 font-semibold">Source</th>
           </tr>
         </thead>

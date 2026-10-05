@@ -3,6 +3,7 @@ import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type Bucke
 import { deltaOf, ppMovement, type Why } from "./tradeView";
 import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
 import type { Period } from "./tradePeriods";
+import { formatPp } from "./tradeFormat";
 
 /**
  * Breadth, contributions and unit value — three readings of the Exports
@@ -302,29 +303,61 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
 }
 
 /**
+ * The width of one character of a contribution-axis label: the labels are
+ * text-micro (at most 11px) in Geist Mono, which advances 0.6em a character.
+ */
+export const TICK_CHAR_PX = 6.6;
+/** The clear space kept between two neighbouring labels on the contribution axis. */
+export const TICK_GAP_PX = 6;
+
+/** A contribution-axis label: "0", "+5pp", "−2.5pp". */
+export function contributionTickLabel(t: number): string {
+  return t === 0 ? "0" : formatPp(t, Number.isInteger(t) ? 0 : 1);
+}
+
+/** Whether two neighbouring labels, each centred on its tick, keep TICK_GAP_PX clear at `pxPerPp`. */
+export function tickLabelsClear(a: number, b: number, pxPerPp: number): boolean {
+  const half = (t: number) => (contributionTickLabel(t).length * TICK_CHAR_PX) / 2;
+  return Math.abs(b - a) * pxPerPp >= half(a) + half(b) + TICK_GAP_PX - 1e-9;
+}
+
+const TICK_STEPS = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
+/** Tried only when no step above marks a value besides 0: −4.8 to +4.8pp on a phone clears neither 2 nor 2.5, and 5 is off the range. */
+const FALLBACK_STEPS = [4];
+
+/**
+ * Clean pp ticks over [lo, hi] (lo ≤ 0 ≤ hi) for an axis drawn at `pxPerPp`:
+ * the finest step whose labels, at their own widths, never touch ("+7.5pp" and
+ * "+10pp" were 2px apart at 1440 on five ticks), that leaves at most
+ * `maxIntervals` intervals (a wide card is not ruled every pp), and that marks
+ * a value besides 0 wherever any clear step can.
+ *
+ * Spaced by each label's width, not by one fixed gap: a 48px floor sized for
+ * "+7.5pp" refused "0 +5pp" at 42px apart on a phone (they need 23px), and the
+ * next step, 10, fell outside a −4.1 to +8.2pp range — the axis read "0" alone.
+ */
+export function contributionTicks(lo: number, hi: number, pxPerPp: number, maxIntervals = 5): number[] {
+  const at = (step: number) => {
+    const out: number[] = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9; i++) out.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
+    return out;
+  };
+  const clear = (steps: number[]) =>
+    steps
+      .filter((s) => (hi - lo) / s <= maxIntervals)
+      .map(at)
+      .filter((t) => t.every((x, i) => i === 0 || tickLabelsClear(t[i - 1], x, pxPerPp)));
+  const main = clear(TICK_STEPS);
+  return main.find((t) => t.length >= 2) ?? clear(FALLBACK_STEPS).find((t) => t.length >= 2) ?? main[0] ?? [0];
+}
+
+/**
  * Each read bloc's change over the `len` months to `end`, in pp of World's
  * year-earlier window, and the residual — World minus every bloc drawn — so
  * the bars sum to World's growth exactly (to floating point). The residual is
  * computed, never read from the Rest-of-world series: it is what makes the
  * bars add up whatever is unread, and its label names what it holds.
  */
-/** The closest two pp labels on the contribution axis may sit, centre to centre: "+7.5pp" is about 40px wide. */
-export const MIN_TICK_PX = 48;
-
-/**
- * Clean pp ticks over [lo, hi] (lo ≤ 0 ≤ hi) for an axis drawn at `pxPerPp`:
- * the finest step whose labels sit MIN_TICK_PX apart — so no two labels touch
- * at any width ("+7.5pp" and "+10pp" were 2px apart at 1440 on five ticks) —
- * and that leaves at most `maxIntervals` intervals, so a wide card is not ruled
- * every pp.
- */
-export function contributionTicks(lo: number, hi: number, pxPerPp: number, maxIntervals = 5): number[] {
-  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => s * pxPerPp >= MIN_TICK_PX && (hi - lo) / s <= maxIntervals) ?? 100;
-  const out: number[] = [];
-  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9; i++) out.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
-  return out;
-}
-
 export function contributions(cube: BasisCube, periods: Period[], end: number, len: 3 | 12 = 3, bucket: BucketOrTotal = "total"): Contributions {
   const core = contributionsCore(cube, periods, end, len, bucket);
   const ghost: Contributions["ghost"] = {};
