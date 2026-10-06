@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { aliasesFrom, attributeTitle } from "../attribution";
+import { buildIndex, resolveBrand } from "../bridge";
+import { KBEAUTY_COMPANIES } from "../universe";
+import { CORPUS_EXPORTED_ON, MATCHER_CORPUS } from "./matcherCorpus";
+
+/**
+ * TODAY'S ATTRIBUTIONS, PINNED — slot-days per owner per marketplace over the
+ * whole banked shelf (74 capture days, every node), recomputed from the
+ * exported corpus with the live map.
+ *
+ * This is the rule "verify a matcher change against the whole banked corpus,
+ * not fixtures" turned into a test. A change to `attribution.ts` or to a name
+ * in `universe.ts` that moves any banked slot from one owner to another — or
+ * into or out of the K-brand count — fails here with the exact owner and
+ * market. If the move is intended, re-pin AFTER and say what moved and why in
+ * the commit, as the 2026-10-07 pass does below.
+ *
+ * Owners resolve as of each listing's last banked date on its own marketplace;
+ * no ownership era begins or ends inside the window, so that is the owner of
+ * every one of its days.
+ */
+const ALIASES = aliasesFrom(KBEAUTY_COMPANIES);
+const INDEX = buildIndex(KBEAUTY_COMPANIES);
+
+const slotDays = (days: Readonly<Record<string, number>>) => Object.values(days).reduce((a, b) => a + b, 0);
+
+function ownerTable(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [m, , last, days, title] of MATCHER_CORPUS) {
+    const brand = attributeTitle(title, ALIASES, m)?.brand;
+    if (!brand) continue;
+    const owner = resolveBrand(INDEX, brand, last, m)?.company.id ?? "unresolved";
+    const k = `${owner} ${m}`;
+    out[k] = (out[k] ?? 0) + slotDays(days);
+  }
+  return out;
+}
+
+/** Owner × marketplace → attributed slot-days, after the 2026-10-07 pass. */
+const AFTER: Record<string, number> = {
+  "able-cnc US": 18, "absolv-lab DE": 110, "absolv-lab ES": 108,
+  "absolv-lab FR": 86, "absolv-lab JP": 20, "absolv-lab UK": 27,
+  "absolv-lab US": 89, "amorepacific DE": 98, "amorepacific ES": 34,
+  "amorepacific FR": 16, "amorepacific JP": 9, "amorepacific UK": 68,
+  "amorepacific US": 42, "amorepacific-holdings JP": 15, "apr DE": 360,
+  "apr ES": 946, "apr FR": 756, "apr JP": 29,
+  "apr UK": 791, "apr US": 673, "arencia DE": 46,
+  "arencia ES": 17, "arencia FR": 14, "arencia UK": 14,
+  "arencia US": 18, "beauty-selection DE": 110, "beauty-selection ES": 188,
+  "beauty-selection FR": 163, "beauty-selection UK": 152, "beauty-selection US": 159,
+  "benow JP": 15, "boosters US": 37, "craver DE": 13,
+  "craver US": 14, "dalba-global DE": 165, "dalba-global ES": 325,
+  "dalba-global FR": 16, "dalba-global JP": 19, "dalba-global UK": 37,
+  "dalba-global US": 35, "dongkook DE": 16, "dongkook ES": 79,
+  "dongkook UK": 16, "dongkook US": 14, "goodai-global DE": 166,
+  "goodai-global ES": 9, "goodai-global FR": 5, "goodai-global JP": 5,
+  "goodai-global UK": 141, "hi-nature DE": 48, "hi-nature ES": 17,
+  "hi-nature FR": 16, "hi-nature UK": 18, "ifamily-sc JP": 20,
+  "lg-hnh JP": 2, "living-earth US": 18, "loccitane DE": 25,
+  "loccitane ES": 118, "loccitane FR": 228, "loccitane UK": 9,
+  "manyo JP": 5, "memebox US": 10, "pfd ES": 48,
+  "rael DE": 44, "the-founders DE": 162, "the-founders ES": 69,
+  "the-founders JP": 112, "the-founders UK": 27, "the-founders US": 255,
+  "the-pure-lab DE": 44, "the-pure-lab ES": 90, "the-pure-lab FR": 81,
+  "the-pure-lab UK": 18, "the-pure-lab US": 83, "unresolved-indie DE": 37,
+  "unresolved-indie JP": 10, "unresolved-indie US": 96, "vt JP": 50,
+};
+
+/**
+ * What the 2026-10-07 matcher pass moved, against HEAD c41a51a on the same
+ * corpus (HEAD = AFTER + this). One listing, four slot-days, one owner: the
+ * Weleda "SkinFood Light" listing on Amazon DE's Facial skin care ladder,
+ * which HEAD credited to Skinfood and so to Goodai Global. Nothing else moved
+ * — measured over all 43,095 banked slots, not only this corpus.
+ */
+const HEAD_MINUS_AFTER: Record<string, number> = { "goodai-global DE": 4 };
+
+describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
+  it("credits each owner on each marketplace exactly the pinned slot-days", () => {
+    expect(ownerTable()).toEqual(AFTER);
+  });
+
+  it("moved exactly one listing against HEAD, out of Goodai Global on DE", () => {
+    const moved = MATCHER_CORPUS.filter(([m, , , , t]) => !attributeTitle(t, ALIASES, m));
+    // Two listings in the corpus attribute to nothing now: the near miss that
+    // never attributed (Weleda's "Skin Food" on UK, two tokens) and the one
+    // this pass took back.
+    expect(moved.map(([m, asin]) => `${m} ${asin}`).sort()).toEqual(["DE B07JK519V7", "UK B000ORV3NC"]);
+    const de = moved.find(([m]) => m === "DE")!;
+    expect(de[4]).toMatch(/^WELEDA Skin Food Light/);
+    expect(slotDays(de[3])).toBe(HEAD_MINUS_AFTER["goodai-global DE"]);
+    const total = Object.values(AFTER).reduce((a, b) => a + b, 0);
+    expect(total).toBe(8063);
+    expect(total + Object.values(HEAD_MINUS_AFTER).reduce((a, b) => a + b, 0)).toBe(8067);
+  });
+
+  it("banks no Physiogel listing yet, so its territory moves nothing today", () => {
+    // The scope exists for the category lists (European moisturiser and sun
+    // lists, where Physiogel is a pharmacy staple), not for anything banked.
+    expect(MATCHER_CORPUS.some(([, , , , t]) => /physiogel/i.test(t))).toBe(false);
+  });
+
+  it("holds every listing the map attributes, so the table is the whole banked count", () => {
+    for (const [m, asin, last, days, title] of MATCHER_CORPUS) {
+      expect(last <= CORPUS_EXPORTED_ON, asin).toBe(true);
+      expect(slotDays(days), asin).toBeGreaterThan(0);
+      expect(title.length, asin).toBeGreaterThan(0);
+      expect(["US", "UK", "DE", "FR", "ES", "JP"], asin).toContain(m);
+    }
+  });
+});

@@ -76,7 +76,7 @@ export function ShelfGallery({
       markets.flatMap((m) =>
         perMarket[m].rows
           .filter((r) => r.brand)
-          .map((r) => ({ row: r, res: resolveBrand(idx, r.brand!, captures[m].date), market: m })),
+          .map((r) => ({ row: r, res: resolveBrand(idx, r.brand!, captures[m].date, m), market: m })),
       ),
     [markets, perMarket, idx, captures],
   );
@@ -271,7 +271,7 @@ export function ShelfGallery({
                 <ul className="divide-y divide-border/30">
                   {group.items.map(({ row, res }) => {
                     const tone = rankTone(row.rank);
-                    const { ticker } = exposureOf(res);
+                    const { ticker } = exposureOf(res, group.market);
                     // Back to the source listing this rank was read from.
                     const href = productUrl(group.market, row.asin);
                     return (

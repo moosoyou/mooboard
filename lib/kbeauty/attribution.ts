@@ -30,6 +30,9 @@ export interface BrandAlias {
    *  the matcher normalizes each alias once per table rather than once per
    *  title; a hand-built table may omit it and pays the old cost. */
   needle?: string;
+  /** The marketplaces this alias may attribute in, when the brand's owner holds
+   *  it only in some (`BrandOwnership.rights`). Omitted = every marketplace. */
+  markets?: readonly string[];
 }
 
 export interface Attribution {
@@ -184,18 +187,42 @@ function longEnough(needle: string): boolean {
 }
 
 /**
+ * May this alias attribute a title read on `market`?
+ *
+ * A NAME IS NOT ALWAYS ONE OWNER'S. Physiogel is LG H&H's in Asia-Pacific and
+ * North America and two German companies' in Europe, so a Physiogel title on
+ * amazon.de is not a K-brand listing at all. The answer is decided here, at
+ * the match, rather than by finding no owner afterwards: an attributed title
+ * with no owner is still counted as a K-brand slot ("parent not established"),
+ * which would be a different wrong answer.
+ *
+ * FAILS CLOSED. A scoped alias with no market to check against does not match.
+ * Every shelf slot is read on a marketplace, so a caller without one has
+ * dropped it, and the safe reading of a dropped market is "not inside the
+ * territory".
+ */
+function inMarket(markets: readonly string[] | undefined, market: string | undefined): boolean {
+  if (!markets) return true;
+  return market != null && markets.includes(market);
+}
+
+/**
  * Attribute a product title to a brand. Returns null when nothing matches at a
  * word boundary — the caller must render that as unattributed, never guess.
  *
  * Longest alias wins, so "medicube AGE-R" beats "medicube"; ties break toward
  * a prefix match.
+ *
+ * `market` is the marketplace the title was read on (`MARKETS` code). A brand
+ * whose rights are split by territory matches only inside its owner's.
  */
-export function attributeTitle(title: string, aliases: BrandAlias[]): Attribution | null {
+export function attributeTitle(title: string, aliases: BrandAlias[], market?: string): Attribution | null {
   const hay = normalizeTitle(title);
   let best: Attribution | null = null;
   let bestLen = 0;
 
-  for (const { alias, brand, needle: pre } of aliases) {
+  for (const { alias, brand, needle: pre, markets } of aliases) {
+    if (!inMarket(markets, market)) continue;
     // Two Unicode normalizations and six regex passes per alias, repeated for
     // every title: re-normalizing here was about two thirds of the matcher's
     // cost (the history fold alone went 5.4 s → 1.7 s without it). The table
@@ -227,16 +254,18 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
  * the root node's 64-day window held 26,526 titled slot-days but only 1,109
  * distinct titles. Re-matching each one against the whole alias table on every
  * sighting was the bulk of a ~25 s uncached read in production. Attribution is
- * a pure function of (title, table), so the memo cannot change an answer —
- * only how many times it is computed.
+ * a pure function of (title, market, table), so the memo cannot change an
+ * answer — only how many times it is computed. The market is part of the key:
+ * the same Physiogel title is LG H&H's on amazon.com and nobody's on amazon.de.
  */
-export function brandAttributor(aliases: BrandAlias[]): (title: string) => string | null {
+export function brandAttributor(aliases: BrandAlias[]): (title: string, market?: string) => string | null {
   const memo = new Map<string, string | null>();
-  return (title) => {
-    const hit = memo.get(title);
+  return (title, market) => {
+    const key = `${market ?? ""}\u0000${title}`;
+    const hit = memo.get(key);
     if (hit !== undefined) return hit;
-    const brand = attributeTitle(title, aliases)?.brand ?? null;
-    memo.set(title, brand);
+    const brand = attributeTitle(title, aliases, market)?.brand ?? null;
+    memo.set(key, brand);
     return brand;
   };
 }
@@ -250,6 +279,7 @@ export function aliasesFrom(
       brandJa?: string;
       aliases?: string[];
       neverMatch?: string[];
+      rights?: { markets: readonly string[] };
     }[];
   }[],
 ): BrandAlias[] {
@@ -262,17 +292,22 @@ export function aliasesFrom(
       // here rather than deleted, so the ownership fact survives and only the
       // matcher loses it.
       const banned = new Set((b.neverMatch ?? []).map((x) => normalizeAlias(x)));
+      // Every name of a territory-scoped brand carries the territory, the
+      // Korean and Japanese ones included: the scope is a fact about the
+      // brand, not about one spelling of it.
+      const markets = b.rights?.markets;
+      const scope = markets ? { markets } : {};
       for (const a of [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]) {
         if (!a) continue;
         const needle = normalizeAlias(a);
         if (banned.has(needle)) continue;
-        out.push({ alias: a, brand: b.brand, needle });
+        out.push({ alias: a, brand: b.brand, needle, ...scope });
         // An apostrophe is a spelling choice, not a word break: listings write
         // "d'alba", "dAlba" and "d alba". Register the split form too so the
         // word-boundary matcher sees all three without loosening boundaries.
         if (/['’]/.test(a)) {
           const split = a.replace(/['’]/g, " ");
-          out.push({ alias: split, brand: b.brand, needle: normalizeAlias(split) });
+          out.push({ alias: split, brand: b.brand, needle: normalizeAlias(split), ...scope });
         }
       }
     }

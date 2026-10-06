@@ -273,6 +273,21 @@ describe("the Reference states every omission once, from the constants that deci
     for (const b of unresolved) expect(a, b).toContain(b);
   });
 
+  it("Amazon: every territory-scoped brand and every denied name, read off the map", () => {
+    const a = out("amazon");
+    const scoped = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.rights));
+    expect(scoped.length).toBeGreaterThan(0);
+    for (const b of scoped) {
+      expect(a, b.brand).toContain(`${b.brand} is LG H&H's only in ${b.rights!.territory}`);
+      expect(a, b.brand).toContain(`attributed on ${b.rights!.markets.join(" and ")} alone`);
+    }
+    expect(a).toContain("a Physiogel listing on UK, DE, FR or ES is another company's product and is not counted as a K-brand slot");
+    const denied = KBEAUTY_COMPANIES.flatMap((c) => c.brands.flatMap((b) => b.neverMatch ?? []));
+    expect(denied.length).toBeGreaterThan(0);
+    for (const n of denied) expect(a, n).toContain(n);
+    expect(a).toContain("LUNA has no other name, so it is never counted");
+  });
+
   it("prices, the 10-year card and the derived readings: the close floor, the held flags, the cross-check's markets", () => {
     expect(out("yahoo")).toContain(`fewer than ${MIN_CLOSES_PER_MONTH} closes`);
     for (const f of HELD_FLAGS) expect(out("history"), f).toContain(f.replace(/_/g, " "));

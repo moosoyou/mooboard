@@ -156,6 +156,53 @@ function lateMarkets(): string {
   return parts.length ? listJoin(parts) : "none";
 }
 
+/**
+ * "Physiogel is LG H&H's only in Asia-Pacific and North America …" — one
+ * sentence per brand whose rights are split by territory, from the
+ * `BrandOwnership.rights` the matcher reads.
+ */
+export function territorySentences(): string[] {
+  const all = MARKETS.map((m) => m.marketplace);
+  const orJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of KBEAUTY_COMPANIES) {
+    for (const b of c.brands) {
+      if (!b.rights || seen.has(b.brand)) continue;
+      seen.add(b.brand);
+      const inside = all.filter((m) => b.rights!.markets.includes(m));
+      const outside = all.filter((m) => !b.rights!.markets.includes(m));
+      out.push(
+        `${b.brand} is ${c.nameEn}'s only in ${b.rights.territory}, so it is attributed on ${listJoin(inside)} alone; a ${b.brand} listing on ${orJoin(outside)} is another company's product and is not counted as a K-brand slot.`,
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * The names the matcher is denied (`BrandOwnership.neverMatch`), and the brands
+ * left with no name it can read — from the map itself.
+ */
+export function deniedNamesSentence(): string {
+  const names: string[] = [];
+  const silent: string[] = [];
+  for (const c of KBEAUTY_COMPANIES) {
+    for (const b of c.brands) {
+      const denied = b.neverMatch ?? [];
+      if (!denied.length) continue;
+      for (const n of denied) names.push(n === b.brand ? n : `${n} (${b.brand})`);
+      const banned = new Set(denied.map((n) => n.toLowerCase()));
+      const readable = [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])].filter((x): x is string => !!x && !banned.has(x.toLowerCase()));
+      if (!readable.length && !silent.includes(b.brand)) silent.push(b.brand);
+    }
+  }
+  const tail = silent.length
+    ? `; ${listJoin(silent)} ${silent.length === 1 ? "has" : "have"} no other name, so ${silent.length === 1 ? "it is" : "they are"} never counted`
+    : "";
+  return `A name a brand really carries is not matched where ordinary copy or another company's product writes it too: ${listJoin(names)}. Each of these brands is read by its other names where it has one${tail}.`;
+}
+
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
   `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the untitled-slot means differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
@@ -168,6 +215,8 @@ const AMAZON_LEAVES_OUT: string[] = [
   `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
   `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
   "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the live count is below).",
+  ...territorySentences(),
+  deniedNamesSentence(),
 ];
 
 /** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */

@@ -73,6 +73,20 @@ export interface BrandOwnership {
    * mis-attribution is worse than no attribution.
    */
   neverMatch?: string[];
+  /**
+   * Where this owner holds the brand, when the rights are split by territory.
+   * Omitted = everywhere, which is true of almost every brand in the map.
+   *
+   * A brand name is not always one owner's. LG H&H bought Physiogel from GSK
+   * for Asia-Pacific and North America only; the same name on amazon.de is Klinge
+   * Pharma's product and on amazon.es Aristo Pharma's. Without this, every
+   * European Physiogel listing would be a K-brand slot credited to 051900.KS.
+   *
+   * Outside `markets` the listing is not this owner's brand at all — so the
+   * matcher does not attribute it (it is not a K-brand slot), and
+   * `resolveBrand` given that market finds no owner.
+   */
+  rights?: BrandRights;
   /** ISO date this era began; omitted = "since inception / before coverage". */
   from?: string;
   /** ISO date this era ended; omitted = current. */
@@ -85,6 +99,23 @@ export interface BrandOwnership {
   confidence: Confidence;
   source?: string;
   note?: string;
+}
+
+/** An owner's territory for a brand whose rights are split between companies. */
+export interface BrandRights {
+  /**
+   * The marketplaces the board reads (`MARKETS` codes) that fall inside the
+   * owner's territory. LISTED ONE BY ONE, never derived from `territory`: a
+   * marketplace added later stays outside until someone has read the deal for
+   * it. "Asia" does not settle whether Australia is in, and a guess there is a
+   * mis-attribution.
+   */
+  markets: readonly string[];
+  /** The territory in the deal's own words, for the reader. */
+  territory: string;
+  /** Who holds the brand outside the territory, as far as sources establish. */
+  elsewhere?: string;
+  source: string;
 }
 
 /** A listed company with some economic link to an unlisted brand — usually the
