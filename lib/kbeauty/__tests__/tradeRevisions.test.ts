@@ -1,0 +1,408 @@
+import { describe, expect, it } from "vitest";
+import {
+  EARLIEST_RELEASE_HELD,
+  FLAT_YOY,
+  REVISION_FLAG,
+  REVISION_LEGEND,
+  REVISION_MIN_USD,
+  REVISION_RULE,
+  buildTradePayload,
+  isSumOfDestinations,
+  releaseHeld,
+  revisionAt,
+  viewPoints,
+  type CellSeries,
+  type TradePayload,
+} from "../trade";
+import { chartPoints, revisionText } from "../tradeView";
+import { formatMnFixed, formatUsd } from "../tradeFormat";
+import { CYCLE_REREAD_MONTHS, cycleWindow, failedOlderWindow, releaseCycleState, storedByKind } from "../tradeCycle";
+import { cellsAsOf } from "../companyFold";
+import { DEVICE_LINE } from "../tradeCodes";
+import { addMonths, periodRange, type Period } from "../tradePeriods";
+import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
+import type { TradeCell, TradeRunRow, TradeVintage } from "../tradeTypes";
+import { SYNTHETIC_REVISION, SYNTHETIC_SMALL_REVISION, syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
+
+/**
+ * The R mark (plan item 3, part A): the size bar, the YoY-direction rule,
+ * monthly and US dollars only, cycle gating for Rest of world and the blocs,
+ * and the readout's figures. Hand-built series for the rule; the synthetic
+ * fixture, with a revised vintage simulated on top of it, for the fold.
+ */
+
+// ── The rule on one month ───────────────────────────────────────────────────
+// Thirteen months, 2025-08 to 2026-08: the month under test is the last
+// (index 12), its year-earlier base the first.
+const P = periodRange("2025-08", "2026-08");
+const I = 12;
+/** A series whose last month has first figure `first`, latest `latest`, on a year-earlier base `base`. */
+function month(first: number, latest: number, base: number): CellSeries {
+  const value: (number | null)[] = P.map(() => null);
+  value[0] = base;
+  value[I] = latest;
+  return { value, kg: value.map((v) => (v == null ? null : v / 20)), first: first !== latest ? { [I]: first } : undefined };
+}
+
+describe("the R mark's rule", () => {
+  it("states its bars from the constants", () => {
+    expect(REVISION_FLAG).toBe(0.01);
+    expect(REVISION_MIN_USD).toBe(500_000);
+    expect(FLAT_YOY).toBe(0.01);
+    expect(REVISION_LEGEND).toBe("revised by Korea Customs by more than 1% and at least $0.5mn, or enough to change the YoY direction");
+    expect(REVISION_RULE).toBe("A revision of 1% or less, or under $0.5mn, that does not change the YoY direction is not marked R; every figure shown is Korea Customs' latest.");
+  });
+
+  it("$0.3mn revised −20%: no R — the change is $60k", () => {
+    expect(revisionAt(month(300_000, 240_000, 250_000), P, I)).toBeNull();
+  });
+
+  it("$3mn revised −20%: R — $0.6mn and 20%", () => {
+    const r = revisionAt(month(3_000_000, 2_400_000, 2_000_000), P, I)!;
+    expect(r).not.toBeNull();
+    expect(r.pct).toBeCloseTo(-0.2);
+    expect(r.delta).toBe(-600_000);
+  });
+
+  it("$60mn revised −1.2%: R — over both bars", () => {
+    expect(revisionAt(month(60_000_000, 59_280_000, 40_000_000), P, I)).not.toBeNull();
+  });
+
+  it("World revised −0.7%: no R — $9mn, but under 1%", () => {
+    const first = 1_311_400_000;
+    expect(revisionAt(month(first, first * 0.993, 862_000_000), P, I)).toBeNull();
+  });
+
+  it("$3mn at YoY +5% revised −10%: R — under $0.5mn, but the YoY turns from up to down", () => {
+    const r = revisionAt(month(3_000_000, 2_700_000, 3_000_000 / 1.05), P, I)!;
+    expect(r).not.toBeNull();
+    expect(r.firstYoY).toBeCloseTo(0.05);
+    expect(r.latestYoY!).toBeLessThan(-FLAT_YOY);
+  });
+
+  it("the same cell at YoY +40% revised −10%: no R — still up, and under $0.5mn", () => {
+    expect(revisionAt(month(3_000_000, 2_700_000, 3_000_000 / 1.4), P, I)).toBeNull();
+  });
+
+  it("a move into the flat band is a change of direction too, however small", () => {
+    // +1.2% first, +0.8% latest: green to grey on a $50mn month, a $0.2mn change.
+    const base = 50_000_000;
+    const r = revisionAt(month(base * 1.012, base * 1.008, base), P, I)!;
+    expect(r).not.toBeNull();
+    expect(revisionText(r)).toBe("Korea Customs revised this −0.4% since its mid-Sep 2026 release: first $50.6mn (−$0.2mn) · YoY first released +1.2%");
+  });
+
+  it("prints a change too small for one decimal with two, and one too small for two in words", () => {
+    const r = { first: 50_000_000, latest: 49_980_000, delta: -20_000, pct: -0.0004, firstYoY: null, latestYoY: null, release: "2026-10" };
+    expect(revisionText(r)).toBe("Korea Customs revised this −0.04% since its mid-Oct 2026 release: first $50.0mn (−$0.02mn)");
+    expect(revisionText({ ...r, latest: 49_999_000, delta: -1_000, pct: -0.00002 })).toBe(
+      "Korea Customs revised this by less than 0.01% since its mid-Oct 2026 release: first $50.0mn (−<$0.01mn)",
+    );
+  });
+
+  it("no YoY test where no YoY is shown: a small base, or a definition break", () => {
+    // Under the $1mn base, the YoY is not shown, so a turn in it cannot mark.
+    expect(revisionAt(month(900_000, 800_000, 880_000), P, I)).toBeNull();
+    const broken = { ...month(3_000_000, 2_700_000, 3_000_000 / 1.05), breaks: ["2026-01"] };
+    expect(revisionAt(broken, P, I)).toBeNull();
+  });
+
+  it("a zero revised to $3mn marks, with no percentage", () => {
+    const r = revisionAt(month(0, 3_000_000, 2_000_000), P, I)!;
+    expect(r.pct).toBeNull();
+    expect(revisionText(r)).toBe("Korea Customs revised this since its mid-Sep 2026 release: first $0.0mn (+$3.0mn) · YoY first released −100.0%");
+  });
+
+  it("names the release the first figure came from: the month's own, or the initial load's", () => {
+    expect(EARLIEST_RELEASE_HELD).toBe("2026-09");
+    expect(releaseHeld("2024-03")).toBe("2026-09");
+    expect(releaseHeld("2026-08")).toBe("2026-09");
+    expect(releaseHeld("2026-09")).toBe("2026-10");
+  });
+});
+
+describe("the readout", () => {
+  it("prints a −1.2% World revision in fixed millions whose figures agree with −1.2%", () => {
+    const first = 1_311_400_000;
+    const latest = first - 15_700_000;
+    const r = revisionAt(month(first, latest, first / 1.52), P, I)!;
+    const text = revisionText(r);
+    expect(text).toBe("Korea Customs revised this −1.2% since its mid-Sep 2026 release: first $1,311.4mn (−$15.7mn) · YoY first released +52.0%");
+    // The figures it prints agree with the percentage it prints.
+    const [f, d] = [...text.matchAll(/\$([\d,.]+)mn/g)].map((m) => Number(m[1].replace(/,/g, "")));
+    expect(text).toContain("(−$15.7mn)");
+    expect((d / f) * 100).toBeCloseTo(1.2, 1);
+    // The old bands would have printed $1.31bn → $1.30bn: −0.8% on the face.
+    expect(formatUsd(first)).toBe("$1.31bn");
+    expect(formatUsd(latest)).toBe("$1.30bn");
+  });
+
+  it("never switches millions to billions, and never prints a zero for a change", () => {
+    expect(formatMnFixed(1_311_400_000)).toBe("$1,311.4mn");
+    expect(formatMnFixed(-15_700_000, true)).toBe("−$15.7mn");
+    expect(formatMnFixed(600_000, true)).toBe("+$0.6mn");
+    expect(formatMnFixed(-50_000, true)).toBe("−$0.05mn");
+    expect(formatMnFixed(3_000, true)).toBe("+<$0.01mn");
+    expect(formatMnFixed(0)).toBe("$0.0mn");
+  });
+});
+
+describe("monthly and US dollars only", () => {
+  // Twenty-four months; Jan 2026 revised +10% on $20mn.
+  const p = periodRange("2025-01", "2026-12");
+  const s: CellSeries = { value: p.map(() => 20_000_000), kg: p.map(() => 1_000_000), first: { [p.indexOf("2026-01")]: 18_000_000 } };
+
+  it("marks the month, and no quarter or year holding it", () => {
+    expect(viewPoints(s, p, "monthly").find((x) => x.key === "2026-01")!.revised).not.toBeNull();
+    expect(viewPoints(s, p, "quarterly").every((x) => x.revised == null)).toBe(true);
+    expect(viewPoints(s, p, "annual").every((x) => x.revised == null)).toBe(true);
+  });
+
+  it("hides it in $ per kg", () => {
+    expect(chartPoints(s, p, "monthly", "usd").find((x) => x.key === "2026-01")!.revised).not.toBeNull();
+    expect(chartPoints(s, p, "monthly", "perKg").every((x) => x.revised == null)).toBe(true);
+  });
+});
+
+// ── Release cycles from the run log ─────────────────────────────────────────
+function run(o: Partial<TradeRunRow> & { ranAt: string }): TradeRunRow {
+  return {
+    status: "ok",
+    expectedPeriod: "2026-08",
+    newestPeriod: "2026-08",
+    requested: 100,
+    ok: 100,
+    failed: 0,
+    failedKeys: [],
+    inserted: 100,
+    note: null,
+    ...o,
+  };
+}
+// 01:10 UTC = 10:10 KST, the cron's hour.
+const AUG_OK = run({ ranAt: "2026-09-16T01:10:00Z" });
+const SEP_DAY1 = run({ ranAt: "2026-10-15T01:10:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", ok: 1400, requested: 4000, inserted: 2100 });
+
+describe("release cycles, from the run log", () => {
+  it("has no complete cycle without a run that read everything due", () => {
+    expect(releaseCycleState([])).toEqual({ complete: null, pending: null });
+    expect(releaseCycleState([run({ ranAt: "2026-09-15T01:10:00Z", status: "partial" })]).complete).toBeNull();
+  });
+
+  it("dates a complete cycle by its last complete run's KST day, with nothing pending after it", () => {
+    const up = run({ ranAt: "2026-09-17T01:10:00Z", status: "up_to_date", requested: 0, ok: 0, inserted: 0 });
+    expect(releaseCycleState([up, AUG_OK])).toEqual({ complete: { month: "2026-08", day: "2026-09-17" }, pending: null });
+  });
+
+  it("holds the last complete cycle while a newer one is part-read, over the newer one's re-read months", () => {
+    const c = releaseCycleState([SEP_DAY1, AUG_OK]);
+    expect(c.complete).toEqual({ month: "2026-08", day: "2026-09-16" });
+    expect(c.pending!.month).toBe("2026-09");
+    expect(c.pending!.window).toEqual(periodRange("2025-09", "2026-09"));
+    expect(c.pending!.window).toHaveLength(CYCLE_REREAD_MONTHS);
+  });
+
+  it("heals a failed NEWEST window (the next run re-reads the line in full), never a failed older one", () => {
+    const failedNew = run({ ranAt: "2026-10-15T01:10:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", failed: 1, failedKeys: ["US:3304991000:2025-10..2026-09 (timeout)"] });
+    const failedOld = { ...failedNew, failedKeys: ["US:3304991000:2025-09..2025-09 (timeout)"] };
+    const done = run({ ranAt: "2026-10-16T01:10:00Z", expectedPeriod: "2026-09", newestPeriod: "2026-09" });
+    expect(releaseCycleState([AUG_OK, failedNew, done]).complete).toEqual({ month: "2026-09", day: "2026-10-16" });
+    // The older window is never asked for again: the cycle stays incomplete, and Aug's holds.
+    const c = releaseCycleState([AUG_OK, failedOld, done]);
+    expect(c.complete).toEqual({ month: "2026-08", day: "2026-09-16" });
+    expect(c.pending!.month).toBe("2026-09");
+  });
+
+  it("reads a failed key by its window: outside the cycle's months it does not count; one it cannot read does", () => {
+    expect(failedOlderWindow("US:3304991000:2025-09..2025-09 (timeout)", "2026-09")).toBe(true);
+    expect(failedOlderWindow("US:3304991000:2025-10..2026-09 (timeout)", "2026-09")).toBe(false);
+    expect(failedOlderWindow("BE:3401191090:2010-01..2010-12 (rate_limit)", "2026-09")).toBe(false);
+    expect(failedOlderWindow("+12 more", "2026-09")).toBe(true);
+    expect(failedOlderWindow(`${WORLD}:3304991000:2025-12..2025-12 (gateway)`, "2026-09")).toBe(true);
+  });
+
+  it("ignores a history fill: it names no expected month and speaks for no cycle", () => {
+    const fill = run({ ranAt: "2026-10-08T00:13:00Z", expectedPeriod: null, newestPeriod: "2026-08", status: "partial", failedKeys: ["BE:3401191090:2010-01..2010-12 (rate_limit)"] });
+    expect(releaseCycleState([fill, AUG_OK])).toEqual({ complete: { month: "2026-08", day: "2026-09-16" }, pending: null });
+  });
+});
+
+// ── The fold, on the synthetic fixture ──────────────────────────────────────
+const NOW = new Date("2026-10-15T03:00:00Z");
+
+describe("the synthetic fixture's revisions", () => {
+  const through: Period = "2026-08";
+  const payload = buildTradePayload({ cells: syntheticTradeCells({ through }), runs: syntheticRuns(through), now: NOW, keyConfigured: false, source: "fixture" });
+  const at = payload.periods.indexOf(addMonths(through, -SYNTHETIC_REVISION.monthsBack));
+  const rev = (key: keyof TradePayload["bases"]["all"]["series"], bucket: string) => revisionAt(payload.bases.all.series[key][bucket as "total"]!, payload.periods, at);
+
+  it("keeps its 4% US-skincare revision, marked on US skincare and the US total", () => {
+    expect(rev("US", "skincare")!.pct).toBeCloseTo(1 / SYNTHETIC_REVISION.factor - 1);
+    expect(rev("US", "total")).not.toBeNull();
+  });
+
+  it("does not mark Taiwan's small sheet-mask revision: −20%, but under $0.5mn", () => {
+    const s = payload.bases.all.series.TW.sheet_masks!;
+    expect(s.first![at] / s.value[at]!).toBeCloseTo(SYNTHETIC_SMALL_REVISION.factor, 3);
+    expect(Math.abs(s.value[at]! - s.first![at])).toBeLessThan(REVISION_MIN_USD);
+    expect(revisionAt(s, payload.periods, at)).toBeNull();
+  });
+
+  it("carries both revisions in World, so Rest of world is unrevised; World's total moves under 1%", () => {
+    expect(payload.bases.all.series.ROW.total!.first?.[at]).toBeUndefined();
+    expect(rev("ROW", "total")).toBeNull();
+    expect(payload.bases.all.series.WORLD.total!.first![at]).toBeLessThan(payload.bases.all.series.WORLD.total!.value[at]!);
+    expect(rev("WORLD", "total")).toBeNull();
+  });
+});
+
+/**
+ * Day 1 of the Sep 2026 cycle, simulated on the fixture (through Sep 2026).
+ * Aug's cycle completed on 16 Sep, and in it Korea Customs revised Germany's
+ * Apr skincare line up 100% (World with it). On 15 Oct World was re-read — Sep is
+ * new, and May's skincare line revised +5% — and no named partner yet. Every
+ * figure of the re-read months is a vintage dated by the day it was read.
+ */
+const AUG_DAY = "2026-09-16";
+const SEP_DAY = "2026-10-15";
+function day1() {
+  const base = syntheticTradeCells({ through: "2026-09" });
+  const window = cycleWindow("2026-09");
+  const key = (c: { partner: string; hs10: string; period: Period }) => `${c.partner}|${c.hs10}|${c.period}`;
+  // Aug's cycle: Germany's Apr skincare doubled, and World by the same dollars.
+  const de = base.find((c) => c.partner === "DE" && c.hs10 === "3304991000" && c.period === "2026-04")!;
+  const deDelta = de.value; // doubled: a few % of the bloc
+  const augEdits = new Map([
+    [key(de), deDelta],
+    [key({ partner: WORLD, hs10: "3304991000", period: "2026-04" }), deDelta],
+  ]);
+  // Sep's day 1: World's May skincare +5%.
+  const w5 = base.find((c) => c.partner === WORLD && c.hs10 === "3304991000" && c.period === "2026-05")!;
+  const sepEdits = new Map([[key(w5), Math.round(w5.value * 0.05)]]);
+
+  const cells: TradeCell[] = [];
+  const vintages: TradeVintage[] = [];
+  const vintage = (c: TradeCell, value: number, firstSeen: string) => vintages.push({ partner: c.partner, hs10: c.hs10, period: c.period, value, qty: c.qty, firstSeen });
+  for (const c of base) {
+    if (c.period === "2026-09" && c.partner !== WORLD) continue; // partners not read yet
+    const k = key(c);
+    const aug = augEdits.get(k) ?? 0;
+    const sep = sepEdits.get(k) ?? 0;
+    const latest = c.value + aug + sep;
+    const n = c.vintages + (aug ? 1 : 0) + (sep ? 1 : 0);
+    cells.push({ ...c, value: latest, vintages: n });
+    if (!window.includes(c.period)) continue;
+    if (c.period === "2026-09") {
+      vintage(c, latest, SEP_DAY);
+      continue;
+    }
+    // The fixture's own revisions (US skincare, Taiwan's sheet masks) landed in Aug's cycle.
+    if (c.first !== c.value) vintage(c, c.first, "2026-08-14");
+    vintage(c, c.value, c.first !== c.value ? AUG_DAY : "2026-08-14");
+    if (aug) vintage(c, c.value + aug, AUG_DAY);
+    if (sep) vintage(c, latest, SEP_DAY);
+  }
+  return { cells, vintages };
+}
+
+describe("cycle gating: a sum takes R only from a complete cycle", () => {
+  const { cells, vintages } = day1();
+  const runs = [SEP_DAY1, AUG_OK];
+  const state = releaseCycleState(runs);
+  const gated = buildTradePayload({ cells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells: cellsAsOf(vintages, state.complete!.day) });
+  type Key = "WORLD" | "ROW" | "US" | "EU27";
+  const r = (p: TradePayload, key: Key, month: Period, bucket: "total" | "skincare" = "total") => revisionAt(p.bases.all.series[key][bucket]!, p.periods, p.periods.indexOf(month));
+
+  it("reads the last complete cycle off the run log, and stays on the board month the partners were read for", () => {
+    expect(state.complete).toEqual({ month: "2026-08", day: AUG_DAY });
+    expect(gated.periods.at(-1)).toBe("2026-08");
+  });
+
+  it("marks World at once — a single destination takes R once re-read", () => {
+    expect(r(gated, "WORLD", "2026-05", "skincare")!.pct!).toBeGreaterThan(0.04);
+    expect(r(gated, "WORLD", "2026-05")).not.toBeNull();
+  });
+
+  it("day 1 (World re-read, the US not yet): no R on Rest of world, which would absorb World's revision", () => {
+    expect(isSumOfDestinations("ROW")).toBe(true);
+    expect(r(gated, "ROW", "2026-05")).toBeNull();
+    expect(r(gated, "ROW", "2026-05", "skincare")).toBeNull();
+    // The figure drawn is still the latest; only the mark waits.
+    const row = gated.bases.all.series.ROW.total!;
+    const i = gated.periods.indexOf("2026-05");
+    expect(row.value[i]).toBeGreaterThan(row.settled![i]!);
+  });
+
+  it("the same cells read as a COMPLETE cycle would mark it — the gate is what holds it", () => {
+    const done = run({ ranAt: "2026-10-16T01:10:00Z", expectedPeriod: "2026-09", newestPeriod: "2026-09" });
+    const p = buildTradePayload({ cells, runs: [done, SEP_DAY1, AUG_OK], now: NOW, keyConfigured: true, source: "banked" });
+    expect(r(p, "ROW", "2026-05")).not.toBeNull();
+  });
+
+  it("keeps the last complete cycle's marks meanwhile: EU-27's Apr (Germany's revision) and the US's Jul", () => {
+    expect(isSumOfDestinations("EU27")).toBe(true);
+    expect(isSumOfDestinations("US")).toBe(false);
+    expect(r(gated, "EU27", "2026-04")).not.toBeNull();
+    expect(r(gated, "EU27", "2026-04")!.latest).toBe(gated.bases.all.series.EU27.total!.value[gated.periods.indexOf("2026-04")]);
+    expect(r(gated, "US", "2026-07", "skincare")).not.toBeNull();
+    // Rest of world was not revised in Aug's cycle (World moved with Germany), so it has nothing to keep.
+    expect(r(gated, "ROW", "2026-04")).toBeNull();
+  });
+
+  it("no R on a sum in the part-read months when their vintages could not be read", () => {
+    const p = buildTradePayload({ cells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells: null });
+    expect(r(p, "ROW", "2026-05")).toBeNull();
+    expect(r(p, "EU27", "2026-04")).toBeNull();
+    expect(r(p, "WORLD", "2026-05")).not.toBeNull();
+  });
+
+  it("no R on any sum before any cycle is complete", () => {
+    const fx = syntheticTradeCells({ through: "2026-08" });
+    // Rest of world revised: World's skincare revised, the partners not.
+    const cells2 = fx.map((c) => (c.partner === WORLD && c.hs10 === "3304991000" && c.period === "2026-04" ? { ...c, first: Math.round(c.value / 1.05), vintages: 2 } : c));
+    const none = buildTradePayload({ cells: cells2, runs: [], now: NOW, keyConfigured: true, source: "banked" });
+    expect(r(none, "ROW", "2026-04")).toBeNull();
+    expect(r(none, "WORLD", "2026-04")).not.toBeNull();
+    const complete = buildTradePayload({ cells: cells2, runs: [AUG_OK], now: NOW, keyConfigured: true, source: "banked" });
+    expect(r(complete, "ROW", "2026-04")).not.toBeNull();
+  });
+
+  it("applies to the device line the same way", () => {
+    const dev = DEVICE_LINE.hs10;
+    const hit = (c: TradeCell) => c.partner === WORLD && c.hs10 === dev && c.period === "2026-05";
+    const devCells = cells.map((c) => (hit(c) ? { ...c, value: Math.round(c.value * 1.2), vintages: c.vintages + 1 } : c));
+    const devVintages = [...vintages, ...devCells.filter(hit).map((c) => ({ partner: c.partner, hs10: c.hs10, period: c.period, value: c.value, qty: c.qty, firstSeen: SEP_DAY }))];
+    const p = buildTradePayload({ cells: devCells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells: cellsAsOf(devVintages, AUG_DAY) });
+    const k = p.periods.indexOf("2026-05");
+    const world = p.devices.series.WORLD;
+    expect(revisionAt(world, p.periods, k)!.pct).toBeCloseTo(0.2, 3);
+    expect(chartPoints(world, p.periods, "monthly", "usd").find((x) => x.key === "2026-05")!.revised).not.toBeNull();
+    expect(chartPoints(world, p.periods, "monthly", "perKg").every((x) => x.revised == null)).toBe(true);
+    expect(chartPoints(world, p.periods, "quarterly", "usd").every((x) => x.revised == null)).toBe(true);
+    expect(revisionAt(p.devices.series.ROW, p.periods, k)).toBeNull();
+    // The panel's ranking reads each named country on its own: single destinations.
+    expect(Object.keys(p.devices.partners)).toEqual(NAMED_PARTNERS);
+  });
+});
+
+describe("the feed line's breakdown", () => {
+  const cells: TradeCell[] = [
+    { partner: "US", hs10: "3304991000", period: "2026-09", value: 5, qty: 1, first: 5, vintages: 1 },
+    { partner: "US", hs10: "3304991000", period: "2026-07", value: 6, qty: 1, first: 5, vintages: 2 },
+    { partner: "US", hs10: "3304999000", period: "2026-03", value: 4, qty: 1, first: 4, vintages: 1 },
+  ];
+  const rows: TradeVintage[] = cells.map((c) => ({ partner: c.partner, hs10: c.hs10, period: c.period, value: c.value, qty: c.qty, firstSeen: "2026-10-15" }));
+
+  it("splits what the run stored into the new month, changes on re-read and first reads of an earlier month", () => {
+    expect(storedByKind({ ...SEP_DAY1, inserted: 3 }, rows, cells)).toEqual({ total: 3, newMonth: 1, changed: 1, earlier: 1 });
+  });
+
+  it("gives no breakdown when the kinds do not add up to the run's own count", () => {
+    expect(storedByKind({ ...SEP_DAY1, inserted: 5 }, rows, cells)).toBeNull();
+  });
+
+  it("reaches the payload", () => {
+    const p = buildTradePayload({ cells, runs: [{ ...SEP_DAY1, inserted: 3 }], now: NOW, keyConfigured: true, source: "banked", storedRows: rows });
+    expect(p.lastRunStored).toEqual({ total: 3, newMonth: 1, changed: 1, earlier: 1 });
+  });
+});

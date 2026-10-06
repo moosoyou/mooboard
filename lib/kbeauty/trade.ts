@@ -43,7 +43,8 @@ import {
   type RegionKey,
   type SeriesKey,
 } from "./tradeRegions";
-import type { TradeCell, TradeRunRow } from "./tradeTypes";
+import { CYCLE_REREAD_MONTHS, releaseCycleState, storedByKind, type StoredByKind } from "./tradeCycle";
+import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
 
 /**
  * The Exports fold. Pure, client-safe, and the only place a trade number is
@@ -85,19 +86,57 @@ export const SMALL_BASE_USD = 1_000_000;
  */
 export const SMALL_BASE_RULE = `YoY is shown where the year-earlier base averages $${SMALL_BASE_USD / 1e6}mn a month or more.`;
 
-/** A cell whose latest vintage differs from its first BANKED vintage by more
- *  than this is flagged as revised. The first banked vintage is the first read
- *  this store holds — for a month loaded by the initial backfill, that read,
- *  not KCS's original release — so no flag on history does not mean "never
- *  revised". */
+/**
+ * THE R MARK — a month Korea Customs re-released with a MATERIAL change, set
+ * on a monthly chart in US dollars (revisionAt). Material is either:
+ *  · more than REVISION_FLAG of the month AND at least REVISION_MIN_USD, both
+ *    measured against the earliest figure the store holds — a percentage bar
+ *    alone marked a $0.3mn cell moving $60k as loudly as World moving $60mn,
+ *    and scattered R across every small bucket on the first re-release; or
+ *  · a change that moves the month's YoY across the flat band (up / flat /
+ *    down), so a colour on the YoY strip never changes without a mark.
+ * The earliest figure held is the first read this store took — for a month
+ * loaded with the history (everything before Aug 2026), Korea Customs' mid-Sep
+ * 2026 release (EARLIEST_RELEASE_HELD), not its first — so no mark on an older
+ * month does not mean "never revised".
+ */
 export const REVISION_FLAG = 0.01;
+export const REVISION_MIN_USD = 500_000;
+
+/** The release whose figures the initial load read (it ran 1–3 Oct 2026, before
+ *  the 15 Oct release): the earliest figure the store holds for every month up
+ *  to Aug 2026. A later month's earliest figure is its own first release. */
+export const EARLIEST_RELEASE_HELD: Period = "2026-09";
+
+/** "mid-Sep 2026" — a Korea Customs release, by the month it came out in (around the 15th). */
+export function releaseLabel(release: Period): string {
+  return `mid-${monthLabel(release)}`;
+}
+
+/** How Korea Customs releases and the board keeps its figures — the Method's source paragraph and the Reference's cadence. */
+export const RELEASE_CADENCE = `Korea Customs releases each month around the 15th of the next, and each release can update earlier months; the board re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release, shows the latest figure and stores each earlier one.`;
+
+/** Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD). */
+export const EARLIEST_HELD_NOTE = `For months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first.`;
+
+const pctText = (x: number) => `${Number((x * 100).toFixed(2))}%`;
+
+/** The R mark's legend, from the constants (the chart prefixes the letter). */
+export const REVISION_LEGEND = `revised by Korea Customs by more than ${pctText(REVISION_FLAG)} and at least $${REVISION_MIN_USD / 1e6}mn, or enough to change the YoY direction`;
+
+/** The rule as an omission, for the Reference's "What the board leaves out". */
+export const REVISION_RULE = `A revision of ${pctText(REVISION_FLAG)} or less, or under $${REVISION_MIN_USD / 1e6}mn, that does not change the YoY direction is not marked R; every figure shown is Korea Customs' latest.`;
+
+/** Where the mark is set, and when a sum of destinations takes one. */
+export const REVISION_SCOPE =
+  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, take an R only from a release cycle in which every one of them was re-read; until then they keep the marks of the last such cycle.";
 
 /**
- * Inside ±1% a YoY is "flat" — grey, not green or red. The same bar as the
- * revision flag: a move no larger than a revision is allowed to make unflagged
- * is not a movement.
+ * Inside ±1% a YoY is "flat" — grey, not green or red: a rate that small is
+ * within what one customs re-release can move a line, so it is not read as a
+ * movement. Its own literal: the R mark's size bar no longer equals it.
  */
-export const FLAT_YOY = REVISION_FLAG;
+export const FLAT_YOY = 0.01;
 
 /** |YoY| at or above this is set in bold on the grid. */
 export const BOLD_YOY = 0.25;
@@ -153,6 +192,7 @@ export const EXPORT_GUARDRAILS: string[] = [
   "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude Korean brands made abroad.",
   "Hong Kong is largely a re-export hub, and the Netherlands, Poland, the UAE and Singapore take goods bound elsewhere: a country's figure is not its demand; read the blocs.",
   "Shipments are not sell-through: they reach shelves after an unmeasured lag, so a month's exports are not that month's demand.",
+  "Korea's trade ministry (MOTIE) publishes preliminary export figures on the 1st of each month; the board reads Korea Customs' figures, released around the 15th, which can differ.",
 ];
 
 // ─── Payload shapes ─────────────────────────────────────────────────────────
@@ -170,8 +210,17 @@ export interface CellSeries {
   value: (number | null)[];
   kg: (number | null)[];
   missing?: Record<number, [number, number]>;
-  /** First-banked value, only where it differs from the latest vintage. */
+  /** The earliest figure the store holds, only where it differs from the latest. */
   first?: Record<number, number>;
+  /**
+   * Sparse, Rest of world and the blocs only: the month's value as it stood at
+   * the end of the last COMPLETE release cycle (every part re-read), where
+   * that differs from `value` — a newer cycle is part-read, and its partial
+   * re-read is not a revision of the sum. `null`: that cycle gave no complete
+   * reading of the month, so no R. The R mark compares this, not `value`,
+   * with `first` (revisionAt); every figure drawn is still `value`.
+   */
+  settled?: Record<number, number | null>;
   notes?: Record<number, string>;
   undefinedBefore?: Period;
   /** Months at which the series' definition changes; a comparison across one is withheld. */
@@ -254,6 +303,8 @@ export interface TradePayload {
   destinations: DestinationInfo[];
   /** The headline tiles per basis (World total), pre-computed for the first paint. */
   tiles: Record<BasisKey, Tiles | null>;
+  /** What the last monthly-cycle run stored, by kind (the feed line, ?maint=1); null when not read or it does not add up. */
+  lastRunStored?: StoredByKind | null;
   /** Set (false) only when the trade tables do not exist yet and no key is
    *  configured — the feed is simply not connected. */
   storeProvisioned?: false;
@@ -336,7 +387,7 @@ function emptySeries(n: number): CellSeries {
   return { value: Array(n).fill(null), kg: Array(n).fill(null) };
 }
 
-function setSparse<T>(s: CellSeries, key: "missing" | "first" | "notes" | "unweighed", i: number, v: T) {
+function setSparse<T>(s: CellSeries, key: "missing" | "first" | "notes" | "unweighed" | "settled", i: number, v: T) {
   const m = ((s as unknown as Record<string, Record<number, T> | undefined>)[key] ??= {});
   m[i] = v;
 }
@@ -424,14 +475,50 @@ function seriesFor(idx: Index, periods: Period[], key: SeriesKey, codes: string[
 
 const SERIES_ORDER: SeriesKey[] = ["WORLD", ...REGIONS.map((r) => r.key), "ROW"];
 
-function basisCube(idx: Index, periods: Period[], basis: BasisKey): BasisCube {
+/** A sum of separately read destinations: Rest of world and every bloc of more than one country. */
+export function isSumOfDestinations(key: SeriesKey): boolean {
+  if (key === "ROW") return true;
+  if (key === "WORLD") return false;
+  return (REGIONS.find((r) => r.key === key)?.members.length ?? 0) > 1;
+}
+
+/**
+ * How Rest of world and the blocs take their R mark (tradeCycle.ts):
+ *  · "none"    — no complete release cycle in the run log: no R on any of them;
+ *  · "latest"  — the newest cycle is complete: the latest figures ARE that
+ *                cycle's, so `settled` is not needed;
+ *  · "settled" — a newer cycle is part-read: in its re-read months each sum
+ *                is read from `idx`, the cells as they stood at the end of
+ *                the last complete cycle (null: not readable, so no R).
+ */
+type SettleMode = { mode: "none" } | { mode: "latest" } | { mode: "settled"; months: Period[]; idx: Index | null };
+
+/** Sets `s.settled` for a sum of destinations under `settle` (see SettleMode). */
+function settle(s: CellSeries, periods: Period[], key: SeriesKey, codes: string[], m: SettleMode): CellSeries {
+  if (m.mode === "latest" || !isSumOfDestinations(key)) return s;
+  if (m.mode === "none") {
+    for (const k of Object.keys(s.first ?? {})) setSparse(s, "settled", Number(k), null);
+    return s;
+  }
+  const at = new Map(periods.map((p, i) => [p, i]));
+  const asOf = m.idx ? seriesFor(m.idx, m.months, key, codes) : null;
+  m.months.forEach((p, j) => {
+    const i = at.get(p);
+    if (i == null || s.value[i] == null) return;
+    const v = asOf?.value[j] ?? null;
+    if (v !== s.value[i]) setSparse(s, "settled", i, v);
+  });
+  return s;
+}
+
+function basisCube(idx: Index, periods: Period[], basis: BasisKey, m: SettleMode = { mode: "latest" }): BasisCube {
   const def = BASES[basis];
   const allCodes = def.buckets.flatMap((b) => b.codes);
   const series = {} as BasisCube["series"];
   for (const key of SERIES_ORDER) {
     const row: Partial<Record<BucketOrTotal, CellSeries>> = {};
-    for (const b of def.buckets) row[b.key] = seriesFor(idx, periods, key, b.codes);
-    row.total = seriesFor(idx, periods, key, allCodes);
+    for (const b of def.buckets) row[b.key] = settle(seriesFor(idx, periods, key, b.codes), periods, key, b.codes, m);
+    row.total = settle(seriesFor(idx, periods, key, allCodes), periods, key, allCodes, m);
     series[key] = row;
   }
   return {
@@ -452,10 +539,10 @@ function basisCube(idx: Index, periods: Period[], basis: BasisKey): BasisCube {
   };
 }
 
-function deviceCube(idx: Index, periods: Period[]): DeviceCube {
+function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "latest" }): DeviceCube {
   const codes = [DEVICE_LINE.hs10];
   const series = {} as Record<SeriesKey, CellSeries>;
-  for (const key of SERIES_ORDER) series[key] = seriesFor(idx, periods, key, codes);
+  for (const key of SERIES_ORDER) series[key] = settle(seriesFor(idx, periods, key, codes), periods, key, codes, m);
   const partners: Record<string, CellSeries> = {};
   for (const iso2 of NAMED_PARTNERS) partners[iso2] = destinationSeries(idx, periods, codes, () => [iso2]);
   return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
@@ -501,10 +588,30 @@ export interface BuildInput {
   /** The oldest month the caller read. The axis never starts before it: a
    *  month that was not read must not render as a month of unread members. */
   since?: Period;
+  /**
+   * While a release cycle is part-read (releaseCycleState(runs).pending): the
+   * cells of its re-read months as they stood at the end of the last complete
+   * cycle (companyFold `cellsAsOf` over their vintages). Rest of world and the
+   * blocs take their R from these there. Absent or null then: no R on them in
+   * those months — never one from a half-read sum.
+   */
+  settledCells?: TradeCell[] | null;
+  /** The figures first seen on the last monthly-cycle run's day, in its cycle's
+   *  re-read months — for the feed line's breakdown (storedByKind). */
+  storedRows?: TradeVintage[] | null;
+}
+
+/** The settle mode for the run log and the cells the caller read (see SettleMode). */
+function settleMode(runs: TradeRunRow[], settledCells: TradeCell[] | null | undefined): SettleMode {
+  const c = releaseCycleState(runs);
+  if (!c.complete) return { mode: "none" };
+  if (!c.pending) return { mode: "latest" };
+  return { mode: "settled", months: c.pending.window, idx: settledCells ? indexCells(settledCells) : null };
 }
 
 export function buildTradePayload(input: BuildInput): TradePayload {
   const idx = indexCells(input.cells);
+  const m = settleMode(input.runs, input.settledCells);
   // The axis ends at the board month: a month whose destinations are not all
   // read yet is not on the board at all, so the newest month shown is complete.
   const latestBanked = boardMonth(idx);
@@ -517,23 +624,25 @@ export function buildTradePayload(input: BuildInput): TradePayload {
   const bases = {} as Record<BasisKey, BasisCube>;
   const tiles = {} as Record<BasisKey, Tiles | null>;
   for (const b of BASIS_KEYS) {
-    bases[b] = basisCube(idx, periods, b);
+    bases[b] = basisCube(idx, periods, b, m);
     tiles[b] = tilesFor(bases[b].series.WORLD.total!, periods);
   }
 
+  const status = tradeStatus({ latestBanked, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source });
   return {
     source: input.source,
     banner: input.source === "fixture" ? SAMPLE_BANNER : null,
-    status: tradeStatus({ latestBanked, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source }),
+    status,
     periods,
     bases,
-    devices: deviceCube(idx, periods),
+    devices: deviceCube(idx, periods, m),
     destinations: [
       { key: "WORLD", label: WORLD_SERIES.label, members: [] },
       ...REGIONS.map((r) => ({ key: r.key, label: r.label, note: r.note, members: r.members.map((m) => ({ iso2: m.iso2, name: m.name })) })),
       { key: "ROW", label: REST_OF_WORLD.label, note: REST_OF_WORLD.note, members: [] },
     ],
     tiles,
+    lastRunStored: status.lastRun && input.storedRows ? storedByKind(status.lastRun, input.storedRows, input.cells) : null,
   };
 }
 
@@ -725,17 +834,69 @@ export function comparePerKg(s: CellSeries, periods: Period[], end: number, len:
 }
 
 export interface Revision {
+  /** The earliest figure the store holds for the month, dollars. */
   first: number;
+  /** The figure compared with it: the latest (a sum's last complete-cycle value, `settled`). */
   latest: number;
-  pct: number;
+  /** latest − first, dollars. */
+  delta: number;
+  /** latest ÷ first − 1; null when the first figure was zero. */
+  pct: number | null;
+  /** The month's YoY on its first figure, against the year-earlier month as it stands; null where no YoY is shown. */
+  firstYoY: number | null;
+  /** The month's YoY on `latest`; null where no YoY is shown. */
+  latestYoY: number | null;
+  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release). */
+  release: Period;
 }
 
-/** The window's latest vintage against its first banked vintage, when they differ by more than REVISION_FLAG. */
-export function revisionAt(s: CellSeries, end: number, len = 1): Revision | null {
-  const w = windowSum(s, end, len);
-  if (w.value == null || w.first == null || w.first <= 0) return null;
-  const pct = w.value / w.first - 1;
-  return Math.abs(pct) > REVISION_FLAG ? { first: w.first, latest: w.value, pct } : null;
+/** The release whose figure is the earliest the store holds for `period`: its own first release (the month after), or the release the initial load read. */
+export function releaseHeld(period: Period): Period {
+  const own = addMonths(period, 1);
+  return own > EARLIEST_RELEASE_HELD ? own : EARLIEST_RELEASE_HELD;
+}
+
+/** The value the R mark compares at month `i`: `settled` where a sum's newer cycle is part-read, else the latest. */
+function revisionValue(s: CellSeries, i: number): number | null {
+  if (s.settled && i in s.settled) return s.settled[i];
+  return s.value[i] ?? null;
+}
+
+/** A one-month YoY of `cur` on `prior`, under compare's guards (definition break, small base). */
+function yoyOf(s: CellSeries, periods: Period[], i: number, cur: number | null, prior: number | null): number | null {
+  if (cur == null || prior == null || i - 12 < 0) return null;
+  if (s.breaks?.some((b) => periods[i - 12] < b && b <= periods[i])) return null;
+  if (prior < SMALL_BASE_USD) return null;
+  return cur / prior - 1;
+}
+
+/**
+ * Month `i`'s R mark: its value now against the earliest figure the store
+ * holds, when the change is material (see REVISION_FLAG) — or null.
+ *
+ * MONTHLY ONLY. A quarter or a year is a sum of months, and no release ever
+ * printed that sum, so it has no first figure to be revised from.
+ *
+ * THE YoY TEST. The month's YoY on its first figure and on its latest share
+ * one base: the year-earlier month as it stands now. That month was last
+ * re-read in the same cycle as month `i`'s first release (the re-read window
+ * is the new month and the twelve before it), so "as it stands" is what it
+ * stood at then.
+ */
+export function revisionAt(s: CellSeries, periods: Period[], i: number): Revision | null {
+  const latest = revisionValue(s, i);
+  if (latest == null || s.value[i] == null) return null;
+  const first = s.first?.[i] ?? s.value[i]!;
+  const delta = latest - first;
+  if (delta === 0) return null;
+  const pct = first > 0 ? latest / first - 1 : null;
+  const base = i - 12 >= 0 ? revisionValue(s, i - 12) : null;
+  const firstYoY = yoyOf(s, periods, i, first, base);
+  const latestYoY = yoyOf(s, periods, i, latest, base);
+  const material = (pct == null || Math.abs(pct) > REVISION_FLAG) && Math.abs(delta) >= REVISION_MIN_USD;
+  const flipped = firstYoY != null && latestYoY != null && movementOf(firstYoY) !== movementOf(latestYoY);
+  if (!material && !flipped) return null;
+  return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i]) };
 }
 
 /**
@@ -781,7 +942,7 @@ export function monthMetrics(s: CellSeries, periods: Period[], i: number): Month
     yoy: compare(s, periods, i, 1, 12),
     yoy3mma: compare(s, periods, i, 3, 12),
     perKgYoY: comparePerKg(s, periods, i, 1, 12),
-    revised: revisionAt(s, i, 1),
+    revised: revisionAt(s, periods, i),
     shift,
     pairYoY: shift ? pairYoY(s, periods, shift) : null,
   };
@@ -871,6 +1032,7 @@ export interface ViewPoint {
   /** Against the previous period: MoM or QoQ. Null for annual (that is YoY). */
   pop: Comparison | null;
   shift: CalendarShift | null;
+  /** The R mark — monthly view only (revisionAt). */
   revised: Revision | null;
   missing?: [number, number];
 }
@@ -903,7 +1065,8 @@ export function viewPoints(s: CellSeries, periods: Period[], view: View): ViewPo
       yoy: complete ? compare(s, periods, end, len, 12) : { value: null, prior: null, pct: null, smallBase: false, broken: false },
       pop: view === "annual" ? null : complete ? compare(s, periods, end, len, len) : null,
       shift: calendarShift(periods[end], span),
-      revised: complete ? revisionAt(s, end, len) : null,
+      // Monthly only: a quarter or a year is a sum no release printed (revisionAt).
+      revised: complete && view === "monthly" ? revisionAt(s, periods, end) : null,
       missing: w.missing,
     };
   };

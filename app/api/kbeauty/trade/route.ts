@@ -4,7 +4,10 @@ import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/k
 import { DEFAULT_WINDOW_MONTHS, MAX_WINDOW_MONTHS, buildTradePayload, type TradePayload } from "@/lib/kbeauty/trade";
 import { addMonths, expectedLatest } from "@/lib/kbeauty/tradePeriods";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCells, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCells, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
+import { cellsAsOf } from "@/lib/kbeauty/companyFold";
+import { cycleWindow, releaseCycleState, runDay } from "@/lib/kbeauty/tradeCycle";
+import type { TradeCell, TradeRunRow, TradeVintage } from "@/lib/kbeauty/tradeTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,9 +66,9 @@ export async function GET(req: NextRequest) {
   // `since` either way.
   const since = addMonths(expectedLatest(now), -(months - 1) - 12);
   let cells;
-  let runs;
+  let log: RunLog;
   try {
-    [cells, runs] = await Promise.all([readTradeCells({ since }), readTradeRuns()]);
+    [cells, log] = await Promise.all([readTradeCells({ since }), readRunLog()]);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (NOT_PROVISIONED.test(message)) {
@@ -78,8 +81,58 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: `trade read failed: ${message}`, kind: "failed" }, { status: 500 });
   }
 
-  const payload = buildTradePayload({ cells, runs, now, keyConfigured, source: "banked", windowMonths: months, since });
+  const payload = buildTradePayload({
+    cells,
+    runs: log.runs,
+    now,
+    keyConfigured,
+    source: "banked",
+    windowMonths: months,
+    since,
+    settledCells: log.settledCells,
+    storedRows: log.storedRows,
+  });
   return NextResponse.json(payload, {
     headers: { "Cache-Control": payload.status.state === "current" ? TRADE_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL },
   });
+}
+
+/** Run rows read: two months of daily cycle runs (14 a month) with room for
+ *  history fills and manual runs, so the last complete cycle is in reach. */
+const RUNS_READ = 60;
+
+interface RunLog {
+  runs: TradeRunRow[];
+  settledCells: TradeCell[] | null;
+  storedRows: TradeVintage[] | null;
+}
+
+/**
+ * The run log, and the two reads it calls for, side by side with the cell
+ * read:
+ *  · while a release cycle is part-read (tradeCycle.ts), every figure of its
+ *    re-read months, as they stood at the end of the last complete cycle —
+ *    Rest of world and the blocs take their R from these (trade.ts `settled`);
+ *  · after a monthly run that stored figures, those figures (first seen that
+ *    day, in its cycle's months), for the feed line's breakdown.
+ * Either read failing costs only what it feeds — no R on the sums in those
+ * months, no breakdown — never the tab: the run log itself throws.
+ */
+async function readRunLog(): Promise<RunLog> {
+  const runs = await readTradeRuns(RUNS_READ);
+  const cycle = releaseCycleState(runs);
+  const last = runs.find((r) => r.expectedPeriod != null) ?? null;
+  const pending =
+    cycle.complete && cycle.pending ? await readTradeVintages({ periods: cycle.pending.window }).catch(() => null) : null;
+  const settledCells = pending && cycle.complete ? cellsAsOf(pending, cycle.complete.day) : null;
+  let storedRows: TradeVintage[] | null = null;
+  if (last?.newestPeriod && last.inserted > 0) {
+    const day = runDay(last);
+    const window = cycleWindow(last.newestPeriod);
+    storedRows =
+      pending && cycle.pending && window.every((p) => cycle.pending!.window.includes(p))
+        ? pending.filter((v) => v.firstSeen === day)
+        : await readTradeVintages({ periods: window, firstSeen: day }).catch(() => null);
+  }
+  return { runs, settledCells, storedRows };
 }

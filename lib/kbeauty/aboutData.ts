@@ -1,6 +1,6 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
 import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
-import { EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
@@ -135,6 +135,9 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     UNIT_VALUE_3M_NOTE,
     "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
+    REVISION_RULE,
+    REVISION_SCOPE,
+    "Exports' amber R marks material customs revisions only; Companies' grey R marks every restated company figure.",
   );
   return out;
 })();
@@ -198,9 +201,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own.",
-    cadence:
-      "Monthly. Confirmed figures are released around the 15th of the following month; the board checks daily from the 15th to the 28th at about 10:10 KST. " +
-      "The 13 most recent months are re-read each cycle, and a revision is kept as a new vintage.",
+    cadence: `Monthly. ${RELEASE_CADENCE} The board checks daily from the 15th to the 28th at about 10:10 KST. ${EARLIEST_HELD_NOTE}`,
     limits: [...EXPORT_GUARDRAILS, "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted)."],
     leavesOut: EXPORTS_LEAVES_OUT,
   },
@@ -278,7 +279,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; every record links its sources. " +
       "Half-yearly for most names, quarterly for APR and CLIO. The H1 2026 half-year reports used here were filed on DART on 11–14 August 2026, about six weeks after the half ended; a record stands until the next filing is read. " +
-      "In between, the quarter so far is a market reading for the months published, through the board month, which moves with each month of exports. Every export figure is kept as a dated vintage, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
+      "In between, the quarter so far is a market reading for the months published, through the board month, which moves with each month of exports. Every export figure is stored with the day it was read, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
       "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",

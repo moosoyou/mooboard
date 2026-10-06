@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { TRADE_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL } from "../cachePolicy";
-import { SAMPLE_BANNER } from "../trade";
+import { SAMPLE_BANNER, revisionAt, type TradePayload } from "../trade";
+import { cycleWindow } from "../tradeCycle";
+import type { TradeRunRow } from "../tradeTypes";
 import { syntheticTradeCells } from "../fixtures/tradeSynthetic";
 import { addMonths, expectedLatest } from "../tradePeriods";
 
@@ -12,6 +14,7 @@ import { addMonths, expectedLatest } from "../tradePeriods";
 const store = vi.hoisted(() => ({
   readTradeCells: vi.fn(),
   readTradeRuns: vi.fn(),
+  readTradeVintages: vi.fn(),
   putTradeRun: vi.fn(),
   supabaseTradeStore: {},
 }));
@@ -21,7 +24,7 @@ vi.mock("@/lib/kbeauty/tradeRefresh", () => refresh);
 
 const ENV = { ...process.env };
 beforeEach(() => {
-  for (const f of [store.readTradeCells, store.readTradeRuns, store.putTradeRun, refresh.runTradeRefresh]) f.mockReset();
+  for (const f of [store.readTradeCells, store.readTradeRuns, store.readTradeVintages, store.putTradeRun, refresh.runTradeRefresh]) f.mockReset();
   delete process.env.DATA_GO_KR_SERVICE_KEY;
   delete process.env.KB_TRADE_FIXTURE;
   process.env.CRON_SECRET = "s3cret";
@@ -118,6 +121,72 @@ describe("read route", () => {
     store.readTradeRuns.mockResolvedValue([]);
     const prod = await read();
     expect((await prod.json()).source).toBe("banked");
+  });
+});
+
+describe("read route: release cycles and the R mark", () => {
+  const through = () => expectedLatest(new Date());
+  const runRow = (o: Partial<TradeRunRow> & { ranAt: string; newestPeriod: string }): TradeRunRow => ({
+    status: "ok",
+    expectedPeriod: o.newestPeriod,
+    requested: 10,
+    ok: 10,
+    failed: 0,
+    failedKeys: [],
+    inserted: 0,
+    note: null,
+    ...o,
+  });
+
+  it("while a cycle is part-read, reads its months' figures once and marks no R on Rest of world from a half-read sum", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const prior = addMonths(through(), -1);
+    // World's skincare line revised three months back; the partners not yet re-read.
+    const target = addMonths(prior, -2);
+    const cells = syntheticTradeCells({ through: prior, months: 30 }).map((c) =>
+      c.partner === "WORLD" && c.hs10 === "3304991000" && c.period === target ? { ...c, value: Math.round(c.value * 1.05), vintages: 2 } : c,
+    );
+    store.readTradeCells.mockResolvedValue(cells);
+    store.readTradeRuns.mockResolvedValue([
+      runRow({ ranAt: `${addMonths(through(), 1)}-15T01:10:00Z`, newestPeriod: through(), status: "partial", inserted: 7 }),
+      runRow({ ranAt: `${through()}-16T01:10:00Z`, newestPeriod: prior }),
+    ]);
+    store.readTradeVintages.mockResolvedValue([]);
+    const res = await read();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as TradePayload;
+    expect(store.readTradeVintages).toHaveBeenCalledTimes(1);
+    expect(store.readTradeVintages.mock.calls[0][0]).toEqual({ periods: cycleWindow(through()) });
+    const i = body.periods.indexOf(target);
+    expect(revisionAt(body.bases.all.series.WORLD.total!, body.periods, i)).not.toBeNull();
+    expect(revisionAt(body.bases.all.series.ROW.total!, body.periods, i)).toBeNull();
+  });
+
+  it("answers in full when those figures cannot be read — the sums simply carry no R there", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const prior = addMonths(through(), -1);
+    store.readTradeCells.mockResolvedValue(syntheticTradeCells({ through: prior, months: 30 }));
+    store.readTradeRuns.mockResolvedValue([
+      runRow({ ranAt: `${addMonths(through(), 1)}-15T01:10:00Z`, newestPeriod: through(), status: "partial", inserted: 7 }),
+      runRow({ ranAt: `${through()}-16T01:10:00Z`, newestPeriod: prior }),
+    ]);
+    store.readTradeVintages.mockRejectedValue(new Error("kb_trade_obs vintage read failed: timeout"));
+    const res = await read();
+    expect(res.status).toBe(200);
+    expect((await res.json()).lastRunStored).toBeNull();
+  });
+
+  it("after a run that stored figures, reads that day's figures for the feed line's breakdown", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const cells = syntheticTradeCells({ through: through(), months: 30 });
+    store.readTradeCells.mockResolvedValue(cells);
+    store.readTradeRuns.mockResolvedValue([runRow({ ranAt: `${addMonths(through(), 1)}-15T01:10:00Z`, newestPeriod: through(), inserted: 2 })]);
+    const day = `${addMonths(through(), 1)}-15`;
+    const fresh = cells.filter((c) => c.period === through() && c.partner === "US").slice(0, 2);
+    store.readTradeVintages.mockResolvedValue(fresh.map((c) => ({ partner: c.partner, hs10: c.hs10, period: c.period, value: c.value, qty: c.qty, firstSeen: day })));
+    const body = (await (await read()).json()) as TradePayload;
+    expect(store.readTradeVintages.mock.calls[0][0]).toEqual({ periods: cycleWindow(through()), firstSeen: day });
+    expect(body.lastRunStored).toEqual({ total: 2, newMonth: 2, changed: 0, earlier: 0 });
   });
 });
 

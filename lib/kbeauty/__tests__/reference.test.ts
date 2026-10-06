@@ -31,7 +31,8 @@ import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
-import { EXPORT_GUARDRAILS } from "../trade";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
+import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -382,6 +383,38 @@ describe("About the data", () => {
     expect(customs.cadence).toContain("15th to the 28th at about 10:10 KST");
     for (const g of EXPORT_GUARDRAILS) expect(customs.limits).toContain(g);
     expect(read("app/api/cron/kbeauty-trade/route.ts")).toMatch(/trailing 13 months/);
+  });
+
+  it("states how Korea Customs releases and revises, the R mark's rule, and why MOTIE's figure differs", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    // The release cadence and the earliest figure held, from the constants the readout uses.
+    expect(customs.cadence).toContain(RELEASE_CADENCE);
+    expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
+    expect(EARLIEST_HELD_NOTE).toBe("For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first.");
+    expect(CYCLE_REREAD_MONTHS).toBe(13);
+    expect(RELEASE_CADENCE).toContain(`re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release`);
+    // MOTIE's 1st-of-month figure: a guardrail, so Method and the Reference Limits read the same words.
+    const motie = "Korea's trade ministry (MOTIE) publishes preliminary export figures on the 1st of each month; the board reads Korea Customs' figures, released around the 15th, which can differ.";
+    expect(EXPORT_GUARDRAILS).toContain(motie);
+    expect(customs.limits).toContain(motie);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/EXPORT_GUARDRAILS\.map\(/);
+    // What is left out: the size bar, where R is set, and the two R marks told apart.
+    expect(customs.leavesOut).toContain(REVISION_RULE);
+    expect(customs.leavesOut).toContain(REVISION_SCOPE);
+    expect(customs.leavesOut).toContain("Exports' amber R marks material customs revisions only; Companies' grey R marks every restated company figure.");
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/restated: \{ code: "R"/);
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/text-text-faint">\{how\.code\}/);
+  });
+
+  it("says 'stored' and 'figure', never 'banked' or 'vintage', about customs figures", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    const revenue = ABOUT_THE_DATA.find((s) => s.id === "revenue")!;
+    const words = [customs.feeds, customs.measures, customs.cadence, ...customs.limits, ...customs.leavesOut, revenue.cadence, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE, ...EXPORT_GUARDRAILS].join(" ");
+    expect(words).not.toMatch(/banked|vintage/i);
+    for (const f of ["components/kbeauty/ExportsPanel.tsx", "components/kbeauty/ExportsSeriesChart.tsx"]) {
+      const src = read(f);
+      for (const old of ["since first banked", "rows banked", "new vintage", "Revised {pctSigned"]) expect(src, `${f}: ${old}`).not.toContain(old);
+    }
   });
 
   it("states the price cut-off and cache as the code has them", () => {

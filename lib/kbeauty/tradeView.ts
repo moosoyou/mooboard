@@ -7,8 +7,8 @@ import {
   movementOf,
   perKg,
   qtdAt,
-  revisionAt,
   pairYoY,
+  releaseLabel,
   viewPoints,
   windowSum,
   type BasisCube,
@@ -22,7 +22,7 @@ import {
   type View,
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
-import { formatPerKg, formatUsd } from "./tradeFormat";
+import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
@@ -131,6 +131,8 @@ export interface ChartPoint {
   /** Monthly view only: YoY of the 3-month window. */
   yoy3mma: Delta | null;
   shift: CalendarShift | null;
+  /** The R mark: monthly view, US dollars only — never in $ per kg, whose
+   *  revision is not what the mark measures. */
   revised: Revision | null;
   /** Worst member coverage in the period, when a member was unread. */
   missing?: [number, number];
@@ -180,7 +182,7 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
       pop: view === "annual" ? null : vp.complete ? deltaOf(s, periods, vp.end, vp.len, vp.len, measure) : { pct: null, why: "incomplete" },
       yoy3mma: monthly && vp.complete ? deltaOf(s, periods, vp.end, 3, 12, measure) : null,
       shift: vp.shift,
-      revised: vp.revised,
+      revised: measure === "usd" ? vp.revised : null,
       missing: vp.missing,
       note: firstNote(s, start, vp.end),
       notDefined,
@@ -193,6 +195,26 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
 function firstNote(s: CellSeries, from: number, to: number): string | undefined {
   for (let i = Math.max(0, from); i <= to; i++) if (s.notes?.[i]) return s.notes[i];
   return undefined;
+}
+
+// ─── The R mark ─────────────────────────────────────────────────────────────
+
+/**
+ * The revision readout, one templated sentence with the actor named:
+ * "Korea Customs revised this −1.2% since its mid-Sep 2026 release: first
+ * $1,311.4mn (−$15.7mn) · YoY first released +52.0%". Fixed millions
+ * (formatMnFixed), so the first figure, the change and the percentage agree
+ * with each other; the change is printed to two decimals when one would
+ * print zero, and the YoY clause only where the month had a YoY to print.
+ */
+export function revisionText(r: Revision): string {
+  let pct = "";
+  if (r.pct != null) {
+    const a = Math.abs(r.pct);
+    pct = a < 0.00005 ? "by less than 0.01% " : `${formatPct(r.pct, a < 0.0005 ? 2 : 1)} `;
+  }
+  const yoy = r.firstYoY != null ? ` · YoY first released ${formatPct(r.firstYoY)}` : "";
+  return `Korea Customs revised this ${pct}since its ${releaseLabel(r.release)} release: first ${formatMnFixed(r.first)} (${formatMnFixed(r.delta, true)})${yoy}`;
 }
 
 // ─── Headline ───────────────────────────────────────────────────────────────
@@ -224,7 +246,6 @@ export interface Headline {
   shift: CalendarShift | null;
   /** When shifted: the festival's two months combined, YoY (null until both are out). */
   pair: Delta | null;
-  revised: Revision | null;
 }
 
 /**
@@ -277,7 +298,6 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     t12m: figure(s, periods, i, 12, measure),
     shift,
     pair: measure === "usd" ? pair : null,
-    revised: revisionAt(s, i, 1),
   };
 }
 
