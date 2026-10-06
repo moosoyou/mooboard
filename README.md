@@ -188,8 +188,9 @@ tape, catalysts).
   as a gap — never adjusted — and the comparison starting where the customs
   bank allows, 4Q17). Every tab and view is its own address — `/kbeauty`,
   `/kbeauty/shelf[/today|movement|history|distributor]`,
-  `/kbeauty/exports[/history]` (Monthly, and Since 2002: complete calendar
-  years from Jan 2002 by category and destination),
+  `/kbeauty/exports[/history]` (Monthly, and the long run: complete calendar
+  years by category and destination, from Jan 2002 at the earliest — its
+  switch reads "Since {year}", the first year the bank holds unbroken),
   `/kbeauty/companies`, `/kbeauty/companies/history[/lg-hnh|cosmax|kolmar-korea]`
   — so Back and Forward move between them, a link opens
   the exact view and a refresh keeps it (the whole workspace stays noindex). The

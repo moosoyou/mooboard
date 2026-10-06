@@ -54,7 +54,7 @@ export interface HsLine {
 
 /**
  * The board's long-run start: the first month every basis is ONE definition
- * from, so the Exports tab's "Since 2002" view, every basis and every
+ * from, so the Exports tab's long-run view, every basis and every
  * destination share one axis.
  *
  * WHY 2002-01. 3401300000 (skin-washing liquids and creams, below) was created
@@ -194,6 +194,15 @@ export interface CodeSplit {
   from: string;
   to: string;
   note: string;
+  /**
+   * The first complete calendar year after exporters had finished moving to
+   * the new line — declared only where the move took years, not days. The
+   * long run (tradeLongRun.ts) draws a series that holds ONE side of the split
+   * — a share of World, a growth rate — from this year, so a reclassification
+   * is never drawn as a change in the market. Omitted: the first complete
+   * year after `period`.
+   */
+  settledYear?: number;
 }
 
 export const CODE_SPLITS: CodeSplit[] = [
@@ -208,6 +217,12 @@ export const CODE_SPLITS: CodeSplit[] = [
     from: "3307909000",
     to: "3307904000",
     note: "Fabric sheet masks got their own line (3307904000) in Oct 2019 (Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019); before that they sat inside 3307909000.",
+    // Exporters moved over two years, not on the day: the new line's share of
+    // the two lines (World) was about a fifth in Oct 2019, a half by Dec 2019
+    // and 70–82% in Oct–Dec 2021 (the long-run payload computes these from
+    // the cells — facts.maskShare — and the view's Method prints them). 2022
+    // is the first complete year after the move settled.
+    settledYear: 2022,
   },
 ];
 

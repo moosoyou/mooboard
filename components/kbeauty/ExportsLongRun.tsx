@@ -2,27 +2,28 @@
 
 import { useMemo, useState } from "react";
 import { EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
-import { LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
+import { CODE_SPLITS, LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
-  GROWTH_WHY_TEXT,
+  GROWTH_RULE,
   axisYears,
-  cardFromText,
+  beforeStartText,
   cardShares,
+  devicesView,
   growthTable,
   lastFlipYear,
   ledeLines,
   longRunHeader,
   longRunLede,
+  longRunView,
   maskShareText,
   noteEvents,
   notesFor,
+  notesOnAxis,
   omissions,
+  settledYearOf,
   shareMarks,
-  sliceFrom,
   spanLabel,
-  startAt,
-  yearSpan,
   type CardShares,
   type GrowthRow,
   type LongRunBasis,
@@ -40,21 +41,22 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { SHARE_LINES_H, ShareLines } from "./ShareLines";
 
 /**
- * Exports · Since 2002 — the long run of Korean cosmetics exports from Korea
- * Customs, in complete calendar years from LONG_RUN_FROM, folded by
+ * Exports · the long run ("Since {year}") — Korean cosmetics exports from
+ * Korea Customs in complete calendar years, folded by
  * /api/kbeauty/trade-history and read here through lib/kbeauty/tradeLongRun.ts.
  * Its own request, made only when this view is opened.
  *
- * FACT ONLY. Complete years only; the year in progress appears once, in the
- * lede, against the same months a year earlier. A year or a period that
- * cannot be computed is not drawn — no hatch, no amber, no "withheld" label —
- * and the Method lists every such gap once, in words. One axis per chart, no
- * hue but movement (green/red, grey inside ±1%): the shares are told apart by
- * weight and labelled at their ends. No blue (nothing here is a ticker), no
- * eras: a period is a calendar span, never a cause. The one amber mark the
- * view can carry is the World chart's R — a complete year whose total moved
- * more than 1% since it was first banked (a calendar year holds both months
- * of each festival pair, so C never arises); the Method says so.
+ * FACT ONLY. One unbroken run of complete years, from the year every basis
+ * holds it (longRunView) — the year the switch and the header name, never the
+ * declared LONG_RUN_FROM. The year in progress appears once, in the lede,
+ * against the same months a year earlier. A year, a share or a period that
+ * cannot be computed on one settled definition is not drawn — no hatch, no
+ * amber, no label, no tooltip giving a reason — and the Method lists every
+ * such gap once, in words. One axis per chart, no hue but movement
+ * (green/red, grey inside ±1%): the shares are told apart by weight and
+ * labelled at their ends. No blue (nothing here is a ticker), no amber (the
+ * World chart's R is dropped — chartFlags says why — and C never arises on a
+ * calendar year), no eras: a period is a calendar span, never a cause.
  *
  * ONE FILTER, basis. Every block re-reads the same monthly series, so the
  * toggle never refetches.
@@ -90,29 +92,29 @@ export function ExportsLongRun() {
 
 function Board({ data }: { data: LongRunPayload }) {
   const [basisKey, setBasisKey] = useState<BasisKey>("all");
-  // Every block starts at the World total's first complete year: on a bank
-  // that does not reach 2002 yet, no run of empty years is drawn before it.
-  const { basis, periods } = useMemo(() => {
-    const b = data.bases[basisKey];
-    const span = b.world.total ? yearSpan(b.world.total, data.periods) : null;
-    return span ? startAt(b, data.periods, `${span.first}-01`) : { basis: b, periods: data.periods };
-  }, [data.bases, data.periods, basisKey]);
-  const lede = useMemo(() => longRunLede(basis, periods, data.destinations), [basis, periods, data.destinations]);
+  // Every block starts at the long run's first year — the first of the
+  // unbroken run of complete years every basis holds, the year the switch
+  // names: no run of empty years before it, and none of a bank's older years
+  // across a gap that is still loading.
+  const view = useMemo(() => longRunView(data, basisKey), [data, basisKey]);
+  const lede = useMemo(() => (view ? longRunLede(view.basis, view.periods, data.destinations) : null), [view, data.destinations]);
+  const notes = useMemo(() => (view ? notesOnAxis(data.notes, view.periods) : []), [view, data.notes]);
 
-  if (!lede) {
+  if (!view || !lede) {
     return (
       <div className="max-w-[90ch] px-4 py-6">
         {data.banner && <SampleBanner text={data.banner} />}
         <p className="text-sm font-semibold text-text">No complete year of exports is banked yet.</p>
         <p className="mt-2 text-data text-text-dim">
-          This view shows Korean cosmetics exports from Korea Customs in complete calendar years from {monthLabel(LONG_RUN_FROM)} — World, the categories and the ten destinations,
-          growth by five-year period, and home beauty devices — once the history is loaded. Nothing is estimated or filled in meanwhile.
+          This view shows Korean cosmetics exports from Korea Customs in complete calendar years, from {monthLabel(LONG_RUN_FROM)} at the earliest — World, the categories and
+          the ten destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
         </p>
         {SHOW_SETUP && <p className="mt-2 text-label text-text-faint">{data.status.message}</p>}
       </div>
     );
   }
 
+  const { basis, periods } = view;
   return (
     <>
       {data.banner && <SampleBanner text={data.banner} />}
@@ -137,12 +139,12 @@ function Board({ data }: { data: LongRunPayload }) {
         ))}
       </div>
 
-      <WorldByYear basis={basis} periods={periods} notes={data.notes} />
+      <WorldByYear basis={basis} periods={periods} notes={notes} />
       <GrowthBlock basis={basis} periods={periods} data={data} />
-      <CategoryMix basis={basis} periods={periods} notes={data.notes} />
-      <DestinationMix basis={basis} periods={periods} data={data} />
-      <Devices data={data} />
-      <Method data={data} basis={basis} periods={periods} />
+      <CategoryMix basis={basis} periods={periods} notes={notes} />
+      <DestinationMix basis={basis} periods={periods} data={data} notes={notes} />
+      <Devices data={data} from={view.from} />
+      <Method data={data} basisKey={basisKey} basis={basis} periods={periods} from={view.from} notes={notes} />
     </>
   );
 }
@@ -241,7 +243,7 @@ function GrowthBlock({ basis, periods, data }: { basis: LongRunBasis; periods: P
         <span>
           Average growth a year, %: <span className={movementText("up")}>up</span> · <span className={movementText("down")}>down</span> · <span className={movementText("flat")}>within ±1%</span>
         </span>
-        <span>An empty cell has no rate — hover it for why; the Method lists each.</span>
+        <span>{GROWTH_RULE}</span>
       </p>
     </section>
   );
@@ -273,7 +275,7 @@ function GrowthRowView({ r, first, narrowCols, wideCols }: { r: GrowthRow; first
           role="cell"
           key={i}
           className={`text-right ${c.pct == null ? "text-text-faint" : movementText(movementOf(c.pct))}`}
-          title={c.pct == null && c.why ? `${c.from}–${c.to}: no rate — ${GROWTH_WHY_TEXT[c.why]}${c.at ? ` (${monthLabel(c.at)})` : ""}` : `${c.from}–${c.to}: average growth a year`}
+          title={c.pct == null ? undefined : `${c.from}–${c.to}: average growth a year`}
         >
           {c.pct == null ? null : (
             <>
@@ -295,9 +297,11 @@ const pct1 = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).to
 /**
  * One share of World, year by year, as a small multiple: from zero, on the
  * scale it is given (common across the categories, which are parts of one
- * whole; its own for each destination). Hover or tap a year to read it. One
+ * whole; its own for each destination). Hover or tap a year to read it — a
+ * year the card does not draw keeps the reading where it was. One settled
  * definition per card (cardShares): a card whose series changed definition
- * inside the axis starts after the change and says so in a neutral line.
+ * starts once the change has settled, and its foot names its first year; the
+ * reason is stated once, in the Method, never on the card.
  */
 function YearSpark({
   label,
@@ -306,7 +310,6 @@ function YearSpark({
   top,
   marks,
   foot,
-  from,
 }: {
   label: string;
   title?: string;
@@ -314,10 +317,12 @@ function YearSpark({
   top: number;
   marks: { year: number; letter: string; title: string }[];
   foot: React.ReactNode;
-  from?: CardShares["from"];
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHoverAt] = useState<number | null>(null);
+  const setHover = (i: number | null) => {
+    if (i == null || shares[i]?.share != null) setHoverAt(i);
+  };
   const HH = 48;
   const PAD = 4;
   const n = shares.length;
@@ -377,15 +382,21 @@ function YearSpark({
         )}
       </div>
       <div className="num mt-1 flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
-      {from && <p className="mt-0.5 text-micro leading-snug text-text-faint">{cardFromText(from)}</p>}
     </div>
   );
 }
 
 function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: Period[]; notes: LongRunNote[] }) {
   const total = basis.world.total!;
+  // A category with no year drawn has no card (no empty frame in its place).
   const rows = useMemo(
-    () => basis.buckets.map((b) => ({ b, card: basis.world[b.key] ? cardShares(basis.world[b.key]!, total, periods) : { shares: [], from: null } })),
+    () =>
+      basis.buckets.flatMap((b) => {
+        const s = basis.world[b.key];
+        const card = s ? cardShares(s, total, periods) : null;
+        const m = card ? shareMarks(card.shares) : null;
+        return card && m ? [{ b, card, m }] : [];
+      }),
     [basis, total, periods],
   );
   const max = Math.max(0, ...rows.flatMap((r) => r.card.shares.map((s) => s.share ?? 0)));
@@ -397,8 +408,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
         Each category’s share of World by year, all on one scale from 0 to {Math.round(top * 100)}% — they are parts of one whole.
       </SectionHeader>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {rows.map(({ b, card }) => {
-          const m = shareMarks(card.shares);
+        {rows.map(({ b, card, m }) => {
           const marks = notesFor(notes, basis.key, b.key, "WORLD").map((n) => ({ year: periodYear(n.period), letter: n.letter, title: n.text ?? "" }));
           return (
             <YearSpark
@@ -408,18 +418,15 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
               shares={card.shares}
               top={top}
               marks={marks}
-              from={card.from}
               foot={
-                m ? (
-                  <>
-                    <span>
-                      {m.first.year} {pct1(m.first.share)}
-                    </span>
-                    <span>
-                      {m.latest.year} {pct1(m.latest.share)}
-                    </span>
-                  </>
-                ) : null
+                <>
+                  <span>
+                    {m.first.year} {pct1(m.first.share)}
+                  </span>
+                  <span>
+                    {m.latest.year} {pct1(m.latest.share)}
+                  </span>
+                </>
               }
             />
           );
@@ -429,7 +436,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
   );
 }
 
-function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload }) {
+function DestinationMix({ basis, periods, data, notes }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[] }) {
   const total = basis.world.total!;
   const label = (k: SeriesKey) => data.destinations.find((d) => d.key === k)?.label ?? k;
   const share = useMemo(() => {
@@ -443,8 +450,9 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
   }, [basis, total, periods, data.destinations]);
   const us = share.get("US")?.shares ?? [];
   const cn = share.get("CN")?.shares ?? [];
-  const others = data.destinations.filter((d) => d.key !== "WORLD" && d.key !== "US" && d.key !== "CN");
-  const cnMarks = notesFor(data.notes, basis.key, "total", "CN");
+  // A destination with no year drawn has no card.
+  const others = data.destinations.filter((d) => d.key !== "WORLD" && d.key !== "US" && d.key !== "CN" && shareMarks(share.get(d.key)?.shares ?? []) != null);
+  const cnMarks = notesFor(notes, basis.key, "total", "CN");
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
       <SectionHeader title={`Destination mix · share of World · ${basis.label}`}>
@@ -454,10 +462,9 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
         <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {others.map((d) => {
-            const card = share.get(d.key);
-            const xs = card?.shares ?? [];
-            const m = shareMarks(xs);
-            const top = m ? m.high.share! * 1.15 : 1;
+            const xs = share.get(d.key)?.shares ?? [];
+            const m = shareMarks(xs)!;
+            const top = m.high.share! * 1.15;
             const tip = [d.note, d.members.length > 1 ? `${d.members.length} countries: ${d.members.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
             return (
               <YearSpark
@@ -467,21 +474,18 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
                 shares={xs}
                 top={top}
                 marks={[]}
-                from={card?.from}
                 foot={
-                  m ? (
-                    <>
-                      <span>
-                        {m.first.year} {pct1(m.first.share)}
-                      </span>
-                      <span>
-                        high {pct1(m.high.share)} ({m.high.year})
-                      </span>
-                      <span>
-                        {m.latest.year} {pct1(m.latest.share)}
-                      </span>
-                    </>
-                  ) : null
+                  <>
+                    <span>
+                      {m.first.year} {pct1(m.first.share)}
+                    </span>
+                    <span>
+                      high {pct1(m.high.share)} ({m.high.year})
+                    </span>
+                    <span>
+                      {m.latest.year} {pct1(m.latest.share)}
+                    </span>
+                  </>
                 }
               />
             );
@@ -494,9 +498,13 @@ function DestinationMix({ basis, periods, data }: { basis: LongRunBasis; periods
 
 function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: YearShare[]; usLabel: string; cnLabel: string; marks: LongRunNote[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHoverAt] = useState<number | null>(null);
   const a = us.map((x) => x.share);
   const b = cn.map((x) => x.share);
+  // A year neither line draws keeps the reading where it was: no bare year in the readout.
+  const setHover = (i: number | null) => {
+    if (i == null || a[i] != null || b[i] != null) setHoverAt(i);
+  };
   const first = Math.max(0, Math.min(...[a, b].map((s) => s.findIndex((v) => v != null)).filter((i) => i >= 0)));
   const last = (xs: (number | null)[]) => {
     for (let i = xs.length - 1; i >= 0; i--) if (xs[i] != null) return i;
@@ -583,21 +591,20 @@ function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: Y
 
 /* ── Devices ──────────────────────────────────────────────────────── */
 
-function Devices({ data }: { data: LongRunPayload }) {
+function Devices({ data, from }: { data: LongRunPayload; from: number }) {
   const dev = data.devices;
-  const created = dev.world.undefinedBefore ?? LONG_RUN_FROM;
-  // From the line's first complete year in the bank — 2007, its first year,
-  // once the history is loaded.
-  const span = useMemo(() => yearSpan(dev.world, data.periods), [dev.world, data.periods]);
-  const sliced = useMemo(() => (span ? sliceFrom(dev.world, data.periods, `${span.first}-01`) : null), [dev.world, data.periods, span]);
-  if (!span || !sliced || !axisYears(sliced.periods).length) return null;
+  const created = dev.world.undefinedBefore;
+  // Not before the view's first year, then from the line's own unbroken run —
+  // 2007, its first year, once the history is loaded.
+  const v = useMemo(() => devicesView(data, from), [data, from]);
+  if (!v || !axisYears(v.periods).length) return null;
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
-      <SectionHeader title={<span title={dev.tooltip}>{`${dev.label} since ${span.first} · World · HSK ${dev.hs10}`}</span>}>
-        Not in any total above. The line exists from {monthLabel(created)}. {dev.excluded}
+      <SectionHeader title={<span title={dev.tooltip}>{`${dev.label} since ${v.first} · World · HSK ${dev.hs10}`}</span>}>
+        Not in any total above.{created ? ` The line exists from ${monthLabel(created)}.` : ""} {dev.excluded}
       </SectionHeader>
       <div className="max-w-[1100px]">
-        <ExportsSeriesChart series={sliced.series} periods={sliced.periods} view="annual" measure="usd" label={`${dev.label}, World, by year`} barsHeight={110} completeOnly volume={false} />
+        <ExportsSeriesChart series={v.series} periods={v.periods} view="annual" measure="usd" label={`${dev.label}, World, by year`} barsHeight={110} completeOnly volume={false} />
       </div>
       <p className="mt-2 max-w-[120ch] text-label text-text-faint">{dev.notAProxy}</p>
     </section>
@@ -606,10 +613,33 @@ function Devices({ data }: { data: LongRunPayload }) {
 
 /* ── Method ───────────────────────────────────────────────────────── */
 
-function Method({ data, basis, periods }: { data: LongRunPayload; basis: LongRunBasis; periods: Period[] }) {
-  const gaps = useMemo(() => omissions(basis, periods, data.destinations), [basis, periods, data.destinations]);
+/** The Oct 2019 sheet-mask split, and the first year it had settled (2022). */
+const MASK_SPLIT = CODE_SPLITS.find((x) => x.to === "3307904000")!;
+
+function Method({
+  data,
+  basisKey,
+  basis,
+  periods,
+  from,
+  notes,
+}: {
+  data: LongRunPayload;
+  basisKey: BasisKey;
+  basis: LongRunBasis;
+  periods: Period[];
+  from: number;
+  notes: LongRunNote[];
+}) {
+  const gaps = useMemo(() => {
+    const total = data.bases[basisKey].world.total;
+    const before = total ? beforeStartText(total, data.periods, from) : null;
+    return [...(before ? [before] : []), ...omissions(basis, periods, data.destinations)];
+  }, [data.bases, data.periods, data.destinations, basisKey, basis, periods, from]);
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
+  const settled = settledYearOf(MASK_SPLIT.period);
+  const entries = notes.filter((n) => n.text);
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>
@@ -621,46 +651,49 @@ function Method({ data, basis, periods }: { data: LongRunPayload; basis: LongRun
             months a year earlier. No seasonal adjustment, no estimate, nothing filled in.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Why {LONG_RUN_FROM.slice(0, 4)}</b> Every basis starts in {monthLabel(LONG_RUN_FROM)}: the skin-washing line 3401300000 was
-            created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are a different basket and nothing is
-            drawn across the change.{data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches back to Jan 1995.
+            <b className="font-medium text-text-dim">Start</b>{" "}
+            {from === periodYear(LONG_RUN_FROM)
+              ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest it can start`
+              : `One unbroken run of complete years, from ${from} in this bank, and never before ${monthLabel(LONG_RUN_FROM)}`}
+            : the skin-washing line 3401300000 was created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are
+            a different basket and nothing is drawn across the change.
+            {from === periodYear(LONG_RUN_FROM) && data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches
+            back to Jan 1995.
           </p>
           <p>
             <b className="font-medium text-text-dim">Code changes</b> Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 (Ministry of Economy and
-            Finance notice 2019-17, in force 1 Oct 2019). Exporters moved over months
-            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks start in 2020, Other cosmetics’ 2019 is not drawn, its share of World
-            is drawn from 2020 only (a card never joins the two definitions), and no rate is computed across the change; MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan 2022; by the code structure
-            such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In Jul–Dec 2016 Korea Customs also
-            filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
+            Finance notice 2019-17, in force 1 Oct 2019). Exporters moved to it gradually, not on the day
+            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn
+            only on the settled definition: their shares of World and their growth rates start in {settled}, the first complete year after the move, so no card or rate shows the
+            reclassification as a change in the market. MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan
+            2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In
+            Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
           </p>
           <p>
             <b className="font-medium text-text-dim">Growth by period</b> Average growth a year, (end ÷ start)^(1 ÷ years) − 1, between every fifth year from the first complete
-            year; the last period runs to the latest complete year, and becomes a full five years when that year completes. A cell is empty when either end is not a complete year,
-            the definition changes between them, or the start year is under $12mn.
+            year; the last period runs to the latest complete year, and becomes a full five years when that year completes. {GROWTH_RULE}
           </p>
           <p>
             <b className="font-medium text-text-dim">Largest destination</b> The largest of the ten named destinations in each complete year in which all ten were read. Rest of world,
             a residual of many countries, never counts; a tie goes to the destination listed first.
           </p>
-          {data.notes.some((n) => n.text) && (
+          {entries.length > 0 && (
             <div>
               <b className="font-medium text-text-dim">Single-month entries</b> Shown as published, never adjusted; the board does not know why they are as they are.
               <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
-                {data.notes
-                  .filter((n) => n.text)
-                  .map((n) => (
-                    <li key={n.id}>
-                      {n.letter}: {n.text} Source: {n.source}.
-                    </li>
-                  ))}
+                {entries.map((n) => (
+                  <li key={n.id}>
+                    {n.letter}: {n.text} Source: {n.source}.
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           <p>
-            <b className="font-medium text-text-dim">Revisions</b> The thirteen most recent months are re-read each cycle; older months are as Korea Customs served them when the
-            history was loaded. Whether Korea Customs restates months that old is not known. A year whose total has moved more than 1% since it was first banked is marked R
-            above its bar, and its readout gives both figures.
+            <b className="font-medium text-text-dim">Revisions</b> Each year is drawn as Korea Customs serves it now. The thirteen most recent months are re-read each cycle; older
+            months are as Korea Customs served them when the history was loaded, and whether it restates months that old is not known. So this view marks no revision: the
+            board’s first read of a year loaded with the history is that load, not a first print, and only the newest months could ever differ from it.
           </p>
           <div>
             <b className="font-medium text-text-dim">Read with care</b>

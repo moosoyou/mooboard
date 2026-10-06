@@ -8,6 +8,7 @@ import {
   DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   EXPORTS_VIEWS,
+  exportsViews,
   HISTORY_COMPANIES,
   isHistoryCompany,
   DEFAULT_SHELF_VIEW,
@@ -90,16 +91,20 @@ describe("the Shelf tab's views", () => {
 });
 
 describe("the Exports tab's views", () => {
-  it("are Monthly (the default) and the long run, labelled by the year it starts", () => {
+  it("are Monthly (the default) and the long run, labelled by the first year the payload holds — never the declared start", () => {
     expect(EXPORTS_VIEWS.map((v) => v.id)).toEqual(["monthly", "history"]);
-    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Since 2002"]);
+    // Before the long run's payload is read: no year claimed.
+    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run"]);
+    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017"]);
+    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002"]);
     expect(LONG_RUN_FROM.slice(0, 4)).toBe("2002");
     expect(DEFAULT_EXPORTS_VIEW).toBe("monthly");
   });
 
   it("name the grain and the span in their tooltips", () => {
     expect(EXPORTS_VIEWS[0].title).toMatch(/^Month by month/);
-    expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years from Jan 2002/);
+    expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years, from Jan 2002 at the earliest: /);
+    expect(exportsViews(2017)[1].title).toMatch(/^Complete calendar years from 2017: /);
   });
 });
 

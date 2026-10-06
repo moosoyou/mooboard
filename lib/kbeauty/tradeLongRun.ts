@@ -36,7 +36,7 @@ import { crossover } from "./tradeView";
 import type { TradeCell, TradeRunRow } from "./tradeTypes";
 
 /**
- * The Exports tab's long run — "Since 2002": complete calendar years of Korea
+ * The Exports tab's long run — "Since {year}": complete calendar years of Korea
  * Customs exports from LONG_RUN_FROM, by basis, category and destination.
  * Pure and client-safe.
  *
@@ -54,9 +54,14 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  *
  * FACT ONLY. A year is drawn only when all twelve of its months are, the
  * series' lines all existed for the whole of it, and no definition change
- * falls inside it. A growth rate needs both of its years drawn, no change
- * between them and a start year of at least 12 × SMALL_BASE_USD. Anything
- * else is simply not drawn — no hatch, no amber, no "withheld" label — and
+ * falls inside it. A growth rate needs both of its years drawn, its start
+ * year on the settled definition (settledYearOf: 2022 for a series holding
+ * one side of the Oct 2019 sheet-mask split, which exporters took two years
+ * to move to) and a start year of at least 12 × SMALL_BASE_USD; a share card
+ * starts on the settled definition too. The view draws one unbroken run of
+ * complete years (yearSpan), from the year every basis holds it
+ * (longRunFirstYear) — the year the Exports switch names. Anything else is
+ * simply not drawn — no hatch, no amber, no "withheld" label — and
  * `omissions` lists each such gap once, in words, for the view's Method.
  * Nothing is adjusted, interpolated or estimated; a single month that carries
  * a year is lettered and described from the cells, never smoothed.
@@ -283,10 +288,69 @@ export function annualOf(s: CellSeries, periods: Period[]): YearValue[] {
   return axisYears(periods).map((y) => yearValue(s, periods, y));
 }
 
-/** First and last drawn year. */
+/**
+ * The unbroken run of drawn years that ends at the latest drawn one: its first
+ * and last year. Not the first drawn year ever — a bank loaded in phases can
+ * hold 2002–2012 and 2017 on with 2013–2016 still to come, and a span read
+ * off the first drawn year would claim "2002–2025" over four years it does
+ * not hold.
+ */
 export function yearSpan(s: CellSeries, periods: Period[]): { first: number; last: number } | null {
-  const drawn = annualOf(s, periods).filter((y) => y.value != null);
-  return drawn.length ? { first: drawn[0].year, last: drawn[drawn.length - 1].year } : null;
+  const years = annualOf(s, periods);
+  let z = years.length - 1;
+  while (z >= 0 && years[z].value == null) z--;
+  if (z < 0) return null;
+  let a = z;
+  while (a > 0 && years[a - 1].value != null) a--;
+  return { first: years[a].year, last: years[z].year };
+}
+
+/**
+ * The long run's first year: the first year of the unbroken run of complete
+ * World years on EVERY basis — the latest of their starts, so a basis never
+ * opens on a year it does not hold. The view starts here, and the Exports
+ * switch says "Since {year}" from it (boardTabs.exportsViews): "Since 2017"
+ * on a bank from Sep 2016, "Since 2002" once the history is loaded. Null when
+ * a basis has no complete year.
+ */
+export function longRunFirstYear(p: Pick<LongRunPayload, "bases" | "periods">): number | null {
+  let first: number | null = null;
+  for (const k of BASIS_KEYS) {
+    const total = p.bases[k]?.world.total;
+    const span = total ? yearSpan(total, p.periods) : null;
+    if (!span) return null;
+    first = first == null ? span.first : Math.max(first, span.first);
+  }
+  return first;
+}
+
+/**
+ * What the view draws for a basis: every series and the axis from the long
+ * run's first year (longRunFirstYear), so no block draws a year before it and
+ * the header's span is the switch's. Null when there is no complete year.
+ */
+export function longRunView(p: Pick<LongRunPayload, "bases" | "periods">, key: BasisKey): { basis: LongRunBasis; periods: Period[]; from: number } | null {
+  const from = longRunFirstYear(p);
+  if (from == null) return null;
+  return { ...startAt(p.bases[key], p.periods, `${from}-01`), from };
+}
+
+/**
+ * The years before the view's start, once, for the Method — "2002–2016 not
+ * drawn — not complete in the bank." — or, when complete years sit before a
+ * gap, which years break the run. Null when the view starts at LONG_RUN_FROM.
+ */
+export function beforeStartText(total: CellSeries, periods: Period[], from: number): string | null {
+  const start = periodYear(LONG_RUN_FROM);
+  if (from <= start) return null;
+  const before: number[] = [];
+  for (let y = start; y < from; y++) before.push(y);
+  const gaps = before.filter((y) => yearValue(total, periods, y).value == null);
+  const head = `${yearRunsText(before)} not drawn`;
+  if (gaps.length === before.length) return `${head} — not complete in the bank.`;
+  const run = `the view draws one unbroken run of complete years, from ${from}`;
+  if (!gaps.length) return `${head} — ${run}, the first year every basis holds in one.`;
+  return `${head} — ${run}, and ${yearRunsText(gaps)} ${gaps.length === 1 ? "is" : "are"} not complete in the bank.`;
 }
 
 export interface Ytd {
@@ -351,24 +415,34 @@ export function cagr(a: number, b: number, years: number): number {
   return (b / a) ** (1 / years) - 1;
 }
 
-export type GrowthWhy = "incomplete" | "break" | "small_base";
+/**
+ * "settling": both years are complete and no change falls between them, but
+ * the start year is before the change it follows had settled (a split's
+ * settledYear) — Other cosmetics or Sheet masks from 2020 or 2021, while
+ * exporters were still moving to the sheet-mask line.
+ */
+export type GrowthWhy = "incomplete" | "break" | "settling" | "small_base";
 
 export interface PeriodGrowth {
   from: number;
   to: number;
   pct: number | null;
   why: GrowthWhy | null;
-  /** The definition change between the endpoints (why "break"). */
+  /** The definition change (why "break" or "settling"). */
   at?: Period;
 }
 
-/** Average growth a year from `from` to `to`, or why there is none. */
+/**
+ * Average growth a year from `from` to `to`, or why there is none. A change
+ * counts until it has settled (settledYearOf): a rate needs its start year on
+ * the settled definition, not merely after the change.
+ */
 export function periodGrowth(s: CellSeries, periods: Period[], from: number, to: number): PeriodGrowth {
   const a = yearValue(s, periods, from);
   const z = yearValue(s, periods, to);
   if (a.value == null || z.value == null) return { from, to, pct: null, why: "incomplete" };
-  const brk = s.breaks?.find((b) => `${from}-01` < b && b <= `${to}-12`);
-  if (brk) return { from, to, pct: null, why: "break", at: brk };
+  const brk = s.breaks?.find((b) => from < settledYearOf(b) && b <= `${to}-12`);
+  if (brk) return { from, to, pct: null, why: from < firstYearOn(brk) ? "break" : "settling", at: brk };
   if (a.value < 12 * SMALL_BASE_USD) return { from, to, pct: null, why: "small_base" };
   return { from, to, pct: cagr(a.value, z.value, to - from), why: null };
 }
@@ -376,8 +450,23 @@ export function periodGrowth(s: CellSeries, periods: Period[], from: number, to:
 export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
   incomplete: "not a complete year at one end",
   break: "the series' definition changes between the two years",
+  settling: "the start year is before exporters had finished moving to a new customs line",
   small_base: `the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate`,
 };
+
+/** An empty growth cell's reason in words, with the change it follows — for the Method only, never the face. */
+export function growthWhyText(c: Pick<PeriodGrowth, "why" | "at">): string {
+  if (c.why == null) return "";
+  if (c.why === "settling" && c.at) return `the start year is before ${settledYearOf(c.at)}, while exporters were still moving to the line created in ${monthLabel(c.at)}`;
+  if (c.why === "break" && c.at) return `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})`;
+  return GROWTH_WHY_TEXT[c.why];
+}
+
+/**
+ * The growth table's rule, stated once under it — what a rate needs, not why
+ * a given cell is empty (the Method lists those).
+ */
+export const GROWTH_RULE = `A rate is shown where both years are complete, on one settled definition, and the start year is $${(12 * SMALL_BASE_USD) / 1e6}mn or more.`;
 
 export interface GrowthRow {
   key: string;
@@ -467,23 +556,41 @@ export function shareMarks(xs: YearShare[]): { first: YearShare; high: YearShare
   return { first: drawn[0], high, latest: drawn[drawn.length - 1] };
 }
 
-/**
- * The last definition change of any of `xs` strictly inside the axis — after
- * its first month, no later than its last — or null. A change AT the first
- * month (2002-01, the skin-washing line, on the full axis) is where the axis
- * starts, not a change inside it.
- */
-export function lastChangeInside(periods: Period[], ...xs: CellSeries[]): Period | null {
-  if (!periods.length) return null;
-  const a = periods[0];
-  const z = periods[periods.length - 1];
-  const inside = xs.flatMap((s) => s.breaks ?? []).filter((b) => b > a && b <= z).sort();
-  return inside.length ? inside[inside.length - 1] : null;
-}
-
 /** The first calendar year wholly on the definition that starts in `at`: `at`'s own year when it is a January. */
 export function firstYearOn(at: Period): number {
   return periodMonth(at) === 1 ? periodYear(at) : periodYear(at) + 1;
+}
+
+/**
+ * The first calendar year on the SETTLED definition after the change at `at`:
+ * the split's declared settledYear (tradeCodes.CODE_SPLITS) where exporters
+ * took years to move — 2022 for the Oct 2019 sheet-mask line — otherwise the
+ * first year wholly after the change.
+ */
+export function settledYearOf(at: Period): number {
+  const declared = CODE_SPLITS.find((x) => x.period === at)?.settledYear;
+  return Math.max(firstYearOn(at), declared ?? 0);
+}
+
+/**
+ * Where a series and World are on one settled definition across the axis:
+ * the definition change of any of `xs` whose settled year is the latest and
+ * still falls after the axis' first complete year — or null when none does.
+ * A change AT the axis start (2002-01, the skin-washing line, on the full
+ * axis) is where the axis starts; a change that settled before the axis'
+ * first year is behind it.
+ */
+export function oneDefinitionFrom(periods: Period[], ...xs: CellSeries[]): { at: Period; year: number } | null {
+  const first = axisYears(periods)[0];
+  if (first == null) return null;
+  const z = periods[periods.length - 1];
+  let out: { at: Period; year: number } | null = null;
+  for (const at of xs.flatMap((s) => s.breaks ?? [])) {
+    const year = settledYearOf(at);
+    if (at > z || year <= first) continue;
+    if (!out || year > out.year) out = { at, year };
+  }
+  return out;
 }
 
 /**
@@ -500,31 +607,31 @@ export function changeText(at: Period): string {
 
 export interface CardShares {
   shares: YearShare[];
-  /** Set when a definition change falls inside the axis: the first year drawn, the change's month, and the change in words. */
+  /**
+   * Set when the card starts after the axis does: the first year drawn, the
+   * change it follows, and the change in words — read by the Method's list,
+   * never printed on the card.
+   */
   from: { year: number; at: Period; text: string } | null;
 }
 
 /**
- * One small multiple's shares of World, on ONE definition. When the series
- * (or World) changes definition inside the axis, every year before the first
- * complete year after its last change is left undrawn, so a card never joins
- * two baskets in one line: Other cosmetics (All cosmetics) held sheet masks
- * until Oct 2019, and drawn across the carve-out its 2017-18 and 2020-25
- * segments would read as a fall in the market. The axis stays whole — every
- * card keeps the same years — and shareMarks' first, high and latest are read
- * within the one definition.
+ * One small multiple's shares of World, on ONE SETTLED definition. When the
+ * series (or World) changes definition, every year before the change has
+ * settled (oneDefinitionFrom) is left undrawn, so a card never shows a
+ * reclassification as a change in the market. Sheet masks got their own line
+ * in Oct 2019, and exporters moved to it over two years: Other cosmetics (All
+ * cosmetics) drawn from 2020 would fall, and Sheet masks rise, by what was
+ * merely re-filed. Both cards start in 2022, the first complete year after the
+ * move settled. The axis stays whole — every card keeps the same years — and
+ * shareMarks' first, high and latest are read within the one definition. The
+ * card says nothing about it; the Method says it once.
  */
 export function cardShares(part: CellSeries, whole: CellSeries, periods: Period[]): CardShares {
   const shares = annualShares(part, whole, periods);
-  const at = lastChangeInside(periods, part, whole);
-  if (!at) return { shares, from: null };
-  const year = firstYearOn(at);
-  return { shares: shares.map((x) => (x.year < year ? { year: x.year, share: null } : x)), from: { year, at, text: changeText(at) } };
-}
-
-/** "from 2020 — sheet masks have had their own line since Oct 2019": the card's neutral line. */
-export function cardFromText(from: NonNullable<CardShares["from"]>): string {
-  return `from ${from.year} — ${from.text}`;
+  const from = oneDefinitionFrom(periods, part, whole);
+  if (!from) return { shares, from: null };
+  return { shares: shares.map((x) => (x.year < from.year ? { year: x.year, share: null } : x)), from: { ...from, text: changeText(from.at) } };
 }
 
 export interface LargestRun {
@@ -665,6 +772,45 @@ export function noteEvents(notes: LongRunNote[]): { key: string; letter: string;
   return notes.map((n) => ({ key: String(periodYear(n.period)), letter: n.letter, title: n.text ?? "" }));
 }
 
+/**
+ * The entries whose year the view draws — on a bank whose run starts in 2017,
+ * the Dec 2004 and Dec 2010 entries are not listed under charts that do not
+ * reach them.
+ */
+export function notesOnAxis(notes: LongRunNote[], periods: Period[]): LongRunNote[] {
+  const years = new Set(axisYears(periods));
+  return notes.filter((n) => years.has(periodYear(n.period)));
+}
+
+// ─── Chart flags ────────────────────────────────────────────────────────────
+
+/**
+ * The caution letters ExportsSeriesChart draws over a point, in its flag
+ * lane, readout and legend: C (calendar-shifted) and R (revised more than 1%
+ * since first banked).
+ *
+ * THE LONG RUN (completeOnly) DROPS R — decided by the fact-only rule, which
+ * keeps amber only for a caution the reader needs to read a COMPLETE figure
+ * right:
+ *  · the bar is the year as Korea Customs serves it now, a complete figure
+ *    that reads the same with the mark or without it;
+ *  · R measures it against the board's own first read (trade.REVISION_FLAG),
+ *    not a Korea Customs first print — for a year loaded by the history fill,
+ *    that read is the load itself, a figure no reader saw;
+ *  · only the thirteen months re-read each cycle can ever carry it, so on a
+ *    24-year axis an unmarked year says nothing about whether it was restated,
+ *    and a mark on the newest year alone would read as if the rest had been
+ *    checked.
+ * The Monthly view keeps R: there the newest months are set against the first
+ * print a reader saw. C stays everywhere — it says a drawn YoY compares unlike
+ * calendars (Seollal or Chuseok moved month), a complete figure the reader
+ * WOULD misread without it; on a calendar year, which holds both months of
+ * each festival pair, it never arises.
+ */
+export function chartFlags(p: { shift: unknown; revised: unknown }, completeOnly: boolean): { shift: boolean; revised: boolean } {
+  return { shift: !!p.shift, revised: !completeOnly && !!p.revised };
+}
+
 // ─── Method ─────────────────────────────────────────────────────────────────
 
 const YEAR_WHY: Record<YearWhy, (at?: Period) => string> = {
@@ -705,15 +851,15 @@ export function omissions(basis: LongRunBasis, periods: Period[], destinations: 
     }
     for (const [why, ys] of gaps) out.push(`${label}: ${yearRunsText(ys)} not drawn — ${why}.`);
   }
-  // The share cards keep one definition (cardShares): the years a card leaves
-  // out before a change, beyond those the series itself does not draw.
+  // The share cards keep one settled definition (cardShares): the years a
+  // card leaves out before it, beyond those the series itself does not draw.
   for (const { label, s } of series.slice(1)) {
     const card = cardShares(s, total, periods);
     if (!card.from) continue;
     const cut = annualShares(s, total, periods)
       .filter((x) => x.share != null && x.year >= span.first && x.year < card.from!.year)
       .map((x) => x.year);
-    if (cut.length) out.push(`${label}, share of World: ${yearRunsText(cut)} not drawn — each card keeps one definition, and ${card.from.text}.`);
+    if (cut.length) out.push(`${label}, share of World: ${yearRunsText(cut)} not drawn — ${cardStartText(card.from)}.`);
   }
   const table = growthTable(basis, periods, destinations);
   if (table) {
@@ -721,13 +867,23 @@ export function omissions(basis: LongRunBasis, periods: Period[], destinations: 
       const byWhy = new Map<string, string[]>();
       r.cells.forEach((c, i) => {
         if (c.why == null) return;
-        const why = c.why === "break" && c.at ? `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})` : GROWTH_WHY_TEXT[c.why];
+        const why = growthWhyText(c);
         byWhy.set(why, [...(byWhy.get(why) ?? []), spanLabel(table.spans[i], i)]);
       });
       for (const [why, spans] of byWhy) out.push(`Growth ${spans.join(", ")}, ${r.label}: left empty — ${why}.`);
     }
   }
   return out;
+}
+
+/**
+ * Why a card starts where it does, in the Method's words: "the card starts in
+ * 2022, once exporters had moved to the line created in Oct 2019" for a split
+ * that took years to settle; otherwise the change itself.
+ */
+export function cardStartText(from: NonNullable<CardShares["from"]>): string {
+  if (from.year > firstYearOn(from.at)) return `the card starts in ${from.year}, once exporters had moved to the line created in ${monthLabel(from.at)}`;
+  return `the card starts in ${from.year}, on one definition (${from.text})`;
 }
 
 /** "2002–2018, 2020". */
@@ -781,7 +937,20 @@ export function startAt(basis: LongRunBasis, periods: Period[], from: Period): {
   return { basis: { ...basis, world: cut(basis.world), destinations: cut(basis.destinations) }, periods: periods.slice(k) };
 }
 
-/** Sheet masks' share of the two lines, in words: "21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021". */
+/**
+ * The device line as the view draws it: not before the view's first year
+ * (`from`), then from the first year of its own unbroken run — 2007, the
+ * line's first year, on a bank from 2002; the view's first year on one that
+ * starts later. Null when it has no complete year there.
+ */
+export function devicesView(p: Pick<LongRunPayload, "devices" | "periods">, from: number): { series: CellSeries; periods: Period[]; first: number } | null {
+  const v = sliceFrom(p.devices.world, p.periods, `${from}-01`);
+  const span = yearSpan(v.series, v.periods);
+  if (!span) return null;
+  return { ...sliceFrom(v.series, v.periods, `${span.first}-01`), first: span.first };
+}
+
+/** Sheet masks' share of the two lines, in words:"21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021". */
 export function maskShareText(xs: { period: Period; share: number }[]): string | null {
   if (!xs.length) return null;
   const pct = (x: number) => `${Math.round(x * 100)}%`;

@@ -359,12 +359,15 @@ describe("the board's navigation", () => {
 
   it("renders the Exports views as links to their addresses, the current one marked, and fetches the long run only inside its own view", () => {
     const views = read("components/kbeauty/ExportsViews.tsx");
-    expect(views).toMatch(/\{EXPORTS_VIEWS\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
+    expect(views).toMatch(/const views = exportsViews\(useLongRunFirstYear\(\)\);/);
+    expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
     expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : <ExportsPanel \/>\}/);
     // The Monthly view makes no new request; the long run's hook is called by its view alone.
     expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).toMatch(/const q = useTradeHistory\(\);/);
+    // The switch's label only watches the long run's cache: it never fetches.
+    expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, enabled: false, select: longRunFirstYear \}\)/);
   });
 
   it("renders the tabs and the Shelf views as links to their addresses, the current one marked", () => {

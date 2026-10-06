@@ -1,24 +1,27 @@
 "use client";
 
 import type { MouseEvent, ReactNode } from "react";
-import { EXPORTS_VIEWS, type ExportsView } from "@/lib/kbeauty/boardTabs";
+import { exportsViews, type ExportsView } from "@/lib/kbeauty/boardTabs";
+import { useLongRunFirstYear } from "@/lib/kbeauty/useTradeHistory";
 
 type LinkProps = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
 
 /**
- * The Exports tab's frame: the view switch — Monthly, or the long run since
- * 2002 (boardTabs.EXPORTS_VIEWS) — above whichever view is open, the pattern
- * the Shelf and Companies tabs use. Each view is a link to its own address,
- * so Cmd/Ctrl-click opens it in a new tab and a plain click moves in place.
- * The views themselves own their scrolling and their data: the long run is
- * fetched only when it is opened.
+ * The Exports tab's frame: the view switch — Monthly, or the long run
+ * (boardTabs.exportsViews) — above whichever view is open, the pattern the
+ * Shelf and Companies tabs use. Each view is a link to its own address, so
+ * Cmd/Ctrl-click opens it in a new tab and a plain click moves in place. The
+ * views themselves own their scrolling and their data: the long run is
+ * fetched only when it is opened, and its label says "Since {year}" from the
+ * year the payload holds once it has been read ("Long run" before).
  */
 export function ExportsViews({ view, viewLink, children }: { view: ExportsView; viewLink: (v: ExportsView) => LinkProps; children: ReactNode }) {
+  const views = exportsViews(useLongRunFirstYear());
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-1.5">
         <nav aria-label="Exports view" className="flex flex-wrap gap-1">
-          {EXPORTS_VIEWS.map((v) => (
+          {views.map((v) => (
             <a
               key={v.id}
               {...viewLink(v.id)}

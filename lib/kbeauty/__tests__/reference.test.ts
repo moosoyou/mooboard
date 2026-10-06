@@ -389,9 +389,14 @@ describe("About the data", () => {
     const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
     const all = [customs.feeds, customs.measures, ...customs.limits].join(" ");
     expect(LONG_RUN_FROM).toBe("2002-01");
-    expect(customs.feeds).toContain("Exports — Monthly and Since 2002");
-    expect(all).toContain("complete calendar years from Jan 2002");
-    expect(all).toContain("starts in Jan 2002, the month the skin-washing line 3401300000 was created");
+    // The view is named by what it is, never by a year the bank may not hold: its switch says "Since {year}" from the payload.
+    expect(customs.feeds).toContain("Exports — Monthly and the long run");
+    expect(all).not.toMatch(/Since 2002/);
+    expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
+    expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
+    expect(all).toContain("one unbroken run of complete calendar years");
+    expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
+    expect(all).toContain("The long run marks no revision");
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
     expect(all).toContain("a start year under $12mn");

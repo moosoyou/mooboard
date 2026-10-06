@@ -6,6 +6,7 @@ import { formatPct, formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/t
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { MONTHLY_BARS, chartPoints, coverageText, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
+import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
 import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
 
 /**
@@ -30,9 +31,10 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  *  · `completeOnly` — complete periods only: no slot for the period in
  *    progress (the year-to-date lives in the lede), and a period that cannot
  *    be drawn is a plain gap, with no hatch, no "n/len", no small-base dot and
- *    no break tick. The C and R flags stay: R (a period revised more than 1%
- *    since first banked) is a fact about the figure drawn, and C cannot arise
- *    on a calendar year, which holds both months of each festival pair;
+ *    no break tick; a change that is not shown leaves no words in the readout
+ *    either. C stays and R does not (chartFlags, tradeLongRun.ts, says why: R
+ *    measures a year against the board's own first read, which only the
+ *    newest months can differ from);
  *  · `events` — neutral letters in the flag lane (a, b: single-month entries
  *    the view lists under the chart);
  *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.
@@ -262,7 +264,8 @@ function Plot({
       {/* flags: C calendar-shifted, R revised — caution, in a lane of their own;
           an event's letter in neutral ink beside them */}
       {pts.map((p, k) => {
-        const f = `${p.shift ? "C" : ""}${p.revised ? "R" : ""}`;
+        const fl = chartFlags(p, completeOnly);
+        const f = `${fl.shift ? "C" : ""}${fl.revised ? "R" : ""}`;
         const ev = events?.filter((e) => e.key === p.key) ?? [];
         if (!f && !ev.length) return null;
         const letters = ev.map((e) => e.letter).join("");
@@ -346,7 +349,8 @@ function Readout({ p, view, measure, hovered, completeOnly, volume }: { p: Chart
         <>
           <span className="font-semibold text-text">{formatMeasure(p.value, measure)}</span>
           {p.pop && <DeltaText d={p.pop} label={pop} />}
-          <DeltaText d={p.yoy} label="YoY" />
+          {/* completeOnly: a change that is not shown leaves no "—" or reason behind. */}
+          {(!completeOnly || p.yoy.pct != null) && <DeltaText d={p.yoy} label="YoY" />}
           {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
           {volume && (
             <span className="text-text-faint">
@@ -368,7 +372,7 @@ function Readout({ p, view, measure, hovered, completeOnly, volume }: { p: Chart
         <span className="text-text-faint">not published yet</span>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
-      {p.revised && (
+      {p.revised && chartFlags(p, completeOnly).revised && (
         <span className="text-caution">
           revised {formatPct(p.revised.pct)} since first banked ({formatUsd(p.revised.first)} → {formatUsd(p.revised.latest)})
         </span>
@@ -401,7 +405,7 @@ function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[
       {!completeOnly && any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
       {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
-      {any((p) => !!p.revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
+      {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
       {!completeOnly && any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
       {!completeOnly && any((p) => !!p.missing || !!p.note) && (
         <span>

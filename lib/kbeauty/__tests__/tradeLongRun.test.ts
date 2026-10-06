@@ -1,18 +1,30 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { exportsViews } from "../boardTabs";
 import { compare, indexCells, type CellSeries } from "../trade";
 import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
+  GROWTH_RULE,
   annualOf,
   annualShares,
   axisYears,
+  beforeStartText,
   buildLongRunPayload,
   cagr,
-  cardFromText,
   cardShares,
+  cardStartText,
   changeText,
+  chartFlags,
+  devicesView,
   firstYearOn,
-  lastChangeInside,
+  growthWhyText,
+  longRunFirstYear,
+  longRunView,
+  notesOnAxis,
+  oneDefinitionFrom,
+  settledYearOf,
   destinationInfo,
   growthTable,
   largestByYear,
@@ -41,6 +53,7 @@ import {
   type LongRunNote,
 } from "../tradeLongRun";
 import { TRADE_NOTES } from "../tradeNotes";
+import { chartPoints } from "../tradeView";
 import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
@@ -198,6 +211,28 @@ describe("growth by five-year period", () => {
     expect(periodGrowth(small, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
   });
 
+  it("starts a rate on the settled definition: never from 2020 or 2021 for a series holding one side of the sheet-mask split", () => {
+    const b = basisAll();
+    expect(settledYearOf("2019-10")).toBe(2022);
+    expect(settledYearOf("2002-01")).toBe(2002);
+    expect(settledYearOf("2020-02")).toBe(2021);
+    // Both years complete and no change between them — but exporters were still moving.
+    expect(periodGrowth(b.world.other!, PERIODS, 2021, 2025)).toMatchObject({ pct: null, why: "settling", at: "2019-10" });
+    expect(periodGrowth(b.world.other!, PERIODS, 2020, 2025)).toMatchObject({ pct: null, why: "settling", at: "2019-10" });
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2020, 2025)).toMatchObject({ pct: null, why: "settling", at: "2019-10" });
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2021, 2024).why).toBe("settling");
+    expect(periodGrowth(b.world.other!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
+    // Old definition on both ends: a rate.
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2018).pct).toBeCloseTo(0.1, 12);
+    // A series holding both sides, or neither, is untouched.
+    expect(periodGrowth(b.world.total!, PERIODS, 2020, 2025).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.world.skincare!, PERIODS, 2021, 2025).pct).toBeCloseTo(0.1, 12);
+    expect(growthWhyText({ why: "settling", at: "2019-10" })).toBe("the start year is before 2022, while exporters were still moving to the line created in Oct 2019");
+    expect(growthWhyText({ why: "break", at: "2019-10" })).toBe("the series' definition changes between the two years (Oct 2019)");
+    expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, on one settled definition, and the start year is $12mn or more.");
+  });
+
   it("lists rows in declared order — World, its buckets, the ten destinations, Rest of world — with the latest year's value and share", () => {
     const t = growthTable(basisAll(), PERIODS, DESTS)!;
     expect(t.first).toBe(2002);
@@ -232,36 +267,49 @@ describe("shares", () => {
     close(m.latest.share, 0.07);
   });
 
-  it("keeps one definition per card: Other cosmetics from 2020, after sheet masks got their own line — never joined across the carve-out", () => {
+  it("starts the Sheet masks and Other cosmetics cards in 2022, once the sheet-mask move had settled — no reclassification drawn as market change", () => {
     const b = basisAll();
     const other = cardShares(b.world.other!, b.world.total!, PERIODS);
-    expect(other.from).toEqual({ year: 2020, at: "2019-10", text: "sheet masks have had their own line since Oct 2019" });
-    expect(cardFromText(other.from!)).toBe("from 2020 — sheet masks have had their own line since Oct 2019");
-    // 2002-2018 are years of the old definition: drawn by yearValue, not by the card.
-    expect(annualShares(b.world.other!, b.world.total!, PERIODS).find((x) => x.year === 2017)!.share).not.toBeNull();
-    expect(other.shares.filter((x) => x.year < 2020).every((x) => x.share == null)).toBe(true);
+    expect(other.from).toEqual({ year: 2022, at: "2019-10", text: "sheet masks have had their own line since Oct 2019" });
+    expect(cardStartText(other.from!)).toBe("the card starts in 2022, once exporters had moved to the line created in Oct 2019");
+    // 2020-21 are complete years on the new line — drawn by yearValue — but exporters were still moving to it.
+    expect(annualShares(b.world.other!, b.world.total!, PERIODS).find((x) => x.year === 2021)!.share).not.toBeNull();
+    expect(other.shares.filter((x) => x.year < 2022).every((x) => x.share == null)).toBe(true);
     expect(other.shares).toHaveLength(axisYears(PERIODS).length);
     const m = shareMarks(other.shares)!;
-    expect(m.first.year).toBe(2020);
+    expect(m.first.year).toBe(2022);
     close(m.first.share, 0.2);
     close(m.high.share, 0.2);
-    // The view on today's bank, from 2017: the same card, the same first year.
-    const v = startAt(b, PERIODS, "2017-01");
-    const today = cardShares(v.basis.world.other!, v.basis.world.total!, v.periods);
-    expect(shareMarks(today.shares)!.first.year).toBe(2020);
-    expect(today.from?.year).toBe(2020);
-    // Sheet masks start there anyway, and say why; a bucket with no change inside the axis has no line.
-    expect(cardShares(b.world.sheet_masks!, b.world.total!, PERIODS).from?.year).toBe(2020);
+    const masks = cardShares(b.world.sheet_masks!, b.world.total!, PERIODS);
+    expect(masks.from?.year).toBe(2022);
+    expect(shareMarks(masks.shares)!.first.year).toBe(2022);
+    // The view on today's bank, from 2017, and on a bank whose axis starts inside the move: the same first year.
+    for (const from of ["2017-01", "2020-01", "2021-01"] as Period[]) {
+      const v = startAt(b, PERIODS, from);
+      for (const k of ["other", "sheet_masks"] as const) {
+        const card = cardShares(v.basis.world[k]!, v.basis.world.total!, v.periods);
+        expect(card.from?.year, `${k} from ${from}`).toBe(2022);
+        expect(shareMarks(card.shares)!.first.year, `${k} from ${from}`).toBe(2022);
+      }
+    }
+    // An axis that starts on the settled definition has nothing to cut.
+    const settled = startAt(b, PERIODS, "2022-01");
+    expect(cardShares(settled.basis.world.other!, settled.basis.world.total!, settled.periods).from).toBeNull();
+    // A bucket with no change has no cut; a change AT the axis start is where the axis starts.
     expect(cardShares(b.world.skincare!, b.world.total!, PERIODS).from).toBeNull();
-    // A change AT the axis start is where the axis starts, not a change inside it.
-    expect(lastChangeInside(PERIODS, b.world.total!)).toBeNull();
-    expect(lastChangeInside(periodRange("2019-10", "2026-08"), b.world.other!)).toBeNull();
+    expect(oneDefinitionFrom(PERIODS, b.world.total!)).toBeNull();
+    expect(oneDefinitionFrom(periodRange("2022-01", "2026-08"), b.world.other!)).toBeNull();
+    expect(oneDefinitionFrom(periodRange("2019-10", "2026-08"), b.world.other!)).toEqual({ at: "2019-10", year: 2022 });
+    // A change with no declared settling (a destination's membership) starts the card the year after.
+    const moved = series((p) => 0.1 * M(yr(p)), { breaks: ["2020-02"] });
+    const card = cardShares(moved, b.world.total!, PERIODS);
+    expect(card.from).toEqual({ year: 2021, at: "2020-02", text: "the destination's membership changes in Feb 2020" });
+    expect(cardStartText(card.from!)).toBe("the card starts in 2021, on one definition (the destination's membership changes in Feb 2020)");
     expect(firstYearOn("2019-10")).toBe(2020);
     expect(firstYearOn("2020-01")).toBe(2020);
-    expect(changeText("2020-02")).toBe("the destination's membership changes in Feb 2020");
   });
 
-  it("never starts a card before its series' last change inside the axis — every basis, bucket and destination, on the full axis and from 2017", () => {
+  it("never starts a card before its series' changes have settled — every basis, bucket and destination, on the full axis and from 2017", () => {
     const p = buildLongRunPayload({ cells: syntheticTradeCells({ through: "2026-08", months: 296 }), runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
     let checked = 0;
     for (const key of BASIS_KEYS) {
@@ -271,10 +319,10 @@ describe("shares", () => {
         for (const s of all) {
           const m = shareMarks(cardShares(s, total, view.periods).shares);
           if (!m) continue;
-          const last = [...(s.breaks ?? []), ...(total.breaks ?? [])].filter((x) => x > view.periods[0] && x <= view.periods.at(-1)!).sort().at(-1);
-          if (last) {
+          const settled = Math.max(0, ...[...(s.breaks ?? []), ...(total.breaks ?? [])].filter((x) => x <= view.periods.at(-1)!).map(settledYearOf));
+          if (settled > axisYears(view.periods)[0]) {
             checked += 1;
-            for (const x of [m.first, m.high, m.latest]) expect(`${x.year}-01` >= last).toBe(true);
+            for (const x of [m.first, m.high, m.latest]) expect(x.year).toBeGreaterThanOrEqual(settled);
           }
         }
       }
@@ -371,9 +419,9 @@ describe("the method's list of gaps", () => {
     expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
     expect(o).toContain("Japan: 2016 not drawn — not in the bank.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
-    // The share card's own cut, beyond the year the series itself does not draw.
-    expect(o).toContain("Other cosmetics, share of World: 2002–2018 not drawn — each card keeps one definition, and sheet masks have had their own line since Oct 2019.");
-    expect(o.filter((x) => x.startsWith("Sheet masks, share of World"))).toEqual([]);
+    // The share cards' own cut, beyond the years the series itself does not draw.
+    expect(o).toContain("Other cosmetics, share of World: 2002–2018, 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
+    expect(o).toContain("Sheet masks, share of World: 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
     expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — not a complete year at one end.");
     expect(o.filter((x) => x.startsWith("World"))).toEqual([]);
   });
@@ -462,5 +510,136 @@ describe("the payload", () => {
     const t = p.bases.all.world.total!;
     expect(yearSpan(t, p.periods)).toEqual({ first: 2002, last: 2025 });
     expect(longRunHeader(p.bases.all, p.periods)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Jul 2026");
+  });
+});
+
+describe("the span the switch and the header claim — from the payload, never the declared start", () => {
+  const now = new Date("2026-10-05T03:00:00Z");
+  const through = "2026-08";
+  const all = syntheticTradeCells({ through, months: 296 });
+  const build = (cells: TradeCell[]) => buildLongRunPayload({ cells, runs: [], now, keyConfigured: true, source: "fixture" });
+  // Today's bank: the history fill has banked 2002–2012, the monthly bank runs from Sep 2016, and 2013–2016 are still to come.
+  const today = build(all.filter((c) => c.period <= "2012-12" || c.period >= "2016-09"));
+  const loaded = build(all);
+  const label = (y: number | null) => exportsViews(y).find((v) => v.id === "history")!;
+
+  it("reads 'Since 2017' on today's bank, whose complete years from 2002 stop at a gap", () => {
+    expect(yearValue(today.bases.all.world.total!, today.periods, 2005).value).not.toBeNull();
+    expect(longRunFirstYear(today)).toBe(2017);
+    expect(label(longRunFirstYear(today))).toEqual({
+      id: "history",
+      label: "Since 2017",
+      title: "Complete calendar years from 2017: World, the categories and the destinations, growth by five-year period, and home beauty devices",
+    });
+    for (const key of BASIS_KEYS) {
+      const v = longRunView(today, key)!;
+      expect(v.from).toBe(2017);
+      expect(v.periods[0]).toBe("2017-01");
+      expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Jul 2026");
+    }
+    // The header holds the run even when handed the whole axis.
+    expect(longRunHeader(today.bases.all, today.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Jul 2026");
+    expect(beforeStartText(today.bases.all.world.total!, today.periods, 2017)).toBe(
+      "2002–2016 not drawn — the view draws one unbroken run of complete years, from 2017, and 2013–2016 are not complete in the bank.",
+    );
+  });
+
+  it("reads 'Since 2002' once the history is loaded", () => {
+    expect(longRunFirstYear(loaded)).toBe(2002);
+    expect(label(longRunFirstYear(loaded)).label).toBe("Since 2002");
+    expect(label(longRunFirstYear(loaded)).title).toMatch(/^Complete calendar years from 2002: /);
+    const v = longRunView(loaded, "all")!;
+    expect(v.from).toBe(2002);
+    expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Jul 2026");
+    expect(beforeStartText(loaded.bases.all.world.total!, loaded.periods, 2002)).toBeNull();
+  });
+
+  it("claims no year before the payload is read, and none on a bank with no complete year", () => {
+    expect(label(null).label).toBe("Long run");
+    expect(label(null).title).not.toMatch(/\b(19|20)\d\d\b(?! at the earliest)/);
+    const thin = build(all.filter((c) => c.period >= "2026-01"));
+    expect(longRunFirstYear(thin)).toBeNull();
+    expect(longRunView(thin, "all")).toBeNull();
+    // A bank from Sep 2016: nothing before it at all.
+    const recent = build(all.filter((c) => c.period >= "2016-09"));
+    expect(longRunFirstYear(recent)).toBe(2017);
+    expect(beforeStartText(recent.bases.all.world.total!, recent.periods, 2017)).toBe("2002–2016 not drawn — not complete in the bank.");
+  });
+
+  it("starts every basis at the latest of their runs, so no basis opens on a year it does not hold", () => {
+    // HS 3304 alone holds 2016: its lines are banked for the whole year, the other lines from Sep.
+    const hs = new Set(BASES.hs3304.buckets.flatMap((b) => b.codes));
+    const p = build(all.filter((c) => c.period >= "2016-09" || (c.period >= "2016-01" && hs.has(c.hs10))));
+    expect(yearSpan(p.bases.hs3304.world.total!, p.periods)!.first).toBe(2016);
+    expect(longRunFirstYear(p)).toBe(2017);
+    expect(longRunView(p, "hs3304")!.periods[0]).toBe("2017-01");
+  });
+
+  it("lists the lettered entries and the device line only where the view reaches", () => {
+    expect(today.notes.every((n) => n.text != null)).toBe(true);
+    expect(notesOnAxis(today.notes, longRunView(today, "all")!.periods)).toEqual([]);
+    expect(notesOnAxis(loaded.notes, longRunView(loaded, "all")!.periods).map((n) => n.letter)).toEqual(["a", "b"]);
+    expect(devicesView(today, 2017)!.first).toBe(2017);
+    expect(devicesView(today, 2017)!.periods[0]).toBe("2017-01");
+    expect(devicesView(loaded, 2002)!.first).toBe(2007);
+    expect(devicesView(loaded, 2002)!.series.value).toHaveLength(devicesView(loaded, 2002)!.periods.length);
+  });
+});
+
+describe("the R flag on the long run", () => {
+  // A complete 2025 whose December moved 5% since it was first banked: the year's total moves well over 1%.
+  const periods = periodRange("2023-01", "2026-08");
+  const s: CellSeries = { ...series(() => 100e6, {}, periods), first: { [periods.indexOf("2025-12")]: 50e6 } };
+  const y2025 = chartPoints(s, periods, "annual", "usd").find((p) => p.key === "2025")!;
+
+  it("is hidden under completeOnly and kept on the Monthly view; C is kept on both", () => {
+    expect(y2025.revised).not.toBeNull();
+    expect(chartFlags(y2025, false)).toEqual({ shift: false, revised: true });
+    expect(chartFlags(y2025, true)).toEqual({ shift: false, revised: false });
+    const shifted = { shift: { festival: "Chuseok" }, revised: null };
+    expect(chartFlags(shifted, true)).toEqual({ shift: true, revised: false });
+    expect(chartFlags(shifted, false)).toEqual({ shift: true, revised: false });
+  });
+
+  it("is decided in one place: the chart's lane, readout and legend all ask chartFlags, and the Method marks no revision", () => {
+    const ROOT = path.resolve(__dirname, "../../..");
+    const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsSeriesChart.tsx"), "utf8");
+    expect(chart.match(/chartFlags\(p, completeOnly\)/g)).toHaveLength(3);
+    expect(chart).not.toMatch(/p\.revised \? "R"/);
+    expect(chart).not.toMatch(/any\(\(p\) => !!p\.revised\)/);
+    const view = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsLongRun.tsx"), "utf8");
+    expect(view).not.toMatch(/marked R/);
+    expect(view).toMatch(/this view marks no revision/);
+  });
+});
+
+describe("the long-run view's face", () => {
+  const ROOT = path.resolve(__dirname, "../../..");
+  const src = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsLongRun.tsx"), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+
+  it("states the growth table's rule, never why a cell is empty — no reason tooltip, no 'hover for why'", () => {
+    expect(code).toMatch(/<span>\{GROWTH_RULE\}<\/span>/);
+    expect(code).not.toMatch(/hover it for why|no rate —|GROWTH_WHY_TEXT/);
+    expect(code).toMatch(/title=\{c\.pct == null \? undefined : /);
+  });
+
+  it("prints no per-card caveat — the Method says the settled start once — and draws no empty card", () => {
+    expect(code).not.toMatch(/cardFromText|from=\{card/);
+    expect(code).toMatch(/A category with no year drawn has no card|card && m \? \[\{ b, card, m \}\] : \[\]/);
+    expect(code).toMatch(/shareMarks\(share\.get\(d\.key\)\?\.shares \?\? \[\]\) != null/);
+    expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
+  });
+
+  it("starts from the payload's run and lists entries on its axis only", () => {
+    expect(code).toMatch(/const view = useMemo\(\(\) => longRunView\(data, basisKey\), \[data, basisKey\]\);/);
+    expect(code).toMatch(/notesOnAxis\(data\.notes, view\.periods\)/);
+    expect(code).not.toMatch(/data\.notes\.(?:some|filter)|notesFor\(data\.notes/);
+    expect(code).not.toMatch(/Why \{LONG_RUN_FROM/);
+  });
+
+  it("hides a YoY the chart does not show from its readout under completeOnly", () => {
+    const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsSeriesChart.tsx"), "utf8");
+    expect(chart).toMatch(/\{\(!completeOnly \|\| p\.yoy\.pct != null\) && <DeltaText d=\{p\.yoy\} label="YoY" \/>\}/);
   });
 });

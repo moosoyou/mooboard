@@ -108,13 +108,17 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *
  *  · Monthly — the latest month, quarter and year to date against a year
  *    earlier, by destination and category (Release 1-2);
- *  · Since 2002 — complete calendar years from LONG_RUN_FROM: World, the
- *    categories and the destinations, growth by five-year period, and home
- *    beauty devices. It loads its own data only when opened, so the Monthly
- *    view reads exactly what it read before.
+ *  · the long run — complete calendar years, from LONG_RUN_FROM at the
+ *    earliest: World, the categories and the destinations, growth by
+ *    five-year period, and home beauty devices. It loads its own data only
+ *    when opened, so the Monthly view reads exactly what it read before.
  *
- * The label is computed from LONG_RUN_FROM, so the start year is declared
- * once (tradeCodes.ts).
+ * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
+ * from the payload's first complete year (tradeLongRun.longRunFirstYear) —
+ * "Since 2017" on a bank from Sep 2016, "Since 2002" once the history is
+ * loaded — and "Long run", with no year, until the payload has been read (the
+ * Monthly view never requests it). Never the declared LONG_RUN_FROM: a label
+ * must not claim a span the bank does not hold.
  */
 export type ExportsView = "monthly" | "history";
 
@@ -125,18 +129,23 @@ export interface ExportsViewDef {
   title: string;
 }
 
-export const EXPORTS_VIEWS: readonly ExportsViewDef[] = [
-  {
-    id: "monthly",
-    label: "Monthly",
-    title: "Month by month over the last ten years: the latest month, quarter and year to date against a year earlier, by destination and category",
-  },
-  {
-    id: "history",
-    label: `Since ${LONG_RUN_FROM.slice(0, 4)}`,
-    title: `Complete calendar years from ${monthLabel(LONG_RUN_FROM)}: World, the categories and the destinations, growth by five-year period, and home beauty devices`,
-  },
-];
+/** The views, the long run labelled by `firstYear` — the payload's first complete year, or null before it is read. */
+export function exportsViews(firstYear: number | null): readonly ExportsViewDef[] {
+  const what = "World, the categories and the destinations, growth by five-year period, and home beauty devices";
+  return [
+    {
+      id: "monthly",
+      label: "Monthly",
+      title: "Month by month over the last ten years: the latest month, quarter and year to date against a year earlier, by destination and category",
+    },
+    firstYear == null
+      ? { id: "history", label: "Long run", title: `Complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest: ${what}` }
+      : { id: "history", label: `Since ${firstYear}`, title: `Complete calendar years from ${firstYear}: ${what}` },
+  ];
+}
+
+/** The views before the long run's payload is read: no year claimed. */
+export const EXPORTS_VIEWS: readonly ExportsViewDef[] = exportsViews(null);
 
 export const DEFAULT_EXPORTS_VIEW: ExportsView = "monthly";
 

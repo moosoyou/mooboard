@@ -26,7 +26,7 @@ export type { LongRunPayload };
 const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not find|schema cache|42P01|42703/i;
 
 /**
- * Korea Customs exports from 2002 for the Exports tab's "Since 2002" view,
+ * Korea Customs exports from 2002 for the Exports tab's long-run view,
  * folded server-side into a lean cube (lib/kbeauty/tradeLongRun.ts): per
  * basis, World by bucket and the total, and each destination's total; the
  * World device line; the lettered single-month entries, worded from the cells.
