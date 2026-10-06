@@ -9,6 +9,8 @@ import {
   qtdAt,
   pairYoY,
   REVISION_FLAG,
+  REVISION_PCT_DIGITS,
+  overRevisionBar,
   releaseLabel,
   viewPoints,
   windowSum,
@@ -225,12 +227,18 @@ export function revisionText(r: Revision): string {
   return `Korea Customs revised this ${pct}since its ${releaseLabel(r.release)} release: first ${formatMnFixed(r.first)} (${change})${yoyClause(r)}`;
 }
 
-/** "−1.2%" · "+1.04%" (just over the bar) · "−0.04%" · "by less than 0.01%". */
+/**
+ * "−1.2%" · "+1.04%" (just over the bar) · "−0.04%" · "by less than 0.01%".
+ * A change over the bar (trade.ts `overRevisionBar`, read to
+ * REVISION_PCT_DIGITS decimals) takes the decimals that show it over — never
+ * more than REVISION_PCT_DIGITS, at which it is over by definition; one at or
+ * under it (marked only for a turn in the YoY) prints as it rounds.
+ */
 function revisionPct(p: number): string {
   const a = Math.abs(p);
   if (a < 0.00005) return "by less than 0.01%";
   let digits = a < 0.0005 ? 2 : 1;
-  while (digits < 4 && a > REVISION_FLAG && Number((a * 100).toFixed(digits)) <= REVISION_FLAG * 100) digits += 1;
+  if (overRevisionBar(p)) while (digits < REVISION_PCT_DIGITS && Number((a * 100).toFixed(digits)) <= REVISION_FLAG * 100) digits += 1;
   return formatPct(p, digits);
 }
 

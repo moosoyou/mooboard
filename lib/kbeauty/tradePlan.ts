@@ -81,8 +81,9 @@ export function queryGroups(codes: string[], mode: "exact" | "heading"): { hsSgn
 }
 
 /** [from..to] cut into windows of at most `max` months, NEWEST FIRST — the
- *  months that matter most are asked for first, so a run cut short by its
- *  budget has banked the recent end. */
+ *  months that matter most are asked for first, so a backfill cut short by
+ *  its budget has banked the recent end. (The monthly refresh takes each
+ *  line's windows oldest first: planQueries, ORDER.) */
 export function windows(from: Period, to: Period, max: number): [Period, Period][] {
   const out: [Period, Period][] = [];
   let end = to;
@@ -113,6 +114,18 @@ export interface PlanInput {
    * a window that failed on the run that banked the new month would never be
    * asked for again (the group is no longer "missing `to`"), leaving a
    * permanent hole that reads as an unread member.
+   *
+   * ORDER. Partners keep priority order (World first). Under `refresh` each
+   * partner-line's windows go OLDEST first: the run takes the plan in order
+   * behind an admission budget (tradeRefresh), so a run cut short can stop
+   * between a line's windows, and a line holding `to` is not re-planned. Had
+   * its newest window gone first, the cut would leave the line's oldest month
+   * unread for the rest of the cycle — no failed key to say so, and Rest of
+   * world netting World's re-read of that month against the partner's old
+   * figure (tradeCycle.ts). Oldest first, the cut leaves the line without
+   * `to`, and the next run re-reads every window of it. Only the order
+   * changes, never what is read or banked. `fill` keeps newest first: it
+   * completes no cycle, and a backfill cut short should hold the recent end.
    */
   strategy: "refresh" | "fill";
   has: (partner: string, hs10: string, period: Period) => boolean;
@@ -120,7 +133,8 @@ export interface PlanInput {
 
 export function planQueries(p: PlanInput): PlannedQuery[] {
   const out: PlannedQuery[] = [];
-  const wins = windows(p.from, p.to, p.maxWindowMonths);
+  // Newest first; under refresh each line's oldest first (PlanInput `strategy`, ORDER).
+  const wins = p.strategy === "refresh" ? windows(p.from, p.to, p.maxWindowMonths).reverse() : windows(p.from, p.to, p.maxWindowMonths);
   for (const partner of p.partners) {
     for (const g of queryGroups(p.codes, p.mode)) {
       const newMonth = p.strategy === "refresh" && g.codes.some((c) => lineExists(c, p.to) && !p.has(partner, c, p.to));

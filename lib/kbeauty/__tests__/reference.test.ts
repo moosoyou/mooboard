@@ -422,6 +422,19 @@ describe("About the data", () => {
     }
   });
 
+  it("never calls the stored customs figures a 'bank' anywhere in the Reference", () => {
+    for (const src of ABOUT_THE_DATA) {
+      const text = [src.name, src.feeds, src.measures, src.cadence, ...src.limits, ...src.leavesOut].join(" ");
+      // The Bank of Korea is a bank.
+      expect(text, src.id).not.toMatch(/\bbank\b(?! of Korea)/i);
+    }
+    const history = ABOUT_THE_DATA.find((s) => s.id === "history")!;
+    expect(history.cadence).toContain("a comparison needs both its windows among the months the board stores");
+    expect(history.limits).toContain(
+      "A quarter whose windows start before the first customs month the board stores is outside the span and not counted — whether or not the customs figures could be read.",
+    );
+  });
+
   it("states the price cut-off and cache as the code has them", () => {
     const yahoo = ABOUT_THE_DATA.find((s) => s.id === "yahoo")!;
     expect(KRX_CLOSED_BY_KST_MINUTES).toBe(17 * 60);
@@ -519,7 +532,7 @@ describe("About the data", () => {
     expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
     // Never a promise of ten years of comparisons; the extension is not run.
     expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
-    expect(h.cadence).toContain("The bank has not been extended back to January 2015.");
+    expect(h.cadence).toContain("The board's stored customs months have not been extended back to January 2015.");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {

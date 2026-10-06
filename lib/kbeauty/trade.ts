@@ -103,6 +103,21 @@ export const SMALL_BASE_RULE = `YoY is shown where the year-earlier base average
 export const REVISION_FLAG = 0.01;
 export const REVISION_MIN_USD = 500_000;
 
+/**
+ * Decimals of a percent a revision is read to — the most the readout prints
+ * (tradeView `revisionText`). The size bar is tested at this precision, so the
+ * mark and the percentage printed beside it never disagree: a change the
+ * readout could only print as "+1.0000%" is not "more than 1%", and nor is an
+ * exact 1% that division puts a hair over the bar ($50.5mn on $50.0mn is
+ * 0.010000000000000009 in floating point).
+ */
+export const REVISION_PCT_DIGITS = 4;
+
+/** Whether a revision of `pct` (latest ÷ first − 1) is more than REVISION_FLAG, read to REVISION_PCT_DIGITS decimals of a percent. */
+export function overRevisionBar(pct: number): boolean {
+  return Number((Math.abs(pct) * 100).toFixed(REVISION_PCT_DIGITS)) > REVISION_FLAG * 100;
+}
+
 /** The release whose figures the initial load read (it ran 1–3 Oct 2026, before
  *  the 15 Oct release): the earliest figure the store holds for every month up
  *  to Aug 2026. A later month's earliest figure is its own first release. */
@@ -606,7 +621,8 @@ export interface BuildInput {
   /**
    * While a release cycle is part-read (releaseCycleState(runs).pending): the
    * cells of its re-read months as they stood at the end of the last complete
-   * cycle (companyFold `cellsAsOf` over their vintages). A month of Rest of
+   * cycle — companyFold `cellsAsOf` over their vintages, as of the cycle's
+   * `asOf` day (null when there is none). A month of Rest of
    * world or a bloc that has moved since carries no R until the cycle
    * completes; one that has not keeps its mark. Absent or null then: no R on
    * them in those months — never one from a half-read sum.
@@ -927,7 +943,7 @@ export function revisionAt(s: CellSeries, periods: Period[], i: number): Revisio
   const base = i - 12 >= 0 && !partRead(s, i - 12) ? (s.value[i - 12] ?? null) : null;
   const firstYoY = yoyOf(s, periods, i, first, base);
   const latestYoY = yoyOf(s, periods, i, latest, base);
-  const material = (pct == null || Math.abs(pct) > REVISION_FLAG) && Math.abs(delta) >= REVISION_MIN_USD;
+  const material = (pct == null || overRevisionBar(pct)) && Math.abs(delta) >= REVISION_MIN_USD;
   const flipped = firstYoY != null && latestYoY != null && movementOf(firstYoY) !== movementOf(latestYoY);
   if (!material && !flipped) return null;
   return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i]) };

@@ -111,9 +111,11 @@ interface RunLog {
  * The run log, and the two reads it calls for, side by side with the cell
  * read:
  *  · while a release cycle is part-read (tradeCycle.ts), every figure of its
- *    re-read months, as they stood at the end of the last complete cycle —
- *    which months of Rest of world and the blocs the part-read has moved, and
- *    so carry no R until it completes (trade.ts `settled`);
+ *    re-read months, rebuilt as they stood at the end of the last complete
+ *    cycle's `asOf` day — which months of Rest of world and the blocs the
+ *    part-read has moved, and so carry no R until it completes (trade.ts
+ *    `settled`). With no such day (a later run stored figures on the day the
+ *    cycle completed, after its own), nothing is read: no R on the sums there;
  *  · after a monthly run that stored figures, those figures (first seen that
  *    day, in its cycle's months), for the feed line's breakdown.
  * Either read failing costs only what it feeds — no R on the sums in those
@@ -123,9 +125,9 @@ async function readRunLog(): Promise<RunLog> {
   const runs = await readTradeRuns(RUNS_READ);
   const cycle = releaseCycleState(runs);
   const last = runs.find((r) => r.expectedPeriod != null) ?? null;
-  const pending =
-    cycle.complete && cycle.pending ? await readTradeVintages({ periods: cycle.pending.window }).catch(() => null) : null;
-  const settledCells = pending && cycle.complete ? cellsAsOf(pending, cycle.complete.day) : null;
+  const asOf = cycle.complete?.asOf ?? null;
+  const pending = asOf && cycle.pending ? await readTradeVintages({ periods: cycle.pending.window }).catch(() => null) : null;
+  const settledCells = pending && asOf ? cellsAsOf(pending, asOf) : null;
   let storedRows: TradeVintage[] | null = null;
   if (last?.newestPeriod && last.inserted > 0) {
     const day = runDay(last);

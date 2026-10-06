@@ -7,6 +7,7 @@ import {
   REVISION_FLAG,
   REVISION_LEGEND,
   REVISION_MIN_USD,
+  REVISION_PCT_DIGITS,
   REVISION_RULE,
   REVISION_SCOPE,
   buildTradePayload,
@@ -19,7 +20,7 @@ import {
 } from "../trade";
 import { chartPoints, revisionText } from "../tradeView";
 import { formatMnFixed, formatUsd } from "../tradeFormat";
-import { CYCLE_REREAD_MONTHS, FILL_NOTE, cycleWindow, failedOlderWindow, isFillRun, releaseCycleState, storedByKind } from "../tradeCycle";
+import { CYCLE_REREAD_MONTHS, FILL_NOTE, RUN_MAX_MS, cycleWindow, failedOlderWindow, isFillRun, releaseCycleState, storedByKind } from "../tradeCycle";
 import { cellsAsOf } from "../companyFold";
 import { DEVICE_LINE } from "../tradeCodes";
 import { addMonths, periodRange, type Period } from "../tradePeriods";
@@ -118,6 +119,29 @@ describe("the R mark's rule", () => {
     expect(revisionText(thin)).toMatch(/^Korea Customs revised this \+1\.004% since/);
     // Clear of the bar: one decimal, as everywhere else on the tab.
     expect(revisionText(revisionAt(month(60_000_000, 60_000_000 * 0.988, 40_000_000), P, I)!)).toMatch(/^Korea Customs revised this −1\.2% since/);
+  });
+
+  it("an exact 1% is not more than 1%, though division puts it a hair over", () => {
+    expect(50_500_000 / 50_000_000 - 1).toBeGreaterThan(REVISION_FLAG);
+    expect(revisionAt(month(50_000_000, 50_500_000, 40_000_000), P, I)).toBeNull();
+    expect(revisionAt(month(50_000_000, 49_500_000, 40_000_000), P, I)).toBeNull();
+    expect(REVISION_PCT_DIGITS).toBe(4);
+  });
+
+  it("never marks a change the readout would print as 1.0000%: every mark over the size bar reads over 1%", () => {
+    const first = 60_000_000;
+    for (const over of [1e-9, 1e-7, 4e-7, 4.9e-7, 5e-7, 1e-6, 4e-6, 5e-6, 1e-5, 4e-5, 5e-5, 1e-4, 4e-4]) {
+      for (const sign of [1, -1]) {
+        const r = revisionAt(month(first, first * (1 + sign * (REVISION_FLAG + over)), 40_000_000), P, I);
+        if (!r) continue;
+        const printed = Number(/revised this [+−]([\d.]+)%/.exec(revisionText(r))![1]);
+        expect(printed, `${sign * (REVISION_FLAG + over)}`).toBeGreaterThan(REVISION_FLAG * 100);
+      }
+    }
+    // +1.00004% ($0.6mn): read to four decimals it is 1.0000% — no mark, rather than a mark beside "+1.0000%".
+    expect(revisionAt(month(first, first * 1.0100004, 40_000_000), P, I)).toBeNull();
+    // +1.0001%: marked, and printed so.
+    expect(revisionText(revisionAt(month(first, first * 1.010001, 40_000_000), P, I)!)).toMatch(/^Korea Customs revised this \+1\.0001% since/);
   });
 
   it("prints both YoYs, told apart, when a turn across the flat band is smaller than one decimal shows", () => {
@@ -251,25 +275,73 @@ describe("release cycles, from the run log", () => {
 
   it("dates a complete cycle by its last complete run's KST day, with nothing pending after it", () => {
     const up = run({ ranAt: "2026-09-17T01:10:00Z", status: "up_to_date", requested: 0, ok: 0, inserted: 0 });
-    expect(releaseCycleState([up, AUG_OK])).toEqual({ complete: { month: "2026-08", day: "2026-09-17" }, pending: null });
+    expect(releaseCycleState([up, AUG_OK])).toEqual({ complete: { month: "2026-08", asOf: "2026-09-17" }, pending: null });
   });
 
   it("holds the last complete cycle while a newer one is part-read, over the newer one's re-read months", () => {
     const c = releaseCycleState([SEP_DAY1, AUG_OK]);
-    expect(c.complete).toEqual({ month: "2026-08", day: "2026-09-16" });
+    expect(c.complete).toEqual({ month: "2026-08", asOf: "2026-09-16" });
     expect(c.pending!.month).toBe("2026-09");
     expect(c.pending!.window).toEqual(periodRange("2025-09", "2026-09"));
     expect(c.pending!.window).toHaveLength(CYCLE_REREAD_MONTHS);
+  });
+
+  it("same KST day: a later run stored figures on the day the cycle completed — the day before, when the complete run stored none", () => {
+    // 10:10 KST: the cron finds Sep not out yet, so Aug is up to date (nothing stored). 14:00 KST:
+    // a manual run finds Sep out and part-reads it. Both are dated 15 Oct; the end of 14 Oct is Aug's state.
+    const augUp = run({ ranAt: "2026-10-15T01:10:00Z", status: "up_to_date", expectedPeriod: "2026-09", newestPeriod: "2026-08", requested: 0, ok: 0, inserted: 0 });
+    const sepManual = run({ ranAt: "2026-10-15T05:00:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 2100 });
+    const c = releaseCycleState([sepManual, augUp, AUG_OK]);
+    expect(c.complete).toEqual({ month: "2026-08", asOf: "2026-10-14" });
+    expect(c.pending!.month).toBe("2026-09");
+    // A run whose row lands just after midnight may have started the day before: its figures are dated that day.
+    const straddle = { ...sepManual, ranAt: "2026-10-15T15:02:00Z" }; // 00:02 KST 16 Oct, started 23:57 KST 15 Oct at the latest
+    expect(releaseCycleState([straddle, augUp, AUG_OK]).complete).toEqual({ month: "2026-08", asOf: "2026-10-14" });
+    // Started after midnight: its figures are dated the next day, and the complete run's own day stands.
+    const nextDay = { ...sepManual, ranAt: "2026-10-15T15:10:00Z" };
+    expect(releaseCycleState([nextDay, augUp, AUG_OK]).complete).toEqual({ month: "2026-08", asOf: "2026-10-15" });
+  });
+
+  it("same KST day: no day at all when the complete run stored figures that day too — the day's figures cannot be told apart", () => {
+    const later = run({ ranAt: "2026-09-16T06:00:00Z", status: "partial", inserted: 40 });
+    const c = releaseCycleState([later, AUG_OK]);
+    expect(c.complete).toEqual({ month: "2026-08", asOf: null });
+    expect(c.pending!.month).toBe("2026-08");
+    // The cycle's earlier run stored figures that day: the same.
+    const early = run({ ranAt: "2026-10-15T00:30:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-08", inserted: 30 });
+    const augUp = run({ ranAt: "2026-10-15T01:10:00Z", status: "up_to_date", expectedPeriod: "2026-09", newestPeriod: "2026-08", requested: 0, ok: 0, inserted: 0 });
+    const sepManual = run({ ranAt: "2026-10-15T05:00:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 2100 });
+    expect(releaseCycleState([sepManual, augUp, early, AUG_OK]).complete).toEqual({ month: "2026-08", asOf: null });
+  });
+
+  it("an older cycle's run after a newer one's first (the probe fell back for a day) never dates the older cycle's state", () => {
+    // 15 Oct part-reads Sep; on 16 Oct the probe answers empty for Sep and the run finishes Aug
+    // ("up to date"); 17 Oct part-reads Sep again. Aug's state is the one before 15 Oct.
+    const augFallback = run({ ranAt: "2026-10-16T01:10:00Z", status: "up_to_date", expectedPeriod: "2026-09", newestPeriod: "2026-08", requested: 0, ok: 0, inserted: 0 });
+    const sepDay3 = run({ ranAt: "2026-10-17T01:10:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 900 });
+    const c = releaseCycleState([sepDay3, augFallback, SEP_DAY1, AUG_OK]);
+    expect(c.complete).toEqual({ month: "2026-08", asOf: "2026-09-16" });
+    expect(c.pending!.window).toEqual(cycleWindow("2026-09"));
+    // Before day 3 too.
+    expect(releaseCycleState([augFallback, SEP_DAY1, AUG_OK]).complete).toEqual({ month: "2026-08", asOf: "2026-09-16" });
+    // Sep completing later is Sep's own state, the fallback day notwithstanding.
+    const sepDone = run({ ranAt: "2026-10-18T01:10:00Z", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 300 });
+    expect(releaseCycleState([sepDone, sepDay3, augFallback, SEP_DAY1, AUG_OK])).toEqual({ complete: { month: "2026-09", asOf: "2026-10-18" }, pending: null });
+  });
+
+  it("takes a run's longest life from the cron route's maxDuration", () => {
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../app/api/cron/kbeauty-trade/route.ts"), "utf8");
+    expect(src).toMatch(new RegExp(`export const maxDuration = ${RUN_MAX_MS / 1000};`));
   });
 
   it("heals a failed NEWEST window (the next run re-reads the line in full), never a failed older one", () => {
     const failedNew = run({ ranAt: "2026-10-15T01:10:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", failed: 1, failedKeys: ["US:3304991000:2025-10..2026-09 (timeout)"] });
     const failedOld = { ...failedNew, failedKeys: ["US:3304991000:2025-09..2025-09 (timeout)"] };
     const done = run({ ranAt: "2026-10-16T01:10:00Z", expectedPeriod: "2026-09", newestPeriod: "2026-09" });
-    expect(releaseCycleState([AUG_OK, failedNew, done]).complete).toEqual({ month: "2026-09", day: "2026-10-16" });
+    expect(releaseCycleState([AUG_OK, failedNew, done]).complete).toEqual({ month: "2026-09", asOf: "2026-10-16" });
     // The older window is never asked for again: the cycle stays incomplete, and Aug's holds.
     const c = releaseCycleState([AUG_OK, failedOld, done]);
-    expect(c.complete).toEqual({ month: "2026-08", day: "2026-09-16" });
+    expect(c.complete).toEqual({ month: "2026-08", asOf: "2026-09-16" });
     expect(c.pending!.month).toBe("2026-09");
   });
 
@@ -283,10 +355,10 @@ describe("release cycles, from the run log", () => {
 
   it("ignores a history fill: it names no expected month and speaks for no cycle", () => {
     const fill = run({ ranAt: "2026-10-08T00:13:00Z", expectedPeriod: null, newestPeriod: "2026-08", status: "partial", failedKeys: ["BE:3401191090:2010-01..2010-12 (rate_limit)"] });
-    expect(releaseCycleState([fill, AUG_OK])).toEqual({ complete: { month: "2026-08", day: "2026-09-16" }, pending: null });
+    expect(releaseCycleState([fill, AUG_OK])).toEqual({ complete: { month: "2026-08", asOf: "2026-09-16" }, pending: null });
   });
 
-  it("ignores a fill that names the month too (main's fill names it on every row): a fill re-reads nothing", () => {
+  it("ignores a fill that names the month too (main's fill names it on every row): a fill never speaks for a cycle", () => {
     // Mid-cycle, a manual fill takes the partners' missing Sep cells and says "ok" for Sep.
     const fill = run({
       ranAt: "2026-10-15T05:00:00Z",
@@ -299,7 +371,7 @@ describe("release cycles, from the run log", () => {
     expect(isFillRun(SEP_DAY1)).toBe(false);
     expect(isFillRun(run({ ranAt: "2026-10-15T01:10:00Z", note: "Sep 2026 cycle: 1400 of 4080 queries ok" }))).toBe(false);
     const c = releaseCycleState([fill, SEP_DAY1, AUG_OK]);
-    expect(c.complete).toEqual({ month: "2026-08", day: "2026-09-16" });
+    expect(c.complete).toEqual({ month: "2026-08", asOf: "2026-09-16" });
     expect(c.pending!.month).toBe("2026-09");
     // Only the backfill script writes that note.
     const script = fs.readFileSync(path.resolve(__dirname, "../../../scripts/backfill-kb-trade.mjs"), "utf8");
@@ -400,12 +472,12 @@ describe("cycle gating: a sum takes R only from a complete cycle", () => {
   const { cells, vintages } = day1();
   const runs = [SEP_DAY1, AUG_OK];
   const state = releaseCycleState(runs);
-  const gated = buildTradePayload({ cells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells: cellsAsOf(vintages, state.complete!.day) });
+  const gated = buildTradePayload({ cells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells: cellsAsOf(vintages, state.complete!.asOf!) });
   type Key = "WORLD" | "ROW" | "US" | "EU27";
   const r = (p: TradePayload, key: Key, month: Period, bucket: "total" | "skincare" = "total") => revisionAt(p.bases.all.series[key][bucket]!, p.periods, p.periods.indexOf(month));
 
   it("reads the last complete cycle off the run log, and stays on the board month the partners were read for", () => {
-    expect(state.complete).toEqual({ month: "2026-08", day: AUG_DAY });
+    expect(state.complete).toEqual({ month: "2026-08", asOf: AUG_DAY });
     expect(gated.periods.at(-1)).toBe("2026-08");
   });
 
@@ -511,6 +583,56 @@ describe("cycle gating: a sum takes R only from a complete cycle", () => {
     expect(revisionAt(p.devices.series.ROW, p.periods, k)).toBeNull();
     // The panel's ranking reads each named country on its own: single destinations.
     expect(Object.keys(p.devices.partners)).toEqual(NAMED_PARTNERS);
+  });
+});
+
+describe("cycle gating: the day the last complete cycle is rebuilt as of", () => {
+  const r = (p: TradePayload, key: "ROW" | "WORLD", month: Period, bucket: "total" | "skincare" = "total") =>
+    revisionAt(p.bases.all.series[key][bucket]!, p.periods, p.periods.indexOf(month));
+  /** What the trade route builds from these runs: the sums' figures rebuilt as of the complete cycle's `asOf`. */
+  const asTheRouteReads = (d: ReturnType<typeof day1>, runs: TradeRunRow[]) => {
+    const c = releaseCycleState(runs);
+    const settledCells = c.complete?.asOf && c.pending ? cellsAsOf(d.vintages, c.complete.asOf) : null;
+    return buildTradePayload({ cells: d.cells, runs, now: NOW, keyConfigured: true, source: "banked", settledCells });
+  };
+  // Aug's cycle revised World's Mar skincare (+20%), so Rest of world carries R there as of
+  // 16 Sep; on 15 Oct World's May skincare moved +5% (day1), the partners not yet re-read.
+  const d = day1({ augWorld: ["2026-03"] });
+  /** Rebuilt as of 15 Oct, the day that holds the part-read: Rest of world's May matches its bar, and takes a false R. */
+  const falseR = () => {
+    const p = buildTradePayload({ cells: d.cells, runs: [SEP_DAY1, AUG_OK], now: NOW, keyConfigured: true, source: "banked", settledCells: cellsAsOf(d.vintages, SEP_DAY) });
+    return r(p, "ROW", "2026-05", "skincare");
+  };
+
+  it("same KST day: the cron's up-to-date run for Aug at 10:10, a manual Sep part-read at 14:00 — Rest of world's May takes no R, Mar keeps Aug's", () => {
+    expect(falseR()).not.toBeNull();
+    const augUp = run({ ranAt: "2026-10-15T01:10:00Z", status: "up_to_date", expectedPeriod: "2026-09", newestPeriod: "2026-08", requested: 0, ok: 0, inserted: 0 });
+    const sepManual = run({ ranAt: "2026-10-15T05:00:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 2100 });
+    const p = asTheRouteReads(d, [sepManual, augUp, AUG_OK]);
+    expect(r(p, "ROW", "2026-05", "skincare")).toBeNull();
+    expect(r(p, "ROW", "2026-05")).toBeNull();
+    expect(r(p, "ROW", "2026-03")).not.toBeNull();
+    expect(r(p, "WORLD", "2026-05", "skincare")).not.toBeNull();
+  });
+
+  it("same KST day, the complete run having stored figures too: no R on the sums in the part-read months at all", () => {
+    const augDone = run({ ranAt: "2026-10-15T01:10:00Z", expectedPeriod: "2026-09", newestPeriod: "2026-08", inserted: 30 });
+    const sepManual = run({ ranAt: "2026-10-15T05:00:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 2100 });
+    const p = asTheRouteReads(d, [sepManual, augDone, AUG_OK]);
+    expect(r(p, "ROW", "2026-05", "skincare")).toBeNull();
+    expect(r(p, "ROW", "2026-03")).toBeNull();
+    expect(r(p, "WORLD", "2026-05", "skincare")).not.toBeNull();
+  });
+
+  it("a fallback day between two Sep part-reads: Rest of world's May takes no R from day 1's part-read, Mar keeps Aug's", () => {
+    const augFallback = run({ ranAt: "2026-10-16T01:10:00Z", status: "up_to_date", expectedPeriod: "2026-09", newestPeriod: "2026-08", requested: 0, ok: 0, inserted: 0 });
+    const sepDay3 = run({ ranAt: "2026-10-17T01:10:00Z", status: "partial", expectedPeriod: "2026-09", newestPeriod: "2026-09", inserted: 900 });
+    for (const runs of [[augFallback, SEP_DAY1, AUG_OK], [sepDay3, augFallback, SEP_DAY1, AUG_OK]]) {
+      const p = asTheRouteReads(d, runs);
+      expect(r(p, "ROW", "2026-05", "skincare")).toBeNull();
+      expect(r(p, "ROW", "2026-05")).toBeNull();
+      expect(r(p, "ROW", "2026-03")).not.toBeNull();
+    }
   });
 });
 

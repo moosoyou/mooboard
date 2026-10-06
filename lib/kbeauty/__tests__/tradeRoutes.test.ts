@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { TRADE_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL } from "../cachePolicy";
 import { SAMPLE_BANNER, revisionAt, type TradePayload } from "../trade";
 import { cycleWindow } from "../tradeCycle";
-import type { TradeRunRow } from "../tradeTypes";
+import type { TradeCell, TradeRunRow, TradeVintage } from "../tradeTypes";
 import { syntheticTradeCells } from "../fixtures/tradeSynthetic";
 import { addMonths, expectedLatest } from "../tradePeriods";
 
@@ -160,6 +160,88 @@ describe("read route: release cycles and the R mark", () => {
     const i = body.periods.indexOf(target);
     expect(revisionAt(body.bases.all.series.WORLD.total!, body.periods, i)).not.toBeNull();
     expect(revisionAt(body.bases.all.series.ROW.total!, body.periods, i)).toBeNull();
+  });
+
+  /**
+   * The store early in month T's cycle: the prior month's cycle completed on the 16th of T, with
+   * every figure of the re-read months dated then or before; on the 15th of the next month World's
+   * skincare line at `target` moved +5% and no partner has been re-read. Vintages as kb_trade_obs
+   * holds them, dated by the KST day they were read.
+   */
+  function partRead() {
+    const T = through();
+    const prior = addMonths(T, -1);
+    // Clear of the fixture's own revision (two months back) and its unread Malaysia (three back).
+    const target = addMonths(prior, -4);
+    const next = addMonths(T, 1);
+    const partDay = `${next}-15`;
+    const base = syntheticTradeCells({ through: prior, months: 30 });
+    const hit = (c: TradeCell) => c.partner === "WORLD" && c.hs10 === "3304991000" && c.period === target;
+    const cells = base.map((c) => (hit(c) ? { ...c, value: Math.round(c.value * 1.05), vintages: c.vintages + 1 } : c));
+    const window = new Set(cycleWindow(T));
+    const vintages: TradeVintage[] = [];
+    for (const c of base) {
+      if (!window.has(c.period)) continue;
+      const v = (value: number, firstSeen: string) => vintages.push({ partner: c.partner, hs10: c.hs10, period: c.period, value, qty: c.qty, firstSeen });
+      v(c.first, `${prior}-16`);
+      if (c.value !== c.first) v(c.value, `${T}-16`);
+      if (hit(c)) v(Math.round(c.value * 1.05), partDay);
+    }
+    return { T, prior, target, next, partDay, cells, vintages };
+  }
+  const skincareR = (body: TradePayload, key: "WORLD" | "ROW", month: string) =>
+    revisionAt(body.bases.all.series[key].skincare!, body.periods, body.periods.indexOf(month));
+
+  it("same KST day — the cron's up-to-date run, then a manual part-read: Rest of world takes no R from the part-read's figures", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const s = partRead();
+    store.readTradeCells.mockResolvedValue(s.cells);
+    store.readTradeVintages.mockResolvedValue(s.vintages);
+    store.readTradeRuns.mockResolvedValue([
+      runRow({ ranAt: `${s.partDay}T05:00:00Z`, newestPeriod: s.T, status: "partial", inserted: 7 }),
+      runRow({ ranAt: `${s.partDay}T01:10:00Z`, expectedPeriod: s.T, newestPeriod: s.prior, status: "up_to_date", inserted: 0 }),
+      runRow({ ranAt: `${s.T}-16T01:10:00Z`, newestPeriod: s.prior, inserted: 100 }),
+    ]);
+    const body = (await (await read()).json()) as TradePayload;
+    expect(store.readTradeVintages.mock.calls[0][0]).toEqual({ periods: cycleWindow(s.T) });
+    expect(skincareR(body, "WORLD", s.target)).not.toBeNull();
+    expect(skincareR(body, "ROW", s.target)).toBeNull();
+    // Once T's cycle completes, the same figures mark Rest of world: only the gate held it.
+    store.readTradeRuns.mockResolvedValue([runRow({ ranAt: `${s.next}-16T01:10:00Z`, newestPeriod: s.T, inserted: 900 })]);
+    expect(skincareR((await (await read()).json()) as TradePayload, "ROW", s.target)).not.toBeNull();
+  });
+
+  it("a probe that fell back to the prior month between two part-reads: Rest of world takes no R from the first part-read's figures", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const s = partRead();
+    store.readTradeCells.mockResolvedValue(s.cells);
+    store.readTradeVintages.mockResolvedValue(s.vintages);
+    store.readTradeRuns.mockResolvedValue([
+      runRow({ ranAt: `${s.next}-17T01:10:00Z`, newestPeriod: s.T, status: "partial", inserted: 5 }),
+      runRow({ ranAt: `${s.next}-16T01:10:00Z`, expectedPeriod: s.T, newestPeriod: s.prior, status: "up_to_date", inserted: 0 }),
+      runRow({ ranAt: `${s.partDay}T01:10:00Z`, newestPeriod: s.T, status: "partial", inserted: 7 }),
+      runRow({ ranAt: `${s.T}-16T01:10:00Z`, newestPeriod: s.prior, inserted: 100 }),
+    ]);
+    const body = (await (await read()).json()) as TradePayload;
+    expect(skincareR(body, "WORLD", s.target)).not.toBeNull();
+    expect(skincareR(body, "ROW", s.target)).toBeNull();
+  });
+
+  it("same KST day, the complete run having stored figures too: no vintage read, no R on the sums there", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    const s = partRead();
+    store.readTradeCells.mockResolvedValue(s.cells);
+    store.readTradeVintages.mockResolvedValue(s.vintages);
+    store.readTradeRuns.mockResolvedValue([
+      runRow({ ranAt: `${s.partDay}T05:00:00Z`, newestPeriod: s.T, status: "partial", inserted: 7 }),
+      runRow({ ranAt: `${s.partDay}T01:10:00Z`, expectedPeriod: s.T, newestPeriod: s.prior, inserted: 30 }),
+      runRow({ ranAt: `${s.T}-16T01:10:00Z`, newestPeriod: s.prior, inserted: 100 }),
+    ]);
+    const body = (await (await read()).json()) as TradePayload;
+    // Only the feed line's own read, of that day's figures.
+    expect(store.readTradeVintages.mock.calls.map((c) => c[0])).toEqual([{ periods: cycleWindow(s.T), firstSeen: s.partDay }]);
+    expect(skincareR(body, "WORLD", s.target)).not.toBeNull();
+    expect(skincareR(body, "ROW", s.target)).toBeNull();
   });
 
   it("answers in full when those figures cannot be read — the sums simply carry no R there", async () => {
