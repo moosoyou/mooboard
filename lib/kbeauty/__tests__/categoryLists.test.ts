@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
-import { collectMarket, MARKETS, parsePage } from "../collector";
+import { collectMarket, MARKETS, parsePage, refusalsByMarket } from "../collector";
 import {
   CATEGORY_LISTS, CATEGORY_LISTS_FROM, COLLECTED_NODES, NODES, collectedSince, nodeByKey, nodesInBatch, pagesOf,
 } from "../nodes";
@@ -171,14 +171,16 @@ describe("the 07:20 rule over the category lists", () => {
   const SUN = nodeByKey("beauty/face-sun")!;
   const MAKEUP = nodeByKey("beauty/makeup")!;
 
-  it("skips a list in a market bot-checked earlier in the 07:20 run; the 07:00 reason wins when both hold", () => {
-    expect(crossBatchSkip("b", SUN, "UK", new Map(), new Set(["UK"]))).toBe("bot check earlier in the 07:20 KST run");
-    expect(crossBatchSkip("b", SUN, "DE", new Map(), new Set(["UK"]))).toBeNull();
-    expect(crossBatchSkip("b", SUN, "UK", new Map([["UK", "bot check"]]), new Set(["UK"]))).toBe("bot check in the 07:00 KST run");
+  it("skips a list in a market refused earlier in the 07:20 run, naming how; the 07:00 reason wins when both hold", () => {
+    expect(crossBatchSkip("b", SUN, "UK", new Map(), new Map([["UK", "bot check"]]))).toBe("bot check earlier in the 07:20 KST run");
+    expect(crossBatchSkip("b", SUN, "UK", new Map(), new Map([["UK", "HTTP 503"]]))).toBe("HTTP 503 earlier in the 07:20 KST run");
+    expect(crossBatchSkip("b", SUN, "DE", new Map(), new Map([["UK", "bot check"]]))).toBeNull();
+    expect(crossBatchSkip("b", SUN, "UK", new Map([["UK", "HTTP 429"]]), new Map([["UK", "bot check"]]))).toBe("HTTP 429 in the 07:00 KST run");
   });
 
   it("never skips Makeup, a board ladder, on either", () => {
-    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "bot check"]]), new Set(["JP"]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "bot check"]]), new Map([["JP", "bot check"]]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "HTTP 503"]]), new Map([["JP", "HTTP 503"]]))).toBeNull();
   });
 });
 
@@ -398,6 +400,89 @@ describe("cron route — the 07:20 run with the category lists", () => {
       expect.objectContaining({ node: "beauty/face-moisturisers", marketplace: "UK", error: "skipped: bot check earlier in the 07:20 KST run" }),
     );
     expect(body.banked).toBe(9);
+  });
+
+  it.each([403, 429, 503])("a plain HTTP %i on a list's page 1 in the 07:20 run stops that market's later lists, as a bot check does", async (status) => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      // UK's face sun care list — the run's first UK request — answers with
+      // the status alone: no bot-check body.
+      return url.includes("2805370031") ? new Response("Service Unavailable", { status }) : new Response(PAGE, { status: 200 });
+    });
+    const body = await (await run("?batch=b")).json();
+    // UK Treatments (18918424031) and UK Moisturisers (2805291031) are never asked.
+    expect(asked()).toEqual([
+      "co.jp 170191011 p1", "co.jp 170191011 p2",
+      "co.uk 2805370031 p1", "de 591316031 p1", "es 6398007031 p1",
+      "de 2987387031 p1", "es 20623706031 p1",
+      "com 11062031 p1",
+      "com 11061301 p1", "de 2987384031 p1", "fr 2953196031 p1", "es 6397971031 p1",
+    ]);
+    const uk = body.lanes.filter((l: { marketplace: string; status: string }) => l.marketplace === "UK" && l.status !== "not_configured");
+    expect(uk).toEqual([
+      expect.objectContaining({ node: "beauty/face-sun", status: "stopped", error: `stopped p1: HTTP ${status}`, attempts: 1 }),
+      expect.objectContaining({ node: "beauty/face-treatments", status: "skipped", reason: `HTTP ${status} earlier in the 07:20 KST run` }),
+      expect.objectContaining({ node: "beauty/face-moisturisers", status: "skipped", reason: `HTTP ${status} earlier in the 07:20 KST run` }),
+    ]);
+    expect(store.putRun).toHaveBeenCalledWith(
+      expect.objectContaining({ node: "beauty/face-sun", marketplace: "UK", status: "error", error: `stopped p1: HTTP ${status}` }),
+    );
+    expect(store.putRun).toHaveBeenCalledWith(
+      expect.objectContaining({ node: "beauty/face-treatments", marketplace: "UK", error: `skipped: HTTP ${status} earlier in the 07:20 KST run` }),
+    );
+    expect(body.banked).toBe(9);
+  });
+
+  it("an empty page or a timeout on a list is not a refusal: that market's later lists are still read", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      if (url.includes("2805370031")) throw new TypeError("fetch failed");
+      return new Response(PAGE, { status: 200 });
+    });
+    // Fake the page's backoff waits as well as the date (a second
+    // useFakeTimers would not reinstall the clock).
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    const p = run("?batch=b");
+    await vi.runAllTimersAsync();
+    const body = await (await p).json();
+    expect(asked().filter((a) => a.startsWith("co.uk"))).toEqual([
+      "co.uk 2805370031 p1", "co.uk 2805370031 p1", "co.uk 2805370031 p1", "co.uk 18918424031 p1", "co.uk 2805291031 p1",
+    ]);
+    expect(body.lanes.filter((l: { status: string }) => l.status === "skipped")).toEqual([]);
+  });
+
+  it("a plain 503 in the 07:00 run skips that market's lists at 07:20 — the rows the 07:00 run writes are the ones the 07:20 run reads — and Makeup is still read", async () => {
+    // 07:00: Germany's Beauty page 1 answers 503, no bot-check body.
+    vi.setSystemTime(new Date("2026-10-11T22:00:00Z"));
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      return url.includes("amazon.de/gp/bestsellers/beauty/?") ? new Response("Service Unavailable", { status: 503 }) : new Response(PAGE, { status: 200 });
+    });
+    await run("");
+    expect(calls.filter((u) => u.includes("amazon.de/gp/bestsellers/beauty/?"))).toHaveLength(1);
+    const rows = store.putRun.mock.calls.map(([r]) => r as { marketplace: string; status: string; error?: string });
+    expect(rows).toContainEqual(expect.objectContaining({ node: "beauty", marketplace: "DE", status: "error", error: "stopped p1: HTTP 503" }));
+    // What refusedMarkets would classify those rows as.
+    const refused = refusalsByMarket(rows.filter((r) => r.status === "error").map((r) => ({ marketplace: r.marketplace, error: r.error ?? null })));
+    expect(refused).toEqual(new Map([["DE", "HTTP 503"]]));
+
+    // 07:20.
+    calls.length = 0;
+    store.putRun.mockClear();
+    store.refusedMarkets.mockResolvedValue(refused);
+    vi.setSystemTime(NOW);
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      return new Response(PAGE, { status: 200 });
+    });
+    const body = await (await run("?batch=b")).json();
+    expect(asked().slice(0, 2)).toEqual(MAKEUP_ONLY);
+    expect(calls.some((u) => u.includes("amazon.de"))).toBe(false);
+    const de = body.lanes.filter((l: { marketplace: string; status: string }) => l.marketplace === "DE" && l.status !== "not_configured");
+    expect(de).toHaveLength(3);
+    for (const l of de) expect(l).toMatchObject({ status: "skipped", reason: "HTTP 503 in the 07:00 KST run" });
+    expect(calls.filter((u) => !u.includes("amazon.co.jp"))).toHaveLength(9);
   });
 
   it("a run with no added list (?node=beauty/makeup) asks none of the 07:00 questions", async () => {

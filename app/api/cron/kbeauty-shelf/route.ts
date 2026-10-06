@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
+import { LANE_DEADLINE_MS, MARKETS, collectMarket, refusalOf } from "@/lib/kbeauty/collector";
 import { collectedSince, nodeByKey, nodesInBatch, type CollectionBatch, type ShelfNode } from "@/lib/kbeauty/nodes";
 import {
   crossBatchApplies, crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type RefusedAt0700,
@@ -88,11 +88,12 @@ function captureDate(): string {
  * either way: each lane it would have read is recorded as skipped, with the
  * reason, so the day reads as not collected rather than as missing. A board
  * ladder — Japan's Makeup, first in the 07:20 run — is read whatever 07:00
- * met, as it was inside that run. A bot check met inside the 07:20 run stops
- * that market's later lists the same way ("bot check earlier in the 07:20 KST
- * run"). And the 07:20 run stands its lists down whole while the 07:00 run's
- * Western lanes bank under 90% of their lane-days over a week (`pauseGuard`) —
- * the lists, not Makeup: a Western slump says nothing about Japan.
+ * met, as it was inside that run. A refusal met inside the 07:20 run — a bot
+ * check, or a plain 403/429/503 — stops that market's later lists the same
+ * way ("HTTP 503 earlier in the 07:20 KST run"). And the 07:20 run stands its
+ * lists down whole while the 07:00 run's Western lanes bank under 90% of their
+ * lane-days over a week (`pauseGuard`) — the lists, not Makeup: a Western
+ * slump says nothing about Japan.
  *
  * A LIST IS NOT READ BEFORE ITS `since`: the declared first day of a category
  * list is also the day its collection begins, so its 14-day clock and its
@@ -140,7 +141,7 @@ export async function GET(req: NextRequest) {
   let dark = 0;
 
   // A list the 07:20 run adds is not asked in a market Amazon refused at
-  // 07:00 today (its bot check, or an HTTP 403/429/503) or bot-checked
+  // 07:00 today (its bot check, or an HTTP 403/429/503) or refused either way
   // earlier in this run, and none is asked while the 07:00 run is
   // struggling. A read that fails leaves the question open, and an open
   // question is answered by not asking: every such list is skipped, with
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest) {
   let refused: RefusedAt0700 = new Map();
   let paused: string | null = null;
   let pauseRead: { banked: number; expected: number } | undefined;
-  const blockedThisRun = new Set<string>();
+  const refusedThisRun = new Map<string, string>();
   if (nodes.some((n) => crossBatchApplies(batch, n))) {
     const aNodes = nodesInBatch("a");
     const [checked, runs] = await Promise.allSettled([
@@ -180,7 +181,7 @@ export async function GET(req: NextRequest) {
         summary.push({ ...lane, status: "not_started", since });
         continue;
       }
-      const skip = (crossBatchApplies(batch, node) ? paused : null) ?? crossBatchSkip(batch, node, cfg.marketplace, refused, blockedThisRun);
+      const skip = (crossBatchApplies(batch, node) ? paused : null) ?? crossBatchSkip(batch, node, cfg.marketplace, refused, refusedThisRun);
       if (skip) {
         const row: Record<string, unknown> = { ...lane, status: "skipped", reason: skip };
         if (!dry && elapsed() < HARD_STOP_MS) {
@@ -220,7 +221,10 @@ export async function GET(req: NextRequest) {
       // market that will not answer cannot eat the markets queued behind it.
       const laneDeadline = Math.min(Date.now() + LANE_DEADLINE_MS, startedAt + HARD_STOP_MS);
       const result = await collectMarket(cfg, date, FETCH_TIMEOUT_MS, node, laneDeadline);
-      if (result.botCheck != null) blockedThisRun.add(cfg.marketplace);
+      // The lane's own verdict, read the way the 07:00 rows are read: a bot
+      // check or a plain 403/429/503 ends this market's lists for the run.
+      const refusal = refusalOf(result.error);
+      if (refusal && !refusedThisRun.has(cfg.marketplace)) refusedThisRun.set(cfg.marketplace, refusal);
       const titled = result.capture?.slots.filter((s) => s.title).length ?? 0;
 
       if (!result.capture) {

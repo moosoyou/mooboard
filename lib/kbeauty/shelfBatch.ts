@@ -34,9 +34,10 @@ export function crossBatchApplies(batch: CollectionBatch, node: { key: string })
  * is left unasked for the rest of the day: stop when refused, never try again
  * around it. A failure that is not a refusal (an empty page, a timeout) does
  * not count: it says nothing about whether Amazon wants the collector gone.
- * The same holds for a bot check met inside the 07:20 run (`blockedThisRun`):
- * that market's later lists are not asked, so a block costs at most the one
- * request that met it.
+ * The same holds for a refusal met inside the 07:20 run (`refusedThisRun`,
+ * filled from each lane's verdict by `refusalOf` — a bot check, or a plain
+ * 403/429/503): that market's later lists are not asked, so a refusal costs
+ * at most the one request that met it.
  *
  * A BOARD LADDER IS NEVER SKIPPED ON IT. Japan's Makeup ladder moved from the
  * end of the 07:00 run to the head of the 07:20 run for timing alone (see
@@ -52,13 +53,14 @@ export function crossBatchSkip(
   node: { key: string },
   marketplace: string,
   refused: RefusedAt0700,
-  blockedThisRun: ReadonlySet<string> = new Set(),
+  refusedThisRun: ReadonlyMap<string, string> = new Map(),
 ): string | null {
   if (!crossBatchApplies(batch, node)) return null;
   if ("unreadable" in refused) return "the 07:00 KST run's rows could not be read";
   const kind = refused.get(marketplace);
   if (kind) return `${kind} in the 07:00 KST run`;
-  return blockedThisRun.has(marketplace) ? "bot check earlier in the 07:20 KST run" : null;
+  const now = refusedThisRun.get(marketplace);
+  return now ? `${now} earlier in the 07:20 KST run` : null;
 }
 
 /** The markets whose 07:00 lanes the pause guard counts. Japan is not one: it

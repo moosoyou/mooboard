@@ -498,7 +498,10 @@ describe("cron route — batches and bot checks", () => {
   });
 
   it("the 07:00 run asks no page 2 after page 1 came back empty on every attempt", async () => {
-    vi.useFakeTimers();
+    // The date alone is faked in this block; fake the page's backoff waits too
+    // (a second useFakeTimers would not reinstall the clock).
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date("2026-10-08T22:00:00Z") });
     const empty = read(EMPTY_PAGE);
     answer = (url) => (url.includes("amazon.fr") && new URL(url).pathname === "/gp/bestsellers/beauty/" && pageOf(url) === 1 ? respond(empty) : respond(ladderPage(pageOf(url) === 1 ? 1 : 51)));
     const p = run("");
