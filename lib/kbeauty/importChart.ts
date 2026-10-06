@@ -1,0 +1,185 @@
+import { monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { niceTicks, spreadLabels } from "./tradeView";
+
+/**
+ * The geometry of one market's small chart on the Share of imports view —
+ * pure, so the true time axis and the 375px layout are pinned by tests, and the
+ * component only draws what this returns.
+ *
+ *  · A TRUE TIME AXIS. Every point sits at the END of its twelve months: a
+ *    calendar year at the end of December, a 12-month window at the end of its
+ *    last month. So the window to Aug 2025 sits two-thirds of the way from the
+ *    2024 point to the 2025 point, where it belongs, and the hollow dots show
+ *    the change the text states.
+ *  · LINES: Korea in the foreground; the two largest other origins of the
+ *    latest window in grey, fixed for the whole chart. A line never crosses a
+ *    declared break (`segment`).
+ *  · END LABELS at the latest window, nudged apart (spreadLabels).
+ *  · THE RANK TRAIL under the axis: Korea's rank each calendar year, then the
+ *    latest window's after a bar, beside its dot in the right margin with
+ *    the end labels — ordinals ("3rd") where they fit, digits where they
+ *    would touch (a phone).
+ */
+
+export const CHART_PLOT_H = 132;
+const TOP = 10;
+const PADL = 36;
+/** The end labels start this far right of the latest window. */
+const END_GAP = 8;
+/** Approximate advance of the 10px monospace digits and letters the axis uses. */
+const CHAR_W = 6.1;
+/** Least gap between two labels in a row. */
+const LABEL_GAP = 4;
+const YEAR_ROW = TOP + CHART_PLOT_H + 14;
+const RANK_ROW = YEAR_ROW + 15;
+export const CHART_H = RANK_ROW + 6;
+
+export interface ChartPointGeo {
+  kind: "year" | "window";
+  point: ImportPoint;
+  x: number;
+}
+
+export interface ChartLayout {
+  w: number;
+  h: number;
+  padL: number;
+  plotR: number;
+  top: number;
+  bottom: number;
+  ticks: { y: number; text: string }[];
+  /** Korea's path and each other's, in `view.others` order. */
+  korea: string;
+  others: string[];
+  /** Years drawn, then the windows (prior when like for like, then latest). */
+  points: ChartPointGeo[];
+  y: (share: number) => number;
+  /** Centred under each labelled year. */
+  yearLabels: { x: number; text: string }[];
+  /** The latest window's month ("Aug 26"), left-aligned in the right margin beside its dot; null when it is a calendar year. */
+  windowLabel: { x: number; text: string } | null;
+  /** Korea's rank each calendar year, centred under its point. */
+  rankLabels: { x: number; text: string; title: string }[];
+  /** The latest window's rank after a bar, left-aligned in the right margin; null when the window is a calendar year. */
+  windowRank: { x: number; barX: number; text: string; title: string } | null;
+  /** Where the row's "rank" key ends (text-anchor end), clear of the first label. */
+  rankKeyX: number;
+  rankRow: number;
+  yearRow: number;
+  endLabels: { y: number; x: number; text: string; tone: "korea" | "a" | "b" }[];
+  /** Hover zones, left to right: each point's band. */
+  zones: { from: number; to: number; i: number }[];
+}
+
+const labelW = (s: string) => s.length * CHAR_W;
+
+/** True when labels centred at `xs` with these texts would touch. */
+function crowded(xs: number[], texts: string[]): boolean {
+  for (let k = 1; k < xs.length; k++) if (xs[k] - xs[k - 1] < (labelW(texts[k]) + labelW(texts[k - 1])) / 2 + LABEL_GAP) return true;
+  return false;
+}
+
+export function rankText(p: ImportPoint, short: boolean): string {
+  const n = short ? String(p.rank.n) : ordinal(p.rank.n);
+  return p.rank.joint.length ? `=${n}` : n;
+}
+
+export function importChartLayout(view: ImportMarketView, w: number): ChartLayout {
+  // End labels at the latest window: Korea, then the two others. The right
+  // margin is exactly as wide as the longest of them needs.
+  const series = [
+    { tone: "korea" as const, name: "Korea", v: view.latest.korea },
+    ...view.others.map((o, k) => ({ tone: (k === 0 ? "a" : "b") as "a" | "b", name: o.name, v: view.latest.others[k] })),
+  ].map((s) => ({ ...s, text: `${s.name} ${printedPct(s.v).toFixed(1)}` }));
+  const padR = END_GAP + Math.max(...series.map((s) => labelW(s.text))) + 2;
+  const plotR = Math.max(PADL + 40, w - padR);
+  const years = view.years;
+  const windows = [view.prior, view.latest].filter((p): p is ImportPoint => p != null);
+  const t0 = monthPos(years[0]?.end ?? windows[0].end);
+  const t1 = monthPos(view.latest.end);
+  const span = Math.max(1, t1 - t0);
+  const x = (pos: number) => PADL + ((pos - t0) / span) * (plotR - PADL);
+
+  const values = [...years, ...windows].flatMap((p) => [p.korea, ...p.others]);
+  const tickVals = niceTicks(Math.max(0.05, ...values));
+  const yMax = tickVals[tickVals.length - 1];
+  const bottom = TOP + CHART_PLOT_H;
+  const y = (v: number) => TOP + CHART_PLOT_H * (1 - v / yMax);
+
+  const path = (get: (p: ImportPoint) => number) => {
+    let d = "";
+    let prev: ImportPoint | null = null;
+    for (const p of years) {
+      const pen = prev != null && prev.segment === p.segment && monthPos(p.end) - monthPos(prev.end) === 12;
+      d += `${pen ? "L" : "M"}${x(monthPos(p.end)).toFixed(1)},${y(get(p)).toFixed(1)}`;
+      prev = p;
+    }
+    return d;
+  };
+
+  const points: ChartPointGeo[] = [
+    ...years.map((p) => ({ kind: "year" as const, point: p, x: x(monthPos(p.end)) })),
+    ...windows.map((p) => ({ kind: "window" as const, point: p, x: x(monthPos(p.end)) })),
+  ];
+
+  // Year labels: the latest year always, then back in steps wide enough to read.
+  const yearXs = years.map((p) => x(monthPos(p.end)));
+  const step = years.length > 1 ? (yearXs[yearXs.length - 1] - yearXs[0]) / (years.length - 1) : Infinity;
+  const every = Math.max(1, Math.ceil((labelW("2020") + 8) / step));
+  const yearLabels = years
+    .map((p, i) => ({ i, x: yearXs[i], text: p.label }))
+    .filter(({ i }) => (years.length - 1 - i) % every === 0)
+    .map(({ x, text }) => ({ x, text }));
+  // The latest window sits at the right edge of the plot; its month and its
+  // rank go in the right margin beside it, left-aligned, where the end labels
+  // are — so they never crowd the last year's labels.
+  const wx = x(t1);
+  const latestIsYear = years.some((p) => p.end === view.latest.end);
+  const windowLabel = latestIsYear ? null : { x: wx + END_GAP, text: shortMonthYear(view.latest.end) };
+
+  // The rank trail: every calendar year — ordinals where they fit, digits where they would touch.
+  const rankTitle = (p: ImportPoint) => `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${p.rank.joint.join(", ")})` : ""}`;
+  const short = crowded(yearXs, years.map((p) => rankText(p, false)));
+  const rankLabels = years.map((p, i) => ({ x: yearXs[i], text: rankText(p, short), title: rankTitle(p) }));
+  const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX: wx + END_GAP / 2, text: rankText(view.latest, short), title: rankTitle(view.latest) };
+
+  const ly = spreadLabels(series.map((s) => y(s.v)), 12, TOP + 4, bottom);
+  const endLabels = series.map((s, k) => ({ x: wx + END_GAP, y: ly[k], text: s.text, tone: s.tone }));
+
+  // Hover zones: each point's band, split halfway to its neighbours.
+  const order = points.map((p, i) => ({ x: p.x, i })).sort((a, b) => a.x - b.x || a.i - b.i);
+  const zones = order.map((o, k) => ({
+    i: o.i,
+    from: k === 0 ? PADL - 8 : (order[k - 1].x + o.x) / 2,
+    to: k === order.length - 1 ? Math.min(w, wx + END_GAP) : (o.x + order[k + 1].x) / 2,
+  }));
+
+  return {
+    w,
+    h: CHART_H,
+    padL: PADL,
+    plotR,
+    top: TOP,
+    bottom,
+    ticks: tickVals.map((t) => ({ y: y(t), text: `${Math.round(t * 100)}%` })),
+    korea: path((p) => p.korea),
+    others: view.others.map((_, k) => path((p) => p.others[k])),
+    points,
+    y,
+    yearLabels,
+    windowLabel,
+    rankLabels,
+    windowRank,
+    rankKeyX: (rankLabels[0]?.x ?? PADL) - labelW(rankLabels[0]?.text ?? "") / 2 - LABEL_GAP,
+    rankRow: RANK_ROW,
+    yearRow: YEAR_ROW,
+    endLabels,
+    zones,
+  };
+}
+
+/** The hover readout: exactly the drawn series and Korea's rank — "2020 · Korea 28.8% (2nd) · France 29.5% · China 6.5%". */
+export function readout(view: ImportMarketView, p: ImportPoint): string {
+  const rank = `${p.rank.joint.length ? "joint " : ""}${ordinal(p.rank.n)}`;
+  return [p.label, `Korea ${pctText(p.korea)} (${rank})`, ...view.others.map((o, k) => `${o.name} ${pctText(p.others[k])}`)].join(" · ");
+}

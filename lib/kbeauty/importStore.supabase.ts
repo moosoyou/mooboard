@@ -1,0 +1,171 @@
+import "server-only";
+
+import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
+import { missingSchema, pageAll } from "./storePaging";
+import type { ImportObs } from "./importShare";
+import type { ImportObsRow, ImportRunRow, ImportRunStatus, ImportStore } from "./importRefresh";
+import type { ImportReporter, ImportSourceId } from "./importSource";
+import type { Period } from "./tradePeriods";
+
+/**
+ * Supabase store for the import-share view. Tables are created out-of-band by
+ * scripts/kbeauty-imports.sql (the repo convention: lib/kbeauty/tradeStore.supabase.ts).
+ *
+ *  kb_import_obs   the LATEST value per (source, reporter, partner, hs,
+ *                  period) — upserted, so a re-statement replaces the value.
+ *                  Under 20,000 rows: Japan's origins since 2015 and the
+ *                  EU-27's extra-EU partners since 2021, HS 3304 only.
+ *  kb_import_runs  one row per source per run — the run log, append-only.
+ *
+ * Every read THROWS on failure, so the route can answer an uncached 500, and a
+ * missing table throws a message `missingSchema` recognises, so the cron and
+ * the route can say "not configured" instead.
+ */
+
+const SQL_HINT = "run scripts/kbeauty-imports.sql";
+
+function db() {
+  const client = getSupabaseAdmin();
+  if (!client) throw new Error("Supabase is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)");
+  return client;
+}
+
+function storeError(what: string, message: string): Error {
+  return new Error(missingSchema(message) ? `${what}: import tables not provisioned — ${SQL_HINT} (${message})` : `${what} failed: ${message}`);
+}
+
+/** A store that is not set up: no Supabase config, or the SQL not run. */
+export function importStoreNotProvisioned(message: string): boolean {
+  return /not configured|not provisioned/i.test(message) || missingSchema(message);
+}
+
+/**
+ * Whether both tables exist. True or false; a store that answers anything else
+ * (down, a grant missing) throws — that must be loud, not "not configured".
+ */
+export async function importTablesReady(): Promise<boolean> {
+  let client;
+  try {
+    client = db();
+  } catch {
+    return false;
+  }
+  for (const table of ["kb_import_obs", "kb_import_runs"]) {
+    const { error } = await client.from(table).select("*", { count: "exact", head: true }).limit(1);
+    if (error) {
+      if (missingSchema(error.message)) return false;
+      throw storeError(`${table} probe`, error.message);
+    }
+  }
+  return true;
+}
+
+/** Rows a read may page through: ~20k rows is 20 pages; this is the backstop. */
+const MAX_OBS_PAGES = 60;
+
+type ObsRecord = { reporter: string; partner: string; period: string; value: unknown };
+
+function toObs(r: ObsRecord): ImportObs {
+  const value = Number(r.value);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`kb_import_obs: unexpected value for ${r.reporter} ${r.partner} ${r.period}: ${JSON.stringify(r.value)}`);
+  return { reporter: r.reporter as ImportReporter, partner: r.partner, period: r.period, value };
+}
+
+/** Every banked row of one reporter, paged on the primary key's order so offset paging can neither repeat nor drop a row. */
+export async function readImportObs(reporter: ImportReporter): Promise<ImportObs[]> {
+  const rows = await pageAll<ObsRecord>(
+    "kb_import_obs read",
+    (from, to) =>
+      db()
+        .from("kb_import_obs")
+        .select("reporter,partner,period,value", { count: "exact" })
+        .eq("reporter", reporter)
+        .eq("hs", "3304")
+        .order("source", { ascending: true })
+        .order("partner", { ascending: true })
+        .order("period", { ascending: true })
+        .range(from, to),
+    MAX_OBS_PAGES,
+  ).catch((e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    throw missingSchema(message) ? new Error(`${message} — import tables not provisioned: ${SQL_HINT}`) : e;
+  });
+  return rows.map(toObs);
+}
+
+/** Both reporters, side by side. */
+export async function readAllImportObs(): Promise<ImportObs[]> {
+  const [jp, eu] = await Promise.all([readImportObs("JP"), readImportObs("EU27")]);
+  return [...jp, ...eu];
+}
+
+/** The banked value of every key in these months, for the writer's comparison. */
+async function readMonths(q: { source: ImportSourceId; reporter: ImportReporter; periods: Period[] }): Promise<{ partner: string; period: Period; value: number }[]> {
+  if (!q.periods.length) return [];
+  const rows = await pageAll<ObsRecord>(
+    "kb_import_obs month read",
+    (from, to) =>
+      db()
+        .from("kb_import_obs")
+        .select("reporter,partner,period,value", { count: "exact" })
+        .eq("source", q.source)
+        .eq("reporter", q.reporter)
+        .eq("hs", "3304")
+        .in("period", q.periods)
+        .order("partner", { ascending: true })
+        .order("period", { ascending: true })
+        .range(from, to),
+    MAX_OBS_PAGES,
+  ).catch((e: unknown) => {
+    throw storeError("kb_import_obs month read", e instanceof Error ? e.message : String(e));
+  });
+  return rows.map((r) => ({ partner: r.partner, period: r.period, value: toObs(r).value }));
+}
+
+/** Rows per upsert. */
+const OBS_CHUNK = 500;
+
+/** Upsert on the primary key: a changed value replaces the banked one, with its updated_at. */
+async function upsertObs(rows: ImportObsRow[]): Promise<void> {
+  const now = new Date().toISOString();
+  for (let i = 0; i < rows.length; i += OBS_CHUNK) {
+    const chunk = rows.slice(i, i + OBS_CHUNK).map((r) => ({ ...r, updated_at: now }));
+    const { error } = await db().from("kb_import_obs").upsert(chunk, { onConflict: "source,reporter,partner,hs,period" });
+    if (error) throw storeError("kb_import_obs upsert", error.message);
+  }
+}
+
+async function putRun(run: ImportRunRow): Promise<void> {
+  const { error } = await db().from("kb_import_runs").insert({
+    source: run.source,
+    status: run.status,
+    newest_period: run.newestPeriod,
+    calls: run.calls,
+    files: run.files,
+    upserted: run.upserted,
+    note: run.note,
+  });
+  if (error) throw storeError("kb_import_runs insert", error.message);
+}
+
+async function readRuns(limit = 50): Promise<ImportRunRow[]> {
+  const { data, error } = await db()
+    .from("kb_import_runs")
+    .select("ran_at,source,status,newest_period,calls,files,upserted,note")
+    .order("ran_at", { ascending: false })
+    .limit(limit);
+  if (error) throw storeError("kb_import_runs read", error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    ranAt: String(r.ran_at),
+    source: r.source as ImportSourceId,
+    status: r.status as ImportRunStatus,
+    newestPeriod: (r.newest_period as string | null) ?? null,
+    calls: Number(r.calls ?? 0),
+    files: (r.files as string[] | null) ?? [],
+    upserted: Number(r.upserted ?? 0),
+    note: (r.note as string | null) ?? null,
+  }));
+}
+
+/** The store as the refresh uses it — an interface, so the cron's tests and the backfill run the same code against a fake. */
+export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns };

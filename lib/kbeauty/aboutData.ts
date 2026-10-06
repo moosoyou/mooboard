@@ -17,6 +17,7 @@ import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
+import { IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -51,7 +52,7 @@ import { HELD_FLAGS } from "./companyHistoryView";
 /** The heading of each entry's fourth field. */
 export const LEAVES_OUT_HEADING = "What the board leaves out, and why";
 
-export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
+export type DataSourceId = "amazon" | "customs" | "imports" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
 
 export interface DataSourceNote {
   id: DataSourceId;
@@ -216,6 +217,34 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Months older than the 13 re-read each cycle are as Korea Customs served them when the history was loaded; whether it restates months that old is not known. The long run marks no revision: for a year loaded with the history, the first banked read is that load, not a first print.",
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
+  },
+  {
+    id: "imports",
+    name: "Importers' trade statistics — Japan and the EU-27",
+    feeds: "Exports — Share of imports",
+    measures:
+      "Korea's share of each importer's own imports of HS 3304 (beauty, make-up and skin-care preparations), by value, computed inside that importer's statistics: " +
+      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}).`,
+    cadence:
+      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
+      "The board checks on the 1st, 8th and 15th at 21:00 KST; a re-statement replaces the banked value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
+    limits: [
+      "A share of imports, not of the market: goods made in Japan, or in the EU, are not in the denominator.",
+      "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
+      "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
+      "Japan leaves out parcels of ¥200,000 or less.",
+      `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
+    ],
+    leavesOut: [
+      "The United States: its import statistics need a Census API key.",
+      "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
+      "Hong Kong: a re-export hub.",
+      "China: no compliant automated source.",
+      "Taiwan and ASEAN: no keyless source by product and country.",
+      "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn.",
+      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
+    ],
   },
   {
     id: "silicon2",

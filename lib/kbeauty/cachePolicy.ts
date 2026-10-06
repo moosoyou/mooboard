@@ -64,6 +64,17 @@ export const TRADE_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;
 export const TRADE_HISTORY_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=86400";
 
 /**
+ * Edge cache for /api/kbeauty/imports — the Exports tab's Share of imports.
+ * Its sources move at most a few times a month (the cron runs on the 1st, 8th
+ * and 15th), so six hours fresh and a day of stale-while-revalidate whenever
+ * a market is drawn; an empty answer (tables not yet provisioned, nothing
+ * banked) gets the trade route's fifteen minutes, so the view fills within the
+ * quarter hour of the backfill. A 500 carries no cache header.
+ */
+export const IMPORTS_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=86400";
+export const IMPORTS_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;
+
+/**
  * Edge cache for /api/kbeauty/equity-index — daily closes, which change once a
  * day when KRX closes.
  *

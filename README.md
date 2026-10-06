@@ -169,7 +169,9 @@ tape, catalysts).
   days — the fewest its 7-vs-7 comparisons need — so a thin one such as the
   Japan makeup ladder is named and held back rather than shown as findings) ·
   **Exports** (Korea Customs monthly cosmetics exports by destination and
-  category) · **Companies** (each of the 14 core listed names' *compared* revenue growth —
+  category; and *Share of imports* — Korea's share of Japan's and the EU-27's
+  own HS 3304 imports, computed inside each importer's statistics, so it says
+  whether Korea gains share or only grows with the market) · **Companies** (each of the 14 core listed names' *compared* revenue growth —
   the lines its filing ties to export regions, or an ODM's Korea entity, with
   the filing's total printed beside it — split into market growth at its mix
   (Korea Customs exports in its own categories to those regions, at its
@@ -188,9 +190,10 @@ tape, catalysts).
   as a gap — never adjusted — and the comparison starting where the customs
   bank allows, 4Q17). Every tab and view is its own address — `/kbeauty`,
   `/kbeauty/shelf[/today|movement|history|distributor]`,
-  `/kbeauty/exports[/history]` (Monthly, and the long run: complete calendar
-  years by category and destination, from Jan 2002 at the earliest — its
-  switch reads "Since {year}", the first year the bank holds unbroken),
+  `/kbeauty/exports[/history|import-share]` (Monthly; the long run: complete
+  calendar years by category and destination, from Jan 2002 at the earliest —
+  its switch reads "Since {year}", the first year the bank holds unbroken; and
+  Share of imports),
   `/kbeauty/companies`, `/kbeauty/companies/history[/lg-hnh|cosmax|kolmar-korea]`
   — so Back and Forward move between them, a link opens
   the exact view and a refresh keeps it (the whole workspace stays noindex). The
@@ -252,6 +255,8 @@ never reach the browser. Display timezone is **KST**.
 | [ChEMBL](https://www.ebi.ac.uk/chembl/) (EMBL-EBI) | molecular targets / mechanism of action for the pipeline matrix | free, keyless |
 | Amazon Best Sellers | daily Beauty, Facial Skin Care and (Japan) Makeup Top-100 ladders — 13 lanes across 6 marketplaces — for the K-Beauty shelf tracker | public pages, keyless |
 | [Korea Customs via data.go.kr](https://www.data.go.kr/data/15100475/openapi.do) | monthly cosmetics exports by HSK10 line × country (15100475) and World (15101609) for the K-Beauty Exports tab | free key (`DATA_GO_KR_SERVICE_KEY`), 10,000 calls/day |
+| [e-Stat](https://www.e-stat.go.jp) (Japan's Ministry of Finance trade statistics) | Japan's imports by country of origin, HS 3304, monthly since 2015, for Exports · Share of imports | public CSV files, keyless (Government of Japan Standard Terms of Use 2.0) |
+| [Eurostat Comext](https://ec.europa.eu/eurostat/comext/) (DS-045409) | EU-27 imports from outside the EU by country of origin, HS 3304, monthly since 2021, for Exports · Share of imports | public SDMX API, keyless (© European Union) |
 | [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
@@ -325,13 +330,14 @@ every variable the code reads, each with a one-line purpose; the table under
 Deployed on [Vercel](https://vercel.com) at **[mooboard.xyz](https://mooboard.xyz)**.
 API keys are configured as environment variables (`.env.local` is gitignored and
 never committed; the committed `.env.local.example` lists every name, with no
-values). Every push to `main` triggers an automatic redeploy. Seven
+values). Every push to `main` triggers an automatic redeploy. Eight
 server-side **Vercel Cron** jobs — trial-history (6h) and trial-resolve (12h),
 FDA/EMA regulatory actions (6h), macro-regime (weekdays, post-US-close), the
 K-Beauty Amazon shelf (daily, 07:00 KST), pipeline snapshots (daily,
-07:30 KST) and K-Beauty exports (10:10 KST daily on the 15th–28th, the retry
-window after Korea Customs' release around the 15th) — run on a schedule, each
-guarded by a shared secret.
+07:30 KST), K-Beauty exports (10:10 KST daily on the 15th–28th, the retry
+window after Korea Customs' release around the 15th) and K-Beauty import
+shares (21:00 KST on the 1st, 8th and 15th; Japan's e-Stat files and Eurostat
+Comext, both keyless) — run on a schedule, each guarded by a shared secret.
 
 **Environment variables**
 
@@ -343,16 +349,19 @@ still answers 200, with a per-symbol error in its summary). With Supabase
 configured, the exports cron is the exception: with no `DATA_GO_KR_SERVICE_KEY`
 it answers 200 `not_configured`, and records a run row once
 `scripts/kbeauty-trade.sql` has been run (before that, it skips the row).
-Without Supabase it returns 500 like the others.
+The import-shares cron answers 200 `not_configured` — calling neither source —
+until `scripts/kbeauty-imports.sql` has been run, with or without Supabase.
+Without Supabase the exports cron returns 500 like the others.
 
 | Variable | Required? | What uses it |
 | --- | --- | --- |
 | `FINNHUB_API_KEY` | optional — set in Production | live US quotes, news, Finnhub symbol search, earnings/IPO calendar; without it quotes, news and calendars are simulated (a DEMO banner says so) and search falls back to Yahoo alone |
-| `SUPABASE_URL` | **Production** | the change-detection store: all seven crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change, K-Beauty shelf and K-Beauty Exports views read from it |
+| `SUPABASE_URL` | **Production** | the change-detection store: all eight crons write to it; the trial-change feed, digest, FDA/EMA, macro-change, pipeline-change, K-Beauty shelf and K-Beauty Exports views read from it |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Production** | the server-only admin key for that store (`server-only` guarded; never reaches the browser) |
 | `CRON_SECRET` | **Production** | Vercel sends it as `Authorization: Bearer …`; every `/api/cron/*` route returns 401 without a match |
 | `DATA_GO_KR_SERVICE_KEY` | optional — set in Production once the Exports tab goes live | the Korea Customs export feed (data.go.kr datasets 15100475 and 15101609), read by the monthly cron and `npm run backfill:kb-trade`; without it the cron records a "not configured" run and the Exports tab says the feed is not connected |
 | `KB_TRADE_FIXTURE` | local development only | `1` serves a synthetic export series under a "Sample data — not real figures" banner; ignored in production builds and on Vercel Production |
+| `KB_IMPORTS_FIXTURE` | local development only | `1` serves Exports · Share of imports from the real e-Stat and Comext files captured under `lib/kbeauty/__tests__/fixtures/imports`, under a "Fixture" banner, instead of the bank; ignored in production builds and on Vercel Production |
 | `BIOPHARMA_LLM_PROVIDER` | optional | `openai`, `anthropic` or `none`; unset picks whichever key below is present (Anthropic first), so use `none` to keep enrichment off while a key is set |
 | `BIOPHARMA_LLM_MODEL` | optional | model override for enrichment and the disclosure script |
 | `OPENAI_API_KEY` | optional | LLM enrichment via OpenAI |
@@ -363,8 +372,9 @@ Without Supabase it returns 500 like the others.
 | `MOA_DISCLOSURE_LIMIT` | scripts only | `sync:moa:disclosures` — cap assets per run (small test runs) |
 
 The MoA scripts run under plain `node`, which does not load `.env.local`, so
-pass their variables inline. `npm run backfill:kb-trade` loads `.env.local`
-itself (`--env-file-if-exists`), and an inline value still overrides it. `TWELVEDATA_API_KEY` is **no longer used** — nothing has
+pass their variables inline. `npm run backfill:kb-trade` and
+`npm run backfill:kb-imports` load `.env.local` themselves
+(`--env-file-if-exists`), and an inline value still overrides it. `TWELVEDATA_API_KEY` is **no longer used** — nothing has
 read it since charts moved in-house (June 2026) — and can be deleted from
 existing environments.
 
@@ -382,6 +392,10 @@ runner, and only some have their DDL in the repo:
 - `scripts/kbeauty-trade-serving.sql` — optional speed-up: a trigger-maintained
   `kb_trade_packed_mat` behind `kb_trade_packed` (same rows; the app reads the
   view either way). Re-run it after any re-run of `kbeauty-trade.sql`
+- `scripts/kbeauty-imports.sql` — `kb_import_obs` (latest value per key,
+  upserted) and `kb_import_runs` (the run log); then
+  `npm run backfill:kb-imports` fills Japan from 2015 and the EU-27 from 2021
+  (about 25 keyless calls; `--dry` first, `--verify` after)
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial

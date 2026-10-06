@@ -34,7 +34,7 @@ import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { CUSTOMS_BANK_FROM, EXPORT_GUARDRAILS } from "../trade";
 import { LONG_RUN_FROM } from "../tradeCodes";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
-import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
+import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import type { Company } from "../types";
@@ -348,7 +348,7 @@ describe("the drawer's wiring", () => {
 
 describe("About the data", () => {
   it("has one entry per source, then the readings derived from them, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "imports", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -408,6 +408,25 @@ describe("About the data", () => {
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
+  });
+
+  it("states the import shares' sources, schedule, cache and omissions as the code has them — and no figure for an omitted market", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    expect(imports.feeds).toBe("Exports — Share of imports");
+    const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
+    // 12:00 UTC = 21:00 KST, on the 1st, 8th and 15th.
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15 * *");
+    expect(imports.cadence).toContain("1st, 8th and 15th at 21:00 KST");
+    expect(IMPORTS_CACHE_CONTROL).toContain("s-maxage=21600");
+    expect(IMPORTS_CACHE_CONTROL).toContain("stale-while-revalidate=86400");
+    expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
+    expect(imports.measures).toContain("Japan from Jan 2015, the EU-27 from Jan 2021");
+    expect(imports.limits.join(" ")).toContain("HS 2028 from Jan 2028");
+    expect(imports.limits).toContain("Japan leaves out parcels of ¥200,000 or less.");
+    const omitted = imports.leavesOut.slice(0, 5);
+    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United States", "The United Kingdom", "Hong Kong", "China", "Taiwan and ASEAN"]);
+    // Reasons only: no share, value or rank for a market the view does not draw.
+    for (const l of omitted) expect(l, l).not.toMatch(/\d/);
   });
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
