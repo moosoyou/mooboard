@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
-import { botCheckError, collectMarket, isBotCheck, MARKETS, parsePage } from "../collector";
+import { botCheckError, collectMarket, couldStillPass, isBotCheck, MARKETS, parsePage, refusalOf, refusalsByMarket, stoppedError } from "../collector";
 import { BATCH_SCHEDULE, isBoardLadder, NODES, nodeByKey, nodesInBatch, readTimeOf } from "../nodes";
 import { crossBatchApplies, crossBatchSkip } from "../shelfBatch";
 import { ABOUT_THE_DATA } from "../aboutData";
@@ -137,7 +137,7 @@ describe("collectMarket — the two pages are read one after the other", () => {
     expect(r.pages).toEqual([{ page: 1, html: bot }]);
   });
 
-  it.each([403, 429, 503])("a page-1 HTTP %i with no bot check is not retried, and ends the lane: page 2 is never asked for", async (status) => {
+  it.each([403, 429, 503])("a page-1 HTTP %i with no bot check is not retried, and ends the lane as \"stopped p1\": page 2 is never asked for", async (status) => {
     const calls: number[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       const pg = pageOf(url);
@@ -149,16 +149,17 @@ describe("collectMarket — the two pages are read one after the other", () => {
     // page 1 no page 2 could have made the ladder whole.
     expect(calls).toEqual([1]);
     expect(r.capture).toBeNull();
-    // A status is not a bot check: the run row is not "bot_check p1", so the
-    // 07:20 rule does not read it as one.
+    // Not a bot check — but a refusal all the same, recorded as one so the
+    // 07:20 run reads it (refusalOf).
     expect(r.botCheck).toBeUndefined();
-    expect(r.error).toMatch(/^empty: /);
-    expect(r.error).toContain(`page 1: attempt 1: HTTP ${status}`);
-    expect(r.error).toContain(`page 2 not asked after HTTP ${status}`);
+    expect(r.stopped).toEqual({ page: 1, status });
+    expect(r.error).toBe(`stopped p1: HTTP ${status}`);
+    expect(r.error).toBe(stoppedError(1, status));
+    expect(refusalOf(r.error)).toBe(`HTTP ${status}`);
     expect(r.pages).toEqual([]);
   });
 
-  it("a page-2 HTTP 503 is not retried; page 1 is kept and nothing more is asked", async () => {
+  it("a page-2 HTTP 503 is not retried; page 1 is kept, nothing more is asked, and the lane ends as \"stopped p2\"", async () => {
     const calls: number[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       const pg = pageOf(url);
@@ -167,10 +168,29 @@ describe("collectMarket — the two pages are read one after the other", () => {
     });
     const r = await collectMarket(US, "2026-10-07", 5_000, ROOT);
     expect(calls).toEqual([1, 2]);
-    expect(r.error).toMatch(/^short_ladder: 50\/100/);
-    expect(r.error).toContain("page 2: attempt 1: HTTP 503");
-    expect(r.error).not.toContain("not asked");
+    expect(r.capture).toBeNull();
+    expect(r.stopped).toEqual({ page: 2, status: 503 });
+    expect(r.error).toBe("stopped p2: HTTP 503");
     expect(r.pages.map((p) => p.page)).toEqual([1]);
+  });
+
+  it("a 503 on a retry ends the lane as the stop, even after a short page (one verdict a lane, as for a bot check)", async () => {
+    vi.useFakeTimers();
+    const calls: number[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const pg = pageOf(url);
+      calls.push(pg);
+      // Page 2 reads 46 ranks, then answers 503: 96 of 100 would have
+      // validated, but Amazon has said stop.
+      return pg === 1 ? respond(ladderPage(1)) : calls.filter((c) => c === 2).length === 1 ? respond(ladderPage(51, 46)) : respond("Service Unavailable", 503);
+    });
+    const p = collectMarket(US, "2026-10-07", 5_000, ROOT, Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    const r = await p;
+    expect(calls).toEqual([1, 2, 2]);
+    expect(r.capture).toBeNull();
+    expect(r.error).toBe("stopped p2: HTTP 503");
+    expect(r.attempts).toBe(2);
   });
 
   it("a bot check on a retry ends the lane as the bot check, even after a short page (accepted: see collector.ts)", async () => {
@@ -208,9 +228,93 @@ describe("collectMarket — the two pages are read one after the other", () => {
     expect(r.capture?.slots).toHaveLength(100);
     expect(r.attempts).toBe(3);
   });
+
+  it("page 1 empty on all three attempts — the banked France page — leaves page 2 unasked: no page 2 could make the ladder whole", async () => {
+    vi.useFakeTimers();
+    const empty = read(EMPTY_PAGE);
+    const calls: number[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const pg = pageOf(url);
+      calls.push(pg);
+      return respond(pg === 1 ? empty : ladderPage(51));
+    });
+    const p = collectMarket(US, "2026-10-07", 5_000, ROOT, Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    const r = await p;
+    // Three requests, not six: page 1's attempts, and nothing for page 2.
+    expect(calls).toEqual([1, 1, 1]);
+    expect(r.capture).toBeNull();
+    // An empty page is not a refusal: the lane is an ordinary failure, which
+    // the 07:20 run does not read as Amazon saying stop.
+    expect(r.botCheck).toBeUndefined();
+    expect(r.stopped).toBeUndefined();
+    expect(refusalOf(r.error)).toBeNull();
+    expect(r.error).toMatch(/^empty: /);
+    expect(r.error).toContain("page 1: attempt 1: 0 of 50 ranks; attempt 2: 0 of 50 ranks; attempt 3: 0 of 50 ranks");
+    expect(r.error).toContain("page 2 not asked: 0 of 100 ranks read, and one more page could not reach the 95 a ladder needs");
+    // The empty page is still kept: it is the evidence of why the day is a hole.
+    expect(r.pages).toEqual([{ page: 1, html: empty }]);
+  });
+
+  it("a short page 1 that a full page 2 could still lift past validation is followed by page 2; one that could not is not", async () => {
+    vi.useFakeTimers();
+    for (const [short, asked] of [[45, true], [44, false]] as const) {
+      const calls: number[] = [];
+      vi.stubGlobal("fetch", async (url: string) => {
+        const pg = pageOf(url);
+        calls.push(pg);
+        return respond(pg === 1 ? ladderPage(1, short) : ladderPage(51));
+      });
+      const p = collectMarket(US, "2026-10-07", 5_000, ROOT, Date.now() + 60_000);
+      await vi.runAllTimersAsync();
+      const r = await p;
+      expect(calls).toEqual(asked ? [1, 1, 1, 2] : [1, 1, 1]);
+      // 45 + 50 = 95 of 100 banks; 44 could reach 94 at most.
+      expect(r.capture?.slots.length ?? null).toBe(asked ? 95 : null);
+    }
+  });
+
+  it("couldStillPass is validateCapture's own threshold: 95 of 100", () => {
+    expect(couldStillPass(0, 1, 100)).toBe(false);
+    expect(couldStillPass(44, 1, 100)).toBe(false);
+    expect(couldStillPass(45, 1, 100)).toBe(true);
+    expect(couldStillPass(0, 2, 100)).toBe(true);
+  });
 });
 
-describe("the 07:20 run skips a list it adds in a market bot-checked at 07:00", () => {
+describe("refusals — what the 07:20 run reads off the 07:00 rows", () => {
+  it("reads a bot check and a 403/429/503 stop as refusals, and nothing else", () => {
+    expect(refusalOf(botCheckError(1))).toBe("bot check");
+    expect(refusalOf(botCheckError(2))).toBe("bot check");
+    for (const s of [403, 429, 503]) expect(refusalOf(stoppedError(2, s))).toBe(`HTTP ${s}`);
+    for (const e of [
+      null,
+      "empty: capture returned no slots · page 1: attempt 1: 0 of 50 ranks",
+      "short_ladder: 50/100 slots parsed — below 95% completeness · page 2: attempt 1: no response",
+      "skipped: run budget",
+      "skipped: bot check in the 07:00 KST run",
+      "skipped: HTTP 503 in the 07:00 KST run",
+      "not configured for this node",
+    ])
+      expect(refusalOf(e)).toBeNull();
+  });
+
+  it("names each refused market once, whatever order its rows come in", () => {
+    const rows = [
+      { marketplace: "JP", error: stoppedError(1, 503) },
+      { marketplace: "JP", error: botCheckError(1) },
+      { marketplace: "DE", error: stoppedError(2, 429) },
+      { marketplace: "DE", error: stoppedError(1, 429) },
+      { marketplace: "FR", error: "empty: capture returned no slots" },
+      { marketplace: "US", error: null },
+    ];
+    const want = new Map([["JP", "bot check and HTTP 503"], ["DE", "HTTP 429"]]);
+    expect(refusalsByMarket(rows)).toEqual(want);
+    expect(refusalsByMarket([...rows].reverse())).toEqual(want);
+  });
+});
+
+describe("the 07:20 run skips a list it adds in a market Amazon refused at 07:00", () => {
   // A list the 07:20 run would add to the day — not a board ladder. Phase 0
   // has none yet; the category lists are the first.
   const ADDED = { key: "beauty/face-sun" };
@@ -219,18 +323,19 @@ describe("the 07:20 run skips a list it adds in a market bot-checked at 07:00", 
   it("never applies inside the 07:00 run", () => {
     for (const n of [ROOT, ADDED]) {
       expect(crossBatchApplies("a", n)).toBe(false);
-      expect(crossBatchSkip("a", n, "JP", new Set(["JP"]))).toBeNull();
+      expect(crossBatchSkip("a", n, "JP", new Map([["JP", "bot check"]]))).toBeNull();
       expect(crossBatchSkip("a", n, "JP", { unreadable: "timeout" })).toBeNull();
     }
   });
 
-  it("skips an added list in exactly the markets that served one at 07:00", () => {
-    const blocked = new Set(["JP", "DE"]);
+  it("skips an added list in exactly the markets refused at 07:00, naming how", () => {
+    const refused = new Map([["JP", "bot check"], ["DE", "HTTP 503"], ["FR", "bot check and HTTP 429"]]);
     expect(crossBatchApplies("b", ADDED)).toBe(true);
-    expect(crossBatchSkip("b", ADDED, "JP", blocked)).toBe("bot check in the 07:00 KST run");
-    expect(crossBatchSkip("b", ADDED, "DE", blocked)).toBe("bot check in the 07:00 KST run");
-    expect(crossBatchSkip("b", ADDED, "US", blocked)).toBeNull();
-    expect(crossBatchSkip("b", ADDED, "JP", new Set())).toBeNull();
+    expect(crossBatchSkip("b", ADDED, "JP", refused)).toBe("bot check in the 07:00 KST run");
+    expect(crossBatchSkip("b", ADDED, "DE", refused)).toBe("HTTP 503 in the 07:00 KST run");
+    expect(crossBatchSkip("b", ADDED, "FR", refused)).toBe("bot check and HTTP 429 in the 07:00 KST run");
+    expect(crossBatchSkip("b", ADDED, "US", refused)).toBeNull();
+    expect(crossBatchSkip("b", ADDED, "JP", new Map())).toBeNull();
   });
 
   it("asks no added list when the 07:00 rows could not be read", () => {
@@ -241,7 +346,8 @@ describe("the 07:20 run skips a list it adds in a market bot-checked at 07:00", 
     expect(isBoardLadder(MAKEUP.key)).toBe(true);
     expect(isBoardLadder(ADDED.key)).toBe(false);
     expect(crossBatchApplies("b", MAKEUP)).toBe(false);
-    expect(crossBatchSkip("b", MAKEUP, "JP", new Set(["JP"]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "bot check"]]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "HTTP 503"]]))).toBeNull();
     expect(crossBatchSkip("b", MAKEUP, "JP", { unreadable: "kb_run read failed" })).toBeNull();
     for (const n of NODES) expect(crossBatchApplies("b", n)).toBe(false);
   });
@@ -275,7 +381,7 @@ describe("the two runs", () => {
 const store = vi.hoisted(() => ({
   putCapture: vi.fn(),
   putRun: vi.fn(),
-  botCheckedMarkets: vi.fn(),
+  refusedMarkets: vi.fn(),
 }));
 const raw = vi.hoisted(() => ({ putRawPages: vi.fn() }));
 vi.mock("@/lib/kbeauty/shelfStore.supabase", () => store);
@@ -326,12 +432,12 @@ describe("cron route — batches and bot checks", () => {
     // Were they read, they would say Japan; and were the read to fail, the
     // run must still not go dark. Neither question is asked of a run whose
     // only lane is a board ladder.
-    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
+    store.refusedMarkets.mockResolvedValue(new Map([["JP", "bot check"]]));
     const body = await (await run("?batch=b")).json();
-    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(store.refusedMarkets).not.toHaveBeenCalled();
     expect(fetched()).toEqual(MAKEUP_PAGES);
     expect(body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty/makeup" && l.marketplace === "JP")).toMatchObject({ status: "ok" });
-    expect(body.botCheckReadError).toBeUndefined();
+    expect(body.refusalReadError).toBeUndefined();
     expect(store.putRun).not.toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/^skipped/) }));
   });
 
@@ -340,7 +446,7 @@ describe("cron route — batches and bot checks", () => {
     answer = (url) => (url.includes("amazon.co.jp") ? respond(bot) : respond(ladderPage(pageOf(url) === 1 ? 1 : 51)));
     const res = await run("");
     const body = await res.json();
-    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(store.refusedMarkets).not.toHaveBeenCalled();
     expect(body.batch).toBe("a");
     expect(calls.some((u) => u.includes("170191011"))).toBe(false);
     // Japan: one request per lane (page 1, the bot check), never page 2.
@@ -350,6 +456,41 @@ describe("cron route — batches and bot checks", () => {
     expect(store.putRun).toHaveBeenCalledWith(expect.objectContaining({ node: "beauty", marketplace: "JP", status: "error", error: "bot_check p1" }));
     expect(raw.putRawPages).toHaveBeenCalledWith("beauty", "JP", expect.any(String), [{ page: 1, html: bot }], false);
     expect(body.banked).toBe(10);
+  });
+
+  it("the 07:00 run records a plain 503 as \"stopped p1: HTTP 503\" after one request, and the 07:20 rule reads that row as a refusal of added lists only", async () => {
+    answer = (url) => (url.includes("amazon.co.jp") ? respond("Service Unavailable", 503) : respond(ladderPage(pageOf(url) === 1 ? 1 : 51)));
+    const body = await (await run("")).json();
+    expect(calls.filter((u) => u.includes("amazon.co.jp")).map(pageOf)).toEqual([1, 1]);
+    const jpRoot = body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty" && l.marketplace === "JP");
+    expect(jpRoot).toMatchObject({ status: "stopped", error: "stopped p1: HTTP 503", attempts: 1 });
+    expect(raw.putRawPages).not.toHaveBeenCalledWith("beauty", "JP", expect.anything(), expect.anything(), expect.anything());
+    // What the store would hand the 07:20 run, from the rows this run wrote.
+    type Row = { marketplace: string; status: string; error?: string };
+    const rows = store.putRun.mock.calls
+      .map((c) => c[0] as Row)
+      .filter((r) => r.status === "error")
+      .map((r) => ({ marketplace: r.marketplace, error: r.error ?? null }));
+    const refused = refusalsByMarket(rows);
+    expect(refused).toEqual(new Map([["JP", "HTTP 503"]]));
+    expect(crossBatchSkip("b", { key: "beauty/face-sun" }, "JP", refused)).toBe("HTTP 503 in the 07:00 KST run");
+    expect(crossBatchSkip("b", { key: "beauty/face-sun" }, "US", refused)).toBeNull();
+    expect(crossBatchSkip("b", nodeByKey("beauty/makeup")!, "JP", refused)).toBeNull();
+  });
+
+  it("the 07:00 run asks no page 2 after page 1 came back empty on every attempt", async () => {
+    vi.useFakeTimers();
+    const empty = read(EMPTY_PAGE);
+    answer = (url) => (url.includes("amazon.fr") && new URL(url).pathname === "/gp/bestsellers/beauty/" && pageOf(url) === 1 ? respond(empty) : respond(ladderPage(pageOf(url) === 1 ? 1 : 51)));
+    const p = run("");
+    await vi.runAllTimersAsync();
+    const body = await (await p).json();
+    vi.useRealTimers();
+    expect(calls.filter((u) => u.includes("amazon.fr") && new URL(u).pathname === "/gp/bestsellers/beauty/").map(pageOf)).toEqual([1, 1, 1]);
+    const frRoot = body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty" && l.marketplace === "FR");
+    expect(frRoot.status).toBe("error");
+    expect(frRoot.error).toContain("page 2 not asked");
+    expect(body.banked).toBe(11);
   });
 
   it("refuses an unknown batch, and a node asked for in the other batch", async () => {

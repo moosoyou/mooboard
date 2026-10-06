@@ -1,14 +1,15 @@
 import { isBoardLadder, type CollectionBatch } from "./nodes";
 
 /**
- * The 07:20 run's rule about markets Amazon bot-checked at 07:00 — pure, so
- * the cron route and the tests share one definition.
+ * The 07:20 run's rule about markets Amazon refused at 07:00 — pure, so the
+ * cron route and the tests share one definition.
  *
- * Either the set of marketplaces with a "bot_check p1"/"bot_check p2" run row
- * from today's 07:00 run, or, when those rows could not be read, the read's
- * error: a question the run cannot answer is answered by not asking Amazon.
+ * Either marketplace → what Amazon refused it with in today's 07:00 run ("bot
+ * check", "HTTP 503", …; `refusedMarkets` in the store, `refusalOf` in the
+ * collector), or, when those rows could not be read, the read's error: a
+ * question the run cannot answer is answered by not asking Amazon.
  */
-export type BotCheckedAt0700 = Set<string> | { unreadable: string };
+export type RefusedAt0700 = ReadonlyMap<string, string> | { unreadable: string };
 
 /**
  * True when the rule below can skip `node` in this run: a list the 07:20 run
@@ -28,8 +29,11 @@ export function crossBatchApplies(batch: CollectionBatch, node: { key: string })
  * the next — of the 22 lanes read later the same run in a market that had
  * just served one (2026-09-20 to 10-06), 8 banked fine. A list the 07:20 run
  * ADDS is different in kind. It puts requests on a day that already has its
- * 07:00 reads, so in a market that was blocked at 07:00 it is left unasked for
- * the rest of the day: stop when blocked, never try again around it.
+ * 07:00 reads, so in a market Amazon refused at 07:00 — its bot check, or an
+ * HTTP 403, 429 or 503, which the collector reads as "stop asking" too — it
+ * is left unasked for the rest of the day: stop when refused, never try again
+ * around it. A failure that is not a refusal (an empty page, a timeout) does
+ * not count: it says nothing about whether Amazon wants the collector gone.
  *
  * A BOARD LADDER IS NEVER SKIPPED ON IT. Japan's Makeup ladder moved from the
  * end of the 07:00 run to the head of the 07:20 run for timing alone (see
@@ -44,9 +48,10 @@ export function crossBatchSkip(
   batch: CollectionBatch,
   node: { key: string },
   marketplace: string,
-  botChecked: BotCheckedAt0700,
+  refused: RefusedAt0700,
 ): string | null {
   if (!crossBatchApplies(batch, node)) return null;
-  if (!(botChecked instanceof Set)) return "the 07:00 KST run's rows could not be read";
-  return botChecked.has(marketplace) ? "bot check in the 07:00 KST run" : null;
+  if ("unreadable" in refused) return "the 07:00 KST run's rows could not be read";
+  const kind = refused.get(marketplace);
+  return kind ? `${kind} in the 07:00 KST run` : null;
 }

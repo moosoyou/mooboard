@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { ShelfCapture, ShelfSlot } from "./shelf";
-import { validateCapture } from "./shelf";
+import { MIN_LADDER_COMPLETENESS, validateCapture } from "./shelf";
 import { MARKETS, type MarketConfig } from "./marketplaces";
 import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
 
@@ -48,17 +48,25 @@ import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
  * kept whole as evidence, and the run row says "bot_check p1" or
  * "bot_check p2". The two pages of a lane are read one after the other, never
  * at once, for the same reason: a page-1 bot check must be seen before page 2
- * is requested. A page-1 403, 429 or 503 stops the lane the same way — those
- * statuses mean "stop asking" too, and with page 1 missing no page 2 could
- * make the ladder whole.
+ * is requested. A 403, 429 or 503 stops the lane the same way, bot check or
+ * not — those statuses mean "stop asking" too — and the run row says
+ * "stopped p1: HTTP 503" (or p2, and the status met). The 07:20 run reads
+ * both kinds of row as Amazon refusing that market (`refusalOf`).
  *
- * A BOT CHECK ON A RETRY ENDS THE LANE AS WELL, even when an earlier attempt
- * had read a short page: the lane is recorded as the bot check and banks
- * nothing, though a page of 49 ranks before it (or 50 + 46 on a broad list)
- * would have passed validation. Accepted, not overlooked: of the kb_run rows
- * from 2026-09-01 to 10-07, no short page read anything but 0 of 50 ranks, so
- * there was no partial page to keep; and one verdict per lane keeps the
- * "bot_check" row the 07:20 run reads unambiguous.
+ * A PAGE THE LADDER CANNOT USE IS NOT ASKED FOR. Once page 1 has spent its
+ * attempts, page 2 is asked only if a full page 2 could still lift the lane
+ * past validation (95 of 100 ranks). Page 1 empty on all three attempts — as
+ * France's was on 2026-09-21, a whole best-seller page with no ladder in it —
+ * leaves at most 50, so page 2 would be three more requests for a lane that
+ * cannot bank.
+ *
+ * A REFUSAL ON A RETRY ENDS THE LANE AS WELL, even when an earlier attempt
+ * had read a short page: the lane is recorded as the bot check (or the
+ * status) and banks nothing, though a page of 49 ranks before it (or 50 + 46
+ * on a broad list) would have passed validation. Accepted, not overlooked: of
+ * the kb_run rows from 2026-09-01 to 10-07, no short page read anything but 0
+ * of 50 ranks, so there was no partial page to keep; and one verdict per lane
+ * keeps the row the 07:20 run reads unambiguous.
  *
  * RAW PAGES ARE RETURNED, not only the parse. The parser has been wrong before
  * (hex entities, the French rating label) and a parse that is wrong on the day
@@ -292,6 +300,9 @@ export interface CollectResult {
   /** The page that came back as Amazon's bot check, when one did. The lane
    *  stopped there: that page was not retried and no later page was asked for. */
   botCheck?: number;
+  /** The page and the HTTP status (403/429/503) that stopped the lane, when
+   *  one did and it was not a bot check. Like a bot check, it ends the lane. */
+  stopped?: { page: number; status: number };
   /** Most attempts any single page needed. */
   attempts: number;
   /** Raw HTML of each page as last served, with its Amazon page number — kept
@@ -416,7 +427,9 @@ async function collectPage(
  * flight. Sequential reads cost a few seconds a lane and buy the rule that
  * matters: once Amazon has answered with its bot check — or a page has come
  * back 403/429/503 — nothing more is asked of that lane. No delay or jitter is
- * added between the pages.
+ * added between the pages. Nor is a page asked for that could not make the
+ * ladder whole (`couldStillPass`): page 1 read empty on every attempt leaves
+ * page 2 unasked.
  *
  * A node with no path for this marketplace is reported as such and never
  * fetched: an unconfigured market is an honest "not collected", not a failure.
@@ -432,20 +445,38 @@ export async function collectMarket(
   if (!path)
     return { marketplace: cfg.marketplace, node: node.key, capture: null, error: "not configured for this node", attempts: 0, pages: [] };
 
+  const want = PAGES;
+  const expected = DEPTH;
   const reads: PageRead[] = [];
-  for (const pg of PAGES) {
+  let unusable: string | undefined;
+  for (const [i, pg] of want.entries()) {
     const read = await collectPage(cfg, path, pg, timeoutMs, deadline);
     reads.push(read);
     if (read.botCheck || read.stopped != null) break;
+    const left = want.slice(i + 1);
+    const have = reads.reduce((n, r) => n + r.ladder.length, 0);
+    if (left.length && !couldStillPass(have, left.length, expected)) {
+      unusable = `page ${left.join(", ")} not asked: ${have} of ${expected} ranks read, and ${left.length === 1 ? "one more page" : `${left.length} more pages`} could not reach the ${Math.ceil(expected * MIN_LADDER_COMPLETENESS)} a ladder needs`;
+      break;
+    }
   }
   const botCheck = reads.find((r) => r.botCheck)?.page;
+  const stoppedAt = reads.find((r) => r.stopped != null);
   const pages = reads.flatMap((r) => (r.html == null ? [] : [{ page: r.page, html: r.html }]));
   const attempts = Math.max(...reads.map((r) => r.attempts), 0);
   const pageErrors = reads.filter((r) => r.error).map((r) => r.error!);
-  const stoppedAt = reads.find((r) => r.stopped != null);
-  const unasked = PAGES.filter((pg) => !reads.some((r) => r.page === pg));
-  if (stoppedAt && unasked.length)
-    pageErrors.push(`page ${unasked.join(", ")} not asked after HTTP ${stoppedAt.stopped}`);
+  if (unusable) pageErrors.push(unusable);
+
+  // A refusal is recorded as exactly that, and nothing else: "bot_check p1"
+  // or "stopped p1: HTTP 503" is what the 07:20 run looks for in kb_run
+  // (`refusalOf`), and a bot check's page itself (kept whole in kb-raw) is the
+  // detail. One verdict per lane — see "A REFUSAL ON A RETRY" above.
+  if (botCheck != null)
+    return { marketplace: cfg.marketplace, node: node.key, capture: null, error: botCheckError(botCheck), botCheck, attempts, pages };
+  if (stoppedAt) {
+    const stopped = { page: stoppedAt.page, status: stoppedAt.stopped! };
+    return { marketplace: cfg.marketplace, node: node.key, capture: null, error: stoppedError(stopped.page, stopped.status), stopped, attempts, pages };
+  }
 
   const ladder: [number, string][] = [];
   const detail = new Map<string, Partial<ShelfSlot>>();
@@ -459,24 +490,71 @@ export async function collectMarket(
     marketplace: cfg.marketplace,
     node: node.key,
     date,
-    expectedSlots: DEPTH,
+    expectedSlots: expected,
     slots: ladder.map(([rank, asin]) => ({ rank, asin, ...(detail.get(asin) ?? {}) })),
   };
   const rejected = validateCapture(capture);
-  if (!rejected && botCheck == null) return { marketplace: cfg.marketplace, node: node.key, capture, attempts, pages };
-  // A bot check is recorded as exactly that, and nothing else: "bot_check p1"
-  // is what the 07:20 run looks for in kb_run, and the page itself (kept whole
-  // in kb-raw) is the detail.
-  if (botCheck != null)
-    return { marketplace: cfg.marketplace, node: node.key, capture: null, error: botCheckError(botCheck), botCheck, attempts, pages };
+  if (!rejected) return { marketplace: cfg.marketplace, node: node.key, capture, attempts, pages };
   // Name the page that failed as well as the ladder-level verdict: "which page
   // did not answer" is the actionable half, and it was previously lost.
-  const error = [`${rejected!.reason}: ${rejected!.detail}`, ...pageErrors].join(" · ");
+  const error = [`${rejected.reason}: ${rejected.detail}`, ...pageErrors].join(" · ");
   return { marketplace: cfg.marketplace, node: node.key, capture: null, error, attempts, pages };
+}
+
+/**
+ * True while the pages still to come could lift `have` ranks past
+ * validation: each later page carries at most RANKS_PER_PAGE ranks, and
+ * `validateCapture` rejects a ladder under MIN_LADDER_COMPLETENESS of
+ * `expected`. The same comparison, so a lane that could still bank is never
+ * cut short.
+ */
+export function couldStillPass(have: number, pagesLeft: number, expected: number): boolean {
+  return have + pagesLeft * RANKS_PER_PAGE >= expected * MIN_LADDER_COMPLETENESS;
 }
 
 /** The run-row error for a lane stopped by a bot check on `page`. */
 export const BOT_CHECK_ERROR_PREFIX = "bot_check";
 export function botCheckError(page: number): string {
   return `${BOT_CHECK_ERROR_PREFIX} p${page}`;
+}
+
+/** The run-row error for a lane stopped by an HTTP 403, 429 or 503 on `page`
+ *  that was not a bot check: "stopped p1: HTTP 503". */
+export const STOPPED_ERROR_PREFIX = "stopped";
+export function stoppedError(page: number, status: number): string {
+  return `${STOPPED_ERROR_PREFIX} p${page}: HTTP ${status}`;
+}
+
+const STOPPED_RE = new RegExp(`^${STOPPED_ERROR_PREFIX} p\\d+: (HTTP \\d{3})$`);
+const BOT_CHECK_RE_ROW = new RegExp(`^${BOT_CHECK_ERROR_PREFIX} p\\d+$`);
+
+/**
+ * What Amazon refused a lane with, read back off its run-row error: "bot
+ * check", "HTTP 503" (403, 429), or null for any other failure — an empty or
+ * short page, a timeout, "skipped: …" — which says nothing about whether
+ * Amazon wants the collector to stop asking.
+ */
+export function refusalOf(error: string | null | undefined): string | null {
+  if (!error) return null;
+  if (BOT_CHECK_RE_ROW.test(error)) return "bot check";
+  return STOPPED_RE.exec(error)?.[1] ?? null;
+}
+
+/**
+ * Marketplace → what Amazon refused it with, from a run's rows: "bot check",
+ * "HTTP 503", or both kinds joined ("bot check and HTTP 429"), in a fixed
+ * order so the reason a later lane is skipped with does not depend on row
+ * order. Markets with no refusal are absent.
+ */
+export function refusalsByMarket(rows: { marketplace: string; error: string | null }[]): Map<string, string> {
+  const kinds = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const k = refusalOf(r.error);
+    if (!k) continue;
+    const seen = kinds.get(r.marketplace) ?? new Set<string>();
+    seen.add(k);
+    kinds.set(r.marketplace, seen);
+  }
+  const order = (k: string) => (k === "bot check" ? "" : k);
+  return new Map([...kinds].map(([m, ks]) => [m, [...ks].sort((a, b) => order(a).localeCompare(order(b))).join(" and ")]));
 }
