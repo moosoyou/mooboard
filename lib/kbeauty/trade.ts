@@ -43,7 +43,7 @@ import {
   type RegionKey,
   type SeriesKey,
 } from "./tradeRegions";
-import { CYCLE_REREAD_MONTHS, releaseCycleState, storedByKind, type StoredByKind } from "./tradeCycle";
+import { CYCLE_REREAD_MONTHS, cycleWindow, releaseCycleState, storedByKind, type StoredByKind } from "./tradeCycle";
 import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
 
 /**
@@ -124,12 +124,22 @@ const pctText = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 /** The R mark's legend, from the constants (the chart prefixes the letter). */
 export const REVISION_LEGEND = `revised by Korea Customs by more than ${pctText(REVISION_FLAG)} and at least $${REVISION_MIN_USD / 1e6}mn, or enough to change the YoY direction`;
 
-/** The rule as an omission, for the Reference's "What the board leaves out". */
-export const REVISION_RULE = `A revision of ${pctText(REVISION_FLAG)} or less, or under $${REVISION_MIN_USD / 1e6}mn, that does not change the YoY direction is not marked R; every figure shown is Korea Customs' latest.`;
+/**
+ * The rule as an omission, for the Reference's "What the board leaves out".
+ * "The latest the board has read", not "Korea Customs' latest": mid-cycle a
+ * destination not yet re-read shows the previous release, and a month older
+ * than the re-read window is never read again.
+ */
+export const REVISION_RULE = `A revision of ${pctText(REVISION_FLAG)} or less, or under $${REVISION_MIN_USD / 1e6}mn, that does not change the YoY direction is not marked R; every figure shown is the latest the board has read from Korea Customs.`;
 
-/** Where the mark is set, and when a sum of destinations takes one. */
+/**
+ * Where the mark is set, and when a sum of destinations takes one. It claims
+ * only what the run log shows (tradeCycle.ts): runs that finished with no
+ * failed re-read — not that every window was re-read, which the log cannot
+ * prove (tradeCycle.ts, NOT DETECTABLE).
+ */
 export const REVISION_SCOPE =
-  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, take an R only from a release cycle in which every one of them was re-read; until then they keep the marks of the last such cycle.";
+  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none.";
 
 /**
  * Inside ±1% a YoY is "flat" — grey, not green or red: a rate that small is
@@ -214,11 +224,14 @@ export interface CellSeries {
   first?: Record<number, number>;
   /**
    * Sparse, Rest of world and the blocs only: the month's value as it stood at
-   * the end of the last COMPLETE release cycle (every part re-read), where
-   * that differs from `value` — a newer cycle is part-read, and its partial
-   * re-read is not a revision of the sum. `null`: that cycle gave no complete
-   * reading of the month, so no R. The R mark compares this, not `value`,
-   * with `first` (revisionAt); every figure drawn is still `value`.
+   * the end of the last COMPLETE release cycle, where that differs from
+   * `value` — a newer cycle is part-read, and the figure drawn is a half-read
+   * sum. `null`: not readable. A month here carries NO R until the cycle
+   * completes (revisionAt): a mark measured on the settled figure would sit on
+   * a bar it does not add up to, and one measured on the half-read figure
+   * would be a revision Korea Customs never made. Months a part-read cycle
+   * left unchanged keep the last complete cycle's mark, which their bar
+   * matches. Nor is a month here a base for the R mark's YoY test.
    */
   settled?: Record<number, number | null>;
   notes?: Record<number, string>;
@@ -488,8 +501,10 @@ export function isSumOfDestinations(key: SeriesKey): boolean {
  *  · "latest"  — the newest cycle is complete: the latest figures ARE that
  *                cycle's, so `settled` is not needed;
  *  · "settled" — a newer cycle is part-read: in its re-read months each sum
- *                is read from `idx`, the cells as they stood at the end of
- *                the last complete cycle (null: not readable, so no R).
+ *                is also read from `idx`, the cells as they stood at the end
+ *                of the last complete cycle, and a month whose figure has
+ *                moved since carries no R until the cycle completes (null
+ *                `idx`, not readable: no month of the window carries one).
  */
 type SettleMode = { mode: "none" } | { mode: "latest" } | { mode: "settled"; months: Period[]; idx: Index | null };
 
@@ -591,9 +606,10 @@ export interface BuildInput {
   /**
    * While a release cycle is part-read (releaseCycleState(runs).pending): the
    * cells of its re-read months as they stood at the end of the last complete
-   * cycle (companyFold `cellsAsOf` over their vintages). Rest of world and the
-   * blocs take their R from these there. Absent or null then: no R on them in
-   * those months — never one from a half-read sum.
+   * cycle (companyFold `cellsAsOf` over their vintages). A month of Rest of
+   * world or a bloc that has moved since carries no R until the cycle
+   * completes; one that has not keeps its mark. Absent or null then: no R on
+   * them in those months — never one from a half-read sum.
    */
   settledCells?: TradeCell[] | null;
   /** The figures first seen on the last monthly-cycle run's day, in its cycle's
@@ -601,17 +617,29 @@ export interface BuildInput {
   storedRows?: TradeVintage[] | null;
 }
 
-/** The settle mode for the run log and the cells the caller read (see SettleMode). */
-function settleMode(runs: TradeRunRow[], settledCells: TradeCell[] | null | undefined): SettleMode {
+/**
+ * The settle mode for the run log and the cells the caller read (see SettleMode).
+ *
+ * A RUN WITH NO ROW. A run stores its figures as it goes and writes its run
+ * row last (tradeRefresh `finish`): one stopped at the function's time limit,
+ * or whose row write failed, has stored a newer cycle's figures the log does
+ * not show. World is read first, so a World month newer than the complete
+ * cycle's, with nothing pending in the log, is such a run: its cycle's months
+ * are held as part-read with nothing to compare them with — no R on a sum
+ * there — until a run row names the cycle.
+ */
+function settleMode(runs: TradeRunRow[], settledCells: TradeCell[] | null | undefined, idx: Index): SettleMode {
   const c = releaseCycleState(runs);
   if (!c.complete) return { mode: "none" };
-  if (!c.pending) return { mode: "latest" };
-  return { mode: "settled", months: c.pending.window, idx: settledCells ? indexCells(settledCells) : null };
+  if (c.pending) return { mode: "settled", months: c.pending.window, idx: settledCells ? indexCells(settledCells) : null };
+  const world = [...(idx.get(WORLD)?.keys() ?? [])].sort().at(-1);
+  if (world && world > c.complete.month) return { mode: "settled", months: cycleWindow(world), idx: null };
+  return { mode: "latest" };
 }
 
 export function buildTradePayload(input: BuildInput): TradePayload {
   const idx = indexCells(input.cells);
-  const m = settleMode(input.runs, input.settledCells);
+  const m = settleMode(input.runs, input.settledCells, idx);
   // The axis ends at the board month: a month whose destinations are not all
   // read yet is not on the board at all, so the newest month shown is complete.
   const latestBanked = boardMonth(idx);
@@ -693,7 +721,7 @@ export function tradeStatus(a: {
   if (!a.latestBanked) {
     if (!a.keyConfigured) return { ...base, state: "not_connected", message: "Export feed not connected yet — waiting for the data.go.kr key." };
     if (lastRun?.status === "error") {
-      return { ...base, state: "fetch_failed", message: `No months banked yet — the last attempt failed (${kstStamp(lastRun.ranAt)}): ${lastRun.note ?? "no detail"}.` };
+      return { ...base, state: "fetch_failed", message: `No months stored yet — the last attempt failed (${kstStamp(lastRun.ranAt)}): ${lastRun.note ?? "no detail"}.` };
     }
     // The npm command is an operator's hint; the public site states the
     // condition only (a reader cannot run the backfill).
@@ -703,7 +731,7 @@ export function tradeStatus(a: {
       message:
         process.env.NODE_ENV === "production"
           ? "No months loaded yet."
-          : "No months banked yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run.",
+          : "No months stored yet — run the backfill (npm run backfill:kb-trade) or wait for the next scheduled run.",
     };
   }
   const left = (r: TradeRunRow) => `last run ${kstStamp(r.ranAt)}: ${r.failed} failed, ${r.requested - r.ok - r.failed} left for the next run`;
@@ -712,7 +740,7 @@ export function tradeStatus(a: {
     // so reaching the expected month means the cycle is banked in full. A
     // partial run for it can only be the device or a revision pass.
     if (lastRun && lastRun.expectedPeriod === expected && lastRun.status === "partial") {
-      return { ...base, state: "partial", message: `${exp} is banked; the last run left calls for the next one (${left(lastRun)}).` };
+      return { ...base, state: "partial", message: `${exp} is read for every destination; the last run left calls for the next one (${left(lastRun)}).` };
     }
     return { ...base, state: "current", message: `Through ${monthLabel(a.latestBanked)}.` };
   }
@@ -744,7 +772,7 @@ export function tradeStatus(a: {
   if (checked.newestPeriod != null && checked.newestPeriod < expected) {
     return { ...base, state: "awaiting_release", message: `${exp} not yet published by Korea Customs (checked ${kstStamp(checked.ranAt)}).` };
   }
-  return { ...base, state: "partial", message: `${exp} is published but not fully banked yet (${left(checked)}).` };
+  return { ...base, state: "partial", message: `${exp} is published but not fully read yet (${left(checked)}).` };
 }
 
 // ─── Layer 2: transforms of one monthly series ──────────────────────────────
@@ -834,19 +862,19 @@ export function comparePerKg(s: CellSeries, periods: Period[], end: number, len:
 }
 
 export interface Revision {
-  /** The earliest figure the store holds for the month, dollars. */
+  /** The earliest figure the store holds for the month, dollars: Korea Customs' figure at `release`. */
   first: number;
-  /** The figure compared with it: the latest (a sum's last complete-cycle value, `settled`). */
+  /** The latest figure, the one drawn. */
   latest: number;
   /** latest − first, dollars. */
   delta: number;
   /** latest ÷ first − 1; null when the first figure was zero. */
   pct: number | null;
-  /** The month's YoY on its first figure, against the year-earlier month as it stands; null where no YoY is shown. */
+  /** The month's YoY on its first figure — its YoY at `release` (see revisionAt); null where no YoY is shown. */
   firstYoY: number | null;
-  /** The month's YoY on `latest`; null where no YoY is shown. */
+  /** The month's YoY on `latest`, the one drawn; null where no YoY is shown. */
   latestYoY: number | null;
-  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release). */
+  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release): the month's own first release only from Aug 2026 (releaseHeld). */
   release: Period;
 }
 
@@ -856,10 +884,9 @@ export function releaseHeld(period: Period): Period {
   return own > EARLIEST_RELEASE_HELD ? own : EARLIEST_RELEASE_HELD;
 }
 
-/** The value the R mark compares at month `i`: `settled` where a sum's newer cycle is part-read, else the latest. */
-function revisionValue(s: CellSeries, i: number): number | null {
-  if (s.settled && i in s.settled) return s.settled[i];
-  return s.value[i] ?? null;
+/** Whether month `i` of a sum is part-read — moved by a cycle not yet complete, or not readable (CellSeries.settled). */
+function partRead(s: CellSeries, i: number): boolean {
+  return !!s.settled && i in s.settled;
 }
 
 /** A one-month YoY of `cur` on `prior`, under compare's guards (definition break, small base). */
@@ -877,20 +904,27 @@ function yoyOf(s: CellSeries, periods: Period[], i: number, cur: number | null, 
  * MONTHLY ONLY. A quarter or a year is a sum of months, and no release ever
  * printed that sum, so it has no first figure to be revised from.
  *
+ * PART-READ SUMS. A month of Rest of world or a bloc that a cycle not yet
+ * complete has moved carries no mark (CellSeries.settled): omitted, not
+ * measured on a figure other than the one drawn.
+ *
  * THE YoY TEST. The month's YoY on its first figure and on its latest share
- * one base: the year-earlier month as it stands now. That month was last
- * re-read in the same cycle as month `i`'s first release (the re-read window
- * is the new month and the twelve before it), so "as it stands" is what it
- * stood at then.
+ * one base: the year-earlier month as it stands now. That base is never
+ * re-read after the release that printed month `i`'s first figure — its own
+ * first release re-read the twelve months before it, the last time the base
+ * is in a re-read window, and the initial load (EARLIEST_RELEASE_HELD) read
+ * every older month once — so the first figure's YoY is the YoY at that
+ * release. A base a part-read cycle has moved gives no YoY test.
  */
 export function revisionAt(s: CellSeries, periods: Period[], i: number): Revision | null {
-  const latest = revisionValue(s, i);
-  if (latest == null || s.value[i] == null) return null;
-  const first = s.first?.[i] ?? s.value[i]!;
+  if (partRead(s, i)) return null;
+  const latest = s.value[i];
+  if (latest == null) return null;
+  const first = s.first?.[i] ?? latest;
   const delta = latest - first;
   if (delta === 0) return null;
   const pct = first > 0 ? latest / first - 1 : null;
-  const base = i - 12 >= 0 ? revisionValue(s, i - 12) : null;
+  const base = i - 12 >= 0 && !partRead(s, i - 12) ? (s.value[i - 12] ?? null) : null;
   const firstYoY = yoyOf(s, periods, i, first, base);
   const latestYoY = yoyOf(s, periods, i, latest, base);
   const material = (pct == null || Math.abs(pct) > REVISION_FLAG) && Math.abs(delta) >= REVISION_MIN_USD;

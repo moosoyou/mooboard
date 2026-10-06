@@ -112,7 +112,8 @@ interface RunLog {
  * read:
  *  · while a release cycle is part-read (tradeCycle.ts), every figure of its
  *    re-read months, as they stood at the end of the last complete cycle —
- *    Rest of world and the blocs take their R from these (trade.ts `settled`);
+ *    which months of Rest of world and the blocs the part-read has moved, and
+ *    so carry no R until it completes (trade.ts `settled`);
  *  · after a monthly run that stored figures, those figures (first seen that
  *    day, in its cycle's months), for the feed line's breakdown.
  * Either read failing costs only what it feeds — no R on the sums in those

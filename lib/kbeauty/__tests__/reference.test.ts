@@ -401,8 +401,13 @@ describe("About the data", () => {
     // What is left out: the size bar, where R is set, and the two R marks told apart.
     expect(customs.leavesOut).toContain(REVISION_RULE);
     expect(customs.leavesOut).toContain(REVISION_SCOPE);
-    expect(customs.leavesOut).toContain("Exports' amber R marks material customs revisions only; Companies' grey R marks every restated company figure.");
-    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/restated: \{ code: "R"/);
+    expect(customs.leavesOut).toContain(
+      "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
+    );
+    // The grey R is set where the line says, with the meaning it gives.
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/restated: \{ code: "R", title: "as printed in a later report's comparative column" \}/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>Show the numbers<\/summary>/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>10-year view<\/h2>/);
     expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/text-text-faint">\{how\.code\}/);
   });
 

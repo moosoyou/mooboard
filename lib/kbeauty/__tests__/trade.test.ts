@@ -594,7 +594,7 @@ describe("feed status", () => {
       source: "banked",
     });
     expect(partial.state).toBe("partial");
-    expect(partial.message).toBe("Aug 2026 is banked; the last run left calls for the next one (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
+    expect(partial.message).toBe("Aug 2026 is read for every destination; the last run left calls for the next one (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
     // The next run finished the cycle.
     expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "ok" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
     // A partial run for an OLDER expected month says nothing about this one.

@@ -13,10 +13,11 @@ import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
  * re-read for a day or two: World's new figures less the partners' old ones.
  * Compared with its first figure, such a sum shows a "revision" Korea Customs
  * never made (Rest of world absorbs every partner's revision before that
- * partner is re-read). So a sum takes its R only from a COMPLETE cycle, and
- * while a newer one is part-read it keeps the state of the last complete one
- * (trade.ts `settled`). A single destination's figures are Korea Customs'
- * own, so they take an R as soon as they are re-read.
+ * partner is re-read). So a sum takes its R only from a COMPLETE cycle; while
+ * a newer one is part-read, a month it has moved carries none, and the others
+ * keep the last complete cycle's marks (trade.ts `settled`). A single
+ * destination's figures are Korea Customs' own, so they take an R as soon as
+ * they are re-read.
  *
  * A CYCLE IS COMPLETE at a run of it that answered every call it was due
  * (status ok, or up to date) when no run of the cycle up to then failed to
@@ -27,16 +28,41 @@ import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
  * for again that cycle, and looks exactly like "unchanged". A key that cannot
  * be read (the "+N more" overflow) counts as such a failure.
  *
- * NOT DETECTABLE HERE. A run cut short by its budget between a line's newest
- * and older window leaves that older window unread without naming it (it is
- * neither failed nor due again). The run row counts such calls only as "left",
- * so they cannot be told from calls the next run did take up.
+ * MONTHLY-CYCLE RUNS are the cron's: rows that name an expected month and are
+ * not a fill. A fill (scripts/backfill-kb-trade.mjs, its note led by
+ * FILL_NOTE) asks only for cells the store lacks and re-reads nothing, so it
+ * never speaks for a cycle — whether or not it names the month (main's fill
+ * names it on every row; the long-run fill names it only when its plan
+ * reaches the cycle's month). A cycle is keyed by the month the run found
+ * published (`newestPeriod`): a run that found the expected month not yet out
+ * finishes the previous month's cycle.
  *
- * Monthly-cycle runs are the rows that name an expected month; a history fill
- * writes none (tradeRefresh.ts) and never speaks for a cycle. A cycle is keyed
- * by the month the run found published (`newestPeriod`): a run that found the
- * expected month not yet out finishes the previous month's cycle.
+ * NOT DETECTABLE HERE — so the Reference claims only "runs that finished with
+ * no failed re-read" (trade.ts REVISION_SCOPE):
+ *  · A run cut short by its budget between a line's newest and older window
+ *    leaves that older window unread without naming it (it is neither failed
+ *    nor due again). The run row counts such calls only as "left", so they
+ *    cannot be told from calls the next run did take up. Rest of world at the
+ *    cycle's oldest month then nets World's re-read against that partner's
+ *    previous figure. (A cron fix — plan each line's older window before its
+ *    newest under refresh — is held for the user's go.)
+ *  · A cycle blocked by a failed older window is superseded once a later
+ *    cycle completes; that later cycle's window no longer holds the blocked
+ *    cycle's oldest month, so the failed window is never re-read and the
+ *    sums there compare as they stand.
+ *  · A run that stored figures but wrote no row (stopped at the time limit,
+ *    or its row write failed) is not in the log; trade.ts `settleMode` reads
+ *    one from the cells instead — a World month newer than the complete
+ *    cycle's with nothing pending.
  */
+
+/** A fill's run row starts its note with this (scripts/backfill-kb-trade.mjs `label`). */
+export const FILL_NOTE = "backfill";
+
+/** Whether a run row is a fill's, which never speaks for a cycle. */
+export function isFillRun(r: TradeRunRow): boolean {
+  return r.note === FILL_NOTE || (r.note?.startsWith(`${FILL_NOTE} ·`) ?? false);
+}
 
 /** Months a cycle re-reads: the new month and the twelve before it (the cron's trailing 13). */
 export const CYCLE_REREAD_MONTHS = 13;
@@ -71,7 +97,7 @@ export function runDay(r: TradeRunRow): string {
 
 /** The monthly-cycle runs, oldest first. */
 function cycleRuns(runs: TradeRunRow[]): TradeRunRow[] {
-  return runs.filter((r) => r.expectedPeriod != null && r.newestPeriod != null).sort((a, b) => (a.ranAt < b.ranAt ? -1 : a.ranAt > b.ranAt ? 1 : 0));
+  return runs.filter((r) => r.expectedPeriod != null && r.newestPeriod != null && !isFillRun(r)).sort((a, b) => (a.ranAt < b.ranAt ? -1 : a.ranAt > b.ranAt ? 1 : 0));
 }
 
 export function releaseCycleState(runs: TradeRunRow[]): CycleState {

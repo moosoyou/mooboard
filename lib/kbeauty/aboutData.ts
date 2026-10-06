@@ -137,7 +137,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
     REVISION_RULE,
     REVISION_SCOPE,
-    "Exports' amber R marks material customs revisions only; Companies' grey R marks every restated company figure.",
+    "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
   );
   return out;
 })();
