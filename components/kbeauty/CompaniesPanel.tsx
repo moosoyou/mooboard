@@ -606,7 +606,8 @@ function CompanyCard(p: RowProps) {
       {row.nowcast && (
         <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
           {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span> · {row.nowcast.weights}
-          {row.nowcast.linesDiffer && <span aria-hidden> ⓘ</span>}
+          {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
+          {row.nowcast.covers && <> · {row.nowcast.covers}</>}
         </p>
       )}
       <button

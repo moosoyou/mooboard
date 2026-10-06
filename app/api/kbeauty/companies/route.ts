@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES_ASOF_PAST_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL, companiesCacheControl } from "@/lib/kbeauty/cachePolicy";
 import { COMPANY_DRIVERS } from "@/lib/kbeauty/companyDrivers";
 import { recordOnBoard } from "@/lib/kbeauty/companyDriversArchive";
+import { QUARTER_METHOD_FROM } from "@/lib/kbeauty/companyRules";
 import { COMPANY_HISTORIES } from "@/lib/kbeauty/companyHistory";
 import {
   buildCompaniesPayload,
@@ -106,11 +107,14 @@ type Read = { symbol: string; ok: true; history: DailyHistory } | { symbol: stri
  *    never an empty board.
  *  · 500, uncached — the fold itself threw.
  *
- * `?asOf=YYYY-MM-DD[&quarter=YYYY-Qn]` is the track-record mode: what the
- * quarter not yet filed read at the end of that KST day, rebuilt from the
- * banked vintages with the record that was on the board that day
- * (companyDriversArchive.recordOnBoard) — no prices, no FX. A past day is
- * immutable and cached for a day.
+ * `?asOf=YYYY-MM-DD[&quarter=YYYY-Qn]` is the track-record mode: the quarter
+ * not yet filed at the end of that KST day — the market side rebuilt exactly
+ * from the banked vintages, the lines and weights from the record that was on
+ * the board that day (companyDriversArchive.recordOnBoard) and the register as
+ * it stood then (companyFold.registerAsOf) — no prices, no FX. Always under the
+ * current method: for a day before QUARTER_METHOD_FROM the answer says, in
+ * `method.note`, that the board then weighed by the latest disclosed mix. A
+ * past day is immutable and cached for a day.
  */
 export async function GET(req: NextRequest) {
   const now = new Date();
@@ -286,8 +290,15 @@ async function trackRecord(date: string, quarter: string | undefined, now: Date)
     name: r.name,
     nowcast: nowcastAsOf(r, vintages, date, { quarter, events: REGISTERS.get(r.companyId) }),
   }));
+  const method = {
+    from: QUARTER_METHOD_FROM,
+    note:
+      date < QUARTER_METHOD_FROM
+        ? `Rebuilt under the method in force from ${QUARTER_METHOD_FROM} (each line weighed by the filed comparison's base period); on ${date} the board weighed by the latest disclosed mix, so these are not the figures it showed that day.`
+        : null,
+  };
   return NextResponse.json(
-    { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, companies },
+    { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, method, companies },
     { headers: { "Cache-Control": date < today ? COMPANIES_ASOF_PAST_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL } },
   );
 }

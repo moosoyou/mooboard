@@ -1,5 +1,5 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
-import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
+import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
 import { EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
@@ -279,8 +279,10 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; every record links its sources. " +
       "Half-yearly for most names, quarterly for APR and CLIO. The H1 2026 half-year reports used here were filed on DART on 11–14 August 2026, about six weeks after the half ended; a record stands until the next filing is read. " +
       "In between, the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month, which moves with each month of exports; when a company's card moves to that quarter, the cell moves to the next. " +
-      "Every export figure is kept as a dated vintage, every revenue record is archived unchanged when a new filing replaces it, and each record states the date of the company's first disclosure of its period, so any past day's reading can be rebuilt exactly. " +
-      QUARTER_METHOD_NOTE,
+      QUARTER_METHOD_NOTE +
+      " Every export figure is kept as a dated vintage, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
+      "so the market side of a past day's reading is rebuilt exactly from the vintages, and its lines and weights from the record and the register as they stood that day. " +
+      `A day before ${dayLabel(QUARTER_METHOD_FROM)} is rebuilt under the current method, not the one then on the board.`,
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
       "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",

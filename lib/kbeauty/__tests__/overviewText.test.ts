@@ -571,7 +571,7 @@ describe("what changed since you last looked", () => {
       const lines = companiesChangeLines(FULL, { companies: before });
       expect(lines).toHaveLength(1);
       expect(lines[0].text).toMatch(
-        /^Method \(from 13 Oct 2026\): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — 3Q26 · Jul–Aug 2026 \(2 of 3 months\): APR Corp [+−]\d+\.\d% → [+−]\d+\.\d%, /,
+        /^Method \(from 13 Oct 2026\): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — 3Q26 · Jul–Aug 2026 \(2 of 3 months\): APR Corp [+−]\d+\.\d% → [+−]\d+\.\d%, /,
       );
       // The snapshot this visit stores carries the key: the next visit has no such line.
       expect(full.method).toBe("2026-10-13");

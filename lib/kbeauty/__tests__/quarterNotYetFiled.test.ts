@@ -6,6 +6,8 @@ import { nowcastCell, rowModel } from "../companiesView";
 import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
 import { COMPANY_DRIVERS_ARCHIVE, recordOnBoard } from "../companyDriversArchive";
 import { COMPANIES_METHOD, buildCompaniesPayload, marketContext, quarterAfter, spanKey, type CompaniesPayload, type CompanyEntry } from "../companyFold";
+import type { CompanyDriver } from "../companyDrivers";
+import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER } from "../companyRules";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { companiesRead, snapshotOf } from "../overview";
 import { companiesChangeLines, companiesText, filingLine, quarterMethodLine } from "../overviewText";
@@ -41,12 +43,16 @@ function liveCells(): TradeCell[] {
   return out;
 }
 
-function payloadOn(cells: TradeCell[]): CompaniesPayload {
+function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = COMPANY_DRIVERS): CompaniesPayload {
+  const fx = new Map(FX);
+  for (const d of drivers) for (const sp of [d.current, d.prior]) if (!fx.has(spanKey(sp))) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
-    drivers: COMPANY_DRIVERS,
-    exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
-    fx: FX,
+    drivers,
+    exports: cells
+      ? { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false }
+      : { ctx: null, source: "unavailable", banner: null, state: "failed", message: "store down", behind: true, readFailed: true, unavailable: "store down" },
+    fx,
     prices: { result: null, failed: [] },
     registers: REGISTERS,
   });
@@ -57,6 +63,9 @@ const SYNTH_PAYLOAD = payloadOn(
   syntheticCells("2025-01", "2026-08", { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } }),
 );
 const by = (p: CompaniesPayload, id: string): CompanyEntry => p.companies.find((c) => c.companyId === id)!;
+
+const METHOD_LEAD =
+  "Method (from 13 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix";
 
 describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
   /** [before, after] as printed; null where there was, or is, no cell. */
@@ -113,9 +122,9 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect(skin.weight).toBeCloseTo(decl.find((x) => x.id === "skincare_sun")!.weight!.prior / base, 12);
   });
 
-  it("states the change once, with those numbers", () => {
+  it("states the change once — the rename too — with those numbers", () => {
     expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(
-      "Method (from 13 Oct 2026): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — " +
+      `${METHOD_LEAD} — ` +
         "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.4%, " +
         "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
     );
@@ -129,6 +138,51 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect([c.period, formatPct(c.value), c.weights]).toEqual(["3Q26 · Jul–Aug 2026 (2 of 3 months)", "+54.0%", "weights 2Q25"]);
     expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25");
     expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.weights).toBe("World cosmetics exports");
+  });
+});
+
+describe("the one-time method line once the cards and the board month move on", () => {
+  const Q3_26 = { label: "3Q26", from: "2026-07", to: "2026-09" };
+  const Q3_25 = { label: "3Q25", from: "2025-07", to: "2025-09" };
+  /** APR's card on 3Q26 (its 3Q26 filing transcribed); every other name still on its 2Q26 or H1 2026 record. */
+  const APR_ON_3Q = COMPANY_DRIVERS.map((d) => (d.companyId === "apr" ? { ...d, current: Q3_26, prior: Q3_25 } : d));
+  const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
+  const through = (to: string, drivers = APR_ON_3Q) => payloadOn(syntheticCells("2025-01", to, GROWTH), drivers);
+
+  it("dates its figures to the quarter the board month was in when the change shipped", () => {
+    expect(QUARTER_METHOD_FROM).toBe("2026-10-13");
+    expect(QUARTER_METHOD_QUARTER).toBe("2026-Q3");
+  });
+
+  it("board month Oct 2026, APR on 3Q26, the rest on H1 2026: the method alone — never 3Q26 figures under a 4Q26 heading, never a false 'now shown'", () => {
+    const p = through("2026-10");
+    // The two quarters on the board at once: APR's cell is 4Q26 (October), d'Alba's 3Q26 (all three months) — while
+    // the old rule would read the board month's quarter, 4Q26, for both.
+    expect(nowcastCell(by(p, "apr").nowcast)!.period).toBe("4Q26 · Oct 2026 (1 of 3 months)");
+    expect(nowcastCell(by(p, "dalba-global").nowcast)!.period).toBe("3Q26 · Jul–Sep 2026 (all 3 months)");
+    expect(by(p, "dalba-global").quarterBefore!.quarter).toBe("2026-Q4");
+    expect(quarterMethodLine(p)).toBe(`${METHOD_LEAD}.`);
+    // The same with every card still on its first record: the board month has left the quarter the change shipped in.
+    expect(quarterMethodLine(through("2026-10", COMPANY_DRIVERS))).toBe(`${METHOD_LEAD}.`);
+  });
+
+  it("board month Sep 2026, APR on 3Q26: only the names read on 3Q26, under its heading — APR's cell has moved on, and is never 'now shown'", () => {
+    const p = through("2026-09");
+    expect(by(p, "apr").nowcast!.quarter).toBe("2026-Q4");
+    const line = quarterMethodLine(p);
+    expect(line.startsWith(`${METHOD_LEAD} — 3Q26 · Jul–Sep 2026 (all 3 months): `), line).toBe(true);
+    expect(line).not.toContain("APR");
+    expect(line).toMatch(/d'Alba Global [+−]\d+\.\d% → [+−]\d+\.\d%/);
+    // LG H&H had no reading under the old rule for 3Q26: the one name newly shown.
+    expect(line).toMatch(/; now shown: LG H&H [+−]\d+\.\d%\.$/);
+  });
+
+  it("with no customs read: the method alone, still once", () => {
+    const p = payloadOn(null);
+    expect(quarterMethodLine(p)).toBe(`${METHOD_LEAD}.`);
+    const before = { ...snapshotOf({ companies: p }).companies! };
+    delete before.method;
+    expect(companiesChangeLines(p, { companies: before }).map((l) => l.text)).toEqual([`${METHOD_LEAD}.`]);
   });
 });
 
@@ -158,6 +212,13 @@ describe("which lines and weights", () => {
     expect(c.weights).toBe("weights H1 2025");
     expect(c.linesDiffer).toBe(true);
     expect(c.title).toMatch(/^Lines covered, by H1 2025 revenue shares: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
+    // A phone has no tooltip: the card names the lines instead of a bare glyph.
+    expect(c.covers).toBe("China and Other Asia lines");
+    expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +12.3% · weights H1 2025 · China and Other Asia lines");
+    // Its filed comparison compares no line, so the note claims only the shared base period, not the same weighting.
+    expect(lg.nowcast!.note).toContain("weighted by H1 2025 revenue shares, the filed comparison's base period.");
+    expect(lg.nowcast!.note).not.toContain("as the filed comparison beside it is");
+    expect(nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast)!.covers).toBeNull();
     expect(nowcastCell(by(LIVE_PAYLOAD, "ifamily-sc").nowcast)).toBeNull();
     expect(by(LIVE_PAYLOAD, "ifamily-sc").nowcast!.state).toBe("not_disclosed");
   });
@@ -201,6 +262,43 @@ describe("the capture: each record's first disclosure, and the archive", () => {
     }
     // Empty until the first re-transcription: every past day reads today's records.
     expect(recordOnBoard("apr", "2026-10-06")).toBe(driverById("apr"));
+  });
+
+  it("holds each archived record equal to its committed JSON, so no edit elsewhere can move it", () => {
+    const dir = path.join(__dirname, "data/archive");
+    const fileOf = (a: (typeof COMPANY_DRIVERS_ARCHIVE)[number]) => `${a.record.companyId}-${a.record.current.label.replace(/ /g, "-")}.json`;
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")) : [];
+    expect(files.sort()).toEqual(COMPANY_DRIVERS_ARCHIVE.map(fileOf).sort());
+    for (const a of COMPANY_DRIVERS_ARCHIVE) {
+      expect(JSON.parse(JSON.stringify(a.record)), fileOf(a)).toEqual(JSON.parse(fs.readFileSync(path.join(dir, fileOf(a)), "utf8")));
+    }
+  });
+
+  it("dates every register event added after the method change, so a past day reads the register as it stood", () => {
+    /** The events on the register before QUARTER_METHOD_FROM — frozen: an event added later carries `declared`, and none is removed. */
+    const UNDATED: Record<string, string[]> = {
+      amorepacific: [
+        "ap-taxonomy-2017", "ap-1q17-restated", "ap-lolita", "ap-osulloc", "ap-ifrs15-parent", "ap-estra-cosvision", "ap-tata", "ap-2023-restated",
+        "ap-jincheon", "ap-goutal-merger", "ap-cosrx", "ap-japan-ir", "ap-label-2024", "ap-goutal-exit", "ap-goutal-korea", "ap-ir-2026-labels",
+      ],
+      "lg-hnh": [
+        "lghh-hk", "lghh-toiletry", "lghh-reach-2016", "lghh-lgchem", "lghh-questeam", "lghh-ifrs15", "lghh-taeguk", "lghh-avon-japan", "lghh-mille",
+        "lghh-evermere", "lghh-malaysia-whoo", "lghh-luciferno", "lghh-avon-guangzhou", "lghh-new-avon", "lghh-physiogel", "lghh-reach-euthymol",
+        "lghh-roa", "lghh-hangzhou", "lghh-boinca", "lghh-dr-facility", "lghh-creme-shop", "lghh-everlife-hb", "lghh-vivawave", "lghh-vivawave-japan",
+        "lghh-prael", "lghh-format-2023", "lghh-europe-other-2025", "lghh-brand-reclass-2026", "lghh-avon-us-sale", "lghh-avon-canada",
+      ],
+      cosmax: ["cosmax-export-label", "cosmax-export-end", "cosmax-artlab"],
+      "kolmar-korea": ["kolmar-toothpaste-in", "kolmar-pharma-sale", "kolmar-taxonomy-9m25", "kolmar-hg", "kolmar-mod", "kolmar-toothpaste-out"],
+    };
+    for (const r of COMPANY_HISTORIES) {
+      const ids = new Set(r.events.map((e) => e.id));
+      for (const id of UNDATED[r.companyId] ?? []) expect(ids.has(id), `${r.companyId} ${id} removed`).toBe(true);
+      expect(r.events.filter((e) => !e.declared).map((e) => e.id), r.companyId).toEqual(UNDATED[r.companyId] ?? []);
+      for (const e of r.events.filter((x) => x.declared)) {
+        expect(e.declared, e.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(e.declared! >= QUARTER_METHOD_FROM, e.id).toBe(true);
+      }
+    }
   });
 });
 

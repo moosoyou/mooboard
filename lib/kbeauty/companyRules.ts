@@ -1,3 +1,5 @@
+import { expectedLatest, quarterKey } from "./tradePeriods";
+
 /**
  * The two thresholds the Companies fold decides with and the Companies tab
  * prints, in a module of their own so a client component can print them
@@ -41,9 +43,19 @@ export const WEAK_LINK_RULE =
  * The day the Companies tab's quarter not yet filed moved to the filed
  * comparison's own base-period mix (before it: the latest disclosed mix). It
  * dates the method note below and keys the Overview's one-time "What
- * changed" line (overview.ts `snapshotOf`). SET IT TO THE DAY THE CHANGE SHIPS.
+ * changed" line (overview.ts `snapshotOf`). SET IT TO THE DAY THE CHANGE SHIPS,
+ * in the commit that ships it.
  */
 export const QUARTER_METHOD_FROM = "2026-10-13";
+
+/**
+ * The quarter the board month was in on QUARTER_METHOD_FROM ("2026-Q3": Aug
+ * or Sep 2026). The one-time "What changed" line states before → after
+ * figures only while the board month is still in it; after that the old
+ * rule's figure would be one no reader ever saw, so the line states the
+ * method alone (overviewText.ts `quarterMethodLine`).
+ */
+export const QUARTER_METHOD_QUARTER = quarterKey(expectedLatest(new Date(`${QUARTER_METHOD_FROM}T12:00:00+09:00`)));
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-10-13" → "13 Oct 2026". */
@@ -52,6 +64,12 @@ export const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTH_NA
 /** The dated method note: the Companies Method list and the Reference's revenue entry print it as is. */
 export const QUARTER_METHOD_NOTE = `From ${dayLabel(QUARTER_METHOD_FROM)}, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.`;
 
-/** Its limit, in the same two places. The closing negation is fixed wording (a test asserts it). */
+/**
+ * Its limit, in the same two places. The cell is weighed by the base period of
+ * the filing on the card (2Q25, H1 2025); the filing of the quarter itself
+ * brings its own base period (3Q25 for a 3Q26 filing), so the filed market
+ * figure can differ from the cell even at all three months — no restatement
+ * needed. The closing negation is fixed wording (a test asserts it).
+ */
 export const QUARTER_LIMIT =
-  "The quarter not yet filed is market growth for the months published, under the same weighting rule as the filed comparison. A filing can restate that base, and then the filed figure differs. A market reading, not a revenue estimate.";
+  "The quarter not yet filed is market growth for the months published, weighed by the base period of the filed comparison beside it. When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months. A market reading, not a revenue estimate.";

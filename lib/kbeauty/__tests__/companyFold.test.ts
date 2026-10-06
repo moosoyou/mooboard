@@ -13,6 +13,7 @@ import {
   monthRuns,
   nowcast,
   nowcastAsOf,
+  registerAsOf,
   odmComparator,
   quarterAfter,
   quarterBeforeMethod,
@@ -473,7 +474,7 @@ describe("the quarter not yet filed", () => {
     for (const l of cmp) expect(l.contribution!.marketPp! / (l.market!.growth! * 100)).toBeCloseTo(n.lines.find((x) => x.id === l.id)!.weight, 12);
   });
 
-  it("is, at all three months and the same base, the market term the filed column will show (the identity)", () => {
+  it("is, at all three months on the same lines and base revenue, the filed column's market term (the identity) — a real filing of the quarter brings its own base", () => {
     // Months of different sizes and a weighted category split, so only the identical rule gives the identical number.
     const cats: CategoryBasis = {
       groups: [
@@ -637,6 +638,34 @@ describe("nowcastAsOf — a past day's reading from banked vintages", () => {
     expect(nowcastAsOf(on("2026-10-02"), vintages, "2026-10-02")!.marketGrowth).toBeCloseTo(0.25 * 0.2 + 0.75 * 0.4, 12);
     expect(nowcastAsOf(on("2026-10-05"), vintages, "2026-10-05")!.marketGrowth).toBeCloseTo(0.5 * 0.35 + 0.5 * 0.4, 12);
     expect(recordOnBoard("nobody", "2026-10-05", [d], archive)).toBeNull();
+  });
+
+  it("applies only the register events on the board that day: an event added later carries the day it joined (`declared`)", () => {
+    const withSeries = testDriver([line("us", ["US"], 100_000, 300_000, undefined, { historySeries: "t.us" }), line("jp", ["JP"], 100_000, 100_000, undefined, { historySeries: "t.jp" })]);
+    // A JP perimeter change in Aug 2026 (inside 3Q25–3Q26), added to the register on 4 Oct.
+    const ev = {
+      id: "late",
+      marker: "X",
+      date: { from: "2026-08-01", to: "2026-08-01" },
+      precision: "day",
+      lines: ["t.jp"],
+      kind: "perimeter_in",
+      effect: "withhold",
+      label: "late",
+      text: "late",
+      source: "test",
+      declared: "2026-10-04",
+    } as unknown as HistoryEvent;
+    const ids = (date: string, events: HistoryEvent[]) => nowcastAsOf(withSeries, vintages, date, { events })!.lines.map((l) => l.id);
+    // 2 Oct: not on the register yet, so JP was read; 5 Oct: it was, so JP was not.
+    expect(ids("2026-10-02", [ev])).toEqual(["us", "jp"]);
+    expect(ids("2026-10-05", [ev])).toEqual(["us"]);
+    expect(registerAsOf([ev], "2026-10-03")).toEqual([]);
+    expect(registerAsOf([ev], "2026-10-04")).toEqual([ev]);
+    // Undated: on the register from the start of the method.
+    const undated = { ...ev, declared: undefined };
+    expect(ids("2026-10-02", [undated])).toEqual(["us"]);
+    expect(registerAsOf(null, "2026-10-02")).toBeNull();
   });
 
   it("says nothing had been banked before the first read", () => {

@@ -71,13 +71,18 @@ import type { HistoryEvent } from "./companyHistory/types";
  * through the board month — weighed like the filed column beside it, by the
  * filed comparison's own BASE period (since QUARTER_METHOD_FROM; before, by
  * the latest disclosed mix, which put a weighting difference between two
- * cells on one row). At all three months and the same base it is exactly the
- * market term the filed column will show. The MARKET side of any past day's
- * reading is rebuilt exactly from the append-only, vintaged store
- * (`nowcastAsOf`); the WEIGHTS come from the record, so every record that
- * leaves the board is kept unchanged in companyDriversArchive.ts and
- * `recordOnBoard` returns the one a past day read. A market reading, not a
- * revenue estimate.
+ * cells on one row). At all three months, on the same lines and the same base
+ * revenue, it equals the filed column's market term (a test identity); the
+ * filing of that quarter brings its own base period (3Q25 for 3Q26), so the
+ * filed figure can differ (QUARTER_LIMIT says so on screen). The MARKET side
+ * of a past day's reading is rebuilt exactly from the append-only, vintaged
+ * store (`nowcastAsOf`); the lines and WEIGHTS come from the record and the
+ * register, so every record that leaves the board is kept unchanged in
+ * companyDriversArchive.ts (`recordOnBoard` returns the one a past day read)
+ * and every register event added after QUARTER_METHOD_FROM carries the day it
+ * was added (`declared`; `registerAsOf`). A day before QUARTER_METHOD_FROM is
+ * rebuilt under this method, not the one then on the board. A market
+ * reading, not a revenue estimate.
  */
 
 // ─── Guards ─────────────────────────────────────────────────────────────────
@@ -860,10 +865,11 @@ export interface NowcastOptions {
  * not yet on its card that are published through the board month, against
  * the same months a year earlier — weighed by the filed comparison's own base
  * period, line by line and category by category, so the cell is the filed
- * column's market term on the next quarter's months: at all three months and
- * the same base, it IS the figure the filed column will show (the tests pin
- * the identity). A complete fact for the months published, never a projection
- * of the quarter, and never a revenue estimate.
+ * column's market term on the next quarter's months: at all three months, on
+ * the same lines and base revenue, the two are equal (the tests pin the
+ * identity). The filing of that quarter is weighed by its own base period, so
+ * its market figure can differ. A complete fact for the months published,
+ * never a projection of the quarter, and never a revenue estimate.
  *
  * Null when `opts.quarter` is a quarter the filed comparison already covers:
  * one row never shows a quarter twice. Without a pin the quarter follows the
@@ -927,7 +933,8 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: Nowcast
     gaps,
     note:
       `${label}, ${soFar.range} (${soFar.of}): exports to the compared lines' regions against ${soFar.priorRange}, ` +
-      `weighted by ${driver.prior.label} revenue shares, as the filed comparison beside it is. A market reading, not a revenue estimate.`,
+      // On other lines than the filed comparison's (linesDiffer), only the base period is shared, not the weighting itself.
+      `weighted by ${driver.prior.label} revenue shares, ${linesDiffer ? "the filed comparison's base period" : "as the filed comparison beside it is"}. A market reading, not a revenue estimate.`,
   };
 }
 
@@ -995,17 +1002,30 @@ export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
 }
 
 /**
+ * The register as it stood at the end of KST day `date`: an event added after
+ * QUARTER_METHOD_FROM carries the day it was added (`declared`) and is left
+ * out of any day before it; an event without one was on the register from the
+ * start of the method.
+ */
+export function registerAsOf(events: readonly HistoryEvent[] | null | undefined, date: string): readonly HistoryEvent[] | null | undefined {
+  return events?.filter((e) => !e.declared || e.declared <= date) ?? events;
+}
+
+/**
  * The quarter not yet filed as the board read it at the end of `date` (KST),
  * rebuilt: the market side exactly, from the banked vintages; the base lines
  * and weights from `record`, which must be the record that was on the board
  * that day — companyDriversArchive.recordOnBoard(companyId, date) — passed
- * as declared, with `opts.events` its register. Pin `opts.quarter` to read
- * one quarter whatever the record says. Null when that quarter is one the
- * record had already filed.
+ * as declared, with `opts.events` the company's register (only the events on
+ * it that day apply: `registerAsOf`). Under the current method whatever the
+ * date: a day before QUARTER_METHOD_FROM is not what the board then showed
+ * (it weighed by the latest disclosed mix). Pin `opts.quarter` to read one
+ * quarter whatever the record says. Null when that quarter is one the record
+ * had already filed.
  */
 export function nowcastAsOf(record: CompanyDriver, vintages: TradeVintage[], date: string, opts: NowcastOptions = {}): (NowcastFold & { asOf: string }) | null {
   const cells = cellsAsOf(vintages, date);
-  const n = nowcast(record, marketContext(cells), opts);
+  const n = nowcast(record, marketContext(cells), { ...opts, events: registerAsOf(opts.events, date) });
   if (!n) return null;
   // "Nothing banked" only when no cell of the months read was banked by then; otherwise cells were banked but no
   // month had World and every named partner read, every line (the board month) — say exactly that.

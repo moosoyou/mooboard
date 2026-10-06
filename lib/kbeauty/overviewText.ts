@@ -1,6 +1,6 @@
 import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView";
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
-import { QUARTER_METHOD_FROM, dayLabel } from "./companyRules";
+import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, type ShelfHistory } from "./history";
 import {
@@ -33,7 +33,7 @@ import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
 import { contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
-import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
+import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -437,25 +437,40 @@ export function filingLine(e: CompanyEntry): string {
 }
 
 /**
- * The one-time line for the quarter-not-yet-filed method change, with the
- * numbers a reader saw before and sees now for the same quarter (only the
- * names whose printed figure moved, and any newly shown); null when no
- * company has a reading either way.
+ * The one-time line for the quarter-not-yet-filed method change: the rename
+ * and the rule, dated. While the board month is still in the quarter it was in
+ * when the change shipped (QUARTER_METHOD_QUARTER), the line also gives that
+ * quarter's figures under the old rule and the new, under that quarter's own
+ * heading — only for the names whose cell reads THAT quarter (a name whose
+ * card has moved past it reads a later quarter, and is left out), only where
+ * the printed figure moved, and "now shown" only for a name the old rule had
+ * no reading for in that quarter. Once the board month has left that quarter,
+ * or no name has a reading in it, the sentence alone: an old-rule figure for
+ * another quarter is one the board never showed.
  */
-export function quarterMethodLine(c: CompaniesPayload): string | null {
+export function quarterMethodLine(c: CompaniesPayload): string {
+  const q = QUARTER_METHOD_QUARTER;
+  const board = c.exports.latestBanked;
   const moved: string[] = [];
   const shown: string[] = [];
   let when: string | null = null;
-  for (const e of c.companies) {
-    const now = nowcastCell(e.nowcast);
-    const was = e.quarterBefore && e.nowcast && e.quarterBefore.quarter === e.nowcast.quarter ? e.quarterBefore.marketGrowth : null;
-    if (now) when ??= now.period;
-    if (now && was != null && formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)} → ${formatPct(now.value)}`);
-    else if (now && was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}`);
+  if (board && quarterKey(board) === q) {
+    for (const e of c.companies) {
+      if (e.nowcast?.quarter !== q) continue;
+      const now = nowcastCell(e.nowcast);
+      if (!now) continue;
+      // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
+      when ??= now.period;
+      const was = e.quarterBefore?.quarter === q ? e.quarterBefore.marketGrowth : null;
+      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}`);
+      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)} → ${formatPct(now.value)}`);
+    }
   }
-  if (!when) return null;
   const list = [moved.length ? andList(moved) : "", shown.length ? `now shown: ${andList(shown)}` : ""].filter(Boolean).join("; ");
-  return `Method (from ${dayLabel(QUARTER_METHOD_FROM)}): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix${list ? ` — ${when}: ${list}` : ""}.`;
+  return (
+    `Method (from ${dayLabel(QUARTER_METHOD_FROM)}): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, ` +
+    `as the filed comparison does, not by the latest disclosed mix${when && list ? ` — ${when}: ${list}` : ""}.`
+  );
 }
 
 /**
@@ -468,10 +483,7 @@ export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewS
   const r: CompaniesRead = companiesRead(c);
   const was = prev.companies;
   const out: ChangeLine[] = [];
-  if (was.method !== QUARTER_METHOD_FROM) {
-    const line = quarterMethodLine(c);
-    if (line) out.push({ source: "companies", text: line });
-  }
+  if (was.method !== QUARTER_METHOD_FROM) out.push({ source: "companies", text: quarterMethodLine(c) });
   const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
   for (const e of filings) out.push({ source: "companies", text: filingLine(e) });
   const cmp = [...r.faster, ...r.slower, ...r.level];

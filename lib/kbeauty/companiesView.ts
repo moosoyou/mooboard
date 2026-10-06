@@ -276,9 +276,14 @@ export interface NowcastCell {
   weights: string;
   /** The quarter reads other lines than the filed comparison (the register on each window): the cell carries an ⓘ, and its tooltip names the lines. */
   linesDiffer: boolean;
+  /**
+   * Those lines, in words, where they differ — "China and Other Asia lines" — for
+   * the card below lg, where a touch reader cannot open a tooltip; null otherwise.
+   */
+  covers: string | null;
   /** The card's lead below lg: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)". */
   lead: string;
-  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25". */
+  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ). */
   line: string;
   /** Tooltip: the lines covered, their weights and each one's market, then the fold's note. */
   title: string;
@@ -369,6 +374,7 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
     ? " These are not the filed comparison's lines: a declared acquisition, disposal or exit touches one comparison's window and not the other (the 10-year register)."
     : "";
   const lead = `${n.label} not yet filed · ${so.range} (${so.of})`;
+  const covers = n.linesDiffer ? `${andList(n.lines.map((l) => shortLineLabel(l.label)))} line${n.lines.length === 1 ? "" : "s"}` : null;
   return {
     period,
     head,
@@ -376,8 +382,9 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
     value: n.marketGrowth,
     weights,
     linesDiffer: n.linesDiffer,
+    covers,
     lead,
-    line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}`,
+    line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}${covers ? ` · ${covers}` : ""}`,
     title: `Lines covered, by ${n.weightsLabel}: ${covered}.${differ}\n${n.note}`,
   };
 }
