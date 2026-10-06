@@ -33,12 +33,15 @@ import { ROOT_NODE_KEY } from "./nodes";
  * Both Centellian 24 and Mizon were found by their SPANISH titles alone, so this
  * is not hypothetical.
  *
- * AND ACROSS EVERY BROWSE NODE. The queue reads each ladder the collector
- * banks, not just the root one. A sub-node is where an unmapped K-beauty brand
- * is most likely to surface first — the facial skin care ladder carries roughly
- * twice the Korean density of all-of-Beauty — so a queue blind to it would go
- * on looking complete while missing exactly the names it exists to catch. Ranks
- * are kept per node and never compared across them.
+ * AND ACROSS EVERY BOARD LADDER. The queue reads each broad ladder the board
+ * shows (NODES), not just the root one. A sub-node is where an unmapped
+ * K-beauty brand is most likely to surface first — the facial skin care ladder
+ * carries roughly twice the Korean density of all-of-Beauty — so a queue blind
+ * to it would go on looking complete while missing exactly the names it exists
+ * to catch. Ranks are kept per node and never compared across them. The
+ * category lists (nodes.ts CATEGORY_LISTS) are collected but not read here
+ * until they reach the board: their first week of brand matches is reviewed on
+ * its own.
  */
 
 export interface CandidateSlot {

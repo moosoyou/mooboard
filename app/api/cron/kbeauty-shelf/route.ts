@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
-import { nodeByKey, nodesInBatch, type CollectionBatch } from "@/lib/kbeauty/nodes";
-import { crossBatchSkip, type BotCheckedAt0700 } from "@/lib/kbeauty/shelfBatch";
-import { botCheckedMarkets, putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
+import { collectedSince, nodeByKey, nodesInBatch, type CollectionBatch, type ShelfNode } from "@/lib/kbeauty/nodes";
+import {
+  crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type BotCheckedAt0700,
+} from "@/lib/kbeauty/shelfBatch";
+import { botCheckedMarkets, laneRunsSince, putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
 import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
+import { trimBestsellerPage } from "@/lib/kbeauty/rawPage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +32,12 @@ export const maxDuration = 300;
  * lane however its pages are scheduled. It does make the typical lane longer,
  * which is why the 07:00 run no longer carries Japan's Makeup ladder — that
  * lane was the last one admitted, so it was the one a long run would starve.
- * Each batch is its own invocation and gets the whole budget.
+ * Each batch is its own invocation and gets the whole budget, and the 07:20
+ * run's two up-front kb_run reads (run concurrently, 15 s at worst) count
+ * against it like everything else — so the sum above still holds for it. That
+ * run is 13 lanes once the category lists are in: Japan's Makeup ladder (two
+ * pages) and twelve category lists (page 1 only) — 14 requests, at most 3 a
+ * marketplace, against the 07:00 run's 24.
  *
  * The two writes are deliberately NOT gated on the clock the way the snapshot
  * is. A ladder already fetched is data in hand; refusing to bank it because the
@@ -76,7 +84,18 @@ function captureDate(): string {
  * page kept whole. The 07:20 run then reads the day's 07:00 run rows and does
  * not ask that marketplace anything: each lane it would have read is recorded
  * as skipped, with the reason, so the day reads as not collected rather than
- * as missing.
+ * as missing. The 07:20 run also pauses itself whole while the 07:00 run's
+ * Western lanes bank under 90% of their lane-days over a week (`pauseGuard`).
+ *
+ * A LIST IS NOT READ BEFORE ITS `since`: the declared first day of a category
+ * list is also the day its collection begins, so its 14-day clock and its
+ * banked history start together. Before it, the lane is reported as
+ * not_started and nothing is asked or written.
+ *
+ * CATEGORY LISTS are banked like any lane, with two differences: their titles
+ * stay out of the shared ASIN cache (see `putCapture`), and their pages are
+ * banked trimmed (`trimBestsellerPage`) — a failed read's pages, bot checks
+ * included, stay whole.
  *
  * Nothing derived is stored. Brand attribution and every roll-up happen at read
  * time against the live universe map, so adding a brand later retro-fits the
@@ -113,15 +132,28 @@ export async function GET(req: NextRequest) {
   let banked = 0;
   let dark = 0;
 
-  // The 07:20 run asks nothing of a market Amazon bot-checked at 07:00 today.
-  // A read that fails leaves the question open, and an open question is
-  // answered by not asking: every market is skipped, with that reason.
+  // The 07:20 run asks nothing of a market Amazon bot-checked at 07:00 today,
+  // and nothing at all while the 07:00 run is struggling. A read that fails
+  // leaves the question open, and an open question is answered by not asking:
+  // every market is skipped, with that reason.
   let botChecked: BotCheckedAt0700 = new Set();
+  let paused: string | null = null;
+  let pauseRead: { banked: number; expected: number } | undefined;
   if (batch === "b") {
-    try {
-      botChecked = await botCheckedMarkets(date, nodesInBatch("a").map((n) => n.key));
-    } catch (e) {
-      botChecked = { unreadable: String(e) };
+    const aNodes = nodesInBatch("a");
+    const [checked, runs] = await Promise.allSettled([
+      botCheckedMarkets(date, aNodes.map((n) => n.key)),
+      laneRunsSince(aNodes.map((n) => n.key), [...WESTERN_MARKETS], daysBefore(date, PAUSE_WINDOW_DAYS - 1)),
+    ]);
+    botChecked = checked.status === "fulfilled" ? checked.value : { unreadable: String(checked.reason) };
+    if (runs.status === "rejected") paused = `the 07:00 KST run's lane rows could not be read (${String(runs.reason)})`;
+    else {
+      const lanes = aNodes.flatMap((n) =>
+        WESTERN_MARKETS.filter((m) => n.paths[m]).map((m) => ({ node: n.key, marketplace: m, since: n.since?.[m] })),
+      );
+      const g = pauseGuard(runs.value, lanes, date);
+      paused = g.pause;
+      pauseRead = { banked: g.banked, expected: g.expected };
     }
   }
 
@@ -132,7 +164,12 @@ export async function GET(req: NextRequest) {
         summary.push({ ...lane, status: "not_configured" });
         continue;
       }
-      const skip = crossBatchSkip(batch, cfg.marketplace, botChecked);
+      const since = collectedSince(node.key, cfg.marketplace);
+      if (since && date < since) {
+        summary.push({ ...lane, status: "not_started", since });
+        continue;
+      }
+      const skip = paused ?? crossBatchSkip(batch, cfg.marketplace, botChecked);
       if (skip) {
         const row: Record<string, unknown> = { ...lane, status: "skipped", reason: skip };
         if (!dry && elapsed() < HARD_STOP_MS) {
@@ -218,7 +255,7 @@ export async function GET(req: NextRequest) {
       // The ladder. Its failure is the lane's failure — and the only one.
       let obsError: string | undefined;
       try {
-        ({ obsError } = await putCapture(result.capture));
+        ({ obsError } = await putCapture(result.capture, { cacheTitles: node.kind === "broad" }));
       } catch (e) {
         dark += 1;
         summary.push({ ...lane, status: "store_error", error: String(e) });
@@ -241,7 +278,7 @@ export async function GET(req: NextRequest) {
       }
       if (elapsed() < RUN_BUDGET_MS) {
         try {
-          row.snapshot = (await putRawPages(node.key, cfg.marketplace, date, result.pages, true)).stored;
+          row.snapshot = (await putRawPages(node.key, cfg.marketplace, date, bankedPages(node, result.pages), true)).stored;
         } catch (e) {
           row.snapshotError = String(e);
         }
@@ -256,10 +293,19 @@ export async function GET(req: NextRequest) {
   const body = {
     ok: dry || banked > 0 || !storeFailed, dry, batch, date, banked, dark, elapsedMs: elapsed(),
     ...("unreadable" in botChecked ? { botCheckReadError: botChecked.unreadable } : {}),
+    ...(pauseRead ? { westernLaneDays0700: pauseRead } : {}),
+    ...(paused ? { paused } : {}),
     lanes: summary,
   };
   // Fail loud — a store misconfiguration (the grants gotcha) must be a 500 in
   // the logs, not a green run that banked nothing.
   const status = !dry && banked === 0 && storeFailed ? 500 : 200;
   return NextResponse.json(body, { status });
+}
+
+/** The pages a banked capture stores: whole for a broad list, trimmed for a
+ *  category list (see rawPage.ts). Only a banked capture's pages pass through
+ *  here — a failed read's pages are always stored whole. */
+function bankedPages(node: ShelfNode, pages: { page: number; html: string }[]): { page: number; html: string }[] {
+  return node.kind === "category" ? pages.map((p) => ({ page: p.page, html: trimBestsellerPage(p.html) })) : pages;
 }

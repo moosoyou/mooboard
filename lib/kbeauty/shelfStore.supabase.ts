@@ -5,6 +5,7 @@ import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
 import { BOT_CHECK_ERROR_PREFIX, DEPTH, NODE } from "./collector";
 import { MARKETS } from "./marketplaces";
+import { NODES, nodeByKey } from "./nodes";
 import { MAX_PAGES, PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
 
 /**
@@ -67,6 +68,9 @@ export interface ShelfRun {
   node?: string;
 }
 
+/** The board's lists — every shelf read a view makes is limited to these. */
+const BOARD_NODE_KEYS = NODES.map((n) => n.key);
+
 /**
  * Insert one capture's ladder, refresh the ASIN cache from its titled slots,
  * and append the day's observations.
@@ -75,8 +79,16 @@ export interface ShelfRun {
  * tolerant and reports instead. A missing kb_asin_obs table (the SQL not yet
  * run) must degrade to "observations not banked" in the cron summary, never to
  * a day of ladders lost.
+ *
+ * `cacheTitles: false` (the category lists) banks the ladder and the day's
+ * observations but leaves kb_asin alone. kb_asin is SHARED: it fills the bare
+ * slots of every ladder the board reads, so titles from lists the board does
+ * not show yet would quietly move the broad lists' attributed counts. Every
+ * title is still kept, in kb_asin_obs, and can be folded into the cache when
+ * the category lists reach the board.
  */
-export async function putCapture(capture: ShelfCapture): Promise<{ obsError?: string }> {
+export async function putCapture(capture: ShelfCapture, opts: { cacheTitles?: boolean } = {}): Promise<{ obsError?: string }> {
+  const cacheTitles = opts.cacheTitles ?? true;
 
   // kb_slot is keyed on rank, and validateCapture already rejects duplicate
   // ranks, so this batch cannot self-conflict.
@@ -111,7 +123,7 @@ export async function putCapture(capture: ShelfCapture): Promise<{ obsError?: st
       last_seen: capture.date,
     });
   }
-  const asinRows = [...byAsin.values()];
+  const asinRows = cacheTitles ? [...byAsin.values()] : [];
   if (asinRows.length) {
     const { error: asinErr } = await db()
       .from("kb_asin")
@@ -204,6 +216,32 @@ export async function botCheckedMarkets(date: string, nodes: string[]): Promise<
   return new Set(((data ?? []) as { marketplace: string }[]).map((r) => r.marketplace));
 }
 
+/**
+ * Every run row on `nodes` × `markets` from `from` (a Seoul date) on — the
+ * 07:20 run's pause guard counts the 07:00 run's banked lane-days from these.
+ * A handful of rows a day; bounded by PostgREST's 1,000-row ceiling, which a
+ * week of the 07:00 run's ten Western lanes is far inside. Throws on a failed
+ * read, like `botCheckedMarkets`.
+ */
+export async function laneRunsSince(
+  nodes: string[],
+  markets: string[],
+  from: string,
+): Promise<{ captureDate: string; node: string; marketplace: string; status: string }[]> {
+  const { data, error } = await db()
+    .from("kb_run")
+    .select("capture_date,node,marketplace,status")
+    .in("node", nodes)
+    .in("marketplace", markets)
+    .gte("capture_date", from)
+    .order("capture_date", { ascending: false })
+    .limit(PAGE_SIZE);
+  if (error) throw new Error(`kb_run lane read failed: ${error.message}`);
+  return ((data ?? []) as { capture_date: string; node: string; marketplace: string; status: string }[]).map((r) => ({
+    captureDate: r.capture_date, node: r.node, marketplace: r.marketplace, status: r.status,
+  }));
+}
+
 /** The most recent N distinct capture dates that were banked for a marketplace. */
 async function recentDates(marketplace: string, n: number): Promise<string[]> {
   const { data, error } = await db()
@@ -262,9 +300,10 @@ async function slotDates(days: number): Promise<string[]> {
     const { data, error } = await db()
       .from("kb_slot")
       .select("capture_date")
-      // Every node: this is the date index for the candidate window, which
-      // reads every ladder, so restricting it to the root would hide a date
-      // only a sub-node captured.
+      // Every board list: this is the date index for the candidate window,
+      // which reads every board ladder, so restricting it to the root would
+      // hide a date only a sub-node captured.
+      .in("node", BOARD_NODE_KEYS)
       .order("capture_date", { ascending: false })
       .order("marketplace", { ascending: true })
       .order("node", { ascending: true })
@@ -289,11 +328,14 @@ async function slotDates(days: number): Promise<string[]> {
  * while one that appears for an afternoon is noise, and a single capture cannot
  * tell those apart.
  *
- * EVERY NODE, not just the root. The queue exists to catch a K-beauty brand the
- * map does not know, and a category ladder is where such a brand surfaces
- * first — filtering to the root node would leave the very ladder with the
- * highest Korean density unreviewed while the queue still read as complete.
- * The node travels with each slot so ranks are never compared across ladders.
+ * EVERY BOARD LIST, not just the root. The queue exists to catch a K-beauty
+ * brand the map does not know, and a sub-node ladder is where such a brand
+ * surfaces first — filtering to the root node would leave the very ladder with
+ * the highest Korean density unreviewed while the queue still read as
+ * complete. The node travels with each slot so ranks are never compared across
+ * ladders. The category lists (CATEGORY_LISTS) are NOT read here: they are kept
+ * off every view until the Categories view and their brand-match review exist,
+ * and the queue names each row's ladders by the board's labels.
  *
  * Dates come from kb_run, not kb_slot. kb_run holds a row per collection
  * ATTEMPT, so a day is normally 13 rows (one per configured lane) but is more
@@ -307,6 +349,7 @@ export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
     .from("kb_run")
     .select("capture_date")
     .eq("status", "ok")
+    .in("node", BOARD_NODE_KEYS)
     // A floor as well as a limit: without one, a thirty-day window asks for
     // 1,200 rows, PostgREST silently returns its 1,000-row ceiling, and the
     // window quietly comes back shorter than asked for. Bounding by DATE means
@@ -335,6 +378,7 @@ export async function getCandidateWindow(days = 7): Promise<CandidateSlot[]> {
         .from("kb_slot")
         .select("marketplace,node,capture_date,rank,asin", { count: "exact" })
         .in("capture_date", dates)
+        .in("node", BOARD_NODE_KEYS)
         // Must be the FULL unique key — capture_date alone is shared by a
         // thousand rows, and offset paging over a non-unique order duplicates
         // and drops rows. `node` is part of that key now that more than one
@@ -516,6 +560,10 @@ function isoDaysAgo(days: number): string {
  */
 export async function getHistory(node: string, windowDays = HISTORY_WINDOW_DAYS): Promise<HistoryRead> {
   const days = Math.min(HISTORY_WINDOW_DAYS, Math.max(1, windowDays));
+  // Each ladder is validated against its own node's depth: a category list's
+  // full read is 50 ranks, and measured against 100 every day of it would
+  // read as a failed, half-empty capture.
+  const expectedSlots = nodeByKey(node)?.expectedSlots ?? DEPTH;
   const since = isoDaysAgo(days);
 
   const cacheRows = await readAsinCache();
@@ -545,7 +593,7 @@ export async function getHistory(node: string, windowDays = HISTORY_WINDOW_DAYS)
       );
       const byDate: Record<string, ShelfCapture> = {};
       for (const r of rows) {
-        const cap = (byDate[r.capture_date] ??= { marketplace: m, node, date: r.capture_date, expectedSlots: DEPTH, slots: [] });
+        const cap = (byDate[r.capture_date] ??= { marketplace: m, node, date: r.capture_date, expectedSlots, slots: [] });
         cap.slots.push({ rank: r.rank, asin: r.asin, ...(cache.get(`${m}|${r.asin}`) ?? {}) });
       }
       return [m, byDate] as const;

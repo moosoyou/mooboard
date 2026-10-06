@@ -18,6 +18,15 @@
  *
  * Both nodes are banked side by side; the root ladder keeps every existing
  * history and view unchanged.
+ *
+ * TWO KINDS OF LIST. `NODES` are the BROAD lists (Beauty, Facial skin care,
+ * Makeup): top 100, two pages, and the only lists any view on the board reads.
+ * `CATEGORY_LISTS` are Amazon's category best-seller lists under Facial skin
+ * care (face sun care, serums, treatments & masks, moisturisers): top 50, page
+ * 1 only, read at 07:20, banked from their own first day — and kept OFF the
+ * board (`reviewed: false`) until the Categories view is built on their real
+ * data and their first week of brand matches has been reviewed. The collector
+ * reads `COLLECTED_NODES`, both kinds; nothing else should.
  */
 
 /**
@@ -45,6 +54,9 @@ export const BATCH_SCHEDULE: Record<CollectionBatch, { path: string; cron: strin
   b: { path: "/api/cron/kbeauty-shelf?batch=b", cron: "20 22 * * *", kst: "07:20 KST" },
 };
 
+/** Ranks one best-seller page carries — the unit `expectedSlots` counts in. */
+export const RANKS_PER_PAGE = 50;
+
 export interface ShelfNode {
   /** Stable key stored in kb_slot.node / kb_run.node. */
   key: string;
@@ -53,6 +65,23 @@ export interface ShelfNode {
   paths: Record<string, string>;
   /** The daily run that reads this node — see CollectionBatch. */
   batch: CollectionBatch;
+  /** "broad": a list the board reads (top 100). "category": one of Amazon's
+   *  category lists under Facial skin care, collected but not yet shown. */
+  kind: "broad" | "category";
+  /** Ranks a read of this node must carry to be banked — 100 (two pages) for
+   *  a broad list, 50 (page 1 only) for a category list. `validateCapture`
+   *  measures a read against it, at collection and again at read time. */
+  expectedSlots: number;
+  /** Category lists: the scope shown to users ("Face sun care"). One scope
+   *  can sit under different names on different sites — see `siteLabel`. */
+  category?: string;
+  /** Category lists: marketplace → Amazon's own name for the list there, as
+   *  its best-seller sidebar (or, where the sidebar is ambiguous, its page
+   *  address) gives it. */
+  siteLabel?: Record<string, string>;
+  /** Category lists: false keeps the list off every view until its first
+   *  week of brand matches has been reviewed. Broad lists are always shown. */
+  reviewed?: boolean;
   /**
    * marketplace → the date it began being collected on THIS node, for a market
    * that joined after the node itself began. Omitted = collected from the
@@ -79,6 +108,8 @@ export const NODES: ShelfNode[] = [
     label: "Beauty · Top 100",
     paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty", JP: "beauty" },
     batch: "a",
+    kind: "broad",
+    expectedSlots: 100,
     // The other five go back to 2026-07-26; Japan was added on 2026-09-20.
     since: { JP: "2026-09-20" },
   },
@@ -99,6 +130,8 @@ export const NODES: ShelfNode[] = [
       JP: "beauty/170040011",
     },
     batch: "a",
+    kind: "broad",
+    expectedSlots: 100,
   },
   {
     key: "beauty/makeup",
@@ -116,16 +149,110 @@ export const NODES: ShelfNode[] = [
     // 07:00 run — the one an admission gate starves first — and reading a
     // lane's pages one after the other lengthens that run.
     batch: "b",
+    kind: "broad",
+    expectedSlots: 100,
   },
 ];
 
+/**
+ * The first day the category lists are collected: the first 07:20 KST run
+ * after they ship (planned for 2026-10-10, after clean 07:00 runs on 9 and 10
+ * October). Declared, like every `since`: the collector does not read a list
+ * on a day before its `since`, so the date is also the start of its 14-day
+ * clock. If the ship slips past this day, move it to the first 07:20 run after
+ * the ship — otherwise the days between read as not read, which over-warns
+ * (the safe direction) but is not true. A list added later gets its own date.
+ */
+export const CATEGORY_LISTS_FROM = "2026-10-11";
+
+const sinceFor = (markets: string[]) => Object.fromEntries(markets.map((m) => [m, CATEGORY_LISTS_FROM]));
+
+/**
+ * Amazon's category best-seller lists, page 1 only (top 50; the top 30 carry
+ * titles).
+ *
+ * EVERY ID IS CONFIRMED FROM BANKED PAGES, never from a live request. Each is a
+ * child link in the best-seller sidebar of the Facial skin care page the
+ * collector already reads in that market (the link's ref names that node as
+ * its parent: zg_bs_nav_beauty_3_<face node>), with the same name on the pages
+ * banked on 2026-09-20, the last days of September and 2026-10-06 (see
+ * `__tests__/categoryLists.test.ts`, which re-reads the banked sidebars).
+ *
+ * Left out on purpose: France's two children both named "Visage" (2953226031,
+ * 2953229031 — the sidebar cannot say which is sun care), and every list whose
+ * ID no banked page shows (US sunscreens, lip care, skin-care devices, the US
+ * and UK serum lists): each joins with its own `since` once its ID is
+ * confirmed. Amazon has no derma list; derma lines are wherever Amazon files
+ * them.
+ */
+export const CATEGORY_LISTS: ShelfNode[] = [
+  {
+    key: "beauty/face-sun",
+    label: "Face sun care · Top 50",
+    category: "Face sun care",
+    paths: { UK: "beauty/2805370031", DE: "beauty/591316031", ES: "beauty/6398007031" },
+    // The UK sidebar names this link "Face" (as it does the face self-tanner
+    // list beside it); its address, /Best-Sellers-Beauty-Face-Sunscreens/, is
+    // what tells the two apart.
+    siteLabel: { UK: "Face Sunscreens", DE: "Gesichtssonnenschutz", ES: "Filtros solares faciales" },
+    since: sinceFor(["UK", "DE", "ES"]),
+    batch: "b", kind: "category", expectedSlots: 50, reviewed: false,
+  },
+  {
+    key: "beauty/face-serums",
+    label: "Serums · Top 50",
+    category: "Serums",
+    paths: { DE: "beauty/2987387031", ES: "beauty/20623706031" },
+    siteLabel: { DE: "Seren", ES: "Sérums" },
+    since: sinceFor(["DE", "ES"]),
+    batch: "b", kind: "category", expectedSlots: 50, reviewed: false,
+  },
+  {
+    key: "beauty/face-treatments",
+    label: "Treatments & masks · Top 50",
+    // Not the same scope as Serums: these lists hold serums AND masks.
+    category: "Treatments & masks (serums + masks)",
+    paths: { US: "beauty/11062031", UK: "beauty/18918424031" },
+    siteLabel: { US: "Treatments & Masks", UK: "Treatments" },
+    since: sinceFor(["US", "UK"]),
+    batch: "b", kind: "category", expectedSlots: 50, reviewed: false,
+  },
+  {
+    key: "beauty/face-moisturisers",
+    label: "Moisturisers · Top 50",
+    category: "Moisturisers",
+    paths: {
+      US: "beauty/11061301",
+      UK: "beauty/2805291031",
+      DE: "beauty/2987384031",
+      FR: "beauty/2953196031",
+      ES: "beauty/6397971031",
+    },
+    siteLabel: { US: "Creams & Moisturizers", UK: "Moisturisers", DE: "Feuchtigkeitspflege", FR: "Hydratants", ES: "Hidratantes" },
+    since: sinceFor(["US", "UK", "DE", "FR", "ES"]),
+    batch: "b", kind: "category", expectedSlots: 50, reviewed: false,
+  },
+];
+
+/** Every node the collector reads, broad lists first. The board reads NODES. */
+export const COLLECTED_NODES: ShelfNode[] = [...NODES, ...CATEGORY_LISTS];
+
+/** Any collected node, broad or category. A board view should check
+ *  `kind`/`reviewed` (or read NODES) before showing what it finds. */
 export function nodeByKey(key: string): ShelfNode | undefined {
-  return NODES.find((n) => n.key === key);
+  return COLLECTED_NODES.find((n) => n.key === key);
 }
 
-/** The nodes one daily run reads, in declared order. */
+/** The nodes one daily run reads, in declared order: in the 07:20 run, Japan's
+ *  Makeup ladder first, then the category lists. */
 export function nodesInBatch(batch: CollectionBatch): ShelfNode[] {
-  return NODES.filter((n) => n.batch === batch);
+  return COLLECTED_NODES.filter((n) => n.batch === batch);
+}
+
+/** The pages a read of `node` asks for: 1 and 2 for a broad list, 1 alone for
+ *  a category list. */
+export function pagesOf(node: ShelfNode): number[] {
+  return Array.from({ length: Math.ceil(node.expectedSlots / RANKS_PER_PAGE) }, (_, i) => i + 1);
 }
 
 /** "07:00 KST" — when the node's ladder is read each day. */

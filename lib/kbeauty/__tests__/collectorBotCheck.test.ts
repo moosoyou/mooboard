@@ -222,6 +222,7 @@ const store = vi.hoisted(() => ({
   putCapture: vi.fn(),
   putRun: vi.fn(),
   botCheckedMarkets: vi.fn(),
+  laneRunsSince: vi.fn(),
 }));
 const raw = vi.hoisted(() => ({ putRawPages: vi.fn() }));
 vi.mock("@/lib/kbeauty/shelfStore.supabase", () => store);
@@ -238,10 +239,21 @@ describe("cron route — batches and bot checks", () => {
     );
 
   beforeEach(() => {
+    // 2026-10-09 07:20 KST: before the category lists' first day, so the 07:20
+    // run is Japan's Makeup ladder alone, as it is in Phase 0.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-08T22:20:00Z") });
     process.env.CRON_SECRET = "test-secret";
     for (const f of [...Object.values(store), ...Object.values(raw)]) f.mockReset();
     store.putCapture.mockResolvedValue({});
     store.putRun.mockResolvedValue({});
+    // A clean week of 07:00 Western lane-days: the pause guard lets the run go.
+    store.laneRunsSince.mockResolvedValue(
+      ["beauty", "beauty/face"].flatMap((node) =>
+        ["US", "UK", "DE", "FR", "ES"].flatMap((marketplace) =>
+          ["03", "04", "05", "06", "07", "08", "09"].map((d) => ({ captureDate: `2026-10-${d}`, node, marketplace, status: "ok" })),
+        ),
+      ),
+    );
     raw.putRawPages.mockImplementation(async (_n: string, _m: string, _d: string, pages: unknown[]) => ({ stored: pages.length }));
     calls.length = 0;
     answer = (url) => respond(ladderPage(pageOf(url) === 1 ? 1 : 51));
@@ -253,6 +265,7 @@ describe("cron route — batches and bot checks", () => {
   afterEach(() => {
     process.env = { ...env };
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("the 07:20 run asks Japan nothing after a 07:00 bot check there, and records why", async () => {
@@ -285,7 +298,10 @@ describe("cron route — batches and bot checks", () => {
     const body = await (await run("?batch=b")).json();
     expect(calls).toEqual([]);
     expect(body.botCheckReadError).toContain("timeout");
-    expect(body.lanes.every((l: { status: string }) => l.status === "skipped" || l.status === "not_configured")).toBe(true);
+    // Every lane that would have been read is skipped (the category lists have
+    // not started on this date).
+    expect(body.lanes.every((l: { status: string }) => ["skipped", "not_configured", "not_started"].includes(l.status))).toBe(true);
+    expect(body.lanes.filter((l: { status: string }) => l.status === "skipped").map((l: { node: string }) => l.node)).toEqual(["beauty/makeup"]);
   });
 
   it("the 07:00 run never consults the rule, never reads Makeup, and records a bot check as bot_check p1 with the page whole", async () => {
