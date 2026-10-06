@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { importChartLayout, rankText as trailText, readout } from "../importChart";
+import { importChartLayout, rankText as trailText, readout, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
   buildImportPayload,
@@ -66,24 +66,24 @@ describe("the plan's headlines, re-derived from the captured files", () => {
 
   it("prints the view's sentences exactly", () => {
     expect(jp.title).toBe("Japan · imports by country of origin, all origins");
-    expect(jp.text.figure).toBe("44.6% of Japan's imports · 12 months to Aug 2026");
+    expect(jp.text.figure).toBe("44.6% of Japan's beauty and skin-care imports · 12 months to Aug 2026");
     expect(jp.text.rank).toBe("1st of all origins");
     expect(jp.text.change).toBe("+1.3 pts of share on the 12 months to Aug 2025 (43.3%)");
     expect(jp.text.tone).toBe("up");
     expect(jp.text.readsAs).toEqual([
       "Ahead of France (23.1%).",
       "Largest every year since 2021 (2nd in 2020, behind France).",
-      "A rising share means Korean-made goods grew faster than Japan's other import origins.",
+      "A rising share means imports from Korea grew faster, or fell less, than imports from all other origins combined.",
     ]);
     expect(eu.title).toBe("EU-27 · imports from outside the EU, by country of origin");
     expect(eu.subLine).toBe("EU members such as France and Italy are not in this count.");
-    expect(eu.text.figure).toBe("25.1% of EU imports from outside the EU · 12 months to Jul 2026");
+    expect(eu.text.figure).toBe("25.1% of EU beauty and skin-care imports from outside the EU · 12 months to Jul 2026");
     expect(eu.text.rank).toBe("1st of non-EU origins");
     expect(eu.text.change).toBe("+6.7 pts of share on the 12 months to Jul 2025 (18.4%)");
     expect(eu.text.readsAs).toEqual([
       "Ahead of China (20.3%).",
       "Largest since 2025 (4th in 2024).",
-      "A rising share means Korean-made goods grew faster than the EU's other import origins outside the EU.",
+      "A rising share means imports from Korea grew faster, or fell less, than imports from all other non-EU origins combined.",
     ]);
   });
 
@@ -123,7 +123,8 @@ describe("the rules", () => {
     const v = buildMarketView(JP, jpRows("2026-01", "2028-06", (p) => ({ "103": p < "2027-07" ? 1 : 2, "210": 2 })))!;
     expect(v.latest.end).toBe("2027-12");
     expect(v.newest).toBe("2028-06");
-    expect(v.text.change).toBe("+9.5 pts of share on the 12 months to Dec 2026 (33.3%)"); // 18 of 42 against 12 of 36
+    // 18 of 42 (42.857%, printed 42.9%) against 12 of 36 (33.333%, printed 33.3%): the printed shares differ by 9.6.
+    expect(v.text.change).toBe("+9.6 pts of share on the 12 months to Dec 2026 (33.3%)");
     const across = buildMarketView(JP, jpRows("2027-01", "2028-12", () => ({ "103": 1, "210": 2 })))!;
     expect(across.latest.end).toBe("2028-12");
     expect(across.prior).toBeNull();
@@ -171,7 +172,7 @@ describe("the rules", () => {
     const v = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => ({ "103": p < "2025-01" ? 50 : 40, "210": 30, "105": 30 })))!;
     expect(v.text.change).toMatch(/^−\d+\.\d pts of share on the 12 months to Dec 2024 \(45\.5%\)$/);
     expect(v.text.tone).toBe("down");
-    expect(v.text.readsAs).toContain("A falling share means Korean-made goods grew more slowly than Japan's other import origins.");
+    expect(v.text.readsAs).toContain("A falling share means imports from Korea grew more slowly, or fell more, than imports from all other origins combined.");
   });
 });
 
@@ -189,10 +190,36 @@ describe("templates", () => {
   });
 
   it("change: 0.0 is unchanged; signs are printed", () => {
-    expect(changeText(0.0004, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
-    expect(changeText(-0.0004, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
-    expect(changeText(0.0128, { end: "2025-08", korea: 0.4327 })).toEqual({ text: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
-    expect(changeText(-0.021, { end: "2025-07", korea: 0.2 }).text).toBe("−2.1 pts of share on the 12 months to Jul 2025 (20.0%)");
+    expect(changeText({ korea: 0.4004 }, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
+    expect(changeText({ korea: 0.3996 }, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
+    expect(changeText({ korea: 0.4455 }, { end: "2025-08", korea: 0.4327 })).toEqual({ text: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
+    expect(changeText({ korea: 0.179 }, { end: "2025-07", korea: 0.2 }).text).toBe("−2.1 pts of share on the 12 months to Jul 2025 (20.0%)");
+  });
+
+  it("change: the points are the difference of the two PRINTED shares, so the clause never contradicts them", () => {
+    // 44.551% and 43.349% print as 44.6% and 43.3%: +1.3, not the +1.2 their raw difference (1.202) rounds to.
+    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.43349 })).toEqual({ text: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
+    // Both print 44.6%: unchanged, in grey — never "+0.1" (raw 0.098).
+    expect(changeText({ korea: 0.44649 }, { end: "2025-08", korea: 0.44551 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
+    // 44.6% against 44.5%: +0.1 — never "Unchanged" (raw 0.002).
+    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.44549 })).toEqual({ text: "+0.1 pts of share on the 12 months to Aug 2025 (44.5%)", tone: "up" });
+    expect(changeText({ korea: 0.44549 }, { end: "2025-08", korea: 0.44551 })).toEqual({ text: "−0.1 pts of share on the 12 months to Aug 2025 (44.6%)", tone: "down" });
+    // Float error never leaks into the printed points.
+    for (let a = 0; a < 1000; a += 7) for (const b of [0, 3, 499, 998]) {
+      const { text } = changeText({ korea: a / 1000 }, { end: "2025-08", korea: b / 1000 });
+      expect(text, `${a} vs ${b}`).toMatch(/^(Unchanged from a year earlier|[+−]\d+\.\d pts of share on the 12 months to Aug 2025 \(\d+\.\d%\))$/);
+    }
+  });
+
+  it("change: the view's clause agrees with the figure line and the year-earlier share it prints", () => {
+    // Korea 44.551% of the latest window, 43.349% of the one a year earlier.
+    const v = buildMarketView(JP, jpRows("2024-09", "2026-08", (p) => (p <= "2025-08" ? { "103": 43349, "210": 56651 } : { "103": 44551, "210": 55449 })))!;
+    expect(v.text.figure).toMatch(/^44\.6% /);
+    expect(v.text.change).toBe("+1.3 pts of share on the 12 months to Aug 2025 (43.3%)");
+    const flat = buildMarketView(JP, jpRows("2024-09", "2026-08", (p) => (p <= "2025-08" ? { "103": 44551, "210": 55449 } : { "103": 44649, "210": 55351 })))!;
+    expect(flat.text.change).toBe("Unchanged from a year earlier");
+    expect(flat.text.tone).toBe("flat");
+    expect(flat.text.readsAs.join(" ")).not.toMatch(/rising|falling/);
   });
 
   it("streak: 'since Y (Nth in Y−1)', the leader named only when Korea was 2nd", () => {
@@ -201,6 +228,29 @@ describe("templates", () => {
     expect(streakText([pt("2015", 1), pt("2016", 1)], leader)).toBe("Largest every year since 2015.");
     expect(streakText([pt("2024", 1), pt("2025", 2)], leader)).toBe("2nd in 2025, behind France.");
     expect(streakText([], leader)).toBeNull();
+  });
+
+  it("streak: never across a year that is not drawn — its rank is unknown", () => {
+    // 2022 not drawn (a month not banked): the run from 2023 reaches it, so its start is unknown — no sentence.
+    expect(streakText([pt("2019", 2), pt("2020", 2), pt("2021", 1), pt("2023", 1), pt("2024", 1), pt("2025", 1)], leader)).toBeNull();
+    expect(streakText([pt("2015", 1), pt("2016", 1), pt("2018", 1)], leader)).toBeNull();
+    // A gap further back than the run's start changes nothing.
+    expect(streakText([pt("2015", 3), pt("2017", 3), pt("2018", 2), pt("2019", 1), pt("2020", 1)], leader)).toBe("Largest every year since 2019 (2nd in 2018, behind France).");
+    // The newest complete year must itself be drawn.
+    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, 2025)).toBeNull();
+    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, 2024)).toBe("Largest every year since 2022 (2nd in 2021, behind France).");
+  });
+
+  it("streak: the view says nothing about a run that a missing year interrupts", () => {
+    // Korea (103) leads France (210) from 2021; 2025 has a month not banked.
+    const rows = jpRows("2019-01", "2026-08", (p) => (p < "2021-01" ? { "103": 30, "210": 40, "105": 20 } : { "103": 45, "210": 30, "105": 25 })).filter((r) => r.period !== "2025-03");
+    const v = buildMarketView(JP, rows)!;
+    expect(v.latest.end).toBe("2026-08");
+    expect(v.years.map((y) => y.label)).toEqual(["2019", "2020", "2021", "2022", "2023", "2024"]);
+    expect(v.text.readsAs.join(" ")).not.toMatch(/Largest/);
+    // With every month banked, the same rows read as a run.
+    const whole = buildMarketView(JP, jpRows("2019-01", "2026-08", (p) => (p < "2021-01" ? { "103": 30, "210": 40, "105": 20 } : { "103": 45, "210": 30, "105": 25 })))!;
+    expect(whole.text.readsAs).toContain("Largest every year since 2021 (2nd in 2020, behind France).");
   });
 });
 
@@ -251,7 +301,13 @@ describe("the chart", () => {
           expect(l.y).toBeGreaterThanOrEqual(geo.top);
           expect(l.y).toBeLessThanOrEqual(geo.bottom);
           expect(l.x + width(l.text)).toBeLessThanOrEqual(w + 1);
+          // Each label's line sample sits between the latest window's dot and its text.
+          expect(l.swatchX).toBeGreaterThan(geo.plotR + 3.75);
+          expect(l.swatchX + l.swatchW).toBeLessThan(l.x);
         }
+        // The hover zones cover the plot and the year row, and stop above the rank row so its tooltips can be reached.
+        expect(geo.zoneH).toBeGreaterThan(geo.yearRow + 2);
+        expect(geo.zoneH).toBeLessThanOrEqual(geo.rankRow - 8);
         // Hover zones tile the plot left to right, one per point.
         expect(geo.zones).toHaveLength(geo.points.length);
         for (let k = 1; k < geo.zones.length; k++) expect(geo.zones[k].from).toBeCloseTo(geo.zones[k - 1].to, 6);
@@ -268,6 +324,14 @@ describe("the chart", () => {
     expect(trail(jp, 343)).toBe("3 3 3 2 2 2 1 1 1 1 1 | 1");
     expect(trail(eu, 343)).toBe("5th 5th 5th 4th 1st | 1st");
     expect(importChartLayout(jp, 900).windowLabel!.text).toBe("Aug 26");
+  });
+
+  it("keys the hollow dots by the two windows they stand for", () => {
+    expect(windowKey(jp)).toBe("12 months to Aug 2025 and to Aug 2026, each at its last month");
+    expect(windowKey(eu)).toBe("12 months to Jul 2025 and to Jul 2026, each at its last month");
+    const lone = buildMarketView(JP, jpRows("2027-01", "2028-12", () => ({ "103": 1, "210": 2 })))!;
+    expect(lone.prior).toBeNull();
+    expect(windowKey(lone)).toBe("12 months to Dec 2028, at its last month");
   });
 
   it("hover lists exactly the drawn series and Korea's rank", () => {

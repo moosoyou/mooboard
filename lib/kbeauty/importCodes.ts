@@ -125,8 +125,10 @@ export const COMEXT_SPECIAL_INTRA = new Set(["QR", "QV", "QY"]);
 
 /**
  * The United Kingdom's post-2021 split codes (XI Northern Ireland, XU the rest)
- * overlap GB. The 2026-10-07 answer carries GB only; if XI or XU ever appear
- * they are declared, banked and never ranked, so the UK is not counted twice.
+ * overlap GB. The 2026-10-07 answer carries GB only. If XI or XU ever carries
+ * a value, parseComextCsv stops the run as `layout_changed` (the last bank is
+ * kept) until a rule for the UK's split codes is declared; they are classed
+ * special here so that, even then, they could never be ranked.
  */
 export const COMEXT_UK_SPLIT = new Set(["XI", "XU"]);
 

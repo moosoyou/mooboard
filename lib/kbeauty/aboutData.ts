@@ -228,6 +228,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}).`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
+      "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
       "The board checks on the 1st, 8th and 15th at 21:00 KST; a re-statement replaces the banked value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
       "A share of imports, not of the market: goods made in Japan, or in the EU, are not in the denominator.",

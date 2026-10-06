@@ -1,4 +1,5 @@
 import { monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { monthLabel } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
 /**
@@ -12,9 +13,13 @@ import { niceTicks, spreadLabels } from "./tradeView";
  *    2024 point to the 2025 point, where it belongs, and the hollow dots show
  *    the change the text states.
  *  · LINES: Korea in the foreground; the two largest other origins of the
- *    latest window in grey, fixed for the whole chart. A line never crosses a
- *    declared break (`segment`).
- *  · END LABELS at the latest window, nudged apart (spreadLabels).
+ *    latest window in grey, fixed for the whole chart — the first solid, the
+ *    second dashed (OTHER_DASH), so two grey lines that cross can still be
+ *    told apart without a country colour. A line never crosses a declared
+ *    break (`segment`).
+ *  · END LABELS at the latest window, nudged apart (spreadLabels), each after
+ *    a short sample of its line — the name sits on the line it names, with no
+ *    legend.
  *  · THE RANK TRAIL under the axis: Korea's rank each calendar year, then the
  *    latest window's after a bar, beside its dot in the right margin with
  *    the end labels — ordinals ("3rd") where they fit, digits where they
@@ -24,8 +29,13 @@ import { niceTicks, spreadLabels } from "./tradeView";
 export const CHART_PLOT_H = 132;
 const TOP = 10;
 const PADL = 36;
-/** The end labels start this far right of the latest window. */
+/** The end labels' line samples start this far right of the latest window. */
 const END_GAP = 8;
+/** An end label's line sample, and the gap before its text. */
+const SWATCH_W = 10;
+const SWATCH_GAP = 3;
+/** The second other origin's dash — its line and its end label's sample. */
+export const OTHER_DASH = "3 2";
 /** Approximate advance of the 10px monospace digits and letters the axis uses. */
 const CHAR_W = 6.1;
 /** Least gap between two labels in a row. */
@@ -66,9 +76,12 @@ export interface ChartLayout {
   rankKeyX: number;
   rankRow: number;
   yearRow: number;
-  endLabels: { y: number; x: number; text: string; tone: "korea" | "a" | "b" }[];
+  /** `x` is where the text starts; the line sample runs from `swatchX` to `x - SWATCH_GAP`. */
+  endLabels: { y: number; x: number; swatchX: number; swatchW: number; text: string; tone: "korea" | "a" | "b" }[];
   /** Hover zones, left to right: each point's band. */
   zones: { from: number; to: number; i: number }[];
+  /** The zones' height: the plot and the year row, stopping above the rank row so each rank's tooltip (joint with whom) can be reached. */
+  zoneH: number;
 }
 
 const labelW = (s: string) => s.length * CHAR_W;
@@ -91,7 +104,7 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     { tone: "korea" as const, name: "Korea", v: view.latest.korea },
     ...view.others.map((o, k) => ({ tone: (k === 0 ? "a" : "b") as "a" | "b", name: o.name, v: view.latest.others[k] })),
   ].map((s) => ({ ...s, text: `${s.name} ${printedPct(s.v).toFixed(1)}` }));
-  const padR = END_GAP + Math.max(...series.map((s) => labelW(s.text))) + 2;
+  const padR = END_GAP + SWATCH_W + SWATCH_GAP + Math.max(...series.map((s) => labelW(s.text))) + 2;
   const plotR = Math.max(PADL + 40, w - padR);
   const years = view.years;
   const windows = [view.prior, view.latest].filter((p): p is ImportPoint => p != null);
@@ -144,7 +157,7 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX: wx + END_GAP / 2, text: rankText(view.latest, short), title: rankTitle(view.latest) };
 
   const ly = spreadLabels(series.map((s) => y(s.v)), 12, TOP + 4, bottom);
-  const endLabels = series.map((s, k) => ({ x: wx + END_GAP, y: ly[k], text: s.text, tone: s.tone }));
+  const endLabels = series.map((s, k) => ({ x: wx + END_GAP + SWATCH_W + SWATCH_GAP, swatchX: wx + END_GAP, swatchW: SWATCH_W, y: ly[k], text: s.text, tone: s.tone }));
 
   // Hover zones: each point's band, split halfway to its neighbours.
   const order = points.map((p, i) => ({ x: p.x, i })).sort((a, b) => a.x - b.x || a.i - b.i);
@@ -175,7 +188,16 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     yearRow: YEAR_ROW,
     endLabels,
     zones,
+    // The rank row's 10px digits rise about 8px above their baseline.
+    zoneH: RANK_ROW - 10,
   };
+}
+
+/** The key to the hollow dots, under the chart: "12 months to Aug 2025 and to Aug 2026, each at its last month". */
+export function windowKey(view: ImportMarketView): string {
+  return view.prior
+    ? `12 months to ${monthLabel(view.prior.end)} and to ${monthLabel(view.latest.end)}, each at its last month`
+    : `12 months to ${monthLabel(view.latest.end)}, at its last month`;
 }
 
 /** The hover readout: exactly the drawn series and Korea's rank — "2020 · Korea 28.8% (2nd) · France 29.5% · China 6.5%". */

@@ -42,6 +42,14 @@ export function importStoreNotProvisioned(message: string): boolean {
 /**
  * Whether both tables exist. True or false; a store that answers anything else
  * (down, a grant missing) throws — that must be loud, not "not configured".
+ *
+ * THE PROBE IS A GET, NEVER A HEAD. PostgREST answers a missing table with a
+ * 404 and a PGRST205 body, but a HEAD answer has no body, and supabase-js
+ * turns a 404 with an empty body into a 204 with NO error — so a HEAD probe
+ * reported the tables present before the SQL had run, and the cron went on to
+ * a 500 instead of its 200 'not_configured'. A GET carries the body, and a
+ * table that exists always answers an array; a bare 404 (that 204, or a 404
+ * whose body is not PostgREST's) is still "not there".
  */
 export async function importTablesReady(): Promise<boolean> {
   let client;
@@ -51,10 +59,14 @@ export async function importTablesReady(): Promise<boolean> {
     return false;
   }
   for (const table of ["kb_import_obs", "kb_import_runs"]) {
-    const { error } = await client.from(table).select("*", { count: "exact", head: true }).limit(1);
+    const { data, error, status } = await client.from(table).select("*").limit(1);
     if (error) {
-      if (missingSchema(error.message)) return false;
+      if (missingSchema(error.message) || status === 404) return false;
       throw storeError(`${table} probe`, error.message);
+    }
+    if (!Array.isArray(data)) {
+      if (status === 204 || status === 404) return false;
+      throw storeError(`${table} probe`, `unexpected answer (HTTP ${status})`);
     }
   }
   return true;

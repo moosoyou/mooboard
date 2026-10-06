@@ -59,12 +59,12 @@ export interface MarketDecl {
   name: (code: string) => string;
   title: string;
   subLine: string | null;
-  /** "of Japan's imports" — after the share. */
+  /** "of Japan's beauty and skin-care imports" — after the share, so the figure names its product even when read alone. */
   figureOf: string;
   /** "of all origins" — after the rank. */
   rankScope: string;
-  /** The origins a rising share outgrew — the implication sentence. */
-  otherOrigins: string;
+  /** What Korea's imports are measured against in the implication sentence: every other origin in the denominator, combined. */
+  otherImports: string;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [
@@ -79,9 +79,9 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: mofName,
     title: "Japan · imports by country of origin, all origins",
     subLine: null,
-    figureOf: "of Japan's imports",
+    figureOf: "of Japan's beauty and skin-care imports",
     rankScope: "of all origins",
-    otherOrigins: "Japan's other import origins",
+    otherImports: "imports from all other origins combined",
   },
   {
     reporter: "EU27",
@@ -97,9 +97,9 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: comextName,
     title: "EU-27 · imports from outside the EU, by country of origin",
     subLine: "EU members such as France and Italy are not in this count.",
-    figureOf: "of EU imports from outside the EU",
+    figureOf: "of EU beauty and skin-care imports from outside the EU",
     rankScope: "of non-EU origins",
-    otherOrigins: "the EU's other import origins outside the EU",
+    otherImports: "imports from all other non-EU origins combined",
   },
 ];
 
@@ -228,7 +228,7 @@ export interface ImportMarketView {
   latest: ImportPoint;
   /** The same window a year earlier — only when like for like. */
   prior: ImportPoint | null;
-  /** Korea's change in share, in points, latest less prior (unrounded); null when not like for like. */
+  /** Korea's change in share, latest less prior, as a fraction (unrounded); null when not like for like. The printed clause is `text.change`, from the printed shares. */
   change: number | null;
   /** The two largest other origins in the latest window, fixed for the whole chart. */
   others: { code: string; name: string }[];
@@ -263,9 +263,17 @@ export function rankText(rank: Rank, scope: string): string {
   return rank.joint.length ? `joint ${ordinal(rank.n)} with ${listJoin(rank.joint)}` : `${ordinal(rank.n)} ${scope}`;
 }
 
-/** The change clause and its tone: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)" · "Unchanged from a year earlier". */
-export function changeText(change: number, prior: { end: Period; korea: number }): { text: string; tone: "up" | "down" | "flat" } {
-  const pts = Math.round(change * 1000) / 10;
+/**
+ * The change clause and its tone: "+1.3 pts of share on the 12 months to Aug
+ * 2025 (43.3%)" · "Unchanged from a year earlier".
+ *
+ * The points are the difference of the two PRINTED shares, so the clause always
+ * agrees with the figures it stands beside: 44.551% and 43.349% print as 44.6%
+ * and 43.3%, so +1.3 (not the +1.2 their unrounded difference rounds to), and
+ * two shares that both print 44.6% are "Unchanged" (never "+0.1").
+ */
+export function changeText(latest: { korea: number }, prior: { end: Period; korea: number }): { text: string; tone: "up" | "down" | "flat" } {
+  const pts = Math.round((printedPct(latest.korea) - printedPct(prior.korea)) * 10) / 10;
   if (pts === 0) return { text: "Unchanged from a year earlier", tone: "flat" };
   const sign = pts > 0 ? "+" : "−";
   return { text: `${sign}${Math.abs(pts).toFixed(1)} pts of share on the 12 months to ${monthLabel(prior.end)} (${pctText(prior.korea)})`, tone: pts > 0 ? "up" : "down" };
@@ -279,18 +287,27 @@ export function changeText(change: number, prior: { end: Period; korea: number }
  *    2021 (2nd in 2020, behind France)." — "since 2025 (4th in 2024)." when Y
  *    is the latest year itself; the leader is named only when Korea was 2nd.
  *  · not 1st in the latest year: "2nd in 2025, behind France."
+ *
+ * ONLY OVER YEARS THAT ARE DRAWN. A calendar year with a month not banked is
+ * not drawn, so its rank is unknown: a run never steps over it (the walk-back
+ * goes through consecutive calendar years only, and a run that reaches a
+ * missing year has no known start, so there is no sentence), and when the
+ * newest complete year `through` is not drawn there is no sentence at all.
  */
-export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null): string | null {
+export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, through?: number): string | null {
   const ys = years.filter((y) => y.segment === years[years.length - 1]?.segment);
   if (!ys.length) return null;
+  const last = ys[ys.length - 1];
+  if (through != null && periodYear(last.end) !== through) return null;
   const isFirst = (p: ImportPoint) => p.rank.n === 1 && !p.rank.joint.length;
   const behind = (p: ImportPoint) => (p.rank.n === 2 && !p.rank.joint.length && leaderOf(p) ? `, behind ${leaderOf(p)}` : "");
-  const last = ys[ys.length - 1];
+  const follows = (a: ImportPoint, b: ImportPoint) => periodYear(b.end) - periodYear(a.end) === 1;
   if (!isFirst(last)) return `${ordinal(last.rank.n)}${last.rank.joint.length ? " (joint)" : ""} in ${last.label}${behind(last)}.`;
   let k = ys.length - 1;
-  while (k > 0 && isFirst(ys[k - 1])) k--;
+  while (k > 0 && follows(ys[k - 1], ys[k]) && isFirst(ys[k - 1])) k--;
   if (k === 0) return `Largest every year since ${ys[0].label}.`;
   const before = ys[k - 1];
+  if (!follows(before, ys[k])) return null;
   const head = k === ys.length - 1 ? `Largest since ${ys[k].label}` : `Largest every year since ${ys[k].label}`;
   return `${head} (${ordinal(before.rank.n)}${before.rank.joint.length ? " (joint)" : ""} in ${before.label}${behind(before)}).`;
 }
@@ -344,18 +361,21 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   }
 
   const others = otherCodes.map((code) => ({ code, name: decl.name(code) }));
-  const ch = change != null && priorPt ? changeText(change, priorPt) : null;
+  const ch = priorPt ? changeText(latestPt, priorPt) : null;
   const readsAs: string[] = [];
   const largest = latest.ordered.find((o) => o.code !== decl.korea && decl.kind(o.code) === "origin");
   if (latest.rank.n === 1 && !latest.rank.joint.length && largest) readsAs.push(`Ahead of ${decl.name(largest.code)} (${pctText(largest.share)}).`);
   else if (latest.rank.n === 2 && !latest.rank.joint.length && largest) readsAs.push(`Behind ${decl.name(largest.code)} (${pctText(largest.share)}).`);
   else if (latest.rank.n > 2 && largest) readsAs.push(`${decl.name(largest.code)} is the largest (${pctText(largest.share)}).`);
   if (latest.rank.n === 1 && !latest.rank.joint.length) {
-    const s = streakText(years, (p) => leaders.get(p.label) ?? null);
+    // The newest calendar year the latest window can follow: its own year when it ends in December.
+    const through = periodMonth(latestEnd) === 12 ? periodYear(latestEnd) : periodYear(latestEnd) - 1;
+    const s = streakText(years, (p) => leaders.get(p.label) ?? null, through);
     if (s) readsAs.push(s);
   }
-  if (ch?.tone === "up") readsAs.push(`A rising share means Korean-made goods grew faster than ${decl.otherOrigins}.`);
-  if (ch?.tone === "down") readsAs.push(`A falling share means Korean-made goods grew more slowly than ${decl.otherOrigins}.`);
+  // A share rises when Korea's imports grow faster than the rest's — or fall less: the sentence holds in a shrinking market too.
+  if (ch?.tone === "up") readsAs.push(`A rising share means imports from Korea grew faster, or fell less, than ${decl.otherImports}.`);
+  if (ch?.tone === "down") readsAs.push(`A falling share means imports from Korea grew more slowly, or fell more, than ${decl.otherImports}.`);
 
   return {
     reporter: decl.reporter,

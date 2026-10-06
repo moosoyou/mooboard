@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, importChartLayout, readout } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_MATERIALITY, pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
@@ -19,7 +19,8 @@ import { AboutLink } from "./ReferenceLinks";
  * One block per market, in a fixed order (Japan, then the EU-27): no total
  * and no ranking across markets. Hue only for movement — the change in share
  * in green or red, grey when it prints 0.0 — and Korea told apart from the two
- * grey origins by weight, never by a country colour. No blue (nothing here is
+ * grey origins by weight, and those two from each other by a dash, never by a
+ * country colour. No blue (nothing here is
  * a ticker), no amber (nothing here is a caution about a complete fact). A
  * market without a full 12 published months has no block; what the view
  * leaves out is listed once, in Reference.
@@ -144,7 +145,13 @@ function ShareChart({ m }: { m: ImportMarketView }) {
       </p>
       <div ref={ref} className="w-full" style={{ height: CHART_H }} onMouseLeave={() => setHoverAt(null)}>
         {geo && (
-          <svg width={geo.w} height={geo.h} className="block overflow-visible" role="img" aria-label={`Korea's share of ${m.title.split(" · ")[0]} imports by calendar year, and the latest 12 months`}>
+          <svg
+            width={geo.w}
+            height={geo.h}
+            className="block overflow-visible"
+            role="img"
+            aria-label={`Korea's share of ${m.title.split(" · ")[0]} beauty and skin-care imports by calendar year, and the latest 12 months`}
+          >
             {geo.ticks.map((t) => (
               <g key={t.text}>
                 <line x1={geo.padL} x2={geo.plotR} y1={t.y} y2={t.y} stroke="var(--chart-grid)" strokeWidth={1} />
@@ -155,7 +162,16 @@ function ShareChart({ m }: { m: ImportMarketView }) {
             ))}
             {at && <line x1={at.x} x2={at.x} y1={geo.top} y2={geo.bottom} className="stroke-border-strong" strokeWidth={1} />}
             {geo.others.map((d, k) => (
-              <path key={k} d={d} fill="none" className={k === 0 ? "stroke-text-dim" : "stroke-text-faint"} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+              <path
+                key={k}
+                d={d}
+                fill="none"
+                className={k === 0 ? "stroke-text-dim" : "stroke-text-faint"}
+                strokeWidth={1.5}
+                strokeDasharray={k === 0 ? undefined : OTHER_DASH}
+                strokeLinejoin="round"
+                strokeLinecap={k === 0 ? "round" : "butt"}
+              />
             ))}
             <path d={geo.korea} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {geo.points
@@ -178,6 +194,18 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                   <circle cx={p.x} cy={geo.y(p.point.korea)} r={3.75} className="fill-panel stroke-text" strokeWidth={1.75} />
                 </g>
               ))}
+            {geo.endLabels.map((l) => (
+              <line
+                key={`s${l.tone}`}
+                x1={l.swatchX}
+                x2={l.swatchX + l.swatchW}
+                y1={l.y}
+                y2={l.y}
+                className={l.tone === "korea" ? "stroke-text" : l.tone === "a" ? "stroke-text-dim" : "stroke-text-faint"}
+                strokeWidth={l.tone === "korea" ? 2 : 1.5}
+                strokeDasharray={l.tone === "b" ? OTHER_DASH : undefined}
+              />
+            ))}
             {geo.endLabels.map((l) => (
               <text
                 key={l.tone}
@@ -223,11 +251,17 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               </>
             )}
             {geo.zones.map((z) => (
-              <rect key={z.i} x={z.from} y={0} width={Math.max(1, z.to - z.from)} height={geo.h} fill="transparent" onMouseEnter={() => setHoverAt(z.i)} onClick={() => setHoverAt(z.i)} />
+              <rect key={z.i} x={z.from} y={0} width={Math.max(1, z.to - z.from)} height={geo.zoneH} fill="transparent" onMouseEnter={() => setHoverAt(z.i)} onClick={() => setHoverAt(z.i)} />
             ))}
           </svg>
         )}
       </div>
+      <p className="mt-1 flex items-center gap-1.5 text-micro text-text-faint">
+        <svg width={10} height={10} aria-hidden className="shrink-0">
+          <circle cx={5} cy={5} r={3.25} className="fill-panel stroke-text" strokeWidth={1.5} />
+        </svg>
+        <span>{windowKey(m)}</span>
+      </p>
     </div>
   );
 }
@@ -255,6 +289,9 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Threshold</b> Japan leaves out parcels of ¥200,000 or less.
+          </p>
+          <p>
+            <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it.
           </p>
           <p>
             <b className="font-medium text-text-dim">Weight</b> Japan and the EU-27 took {pctText(IMPORT_MATERIALITY.JP)} and {pctText(IMPORT_MATERIALITY.EU27)} of
