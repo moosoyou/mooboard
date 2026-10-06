@@ -164,9 +164,14 @@ export const NODES: ShelfNode[] = [
  * after they ship (planned for 2026-10-10, after clean 07:00 runs on 9 and 10
  * October). Declared, like every `since`: the collector does not read a list
  * on a day before its `since`, so the date is also the start of its 14-day
- * clock. If the ship slips past this day, move it to the first 07:20 run after
- * the ship — otherwise the days between read as not read, which over-warns
- * (the safe direction) but is not true. A list added later gets its own date.
+ * clock. A list added later gets its own date.
+ *
+ * SET IT IN THE MERGE COMMIT. If the ship slips past this day, move it to the
+ * first 07:20 run after the merge, in the merge commit itself. Otherwise the
+ * days between have no run row and count as unread, and that is not only
+ * untrue: the Categories view leaves out a row under 80% coverage, so a ship
+ * on 14 October would put every list at 11 of 14 days read (79%) and hold all
+ * of them out of the first view, for no reason in the data.
  */
 export const CATEGORY_LISTS_FROM = "2026-10-11";
 

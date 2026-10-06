@@ -29,7 +29,10 @@ export function crossBatchApplies(batch: CollectionBatch, node: { key: string })
  * just served one (2026-09-20 to 10-06), 8 banked fine. A list the 07:20 run
  * ADDS is different in kind. It puts requests on a day that already has its
  * 07:00 reads, so in a market that was blocked at 07:00 it is left unasked for
- * the rest of the day: stop when blocked, never try again around it.
+ * the rest of the day: stop when blocked, never try again around it. The same
+ * holds for a bot check met inside the 07:20 run (`blockedThisRun`): that
+ * market's later lists are not asked, so a block costs at most the one
+ * request that met it.
  *
  * A BOARD LADDER IS NEVER SKIPPED ON IT. Japan's Makeup ladder moved from the
  * end of the 07:00 run to the head of the 07:20 run for timing alone (see
@@ -45,15 +48,17 @@ export function crossBatchSkip(
   node: { key: string },
   marketplace: string,
   botChecked: BotCheckedAt0700,
+  blockedThisRun: ReadonlySet<string> = new Set(),
 ): string | null {
   if (!crossBatchApplies(batch, node)) return null;
   if (!(botChecked instanceof Set)) return "the 07:00 KST run's rows could not be read";
-  return botChecked.has(marketplace) ? "bot check in the 07:00 KST run" : null;
+  if (botChecked.has(marketplace)) return "bot check in the 07:00 KST run";
+  return blockedThisRun.has(marketplace) ? "bot check earlier in the 07:20 KST run" : null;
 }
 
 /** The markets whose 07:00 lanes the pause guard counts. Japan is not one: it
- *  is bot-checked on most days, and its own lanes are skipped by the rule
- *  above whenever it is. */
+ *  is bot-checked on most days, and any list the 07:20 run adds there is
+ *  skipped by the rule above whenever it is. */
 export const WESTERN_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
 /** Days the pause guard looks back over, today's 07:00 run included. */
 export const PAUSE_WINDOW_DAYS = 7;
@@ -75,11 +80,13 @@ export function daysBefore(date: string, days: number): string {
 }
 
 /**
- * The 07:20 run's pause guard. It adds requests to a day that already holds
- * the 07:00 reads, so when those reads are struggling it stands down rather
- * than add to the load: a lane-day counts as banked when the 07:00 run filed an
- * ok row for it; lanes are the 07:00 run's nodes × the Western markets, each
- * from its own `since`.
+ * The 07:20 run's pause guard. The lists that run adds put requests on a day
+ * that already holds the 07:00 reads, so when those reads are struggling the
+ * lists stand down rather than add to the load: a lane-day counts as banked
+ * when the 07:00 run filed an ok row for it; lanes are the 07:00 run's nodes ×
+ * the Western markets, each from its own `since`. It governs the added lists
+ * only (`crossBatchApplies`): Japan's Makeup ladder is read whatever it says,
+ * as a Western slump says nothing about Japan.
  */
 export function pauseGuard(
   rows: { captureDate: string; node: string; marketplace: string; status: string }[],

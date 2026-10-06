@@ -8,7 +8,7 @@ import {
   CATEGORY_LISTS, CATEGORY_LISTS_FROM, COLLECTED_NODES, NODES, collectedSince, nodeByKey, nodesInBatch, pagesOf,
 } from "../nodes";
 import { navChildren, TRIM_MARK, trimBestsellerPage } from "../rawPage";
-import { daysBefore, PAUSE_BELOW, pauseGuard, WESTERN_MARKETS } from "../shelfBatch";
+import { crossBatchSkip, daysBefore, PAUSE_BELOW, pauseGuard, WESTERN_MARKETS } from "../shelfBatch";
 import { validateCapture } from "../shelf";
 import { SHELF_LANES } from "../aboutData";
 
@@ -164,6 +164,21 @@ describe("collectMarket on a category list", () => {
     expect(r.capture).toMatchObject({ node: "beauty/face-sun", expectedSlots: 50 });
     expect(r.capture?.slots).toHaveLength(50);
     expect(r.capture?.slots.filter((s) => s.title)).toHaveLength(30);
+  });
+});
+
+describe("the 07:20 rule over the category lists", () => {
+  const SUN = nodeByKey("beauty/face-sun")!;
+  const MAKEUP = nodeByKey("beauty/makeup")!;
+
+  it("skips a list in a market bot-checked earlier in the 07:20 run; the 07:00 reason wins when both hold", () => {
+    expect(crossBatchSkip("b", SUN, "UK", new Set(), new Set(["UK"]))).toBe("bot check earlier in the 07:20 KST run");
+    expect(crossBatchSkip("b", SUN, "DE", new Set(), new Set(["UK"]))).toBeNull();
+    expect(crossBatchSkip("b", SUN, "UK", new Set(["UK"]), new Set(["UK"]))).toBe("bot check in the 07:00 KST run");
+  });
+
+  it("never skips Makeup, a board ladder, on either", () => {
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Set(["JP"]), new Set(["JP"]))).toBeNull();
   });
 });
 
@@ -323,25 +338,77 @@ describe("cron route — the 07:20 run with the category lists", () => {
     expect(store.putRun.mock.calls.filter(([r]) => r.node !== "beauty/makeup")).toEqual([]);
   });
 
-  it("pauses itself whole, with the reason on every lane, when the 07:00 run's Western lanes are struggling", async () => {
+  const MAKEUP_ONLY = ["co.jp 170191011 p1", "co.jp 170191011 p2"];
+  const asked = () => calls.map((u) => `${new URL(u).hostname.replace("www.amazon.", "")} ${new URL(u).pathname.split("/")[4]} p${new URL(u).searchParams.get("pg")}`);
+
+  it("stands the twelve lists down, with the reason on each, when the 07:00 run's Western lanes are struggling — and still reads Makeup", async () => {
     const rows = cleanWeek("2026-10-12");
     for (let i = 0; i < 8; i++) rows[i].status = "error";
     store.laneRunsSince.mockResolvedValue(rows);
     const body = await (await run("?batch=b")).json();
-    expect(calls).toEqual([]);
+    // A Western slump says nothing about Japan: the board's Makeup ladder is
+    // read as it always was.
+    expect(asked()).toEqual(MAKEUP_ONLY);
     expect(body.paused).toBe("the 07:00 KST run banked 62 of 70 Western lane-days over the last 7 days, under 90%");
-    const read = body.lanes.filter((l: { status: string }) => l.status !== "not_configured");
-    expect(read).toHaveLength(13);
-    for (const l of read) expect(l).toMatchObject({ status: "skipped", reason: body.paused });
-    expect(store.putRun).toHaveBeenCalledTimes(13);
+    const skipped = body.lanes.filter((l: { status: string }) => l.status === "skipped");
+    expect(skipped).toHaveLength(12);
+    for (const l of skipped) expect(l).toMatchObject({ reason: body.paused });
+    expect(skipped.some((l: { node: string }) => l.node === "beauty/makeup")).toBe(false);
+    expect(store.putRun.mock.calls.filter(([r]) => r.error === `skipped: ${body.paused}`)).toHaveLength(12);
     expect(store.laneRunsSince).toHaveBeenCalledWith(["beauty", "beauty/face"], ["US", "UK", "DE", "FR", "ES"], "2026-10-06");
   });
 
-  it("pauses when the 07:00 lane rows cannot be read", async () => {
+  it("stands the lists down when the 07:00 lane rows cannot be read — and still reads Makeup", async () => {
     store.laneRunsSince.mockRejectedValue(new Error("kb_run lane read failed: timeout"));
     const body = await (await run("?batch=b")).json();
-    expect(calls).toEqual([]);
+    expect(asked()).toEqual(MAKEUP_ONLY);
     expect(body.paused).toMatch(/could not be read/);
+  });
+
+  it("reads Makeup on a morning Japan was bot-checked at 07:00, and the lists as usual", async () => {
+    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
+    const body = await (await run("?batch=b")).json();
+    expect(asked().slice(0, 2)).toEqual(MAKEUP_ONLY);
+    expect(asked()).toHaveLength(14);
+    expect(body.lanes.filter((l: { status: string }) => l.status === "skipped")).toEqual([]);
+  });
+
+  it("a bot check met in the 07:20 run stops that market's later lists, and only that market's", async () => {
+    const bot = read("botcheck-FR-beauty-2026-09-27-p1.html");
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      // UK's face sun care list — the run's first UK request — is the bot check.
+      return new Response(url.includes("2805370031") ? bot : PAGE, { status: 200 });
+    });
+    const body = await (await run("?batch=b")).json();
+    expect(asked()).toEqual([
+      "co.jp 170191011 p1", "co.jp 170191011 p2",
+      "co.uk 2805370031 p1", "de 591316031 p1", "es 6398007031 p1",
+      "de 2987387031 p1", "es 20623706031 p1",
+      "com 11062031 p1",
+      "com 11061301 p1", "de 2987384031 p1", "fr 2953196031 p1", "es 6397971031 p1",
+    ]);
+    const uk = body.lanes.filter((l: { marketplace: string; status: string }) => l.marketplace === "UK" && l.status !== "not_configured");
+    expect(uk).toEqual([
+      expect.objectContaining({ node: "beauty/face-sun", status: "bot_check", error: "bot_check p1" }),
+      expect.objectContaining({ node: "beauty/face-treatments", status: "skipped", reason: "bot check earlier in the 07:20 KST run" }),
+      expect.objectContaining({ node: "beauty/face-moisturisers", status: "skipped", reason: "bot check earlier in the 07:20 KST run" }),
+    ]);
+    expect(store.putRun).toHaveBeenCalledWith(
+      expect.objectContaining({ node: "beauty/face-moisturisers", marketplace: "UK", error: "skipped: bot check earlier in the 07:20 KST run" }),
+    );
+    expect(body.banked).toBe(9);
+  });
+
+  it("a run with no added list (?node=beauty/makeup) asks none of the 07:00 questions", async () => {
+    store.botCheckedMarkets.mockRejectedValue(new Error("must not be read"));
+    store.laneRunsSince.mockRejectedValue(new Error("must not be read"));
+    const body = await (await run("?node=beauty/makeup")).json();
+    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(store.laneRunsSince).not.toHaveBeenCalled();
+    expect(asked()).toEqual(MAKEUP_ONLY);
+    expect(body.paused).toBeUndefined();
+    expect(body.botCheckReadError).toBeUndefined();
   });
 
   it("skips only the bot-checked market's lists, and still reads the rest", async () => {
