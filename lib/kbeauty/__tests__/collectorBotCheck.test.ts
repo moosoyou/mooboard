@@ -4,8 +4,8 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { botCheckError, collectMarket, isBotCheck, MARKETS, parsePage } from "../collector";
-import { BATCH_SCHEDULE, NODES, nodeByKey, nodesInBatch, readTimeOf } from "../nodes";
-import { crossBatchSkip } from "../shelfBatch";
+import { BATCH_SCHEDULE, isBoardLadder, NODES, nodeByKey, nodesInBatch, readTimeOf } from "../nodes";
+import { crossBatchApplies, crossBatchSkip } from "../shelfBatch";
 import { ABOUT_THE_DATA } from "../aboutData";
 
 /**
@@ -137,7 +137,7 @@ describe("collectMarket — the two pages are read one after the other", () => {
     expect(r.pages).toEqual([{ page: 1, html: bot }]);
   });
 
-  it.each([403, 429, 503])("HTTP %i with no bot check is not retried (and nothing is banked from it)", async (status) => {
+  it.each([403, 429, 503])("a page-1 HTTP %i with no bot check is not retried, and ends the lane: page 2 is never asked for", async (status) => {
     const calls: number[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       const pg = pageOf(url);
@@ -145,13 +145,49 @@ describe("collectMarket — the two pages are read one after the other", () => {
       return pg === 1 ? respond("Service Unavailable", status) : respond(ladderPage(51));
     });
     const r = await collectMarket(US, "2026-10-07", 5_000, ROOT);
-    // One request for page 1 — never a second — and page 2 is still read: a
-    // status is not a bot check, and the plan stops a lane only on the page.
-    expect(calls).toEqual([1, 2]);
+    // One request, for page 1. The status said "stop asking", and without
+    // page 1 no page 2 could have made the ladder whole.
+    expect(calls).toEqual([1]);
+    expect(r.capture).toBeNull();
+    // A status is not a bot check: the run row is not "bot_check p1", so the
+    // 07:20 rule does not read it as one.
     expect(r.botCheck).toBeUndefined();
-    expect(r.error).toMatch(/^short_ladder: 50\/100/);
+    expect(r.error).toMatch(/^empty: /);
     expect(r.error).toContain(`page 1: attempt 1: HTTP ${status}`);
-    expect(r.pages.map((p) => p.page)).toEqual([2]);
+    expect(r.error).toContain(`page 2 not asked after HTTP ${status}`);
+    expect(r.pages).toEqual([]);
+  });
+
+  it("a page-2 HTTP 503 is not retried; page 1 is kept and nothing more is asked", async () => {
+    const calls: number[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const pg = pageOf(url);
+      calls.push(pg);
+      return pg === 1 ? respond(ladderPage(1)) : respond("Service Unavailable", 503);
+    });
+    const r = await collectMarket(US, "2026-10-07", 5_000, ROOT);
+    expect(calls).toEqual([1, 2]);
+    expect(r.error).toMatch(/^short_ladder: 50\/100/);
+    expect(r.error).toContain("page 2: attempt 1: HTTP 503");
+    expect(r.error).not.toContain("not asked");
+    expect(r.pages.map((p) => p.page)).toEqual([1]);
+  });
+
+  it("a bot check on a retry ends the lane as the bot check, even after a short page (accepted: see collector.ts)", async () => {
+    vi.useFakeTimers();
+    const bot = read("botcheck-JP-face-2026-10-06-p1.html");
+    const calls: number[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(pageOf(url));
+      return respond(calls.length === 1 ? ladderPage(1, 49) : bot);
+    });
+    const p = collectMarket(JP, "2026-10-07", 5_000, ROOT, Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    const r = await p;
+    expect(calls).toEqual([1, 1]);
+    expect(r.capture).toBeNull();
+    expect(r.error).toBe("bot_check p1");
+    expect(r.attempts).toBe(2);
   });
 
   it("the empty best-seller page is still retried — up to three attempts — because a retry recovers it", async () => {
@@ -174,22 +210,40 @@ describe("collectMarket — the two pages are read one after the other", () => {
   });
 });
 
-describe("the 07:20 run skips a market bot-checked at 07:00", () => {
+describe("the 07:20 run skips a list it adds in a market bot-checked at 07:00", () => {
+  // A list the 07:20 run would add to the day — not a board ladder. Phase 0
+  // has none yet; the category lists are the first.
+  const ADDED = { key: "beauty/face-sun" };
+  const MAKEUP = nodeByKey("beauty/makeup")!;
+
   it("never applies inside the 07:00 run", () => {
-    expect(crossBatchSkip("a", "JP", new Set(["JP"]))).toBeNull();
-    expect(crossBatchSkip("a", "JP", { unreadable: "timeout" })).toBeNull();
+    for (const n of [ROOT, ADDED]) {
+      expect(crossBatchApplies("a", n)).toBe(false);
+      expect(crossBatchSkip("a", n, "JP", new Set(["JP"]))).toBeNull();
+      expect(crossBatchSkip("a", n, "JP", { unreadable: "timeout" })).toBeNull();
+    }
   });
 
-  it("skips exactly the markets that served one at 07:00", () => {
+  it("skips an added list in exactly the markets that served one at 07:00", () => {
     const blocked = new Set(["JP", "DE"]);
-    expect(crossBatchSkip("b", "JP", blocked)).toBe("bot check in the 07:00 KST run");
-    expect(crossBatchSkip("b", "DE", blocked)).toBe("bot check in the 07:00 KST run");
-    expect(crossBatchSkip("b", "US", blocked)).toBeNull();
-    expect(crossBatchSkip("b", "JP", new Set())).toBeNull();
+    expect(crossBatchApplies("b", ADDED)).toBe(true);
+    expect(crossBatchSkip("b", ADDED, "JP", blocked)).toBe("bot check in the 07:00 KST run");
+    expect(crossBatchSkip("b", ADDED, "DE", blocked)).toBe("bot check in the 07:00 KST run");
+    expect(crossBatchSkip("b", ADDED, "US", blocked)).toBeNull();
+    expect(crossBatchSkip("b", ADDED, "JP", new Set())).toBeNull();
   });
 
-  it("asks nobody when the 07:00 rows could not be read", () => {
-    for (const m of MARKETS) expect(crossBatchSkip("b", m.marketplace, { unreadable: "kb_run read failed" })).toBe("the 07:00 KST run's rows could not be read");
+  it("asks no added list when the 07:00 rows could not be read", () => {
+    for (const m of MARKETS) expect(crossBatchSkip("b", ADDED, m.marketplace, { unreadable: "kb_run read failed" })).toBe("the 07:00 KST run's rows could not be read");
+  });
+
+  it("never skips a board ladder: Japan's Makeup is read at 07:20 whatever 07:00 met, as it was inside that run", () => {
+    expect(isBoardLadder(MAKEUP.key)).toBe(true);
+    expect(isBoardLadder(ADDED.key)).toBe(false);
+    expect(crossBatchApplies("b", MAKEUP)).toBe(false);
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Set(["JP"]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", { unreadable: "kb_run read failed" })).toBeNull();
+    for (const n of NODES) expect(crossBatchApplies("b", n)).toBe(false);
   });
 });
 
@@ -255,37 +309,30 @@ describe("cron route — batches and bot checks", () => {
     vi.unstubAllGlobals();
   });
 
-  it("the 07:20 run asks Japan nothing after a 07:00 bot check there, and records why", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
-    const res = await run("?batch=b");
-    const body = await res.json();
-    expect(res.status).toBe(200);
-    expect(store.botCheckedMarkets).toHaveBeenCalledWith(expect.any(String), ["beauty", "beauty/face"]);
-    expect(calls.filter((u) => u.includes("amazon.co.jp"))).toEqual([]);
-    expect(body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty/makeup" && l.marketplace === "JP")).toMatchObject({
-      status: "skipped",
-      reason: "bot check in the 07:00 KST run",
-    });
-    expect(store.putRun).toHaveBeenCalledWith(expect.objectContaining({ node: "beauty/makeup", marketplace: "JP", status: "error", error: "skipped: bot check in the 07:00 KST run" }));
-  });
+  const MAKEUP_PAGES = [
+    "www.amazon.co.jp /gp/bestsellers/beauty/170191011/ 1",
+    "www.amazon.co.jp /gp/bestsellers/beauty/170191011/ 2",
+  ];
+  const fetched = () => calls.map((u) => `${new URL(u).hostname} ${new URL(u).pathname} ${pageOf(u)}`);
 
-  it("the 07:20 run reads Japan's Makeup ladder when 07:00 was clean", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set(["DE"]));
+  it("the 07:20 run reads Japan's Makeup ladder, page 1 then page 2, and banks it", async () => {
     const body = await (await run("?batch=b")).json();
-    expect(calls.map((u) => `${new URL(u).hostname} ${new URL(u).pathname} ${pageOf(u)}`)).toEqual([
-      "www.amazon.co.jp /gp/bestsellers/beauty/170191011/ 1",
-      "www.amazon.co.jp /gp/bestsellers/beauty/170191011/ 2",
-    ]);
+    expect(fetched()).toEqual(MAKEUP_PAGES);
     expect(body.batch).toBe("b");
     expect(body.banked).toBe(1);
   });
 
-  it("the 07:20 run asks nobody when the 07:00 rows cannot be read", async () => {
-    store.botCheckedMarkets.mockRejectedValue(new Error("kb_run bot-check read failed: timeout"));
+  it("…even on a morning Japan was bot-checked at 07:00: a board ladder is not skipped, so the 07:00 rows are not even read", async () => {
+    // Were they read, they would say Japan; and were the read to fail, the
+    // run must still not go dark. Neither question is asked of a run whose
+    // only lane is a board ladder.
+    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
     const body = await (await run("?batch=b")).json();
-    expect(calls).toEqual([]);
-    expect(body.botCheckReadError).toContain("timeout");
-    expect(body.lanes.every((l: { status: string }) => l.status === "skipped" || l.status === "not_configured")).toBe(true);
+    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(fetched()).toEqual(MAKEUP_PAGES);
+    expect(body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty/makeup" && l.marketplace === "JP")).toMatchObject({ status: "ok" });
+    expect(body.botCheckReadError).toBeUndefined();
+    expect(store.putRun).not.toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/^skipped/) }));
   });
 
   it("the 07:00 run never consults the rule, never reads Makeup, and records a bot check as bot_check p1 with the page whole", async () => {
@@ -311,10 +358,9 @@ describe("cron route — batches and bot checks", () => {
     expect(calls).toEqual([]);
   });
 
-  it("?node= runs that node in its own batch, so the 07:20 rule still applies to it", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
+  it("?node= runs that node in its own batch", async () => {
     const body = await (await run("?node=beauty/makeup")).json();
     expect(body.batch).toBe("b");
-    expect(calls).toEqual([]);
+    expect(fetched()).toEqual(MAKEUP_PAGES);
   });
 });

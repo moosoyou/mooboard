@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
 import { nodeByKey, nodesInBatch, type CollectionBatch } from "@/lib/kbeauty/nodes";
-import { crossBatchSkip, type BotCheckedAt0700 } from "@/lib/kbeauty/shelfBatch";
+import { crossBatchApplies, crossBatchSkip, type BotCheckedAt0700 } from "@/lib/kbeauty/shelfBatch";
 import { botCheckedMarkets, putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
 import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
 
@@ -71,12 +71,14 @@ function captureDate(): string {
  * misconfigured store into a green run: if no lane banked and at least one
  * failed in the store, the response is a 500 with the same summary.
  *
- * A BOT CHECK STOPS THE LANE, and at 07:20 the market. A lane Amazon answered
- * with its bot check is recorded as "bot_check p1"/"bot_check p2" with the
- * page kept whole. The 07:20 run then reads the day's 07:00 run rows and does
- * not ask that marketplace anything: each lane it would have read is recorded
- * as skipped, with the reason, so the day reads as not collected rather than
- * as missing.
+ * A BOT CHECK STOPS THE LANE, and at 07:20 the lists that run adds. A lane
+ * Amazon answered with its bot check is recorded as "bot_check p1"/
+ * "bot_check p2" with the page kept whole. When the 07:20 run holds a list it
+ * adds to the day (`crossBatchApplies`), it reads the day's 07:00 run rows and
+ * does not ask such a list in that marketplace: each lane it would have read
+ * is recorded as skipped, with the reason, so the day reads as not collected
+ * rather than as missing. A board ladder — Japan's Makeup, today the 07:20
+ * run's only lane — is read whatever 07:00 met, as it was inside that run.
  *
  * Nothing derived is stored. Brand attribution and every roll-up happen at read
  * time against the live universe map, so adding a brand later retro-fits the
@@ -113,11 +115,12 @@ export async function GET(req: NextRequest) {
   let banked = 0;
   let dark = 0;
 
-  // The 07:20 run asks nothing of a market Amazon bot-checked at 07:00 today.
-  // A read that fails leaves the question open, and an open question is
-  // answered by not asking: every market is skipped, with that reason.
+  // A list the 07:20 run adds is not asked in a market Amazon bot-checked at
+  // 07:00 today. A read that fails leaves the question open, and an open
+  // question is answered by not asking: every such list is skipped, with that
+  // reason. A run with no such list has no question to ask.
   let botChecked: BotCheckedAt0700 = new Set();
-  if (batch === "b") {
+  if (nodes.some((n) => crossBatchApplies(batch, n))) {
     try {
       botChecked = await botCheckedMarkets(date, nodesInBatch("a").map((n) => n.key));
     } catch (e) {
@@ -132,7 +135,7 @@ export async function GET(req: NextRequest) {
         summary.push({ ...lane, status: "not_configured" });
         continue;
       }
-      const skip = crossBatchSkip(batch, cfg.marketplace, botChecked);
+      const skip = crossBatchSkip(batch, node, cfg.marketplace, botChecked);
       if (skip) {
         const row: Record<string, unknown> = { ...lane, status: "skipped", reason: skip };
         if (!dry && elapsed() < HARD_STOP_MS) {
