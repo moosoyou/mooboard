@@ -172,13 +172,13 @@ describe("the 07:20 rule over the category lists", () => {
   const MAKEUP = nodeByKey("beauty/makeup")!;
 
   it("skips a list in a market bot-checked earlier in the 07:20 run; the 07:00 reason wins when both hold", () => {
-    expect(crossBatchSkip("b", SUN, "UK", new Set(), new Set(["UK"]))).toBe("bot check earlier in the 07:20 KST run");
-    expect(crossBatchSkip("b", SUN, "DE", new Set(), new Set(["UK"]))).toBeNull();
-    expect(crossBatchSkip("b", SUN, "UK", new Set(["UK"]), new Set(["UK"]))).toBe("bot check in the 07:00 KST run");
+    expect(crossBatchSkip("b", SUN, "UK", new Map(), new Set(["UK"]))).toBe("bot check earlier in the 07:20 KST run");
+    expect(crossBatchSkip("b", SUN, "DE", new Map(), new Set(["UK"]))).toBeNull();
+    expect(crossBatchSkip("b", SUN, "UK", new Map([["UK", "bot check"]]), new Set(["UK"]))).toBe("bot check in the 07:00 KST run");
   });
 
   it("never skips Makeup, a board ladder, on either", () => {
-    expect(crossBatchSkip("b", MAKEUP, "JP", new Set(["JP"]), new Set(["JP"]))).toBeNull();
+    expect(crossBatchSkip("b", MAKEUP, "JP", new Map([["JP", "bot check"]]), new Set(["JP"]))).toBeNull();
   });
 });
 
@@ -225,7 +225,7 @@ describe("the 07:20 run's pause guard", () => {
 const store = vi.hoisted(() => ({
   putCapture: vi.fn(),
   putRun: vi.fn(),
-  botCheckedMarkets: vi.fn(),
+  refusedMarkets: vi.fn(),
   laneRunsSince: vi.fn(),
   getHistory: vi.fn(),
 }));
@@ -254,7 +254,7 @@ describe("cron route — the 07:20 run with the category lists", () => {
     for (const f of [...Object.values(store), ...Object.values(raw)]) f.mockReset();
     store.putCapture.mockResolvedValue({});
     store.putRun.mockResolvedValue({});
-    store.botCheckedMarkets.mockResolvedValue(new Set());
+    store.refusedMarkets.mockResolvedValue(new Map());
     store.laneRunsSince.mockResolvedValue(cleanWeek("2026-10-12"));
     raw.putRawPages.mockImplementation(async (_n: string, _m: string, _d: string, pages: unknown[]) => ({ stored: pages.length }));
     calls.length = 0;
@@ -286,7 +286,7 @@ describe("cron route — the 07:20 run with the category lists", () => {
   });
 
   it("keeps the category lists' titles out of the shared ASIN cache, and the broad lists' in it", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set());
+    store.refusedMarkets.mockResolvedValue(new Map());
     let pg = 0;
     vi.stubGlobal("fetch", async (url: string) => {
       calls.push(url);
@@ -366,7 +366,7 @@ describe("cron route — the 07:20 run with the category lists", () => {
   });
 
   it("reads Makeup on a morning Japan was bot-checked at 07:00, and the lists as usual", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set(["JP"]));
+    store.refusedMarkets.mockResolvedValue(new Map([["JP", "bot check"]]));
     const body = await (await run("?batch=b")).json();
     expect(asked().slice(0, 2)).toEqual(MAKEUP_ONLY);
     expect(asked()).toHaveLength(14);
@@ -401,18 +401,18 @@ describe("cron route — the 07:20 run with the category lists", () => {
   });
 
   it("a run with no added list (?node=beauty/makeup) asks none of the 07:00 questions", async () => {
-    store.botCheckedMarkets.mockRejectedValue(new Error("must not be read"));
+    store.refusedMarkets.mockRejectedValue(new Error("must not be read"));
     store.laneRunsSince.mockRejectedValue(new Error("must not be read"));
     const body = await (await run("?node=beauty/makeup")).json();
-    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(store.refusedMarkets).not.toHaveBeenCalled();
     expect(store.laneRunsSince).not.toHaveBeenCalled();
     expect(asked()).toEqual(MAKEUP_ONLY);
     expect(body.paused).toBeUndefined();
-    expect(body.botCheckReadError).toBeUndefined();
+    expect(body.refusalReadError).toBeUndefined();
   });
 
   it("skips only the bot-checked market's lists, and still reads the rest", async () => {
-    store.botCheckedMarkets.mockResolvedValue(new Set(["DE"]));
+    store.refusedMarkets.mockResolvedValue(new Map([["DE", "bot check"]]));
     const body = await (await run("?batch=b")).json();
     expect(calls.some((u) => u.includes("amazon.de"))).toBe(false);
     expect(calls.filter((u) => !u.includes("amazon.co.jp"))).toHaveLength(9);
@@ -424,7 +424,7 @@ describe("cron route — the 07:20 run with the category lists", () => {
   it("the 07:00 run is unchanged: Beauty and Facial skin care, no list, no 07:20 reads", async () => {
     await run("");
     expect(store.laneRunsSince).not.toHaveBeenCalled();
-    expect(store.botCheckedMarkets).not.toHaveBeenCalled();
+    expect(store.refusedMarkets).not.toHaveBeenCalled();
     const ids = new Set(calls.map((u) => new URL(u).pathname));
     for (const l of SITE_LISTS) expect([...ids].some((p) => p.includes(l.id))).toBe(false);
     expect(calls).toHaveLength(24);

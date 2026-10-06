@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
 import { collectedSince, nodeByKey, nodesInBatch, type CollectionBatch, type ShelfNode } from "@/lib/kbeauty/nodes";
 import {
-  crossBatchApplies, crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type BotCheckedAt0700,
+  crossBatchApplies, crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type RefusedAt0700,
 } from "@/lib/kbeauty/shelfBatch";
-import { botCheckedMarkets, laneRunsSince, putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
+import { laneRunsSince, putCapture, putRun, refusedMarkets } from "@/lib/kbeauty/shelfStore.supabase";
 import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
 import { trimBestsellerPage } from "@/lib/kbeauty/rawPage";
 
@@ -79,19 +79,20 @@ function captureDate(): string {
  * misconfigured store into a green run: if no lane banked and at least one
  * failed in the store, the response is a 500 with the same summary.
  *
- * A BOT CHECK STOPS THE LANE, and at 07:20 the lists that run adds. A lane
+ * A REFUSAL STOPS THE LANE, and at 07:20 the lists that run adds. A lane
  * Amazon answered with its bot check is recorded as "bot_check p1"/
- * "bot_check p2" with the page kept whole. When the 07:20 run holds a list it
- * adds to the day (`crossBatchApplies`: the category lists), it reads the
- * day's 07:00 run rows and does not ask such a list in that marketplace: each
- * lane it would have read is recorded as skipped, with the reason, so the day
- * reads as not collected rather than as missing. A board ladder — Japan's
- * Makeup, first in the 07:20 run — is read whatever 07:00 met, as it was
- * inside that run. A bot check met inside the 07:20 run stops that market's
- * later lists the same way ("bot check earlier in the 07:20 KST run"). And the
- * 07:20 run stands its lists down whole while the 07:00 run's Western lanes
- * bank under 90% of their lane-days over a week (`pauseGuard`) — the lists,
- * not Makeup: a Western slump says nothing about Japan.
+ * "bot_check p2" with the page kept whole; one it answered with a plain HTTP
+ * 403, 429 or 503 as "stopped p1: HTTP 503". When the 07:20 run holds a list
+ * it adds to the day (`crossBatchApplies`: the category lists), it reads the
+ * day's 07:00 run rows and does not ask such a list in a marketplace refused
+ * either way: each lane it would have read is recorded as skipped, with the
+ * reason, so the day reads as not collected rather than as missing. A board
+ * ladder — Japan's Makeup, first in the 07:20 run — is read whatever 07:00
+ * met, as it was inside that run. A bot check met inside the 07:20 run stops
+ * that market's later lists the same way ("bot check earlier in the 07:20 KST
+ * run"). And the 07:20 run stands its lists down whole while the 07:00 run's
+ * Western lanes bank under 90% of their lane-days over a week (`pauseGuard`) —
+ * the lists, not Makeup: a Western slump says nothing about Japan.
  *
  * A LIST IS NOT READ BEFORE ITS `since`: the declared first day of a category
  * list is also the day its collection begins, so its 14-day clock and its
@@ -138,23 +139,24 @@ export async function GET(req: NextRequest) {
   let banked = 0;
   let dark = 0;
 
-  // A list the 07:20 run adds is not asked in a market Amazon bot-checked at
-  // 07:00 today or earlier in this run, and none is asked while the 07:00
-  // run is struggling. A read that fails leaves the question open, and an
-  // open question is answered by not asking: every such list is skipped, with
+  // A list the 07:20 run adds is not asked in a market Amazon refused at
+  // 07:00 today (its bot check, or an HTTP 403/429/503) or bot-checked
+  // earlier in this run, and none is asked while the 07:00 run is
+  // struggling. A read that fails leaves the question open, and an open
+  // question is answered by not asking: every such list is skipped, with
   // that reason. Japan's Makeup ladder is a board ladder, not an added list:
   // none of this governs it, and a run with no added list asks none of it.
-  let botChecked: BotCheckedAt0700 = new Set();
+  let refused: RefusedAt0700 = new Map();
   let paused: string | null = null;
   let pauseRead: { banked: number; expected: number } | undefined;
   const blockedThisRun = new Set<string>();
   if (nodes.some((n) => crossBatchApplies(batch, n))) {
     const aNodes = nodesInBatch("a");
     const [checked, runs] = await Promise.allSettled([
-      botCheckedMarkets(date, aNodes.map((n) => n.key)),
+      refusedMarkets(date, aNodes.map((n) => n.key)),
       laneRunsSince(aNodes.map((n) => n.key), [...WESTERN_MARKETS], daysBefore(date, PAUSE_WINDOW_DAYS - 1)),
     ]);
-    botChecked = checked.status === "fulfilled" ? checked.value : { unreadable: String(checked.reason) };
+    refused = checked.status === "fulfilled" ? checked.value : { unreadable: String(checked.reason) };
     if (runs.status === "rejected") paused = `the 07:00 KST run's lane rows could not be read (${String(runs.reason)})`;
     else {
       const lanes = aNodes.flatMap((n) =>
@@ -178,7 +180,7 @@ export async function GET(req: NextRequest) {
         summary.push({ ...lane, status: "not_started", since });
         continue;
       }
-      const skip = (crossBatchApplies(batch, node) ? paused : null) ?? crossBatchSkip(batch, node, cfg.marketplace, botChecked, blockedThisRun);
+      const skip = (crossBatchApplies(batch, node) ? paused : null) ?? crossBatchSkip(batch, node, cfg.marketplace, refused, blockedThisRun);
       if (skip) {
         const row: Record<string, unknown> = { ...lane, status: "skipped", reason: skip };
         if (!dry && elapsed() < HARD_STOP_MS) {
@@ -227,7 +229,7 @@ export async function GET(req: NextRequest) {
         // that reason, never "not configured".
         dark += 1;
         const row: Record<string, unknown> = {
-          ...lane, status: result.botCheck != null ? "bot_check" : "error", error: result.error, attempts: result.attempts,
+          ...lane, status: result.botCheck != null ? "bot_check" : result.stopped ? "stopped" : "error", error: result.error, attempts: result.attempts,
         };
         if (dry) {
           summary.push(row);
@@ -302,7 +304,7 @@ export async function GET(req: NextRequest) {
   const storeFailed = summary.some((r) => r.status === "store_error");
   const body = {
     ok: dry || banked > 0 || !storeFailed, dry, batch, date, banked, dark, elapsedMs: elapsed(),
-    ...("unreadable" in botChecked ? { botCheckReadError: botChecked.unreadable } : {}),
+    ...("unreadable" in refused ? { refusalReadError: refused.unreadable } : {}),
     ...(pauseRead ? { westernLaneDays0700: pauseRead } : {}),
     ...(paused ? { paused } : {}),
     lanes: summary,

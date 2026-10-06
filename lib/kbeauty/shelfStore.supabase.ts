@@ -3,7 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
-import { BOT_CHECK_ERROR_PREFIX, DEPTH, NODE } from "./collector";
+import { DEPTH, NODE, refusalsByMarket } from "./collector";
 import { MARKETS } from "./marketplaces";
 import { NODES, nodeByKey } from "./nodes";
 import { MAX_PAGES, PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
@@ -198,22 +198,25 @@ export async function putRun(run: ShelfRun): Promise<{ note?: string }> {
 }
 
 /**
- * Marketplaces whose lanes on `nodes` were recorded as Amazon's bot check on
- * `date` ("bot_check p1"/"bot_check p2" — see `botCheckError`). The 07:20 run
- * reads this for the 07:00 run's nodes and asks those markets nothing more
- * that day. Throws on a failed read: the caller decides what an unanswered
- * question means, and must not mistake it for "no bot checks".
+ * Marketplaces whose lanes on `nodes` Amazon refused on `date`, each with what
+ * it refused them with: its bot check ("bot_check p1"/"bot_check p2") or an
+ * HTTP 403, 429 or 503 ("stopped p1: HTTP 503") — see `refusalOf`. The 07:20
+ * run reads this for the 07:00 run's nodes and asks those markets no list it
+ * adds that day. Every failed row of the day is read (a dozen at most) and
+ * classified here rather than in the filter, so the row formats live in one
+ * place. Throws on a failed read: the caller decides what an unanswered
+ * question means, and must not mistake it for "no refusals".
  */
-export async function botCheckedMarkets(date: string, nodes: string[]): Promise<Set<string>> {
+export async function refusedMarkets(date: string, nodes: string[]): Promise<Map<string, string>> {
   const { data, error } = await db()
     .from("kb_run")
-    .select("marketplace")
+    .select("marketplace,error")
     .eq("capture_date", date)
     .in("node", nodes)
-    .like("error", `${BOT_CHECK_ERROR_PREFIX}%`)
+    .eq("status", "error")
     .limit(PAGE_SIZE);
-  if (error) throw new Error(`kb_run bot-check read failed: ${error.message}`);
-  return new Set(((data ?? []) as { marketplace: string }[]).map((r) => r.marketplace));
+  if (error) throw new Error(`kb_run refusal read failed: ${error.message}`);
+  return refusalsByMarket((data ?? []) as { marketplace: string; error: string | null }[]);
 }
 
 /**
@@ -221,7 +224,7 @@ export async function botCheckedMarkets(date: string, nodes: string[]): Promise<
  * 07:20 run's pause guard counts the 07:00 run's banked lane-days from these.
  * A handful of rows a day; bounded by PostgREST's 1,000-row ceiling, which a
  * week of the 07:00 run's ten Western lanes is far inside. Throws on a failed
- * read, like `botCheckedMarkets`.
+ * read, like `refusedMarkets`.
  */
 export async function laneRunsSince(
   nodes: string[],

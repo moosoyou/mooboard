@@ -39,8 +39,9 @@
  *       07:00 run's admission gate can never be the thing that skips it now
  *       that a lane's two pages are read one after the other.
  *
- * A list the 07:20 run ADDS to the day is not asked in a marketplace that
- * served Amazon's bot check at 07:00 that day (`crossBatchSkip`, shelfBatch.ts).
+ * A list the 07:20 run ADDS to the day is not asked in a marketplace Amazon
+ * refused at 07:00 that day — its bot check, or an HTTP 403, 429 or 503
+ * (`crossBatchSkip`, shelfBatch.ts).
  * A board ladder never is: Japan's Makeup ladder is read at 07:20 whatever the
  * 07:00 run met, exactly as it was read inside that run, right after the same
  * Japanese lanes, before it moved. Nor does the rule apply inside the 07:00
@@ -254,7 +255,7 @@ export function nodeByKey(key: string): ShelfNode | undefined {
 }
 
 /** True for a ladder the board reads — one of NODES, a broad list. The 07:20
- *  run's bot-check rule never skips one (see `crossBatchSkip`). */
+ *  run's refusal rule never skips one (see `crossBatchSkip`). */
 export function isBoardLadder(key: string): boolean {
   return NODES.some((n) => n.key === key);
 }
