@@ -3,7 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
-import { DEPTH, NODE } from "./collector";
+import { BOT_CHECK_ERROR_PREFIX, DEPTH, NODE } from "./collector";
 import { MARKETS } from "./marketplaces";
 import { MAX_PAGES, PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
 
@@ -183,6 +183,25 @@ export async function putRun(run: ShelfRun): Promise<{ note?: string }> {
     return { note: "kb_run row written without a node column (pre-migration)" };
   }
   throw new Error(`kb_run insert failed: ${error.message}`);
+}
+
+/**
+ * Marketplaces whose lanes on `nodes` were recorded as Amazon's bot check on
+ * `date` ("bot_check p1"/"bot_check p2" — see `botCheckError`). The 07:20 run
+ * reads this for the 07:00 run's nodes and asks those markets nothing more
+ * that day. Throws on a failed read: the caller decides what an unanswered
+ * question means, and must not mistake it for "no bot checks".
+ */
+export async function botCheckedMarkets(date: string, nodes: string[]): Promise<Set<string>> {
+  const { data, error } = await db()
+    .from("kb_run")
+    .select("marketplace")
+    .eq("capture_date", date)
+    .in("node", nodes)
+    .like("error", `${BOT_CHECK_ERROR_PREFIX}%`)
+    .limit(PAGE_SIZE);
+  if (error) throw new Error(`kb_run bot-check read failed: ${error.message}`);
+  return new Set(((data ?? []) as { marketplace: string }[]).map((r) => r.marketplace));
 }
 
 /** The most recent N distinct capture dates that were banked for a marketplace. */

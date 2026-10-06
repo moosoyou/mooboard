@@ -8,7 +8,7 @@ import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS } from "./marketplaces";
-import { NODES } from "./nodes";
+import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
@@ -104,6 +104,15 @@ export const HISTORY_LINK_CLASSES: readonly { id: "shipment" | "market" | "proxy
   { id: "none", text: "No export comparison." },
 ];
 
+/** "07:00 KST (Makeup in JP at 07:20 KST)" — each read time, from the nodes' batches. */
+function readTimesSentence(): string {
+  const name = (label: string) => label.split("·")[0].trim();
+  const later = NODES.filter((n) => n.batch !== "a").map(
+    (n) => `${name(n.label)} in ${listJoin(Object.keys(n.paths))} at ${BATCH_SCHEDULE[n.batch].kst}`,
+  );
+  return `${BATCH_SCHEDULE.a.kst}${later.length ? ` (${later.join("; ")})` : ""}`;
+}
+
 /** Lanes the collector reads a day: one per node × marketplace path. */
 export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths).length, 0);
 
@@ -180,7 +189,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
     cadence:
-      "Read once a day at 07:00 KST; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. " +
+      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
       "A rank orders a listing's recent unit sales against the others on one marketplace at the moment of the read — not revenue, a unit count or market share.",

@@ -54,7 +54,9 @@ export function moveLine(m: MarketPresence): string | null {
   return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}`;
 }
 
-export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
+/** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
+ *  Japan's Makeup ladder is read at 07:20 KST, the others at 07:00. */
+export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 KST"): OwnerRead {
   const ms = Object.values(o.markets);
   const presence = ms.reduce((a, m) => a + m.presenceDays, 0);
   const observed = ms.reduce((a, m) => a + m.observed, 0);
@@ -70,7 +72,7 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
     `${plural(listings, "titled listing")}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
   const channel =
-    `Revenue, units or growth. Rank is relative unit velocity in one channel (Amazon ${nodeLabel}, 07:00 KST snapshot), ` +
+    `Revenue, units or growth. Rank is relative unit velocity in one channel (Amazon ${nodeLabel}, ${readTime} snapshot), ` +
     `and every count is a floor (≥) while untitled slots exist.`;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
   // than to this owner. Without it the sentence asserts something the owner's

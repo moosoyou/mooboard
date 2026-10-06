@@ -32,10 +32,23 @@ import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
  * (it is a valid response, merely empty), so the retries are cheap in
  * wall-clock; the lane deadline bounds them anyway.
  *
- * POSTURE: direct fetch plus ONE direct retry. No proxy, no unblocker. If
- * Amazon blocks the deploy, the correct outcome is that the lane goes dark and
- * the UI says so — routing around a block would turn a passive ToS breach into
- * deliberate circumvention, and would mean the lane could never honestly fail.
+ * POSTURE: direct fetch, retried only for the failure a retry can fix. No
+ * proxy, no unblocker, no added delay or jitter. If Amazon blocks the deploy,
+ * the correct outcome is that the lane goes dark and the UI says so — routing
+ * around a block would turn a passive ToS breach into deliberate
+ * circumvention, and would mean the lane could never honestly fail.
+ *
+ * A BOT CHECK IS THE END OF THE LANE. Amazon's answer to an automated client
+ * is a ~3.8 KB interstitial: a `validateCaptcha` form under a comment that
+ * begins "To discuss automated access to Amazon data". 39 of them were banked
+ * between 2026-09-20 and 2026-10-06 (33 in Japan, 3 in Germany, 2 in France,
+ * 1 in Spain), and in every lane that failed in that time the failed page came
+ * back empty on all three attempts: a retry never recovered one. So a bot
+ * check is never retried, the lane's next page is never asked for, the page is
+ * kept whole as evidence, and the run row says "bot_check p1" or
+ * "bot_check p2". The two pages of a lane are read one after the other, never
+ * at once, for the same reason: a page-1 bot check must be seen before page 2
+ * is requested.
  *
  * RAW PAGES ARE RETURNED, not only the parse. The parser has been wrong before
  * (hex entities, the French rating label) and a parse that is wrong on the day
@@ -161,10 +174,32 @@ export function parseRating(segment: string): { rating: number; reviews: number 
  *  a rate-limit is how a passive read turns into hammering. */
 const DO_NOT_RETRY = new Set([403, 429, 503]);
 
+/** The interstitial's two markers: its form posts to /errors_page/validateCaptcha
+ *  (older captcha pages: /errors/validateCaptcha), and it carries Amazon's
+ *  "To discuss automated access to Amazon data" comment. */
+const BOT_CHECK_RE = /validateCaptcha|To discuss automated access to Amazon data/i;
+
+/**
+ * True when Amazon answered with its bot check rather than a best-seller page.
+ *
+ * A page that carries a ladder is never a bot check, whatever else it says:
+ * the test must not be able to throw away a page of real ranks. And an empty
+ * page is not one unless it carries the interstitial's markers — the other
+ * kind of empty page (HTTP 200, a whole best-seller page with no ladder in it,
+ * as France served on 2026-09-21) is the one a retry exists for, and it is
+ * still retried.
+ */
+export function isBotCheck(html: string): boolean {
+  return !LADDER_RE.test(html) && BOT_CHECK_RE.test(html);
+}
+
 interface Fetched {
+  /** The body, when there is one to keep: any 2xx body, and a non-2xx body
+   *  only when it is the bot check (Amazon may serve it as a 503). */
   html: string | null;
   /** HTTP status, or null when the request never completed. */
   status: number | null;
+  ok: boolean;
 }
 
 async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs: number): Promise<Fetched> {
@@ -178,10 +213,13 @@ async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs:
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
-    if (!res.ok) return { html: null, status: res.status };
-    return { html: await res.text(), status: res.status };
+    if (!res.ok) {
+      const body = await res.text().catch(() => null);
+      return { html: body != null && isBotCheck(body) ? body : null, status: res.status, ok: false };
+    }
+    return { html: await res.text(), status: res.status, ok: true };
   } catch {
-    return { html: null, status: null };
+    return { html: null, status: null, ok: false };
   }
 }
 
@@ -241,6 +279,9 @@ export interface CollectResult {
   capture: ShelfCapture | null;
   /** Populated when the capture could not be trusted. */
   error?: string;
+  /** The page that came back as Amazon's bot check, when one did. The lane
+   *  stopped there: that page was not retried and no later page was asked for. */
+  botCheck?: number;
   /** Most attempts any single page needed. */
   attempts: number;
   /** Raw HTML of each page as last served, with its Amazon page number — kept
@@ -255,6 +296,8 @@ interface PageRead {
   ladder: [number, string][];
   detail: Map<string, Partial<ShelfSlot>>;
   attempts: number;
+  /** The page was Amazon's bot check; `html` is that page, whole. */
+  botCheck?: boolean;
   error?: string;
 }
 
@@ -282,7 +325,8 @@ const RANKS_PER_PAGE = DEPTH / PAGES.length;
  * page's HTML is the only evidence of why a day is a hole.
  *
  * A 403/429/503 is not retried. Those mean "stop asking", and retrying them is
- * how a passive read becomes hammering.
+ * how a passive read becomes hammering. Nor is a bot check, whatever status it
+ * came with: it is returned at once, marked, with the page kept whole.
  */
 async function collectPage(
   cfg: MarketConfig,
@@ -313,8 +357,15 @@ async function collectPage(
     attempt += 1;
     // Never let one attempt outlive the lane: clamp it to the time remaining.
     const budget = Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
-    const { html: body, status } = await fetchPage(cfg, path, page, budget);
-    if (body == null) {
+    const { html: body, status, ok } = await fetchPage(cfg, path, page, budget);
+    if (body != null && isBotCheck(body)) {
+      reasons.push(`attempt ${attempt}: bot check${ok ? "" : ` (HTTP ${status})`}`);
+      return {
+        page, html: body, ladder: best.ladder, detail: best.detail, attempts: attempt, botCheck: true,
+        error: `page ${page}: ${reasons.join("; ")}`,
+      };
+    }
+    if (!ok || body == null) {
       reasons.push(`attempt ${attempt}: ${status == null ? "no response" : `HTTP ${status}`}`);
       if (status != null && DO_NOT_RETRY.has(status)) break;
       continue;
@@ -338,8 +389,14 @@ async function collectPage(
 }
 
 /**
- * Collect one marketplace for one node: read both pages (each retrying on its
- * own), assemble, validate.
+ * Collect one marketplace for one node: read page 1, then page 2 (each
+ * retrying on its own), assemble, validate.
+ *
+ * ONE AFTER THE OTHER, NOT AT ONCE. Both pages used to be requested together,
+ * so a page-1 bot check could never stop the page-2 request already in
+ * flight. Sequential reads cost a few seconds a lane and buy the rule that
+ * matters: once Amazon has answered with its bot check, nothing more is asked
+ * of that lane. No delay or jitter is added between the pages.
  *
  * A node with no path for this marketplace is reported as such and never
  * fetched: an unconfigured market is an honest "not collected", not a failure.
@@ -355,7 +412,13 @@ export async function collectMarket(
   if (!path)
     return { marketplace: cfg.marketplace, node: node.key, capture: null, error: "not configured for this node", attempts: 0, pages: [] };
 
-  const reads = await Promise.all(PAGES.map((pg) => collectPage(cfg, path, pg, timeoutMs, deadline)));
+  const reads: PageRead[] = [];
+  for (const pg of PAGES) {
+    const read = await collectPage(cfg, path, pg, timeoutMs, deadline);
+    reads.push(read);
+    if (read.botCheck) break;
+  }
+  const botCheck = reads.find((r) => r.botCheck)?.page;
   const pages = reads.flatMap((r) => (r.html == null ? [] : [{ page: r.page, html: r.html }]));
   const attempts = Math.max(...reads.map((r) => r.attempts), 0);
   const pageErrors = reads.filter((r) => r.error).map((r) => r.error!);
@@ -376,9 +439,20 @@ export async function collectMarket(
     slots: ladder.map(([rank, asin]) => ({ rank, asin, ...(detail.get(asin) ?? {}) })),
   };
   const rejected = validateCapture(capture);
-  if (!rejected) return { marketplace: cfg.marketplace, node: node.key, capture, attempts, pages };
+  if (!rejected && botCheck == null) return { marketplace: cfg.marketplace, node: node.key, capture, attempts, pages };
+  // A bot check is recorded as exactly that, and nothing else: "bot_check p1"
+  // is what the 07:20 run looks for in kb_run, and the page itself (kept whole
+  // in kb-raw) is the detail.
+  if (botCheck != null)
+    return { marketplace: cfg.marketplace, node: node.key, capture: null, error: botCheckError(botCheck), botCheck, attempts, pages };
   // Name the page that failed as well as the ladder-level verdict: "which page
   // did not answer" is the actionable half, and it was previously lost.
-  const error = [`${rejected.reason}: ${rejected.detail}`, ...pageErrors].join(" · ");
+  const error = [`${rejected!.reason}: ${rejected!.detail}`, ...pageErrors].join(" · ");
   return { marketplace: cfg.marketplace, node: node.key, capture: null, error, attempts, pages };
+}
+
+/** The run-row error for a lane stopped by a bot check on `page`. */
+export const BOT_CHECK_ERROR_PREFIX = "bot_check";
+export function botCheckError(page: number): string {
+  return `${BOT_CHECK_ERROR_PREFIX} p${page}`;
 }
