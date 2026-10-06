@@ -389,8 +389,9 @@ describe("About the data", () => {
     const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
     const all = [customs.feeds, customs.measures, ...customs.limits, ...customs.leavesOut].join(" ");
     expect(LONG_RUN_FROM).toBe("2002-01");
-    // The view is named by what it is, never by a year the bank may not hold: its switch says "Since {year}" from the payload.
+    // The view is named by what it is, never by a year the bank may not hold: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
+    expect(customs.measures).toContain('its switch reads "Since" and the first year of the unbroken run of complete years the bank holds.');
     expect(all).not.toMatch(/Since 2002/);
     // What the long run does not draw is an omission: listed once, under what the board leaves out.
     expect(customs.leavesOut.join(" ")).toContain("one unbroken run of complete calendar years");
@@ -407,6 +408,12 @@ describe("About the data", () => {
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
+  });
+
+  it("prints no template placeholder — every {name} in a sentence is filled", () => {
+    for (const s of ABOUT_THE_DATA) {
+      for (const text of [s.name, s.feeds, s.measures, s.cadence, ...s.limits, ...(s.leavesOut ?? [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
+    }
   });
 
   it("states the price cut-off and cache as the code has them", () => {
