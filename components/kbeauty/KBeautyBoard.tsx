@@ -276,7 +276,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {tab === "shelf" && <ShelfPanel view={shelfView} viewLink={shelfViewLink} onSelect={onSelect} />}
           {tab === "exports" && (
             <ExportsViews view={exportsView} viewLink={exportsViewLink}>
-              {exportsView === "history" ? <ExportsLongRun /> : <ExportsPanel />}
+              {exportsView === "history" ? <ExportsLongRun /> : <ExportsPanel maint={maint === true} />}
             </ExportsViews>
           )}
           {tab === "companies" && (

@@ -16,8 +16,8 @@ export interface OwnerRead {
   shows: string;
   /** What it cannot say — the channel caveat and the ownership caveat. */
   cannot: string;
-  /** What to watch — concentration, the 7-vs-7 read, transient listings. */
-  watch: string;
+  /** What to watch — concentration, the 7-vs-7 read, transient listings; null when no clause passes its gate. */
+  watch: string | null;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -35,20 +35,23 @@ export function mainMarket(o: OwnerHistory): MarketPresence {
  *  every observed day (see history.ts rule 4). */
 export const heroBoundEstablished = (m: MarketPresence) => m.boundDays === m.observed;
 
-export function heroLine(m: MarketPresence): string {
-  if (m.listingCount < 2) return `single visible listing in ${where(m)} — no concentration stated`;
-  const share = pct(m.heroShare ?? 0);
-  if (heroBoundEstablished(m))
-    return `top listing ≤ ${share} of rank-weighted slot-days in ${where(m)} (bound established on every observed day)`;
-  return `top listing ${share} of attributed slot-days in ${where(m)} — bound established on ${m.boundDays} of ${m.observed} observed days, so a bare slot may outrank it`;
+/**
+ * The concentration clause — only a BOUNDED share ("≤ x%", the hero outranked
+ * every untitled slot on every observed day), or the fact of a single visible
+ * listing; null otherwise (a share among titled listings alone is incomplete).
+ */
+export function heroLine(m: MarketPresence): string | null {
+  if (m.listingCount < 2) return `single visible listing in ${where(m)}`;
+  if (heroBoundEstablished(m)) return `top listing ≤ ${pct(m.heroShare ?? 0)} of rank-weighted slot-days in ${where(m)}`;
+  return null;
 }
 
-export function moveLine(m: MarketPresence): string {
+/** The 7-vs-7 clause — only where the windows pass the gates (no break, steady untitled slots); null otherwise. */
+export function moveLine(m: MarketPresence): string | null {
   const c = compareWindows(m.series, m.breaks);
-  if (!c) return `${where(m)}: fewer than 14 observed days, no 7-vs-7 read yet`;
-  if (!c.comparable) return `${where(m)}: last 7 vs prior 7 not comparable — ${c.reason}`;
-  const best = c.bestPrior != null && c.bestLast != null ? `median best rank #${c.bestPrior} → #${c.bestLast}` : `best-rank medians withheld (${c.reason})`;
-  return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, ${best}, comparable coverage`;
+  if (!c || !c.comparable) return null;
+  const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
+  return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}`;
 }
 
 export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
@@ -68,7 +71,7 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
 
   const channel =
     `Revenue, units or growth. Rank is relative unit velocity in one channel (Amazon ${nodeLabel}, 07:00 KST snapshot), ` +
-    `and every count is a floor while bare slots exist — ${main.bareLatest} on the latest ${where(main)} ladder.`;
+    `and every count is a floor (≥) while untitled slots exist.`;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
   // than to this owner. Without it the sentence asserts something the owner's
   // own record denies: Craver reads "listing reported" on the map while its
@@ -87,9 +90,9 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string): OwnerRead {
             ? ` Private owner — no tradable expression; an ODM or distributor link is a read-through, never ownership.`
             : ` Parent not established — this brand is unattributed to any company.`;
 
-  const watch =
-    `${heroLine(main)}. ${moveLine(main)}.` +
-    (transient ? ` ${plural(transient, "listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.` : "");
+  const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
+  if (transient) clauses.push(`${plural(transient, "listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
+  const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
 }

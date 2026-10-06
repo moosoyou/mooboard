@@ -1,19 +1,22 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
-import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
+import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
 import { CUSTOMS_BANK_FROM, EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
-import { CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM } from "./tradeCodes";
-import { monthLabel } from "./tradePeriods";
-import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS } from "./tradeBreadth";
+import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
-import { FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
+import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
 import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS } from "./marketplaces";
 import { NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
-import { UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
+import { BASES, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
+import { addMonths, monthLabel } from "./tradePeriods";
+import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, TAXONOMY_BREAK_CHURN } from "./shelf";
+import { UNIT_VALUE_3M_NOTE } from "./signalsText";
+import { HELD_FLAGS } from "./companyHistoryView";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -36,7 +39,17 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
  * review date, the filing dates read off the DART receipt numbers) are
  * written as text rather than imported, because the declared dataset is
  * server-side and large; reference.test.ts pins each one to the records.
+ *
+ * WHAT THE BOARD LEAVES OUT, AND WHY (`leavesOut`, 2026-10-05). The face of the
+ * board shows complete facts only: a figure whose inputs are incomplete is left
+ * out, with no placeholder, chip or hatch beside it. This is the ONE place each
+ * omission is documented, one entry per section, generated from the same
+ * constants and rules that decide it — so the list cannot drift from what the
+ * board does.
  */
+
+/** The heading of each entry's fourth field. */
+export const LEAVES_OUT_HEADING = "What the board leaves out, and why";
 
 export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
 
@@ -49,6 +62,8 @@ export interface DataSourceNote {
   /** Cadence and lag. */
   cadence: string;
   limits: string[];
+  /** What the board leaves out of this section's face, and why — generated from the deciding constants. */
+  leavesOut: string[];
 }
 
 /** The first complete year after exporters had moved to the Oct 2019 sheet-mask line (tradeCodes.CODE_SPLITS). */
@@ -99,6 +114,66 @@ export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths)
  *  the server-only store; pinned equal by the test). */
 export const SHELF_HISTORY_WINDOW_DAYS = 180;
 
+const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
+
+/** The Exports section's omissions, from the constants that decide them. */
+const EXPORTS_LEAVES_OUT: string[] = (() => {
+  const out: string[] = [
+    "The newest month on the board is the board month — the newest in which World and every named partner is read for every cosmetics line and the device line. A month whose partners are not all read yet is not on the board; an older month with a partner not read is a plain gap, never a zero.",
+    `A change on a base averaging under $${SMALL_BASE_USD / 1e6}mn a month is left blank; the value stays.`,
+  ];
+  for (const split of CODE_SPLITS) {
+    const buckets = BASES.all.buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label);
+    const first = addMonths(split.period, BREADTH_WINDOW - 1 + 12);
+    out.push(
+      `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): a change spanning it is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
+    );
+  }
+  out.push(
+    `A month with fewer than ${MIN_READABLE_SLOTS} destination slots readable, or with a bloc not read, has no breadth reading (a gap in the count); the destinations' highest and lowest 3-month YoY are named only when every destination has one.`,
+    "The contributions card is left out when any bloc cannot be drawn: folded into the residual, Rest of world would stop being Rest of world.",
+    `Dollars per kilogram is left out when more than ${pctOf(UNWEIGHED_MAX)} of either window's value was shipped with no weight, or where none is reported; a destination without a kilogram split has no row in Volume and unit value.`,
+    `${unitValueBasisReason("hs3304")} ${unitValueBasisReason("mfds").replace(/^[^.]*\.\s*/, "")} Volume and unit value is left out on those bases.`,
+    `The tab's values are US dollars: a $ per kg pooled over more than ${MAX_UNIT_VALUE_LINES} customs lines moves mostly with product mix, so none is printed — not in the headline (the month's volume is in tonnes), not in a chart's readout.`,
+    UNIT_VALUE_3M_NOTE,
+    "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
+    "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
+    `The long run draws one unbroken run of complete calendar years; the year in progress is compared only with the same months a year earlier. A year, a share or a growth period that cannot be computed on one settled definition is not drawn — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), a split exporters were still moving to (Sheet masks' and Other cosmetics' shares and growth rates start in ${MASK_SETTLED}, the first complete year after the move), a member not read, or a start year under $${(12 * SMALL_BASE_USD) / 1e6}mn — and the view's Method lists each one.`,
+  );
+  return out;
+})();
+
+/** Brands whose parent is not established (the map's unresolved bucket). */
+function unestablishedBrands(): string[] {
+  return KBEAUTY_COMPANIES.filter((c) => c.confidence === "unresolved").flatMap((c) => c.brands.map((b) => b.brand));
+}
+
+/** Read-throughs reported but not disclosed, or with no scope, by company. */
+function undisclosedReadThroughs(): string {
+  const names = KBEAUTY_COMPANIES.filter((c) => (c.readThrough ?? []).some((rt) => !rt.disclosed || !(rt.brands?.length || rt.skus?.length))).map((c) => c.nameEn);
+  return names.length ? `on ${listJoin(names)}` : "none at present";
+}
+
+/** "JP on Beauty from 2026-09-20" — each market that joined a ladder late. */
+function lateMarkets(): string {
+  const parts = NODES.flatMap((n) => Object.entries(n.since ?? {}).map(([m, d]) => `${m} on ${n.label.split("·")[0].trim()} from ${d}`));
+  return parts.length ? listJoin(parts) : "none";
+}
+
+/** The Amazon and Shelf omissions, from the constants that decide them. */
+const AMAZON_LEAVES_OUT: string[] = [
+  `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the untitled-slot means differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
+  `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
+  `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
+  `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots, or whose listings turned over by more than ${pctOf(TAXONOMY_BREAK_CHURN)} from the day before (a reshuffled node), is rejected: that market is left out of the day's views. A rank move under ${MOVE_THRESHOLD} places is flat.`,
+  `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
+  "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
+  "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
+  `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
+  `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
+  "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the live count is below).",
+];
+
 /** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */
 const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
@@ -110,19 +185,20 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
     cadence:
       "Read once a day at 07:00 KST; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. " +
-      `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read stays a gap — never filled in.`,
+      `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
       "A rank orders a listing's recent unit sales against the others on one marketplace at the moment of the read — not revenue, a unit count or market share.",
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive bare (rank and ASIN, no title). A bare slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so brand counts are floors, and the Overview says how many untitled slots are left.",
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive bare (rank and ASIN, no title). A bare slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so brand counts are floors, marked ≥.",
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
-      `Amazon Japan often answers the collector with its automated-access check. Those days show as failed, not empty, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
+      `Amazon Japan often answers the collector with its automated-access check. Those days are gaps, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
     ],
+    leavesOut: AMAZON_LEAVES_OUT,
   },
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: `Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check`,
+    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own. " +
@@ -132,15 +208,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "The 13 most recent months are re-read each cycle, and a revision is kept as a new vintage.",
     limits: [
       ...EXPORT_GUARDRAILS,
-      "A destination is withheld for a month when any of its member countries is unread — while the history load is incomplete, some months show as withheld rather than as a smaller number.",
-      "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged.",
+      "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted).",
       `The long run never starts before ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a heading outside the basket: before it the All cosmetics and MFDS totals are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
-      `The long run draws one unbroken run of complete calendar years; the year in progress is compared only with the same months a year earlier. A year, a share or a growth period that cannot be computed on one settled definition is not drawn — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), a split exporters were still moving to (Sheet masks' and Other cosmetics' shares and growth rates start in ${MASK_SETTLED}, the first complete year after the move), a member not read, or a start year under $${(12 * SMALL_BASE_USD) / 1e6}mn — and the view's Method lists each one.`,
       "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years; nothing is adjusted or excluded.",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
       "Months older than the 13 re-read each cycle are as Korea Customs served them when the history was loaded; whether it restates months that old is not known. The long run marks no revision: for a year loaded with the history, the first banked read is that load, not a first print.",
     ],
+    leavesOut: EXPORTS_LEAVES_OUT,
   },
   {
     id: "silicon2",
@@ -156,6 +231,10 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Ranks only, no values: a move of one place says nothing about how large the change was.",
       "Movement is derived from consecutive ranks, never copied from the slide's arrows.",
     ],
+    leavesOut: [
+      "A brand whose parent is not established keeps its rank but has no owner, ticker or rail, and no company row.",
+      `A read-through (an ODM, a distributor or a stake) that was reported but not disclosed, or whose scope is not disclosed, is not shown: ${undisclosedReadThroughs()}.`,
+    ],
   },
   {
     id: "yahoo",
@@ -169,9 +248,15 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Quotes on the map refresh every minute while it is open and may be delayed.",
     limits: [
       "Split-adjusted, not dividend-adjusted, because KOSPI and KOSDAQ are price indices.",
-      "A day with no bar from the provider carries the last close, and is named where it changes a read.",
+      "A day with no bar from the provider carries the last close.",
       "A move beyond KRX's ±30% daily limit is treated as a data break (an unadjusted corporate action), not a return.",
-      `USD/KRW is a market close, not the Bank of Korea's fixing. A period's average is withheld until the period has ended, and when any of its months has fewer than ${MIN_CLOSES_PER_MONTH} closes; a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median is dropped as a bad tick, and the company card says so.`,
+      `USD/KRW is a market close, not the Bank of Korea's fixing. A close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median is dropped as a bad tick, and the company card says so.`,
+    ],
+    leavesOut: [
+      `A period's USD/KRW average is left out until the period has ended, and when any of its months has fewer than ${MIN_CLOSES_PER_MONTH} closes; a company's USD figures and its USD/KRW line are then left out, and its KRW figures stay.`,
+      "A share-price period that spans a move beyond ±30%, and every period of a stock whose last close is carried (no bar for several sessions), are left out; the 1Y line is drawn from the day after a break.",
+      "An index that was not read has no row and no 'against' figure. The K-beauty equal-weight line is shown only when every member was read.",
+      "Survivorship: a member delisted inside the window leaves the basket at its last rebalance, and a member whose provider had no close at listing joins at the next rebalance — applied by rule, not flagged.",
     ],
   },
   {
@@ -189,6 +274,10 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A relation that was reported but not disclosed is marked so, and is never shown with the weight of a disclosed one.",
       "Channel materiality — how much of a company the Amazon shelf can see — is a declared judgement, not a measurement.",
     ],
+    leavesOut: [
+      "A relation that was reported but not disclosed is shown only here, in the Reference, never on the board's face.",
+      `A company whose Amazon channel has not been assessed shows no channel row on its profile (${KBEAUTY_COMPANIES.filter((c) => (c.channelMateriality ?? "unassessed") === "unassessed" && c.confidence !== "unresolved").length} companies).`,
+    ],
   },
   {
     id: "revenue",
@@ -202,14 +291,23 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; every record links its sources. " +
       "Half-yearly for most names, quarterly for APR and CLIO. The H1 2026 half-year reports used here were filed on DART on 11–14 August 2026, about six weeks after the half ended; a record stands until the next filing is read. " +
-      "In between, the quarter-so-far market reading moves with each month of exports. Every export figure is kept as a dated vintage, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
+      "In between, the quarter so far is a market reading for the months published, through the board month, which moves with each month of exports. Every export figure is kept as a dated vintage, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
       "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",
       "Some amounts are derived — by subtraction, or from rounded shares for VT — rather than printed, and several regional splits are IR-deck or management figures, unaudited; each line and record says which.",
       "iFamily SC discloses no regional split, so it has no market comparison; an ODM's overseas plants make and sell locally and are listed without one.",
       "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.",
-      "A comparison whose destinations were not all read for every month, or whose USD/KRW average is missing, is withheld and named, never estimated. The quarter-so-far figure is a market reading at the latest disclosed mix, not a revenue estimate.",
+      "The quarter so far is a market reading at the latest disclosed mix, not a revenue estimate.",
+    ],
+    leavesOut: [
+      NOT_FULLY_READ_RULE,
+      REGISTER_RULE + " The rule is computed from the dates, so it lifts once the window no longer holds the event; each company's profile lists its lines not compared, with the reason.",
+      WEAK_LINK_RULE,
+      `A line under ${SMALL_LINE_LABEL} a month (₩${(SMALL_LINE_KRW_MN_PER_MONTH * 6) / 1000}bn a half) in the prior period has no growth rate — its cell is blank — and still counts in the mix.`,
+      "A company with no compared line (iFamily SC, which discloses no regional split; LG H&H while the LG Pra.L acquisition sits in its window) shows its total revenue only, and is not in the Overview's count of companies compared.",
+      "The quarter so far is shown only for the months published through the board month, and only when every compared line's market is read for them.",
+      "A sentence keeps only its complete clauses; the identity line and the totals row only when all three terms are complete.",
     ],
   },
   {
@@ -226,19 +324,28 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `The market side moves with each month of the customs bank; a comparison needs the bank to cover both windows, so on the bank as it stands the first quarter compared is 4Q17 (Kolmar Korea's, 3Q18). The comparison reads the bank from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the bank holds earlier months.`,
     limits: [
       ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
-      "The like-for-like rule: a quarter's comparison is withheld when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +
+      "The like-for-like rule: a quarter is not compared when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +
         `or when the year-earlier quarter is under the small-base bar (${SMALL_LINE_LABEL} a month, ₩${(SMALL_LINE_KRW_MN_PER_MONTH * 3) / 1000}bn a quarter). The trailing measure applies the rule to all eight of its quarters.`,
-      "A withheld quarter is a gap on the chart. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed beside it, and the as-filed rate stays in the table. A quarter withheld only for its small year-earlier base is a gap with a neutral tick, counted apart: no rate, but not a break.",
-      "A market is withheld when any member month of either window was not read, and the comparison with it; a quarter whose windows start before the customs bank is outside the span and not counted — whether or not the bank could be read.",
-      `USD at each quarter's own average USD/KRW (${FX_SYMBOL} daily closes from ${FX_HISTORY_FROM}, under the rules of the price entry: at least ${MIN_CLOSES_PER_MONTH} closes a month, a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median dropped). A quarter whose average is withheld keeps its KRW rate and loses the USD one; a trailing year sums quarterly USD.`,
+      "A quarter not compared is a gap on the chart, with no tick and no rate in the table. Nothing is adjusted, netted out or estimated: the event's disclosed size is printed in the break list.",
+      "A quarter whose windows start before the customs bank is outside the span and not counted — whether or not the bank could be read.",
+      `USD at each quarter's own average USD/KRW (${FX_SYMBOL} daily closes from ${FX_HISTORY_FROM}, under the rules of the price entry: at least ${MIN_CLOSES_PER_MONTH} closes a month, a close more than ${Math.round(SPIKE_GUARD * 100)}% from its month's median dropped); a trailing year sums quarterly USD.`,
       "None of the four discloses a category split by region, so every market is all cosmetics; of their geographic notes, only LG H&H's states that regions follow customer location.",
       "An ODM's lines (Cosmax, Kolmar Korea) are set against exports to the World only: where their customers export is not disclosed, so no single-region comparison is ever drawn.",
-      "The counts on each card — like-for-like quarters, and how many of them the line was above its market — are plain counts: no ranking, correlation, regression or blended figure.",
+      "The counts on each card — quarters compared, and how many of them the line was above its market — are plain counts: no ranking, correlation, regression or blended figure.",
+    ],
+    leavesOut: [
+      "A quarter that a declared event's window touches (the like-for-like rule above), or that lies in a declared quality window, is a plain gap: no tick, no rate in the table, no stat box.",
+      `A held figure (${HELD_FLAGS.map((f) => f.replace(/_/g, " ")).join(", ")}) is left out of the table, and so is a quarter with no figure disclosed.`,
+      `A quarter whose year-earlier figure is under the small-base bar (${SMALL_LINE_LABEL} a month) keeps its figures but has no rate.`,
+      "A quarter whose export months are not all read has no market rate; the running quarter is shown only for the months published through the board month, and only when every one is read.",
+      "A quarter whose USD/KRW average is missing has no USD rate (KRW stays).",
+      "The stat boxes and the default readout read the newest COMPARED quarter, however old; a line with none has no boxes, and a basis with no charted line is not offered.",
+      "Which lines are not compared, and why, is each company's Long-run disclosure; so are the notes about what the card does not show.",
     ],
   },
 ];
 
-const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
+
 
 /**
  * Release 2's "Derived signals" entry — every definition, threshold and guard
@@ -266,16 +373,17 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
-    `An unread destination is never counted as falling: a bloc with any member unread in either window leaves the count and is named. With fewer than ${MIN_READABLE_SLOTS} slots readable the count prints and no sentence reads it.`,
-    `The largest contributing bloc is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was read; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named bloc's, the sentence gives its pp beside it.`,
-    `Dollars per kilogram is withheld when more than ${pctOf(UNWEIGHED_MAX)} of either window's value was shipped with no weight, and where there is no weight at all; never read for Makeup, Other cosmetics or the total, whose $ per kg is mostly product mix.`,
-    `A shelf lane is read with at least ${MIN_HISTORY_DAYS} days in its window; coverage under ${pctOf(READ_COVERAGE_WARN)} of the days collected, and a newest read ${SHELF_STALE_DAYS} or more days behind the ladder's, are marked in amber.`,
-    `A change between two windows needs at least ${WINDOW_OK_DAYS} days read in each ${SHELF_WINDOW_DAYS}-day window (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day one), no reshuffle between them and bare-slot means within ${BARE_TOLERANCE} slots; within ${FLAT_SLOTS} slot either way it is flat.`,
-    `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days. Each prints its days read.`,
-    "Shelf counts are floors while any slot is untitled; equity-accounted owners are named and never counted; the top listing's share is an upper bound ('≤') only when it outranked every untitled slot on every day.",
-    `'Charted ${INCUMBENCY_DAYS} days or more' opens once a ladder has ${INCUMBENCY_MIN_SPAN} days of collection on that market.`,
-    "Customer shares are as filed: 'none at 10% or more' only where the note says so, otherwise 'not recorded'; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
+    `The largest contributing bloc is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was drawn; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named bloc's, the sentence gives its pp beside it.`,
+    `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
+    "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
+    "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
     "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
+  ],
+  leavesOut: [
+    `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
+    `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
+    "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
+    `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,
   ],
 };
 

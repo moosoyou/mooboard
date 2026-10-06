@@ -13,7 +13,7 @@ import {
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
-import { EXPRESSION_CHIP, railShadow } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, ownerEstablished, railShadow } from "@/lib/kbeauty/signal";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 import { todayIso } from "@/lib/kbeauty/localDate";
 
@@ -146,10 +146,10 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         const latest = perPeriod[perPeriod.length - 1].ranks;
         return { ...c, perPeriod, latestSlots: latest.length, best: latest[0] ?? 99 };
       })
+      // An owner that is not established is not a company row: its brands keep their ranks in the brand lens.
+      .filter((c) => c.key !== "__unmapped" && c.expression !== "unresolved")
       .sort((a, b) => b.latestSlots - a.latestSlots || a.best - b.best);
   }, [resolved, periods]);
-
-  const unmappedCount = resolved ? [...resolved.values()].filter((r) => !r).length : 0;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -165,12 +165,6 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
           not market share. 21 brands · 2022→2Q2026. Movement is derived from the ranks themselves,
           so an arrow can never disagree with the table it describes.
         </p>
-        {unmappedCount > 0 && (
-          <p className="mt-1 text-data text-caution">
-            {unmappedCount} of 21 brands have no established parent yet — shown as “parent not
-            verified”, never guessed.
-          </p>
-        )}
 
         <div className="mt-2 flex items-center gap-1">
           <button
@@ -219,7 +213,8 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     // listed — under its manufacturer's code. ODM links are
                     // manufacturing margin, never ownership.
                     const { ticker } = known ? exposureOf(res) : { ticker: undefined };
-                    const rail = known ? railShadow(res ? res.expression : "unresolved") : undefined;
+                    const owned = known && ownerEstablished(res);
+                    const rail = owned && res ? railShadow(res.expression) : undefined;
                     return (
                       <td
                         key={period}
@@ -239,7 +234,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                             // Owner not resolved yet (see `today`): hold the
                             // line's height, claim nothing.
                             <span aria-hidden>&nbsp;</span>
-                          ) : res ? (
+                          ) : owned && res ? (
                             <>
                               <CompanyName id={res.company.id} className="truncate text-text-faint">
                                 {res.company.nameEn}
@@ -265,7 +260,8 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                               )}
                             </>
                           ) : (
-                            <span className="text-caution">parent not verified</span>
+                            // No established owner: the brand and its rank only.
+                            <span aria-hidden>&nbsp;</span>
                           )}
                         </div>
                       </td>
@@ -321,6 +317,8 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                   {!c.ticker && c.readThrough?.length ? (
                     <div className="mt-0.5 flex flex-col gap-px">
                       {c.readThrough.map((rt) => {
+                        // Only a disclosed relation with a stated scope is a filed fact; the others are in the Reference.
+                        if (!rt.disclosed || !(rt.brands?.length || rt.skus?.length)) return null;
                         const via = KBEAUTY_COMPANIES.find((x) => x.id === rt.companyId);
                         if (!via?.ticker) return null;
                         const label =
@@ -342,17 +340,10 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                             <span className="num text-tradable">{via.ticker}</span>
                             <span className="text-text-faint"> — {label}</span>
                             <span className="text-text-faint">
-                              {scope ? (
-                                <>
-                                  {" · "}
-                                  <span className="text-text-dim">{scope}</span>
-                                  {" only"}
-                                </>
-                              ) : (
-                                " · scope not disclosed"
-                              )}
+                              {" · "}
+                              <span className="text-text-dim">{scope}</span>
+                              {" only"}
                             </span>
-                            {!rt.disclosed && <span className="text-caution"> · reported, not disclosed</span>}
                           </p>
                         );
                       })}
@@ -366,9 +357,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                         <div className="text-micro uppercase tracking-wider text-text-faint">
                           {period}
                         </div>
-                        <div className="num text-xs font-semibold text-text">
-                          {ranks.length || <span className="text-text-faint">—</span>}
-                        </div>
+                        <div className="num text-xs font-semibold text-text">{ranks.length}</div>
                         <div className="num text-meta text-text-dim">
                           {ranks.length ? ranks.map((r) => `#${r}`).join(" ") : " "}
                         </div>

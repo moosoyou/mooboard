@@ -6,13 +6,14 @@ import {
   RESIDUAL,
   UNIT_VALUE_BUCKETS,
   breadthAt,
+  breadthChartMonths,
   breadthSeries,
   contributions,
+  contributionsDrawn,
   directionOf,
+  hasBreadthReading,
   identityHolds,
   latestBreadth,
-  perKgMix,
-  residualLabel,
   unitValueBasisReason,
   unitValueSplit,
 } from "../tradeBreadth";
@@ -114,23 +115,29 @@ describe("withheld slots leave the denominator and are named — never counted a
     expect(b.of).toBe(10);
   });
 
-  it("Russia & Central Asia and Israel unread (backfill day 3 pending): ME, RUCA and Rest of world withheld — 'of 8'", () => {
+  it("Russia & Central Asia and Israel not read inside the window: ME, RUCA and Rest of world out — and the month has no reading", () => {
+    // Older months (Jun–Jul) inside the 3-month window to the board month (Aug, read in full).
     const skip = (partner: string, hs10: string, period: Period) =>
-      period >= "2025-06" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
+      period >= "2026-06" && period <= "2026-07" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
     const { cube, periods, end } = foldCube({ US: 1.4, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ME: 1.2, RUCA: 1.2, ROW: 1.3 }, skip);
+    expect(periods[end]).toBe("2026-08");
     const b = breadthAt(cube, periods, end);
     expect(b.unread).toEqual(["ME", "RUCA", "ROW"]);
     expect(b.of).toBe(8);
     expect(b.up).toBe(7);
     expect(b.down).toBe(1);
     expect(b.slots.find((s) => s.key === "TW")!.pct).toBeCloseTo(-0.07, 10);
+    // A count over an incomplete set is not a reading: a gap in the chart, no sentence.
+    expect(hasBreadthReading(b)).toBe(false);
+    expect(latestBreadth([b])).toBeNull();
   });
 
-  it("with only Russia unread, Rest of world goes with it: 'of 9'", () => {
-    const { cube, periods, end } = foldCube({ US: 1.4 }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
+  it("with only Russia not read, Rest of world goes with it: 'of 9', and no reading", () => {
+    const { cube, periods, end } = foldCube({ US: 1.4 }, (partner, _hs, period) => partner === "RU" && period === "2026-07");
     const b = breadthAt(cube, periods, end);
     expect(b.unread).toEqual(["RUCA", "ROW"]);
     expect(b.of).toBe(9);
+    expect(hasBreadthReading(b)).toBe(false);
   });
 
   it("no breadth when World itself is unread for the month", () => {
@@ -147,7 +154,7 @@ describe("withheld slots leave the denominator and are named — never counted a
     const b = breadthAt(handCube({}, over), PERIODS, END);
     expect(b.readable).toBe(5);
     expect(b.thin).toBe(true);
-    expect(b.of).toBe(5); // the count still prints with its denominator
+    expect(hasBreadthReading(b)).toBe(false); // a gap in the count, not a short bar
   });
 });
 
@@ -159,6 +166,17 @@ describe("the count over time", () => {
     expect(latestBreadth(s)!.period).toBe("2026-08");
     // On a bank from 2016-09 the first is Nov 2017.
     expect(periodRange("2016-09", "2026-08")[14]).toBe("2017-11");
+  });
+
+  it("starts the chart at the first month with a reading (Sheet masks: Dec 2020, after the Oct 2019 split)", () => {
+    // A definition change in Mar 2025: the windows to Mar and Apr 2026 reach back across it, so the first reading is May 2026.
+    const s = breadthSeries(handCube({}, { WORLD: (x) => ({ ...x, breaks: ["2025-03"] }) }), PERIODS);
+    expect(s[0].period).toBe("2026-03");
+    expect(s[0].state).toBe("break");
+    const months = breadthChartMonths(s);
+    expect(months[0].period).toBe("2026-05");
+    expect(hasBreadthReading(months[0])).toBe(true);
+    expect(breadthChartMonths([])).toEqual([]);
   });
 });
 
@@ -180,18 +198,20 @@ describe("contributions — pp of World growth, with an exact residual", () => {
     }
   });
 
-  it("still adds up exactly with blocs unread, and the residual label names them", () => {
-    const skip = (partner: string, hs10: string, period: Period) => period >= "2025-06" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
+  it("is not drawn when a bloc cannot be: folded in, the residual would stop being Rest of world", () => {
+    const skip = (partner: string, hs10: string, period: Period) => period >= "2026-06" && period <= "2026-07" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
     const { cube, periods, end } = foldCube({ US: 1.4, ME: 1.5, RUCA: 0.7, ROW: 1.3 }, skip);
     const c = contributions(cube, periods, end, 3);
     expect(c.notRead.map((n) => n.key)).toEqual(["ME", "RUCA"]);
-    expect(c.notRead.every((n) => n.why === "unread")).toBe(true);
+    expect(contributionsDrawn(c)).toBe(false);
+    // The arithmetic still adds up, but the card is left out; the residual is never relabelled.
     const sum = c.slots.reduce((a, s) => a + (s.pp ?? 0), 0);
     expect(Math.abs(sum - c.world.pp!)).toBeLessThan(1e-9);
-    expect(c.slots.find((s) => s.key === "ME")!.pp).toBeNull();
-    expect(c.slots[c.slots.length - 1].label).toBe("Rest of world + blocs not read (Middle East, Russia & Central Asia)");
-    expect(residualLabel([])).toBe("Rest of world");
-    expect(residualLabel([{ label: "Middle East", why: "unread" }, { label: "EU-27", why: "break" }])).toBe("Rest of world + blocs not drawn (Middle East: not read; EU-27: not comparable)");
+    expect(c.slots[c.slots.length - 1].label).toBe("Rest of world");
+    // All read: drawn.
+    const ok = foldCube({ US: 1.4 });
+    expect(contributionsDrawn(contributions(ok.cube, ok.periods, ok.end, 3))).toBe(true);
+    expect(contributionsDrawn(null)).toBe(false);
   });
 
   it("names the largest contributor only when World rose more than 1% and every bloc is read", () => {
@@ -205,8 +225,8 @@ describe("contributions — pp of World growth, with an exact residual", () => {
     // World within the flat band.
     const flat = foldCube({ US: 1.0, CN: 1.0, JP: 1.0, HK: 1.0, TW: 1.0, ASEAN: 1.0, EU27: 1.0, UK: 1.0, ME: 1.0, RUCA: 1.0, ROW: 1.0 });
     expect(contributions(flat.cube, flat.periods, flat.end, 3).largest).toBeNull();
-    // A bloc unread: it could be the largest.
-    const holed = foldCube({ US: 3.0 }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
+    // A bloc not read (an older month inside the window): it could be the largest.
+    const holed = foldCube({ US: 3.0 }, (partner, _hs, period) => partner === "RU" && period === "2026-07");
     const h = contributions(holed.cube, holed.periods, holed.end, 3);
     expect(h.world.pct!).toBeGreaterThan(0.01);
     expect(h.largest).toBeNull();
@@ -359,15 +379,8 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
     expect(unitValueSplit(p.bases.all, p.periods, at("2020-12"), 3, "sheet_masks").rows[0].why).toBeNull();
   });
 
-  it("marks Release 1's $/kg cells 'mix' where a bucket pools more than two customs lines", () => {
-    const c = { key: "all" } as BasisCube;
-    expect(perKgMix(c, "skincare")).toBe(false);
-    expect(perKgMix(c, "functional")).toBe(false);
-    expect(perKgMix(c, "sheet_masks")).toBe(false);
-    expect(perKgMix(c, "makeup")).toBe(true);
-    expect(perKgMix(c, "other")).toBe(true);
-    expect(perKgMix(c, "total")).toBe(true);
-    expect(perKgMix({ key: "mfds" } as BasisCube, "skincare")).toBe(true);
+  it("reads unit value only in buckets of at most two customs lines (the tab-wide $ per kg mode is gone)", () => {
+    for (const b of BASES.all.buckets) expect((UNIT_VALUE_BUCKETS as readonly string[]).includes(b.key), b.key).toBe(b.codes.length <= MAX_UNIT_VALUE_LINES);
   });
 });
 

@@ -1,33 +1,20 @@
 "use client";
 
 import type { CompanyHistoryFold, HistoryLineFold, HistoryPointFold } from "@/lib/kbeauty/companyHistoryFold";
-import {
-  krwBn,
-  marketGap,
-  pct,
-  pp,
-  qLabel,
-  reasonCodes,
-  smallBaseOnly,
-  reasonsText,
-  sourceLabel,
-  sourceParts,
-  stateText,
-  TABLE_WHY_HEADER,
-  TABLE_WHY_TITLE,
-  TRAILING_PREFIX,
-  usdMn,
-  type HistoryMeasure,
-} from "@/lib/kbeauty/companyHistoryView";
+import { HELD_FLAGS, krwBn, pct, pp, qLabel, sourceLabel, sourceParts, TRAILING_PREFIX, usdMn, type HistoryMeasure } from "@/lib/kbeauty/companyHistoryView";
 import { moveText } from "@/lib/kbeauty/signal";
 
 /**
  * "Show the numbers" — every point of one line as filed, newest first: the
  * ₩ figure with how it was obtained (printed, derived from cumulatives,
  * restated in a later report), the quarter's USD/KRW, the USD figure, both
- * rates, the market's rate, the difference, why a quarter is not
- * like-for-like, and the filing it comes from. It is the chart's table view:
- * a withheld quarter's as-filed rate appears HERE and nowhere on the chart.
+ * rates, the market's rate, the difference and the filing it comes from. It
+ * is the chart's table view, facts only: a quarter that is not like-for-like
+ * keeps its figures as filed but no rate (an as-filed rate across a
+ * perimeter change is a weak comparison); a held figure (two prints that
+ * disagree, a suspect derived quarter) and a quarter with no figure disclosed
+ * are left out; a first-year row has no year-earlier figure, so no rate. Why
+ * a quarter is not compared is the declared-breaks list and the Reference.
  *
  * `companyOnly` drops the market columns, for a line that has no comparison.
  * The table scrolls sideways inside its own box on a phone; the page never does.
@@ -39,6 +26,11 @@ const HOW: Record<string, { code: string; title: string }> = {
   restated: { code: "R", title: "as printed in a later report's comparative column" },
   not_disclosed: { code: "—", title: "not disclosed" },
 };
+
+/** A row is shown only with a figure as filed that is not held (HELD_FLAGS). */
+function shownRow(p: HistoryPointFold): boolean {
+  return p.krwMn != null && !(p.flag && HELD_FLAGS.includes(p.flag));
+}
 
 export function HistoryTable({
   fold,
@@ -53,8 +45,8 @@ export function HistoryTable({
   companyOnly?: boolean;
   caption: string;
 }) {
-  const pts = (measure === "quarter" ? line.quarters : line.trailing).filter((p) => p.krwMn != null || p.state !== "no_prior").slice().reverse();
-  const halves = measure === "quarter" ? line.halves.slice().reverse() : [];
+  const pts = (measure === "quarter" ? line.quarters : line.trailing).filter(shownRow).slice().reverse();
+  const halves = measure === "quarter" ? line.halves.filter(shownRow).slice().reverse() : [];
   const runOf = (p: HistoryPointFold) => line.runs.find((r) => r.series === p.series);
   const multiRun = line.runs.length > 1;
   return (
@@ -79,10 +71,6 @@ export function HistoryTable({
                 <th scope="col" className="py-1 pr-2 text-right font-semibold">Difference</th>
               </>
             )}
-            {/* The small-base rows sit in this column too, so the header names both: under "Not like-for-like" alone they read as breaks. */}
-            <th scope="col" className="py-1 pr-2 font-semibold" title={TABLE_WHY_TITLE}>
-              {TABLE_WHY_HEADER}
-            </th>
             <th scope="col" className="py-1 font-semibold">Source</th>
           </tr>
         </thead>
@@ -96,7 +84,7 @@ export function HistoryTable({
       </table>
       {halves.length > 0 && (
         <>
-          <p className="mt-2 text-micro font-semibold uppercase tracking-wider text-text-faint">Half-year rows — where the quarters inside a half cannot be compared one by one</p>
+          <p className="mt-2 text-micro font-semibold uppercase tracking-wider text-text-faint">Half-year rows</p>
           <table className="mt-1 w-full min-w-[46rem] border-collapse text-left text-label">
             <caption className="sr-only">{`${caption}: half-year rows`}</caption>
             <tbody>
@@ -111,14 +99,12 @@ export function HistoryTable({
   );
 }
 
-function Row({ fold, line, p, companyOnly, runLabel }: { fold: CompanyHistoryFold; line: HistoryLineFold; p: HistoryPointFold; companyOnly: boolean; runLabel?: string }) {
+function Row({ p, companyOnly, runLabel }: { fold: CompanyHistoryFold; line: HistoryLineFold; p: HistoryPointFold; companyOnly: boolean; runLabel?: string }) {
   const how = p.how ? HOW[p.how] : null;
   const src = sourceParts(p.source);
-  const withheld = p.state === "withheld";
-  const codes = reasonCodes(fold, p);
-  const why = withheld ? reasonsText(fold, line, p) : "";
-  const gap = marketGap(p);
-  const cols = companyOnly ? 8 : 10;
+  // Rates only on a like-for-like row: a perimeter change, a quality window or the small-base bar leaves them blank.
+  const rates = p.likeForLike && p.state !== "no_prior" && p.state !== "not_disclosed";
+  const cols = companyOnly ? 7 : 9;
   return (
     <>
       {runLabel && (
@@ -141,50 +127,27 @@ function Row({ fold, line, p, companyOnly, runLabel }: { fold: CompanyHistoryFol
         <td className="num whitespace-nowrap py-1 pr-2 text-right text-text" title={[how?.title, p.derivation, p.note].filter(Boolean).join(" · ") || undefined}>
           {krwBn(p.krwMn)}
           {how && <span className="ml-1 text-micro text-text-faint">{how.code}</span>}
-          {p.flag && <span className={`block text-micro ${p.flag === "derived_restated_fy" || p.flag === "half" ? "text-text-faint" : "text-caution"}`}>{p.flag.replace(/_/g, " ")}</span>}
+          {p.flag && <span className="block text-micro text-text-faint">{p.flag.replace(/_/g, " ")}</span>}
         </td>
-        <td className="num py-1 pr-2 text-right text-text-dim">{p.fx == null ? "—" : Math.round(p.fx).toLocaleString("en-US")}</td>
-        <td className="num whitespace-nowrap py-1 pr-2 text-right text-text-dim">{usdMn(p.usdMn)}</td>
-        <td className={`num py-1 pr-2 text-right ${withheld ? "text-text-faint" : "text-text"}`}>{pct(p.yoy.usd)}</td>
-        <td className={`num py-1 pr-2 text-right ${withheld ? "text-text-faint" : "text-text-dim"}`}>{pct(p.yoy.krw)}</td>
+        <td className="num py-1 pr-2 text-right text-text-dim">{p.fx == null ? "" : Math.round(p.fx).toLocaleString("en-US")}</td>
+        <td className="num whitespace-nowrap py-1 pr-2 text-right text-text-dim">{p.usdMn == null ? "" : usdMn(p.usdMn)}</td>
+        <td className="num py-1 pr-2 text-right text-text">{rates && p.yoy.usd != null ? pct(p.yoy.usd) : ""}</td>
+        <td className="num py-1 pr-2 text-right text-text-dim">{rates && p.yoy.krw != null ? pct(p.yoy.krw) : ""}</td>
         {!companyOnly && (
           <>
+            <td className="num py-1 pr-2 text-right text-text-dim">{rates && p.market?.growth != null ? pct(p.market.growth) : ""}</td>
             <td className="num py-1 pr-2 text-right">
-              {p.market?.growth != null ? (
-                <span className="text-text-dim">{pct(p.market.growth)}</span>
-              ) : gap ? (
-                <span className={gap.caution ? "text-caution" : "text-text-faint"} title={gap.text}>
-                  {gap.caution ? "not read" : "before bank"}
-                </span>
-              ) : (
-                <span className="text-text-faint">—</span>
-              )}
-            </td>
-            <td className="num py-1 pr-2 text-right">
-              {p.state === "compared" ? <span className={`font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}`}>{pp(p.diffPp)}</span> : <span className="text-text-faint">—</span>}
+              {p.state === "compared" && <span className={`font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}`}>{pp(p.diffPp)}</span>}
             </td>
           </>
         )}
-        <td className="max-w-[18rem] py-1 pr-2 text-micro leading-snug">
-          {withheld ? (
-            // A small base is no rate, not a break: its code is neutral; every other reason is amber.
-            <span className={smallBaseOnly(p) ? "text-text-faint" : "text-caution"} title={why}>
-              {codes.join(", ")}
-              <span className="block text-text-faint">{why}</span>
-            </span>
-          ) : p.state === "compared" || p.state === "like_for_like" ? (
-            <span className="text-text-faint">—</span>
-          ) : (
-            <span className={p.state === "market_withheld" || p.state === "fx_withheld" ? "text-caution" : "text-text-faint"}>{stateText(p.state)}</span>
-          )}
-        </td>
         <td className="max-w-[14rem] py-1 text-micro leading-snug">
           {src.href ? (
             <a href={src.href} target="_blank" rel="noopener noreferrer" title={p.source} className="whitespace-nowrap text-text-dim underline decoration-dotted underline-offset-2 hover:text-accent-2">
               {sourceLabel(p.source)}
             </a>
           ) : (
-            <span className="text-text-faint">{src.text || (p.label.startsWith(TRAILING_PREFIX) ? "sum of the four quarters" : "—")}</span>
+            <span className="text-text-faint">{src.text || (p.label.startsWith(TRAILING_PREFIX) ? "sum of the four quarters" : "")}</span>
           )}
         </td>
       </tr>

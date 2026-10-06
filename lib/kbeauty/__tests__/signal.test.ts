@@ -75,7 +75,8 @@ describe("what counts as tradable", () => {
     expect(railShadow("direct")).toContain("--tradable-mark");
     expect(railShadow("diluted")).toBe(railShadow("direct"));
     expect(railShadow("ipo_pending")).toContain("color-mix");
-    expect(railShadow("unresolved")).toContain("--caution-mark");
+    // A parent not established is neutral — and its callers draw no rail at all (ownerEstablished).
+    expect(railShadow("unresolved")).toBe(railShadow("none_private"));
     expect(railShadow("none_private")).toContain("--border");
     expect(railShadow(null)).toBe(railShadow("none_private"));
   });
@@ -230,8 +231,12 @@ describe("the Companies panel", () => {
     expect(src).not.toMatch(/text-accent-2[^"`]*"[^>]*>\s*\{(?:pct|pp|usdMn)\(/);
   });
 
-  it("decides caution in the view module, so the rules are tested", () => {
-    for (const k of ["caution: true", "caution: false"]) expect(view).toContain(k);
+  it("decides its one caution in the view module, so the rule is tested — never a flag for something incomplete", () => {
+    // The only amber chip is about a complete comparison (every compared line on a composite comparator).
+    expect(view).toMatch(/export function rowCautions/);
+    expect(view).toContain('label: "Composite only"');
+    expect(view).not.toMatch(/caution: true/);
+    expect(src).toMatch(/row\.cautions\.map/);
     // The panel reads the flag; it does not invent one from a value.
     expect(src).not.toMatch(/text-caution[^}]*(?:< 0|> 0)/);
   });
@@ -271,11 +276,11 @@ describe("the Overview panel", () => {
     expect(src).toMatch(/stroke-text-faint"[^>]*strokeDasharray/); // the indices, dashed and dotted grey
   });
 
-  it("wears amber only where a module flagged the read, never from a sign", () => {
-    expect(src).not.toMatch(/text-caution[^}\n]*(?:< 0|> 0|<= 0|>= 0)/);
-    expect(src).toMatch(/c\.caution \? "text-caution"/);
-    expect(src).toMatch(/l\.caution \? "text-caution"/);
-    for (const k of ["caution: true", "caution: false"]) expect(derive + text).toContain(k);
+  it("wears no amber: a read that is not complete is left out, never flagged", () => {
+    expect(src).not.toMatch(/\b(?:text|bg|border|fill|stroke)-caution/);
+    // The template module carries no caution flag at all; the shelf windows' own `caution` (overview.ts) is a gate
+    // input — a change it gates is blank on the face.
+    expect(text).not.toMatch(/caution/);
   });
 
   it("keeps interface state on accent-2 and never colours a number with it", () => {

@@ -6,7 +6,9 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
-import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
+import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
+import { poolablePair } from "@/lib/kbeauty/shelfLede";
+import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 
 /**
@@ -27,6 +29,12 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  *
  * Entries have no tail (no prior position exists to draw from) and exits run
  * off the right edge — neither is faked as a zero-length move.
+ *
+ * ONE PAIR OF DAYS PER READ. "ALL" pools only the markets whose (prior,
+ * latest) captures are the header pair (shelfLede.poolablePair); a market on
+ * another pair — Japan 2 Oct → 4 Oct with 3 Oct failed — is read only under
+ * its own chip, which carries its own interval. A market whose capture was
+ * rejected, or that has no prior, is left out (the Reference states the rule).
  */
 
 const DEPTH = 100;
@@ -51,29 +59,20 @@ export function RankArrows({
   priors?: Record<string, ShelfCapture>;
   onSelect?: (symbol: string) => void;
 }) {
-  const markets = useMemo(() => Object.keys(captures), [captures]);
-  const [market, setMarket] = useState<string>("ALL");
+  const [picked, setMarket] = useState<string>("ALL");
   const [brand, setBrand] = useState<string | null>(null);
   const [movedOnly, setMovedOnly] = useState(true);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
+  const pair = useMemo(() => poolablePair(captures, priors), [captures, priors]);
 
-  const { moves, unread, noPrior } = useMemo(() => {
+  const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
-    const dark: string[] = [];
-    const noPrior: string[] = [];
-    for (const m of markets) {
+    const read: string[] = [];
+    for (const m of Object.keys(captures)) {
       const { diff } = diffShelf(captures[m], priors?.[m] ?? null);
-      if (diff.rejected) {
-        dark.push(m);
-        continue;
-      }
-      // No usable prior: movement is unobserved for this whole marketplace.
-      // Drawing its rows would assert moves nobody witnessed, so the market is
-      // named in the notice strip and contributes nothing to the counts.
-      if (diff.baseline) {
-        noPrior.push(m);
-        continue;
-      }
+      // A rejected capture, or no usable prior: no movement was observed, so the market is left out.
+      if (diff.rejected || diff.baseline) continue;
+      read.push(m);
       for (const r of diff.rows as ShelfRow[]) {
         if (!r.brand) continue;
         out.push({
@@ -105,8 +104,18 @@ export function RankArrows({
         });
       }
     }
-    return { moves: out, unread: dark, noPrior };
-  }, [markets, captures, priors]);
+    return { allMoves: out, markets: read };
+  }, [captures, priors]);
+  const market = picked === "ALL" || markets.includes(picked) ? picked : "ALL";
+  /** "2 Oct → 4 Oct" for a market whose own pair is not the header pair; null when it is. */
+  const ownPair = (m: string) => {
+    const a = priors?.[m]?.date;
+    const b = captures[m]?.date;
+    if (!a || !b || (a === pair.priorDate && b === pair.latestDate)) return null;
+    return `${dayMonthLabel(a)} → ${dayMonthLabel(b)}`;
+  };
+  // ALL pools the header-pair markets only; a chip reads its own market.
+  const moves = useMemo(() => allMoves.filter((mv) => (market === "ALL" ? pair.pooled.includes(mv.market) : mv.market === market)), [allMoves, market, pair]);
 
   /** Brand roster with movement counts — the rail. */
   const roster = useMemo(() => {
@@ -119,7 +128,7 @@ export function RankArrows({
         acc.get(mv.brand) ??
         {
           brand: mv.brand,
-          res: resolveBrand(idx, mv.brand, captures[markets[0]].date),
+          res: resolveBrand(idx, mv.brand, captures[mv.market].date),
           up: 0, down: 0, entries: 0, exits: 0, skus: 0, momentum: 0,
         };
       if (mv.kind === "exit") e.exits += 1;
@@ -132,16 +141,15 @@ export function RankArrows({
       acc.set(mv.brand, e);
     }
     return [...acc.values()].sort((a, b) => b.momentum - a.momentum || b.skus - a.skus);
-  }, [moves, idx, captures, markets]);
+  }, [moves, idx, captures]);
 
   const shown = useMemo(() => {
     let list = moves;
-    if (market !== "ALL") list = list.filter((m) => m.market === market);
     if (brand) list = list.filter((m) => m.brand === brand);
     if (movedOnly) list = list.filter((m) => m.kind !== "flat");
     const weight = (m: Move) => (m.kind === "new" || m.kind === "exit" ? 1000 : Math.abs(m.delta ?? 0));
     return [...list].sort((a, b) => weight(b) - weight(a) || (a.to ?? 999) - (b.to ?? 999));
-  }, [moves, market, brand, movedOnly]);
+  }, [moves, brand, movedOnly]);
 
   const counts = useMemo(() => {
     const c = { up: 0, down: 0, new: 0, exit: 0 };
@@ -196,13 +204,11 @@ export function RankArrows({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-data font-semibold text-text">{r.brand}</span>
-                  <span className="mt-px block truncate text-meta text-text-dim">
-                    {r.res?.company.nameEn ?? "parent not verified"}
-                  </span>
+                  {ownerEstablished(r.res) && r.res && <span className="mt-px block truncate text-meta text-text-dim">{r.res.company.nameEn}</span>}
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
                       <span className="num text-tradable">{ticker}</span>
-                    ) : r.res ? (
+                    ) : ownerEstablished(r.res) && r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
                         // An inherited pending state names whose filing it is.
@@ -238,17 +244,17 @@ export function RankArrows({
               {brand ? `${brand} · rank movement` : "Rank movement"}
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
-              {priors?.[markets[0]]?.date} → {captures[markets[0]]?.date}
+              {market === "ALL"
+                ? pair.priorDate && pair.latestDate
+                  ? `${dayMonthLabel(pair.priorDate)} → ${dayMonthLabel(pair.latestDate)}`
+                  : ""
+                : `${market} ${priors?.[market] ? dayMonthLabel(priors[market].date) : ""} → ${dayMonthLabel(captures[market].date)}`}
             </span>
           </div>
 
-          {selected && (
+          {selected && ownerEstablished(selected.res) && selected.res && (
             <p className="mt-0.5 text-data text-text-dim">
-              {selected.res ? (
-                <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
-              ) : (
-                "parent not verified"
-              )}
+              <CompanyName id={selected.res.company.id}>{selected.res.company.nameEn}</CompanyName>
               {(() => {
                 const { ticker, via } = exposureOf(selected.res);
                 if (!ticker) return null;
@@ -288,9 +294,11 @@ export function RankArrows({
                 type="button"
                 onClick={() => setMarket(m)}
                 aria-current={m === market ? "true" : undefined}
+                title={m === "ALL" ? `The markets captured on ${pair.priorDate ? dayMonthLabel(pair.priorDate) : ""} and ${pair.latestDate ? dayMonthLabel(pair.latestDate) : ""}` : undefined}
                 className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${m === market ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
               >
                 {m}
+                {m !== "ALL" && ownPair(m) && <span className="num normal-case tracking-normal"> · {ownPair(m)}</span>}
               </button>
             ))}
             <button
@@ -300,46 +308,21 @@ export function RankArrows({
             >
               {movedOnly ? "Movers only" : "All SKUs"}
             </button>
-            {unread.length > 0 && (
-              <span className="ml-2 text-label text-caution">{unread.join(", ")} unread — excluded</span>
-            )}
-            {noPrior.length > 0 && (
-              <span className="ml-2 text-label text-caution">
-                {noPrior.join(", ")} — no prior capture, movement not shown
-              </span>
-            )}
+
           </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {shown.length === 0 ? (
-            market !== "ALL" && unread.includes(market) ? (
-              // "We could not read this market" is not "nothing moved here".
-              <div className="px-4 py-6">
-                <p className="text-sm font-semibold text-text">Couldn’t check {market}</p>
-                <p className="mt-1 text-data text-caution">
-                  This capture failed — unread, not unchanged. No movement is shown because none
-                  could be observed.
-                </p>
-              </div>
-            ) : market !== "ALL" && noPrior.includes(market) ? (
-              <div className="px-4 py-6">
-                <p className="text-sm font-semibold text-text">No prior capture for {market}</p>
-                <p className="mt-1 text-data text-caution">
-                  Movement needs two captures to compare — this market has only one.
-                </p>
-              </div>
-            ) : (
-              <p className="px-4 py-6 text-xs text-text-dim">
-                No movement in the visible slots
-                {brand ? ` for ${brand}` : ""}
-                {market !== "ALL" ? ` in ${market}` : ""}.
-              </p>
-            )
+            <p className="px-4 py-6 text-xs text-text-dim">
+              No movement in the visible slots
+              {brand ? ` for ${brand}` : ""}
+              {market !== "ALL" ? ` in ${market}` : ""}.
+            </p>
           ) : (
             <ul className="divide-y divide-border/30">
               {shown.map((m) => {
-                const res = resolveBrand(idx, m.brand, captures[markets[0]].date);
+                const res = resolveBrand(idx, m.brand, captures[m.market].date);
                 const { ticker } = exposureOf(res);
                 const href = productUrl(m.market, m.asin);
                 return (
@@ -352,6 +335,7 @@ export function RankArrows({
                       <div className="flex items-baseline gap-1">
                         <span className="text-meta font-semibold uppercase text-text-faint">
                           {m.market}
+                          {ownPair(m.market) && <span className="num normal-case"> {ownPair(m.market)}</span>}
                         </span>
                         {!brand && (
                           <BrandName brand={m.brand} asOf={captures[m.market]?.date} className="truncate text-data font-semibold text-text" />

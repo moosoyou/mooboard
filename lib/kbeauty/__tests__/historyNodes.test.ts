@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { compareWindows, type MarketCalendar, type SeriesDay } from "../history";
-import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, thinNodesNote, type NodeRead } from "../historyNodes";
+import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, type NodeRead } from "../historyNodes";
 import { NODES } from "../nodes";
 
 const day = (i: number) => `2026-09-${String(i + 1).padStart(2, "0")}`;
@@ -39,17 +39,13 @@ describe("the History view's minimum", () => {
 describe("which nodes the selector offers", () => {
   const reads = (r: Record<string, NodeRead>) => r;
 
-  it("holds back a ladder under the minimum — the Japan makeup case — and names it", () => {
+  it("holds back a ladder under the minimum — the Japan makeup case", () => {
     const o = historyNodeOffers(NODE_LIST, reads({ [ROOT]: { state: "ok", days: 67 }, [FACE]: { state: "ok", days: 13 }, [MAKEUP]: { state: "ok", days: 2 } }));
     expect(o.shown.map((n) => n.key)).toEqual([ROOT]);
     expect(o.thin.map((n) => [n.key, n.days])).toEqual([
       [FACE, 13],
       [MAKEUP, 2],
     ]);
-    const note = thinNodesNote(o.thin)!;
-    expect(note).toContain("Makeup (2 banked days)");
-    expect(note).toContain("Facial skin care (13 banked days)");
-    expect(note).toContain(`${MIN_HISTORY_DAYS} banked days`);
   });
 
   it("offers a ladder the day it reaches the minimum", () => {
@@ -68,7 +64,6 @@ describe("which nodes the selector offers", () => {
     const o = historyNodeOffers(NODE_LIST, reads({ [ROOT]: { state: "ok", days: 67 }, [FACE]: { state: "pending" } }));
     expect(o.pending.map((n) => n.key)).toEqual([FACE, MAKEUP]);
     expect(o.thin).toEqual([]);
-    expect(thinNodesNote(o.thin)).toBeNull();
   });
 
   it("keeps the declared node order", () => {
@@ -112,15 +107,13 @@ describe("which node is rendered", () => {
 describe("the History panel's wiring", () => {
   const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ShelfHistoryPanel.tsx"), "utf8");
 
-  it("offers only the nodes historyNodeOffers shows, and prints the held-back note", () => {
+  it("offers only the nodes historyNodeOffers shows, and names no held-back ladder on the face (the rule is the Reference's)", () => {
     expect(panel).toMatch(/offers\.shown\.map\(/);
     expect(panel).not.toMatch(/NODE_OPTIONS\.map\(\(n\) => \(\s*<button/);
-    expect(panel).toMatch(/thinNodesNote\(offers\.thin\)/);
-    expect(panel).toMatch(/\{thinNote && <p/);
+    expect(panel).not.toMatch(/thinNodesNote|Not offered yet/);
   });
 
-  it("keeps the per-market coverage flag where data is shown", () => {
-    // The amber "N of M days read" on each market strip is untouched by the hiding.
-    expect(panel).toMatch(/lowCoverage \? "text-caution" : "text-text-faint"/);
+  it("carries no per-market coverage flag: coverage is stated in the Reference", () => {
+    expect(panel).not.toMatch(/lowCoverage|text-caution/);
   });
 });

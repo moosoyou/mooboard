@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { LADDERS_5MK, LADDERS_PRIOR } from "@/lib/kbeauty/fixtures/ladders5mk";
+import { LADDERS_5MK, LADDERS_PRIOR, ladderFixtureEnabled } from "@/lib/kbeauty/fixtures/ladders5mk";
 import { aliasesFrom, attributeTitle } from "@/lib/kbeauty/attribution";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { getLatestPair, hasBankedData } from "@/lib/kbeauty/shelfStore.supabase";
@@ -16,10 +16,11 @@ export const maxDuration = 20;
  * Amazon Top-100 ladders for the K-beauty board — latest capture plus the prior
  * one, so the client can diff them.
  *
- * Reads BANKED rows once the collector has run, and falls back to the committed
- * two-day fixture until then, so the board is never blank. `source` says which,
- * and the UI surfaces it — a demo snapshot and live data must not be
- * indistinguishable.
+ * Reads BANKED rows. The committed two-day fixture is served only in local
+ * development with KB_LADDER_FIXTURE=1 (ladderFixtureEnabled — the trade
+ * fixture's gate): fixture numbers are not facts, so a deployed build with an
+ * empty store answers with no ladders at all rather than a demo snapshot.
+ * `source` says which.
  *
  * Brand attribution runs HERE, at read time, against the live universe map —
  * never pre-baked into stored rows. A ladder with brands frozen in cannot pick
@@ -76,6 +77,9 @@ export async function GET() {
     return NextResponse.json({ error: `store read failed: ${String(e)}` }, { status: 500 });
   }
 
+  if (!ladderFixtureEnabled()) {
+    return NextResponse.json({ latest: {}, prior: {}, source: "banked", capturedAt: null }, { headers: { "Cache-Control": SHELF_CACHE_CONTROL } });
+  }
   return NextResponse.json(
     {
       latest: attribute(LADDERS_5MK, aliases),

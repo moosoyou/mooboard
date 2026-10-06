@@ -2,6 +2,7 @@ import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure,
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
+import { monthsSoFarLabel } from "./tradePeriods";
 import { WORLD } from "./tradeRegions";
 
 /**
@@ -29,14 +30,18 @@ import { WORLD } from "./tradeRegions";
  * a reader's eye lands on the comparison, not on a column of greens in a
  * market that is up 40% for everyone.
  *
- * AMBER IS SITUATIONAL (the board's colour rules: tokens in app/globals.css,
- * roles in lib/kbeauty/signal.ts): a withheld or unavailable
- * market, a comparison that is composite-only, figures derived from rounded
- * shares, a weak export link, a price or FX read that failed or carries a
- * corporate-action break. A standing property of the method — a small base,
- * an ODM's World proxy, iFamily SC's undisclosed regional split, a line with
- * no export comparator — is neutral text: amber on every row would say
- * nothing.
+ * FACTS ONLY. A figure whose inputs are incomplete — a market not fully
+ * read, a USD/KRW average not read, a share price not read — is left out: its
+ * cell is blank, and a sentence keeps only its complete clauses. Which figures
+ * are left out, and why, is stated once, in the Reference.
+ *
+ * AMBER IS A CAUTION ABOUT A COMPLETE FIGURE that a reader must not miss (the
+ * board's colour rules: tokens in app/globals.css, roles in
+ * lib/kbeauty/signal.ts): a comparison that rests on composites alone (the
+ * row's "Composite only" chip), a composite mapping chip on a line, a
+ * share-price line drawn from a ±30% break. Provenance — figures derived from
+ * rounded shares, a proxy or approximate mapping, an ODM's World proxy — is
+ * neutral text: amber on every row would say nothing.
  *
  * NO VERDICT WORDS. The sentences say "rose", "fell", "difference"; never
  * outperform, beat, strong, weak — the reader decides what a difference means.
@@ -200,45 +205,24 @@ export function mixLegend(bar: MixBar, n = 3): { top: MixSegment[]; more: number
 // ─── Market cells ───────────────────────────────────────────────────────────
 
 export interface MarketCell {
+  /** The market growth, or null — and then the cell is blank. */
   value: number | null;
-  /** What to print when there is no value. */
+  /** The value, formatted; "" when there is none. */
   text: string;
-  caution: boolean;
-  /** Tooltip / detail: the full reason. */
+  /** Tooltip: the category weights behind a weighted rate. */
   title: string;
-  /** Each unread destination with its months. */
-  gaps: string[];
 }
 
-/** One market read: a growth rate, or the reason there is none. */
-export function marketCellOf(m: MarketRead | null, notCompared?: string): MarketCell {
-  if (!m) return { value: null, text: "not compared", caution: false, title: notCompared ?? "No export comparison.", gaps: [] };
-  if (m.growth != null) {
-    const parts = m.weighted ? m.groups.map((g) => `${g.label} ${formatPct(g.growth)} × ${Math.round((g.weight ?? 0) * 100)}%`) : [];
-    return { value: m.growth, text: formatPct(m.growth), caution: false, title: parts.length ? `Weighted by the disclosed category split: ${parts.join(" + ")}` : "", gaps: [] };
-  }
-  const w = m.withheld;
-  const gaps = w?.gaps ?? [];
-  switch (w?.kind) {
-    case "unread":
-      return { value: null, text: "withheld", caution: true, title: w.text, gaps };
-    case "unavailable":
-      return { value: null, text: "not available", caution: true, title: w.text, gaps };
-    case "definition_break":
-      return { value: null, text: "not comparable", caution: true, title: w.text, gaps };
-    case "small_base":
-      return { value: null, text: "small base", caution: false, title: w.text, gaps };
-    default:
-      return { value: null, text: "—", caution: false, title: "", gaps };
-  }
+/** One market read: a growth rate, or a blank cell. Why a rate is missing is stated once, in the Reference. */
+export function marketCellOf(m: MarketRead | null): MarketCell {
+  if (!m || m.growth == null) return { value: null, text: "", title: "" };
+  const parts = m.weighted ? m.groups.map((g) => `${g.label} ${formatPct(g.growth)} × ${Math.round((g.weight ?? 0) * 100)}%`) : [];
+  return { value: m.growth, text: formatPct(m.growth), title: parts.length ? `Weighted by the disclosed category split: ${parts.join(" + ")}` : "" };
 }
 
+/** A line's market cell: blank for a line not compared, or compared without a complete market read. */
 export function marketCell(l: LineFold): MarketCell {
-  if (!l.compared) {
-    const why = l.notCompared ?? "Not export-linked: no export comparison.";
-    return { value: null, text: l.exportLinked ? "no comparator" : "not compared", caution: false, title: why, gaps: [] };
-  }
-  return marketCellOf(l.market);
+  return l.compared ? marketCellOf(l.market) : marketCellOf(null);
 }
 
 // ─── The table row ──────────────────────────────────────────────────────────
@@ -249,62 +233,44 @@ export interface RowCaution {
 }
 
 export interface MixCell {
-  state: "ok" | "withheld" | "not_disclosed" | "no_usd" | "no_lines";
+  /** Only `ok` carries figures; every other state is a blank cell. */
+  state: "ok" | "none";
   /** Market growth at mix, fractional. */
   marketGrowth: number | null;
   outgrowthPp: number | null;
   /** "at H1 2025 mix". */
   weights: string | null;
-  /** "4 of 4 lines read" — compared lines whose market growth is in. */
-  linesText: string;
-  /** Why there is no number, when there is none. */
-  reason: string | null;
-  caution: boolean;
-  /** Tooltip: every withheld line and its gaps. */
+  /** Tooltip: the current-weight note, when it applies. */
   title: string;
 }
 
 export interface CompanyGrowthCell {
-  /** USD growth of the compared lines (an ODM's Korea entity), fractional; null when nothing is compared or USD is withheld. */
+  /** USD growth of the compared lines (an ODM's Korea entity), fractional; null when nothing is compared or USD is not complete. */
   usd: number | null;
   krw: number | null;
-  /** Short, for the cell: "77% of 2Q25 revenue" / "Korea entity · 64% of H1 2025 revenue" / "no regional split". */
+  /** Short, for the cell: "77% of 2Q25 revenue" / "Korea entity · 64% of H1 2025 revenue"; "" when nothing is compared. */
   scope: string;
   /** Full, for the tooltip. */
   basis: string;
   /** The filing's total revenue growth, USD — never in the identity, printed faint beside it. */
   total: number | null;
-  reason: string | null;
 }
 
+/** The quarter so far: a complete market reading for the months published, or null (a blank cell). */
 export interface NowcastCell {
   head: string;
-  value: number | null;
+  value: number;
+  /** "Jul–Aug 2026 · 2 of 3 months of Q3". */
   sub: string;
-  caution: boolean;
   title: string;
 }
 
 export interface RowModel {
   companyGrowth: CompanyGrowthCell;
   mix: MixCell;
-  nowcast: NowcastCell;
+  nowcast: NowcastCell | null;
   cautions: RowCaution[];
 }
-
-/**
- * How many compared lines have a market rate. "read" when every missing one
- * is a read gap (the usual case while a backfill runs), "compared" otherwise
- * — a small export base or a code change is not something a read will fix.
- */
-function linesIn(fold: CompanyFold): { n: number; of: number; text: string } {
-  const cmp = fold.lines.filter((l) => l.compared);
-  const n = cmp.filter((l) => l.market?.growth != null).length;
-  const allRead = cmp.every((l) => l.market?.growth != null || l.market?.withheld?.kind === "unread" || l.market?.withheld?.kind === "unavailable");
-  return { n, of: cmp.length, text: `${n} of ${cmp.length} line${cmp.length === 1 ? "" : "s"} ${allRead ? "read" : "with a market rate"}` };
-}
-
-const FX_REASON = "USD/KRW average not available";
 
 /**
  * The compared revenue's growth, never relabelled as the company's: a column
@@ -319,15 +285,7 @@ export function companyGrowthCell(e: CompanyEntry): CompanyGrowthCell {
   const total = f.total.usd.growth;
   const n = f.mix?.comparedLines ?? 0;
   if (!f.mix || !n) {
-    const none = !f.mix;
-    return {
-      usd: null,
-      krw: null,
-      scope: none ? "no regional split" : "no compared line",
-      basis: `${none ? "No regional revenue split is disclosed" : "No line has an export comparator"}, so no revenue is compared. Total revenue growth is shown for reference.`,
-      total,
-      reason: total == null ? FX_REASON : null,
-    };
+    return { usd: null, krw: null, scope: "", basis: "No revenue is compared. Total revenue growth is shown for reference.", total };
   }
   const usd = f.mix.company.usd.growth;
   const share = `${Math.round(f.mix.coverage.prior * 100)}% of ${f.prior.label} revenue`;
@@ -339,7 +297,6 @@ export function companyGrowthCell(e: CompanyEntry): CompanyGrowthCell {
     scope: odm ? `${n === 1 ? "Korea entity" : "Korea entities"} · ${share}` : share,
     basis: `${odm ? `The Korea ${n === 1 ? "entity" : "entities"} only (${lines})` : `The ${lines} together`}, ${share}: the revenue the market comparison covers, not total revenue.`,
     total,
-    reason: usd == null ? FX_REASON : null,
   };
 }
 
@@ -352,105 +309,56 @@ export function comparedGrowthLabel(e: CompanyEntry): string {
   return (e.fold.mix?.comparedLines ?? 0) > 1 ? "Korea entities' revenue growth" : "Korea-entity revenue growth";
 }
 
+/** Market growth at mix and outgrowth — only when every term is complete; otherwise a blank cell. */
 export function mixCell(e: CompanyEntry): MixCell {
   const f = e.fold;
-  if (f.disclosure === "not_disclosed" || !f.mix) {
-    return {
-      state: "not_disclosed",
-      marketGrowth: null,
-      outgrowthPp: null,
-      weights: null,
-      linesText: "",
-      reason: "Regional split not disclosed",
-      caution: false,
-      title: "The company discloses no revenue by destination, so there is no mix to weigh exports by.",
-    };
-  }
   const m = f.mix;
-  const li = linesIn(f);
-  const weights = `at ${f.prior.label} mix`;
-  if (!m.comparedLines) {
-    return { state: "no_lines", marketGrowth: null, outgrowthPp: null, weights, linesText: li.text, reason: "No line has an export comparator", caution: false, title: "" };
+  if (!m || !m.comparedLines || m.marketGrowth == null || m.outgrowthPp == null) {
+    return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" };
   }
-  if (m.marketGrowth == null) {
-    const withheld = f.lines.filter((l) => l.compared && l.market?.growth == null);
-    const caution = withheld.some((l) => {
-      const k = l.market?.withheld?.kind;
-      return k === "unread" || k === "unavailable" || k === "definition_break";
-    });
-    const title = withheld
-      .map((l) => {
-        const c = marketCell(l);
-        return `${l.label}: ${c.title}${c.gaps.length ? ` ${c.gaps.join("; ")}.` : ""}`;
-      })
-      .join("\n");
-    return { state: "withheld", marketGrowth: null, outgrowthPp: null, weights, linesText: li.text, reason: "Withheld", caution, title };
-  }
-  if (m.outgrowthPp == null) {
-    return {
-      state: "no_usd",
-      marketGrowth: m.marketGrowth,
-      outgrowthPp: null,
-      weights,
-      linesText: li.text,
-      reason: "USD growth not available",
-      caution: true,
-      title: f.gaps.filter((g) => g.startsWith("USD/KRW")).join("\n"),
-    };
-  }
-  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights, linesText: li.text, reason: null, caution: false, title: m.currentWeights.note ?? "" };
+  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights: `at ${f.prior.label} mix`, title: m.currentWeights.note ?? "" };
 }
 
 /**
- * The quarter-so-far market reading. A market reading at the company's latest
- * mix, NOT a revenue estimate — the card says so in the fold's own words.
+ * The quarter-so-far market reading, for the months published — a market
+ * reading at the company's latest mix, NOT a revenue estimate (the card says
+ * so in the fold's own words). Only a complete reading (`ok`) is shown.
  */
-export function nowcastCell(n: NowcastFold | null, exportsMessage?: string): NowcastCell {
-  if (!n) return { head: "Quarter so far", value: null, sub: "exports not available", caution: true, title: exportsMessage ?? "Korea Customs exports could not be read." };
-  if (n.state === "not_disclosed") return { head: "Quarter so far", value: null, sub: "no regional mix to weigh", caution: false, title: n.note };
-  if (n.state === "no_data") return { head: `${quarterName(n.quarter)} so far`, value: null, sub: "no month banked yet", caution: false, title: n.note };
-  const months = `${n.months} of ${n.of} months`;
-  if (n.state === "partial" || n.marketGrowth == null) {
-    const read = n.lines.filter((l) => l.market.growth != null).length;
-    return {
-      head: `${quarterName(n.quarter)} so far`,
-      value: null,
-      sub: `withheld · ${read} of ${n.lines.length} lines read · ${months}`,
-      caution: true,
-      title: [n.note, ...n.gaps].join("\n"),
-    };
-  }
-  return { head: `${quarterName(n.quarter)} so far`, value: n.marketGrowth, sub: `its markets · ${months}`, caution: false, title: n.note };
+export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
+  if (!n || n.state !== "ok" || n.marketGrowth == null || !n.monthsIn.length) return null;
+  const soFar = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1]);
+  return { head: "Quarter so far", value: n.marketGrowth, sub: soFar.text, title: n.note };
 }
 
 /**
- * Row-level cautions, each a short label with its reason. Only what is
- * situational for THIS company's read — see the module note.
+ * Row-level cautions: only the must-not-miss caution about a complete
+ * comparison — every compared line on a composite comparator. Provenance
+ * (derived shares) is neutral and lives on the card; a figure that is not
+ * complete is left out, not flagged.
  */
 export function rowCautions(e: CompanyEntry): RowCaution[] {
   const out: RowCaution[] = [];
   const f = e.fold;
-  if (e.record.confidence === "likely") {
-    out.push({ label: "Derived shares", title: `The regional amounts are derived, not printed: ${e.record.basis}` });
-  }
   if (f.mix && f.mix.comparedLines > 0 && f.mix.compositeShare >= 0.999) {
     out.push({
       label: "Composite only",
       title: "Every compared line spans several export regions in undisclosed proportions, so each comparator is a sum whose own country mix stands in for the company's.",
     });
   }
-  const weak = f.lines.filter((l) => l.compared && l.weakLink);
-  if (weak.length) out.push({ label: weak.length === 1 ? "Weak export link" : `${weak.length} weak export links`, title: weak.map((l) => `${l.label}: ${l.weakLink}`).join("\n") });
-  const fxGaps = f.gaps.filter((g) => g.startsWith("USD/KRW"));
-  if (fxGaps.length) out.push({ label: "FX withheld", title: fxGaps.join("\n") });
-  if (e.stock.error) out.push({ label: "Price not read", title: e.stock.error });
-  const priceNotes = [...e.stock.cautions, ...(e.stock.spark?.startNote?.caution ? [e.stock.spark.startNote.text] : [])];
-  if (priceNotes.length) out.push({ label: "Price data note", title: priceNotes.join("\n") });
   return out;
 }
 
-export function rowModel(e: CompanyEntry, exportsMessage?: string): RowModel {
-  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCell(e.nowcast, exportsMessage), cautions: rowCautions(e) };
+/**
+ * Whether the tab shows any amber at all — a row's "Composite only" chip, a
+ * composite mapping chip on a line, or a share-price line drawn from a ±30%
+ * break — so the legend explains amber only when there is amber to explain.
+ */
+export function tabHasCaution(companies: CompanyEntry[]): boolean {
+  return companies.some((e) => rowCautions(e).length > 0 || e.fold.lines.some((l) => l.mapping === "composite") || !!e.stock.spark?.startNote?.caution);
+}
+
+export function rowModel(e: CompanyEntry): RowModel {
+  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCell(e.nowcast), cautions: rowCautions(e) };
 }
 
 /** The excess for one period id, or null. */
@@ -462,40 +370,22 @@ export function excess(stock: StockExcess, id: "1m" | "3m" | "ytd" | "1y"): Stoc
 
 /**
  * The card's lead sentence: the fold's own templated sentence when every
- * number is in; otherwise a templated sentence that says what is missing and
- * why, with the numbers that ARE in. Deterministic, never generated text.
+ * number is in; otherwise only the complete clauses — the compared revenue's
+ * growth when that is complete, else the total revenue's (iFamily SC, which
+ * discloses no regional split; LG H&H while no line is compared). Null when
+ * not even that is complete. Deterministic, never generated text.
  */
-export function readsAs(e: CompanyEntry): { text: string; limit: string | null } {
+export function readsAs(e: CompanyEntry): { text: string; limit: string | null } | null {
   const f = e.fold;
   if (f.readsAs) return f.readsAs;
   const span = `${f.current.label} against ${f.prior.label}`;
-  if (f.disclosure === "not_disclosed") {
-    const g = f.total.usd.growth;
-    return {
-      text:
-        `${f.name} discloses no regional revenue split, so there is no mix to weigh exports by. ` +
-        (g != null ? `Its total revenue ${moved(g)} in USD (${span}).` : "Its USD revenue growth is not available."),
-      limit: null,
-    };
-  }
   const m = f.mix;
-  const odm = e.record.kind === "odm";
-  // Same label as the fold's sentence: the compared lines, not every
-  // export-linked one (a line with no comparator is outside the number).
-  const who = odm ? `${f.name}'s Korea-entity revenue` : `${f.name}'s compared revenue (the lines with an export comparator)`;
-  const own = m?.company.usd.growth != null ? `${who} ${moved(m.company.usd.growth)} in USD (${span}).` : `${who}: USD growth is not available.`;
-  if (!m || !m.comparedLines) return { text: `${own} No line has an export comparator.`, limit: null };
-  if (m.marketGrowth == null) {
-    const withheld = f.lines.filter((l) => l.compared && l.market?.growth == null);
-    const unread = withheld.filter((l) => l.market?.withheld?.kind === "unread");
-    const names = andList(withheld.map((l) => shortLineLabel(l.label)));
-    const why =
-      unread.length === withheld.length
-        ? `until every destination behind ${names} has been read`
-        : `because ${names} ${withheld.length === 1 ? "has" : "have"} no market rate (see the line notes)`;
-    return { text: `${own} Market growth at its ${f.prior.label} mix is withheld ${why}; nothing is estimated in the meantime.`, limit: null };
+  if (m && m.comparedLines && m.company.usd.growth != null) {
+    const who = e.record.kind === "odm" ? `${f.name}'s Korea-entity revenue` : `${f.name}'s compared revenue (the lines with an export comparator)`;
+    return { text: `${who} ${moved(m.company.usd.growth)} in USD (${span}).`, limit: null };
   }
-  return { text: `${own} USD/KRW for one of the periods is not available, so the difference is not computed.`, limit: null };
+  const g = f.total.usd.growth;
+  return g != null ? { text: `${f.name}'s total revenue ${moved(g)} in USD (${span}).`, limit: null } : null;
 }
 
 export interface ContributionTotals {
@@ -505,30 +395,23 @@ export interface ContributionTotals {
 }
 
 /**
- * The sum row under the lines. With base-period weights the lines'
- * contributions add up exactly to these (the fold pins it); the card prints
- * the fold's own totals, not a re-summation.
+ * The sum row under the lines — only when all three terms are complete. With
+ * base-period weights the lines' contributions add up exactly to these (the
+ * fold pins it); the card prints the fold's own totals, not a re-summation.
  */
 export function contributionTotals(f: CompanyFold): ContributionTotals | null {
   const m = f.mix;
-  if (!m || !m.comparedLines) return null;
-  return {
-    companyPp: m.company.usd.growth == null ? null : m.company.usd.growth * 100,
-    marketPp: m.marketGrowth == null ? null : m.marketGrowth * 100,
-    outgrowthPp: m.outgrowthPp,
-  };
+  if (!m || !m.comparedLines || m.company.usd.growth == null || m.marketGrowth == null || m.outgrowthPp == null) return null;
+  return { companyPp: m.company.usd.growth * 100, marketPp: m.marketGrowth * 100, outgrowthPp: m.outgrowthPp };
 }
 
-/** "₩1,481.6 per US$ — H1 2026: mean of 128 daily closes (Yahoo KRW=X)". */
-export function fxText(f: FxAverage | null, label: string): { text: string; caution: boolean } {
-  if (!f || f.rate == null) return { text: `${label}: withheld — ${f?.withheld ?? "not read"}`, caution: true };
+/** "₩1,481.6 per US$ — H1 2026: mean of 128 daily closes (Yahoo KRW=X)"; null when the average was not read (the line is left out). */
+export function fxText(f: FxAverage | null, label: string): { text: string } | null {
+  if (!f || f.rate == null) return null;
   const dropped = f.dropped.length
     ? ` ${f.dropped.length} close${f.dropped.length === 1 ? "" : "s"} more than ${Math.round(SPIKE_GUARD * 100)}% from the month's median dropped.`
     : "";
-  return {
-    text: `${label}: ₩${f.rate.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} per US$, mean of ${f.closes} daily closes (Yahoo ${f.symbol}).${dropped}`,
-    caution: false,
-  };
+  return { text: `${label}: ₩${f.rate.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} per US$, mean of ${f.closes} daily closes (Yahoo ${f.symbol}).${dropped}` };
 }
 
 /**
@@ -649,14 +532,11 @@ export interface ConcentrationLine {
 }
 
 export interface ConcentrationRows {
-  customers: ConcentrationLine;
-  region: ConcentrationLine;
-  /** The footnote on the 10% rule, printed once under the block. */
-  footnote: string;
+  /** Null when no customer figure is recorded (the line is left out). */
+  customers: ConcentrationLine | null;
+  /** Null when no regional split is disclosed (the line is left out). */
+  region: ConcentrationLine | null;
 }
-
-export const TEN_PCT_FOOTNOTE =
-  "The notes must disclose a customer at 10% of revenue or more (K-IFRS 1108, IFRS 8 ¶34), and seldom name it; the business section sometimes names smaller ones or gives a top-three or top-five share. 'No customer at 10% or more' means none that large, not none.";
 
 const MEASURE_HEAD: Record<CustomerMeasure, string> = {
   largest: "Largest customer",
@@ -687,8 +567,8 @@ function priorClause(c: CustomerConcentration): string {
   return "";
 }
 
-/** The customer line, from the declared field. */
-export function customerLine(c: CustomerConcentration): ConcentrationLine {
+/** The customer line, from the declared field; null when none is recorded. */
+export function customerLine(c: CustomerConcentration): ConcentrationLine | null {
   const f = c.current;
   const derived = [f, c.prior].filter((x) => x.how === "derived" || (x.how === "stated" && x.derived)).map((x) => `${x.period}: ${x.derived}`);
   const title = [
@@ -722,7 +602,7 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine {
       tone: "neutral",
     };
   }
-  return { text: "Customers: not recorded", faint: true, bar: null, tick: null, derived, title, tone: "neutral" };
+  return null;
 }
 
 /**
@@ -769,10 +649,8 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine {
  * eliminations, the bracket says its basis in the identity's own words
  * ("65% of H1 2025 revenue"), so the two bases are never read as one.
  */
-export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine {
-  if (d.regionalSplit === "not_disclosed") {
-    return { text: "No regional split disclosed", faint: true, bar: null, tick: null, derived: [], title: "", tone: "neutral" };
-  }
+export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine | null {
+  if (d.regionalSplit === "not_disclosed") return null;
   const pos = d.lines.filter((l) => l.current > 0);
   const top = [...pos].sort((a, b) => b.current - a.current || d.lines.indexOf(a) - d.lines.indexOf(b))[0];
   const negIn = (which: "current" | "prior") => d.lines.filter((l) => l[which] < 0);
@@ -786,9 +664,11 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   const linked = shareOf((l) => l.exportLinked && l.mapping !== "proxy");
   const hasProxy = d.lines.some((l) => l.mapping === "proxy");
   const proxy = shareOf((l) => l.mapping === "proxy");
-  const compared = fold?.mix ? (elim.length ? mixBar(fold, "current").comparedShare : fold.mix.coverage.current) : null;
+  // Only with a line compared: "compared 0%" beside a company with none this period says nothing the card does not.
+  const mix = fold?.mix && fold.mix.comparedLines > 0 ? fold.mix : null;
+  const compared = mix ? (elim.length ? mixBar(fold!, "current").comparedShare : mix.coverage.current) : null;
   // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads.
-  const comparedPrior = fold?.mix ? fold.mix.coverage.prior : null;
+  const comparedPrior = mix ? mix.coverage.prior : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
   const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
   const revenue = `${d.linesBasis === "parent" ? "parent revenue" : "revenue"}${elim.length ? " before eliminations" : ""}`;
@@ -838,5 +718,5 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
 }
 
 export function concentrationRows(d: CompanyDriver, fold: CompanyFold | null): ConcentrationRows {
-  return { customers: customerLine(d.customers), region: regionLine(d, fold), footnote: TEN_PCT_FOOTNOTE };
+  return { customers: customerLine(d.customers), region: regionLine(d, fold) };
 }

@@ -89,6 +89,8 @@ export interface LaneRead {
   marketLabel: string;
   state: "shown" | "held";
   window: { from: string; to: string };
+  /** The days the lane was collected inside the window: the window itself, or a shorter span for a lane collected for less (printed "20 Sep – 5 Oct"). */
+  span: { from: string; to: string; full: boolean };
   /** Observed (validated) days inside the window. */
   days: number;
   /** Calendar days inside the window the lane was being collected. */
@@ -271,6 +273,7 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
     marketLabel: MARKET_NAME[market] ?? market,
     state: days < MIN_HISTORY_DAYS ? "held" : "shown",
     window: { from, to: newest },
+    span: { from: start > from ? start : from, to: newest, full: !(start > from) },
     days,
     collected,
     slotDays,

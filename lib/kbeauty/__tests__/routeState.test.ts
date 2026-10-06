@@ -362,7 +362,7 @@ describe("the board's navigation", () => {
     expect(views).toMatch(/const views = exportsViews\(useLongRunFirstYear\(\)\);/);
     expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
-    expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : <ExportsPanel \/>\}/);
+    expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
     // The Monthly view makes no new request; the long run's hook is called by its view alone.
     expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).toMatch(/const q = useTradeHistory\(\);/);

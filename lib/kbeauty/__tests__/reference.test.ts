@@ -387,11 +387,14 @@ describe("About the data", () => {
 
   it("states the long run's start, its fact-only rule and every gap kind it leaves, as the code has them", () => {
     const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
-    const all = [customs.feeds, customs.measures, ...customs.limits].join(" ");
+    const all = [customs.feeds, customs.measures, ...customs.limits, ...customs.leavesOut].join(" ");
     expect(LONG_RUN_FROM).toBe("2002-01");
     // The view is named by what it is, never by a year the bank may not hold: its switch says "Since {year}" from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
     expect(all).not.toMatch(/Since 2002/);
+    // What the long run does not draw is an omission: listed once, under what the board leaves out.
+    expect(customs.leavesOut.join(" ")).toContain("one unbroken run of complete calendar years");
+    expect(customs.limits.join(" ")).not.toContain("one unbroken run of complete calendar years");
     expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
     expect(all).toContain("one unbroken run of complete calendar years");
@@ -468,8 +471,8 @@ describe("About the data", () => {
     expect(yahoo.measures).toContain("USD/KRW (KRW=X): the mean of its daily closes over a filing period's months converts every company revenue figure from KRW to USD.");
     expect(MIN_CLOSES_PER_MONTH).toBe(15);
     expect(SPIKE_GUARD).toBe(0.08);
-    const limits = yahoo.limits.join(" ");
-    expect(limits).toContain("withheld until the period has ended, and when any of its months has fewer than 15 closes");
+    const limits = [...yahoo.limits, ...(yahoo.leavesOut ?? [])].join(" ");
+    expect(limits).toContain("left out until the period has ended, and when any of its months has fewer than 15 closes");
     expect(limits).toContain("more than 8% from its month's median is dropped");
     expect(limits).toContain("not the Bank of Korea's fixing");
   });
@@ -526,12 +529,17 @@ import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
-  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits].join(" ");
+  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.measures, x.cadence, x.feeds, ...x.limits, ...(x.leavesOut ?? [])]).join(" ");
 
-  it("reads every threshold from the constant that decides it", () => {
+  it("reads every threshold from the constant that decides it — the gates in the leaves-out list of the source they gate", () => {
     expect(DERIVED_SIGNALS.id).toBe("signals");
-    for (const s of ["above +1%", "$1mn a month", "11 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "more than 0.5%", "at least 14 days", "under 80%", "3 or more days behind", "at least 4 days read", "within 2.5 slots", "within 1 slot", "37 days of collection", "7 days to the newest read day", "last 30 days"]) {
+    for (const s of ["above +1%", "$1mn a month", "11 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "7 days to the newest read day", "last 30 days"]) {
       expect(all, s).toContain(s);
+    }
+    // What a reading leaves out is stated once, with the source it gates (Korea Customs, Amazon).
+    for (const s of ["more than 0.5%", "fewer than 14 banked days", "under 80%", "older than the others' prints its own date", "at least 4 days read", "differ by less than 2.5", "less than 1 slot either way is flat", "37 days of collection"]) {
+      expect(everywhere, s).toContain(s);
     }
   });
 

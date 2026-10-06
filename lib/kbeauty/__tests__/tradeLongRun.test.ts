@@ -469,12 +469,15 @@ describe("starting the view at the first complete year", () => {
 
 describe("the payload", () => {
   const through = "2026-08";
-  const cells = syntheticTradeCells({ through, months: 296 });
+  // Malaysia unread in the newest month as well as the fixture's own older hole
+  // (SYNTHETIC_UNREAD, three months back): the newest month is not on the axis,
+  // the older hole does not stop it.
+  const cells = syntheticTradeCells({ through, months: 296 }).filter((c) => !(c.partner === SYNTHETIC_UNREAD.partner && c.period === through));
   const p = buildLongRunPayload({ cells, runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
 
   it("runs from LONG_RUN_FROM to the newest month every partner is read in", () => {
-    // The fixture leaves Malaysia unread in its newest month: that month is not on the axis.
     expect(SYNTHETIC_UNREAD.partner).toBe("MY");
+    expect(syntheticTradeCells({ through, months: 296 }).some((c) => c.partner === "MY" && c.period === addMonths(through, -SYNTHETIC_UNREAD.monthsBack))).toBe(false);
     expect(longRunEnd(indexCells(cells))).toBe(addMonths(through, -1));
     expect(p.periods[0]).toBe(LONG_RUN_FROM);
     expect(p.periods.at(-1)).toBe("2026-07");
@@ -535,10 +538,10 @@ describe("the span the switch and the header claim — from the payload, never t
       const v = longRunView(today, key)!;
       expect(v.from).toBe(2017);
       expect(v.periods[0]).toBe("2017-01");
-      expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Jul 2026");
+      expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Aug 2026");
     }
     // The header holds the run even when handed the whole axis.
-    expect(longRunHeader(today.bases.all, today.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Jul 2026");
+    expect(longRunHeader(today.bases.all, today.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Aug 2026");
     expect(beforeStartText(today.bases.all.world.total!, today.periods, 2017)).toBe(
       "2002–2016 not drawn — the view draws one unbroken run of complete years, from 2017, and 2013–2016 are not complete in the bank.",
     );
@@ -550,7 +553,7 @@ describe("the span the switch and the header claim — from the payload, never t
     expect(label(longRunFirstYear(loaded)).title).toMatch(/^Complete calendar years from 2002: /);
     const v = longRunView(loaded, "all")!;
     expect(v.from).toBe(2002);
-    expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Jul 2026");
+    expect(longRunHeader(v.basis, v.periods)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Aug 2026");
     expect(beforeStartText(loaded.bases.all.world.total!, loaded.periods, 2002)).toBeNull();
   });
 
@@ -638,8 +641,10 @@ describe("the long-run view's face", () => {
     expect(code).not.toMatch(/Why \{LONG_RUN_FROM/);
   });
 
-  it("hides a YoY the chart does not show from its readout under completeOnly", () => {
+  it("leaves a YoY the chart does not show out of its readout — no '—', no reason", () => {
     const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsSeriesChart.tsx"), "utf8");
-    expect(chart).toMatch(/\{\(!completeOnly \|\| p\.yoy\.pct != null\) && <DeltaText d=\{p\.yoy\} label="YoY" \/>\}/);
+    expect(chart).toMatch(/<DeltaText d=\{p\.yoy\} label="YoY" \/>/);
+    const bits = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsBits.tsx"), "utf8");
+    expect(bits).toMatch(/export function DeltaText\([^)]*\) \{\n\s*if \(d\.pct == null\) return null;/);
   });
 });

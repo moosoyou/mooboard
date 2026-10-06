@@ -5,7 +5,7 @@ import { COMPANY_DRIVERS } from "../companyDrivers";
 import { trackRecordMonths } from "../companyFold";
 import { resolvedMembers } from "../equityBasket";
 import { SAMPLE_BANNER } from "../trade";
-import { COSMETICS_CODES } from "../tradeCodes";
+import { ALL_TRADE_CODES, COSMETICS_CODES, DEVICE_LINE } from "../tradeCodes";
 import type { TradeVintage } from "../tradeTypes";
 import type { DailyHistory } from "../yahooDaily";
 import { EXCHANGE_HOLIDAYS } from "@/lib/marketHolidays.generated";
@@ -144,7 +144,24 @@ describe("companies route", () => {
     expect(silicon2.fold.mix.marketGrowth).toBeNull();
     // World is its own read, not a sum of partners: the ODMs are untouched.
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "cosmax").state).toBe("complete");
-    expect(body.companies.find((c: { companyId: string }) => c.companyId === "lg-hnh").fold.lines.find((l: { id: string }) => l.id === "china").market.growth).not.toBeNull();
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific").fold.lines.find((l: { id: string }) => l.id === "greater_china").market.growth).not.toBeNull();
+  });
+
+  it("applies the 10-year register: a line a declared acquisition, disposal or exit touches is not compared", async () => {
+    const body = await (await get()).json();
+    const lg = body.companies.find((c: { companyId: string }) => c.companyId === "lg-hnh");
+    // LG Pra.L (Jun 2025) sits in H1 2025–H1 2026 on every LG H&H line: no line is compared.
+    expect(lg.fold.mix.comparedLines).toBe(0);
+    expect(lg.fold.lines.find((l: { id: string }) => l.id === "china").notCompared).toMatch(/^Not compared for H1 2026 against H1 2025: LG Pra\.L beauty-device brand and assets acquired from LG Electronics, 2025-06 \(size not disclosed\)/);
+    expect(lg.nowcast.state).toBe("no_lines");
+    // The Goutal exit (2025) takes Amorepacific's EMEA out; its other lines stay compared.
+    const ap = body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific");
+    expect(ap.fold.lines.find((l: { id: string }) => l.id === "emea").compared).toBe(false);
+    expect(ap.fold.lines.find((l: { id: string }) => l.id === "emea").notCompared).toMatch(/Goutal business terminated/);
+    expect(ap.fold.mix.comparedLines).toBe(3);
+    // Cosmax and Kolmar: no event in the window.
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "cosmax").fold.mix.comparedLines).toBe(1);
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "kolmar-korea").fold.mix.comparedLines).toBe(1);
   });
 
   it("names a failed price read, keeps every other company, and caches for five minutes", async () => {
@@ -224,30 +241,52 @@ describe("companies route", () => {
 
 describe("companies route — track record (?asOf)", () => {
   const vintages: TradeVintage[] = CELLS.map((c) => ({ partner: c.partner, hs10: c.hs10, period: c.period, value: c.value, qty: c.qty, firstSeen: "2026-10-01" }));
+  /** The store's answer: only the periods and codes asked for (tradeStore.supabase `readTradeVintages`). */
+  const storeAnswer = (q: { periods: string[]; codes?: string[] }) =>
+    Promise.resolve(vintages.filter((v) => q.periods.includes(v.period) && (!q.codes?.length || q.codes.includes(v.hs10))));
 
   it("rebuilds the nowcast from the vintages banked by a past day, cached for a day, with no price reads", async () => {
-    store.readTradeVintages.mockResolvedValue(vintages);
+    store.readTradeVintages.mockImplementation(storeAnswer);
     const res = await get("?asOf=2026-10-01");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANIES_ASOF_PAST_CACHE_CONTROL);
-    expect(store.readTradeVintages).toHaveBeenCalledWith({ periods: trackRecordMonths("2026-10-01"), codes: COSMETICS_CODES });
+    expect(store.readTradeVintages).toHaveBeenCalledWith({ periods: trackRecordMonths("2026-10-01"), codes: ALL_TRADE_CODES });
     expect(yahoo.fetchDailyHistory).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body.asOf).toBe("2026-10-01");
-    expect(body.vintagesRead).toBe(vintages.length);
+    expect(body.vintagesRead).toBe(vintages.filter((v) => trackRecordMonths("2026-10-01").includes(v.period)).length);
     const apr = body.companies.find((c: { companyId: string }) => c.companyId === "apr");
     expect(apr.nowcast).toMatchObject({ asOf: "2026-10-01", quarter: "2026-Q3", months: 2, state: "ok" });
+    // Every disclosed company has its quarter so far — none is "nothing banked".
+    for (const c of body.companies as { nowcast: { state: string; note: string } }[]) {
+      expect(c.nowcast.state).not.toBe("no_data");
+      expect(c.nowcast.note ?? "").not.toMatch(/had been banked/);
+    }
+  });
+
+  it("reads the device line too: the board month is decided on every line, so a cosmetics-only read finds no month", async () => {
+    // Regression: the read once asked for cosmetics codes only, every month
+    // then had unread device cells, and every company answered "Nothing had
+    // been banked" — a false note, on the day the store held the quarter.
+    expect(ALL_TRADE_CODES).toEqual(expect.arrayContaining([...COSMETICS_CODES, DEVICE_LINE.hs10]));
+    store.readTradeVintages.mockImplementation((q: { periods: string[]; codes?: string[] }) => storeAnswer({ ...q, codes: COSMETICS_CODES }));
+    const cosmeticsOnly = await (await get("?asOf=2026-10-01")).json();
+    expect(cosmeticsOnly.companies.find((c: { companyId: string }) => c.companyId === "apr").nowcast.state).toBe("no_data");
+    store.readTradeVintages.mockReset();
+    store.readTradeVintages.mockImplementation(storeAnswer);
+    const body = await (await get("?asOf=2026-10-01")).json();
+    expect(body.companies.find((c: { companyId: string }) => c.companyId === "apr").nowcast.state).toBe("ok");
   });
 
   it("pins a quarter when asked", async () => {
-    store.readTradeVintages.mockResolvedValue(vintages);
+    store.readTradeVintages.mockImplementation(storeAnswer);
     const body = await (await get("?asOf=2026-10-01&quarter=2026-Q2")).json();
     expect(store.readTradeVintages.mock.calls[0][0].periods).toEqual(trackRecordMonths("2026-10-01", "2026-Q2"));
     expect(body.companies[0].nowcast.monthsIn).toEqual(["2026-04", "2026-05", "2026-06"]);
   });
 
   it("caches today's answer briefly — it can still gain vintages", async () => {
-    store.readTradeVintages.mockResolvedValue(vintages);
+    store.readTradeVintages.mockImplementation(storeAnswer);
     const res = await get("?asOf=2026-10-02");
     expect(res.headers.get("cache-control")).toBe(TRADE_EMPTY_CACHE_CONTROL);
   });

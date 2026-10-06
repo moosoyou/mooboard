@@ -18,7 +18,6 @@ import {
   type CompanyGroupEntry,
   type CrossRow,
   type DemandRead,
-  type NaReason,
   type OverviewSnapshot,
   type ShelfMarketRead,
   type StockPeriod,
@@ -29,12 +28,11 @@ import {
   topOwnerAsOf,
 } from "./overview";
 import { describeMovement } from "./shelfLede";
-import { breadthText, residualBeside } from "./signalsText";
+import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
+import { contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
-import { seriesLabel } from "./tradeRegions";
-import { WHY_TEXT, coverageText } from "./tradeView";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -51,9 +49,11 @@ import { WHY_TEXT, coverageText } from "./tradeView";
  *    contradict ("grew faster" over a revenue that fell is out). Never strong,
  *    weak, outperform, beat, healthy — the reader decides what a difference
  *    means.
- *  · A withheld number is named as withheld, with why, never smoothed over:
- *    "8 are withheld until every destination behind them has been read"
- *    rather than a sentence about the six that remain as if they were all.
+ *  · FACTS ONLY (2026-10-05). A sentence carries only complete clauses: a
+ *    figure whose inputs are incomplete is left out, never named as withheld
+ *    and never caveated. A ranking is stated only over a complete set ("Of the
+ *    11 destinations"). What the board leaves out, and why, is stated once, in
+ *    the Reference.
  *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
  *    flat bands, the 0.0pp split), read from the constants that decide them,
  *    so a reader can check the sentence against the numbers beside it.
@@ -64,14 +64,7 @@ export interface ReadsAs {
   limit: string;
 }
 
-/** A data-quality chip: always the caution hue, with its reason as the tooltip. */
-export interface QualityChip {
-  label: string;
-  title: string;
-}
-
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const isAre = (n: number) => (n === 1 ? "is" : "are");
 
 /** "rose 23.6%" · "fell 7.5%" · "was unchanged" — as printed, one decimal. */
 export function moved(x: number): string {
@@ -90,102 +83,60 @@ export function slots(delta: number): string {
 
 const EXPORTS_LIMIT = "FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands";
 
+/** The Exports tile's sentence: the World total, the YoY rates that exist, and the highest and lowest destination only over the complete set. */
 export function demandText(d: DemandRead): ReadsAs {
-  const { lede, destinations } = d;
+  const { lede } = d;
   const h = lede.world;
   const mon = shortMonth(lede.period);
   const from = shortMonth(addMonths(lede.period, -2));
   let text = `Korean cosmetics exports were ${formatUsd(h.usd)} in ${monthLabel(lede.period)}`;
-  text += h.yoy.delta.pct != null ? `, ${formatPct(h.yoy.delta.pct)} YoY` : ` (no YoY: ${WHY_TEXT[h.yoy.delta.why ?? "no_prior"]})`;
-  text += h.yoy3mma.pct != null ? `; ${from}–${mon} ${formatPct(h.yoy3mma.pct)} on a year earlier.` : `; no 3-month YoY (${WHY_TEXT[h.yoy3mma.why ?? "no_prior"]}).`;
-  const shift = h.shift ?? h.shift3;
+  if (h.yoy.delta.pct != null) text += `, ${formatPct(h.yoy.delta.pct)} YoY`;
+  if (h.yoy3mma.pct != null) text += `; ${from}–${mon} ${formatPct(h.yoy3mma.pct)} on a year earlier`;
+  text += ".";
+  const shift = h.yoy.delta.pct != null ? (h.shift ?? (h.yoy3mma.pct != null ? h.shift3 : null)) : h.yoy3mma.pct != null ? h.shift3 : null;
   if (shift) {
     text += ` Calendar-shifted by ${shift.festival}` + (h.pair?.pct != null ? `; ${shortMonth(shift.pair[0])}–${shortMonth(shift.pair[1])} combined ${formatPct(h.pair.pct)}.` : ".");
   }
-  const readIn = destinations - lede.withheld.length;
-  text +=
-    lede.fastest && lede.weakest
-      ? ` Of ${readIn} destinations read in full, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}).`
-      : ` Fewer than two destinations have a 3-month YoY for ${mon}, so none is named fastest.`;
-  const w = lede.withheld.length;
-  const limit = (w ? `${EXPORTS_LIMIT}. ${plural(w, "destination")} not read in full for ${mon} ${isAre(w)} not ranked.` : `${EXPORTS_LIMIT}.`) + ` ${BLOCS_LIMIT}`;
-  return { text, limit };
+  // Named only when EVERY destination has a 3-month YoY (exportsLede): a ranking over an incomplete set is not a fact.
+  if (lede.fastest && lede.weakest) {
+    text += ` Of the ${lede.of} destinations, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}).`;
+  }
+  return { text, limit: `${EXPORTS_LIMIT}. ${BLOCS_LIMIT}` };
 }
 
 /** Release 2: the Exports tile's limit names what a "destination" is. */
 export const BLOCS_LIMIT = "Destinations are blocs; Rest of world is a residual.";
 
 /**
- * Release 2: the Exports tile's one line under its three stats — how many
- * destination blocs rose on the 3-month YoY at the lede's month, out of those
- * read in full (tradeBreadth.ts, the Exports tab's own count), and the largest
- * contributor only under that section's rule: World up more than 1% and every
- * bloc read. While blocs are unread the line carries an amber chip naming
- * them; an unread bloc is never counted as falling.
+ * The Exports tile's one line under its stats — the Exports tab's breadth
+ * count in the same words ("Rose in 10 of 11 destinations compared (3-month
+ * YoY); largest contributing bloc …"), only for a month with a complete
+ * reading (every bloc read, not thin), and the largest contributor only when
+ * the contributions can be drawn. Null otherwise.
  */
-export function breadthLine(d: DemandRead | null): { text: string; chip: QualityChip | null } | null {
+export function breadthLine(d: DemandRead | null): string | null {
   const b = d?.breadth;
-  if (!d || !b) return null;
-  const month = monthLabel(b.period);
-  const chip: QualityChip | null = b.unread.length
-    ? {
-        label: `${b.unread.length} not read`,
-        title: `Not read in full for the three months to ${month} or the same months a year earlier, so not counted: ${andList(b.slots.filter((s) => b.unread.includes(s.key)).map((s) => s.label))}. An unread destination is never counted as falling.`,
-      }
-    : null;
-  if (b.state !== "ok") return { text: breadthText(b).text, chip };
-  if (b.thin) return { text: `Too few destinations read for a breadth reading in ${month}.`, chip };
-  const c = d.contributions;
+  if (!d || !b || !hasBreadthReading(b)) return null;
+  const c = d.contributions ?? null;
   // Rest of world is never the named bloc; its pp follows only when its bar is at least as long (residualBeside).
-  const rw = residualBeside(c);
+  const rw = contributionsDrawn(c) ? residualBeside(c) : null;
   const largest =
-    c?.largest && c.world.pct != null
-      ? `; largest contributing bloc: ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)})` : ""}`
+    contributionsDrawn(c) && c.largest && c.world.pct != null
+      ? `; largest contributing bloc ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)})` : ""}`
       : "";
-  return { text: `Rose in ${b.up} of ${b.of} read destinations (3-month YoY)${largest}`, chip };
-}
-
-const STATUS_CHIP: Partial<Record<TradeStatus["state"], string>> = {
-  partial: "Not fully banked",
-  stale: "Not checked since due",
-  fetch_failed: "Last check failed",
-  not_connected: "Feed not connected",
-};
-
-/** The Exports tile's caution chips: a feed state worth a caution, withheld destinations, a newest month not shown. */
-export function demandChips(d: DemandRead | null, status: TradeStatus | null): QualityChip[] {
-  const out: QualityChip[] = [];
-  const st = status ? STATUS_CHIP[status.state] : undefined;
-  if (st && status) out.push({ label: st, title: status.message });
-  if (d) {
-    const w = d.lede.withheld;
-    if (w.length) {
-      out.push({
-        label: `${w.length} of ${d.destinations} destinations withheld`,
-        title: `Not shown for ${monthLabel(d.lede.period)} — a total with a member unread is withheld, never estimated: ${w
-          .map((x) => `${x.label}${x.missing ? ` (${coverageText(x.missing)})` : x.note ? " (datasets disagree)" : ""}`)
-          .join(", ")}.`,
-      });
-    }
-    const after = d.lede.world.withheldAfter;
-    if (after) {
-      out.push({
-        label: `${monthLabel(after.period)} incomplete`,
-        title: `${monthLabel(after.period)} is on the axis but World is not complete for it${after.missing ? ` (${coverageText(after.missing)})` : ""}, so the latest month shown is ${monthLabel(d.lede.period)}.`,
-      });
-    }
-  }
-  return out;
+  const phrase = breadthCountPhrase(b);
+  return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} (3-month YoY)${largest}.`;
 }
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only). Flat when the change is under ${FLAT_SLOTS} slot either way. Withheld when a window has fewer than ${WINDOW_OK_DAYS} days read, the ladder was reshuffled between them, or the bare-slot means differ by ${BARE_TOLERANCE} or more.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them and the untitled-slot means differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
- * "APR Corp holds the most K-brand slots in 5 of 6 markets; The Founders in
- * Japan." Owners grouped by the markets they top, most markets first.
+ * "APR Corp holds the most K-brand slots in 4 of the 6 markets with a named
+ * owner; The Founders in Japan." Owners grouped by the markets they top, most
+ * markets first. Only markets with a named owner count.
  */
 export function topOwnerClause(reads: TopOwnerRead[]): string | null {
   const read = reads.filter((r) => r.now);
@@ -206,22 +157,23 @@ export function topOwnerClause(reads: TopOwnerRead[]): string | null {
     read.length === 1
       ? `${first.name} holds the most K-brand slots in ${first.markets[0]}`
       : first.markets.length === read.length
-        ? `${first.name} holds the most K-brand slots in each of ${read.length} markets`
-        : `${first.name} holds the most K-brand slots in ${first.markets.length} of ${read.length} markets`;
+        ? `${first.name} holds the most K-brand slots in each of the ${read.length} markets with a named owner`
+        : `${first.name} holds the most K-brand slots in ${first.markets.length} of the ${read.length} markets with a named owner`;
   return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")}${ties.map((t) => `; ${tieText(t)}`).join("")} (7-day means)`;
 }
 
-export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): ReadsAs {
+export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): ReadsAs | null {
   const r = shelfTextCore(markets);
+  if (!r) return null;
   const clause = owners ? topOwnerClause(owners) : null;
   return clause ? { text: `${r.text} ${clause}.`, limit: r.limit } : r;
 }
 
-function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs {
+function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   const read = markets.filter((m) => m.latest);
+  if (!read.length) return null;
   const maxBare = Math.max(0, ...read.map((m) => m.latest!.bare));
-  const limit = `A floor: untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
-  if (!read.length) return { text: "No Amazon ladder has been read on this node yet.", limit };
+  const limit = `A floor (≥): untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
   const ks = read.map((m) => m.latest!.k);
   const lo = Math.min(...ks);
   const hi = Math.max(...ks);
@@ -237,52 +189,30 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs {
   const rose = read.filter((m) => d(m) != null && d(m)! >= FLAT_SLOTS);
   const fell = read.filter((m) => d(m) != null && d(m)! <= -FLAT_SLOTS);
   const flat = read.filter((m) => d(m) != null && Math.abs(d(m)!) < FLAT_SLOTS);
-  const out = markets.filter((m) => d(m) == null);
   const names = (xs: ShelfMarketRead[]) => andList(xs.map((m) => m.label));
   const parts: string[] = [];
   if (rose.length) parts.push(`rose in ${names(rose)}`);
   if (fell.length) parts.push(`fell in ${names(fell)}`);
   if (flat.length) parts.push(`moved less than ${FLAT_SLOTS} slot in ${names(flat)}`);
-  if (parts.length) {
-    text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}`;
-    text += out.length ? `; ${names(out)} ${isAre(out.length)} not compared.` : ".";
-  } else {
-    text += ` No marketplace has a comparable ${SHELF_LOOKBACK_DAYS}-day change yet.`;
-  }
+  if (parts.length) text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}.`;
   return { text, limit };
-}
-
-/** The Shelf tile's caution chips: thin coverage, a stale market, a market never read. */
-export function shelfChips(markets: ShelfMarketRead[]): QualityChip[] {
-  const out: QualityChip[] = [];
-  for (const m of markets) {
-    if (!m.latest) {
-      out.push({ label: `${m.label}: not read`, title: `No ${m.label} ladder has been read on this node — absent from every count, not zero.` });
-      continue;
-    }
-    if (m.coverage.low) {
-      out.push({
-        label: `${m.label}: ${m.coverage.read} of ${m.coverage.span} days read`,
-        title: `${Math.round((100 * m.coverage.read) / Math.max(1, m.coverage.span))}% of days read${m.coverage.since ? ` since ${dayMonthLabel(m.coverage.since)}` : ""} — below 80%. Failed captures are gaps, never interpolated.`,
-      });
-    }
-    if (m.lagDays >= 3) {
-      out.push({ label: `${m.label}: last read ${dayMonthLabel(m.latest.date)}`, title: `The newest ${m.label} ladder read is ${plural(m.lagDays, "day")} older than the other markets'.` });
-    }
-  }
-  return out;
 }
 
 // ─── Brands (the shelf lede) ────────────────────────────────────────────────
 
-export function brandsText(b: BrandsRead): ReadsAs {
-  const left = [...b.unread, ...b.noPrior];
-  const limit =
-    `Day over day on one Amazon node. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.` +
-    (left.length ? ` ${andList(left)} left out of this pair.` : "");
-  if (b.baseline) return { text: "No marketplace has two usable captures in a row, so there is no movement to read yet.", limit };
-  if (!b.lede) return { text: "No mapped brand moved between the last two captures.", limit };
-  let text = `${b.lede.top.brand} moved most between the last two captures: ${describeMovement(b.lede.top)}.`;
+/** The header pair in words: "4 Oct → 5 Oct". */
+export function pairText(b: Pick<BrandsRead, "latestDate" | "priorDate">): string | null {
+  if (!b.latestDate) return null;
+  return b.priorDate ? `${dayMonthLabel(b.priorDate)} → ${dayMonthLabel(b.latestDate)}` : dayMonthLabel(b.latestDate);
+}
+
+/** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). */
+export function brandsText(b: BrandsRead): ReadsAs | null {
+  if (b.baseline) return null;
+  const limit = `Day over day on one Amazon node, the markets captured on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
+  const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two captures";
+  if (!b.lede) return { text: `No mapped brand moved ${between}.`, limit };
+  let text = `${b.lede.top.brand} moved most ${between}: ${describeMovement(b.lede.top)}.`;
   if (b.entrants.length) {
     const top = b.entrants.slice(0, 3).map((e) => `${e.brand} (${e.entries})`);
     const more = b.entrants.length - top.length;
@@ -294,13 +224,6 @@ export function brandsText(b: BrandsRead): ReadsAs {
   return { text, limit };
 }
 
-export function brandsChips(b: BrandsRead): QualityChip[] {
-  const out: QualityChip[] = [];
-  if (b.unread.length) out.push({ label: `${andList(b.unread)} unread`, title: "The latest capture failed or is missing for these markets, so they are excluded from this read — not counted as no movement." });
-  if (b.noPrior.length) out.push({ label: `${andList(b.noPrior)}: no prior`, title: "No usable prior capture for these markets, so their ranks cannot be read as movement and are excluded." });
-  return out;
-}
-
 // ─── Stocks (the K-beauty equal-weight line; the equity fold's "all" line) ──
 
 const PERIOD_PHRASE: Record<StockPeriod, string> = {
@@ -310,16 +233,15 @@ const PERIOD_PHRASE: Record<StockPeriod, string> = {
   "1y": "over the last year",
 };
 
-export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs {
-  const [all, ks, kq] = s.rows;
+/** The Stocks tile's sentence — the K-beauty line and each index that was read; null when the line has no figure for the period. */
+export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs | null {
+  const [all, ...indices] = s.rows;
   const a = all.returns[period];
-  const idx = (r: (typeof s.rows)[number]) => (r.returns[period] != null ? `${r.label} ${moved(r.returns[period]!)}` : `${r.label} has no figure`);
-  let text =
-    a != null
-      ? `The equal-weight line of ${s.members.n} K-beauty names ${moved(a)} ${PERIOD_PHRASE[period]} to ${niceDate(s.asOf)}; ${idx(ks)} and ${idx(kq)}.`
-      : `The equal-weight line of ${s.members.n} K-beauty names has no figure ${PERIOD_PHRASE[period]} to ${niceDate(s.asOf)}.`;
-  const vk = s.vs.kospi[period];
-  const vq = s.vs.kosdaq[period];
+  if (a == null) return null;
+  const idx = indices.filter((r) => r.returns[period] != null).map((r) => `${r.label} ${moved(r.returns[period]!)}`);
+  let text = `The equal-weight line of ${s.members.n} K-beauty names ${moved(a)} ${PERIOD_PHRASE[period]} to ${niceDate(s.asOf)}${idx.length ? `; ${andList(idx)}` : ""}.`;
+  const vk = s.vs.kospi?.[period] ?? null;
+  const vq = s.vs.kosdaq?.[period] ?? null;
   const vs = [vk != null ? `${formatPp(vk)} against KOSPI` : null, vq != null ? `${formatPp(vq)} against KOSDAQ` : null].filter(Boolean);
   if (vs.length) text += ` That is ${vs.join(" and ")}.`;
   const limit =
@@ -330,45 +252,31 @@ export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs 
 
 // ─── Companies (compared revenue growth above / below their markets) ────────
 
-const WITHHELD_CLAUSE: Record<string, (names: string, n: number) => string> = {
-  unread: (_names, n) => ` ${n === 1 ? "One is" : `${n} are`} withheld until every destination behind ${n === 1 ? "it" : "them"} is read — nothing is estimated.`,
-  fx: (names, n) => ` ${names} ${n === 1 ? "has" : "have"} no USD growth (the USD/KRW average is not available).`,
-  unavailable: (_names, n) => ` For ${n === 1 ? "one" : n}, Korea Customs exports could not be read.`,
-  not_comparable: (names) => ` For ${names}, a customs code change makes the market comparison not comparable.`,
-  no_rate: (names) => ` For ${names}, a market line has no growth rate (small base).`,
-};
-
-export function companiesText(r: CompaniesRead): ReadsAs {
+/**
+ * The Companies tile's sentence: of the companies compared with their markets,
+ * how many had compared revenue growth above and below market growth at their
+ * mix (split at 0.0pp as printed). Only the companies compared — which are
+ * not, and why, is stated in the Reference. Null when none is compared.
+ */
+export function companiesText(r: CompaniesRead): ReadsAs | null {
   const cmp = [...r.faster, ...r.slower, ...r.level];
-  let text: string;
-  if (!r.total) text = "No company records are loaded.";
-  else if (!cmp.length) text = `None of the ${r.total} companies can be compared with their markets today.`;
-  else {
-    text =
-      // Split by the sign of outgrowth only, so the wording must not say
-      // "grew": a name whose revenue fell less than its market is "above".
-      `${cmp.length} of ${r.total} companies can be compared with their markets today: ${r.faster.length} with compared revenue growth above market growth at their mix (positive outgrowth), ${r.slower.length} below` +
-      (r.level.length ? `, ${r.level.length} level to one decimal` : "") +
-      ".";
-  }
-  const byWhy = new Map<string, string[]>();
-  for (const w of r.withheld) byWhy.set(w.why, [...(byWhy.get(w.why) ?? []), w.name]);
-  for (const [why, names] of byWhy) text += WITHHELD_CLAUSE[why](andList(names), names.length);
-  const nd = r.notCompared.filter((x) => x.why === "not_disclosed").map((x) => x.name);
-  const nl = r.notCompared.filter((x) => x.why === "no_lines").map((x) => x.name);
-  if (nd.length) text += ` ${andList(nd)} ${nd.length === 1 ? "discloses" : "disclose"} no regional split.`;
-  if (nl.length) text += ` ${andList(nl)} ${nl.length === 1 ? "has" : "have"} no export comparator.`;
-
-  const [main, ...others] = r.periods;
-  let limit = main ? `Latest filing, USD: ${main.label}${others.length ? ` (${others.map((o) => `${andList(o.names)}: ${o.label}`).join("; ")})` : ""}.` : "";
-  // The names are split above/below by the growth of their COMPARED lines,
-  // not their total revenue — APR's Korea line and an ODM's overseas plants
-  // sit outside it — so a reader checking a name against its reported total
-  // must be told which revenue this is before the two numbers disagree.
-  if (cmp.length) limit += " Growth is of each company's compared revenue lines, not its total revenue.";
-  limit += odmClause(cmp);
+  if (!cmp.length) return null;
+  // Split by the sign of outgrowth only, so the wording must not say "grew": a name whose revenue fell less than
+  // its market is "above".
+  const text =
+    `Of the ${cmp.length} companies compared with their markets, ${r.faster.length} had compared revenue growth above market growth at their mix, ${r.slower.length} below` +
+    (r.level.length ? `, ${r.level.length} level to one decimal` : "") +
+    ".";
+  const periods = new Map<string, string[]>();
+  for (const c of cmp) periods.set(c.period, [...(periods.get(c.period) ?? []), c.name]);
+  const [main, ...others] = [...periods].sort((a, b) => b[1].length - a[1].length);
+  let limit = `Latest filing, USD: ${main[0]}${others.length ? ` (${others.map(([label, names]) => `${andList(names)}: ${label}`).join("; ")})` : ""}.`;
+  // The names are split by the growth of their COMPARED lines, not their total revenue — APR's Korea line and an
+  // ODM's overseas plants sit outside it.
+  limit += " Growth is of each company's compared revenue lines, not its total revenue.";
+  if (cmp.some((c) => c.kind === "odm")) limit += odmClause(cmp);
   limit += " Outgrowth = compared revenue growth − market growth, in pp, split at 0.0pp as printed; not a forecast or a score.";
-  return { text, limit: limit.trim() };
+  return { text, limit };
 }
 
 /**
@@ -382,61 +290,23 @@ export function companiesText(r: CompaniesRead): ReadsAs {
 function odmClause(cmp: CompanyGroupEntry[]): string {
   const odms = cmp.filter((c) => c.kind === "odm");
   if (!odms.length) return "";
-  const n = odms.length;
-  // Every ODM's Korea parent is compared with the World (companyDrivers
-  // tests pin it), so an off-World line is a second Korea entity.
-  const whose = n > 1 ? "their Korea entities" : odms[0].offWorld.length ? "its Korea entities" : "its Korea entity";
-  const lead = n === cmp.length ? `${n === 1 ? "The compared name is an ODM" : `All ${n} compared are ODMs`},` : n === 1 ? "The ODM among them is" : `The ${n} ODMs among them are`;
   const off = odms.flatMap((c) => c.offWorld.map((l) => `${c.name}'s ${l.line} against exports to ${l.regions}`));
-  return ` ${lead} read by ${whose} only and set against total cosmetics exports to the World${off.length ? ` (${andList(off)})` : ""}.`;
+  return ` ${odms.length === 1 ? "The ODM is read by its Korea entity" : "ODMs are read by their Korea entities"} against total cosmetics exports to the World${off.length ? ` (${andList(off)})` : ""}.`;
 }
-
-export function companiesChips(r: CompaniesRead): QualityChip[] {
-  if (!r.withheld.length) return [];
-  return [
-    {
-      label: `${r.withheld.length} of ${r.total} withheld`,
-      title: `${andList(r.withheld.map((w) => w.name))}: market growth at their mix is withheld (${[...new Set(r.withheld.map((w) => WITHHELD_SHORT[w.why]))].join("; ")}). Nothing is estimated in the meantime.`,
-    },
-  ];
-}
-
-export const WITHHELD_SHORT: Record<string, string> = {
-  unread: "markets not fully read",
-  fx: "USD/KRW average not available",
-  unavailable: "exports not available",
-  not_comparable: "customs code change",
-  no_rate: "a line with no rate",
-};
 
 // ─── The cross-check ────────────────────────────────────────────────────────
 
-export const AGREEMENT_RULE = `Each side is up, down or flat — exports flat within ±${Math.round(FLAT_YOY * 100)}%, the shelf flat when it moved less than ${FLAT_SLOTS} slot either way. The same direction reads "agree", different directions "diverge"; a missing side, or Amazon markets in one row pointing different ways, reads "n/a". Nothing is weighed, netted or summed into a score.`;
+export const AGREEMENT_RULE = `Rows appear only where both sides are complete. Each side is up, down or flat — exports flat within ±${Math.round(FLAT_YOY * 100)}%, the shelf flat when it moved less than ${FLAT_SLOTS} slot either way. The same direction reads "agree", different directions "diverge"; Amazon markets in one row pointing different ways read "mixed". Nothing is weighed, netted or summed into a score.`;
 
-const NA_TEXT: Record<NaReason, string> = {
-  exports_unavailable: "exports not loaded",
-  exports_withheld: "no export rate",
-  no_amazon: "no Amazon marketplace read",
-  shelf_unavailable: "shelf not loaded",
-  shelf_withheld: "shelf change withheld",
-  shelf_mixed: "Amazon markets point different ways",
-};
-
-/** The Read column: the state's word, and for n/a the reason. */
+/** The Read column's words. */
 export function crossReadText(row: CrossRow): { label: string; reason: string | null } {
-  if (row.read === "agree") return { label: "agree", reason: null };
-  if (row.read === "diverge") return { label: "diverge", reason: null };
-  return { label: "n/a", reason: row.naReason ? NA_TEXT[row.naReason] : null };
+  if (row.read === "mixed") return { label: "mixed", reason: "Amazon markets point different ways" };
+  return { label: row.read, reason: null };
 }
 
-/** The export cell's words when there is no rate: the fold's reason, with member coverage when unread. */
-export function exportsCellText(row: CrossRow): { text: string; title: string; caution: boolean } {
-  const e = row.exports;
-  if (!e) return { text: "not loaded", title: "The export payload is not available.", caution: true };
-  if (e.pct != null) return { text: formatPct(e.pct), title: `Three months to ${monthLabel(e.period)} against the same months a year earlier.`, caution: false };
-  if (e.why === "unread") return { text: e.missing ? coverageText(e.missing) : "unread", title: `${WHY_TEXT.unread}, so the 3-month YoY is withheld.`, caution: true };
-  if (e.why === "break") return { text: "not comparable", title: WHY_TEXT.break, caution: true };
-  return { text: e.why === "small_base" ? "small base" : "—", title: e.why ? WHY_TEXT[e.why] : "", caution: false };
+/** The export cell: the 3-month YoY (a row exists only with one). */
+export function exportsCellText(row: CrossRow): { text: string; title: string } {
+  return { text: formatPct(row.exports.pct), title: `Three months to ${monthLabel(row.exports.period)} against the same months a year earlier.` };
 }
 
 /**
@@ -464,7 +334,6 @@ export type ChangeSource = "exports" | "shelf" | "brands" | "stocks" | "companie
 export interface ChangeLine {
   source: ChangeSource;
   text: string;
-  caution: boolean;
 }
 
 /** The window's heading: since the last visit, or why it is the default. */
@@ -474,61 +343,46 @@ export function sinceText(w: VisitWindow): string {
   return `First visit in this browser — the last 7 days (since ${dayMonthLabel(kstIsoDate(w.since))})`;
 }
 
+/** The footer of the What changed tile. */
+export const CHANGES_FOOTER = "New export months, filings and comparisons are tracked from your next visit in this browser. Stored in this browser only, never sent anywhere.";
+
+/** A new export month, with its complete values; otherwise when the next is due (a scheduling fact, neutral). */
 export function exportsChangeLines(d: DemandRead | null, status: TradeStatus | null, prev: OverviewSnapshot | null, sinceIso: string): ChangeLine[] {
   if (!d) return [];
-  const out: ChangeLine[] = [];
   const p = d.lede.period;
   const h = d.lede.world;
   const prevEx = prev?.exports;
   const isNew = prevEx ? p > prevEx.latest : releaseDateOf(p) > kstIsoDate(sinceIso);
   if (isNew) {
-    out.push({
-      source: "exports",
-      text: `Korea Customs: ${monthLabel(p)} is in — ${formatUsd(h.usd)}, ${h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)} YoY` : "no YoY"}${h.yoy3mma.pct != null ? `, ${formatPct(h.yoy3mma.pct)} on the 3-month measure` : ""}.`,
-      caution: false,
-    });
+    const rates = [h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)} YoY` : null, h.yoy3mma.pct != null ? `${formatPct(h.yoy3mma.pct)} on the 3-month measure` : null].filter(Boolean);
+    return [{ source: "exports", text: `Korea Customs: ${monthLabel(p)} is in — ${formatUsd(h.usd)}${rates.length ? `, ${rates.join(", ")}` : ""}.` }];
   }
-  const now = new Set(d.lede.withheld.map((w) => w.key));
-  if (prevEx && prevEx.latest === p) {
-    const filled = prevEx.withheld.filter((k) => !now.has(k));
-    if (filled.length) out.push({ source: "exports", text: `Now read in full for ${shortMonth(p)}: ${andList(filled.map(seriesLabel))}.`, caution: false });
-    const lost = [...now].filter((k) => !prevEx.withheld.includes(k));
-    if (lost.length) out.push({ source: "exports", text: `Withheld for ${shortMonth(p)} since your last visit: ${andList(lost.map(seriesLabel))} (not every member read).`, caution: true });
-  } else if (isNew && now.size) {
-    out.push({ source: "exports", text: `For ${shortMonth(p)}, ${plural(now.size, "destination")} ${isAre(now.size)} not read in full yet and ${now.size === 1 ? "is" : "are"} withheld.`, caution: true });
-  }
-  if (!out.length) {
-    const next = status?.next;
-    out.push({
-      source: "exports",
-      text: `Korea Customs: no new month${next ? `; ${monthLabel(next.period)} ${next.overdue ? "was due" : "is due"} ≈ ${dayMonthLabel(next.approxDate)}` : ""}.`,
-      caution: !!next?.overdue,
-    });
-  }
-  return out;
+  const next = status?.next;
+  return [{ source: "exports", text: `Korea Customs: no new month${next ? `; ${monthLabel(next.period)} ${next.overdue ? "was due" : "is due"} ≈ ${dayMonthLabel(next.approxDate)}` : ""}.` }];
 }
 
-export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string, labelOf: (m: string) => string = (m) => MARKET_NAME[m] ?? m): ChangeLine[] {
+/**
+ * "Amazon: 7 new daily captures through 5 Oct." when every market has that
+ * many; "Amazon: up to 7 …" when they differ — the most any market has,
+ * never worded as every market's count.
+ */
+export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): ChangeLine[] {
   if (!h) return [];
   const c = capturesSince(h, shelfSeenThrough(sinceIso));
-  if (!c.max) return [{ source: "shelf", text: `Amazon: no new daily capture${c.latest ? ` (latest ${dayMonthLabel(c.latest)})` : ""}.`, caution: false }];
-  const fewer = c.perMarket.filter((p) => p.n < c.max);
-  return [
-    {
-      source: "shelf",
-      text: `Amazon: ${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}${fewer.length ? `; fewer for ${andList(fewer.map((p) => `${labelOf(p.market)} (${p.n})`))}` : ""}.`,
-      caution: fewer.length > 0,
-    },
-  ];
+  if (!c.max) return [{ source: "shelf", text: `Amazon: no new daily capture${c.latest ? ` (latest ${dayMonthLabel(c.latest)})` : ""}.` }];
+  // "up to" when the markets' counts differ: the largest count is not every market's.
+  const upTo = c.perMarket.some((p) => p.n < c.max) ? "up to " : "";
+  return [{ source: "shelf", text: `Amazon: ${upTo}${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}.` }];
 }
 
 export function brandsChangeLines(b: BrandsRead | null, sinceIso: string): ChangeLine[] {
   if (!b || b.baseline || !b.latestDate || b.latestDate <= shelfSeenThrough(sinceIso)) return [];
-  const pair = b.priorDate ? `${dayMonthLabel(b.priorDate)} → ${dayMonthLabel(b.latestDate)}` : dayMonthLabel(b.latestDate);
-  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved.`, caution: false }];
-  return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}.`, caution: false }];
+  const pair = pairText(b)!;
+  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved.` }];
+  return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}.` }];
 }
 
+/** The K-beauty line since the reader last looked, and each index read over the same sessions; nothing when the line has no level to compare. */
 export function stocksChangeLines(r: EquityIndexResult | null, sinceIso: string): ChangeLine[] {
   if (!r) return [];
   // The last session whose close the reader could have seen: the board's own
@@ -538,59 +392,49 @@ export function stocksChangeLines(r: EquityIndexResult | null, sinceIso: string)
   const line = returnSince(r.dates, all?.levels, sinceDate, r.asOf);
   if (!line) {
     const newer = r.dates.some((d) => d > sinceDate && d <= r.asOf);
-    return [{ source: "stocks", text: newer ? "KRX: the K-beauty line has no level to compare across your window." : `KRX: no new close (latest ${niceDate(r.asOf)}).`, caution: newer }];
+    return newer ? [] : [{ source: "stocks", text: `KRX: no new close (latest ${niceDate(r.asOf)}).` }];
   }
-  const idx = (sym: string, label: string) => {
-    const b = r.benchmarks.find((x) => x.symbol === sym);
-    const x = returnSince(r.dates, b?.levels, sinceDate, r.asOf);
-    return x ? `${label} ${formatPct(x.pct)}` : `${label} not available`;
-  };
+  const idx = [["^KS11", "KOSPI"], ["^KQ11", "KOSDAQ"]]
+    .map(([sym, label]) => {
+      const b = r.benchmarks.find((x) => x.symbol === sym);
+      const x = b && !b.error ? returnSince(r.dates, b.levels, sinceDate, r.asOf) : null;
+      return x ? `${label} ${formatPct(x.pct)}` : null;
+    })
+    .filter((x): x is string => !!x);
   return [
     {
       source: "stocks",
-      text: `K-beauty equal-weight line ${formatPct(line.pct)} from the ${niceDate(line.from)} close to ${niceDate(line.to)} (${plural(line.sessions, "session")}); ${idx("^KS11", "KOSPI")}, ${idx("^KQ11", "KOSDAQ")}.`,
-      caution: false,
+      text: `K-beauty equal-weight line ${formatPct(line.pct)} from the ${niceDate(line.from)} close to ${niceDate(line.to)} (${plural(line.sessions, "session")})${idx.length ? `; ${idx.join(", ")}` : ""}.`,
     },
   ];
 }
 
+/** New filing periods and new comparisons since the last visit; nothing when neither changed. */
 export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewSnapshot | null): ChangeLine[] {
   if (!c || !prev?.companies) return [];
   const r: CompaniesRead = companiesRead(c);
   const was = prev.companies;
-  const nameOf = new Map(c.companies.map((e) => [e.companyId, e.fold.name]));
   const out: ChangeLine[] = [];
   const cmp = [...r.faster, ...r.slower, ...r.level];
   const added = cmp.filter((x) => !was.compared.includes(x.companyId));
-  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} (${formatPp(x.pp)})`))}.`, caution: false });
-  const dropped = was.compared.filter((id) => !cmp.some((x) => x.companyId === id));
-  if (dropped.length) out.push({ source: "companies", text: `No longer compared: ${andList(dropped.map((id) => nameOf.get(id) ?? id))} — now withheld.`, caution: true });
+  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} (${formatPp(x.pp)})`))}.` });
   const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
-  if (filings.length) out.push({ source: "companies", text: `New filing period: ${andList(filings.map((e) => `${e.fold.name} (${e.fold.current.label})`))}.`, caution: false });
-  if (!out.length) out.push({ source: "companies", text: "Companies: no change in which names can be compared.", caution: false });
+  if (filings.length) out.push({ source: "companies", text: `New filing period: ${andList(filings.map((e) => `${e.fold.name} (${e.fold.current.label})`))}.` });
   return out;
 }
 
 /**
- * Release 2: "Destinations rising (3-month YoY): 7 of 8 → 9 of 11 since your
- * last visit (Aug 2026)" — only when the month or the count moved. Amber only
- * when the denominator moved because unread blocs did (read in, or dropped
- * out): that is about the read, not the market.
+ * "Destinations rising (3-month YoY): 7 of 8 → 9 of 11 since your last visit
+ * (Aug 2026)" — only between two complete readings (every bloc read both
+ * times), and only when the month or the count moved.
  */
 export function breadthChangeLines(d: DemandRead | null, prev: OverviewSnapshot | null): ChangeLine[] {
   const b = d?.breadth;
   const was = snapBreadth(prev);
-  if (!b || b.state !== "ok" || !was) return [];
+  if (!b || !hasBreadthReading(b) || !was || was.u !== 0) return [];
   if (was.period === b.period && was.n === b.up && was.m === b.of) return [];
   const when = was.period === b.period ? monthLabel(b.period) : `${monthLabel(was.period)} → ${monthLabel(b.period)}`;
-  const unreadMoved = was.u == null || was.u !== b.unread.length;
-  return [
-    {
-      source: "exports",
-      text: `Destinations rising (3-month YoY): ${was.n} of ${was.m} → ${b.up} of ${b.of} since your last visit (${when}).`,
-      caution: was.m !== b.of && unreadMoved,
-    },
-  ];
+  return [{ source: "exports", text: `Destinations rising (3-month YoY): ${was.n} of ${was.m} → ${b.up} of ${b.of} compared, since your last visit (${when}).` }];
 }
 
 /**
@@ -610,7 +454,7 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
     const before = topOwnerAsOf(h, m, seen);
     const now = topOwnerAsOf(h, m, latest);
     if (before && now && before.id !== now.id) {
-      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}`), caution: false });
+      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}`) });
     }
   }
   return out;

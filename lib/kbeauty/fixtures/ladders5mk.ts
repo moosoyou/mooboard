@@ -3,6 +3,16 @@ import "server-only";
 import type { ShelfCapture } from "../shelf";
 
 /**
+ * Whether the ladders route may serve this committed fixture: KB_LADDER_FIXTURE=1
+ * AND a non-production runtime — the trade fixture's gate (tradeFixtureEnabled).
+ * Fixture numbers are not facts, so a deployed build never serves them, even
+ * with the store empty: the board then simply has no ladder to show.
+ */
+export function ladderFixtureEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.KB_LADDER_FIXTURE === "1" && env.NODE_ENV !== "production" && env.VERCEL_ENV !== "production";
+}
+
+/**
  * REAL Amazon "Beauty & Personal Care" Top-100 ladders across five
  * marketplaces, captured on two consecutive days so the board shows genuine
  * day-over-day movement rather than a baseline.

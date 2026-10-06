@@ -3,14 +3,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { movementOf } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
-import { WHY_TEXT, type Delta } from "@/lib/kbeauty/tradeView";
+import type { Delta } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 
 /**
  * Small pieces the Exports tab's panels share: a measured width for the
- * charts, a signed change with its reason when withheld, a toggle group, a
- * section header, and the caution hatch as an SVG pattern.
+ * charts, a signed change, a toggle group and a section header.
  */
 
 /**
@@ -41,35 +40,17 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
 }
 
 /**
- * A signed change in the movement colours — or, when withheld, the reason in
- * words: "small base" (neutral: the base is simply small), "not comparable"
- * (caution: the definition changed under it), "unread" (caution: a member of
- * one of the two windows was not read — the board's rule is that a read gap
- * is amber, never a faint dash that reads as "nothing to say") or a dash. The
- * full reason is the tooltip.
+ * A signed change in the movement colours, with its label ("YoY +12.3%") — or
+ * nothing at all. A change the fold does not show (a small base, a definition
+ * change, a month not read) is not a fact to annotate on the face: the label
+ * goes with it, so the caller never prints "YoY —". The rules for when a
+ * change is left out are stated once, in the Reference.
  */
 export function DeltaText({ d, label, className = "" }: { d: Delta; label?: string; className?: string }) {
-  const lead = label ? <span className="text-text-faint">{label} </span> : null;
-  if (d.pct == null) {
-    const title = d.why ? WHY_TEXT[d.why] : undefined;
-    return (
-      <span className={`${className} text-text-faint`} title={title}>
-        {lead}
-        {d.why === "small_base" ? (
-          "small base"
-        ) : d.why === "break" ? (
-          <span className="text-caution">not comparable</span>
-        ) : d.why === "unread" ? (
-          <span className="text-caution">unread</span>
-        ) : (
-          "—"
-        )}
-      </span>
-    );
-  }
+  if (d.pct == null) return null;
   return (
     <span className={`${className} ${movementText(movementOf(d.pct))}`}>
-      {lead}
+      {label ? <span className="text-text-faint">{label} </span> : null}
       {formatPct(d.pct)}
     </span>
   );
@@ -113,18 +94,7 @@ export function SectionHeader({ title, children }: { title: React.ReactNode; chi
   );
 }
 
-/** The caution hatch as an SVG pattern, for a period not read in full. */
-export function HatchPattern({ id }: { id: string }) {
-  return (
-    <defs>
-      <pattern id={id} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="1" height="4" className="fill-caution-mark/60" />
-      </pattern>
-    </defs>
-  );
-}
-
-/** A legend swatch: a short line, a bar or the hatch. */
+/** A legend swatch: a short line, a bar or a box. */
 export function Swatch({ kind, className = "", style }: { kind: "bar" | "line" | "box"; className?: string; style?: React.CSSProperties }) {
   const shape = kind === "line" ? "h-0.5 w-3.5" : kind === "bar" ? "h-2.5 w-1.5 rounded-t-sm" : "size-2.5 border border-border";
   return <i aria-hidden className={`mr-1 inline-block align-middle ${shape} ${className}`} style={style} />;

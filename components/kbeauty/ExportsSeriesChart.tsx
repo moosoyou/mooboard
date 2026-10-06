@@ -1,13 +1,14 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { movementOf, type CellSeries, type View } from "@/lib/kbeauty/trade";
 import { formatPct, formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { MONTHLY_BARS, chartPoints, coverageText, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
-import { MOVEMENT_TONE, UNREAD_HATCH } from "@/lib/kbeauty/signal";
+import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
+import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
 import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
-import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
+import { DeltaText, Swatch, useWidth } from "./ExportsBits";
 
 /**
  * One export series as the tab draws it: grey bars (value, or $/kg), a
@@ -15,12 +16,14 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * green up, red down, grey flat — on its own scale, so a change is never read
  * off the height of a bar.
  *
- * WHAT A BAR NEVER IS. A month with an unread member is hatched in the caution
- * hue across the bar area (not a short bar, not a gap that reads as zero); a
- * quarter or year still in progress is an empty slot marked "2/3", not a
- * short bar that reads as a collapse; a line that did not exist yet (sheet
- * masks before Oct 2019) is simply absent. Calendar-shifted and revised
- * periods are marked C and R in a lane above the bars, in the caution hue.
+ * WHAT A BAR NEVER IS. A period whose months are not all read is a plain gap —
+ * never a short bar, never a mark that annotates what is missing; a quarter or
+ * year still in progress is not on the chart (each is the sum of its months);
+ * a line that did not exist yet (sheet masks before Oct 2019) starts at its
+ * first month. A change that is not shown (a small base, a definition change)
+ * leaves its slot in the YoY strip empty. Calendar-shifted and revised periods
+ * are marked C and R in a lane above the bars, in the caution hue: those are
+ * cautions about figures that ARE shown.
  *
  * The readout above the chart shows the hovered (or tapped, or arrow-keyed)
  * period, and the newest one otherwise — every value on the chart is readable
@@ -29,12 +32,9 @@ import { DeltaText, HatchPattern, Swatch, useWidth } from "./ExportsBits";
  * THE LONG RUN'S OPTIONS (ExportsLongRun), each off by default so the Monthly
  * view draws exactly as before:
  *  · `completeOnly` — complete periods only: no slot for the period in
- *    progress (the year-to-date lives in the lede), and a period that cannot
- *    be drawn is a plain gap, with no hatch, no "n/len", no small-base dot and
- *    no break tick; a change that is not shown leaves no words in the readout
- *    either. C stays and R does not (chartFlags, tradeLongRun.ts, says why: R
- *    measures a year against the board's own first read, which only the
- *    newest months can differ from);
+ *    progress (the year-to-date lives in the lede). C stays and R does not
+ *    (chartFlags, tradeLongRun.ts, says why: R measures a year against the
+ *    board's own first read, which only the newest months can differ from);
  *  · `events` — neutral letters in the flag lane (a, b: single-month entries
  *    the view lists under the chart);
  *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.
@@ -61,6 +61,7 @@ export function ExportsSeriesChart({
   measure,
   label,
   barsHeight = 150,
+  lines = Infinity,
   completeOnly = false,
   events,
   volume = true,
@@ -72,6 +73,8 @@ export function ExportsSeriesChart({
   /** What the series is, for the chart's accessible name. */
   label: string;
   barsHeight?: number;
+  /** The series' customs lines: its $ per kg is printed only when `unitValueOffered` (a pooled one is mostly mix). */
+  lines?: number;
   completeOnly?: boolean;
   events?: ChartEvent[];
   volume?: boolean;
@@ -82,7 +85,6 @@ export function ExportsSeriesChart({
   }, [series, periods, view, measure, completeOnly]);
   const [hover, setHover] = useState<number | null>(null);
   const [ref, w] = useWidth<HTMLDivElement>();
-  const uid = useId().replace(/:/g, "");
   const H = FLAG + barsHeight + GAP + STRIP + AXIS;
 
   const latest = useMemo(() => {
@@ -94,7 +96,7 @@ export function ExportsSeriesChart({
 
   return (
     <div className="min-w-0">
-      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} completeOnly={completeOnly} volume={volume} />}
+      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} completeOnly={completeOnly} volume={volume} />}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
           <Plot
@@ -107,7 +109,6 @@ export function ExportsSeriesChart({
             hover={hover}
             focus={focus}
             setHover={setHover}
-            uid={uid}
             label={label}
             completeOnly={completeOnly}
             events={events}
@@ -129,7 +130,6 @@ function Plot({
   hover,
   focus,
   setHover,
-  uid,
   label,
   completeOnly,
   events,
@@ -143,7 +143,6 @@ function Plot({
   hover: number | null;
   focus: number;
   setHover: (k: number | null) => void;
-  uid: string;
   label: string;
   completeOnly: boolean;
   events?: ChartEvent[];
@@ -217,7 +216,6 @@ function Plot({
       onMouseLeave={() => setHover(null)}
       onBlur={() => setHover(null)}
     >
-      <HatchPattern id={`hatch-${uid}`} />
       {/* gridlines and value ticks */}
       {ticks.map((t) => (
         <g key={t}>
@@ -232,22 +230,7 @@ function Plot({
 
       {pts.map((p, k) => {
         const x = cx(k) - barW / 2;
-        if (p.value == null) {
-          if (completeOnly) return null;
-          if (p.missing || p.note) {
-            return <rect key={p.key} x={left(k) + 0.5} y={FLAG} width={Math.max(1, band - 1)} height={barsHeight} fill={`url(#hatch-${uid})`} />;
-          }
-          if (!p.complete && p.months > 0) {
-            return band >= 22 ? (
-              <text key={p.key} x={cx(k)} y={base - 4} fontSize={9} textAnchor="middle" className="fill-text-faint" fontFamily={mono}>
-                {p.months}/{p.len}
-              </text>
-            ) : (
-              <circle key={p.key} cx={cx(k)} cy={base - 3} r={1.5} className="fill-text-faint" />
-            );
-          }
-          return null;
-        }
+        if (p.value == null) return null;
         const top = y(p.value);
         const h = Math.max(0, base - top);
         const r = Math.min(3, barW / 2, h);
@@ -291,12 +274,7 @@ function Plot({
       </text>
       {pts.map((p, k) => {
         const pct = p.yoy.pct;
-        if (pct == null) {
-          if (completeOnly) return null;
-          if (p.yoy.why === "small_base") return <circle key={`y${p.key}`} cx={cx(k)} cy={mid} r={1.6} className="fill-text-faint" />;
-          if (p.yoy.why === "break") return <line key={`y${p.key}`} x1={cx(k)} x2={cx(k)} y1={mid - 5} y2={mid + 5} className="stroke-caution-mark" strokeWidth={1.5} />;
-          return null;
-        }
+        if (pct == null) return null;
         const mv = movementOf(pct) ?? "flat";
         const clipped = Math.abs(pct) > cap;
         const h = Math.max(1, (Math.min(Math.abs(pct), cap) / cap) * half);
@@ -337,39 +315,44 @@ function periodOf(p: ChartPoint): Period {
   return `${p.key}-12`;
 }
 
-function Readout({ p, view, measure, hovered, completeOnly, volume }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean; completeOnly: boolean; volume: boolean }) {
+function Readout({
+  p,
+  view,
+  measure,
+  hovered,
+  perKgShown,
+  completeOnly,
+  volume,
+}: {
+  p: ChartPoint;
+  view: View;
+  measure: Measure;
+  hovered: boolean;
+  perKgShown: boolean;
+  completeOnly: boolean;
+  volume: boolean;
+}) {
   const pop = view === "monthly" ? "MoM" : "QoQ";
+  // Each clause only when its figure is there — never a "—" — and $/kg only for a series of at most two lines.
+  const side =
+    measure === "usd"
+      ? [p.kg != null ? formatTonnes(p.kg) : null, perKgShown && p.perKg != null ? formatPerKg(p.perKg) : null]
+      : [p.usd != null ? formatUsd(p.usd) : null, p.kg != null ? formatTonnes(p.kg) : null];
+  const sideText = side.filter((x): x is string => !!x).join(" · ");
   return (
     <p className="num flex min-h-[1.4em] flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label" aria-live="polite">
       <b className="font-semibold text-text">
         {periodKeyLabel(p.key)}
         {!hovered && <span className="font-normal text-text-faint"> · newest shown</span>}
       </b>
-      {p.value != null ? (
+      {p.value != null && (
         <>
           <span className="font-semibold text-text">{formatMeasure(p.value, measure)}</span>
           {p.pop && <DeltaText d={p.pop} label={pop} />}
-          {/* completeOnly: a change that is not shown leaves no "—" or reason behind. */}
-          {(!completeOnly || p.yoy.pct != null) && <DeltaText d={p.yoy} label="YoY" />}
+          <DeltaText d={p.yoy} label="YoY" />
           {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
-          {volume && (
-            <span className="text-text-faint">
-              {measure === "usd" ? `${formatTonnes(p.kg)} · ${formatPerKg(p.perKg)}` : `${formatUsd(p.usd)} · ${formatTonnes(p.kg)}`}
-            </span>
-          )}
+          {volume && sideText && <span className="text-text-faint">{sideText}</span>}
         </>
-      ) : completeOnly ? null : p.missing ? (
-        <span className="text-caution">{coverageText(p.missing)} — withheld, not zero</span>
-      ) : p.note ? (
-        <span className="text-caution">{p.note}</span>
-      ) : p.notDefined ? (
-        <span className="text-text-faint">the customs line did not exist yet</span>
-      ) : !p.complete && p.months > 0 ? (
-        <span className="text-text-faint">
-          {p.months} of {p.len} months in — shown once the {view === "quarterly" ? "quarter" : "year"} is complete
-        </span>
-      ) : (
-        <span className="text-text-faint">not published yet</span>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
       {p.revised && chartFlags(p, completeOnly).revised && (
@@ -402,17 +385,9 @@ function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
-      {!completeOnly && any((p) => p.yoy.why === "small_base") && <span>· dot = small base, no %</span>}
       {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
-      {!completeOnly && any((p) => p.yoy.why === "break") && <span className="text-caution">| definition break — YoY not comparable</span>}
-      {!completeOnly && any((p) => !!p.missing || !!p.note) && (
-        <span>
-          <Swatch kind="box" style={{ background: UNREAD_HATCH }} />
-          not every member read — withheld, not zero
-        </span>
-      )}
     </p>
   );
 }

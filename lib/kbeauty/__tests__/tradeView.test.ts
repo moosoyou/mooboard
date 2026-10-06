@@ -3,7 +3,6 @@ import { buildTradePayload, compare, gridWindow, type CellSeries } from "../trad
 import {
   MONTHLY_BARS,
   chartPoints,
-  coverageText,
   crossover,
   deltaOf,
   exportsLede,
@@ -18,7 +17,6 @@ import {
   periodKeyLabel,
   quarterLabel,
   seasonLines,
-  shareWithheld,
   spreadLabels,
 } from "../tradeView";
 import { ALL_TRADE_CODES } from "../tradeCodes";
@@ -105,12 +103,12 @@ describe("chart points", () => {
     expect(aug.yoy.pct).toBeCloseTo(0.2);
   });
 
-  it("leaves the trailing partial quarter empty with its reason, and draws no average line off the monthly view", () => {
+  it("leaves a quarter with a month not shown as a plain gap, and draws no average line off the monthly view", () => {
     const q = chartPoints(s, PERIODS, "quarterly", "usd");
     const q3 = q.find((p) => p.key === "2026-Q3")!;
     expect(q3.value).toBeNull();
     expect(q3.months).toBe(2);
-    expect(q3.yoy.why).toBe("incomplete");
+    expect(q3.yoy.pct).toBeNull();
     expect(q.every((p) => p.avg == null && p.yoy3mma == null)).toBe(true);
     const q2 = q.find((p) => p.key === "2026-Q2")!;
     expect(q2.value).toBe(45_000_000);
@@ -126,20 +124,16 @@ describe("chart points", () => {
     expect(chartPoints(noted, PERIODS, "quarterly", "usd").find((p) => p.key === "2026-Q1")!.note).toBeUndefined();
   });
 
-  it("writes coverage as n of m for a bloc and 'not read' for a destination of one", () => {
-    expect(coverageText([9, 10])).toBe("9 of 10 read");
-    expect(coverageText([0, 1])).toBe("not read");
-  });
-
-  it("carries an unread month's coverage and a not-yet-defined line", () => {
-    const holed: CellSeries = { ...series("2026-08", (p, x) => (p === "2026-08" ? null : x)), missing: { [at("2026-08")]: [9, 10] } };
-    const aug = chartPoints(holed, PERIODS, "monthly", "usd").find((p) => p.key === "2026-08")!;
-    expect(aug.value).toBeNull();
-    expect(aug.missing).toEqual([9, 10]);
+  it("leaves a month not read as a plain gap, and starts a series at its first month", () => {
+    const holed: CellSeries = { ...series("2026-08", (p, x) => (p === "2026-05" ? null : x)), missing: { [at("2026-05")]: [9, 10] } };
+    const may = chartPoints(holed, PERIODS, "monthly", "usd").find((p) => p.key === "2026-05")!;
+    expect(may.value).toBeNull();
     const late: CellSeries = { ...s, undefinedBefore: "2025-01" };
-    const pts = chartPoints(late, PERIODS, "monthly", "usd");
-    expect(pts.find((p) => p.key === "2024-12")!.notDefined).toBe(true);
-    expect(pts.find((p) => p.key === "2025-01")!.notDefined).toBe(false);
+    const pts = chartPoints(late, PERIODS, "quarterly", "usd");
+    // No point before the line existed — not even an empty one.
+    expect(pts.some((p) => p.key === "2024-Q4")).toBe(false);
+    expect(pts[0].key).toBe("2025-Q1");
+    expect(pts.every((p) => !p.notDefined)).toBe(true);
   });
 });
 
@@ -155,15 +149,7 @@ describe("headline", () => {
     expect(h.qtd.value).toBe(45_000_000);
     expect(h.ytd.months).toBe(8);
     expect(h.t12m.delta.pct).toBeCloseTo(192 / 114 - 1);
-    expect(h.withheldAfter).toBeUndefined();
-  });
-
-  it("says which newer month was withheld rather than silently showing an older one", () => {
-    const holed: CellSeries = { ...series("2026-08", (p, x) => (p === "2026-08" ? null : x)), missing: { [at("2026-08")]: [9, 10] } };
-    const cut = { value: holed.value.slice(0, at("2026-08") + 1), kg: holed.kg.slice(0, at("2026-08") + 1), missing: holed.missing };
-    const h = headline(cut, PERIODS, "usd")!;
-    expect(h.period).toBe("2026-07");
-    expect(h.withheldAfter).toEqual({ period: "2026-08", missing: [9, 10], note: undefined });
+    expect("withheldAfter" in h).toBe(false);
   });
 
   it("gives the MoM seasonal range only in dollars, and the tiles in $/kg", () => {
@@ -252,15 +238,14 @@ describe("the grid in a measure", () => {
     expect(jp.bold).toBe(false);
   });
 
-  it("keeps an unread destination withheld in both measures", () => {
+  it("ends at the board month, so the newest window is read in full for every destination", () => {
     const holed = c.filter((x) => !(x.partner === "MY" && x.period === "2026-08"));
     const p2 = buildTradePayload({ cells: holed, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked" });
-    for (const m of ["usd", "perKg"] as const) {
-      const asean = gridView(p2.bases.all, p2.periods, w, m).find((x) => x.destination === "ASEAN" && x.bucket === "total")!;
-      expect(asean.value).toBeNull();
-      expect(asean.missing).toEqual([9, 10]);
-      expect(asean.movement).toBeNull();
-    }
+    expect(p2.periods.at(-1)).toBe("2026-07");
+    const w2 = gridWindow(p2.bases.all.series.WORLD.total!, p2.periods, "monthly")!;
+    const asean = gridView(p2.bases.all, p2.periods, w2, "usd").find((x) => x.destination === "ASEAN" && x.bucket === "total")!;
+    expect(asean.value).not.toBeNull();
+    expect(asean.missing).toBeUndefined();
   });
 
   it("reports small-base cells with their reason and no tint", () => {
@@ -318,28 +303,6 @@ describe("the grid's calendar flag", () => {
   });
 });
 
-describe("why a share is withheld", () => {
-  const c = cells((p, code) => (code === "3304991000" ? (p === "US" ? 4_000_000 : p === "CN" ? 3_000_000 : 0) : 0), P24, undefined, 3_000_000);
-  const build = (xs: TradeCell[]) => buildTradePayload({ cells: xs, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked", since: "2024-01" });
-
-  it("names the destination's unread month, World's, and nothing when the share is shown or history is short", () => {
-    const ok = build(c);
-    const i = ok.periods.indexOf("2026-08");
-    expect(ok.periods[0]).toBe("2024-01");
-    expect(shareWithheld(ok.bases.all.series.US.total!, ok.bases.all.series.WORLD.total!, i)).toBeNull();
-    // The axis's first eleven months cannot hold twelve: short, not unread.
-    expect(shareWithheld(ok.bases.all.series.US.total!, ok.bases.all.series.WORLD.total!, ok.periods.indexOf("2024-06"))).toBeNull();
-
-    const noUs = build(c.filter((x) => !(x.partner === "US" && x.period === "2026-03"))).bases.all.series;
-    // A month anywhere inside the trailing twelve withholds the share.
-    expect(shareWithheld(noUs.US.total!, noUs.WORLD.total!, i)).toEqual({ who: "destination", missing: [0, 1] });
-    expect(shareWithheld(noUs.CN.total!, noUs.WORLD.total!, i)).toBeNull();
-
-    const noWorld = build(c.filter((x) => !(x.partner === WORLD && x.period === "2026-03"))).bases.all.series;
-    expect(shareWithheld(noWorld.US.total!, noWorld.WORLD.total!, i)).toEqual({ who: "world", missing: [0, 1] });
-  });
-});
-
 describe("seasonal lines", () => {
   it("gives one Jan-Dec line per year in the measure, with gaps as gaps", () => {
     const s = series("2026-08", (p, x) => (p === "2025-05" ? null : x));
@@ -383,7 +346,7 @@ describe("the lede", () => {
       if (p === "US") return 4_000_000 * yearsIn(period); // +50% in 2026
       if (p === "CN") return 12_000_000 / yearsIn(period); // −33%
       if (p === "JP") return 5_000_000; // flat
-      if (p === "MY" && period === "2026-08") return null; // unread
+      if (p === "MY" && period === "2026-05") return null; // a hole in an older month
       return 0;
     },
     P24,
@@ -392,14 +355,29 @@ describe("the lede", () => {
   );
   const payload = buildTradePayload({ cells: c, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked" });
 
-  it("names the fastest and weakest destination on the 3-month YoY, and what was withheld", () => {
+  it("names the fastest and weakest destination only when EVERY destination has a 3-month YoY", () => {
+    // The May hole is outside the Jun–Aug windows; what keeps the set incomplete is the destinations on a small base.
     const l = exportsLede(payload.bases.all, payload.periods, payload.destinations)!;
     expect(l.period).toBe("2026-08");
+    expect(l.of).toBe(11);
+    // Small-base destinations (zero exports) have no rate, so the set is incomplete: no ranking is named.
+    expect(l.fastest).toBeNull();
+    expect(l.weakest).toBeNull();
+    expect("withheld" in l).toBe(false);
+  });
+
+  it("names them when every destination has a rate", () => {
+    const all = cells(
+      (p, code, period) => (code !== "3304991000" ? 0 : p === "US" ? 4_000_000 * yearsIn(period) : p === "CN" ? 12_000_000 / yearsIn(period) : 5_000_000),
+      P24,
+      undefined,
+      3_000_000,
+    );
+    const p2 = buildTradePayload({ cells: all, runs: [], now: new Date("2026-09-29T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const l = exportsLede(p2.bases.all, p2.periods, p2.destinations)!;
     expect(l.fastest!.key).toBe("US");
     expect(l.fastest!.pct).toBeCloseTo(0.5);
     expect(l.weakest!.key).toBe("CN");
-    expect(l.withheld.map((w) => w.key)).toEqual(["ASEAN", "ROW"]);
-    expect(l.withheld[0].missing).toEqual([9, 10]);
   });
 
   it("names no fastest or weakest when fewer than two destinations can be compared", () => {
@@ -415,21 +393,17 @@ describe("the synthetic fixture, read through the view layer", () => {
   const through = expectedLatest(now);
   const payload = buildTradePayload({ cells: syntheticTradeCells({ through }), runs: syntheticRuns(through), now, keyConfigured: false, source: "fixture" });
 
-  it("heads World at the newest month and says ASEAN's newest month is withheld", () => {
-    expect(headline(payload.bases.all.series.WORLD.total!, payload.periods, "usd")!.period).toBe(through);
-    const asean = headline(payload.bases.all.series.ASEAN.total!, payload.periods, "usd")!;
-    expect(asean.period).toBe("2026-07");
-    expect(asean.withheldAfter?.missing).toEqual([9, 10]);
+  it("heads World and ASEAN at the same month — the board month — with Malaysia's older hole a blank, not a stop", () => {
+    expect(through).toBe("2026-08");
+    expect(headline(payload.bases.all.series.WORLD.total!, payload.periods, "usd")!.period).toBe("2026-08");
+    expect(headline(payload.bases.all.series.ASEAN.total!, payload.periods, "usd")!.period).toBe("2026-08");
+    expect(payload.bases.all.series.ASEAN.total!.value[payload.periods.indexOf("2026-05")]).toBeNull();
   });
 
-  it("draws sheet masks as not defined before Oct 2019, never as zero", () => {
-    const pts = chartPoints(payload.bases.all.series.WORLD.sheet_masks!, payload.periods, "monthly", "usd");
-    const sep19 = pts.find((p) => p.key === "2019-09");
-    if (sep19) {
-      expect(sep19.notDefined).toBe(true);
-      expect(sep19.value).toBeNull();
-    }
-    expect(pts.find((p) => p.key === "2019-10")?.notDefined ?? false).toBe(false);
+  it("starts sheet masks at Oct 2019, with no point before it", () => {
+    const pts = chartPoints(payload.bases.all.series.WORLD.sheet_masks!, payload.periods, "annual", "usd");
+    expect(pts.some((p) => p.key === "2018" || p.key === "2019")).toBe(false);
+    expect(pts.every((p) => !p.notDefined)).toBe(true);
   });
 });
 

@@ -44,12 +44,14 @@ describe("the ownership as-of on the K-Beauty panels", () => {
     expect(s).toMatch(/const today = useSyncExternalStore\(noSubscription, todayIso, \(\) => null\);/);
     expect(s).not.toMatch(/const today = todayIso\(\)/);
     expect(s).toMatch(/if \(today === null\) return null;/);
-    // Every ownership read waits for it: the cell's ticker and rail, the
-    // company lens, the unmapped count.
+    // Every ownership read waits for it: the cell's ticker and rail (an
+    // established owner only), and the company lens.
     expect(s).toMatch(/const \{ ticker \} = known \? exposureOf\(res\) : \{ ticker: undefined \};/);
-    expect(s).toMatch(/const rail = known \? railShadow/);
+    expect(s).toMatch(/const owned = known && ownerEstablished\(res\);/);
+    expect(s).toMatch(/const rail = owned && res \? railShadow/);
     expect(s).toMatch(/if \(resolved === null\) return \[\];/);
-    expect(s).toMatch(/const unmappedCount = resolved \? /);
+    // No count of brands the map does not know is printed on the face.
+    expect(s).not.toMatch(/unmappedCount/);
   });
 
   it("is never re-implemented locally in a component", () => {

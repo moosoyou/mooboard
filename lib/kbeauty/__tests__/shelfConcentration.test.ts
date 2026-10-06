@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
-import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, heldLanesNote, laneConcentration, shelfConcentration } from "../shelfConcentration";
+import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, laneConcentration, shelfConcentration } from "../shelfConcentration";
 import { concentrationChangeTone, laneConcentrationText, ownerTone } from "../signalsText";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
@@ -209,12 +209,10 @@ describe(`charted ≥${INCUMBENCY_DAYS} days`, () => {
 });
 
 describe("held lanes and order", () => {
-  it("holds a market under 14 banked days and names it in the History view's style", () => {
+  it("holds a market under 14 banked days — left out of the block, never named on the face", () => {
     const h = ledgerOf(FROM, TO, { US: base, UK: (d) => (d >= "2026-09-28" ? base(d) : null) });
     const lanes = shelfConcentration(h);
     expect(lanes.map((l) => `${l.market}:${l.state}`)).toEqual(["US:shown", "UK:held"]);
-    expect(heldLanesNote(lanes)).toBe("Not shown yet: UK (2 banked days). A market joins this block once it has 14 banked days on this ladder.");
-    expect(heldLanesNote(lanes.filter((l) => l.state === "shown"))).toBeNull();
   });
 
   it("flags coverage below 0.8 since the market's collection began", () => {

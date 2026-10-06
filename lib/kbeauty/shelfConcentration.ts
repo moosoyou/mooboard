@@ -233,11 +233,3 @@ export function shelfConcentration(h: ShelfHistory): LaneConcentration[] {
   return order.map((m) => laneConcentration(h, m));
 }
 
-/** The line naming held lanes, in the History view's thin-node style. */
-export function heldLanesNote(lanes: LaneConcentration[], min: number = MIN_HISTORY_DAYS): string | null {
-  const held = lanes.filter((l) => l.state === "held");
-  if (!held.length) return null;
-  const parts = held.map((l) => `${l.marketLabel} (${l.observed} banked day${l.observed === 1 ? "" : "s"})`);
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Not shown yet: ${list}. A market joins this block once it has ${min} banked days on this ladder.`;
-}

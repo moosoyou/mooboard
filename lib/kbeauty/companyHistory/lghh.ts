@@ -813,7 +813,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
   throughQuarter: "2026-Q2",
   defaultBasis: "dart_consolidated",
   header:
-    "Whole company — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split is disclosed. Only China and Other Asia are set against exports; the other six regions are listed with the reason.",
+    "Whole company — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split is disclosed. Only China and Other Asia are set against exports.",
   views: [
     {
       basis: "dart_consolidated",
@@ -836,7 +836,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2016-Q2", to: "2017-Q2" },
       label: "LG H&H HK Ltd acquired 2016-06; booking line not disclosed",
-      text: "LG H&H HK Ltd (ex-Loyal Grace, Hong Kong department-store cosmetics) was 80% acquired by the Shanghai trading subsidiary in June 2016. Whether its customers are booked in China or Other Asia is not disclosed, so both are withheld.",
+      text: "LG H&H HK Ltd (ex-Loyal Grace, Hong Kong department-store cosmetics) was 80% acquired by the Shanghai trading subsidiary in June 2016. Whether its customers are booked in China or Other Asia is not disclosed, so neither is compared across it.",
       source: `${DART("20170331004790")} consolidated note 6`,
     },
     {
@@ -868,7 +868,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2016-Q4", to: "2017-Q4" },
       label: "REACH oral care, Asia and Oceania rights, 2016-11",
-      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed, so every Asian line, Korea included, and Other are withheld.",
+      text: "The REACH oral-care business for Asia and Oceania was acquired from J&J in November 2016; the lines that book it are not disclosed, so every Asian line, Korea included, and Other are not compared across it.",
       source: `${DART("20170331004790")} consolidated note 6`,
     },
     {
@@ -1041,7 +1041,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2020-Q2", to: "2021-Q2" },
       label: "Physiogel rights (Asia-Pacific, North America) acquired 2020-05-29",
-      text: "Physiogel rights for Asia-Pacific (as filed) and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed, so every Asian line, Korea and Japan included, Other (where Oceania may be booked) and North America are withheld.",
+      text: "Physiogel rights for Asia-Pacific (as filed) and North America were acquired from GSK (deemed acquisition date 2020-05-29, GBP 125.0m). No region split of its revenue is disclosed, so every Asian line, Korea and Japan included, Other (where Oceania may be booked) and North America are not compared across it.",
       size: "₩39,567mn of revenue in FY2020 after the acquisition (₩1,804mn in 1H20, ₩15,947mn in 9M20)",
       source: `${DART("20200515002679")} and ${DART("20200814000577")} II (new business: 아시아퍼시픽 및 북미 지역 사업권); ${DART("20200814000577")} note 4.1; ${DART("20210311001010")} II and business-combination note`,
     },
@@ -1059,7 +1059,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2020-Q4", to: "2021-Q4" },
       label: "REACH (North America, Europe) and Euthymol (global) rights acquired 2020-11-13",
-      text: "REACH North America and Europe rights (North America floss only) and EUTHYMOL global rights were acquired from J&J on 2020-11-13; the region split of their revenue is not disclosed, so every line is withheld.",
+      text: "REACH North America and Europe rights (North America floss only) and EUTHYMOL global rights were acquired from J&J on 2020-11-13; the region split of their revenue is not disclosed, so no line is compared across it.",
       size: "₩177mn of revenue in FY2020 after the close (consideration ₩77,334mn)",
       source: `${DART("20210311001010")} II.1.다, IV and note 6.1`,
     },
@@ -1196,7 +1196,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2025-Q2", to: "2026-Q2" },
       label: "LG Pra.L beauty-device brand and assets acquired from LG Electronics, 2025-06",
-      text: "LG H&H acquired LG Electronics' LG Pra.L beauty-device brand (the trademark) and its assets in June 2025, and sells home-beauty devices and device cosmetics under it. Devices are outside the cosmetics basket. No size or region split is disclosed (no business-combination note), and the filing gives the brand a global purpose, so every line is withheld.",
+      text: "LG H&H acquired LG Electronics' LG Pra.L beauty-device brand (the trademark) and its assets in June 2025, and sells home-beauty devices and device cosmetics under it. Devices are outside the cosmetics basket. No size or region split is disclosed (no business-combination note), and the filing gives the brand a global purpose, so no line is compared across it.",
       source: "KIND acptno 20250814001979 (H1 2025 report, I company history, II.7); KIND acptno 20260316001500 (FY2025 report, I company history, II.7 and II business section)",
     },
     {
@@ -1282,8 +1282,10 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
   notes: [
     "China is high in every fourth quarter (Double 11); the trailing-four-quarter measure reads through it.",
     "Derived second to fourth quarters carry any re-allocation made within the year; trailing-four-quarter sums cancel it within each year.",
+  ],
+  notShown: [
     "No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
-    "The IR deck's five regions are another allocation, re-cut every deck: a Reference cross-check only. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
+    "The IR deck's five regions are another allocation, re-cut every deck. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
   reviewed: "2026-10-03",

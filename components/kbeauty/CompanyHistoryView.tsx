@@ -9,7 +9,6 @@ import {
   HISTORY_LEDE,
   HISTORY_LEDE_SHORT,
   MEASURES,
-  NOT_COMPARED_HEADING,
   BREAKS_SHOWN,
   basisShort,
   breakListLink,
@@ -17,15 +16,12 @@ import {
   drawnLines,
   eventDate,
   eventHeadline,
-  eventWindow,
+  eventTag,
   lineEvents,
   lineShort,
   listDates,
-  listedLines,
-  listedSummary,
   mixText,
   regionsShort,
-  sharePct,
   shareText,
   sourceParts,
   statBoxes,
@@ -38,6 +34,7 @@ import { CompanyName, useReferenceApi } from "./ReferenceLinks";
 import { GrowthPairChart } from "./GrowthPairChart";
 import { HistoryTable } from "./HistoryTable";
 import { Toggle } from "./ExportsBits";
+import { historyCardUnavailable } from "@/lib/kbeauty/unavailable";
 import type { LinkProps } from "./links";
 
 /**
@@ -49,16 +46,19 @@ import type { LinkProps } from "./links";
  * a declared break touches (lib/kbeauty/companyHistoryFold.ts, served lazily
  * by /api/kbeauty/company-history).
  *
- * THE CARD, top to bottom (judged spec, Release 3 'display'): the header —
- * name (opens the Reference profile), blue ticker, a neutral basis chip, the
- * three clocks — and the sentence that must come before any number; the
- * controls (basis, line, measure); three stat boxes; the chart; the
- * comparator's own mix; the summary count; the declared breaks; "Reads as"
- * and the limit; "Show the numbers"; the lines not compared, each with why.
+ * THE CARD, top to bottom (judged spec, Release 3 'display'; fact-only,
+ * 2026-10-05): the header — name (opens the Reference profile), blue ticker,
+ * a neutral basis chip, the clocks — and the sentence that must come before
+ * any number; the controls (basis, line, measure — a basis with no charted
+ * line is not offered); three stat boxes for the latest COMPARED quarter; the
+ * chart; the comparator's own mix; the summary count; the declared breaks;
+ * "Reads as" and the limit; "Show the numbers". Which lines are not compared,
+ * and why, is the Reference's Long-run disclosure — the one place that says
+ * what the board leaves out.
  *
  * HUE: blue only on the ticker; green/red only on a difference; amber only
- * where this read is situationally weak — not like-for-like, exports not read,
- * a composite comparator. Event markers and every standing note are neutral.
+ * on a composite mapping chip (a caution about a complete comparison). Event
+ * markers, the other mapping chips and every standing note are neutral.
  */
 
 export function CompanyHistoryView({
@@ -97,11 +97,7 @@ export function CompanyHistoryView({
       {q.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Reading {name}’s filings, Korea Customs exports and USD/KRW, quarter by quarter…</p>
       ) : q.isError ? (
-        <div className="px-4 py-6">
-          <p className="text-sm font-semibold text-text">Couldn’t build {name}’s 10-year view</p>
-          <p className="mt-1 max-w-[80ch] text-data text-caution">A failed read, not a finding: no comparison is shown because none could be computed.</p>
-          <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>
-        </div>
+        <p className="px-4 py-6 text-data text-text-dim">{name}’s 10-year view could not be loaded.</p>
       ) : (
         <HistoryCard key={company} data={q.data} onSelect={onSelect} />
       )}
@@ -114,8 +110,10 @@ export function CompanyHistoryView({
 function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect?: (symbol: string) => void }) {
   const f = data.history;
   const [basis, setBasis] = useState(f.defaultBasis);
-  const view = f.views.find((v) => v.basis === basis) ?? f.views[0];
-  const drawn = drawnLines(view);
+  // Only the bases with a charted line are offered: a basis whose lines have no compared quarter has nothing to draw.
+  const offered = useMemo(() => f.views.filter((v) => drawnLines(v).length > 0 && chartDomain(v, "quarter").length > 0), [f]);
+  const view = offered.find((v) => v.basis === basis) ?? offered.find((v) => v.isDefault) ?? offered[0] ?? f.views.find((v) => v.isDefault) ?? f.views[0];
+  const drawn = offered.includes(view) ? drawnLines(view) : [];
   const [lineId, setLineId] = useState<string | null>(drawn[0]?.id ?? null);
   const line = drawn.find((l) => l.id === lineId) ?? drawn[0] ?? null;
   const [measure, setMeasure] = useState<HistoryMeasure>("quarter");
@@ -135,12 +133,12 @@ function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect
 
         {/* controls: basis, line, measure — interface state keeps the app accent */}
         <div className="mt-3 space-y-2">
-          {f.views.length > 1 && (
+          {offered.length > 1 && (
             <Toggle
               label="Basis"
               value={view.basis}
               onChange={(b) => setBasis(b)}
-              options={f.views.map((v) => ({ key: v.basis, label: `${basisShort(v.chip)}${v.isDefault ? " · default" : ""}`, title: v.chip }))}
+              options={offered.map((v) => ({ key: v.basis, label: `${basisShort(v.chip)}${v.isDefault ? " · default" : ""}`, title: v.chip }))}
             />
           )}
           {drawn.length > 0 && (
@@ -172,24 +170,23 @@ function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect
           {drawn.length > 0 && <Toggle label="Measure" value={measure} onChange={setMeasure} options={MEASURES.map((m) => ({ key: m.id, label: m.label, title: m.title }))} />}
         </div>
 
-        {line ? (
-          <LineBody f={f} view={view} line={line} measure={measure} domain={domain} gaps={data.gaps} />
-        ) : (
-          <p className="mt-3 text-data text-text-dim">No line on this basis has an export comparison.</p>
-        )}
-
-        <NotCompared f={f} view={view} />
+        {line && <LineBody f={f} view={view} line={line} measure={measure} domain={domain} />}
+        {offered.length === 0 && <NotDrawn data={data} f={f} view={view} />}
 
         <section className="mt-4 border-t border-border pt-3">
-          <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">Standing notes</h4>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-label leading-snug text-text-dim">
-            {f.notes.map((n) => (
-              <li key={n} className="max-w-[110ch]">
-                {n}
-              </li>
-            ))}
-          </ul>
-          <h4 className="mt-3 text-micro font-semibold uppercase tracking-wider text-text-faint">Sources</h4>
+          {f.notes.length > 0 && (
+            <>
+              <h4 className="mb-1 text-micro font-semibold uppercase tracking-wider text-text-faint">Standing notes</h4>
+              <ul className="mb-3 list-disc space-y-0.5 pl-4 text-label leading-snug text-text-dim">
+                {f.notes.map((n) => (
+                  <li key={n} className="max-w-[110ch]">
+                    {n}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h4 className=" text-micro font-semibold uppercase tracking-wider text-text-faint">Sources</h4>
           <ul className="mt-1 space-y-0.5 text-label leading-snug">
             {f.sources.map((s) => (
               <li key={`${s.url}|${s.what}`}>
@@ -217,8 +214,7 @@ function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect
   );
 }
 
-function CardHeader({ f, view, data, onSelect }: { f: CompanyHistoryFold; view: HistoryViewFold; data: CompanyHistoryPayload; onSelect?: (symbol: string) => void }) {
-  const feedWarn = data.exports.state !== "current" && data.exports.message;
+function CardHeader({ f, view, onSelect }: { f: CompanyHistoryFold; view: HistoryViewFold; data: CompanyHistoryPayload; onSelect?: (symbol: string) => void }) {
   return (
     <header>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -241,20 +237,15 @@ function CardHeader({ f, view, data, onSelect }: { f: CompanyHistoryFold; view: 
         <summary className="cursor-pointer text-label text-text-faint">About this basis</summary>
         <p className="mt-0.5 text-label leading-snug text-text-faint">{view.note}</p>
       </details>
-      {feedWarn && (
-        <p className="mt-1 max-w-[110ch] text-label leading-snug text-caution">
-          {data.exports.message} A comparison whose export months are not all read is withheld and named, never estimated.
-        </p>
-      )}
-      {data.exports.source === "unavailable" && !feedWarn && <p className="mt-1 text-label text-caution">Korea Customs exports are not available: the company side is shown, and no comparison.</p>}
     </header>
   );
 }
 
 /**
- * The mapping word as a chip, Release 1's vocabulary: "composite" is amber —
- * a sum of regions whose own country mix stands in for the company's
- * undisclosed one — and the others neutral outlines; the definition is the title.
+ * The mapping word as a chip, Release 1's vocabulary, as on the Companies
+ * driver card; the definition is the title. A composite comparator wears
+ * amber — a caution about a complete comparison (several regions summed in
+ * undisclosed proportions); every other mapping is a neutral outline.
  */
 function MappingChip({ line }: { line: HistoryLineFold }) {
   if (line.comparator.link === "none") return null;
@@ -275,27 +266,24 @@ function LineBody({
   line,
   measure,
   domain,
-  gaps,
 }: {
   f: CompanyHistoryFold;
   view: HistoryViewFold;
   line: HistoryLineFold;
   measure: HistoryMeasure;
   domain: string[];
-  gaps: string[];
 }) {
   const stats = statBoxes(f, line, measure);
   const mix = mixText(line);
   const summary = measure === "quarter" ? line.text.summary : line.text.trailingSummary;
   // The sentence reads the same comparison as the stat boxes beside it: the newest single quarter, or the newest trailing year.
   const readsAs = measure === "quarter" ? line.text.readsAs : line.text.trailingReadsAs;
-  const prefix = `${line.label} (${basisShort(view.chip)})`;
-  const lineGaps = gaps.filter((g) => g.startsWith(prefix)).map((g) => g.slice(prefix.length).replace(/^[,:]\s*/, ""));
+  const outside = line.comparator.link !== "none" && line.comparator.outside ? ` Outside the comparison: ${line.comparator.outside}.` : "";
   return (
     <div className="mt-3 space-y-3">
       {stats && (
         <div>
-          <p className="text-micro uppercase tracking-wider text-text-faint">Latest · {stats.period}</p>
+          <p className="text-micro uppercase tracking-wider text-text-faint">{stats.period}</p>
           <div className="mt-1 grid grid-cols-3 gap-2">
             {stats.boxes.map((b) => (
               <Stat key={b.label} b={b} />
@@ -304,23 +292,9 @@ function LineBody({
         </div>
       )}
 
-      {domain.length > 0 ? (
-        <GrowthPairChart fold={f} line={line} measure={measure} domain={domain} />
-      ) : (
-        <p className="text-label text-text-faint">No quarter of this line falls inside the customs bank yet.</p>
-      )}
+      {domain.length > 0 && <GrowthPairChart fold={f} line={line} measure={measure} domain={domain} />}
 
-      {lineGaps.length > 0 && (
-        <ul className="space-y-0.5">
-          {lineGaps.map((g) => (
-            <li key={g} className="max-w-[110ch] text-micro leading-snug text-caution">
-              Exports not read: {g}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {mix && <p className={`max-w-[110ch] text-label leading-snug ${mix.caution ? "text-caution" : "text-text-dim"}`}>{mix.text}</p>}
+      {mix && <p className="max-w-[110ch] text-label leading-snug text-text-dim">{mix.text}</p>}
       {summary && <p className="max-w-[110ch] text-data leading-snug text-text">{summary}</p>}
 
       <Breaks f={f} line={line} />
@@ -335,10 +309,8 @@ function LineBody({
         <p className="max-w-[110ch] text-label leading-snug text-text-dim">
           <span className="text-micro font-semibold uppercase tracking-wider text-text-faint">Limit </span>
           {line.text.limit}
+          {outside}
         </p>
-        <p className="max-w-[110ch] text-label leading-snug text-text-faint">{line.note}</p>
-        <p className="max-w-[110ch] text-label leading-snug text-text-faint">{line.linkNote}</p>
-        {line.comparator.link !== "none" && line.comparator.outside && <p className="max-w-[110ch] text-label leading-snug text-text-faint">Outside the comparison: {line.comparator.outside}.</p>}
       </div>
 
       <details className="rounded border border-border px-3 py-2">
@@ -349,18 +321,37 @@ function LineBody({
   );
 }
 
+/**
+ * No line can be drawn. When that is because a feed did not load (the export
+ * series, or USD/KRW), the card says so in one neutral line — never an empty
+ * shell — and keeps each comparable line's revenue AS FILED, which needs
+ * neither feed's comparison: complete facts from the filings.
+ */
+function NotDrawn({ data, f, view }: { data: CompanyHistoryPayload; f: CompanyHistoryFold; view: HistoryViewFold }) {
+  const why = historyCardUnavailable(data);
+  if (!why) return null;
+  const lines = view.lines.filter((l) => l.comparator.link !== "none" && !l.listedOnly && l.quarters.some((p) => p.krwMn != null));
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-data text-text-dim">{why}</p>
+      {lines.map((l) => (
+        <details key={l.id} className="rounded border border-border px-3 py-2">
+          <summary className="cursor-pointer text-micro font-semibold uppercase tracking-wider text-text-faint hover:text-text-dim">
+            {lineShort(l.label)} · revenue as filed
+          </summary>
+          <HistoryTable fold={f} line={l} measure="quarter" companyOnly caption={`${f.name}, ${l.label}: quarter by quarter, as filed`} />
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function Stat({ b }: { b: StatBox }) {
   return (
-    <div className={`min-w-0 rounded border px-2 py-1.5 ${b.outline ? "border-caution-mark bg-caution-tint/40" : "border-border"}`}>
+    <div className="min-w-0 rounded border border-border px-2 py-1.5">
       <span className="block text-micro leading-tight text-text-faint">{b.label}</span>
-      <span className={`block text-base font-semibold leading-tight sm:text-lg ${b.diffPp !== undefined ? moveText(b.diffPp == null ? null : b.diffPp / 100) : b.caution ? "text-caution" : "text-text"}`}>
-        {b.value}
-      </span>
-      {/* A long reason (an amber outline, exports not read) is clamped on a phone: the readout under the boxes prints it in full.
-          No `block` beside the clamp: display:block overrides the clamp's -webkit-box and the reason ran to seven lines at 375px. */}
-      <span title={b.sub} className={`text-micro leading-snug ${b.outline || b.caution ? "line-clamp-4 sm:line-clamp-none" : "block"} ${b.caution ? "text-caution" : "text-text-faint"}`}>
-        {b.sub}
-      </span>
+      <span className={`block text-base font-semibold leading-tight sm:text-lg ${b.diffPp !== undefined ? moveText(b.diffPp == null ? null : b.diffPp / 100) : "text-text"}`}>{b.value}</span>
+      {b.sub && <span className="block text-micro leading-snug text-text-faint">{b.sub}</span>}
     </div>
   );
 }
@@ -370,7 +361,7 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
   const events = lineEvents(f, line);
   const api = useReferenceApi();
   const more = breakListLink(f.name, events.length);
-  if (!events.length) return <p className="text-label text-text-faint">No declared break on this line.</p>;
+  if (!events.length) return null;
   return (
     <section>
       <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">Declared breaks on this line</h4>
@@ -385,7 +376,8 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
               </span>
               <span className="min-w-0 text-text-dim">
                 <span className="num text-text-faint">{e.number}. </span>
-                <span className="num">{eventDate(e)}</span> · <span className="text-text">{eventHeadline(e)}</span> · <span className="text-text-faint">{eventWindow(e)}</span>
+                <span className="num">{eventDate(e)}</span> · <span className="text-text">{eventHeadline(e)}</span>
+                {eventTag(e) && <span className="text-text-faint"> · {eventTag(e)}</span>}
                 {src.href && (
                   <>
                     {" · "}
@@ -419,41 +411,6 @@ function Breaks({ f, line }: { f: CompanyHistoryFold; line: HistoryLineFold }) {
           </span>
         </button>
       )}
-    </section>
-  );
-}
-
-/** Lines on this basis that are not drawn — one sentence each on why, and their own numbers on request. */
-function NotCompared({ f, view }: { f: CompanyHistoryFold; view: HistoryViewFold }) {
-  const rows = listedLines(view);
-  if (!rows.length) return null;
-  return (
-    <section className="mt-4 border-t border-border pt-3">
-      <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">{NOT_COMPARED_HEADING}</h4>
-      <ul className="mt-1 space-y-2">
-        {rows.map(({ line, reason }) => {
-          const share = line.share[line.share.length - 1];
-          return (
-            <li key={line.id} className="text-label leading-snug">
-              <p>
-                <span className="font-semibold text-text">{line.label}</span>
-                {share?.share != null && (
-                  <span className="num text-text-faint">
-                    {" "}
-                    · {sharePct(share.share)} of {share.period} revenue
-                  </span>
-                )}
-              </p>
-              <p className="max-w-[110ch] text-text-dim">{reason}</p>
-              <p className="num max-w-[110ch] text-micro text-text-faint">{listedSummary(line)}</p>
-              <details className="mt-0.5">
-                <summary className="cursor-pointer text-micro text-text-faint hover:text-text-dim">Show the numbers</summary>
-                <HistoryTable fold={f} line={line} measure="quarter" companyOnly={!line.compared || line.comparator.link === "none"} caption={`${f.name}, ${line.label}: by quarter, as filed`} />
-              </details>
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }

@@ -25,9 +25,9 @@ afterEach(() => {
 const read = () => import("@/app/api/kbeauty/trade-history/route").then((m) => m.GET());
 const uncached = (res: Response) => expect(res.headers.get("cache-control") ?? "").not.toMatch(/s-maxage|max-age|public/);
 
-/** Every partner read through the expected month (the synthetic fixture leaves its newest month's Malaysia unread, so it runs a month past). */
+/** Every partner read through the expected month (the synthetic fixture's one unread member month is three months back, so the newest is whole). */
 function bankedThroughExpected(fromYear = 2021) {
-  const through = addMonths(expectedLatest(new Date()), 1);
+  const through = expectedLatest(new Date());
   return syntheticTradeCells({ through, months: monthsBetween(`${fromYear}-01`, through) + 1 });
 }
 

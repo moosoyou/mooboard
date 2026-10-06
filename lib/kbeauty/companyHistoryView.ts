@@ -11,7 +11,7 @@ import type { PointFlag } from "./companyHistory/types";
 import { SMALL_LINE_KRW_MN_PER_MONTH } from "./companyRules";
 import { krwMn, regionsPhrase, usdMn } from "./companiesView";
 import { formatPct, formatPp } from "./tradeFormat";
-import { monthLabel } from "./tradePeriods";
+import { monthLabel, monthsSoFarLabel, type Period } from "./tradePeriods";
 
 /**
  * What the Companies › 10-year view card says, cell by cell — pure and
@@ -21,20 +21,19 @@ import { monthLabel } from "./tradePeriods";
  * where, and in which words. It imports TYPES from the fold and nothing else
  * of it: the fold's module pulls the Companies records into a bundle.
  *
- * THE CHART'S RULES (judged spec, Release 3 'display'):
+ * THE CHART'S RULES (judged spec, Release 3 'display'; fact-only, 2026-10-05):
  *  · the company is a solid line, its market a dashed one, on one % axis;
- *  · a quarter that is not like-for-like is a GAP in both lines — never
- *    joined across, never a hollow point — and gets a small amber tick on the
- *    zero line; the company's as-filed rate there is in the table only, so a
- *    perimeter spike can never set the scale;
- *  · a held point (a conflict between two prints, a suspect derived quarter,
- *    a quarter mixing two allocations) is an amber dot instead of the tick;
- *  · a quarter withheld only because its year-earlier figure is under the
- *    small-base bar is a gap too, but its tick is NEUTRAL: a small base is
- *    not a break, and the board never draws one amber (the Exports grid's
- *    "small base", the breadth matrix's empty ring);
- *  · a quarter whose export months were not all read is hatched in amber;
- *  · declared events are neutral lettered markers under the axis;
+ *  · a quarter that is not like-for-like — a declared break, a quality window,
+ *    a held figure, a year-earlier figure under the small-base bar — is simply
+ *    a GAP in both lines: never joined across, never a hollow point, and no
+ *    tick, dot or hatch whose only job is to say that something is missing;
+ *  · a like-for-like quarter whose export months were not all read is a gap
+ *    in the market line;
+ *  · facts about the filings stay, drawn neutral: declared events as lettered
+ *    markers under the axis, the run divider, the end-of-disclosure marker;
+ *  · the axis starts at the comparable span the lines' summaries count from,
+ *    so quarters before the first comparison are gaps like any other and the
+ *    card has one "since";
  *  · the y-domain is read off like-for-like points only, clipped at ±150%,
  *    with a labelled arrow at the edge for anything beyond.
  */
@@ -195,27 +194,22 @@ function notDrawnReason(l: HistoryLineFold): string {
   return l.listedOnly ?? l.notCompared ?? "Not compared.";
 }
 
-/** Every other line, with the one sentence that says why it is not drawn. */
-export function listedLines(view: HistoryViewFold): { line: HistoryLineFold; reason: string }[] {
-  return view.lines.filter((l) => !isDrawn(l)).map((l) => ({ line: l, reason: notDrawnReason(l) }));
-}
-
 /** The words the card heads its listed lines with, and Reference's Long-run disclosure repeats. */
 export const NOT_COMPARED_HEADING = "Not compared on this basis";
 
 /**
  * A line's comparison as the Reference profile's Long-run disclosure says it,
  * split exactly as the card splits it (isDrawn): a drawn line names its
- * export link and regions; every other line reads "Not compared on this
- * basis", with the card's own reason where the line has a link on paper.
- * Amorepacific's IR-deck EMEA has a composite market link but one
- * like-for-like quarter, so the card lists it — and Reference printed it as
- * a compared market link.
+ * export link and regions; every other line is "Not compared on this basis",
+ * with the record's own reason — for a line with no export link too (LG H&H
+ * Japan: the Ginza Stefany and Everlife ratio), never a bare "no export
+ * comparison". The card itself no longer lists these lines: the Reference is
+ * the one place that says what is not compared, and why.
  */
 export function disclosureComparison(l: HistoryLineFold): { text: string; compared: boolean } {
   if (isDrawn(l)) return { text: `${l.comparator.link} link, ${l.comparator.mapping} — Korean exports to ${regionsPhrase(l.regions)}`, compared: true };
-  if (l.comparator.link === "none") return { text: `${NOT_COMPARED_HEADING}: no export comparison`, compared: false };
-  return { text: `${NOT_COMPARED_HEADING}: ${notDrawnReason(l)}`, compared: false };
+  const why = notDrawnReason(l).replace(/^Not compared:\s*/, "");
+  return { text: `${NOT_COMPARED_HEADING}: ${l.comparator.link === "none" && why === "Not compared." ? "no export comparison" : why}`, compared: false };
 }
 
 /**
@@ -235,78 +229,10 @@ export function latestPoint(l: HistoryLineFold, m: HistoryMeasure): HistoryPoint
   return pts[pts.length - 1] ?? null;
 }
 
-// ─── Reasons ────────────────────────────────────────────────────────────────
-
-const FLAG_WORDS: Record<PointFlag, string> = {
-  conflict: "two prints of the quarter disagree",
-  suspect: "the as-filed figure cannot be read as the quarter's sales",
-  not_separable: "the quarter mixes two allocation bases",
-  half: "half-year row",
-  derived_restated_fy: "derived from a restated full year",
-};
+// ─── Held figures ───────────────────────────────────────────────────────────
 
 /** A flag that holds the point (and every comparison that uses it) — companyHistoryFold.HOLDING_FLAGS. */
 export const HELD_FLAGS: readonly PointFlag[] = ["conflict", "suspect", "not_separable"];
-
-/**
- * One reason in words — the same words as the fold's reasonText (a test pins
- * the two equal). A held point's note is read from the point's own run: LG
- * H&H files 2017 on two bases, so one quarter can be two points.
- */
-export function reasonWords(f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, r: HistoryReason, series?: string): string {
-  if (r.kind === "event") return f.events.find((e) => e.id === r.id)?.label ?? r.id;
-  if (r.kind === "window") return f.windows.find((w) => w.id === r.id)?.why ?? r.id;
-  if (r.kind === "flag") {
-    const p = line.quarters.find((x) => x.q === r.q && (!series || x.series === series)) ?? line.quarters.find((x) => x.q === r.q);
-    return `${qLabel(r.q)}: ${p?.note ?? FLAG_WORDS[r.flag]}`;
-  }
-  return `${qLabel(r.q)} is under the small-base bar (₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month)`;
-}
-
-/**
- * Withheld for the small-base bar alone — companyHistoryFold.smallBaseOnly's
- * twin (this module imports only types from the fold; a test pins the two).
- * No rate on a tiny year-earlier figure, but not a perimeter break: drawn and
- * worded neutral.
- */
-export function smallBaseOnly(p: Pick<HistoryPointFold, "state" | "reasons">): boolean {
-  return p.state === "withheld" && p.reasons.length > 0 && p.reasons.every((r) => r.kind === "small_base");
-}
-
-/** The legend's words for a neutral small-base tick. */
-export const SMALL_BASE_LEGEND = `small base — the year-earlier figure under ₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month: no rate, not a break`;
-
-/**
- * "Show the numbers" — the column that says why a quarter has no difference.
- * It holds the small-base rows as well as the breaks, so its header names both
- * and its tooltip says which is amber.
- */
-export const TABLE_WHY_HEADER = "Not like-for-like · small base";
-export const TABLE_WHY_TITLE = `Amber: not like-for-like — a declared break, a quality window or a held figure. Grey: ${SMALL_BASE_LEGEND}. Also: exports or USD/KRW not read, and quarters before the customs bank.`;
-
-/** A count's words for its small-base quarters: "12 on a small base (…: no rate, not a break)". */
-export function smallBaseClause(n: number): string {
-  return `${n} on a small base (the year-earlier figure under ₩${SMALL_LINE_KRW_MN_PER_MONTH / 1000}bn a month: no rate, not a break)`;
-}
-
-/** Every reason of a point, de-duplicated, joined. */
-export function reasonsText(f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, p: HistoryPointFold): string {
-  return [...new Set(p.reasons.map((r) => reasonWords(f, line, r, p.series)))].join("; ");
-}
-
-/** The codes of a point's reasons ("C9", "#4"), for the table's break column. */
-export function reasonCodes(f: Pick<CompanyHistoryFold, "events">, p: HistoryPointFold): string[] {
-  const out: string[] = [];
-  for (const r of p.reasons) {
-    if (r.kind === "event") {
-      const e = f.events.find((x) => x.id === r.id);
-      if (e) out.push(eventCode(e));
-    } else if (r.kind === "window") out.push("window");
-    else if (r.kind === "flag") out.push(`${qLabel(r.q)} held`);
-    else out.push("small base");
-  }
-  return [...new Set(out)];
-}
 
 // ─── The chart ──────────────────────────────────────────────────────────────
 
@@ -314,19 +240,11 @@ export interface ChartSlot {
   q: string;
   label: string;
   point: HistoryPointFold | null;
-  /** USD rate, like-for-like points only. */
+  /** USD rate, compared points only. */
   company: number | null;
-  /** The market's rate, at like-for-like points only (the pair is drawn together or not at all). */
+  /** The market's rate, compared points only: the pair is drawn together or not at all. */
   market: number | null;
   diffPp: number | null;
-  /** The company side is not like-for-like: an amber tick on the zero line. */
-  tick: boolean;
-  /** Withheld for the small-base bar alone: a neutral tick instead (not a break). */
-  small: boolean;
-  /** The quarter itself is held (conflict, suspect, not separable): an amber dot instead of the tick. */
-  held: boolean;
-  /** Like-for-like, but not every export month of the window was read: hatched. */
-  unread: boolean;
   markers: { id: string; marker: string }[];
 }
 
@@ -335,8 +253,8 @@ export interface ChartModel {
   /** Where one run hands over to the next (LG H&H before and after IFRS 15): a divider, never a joined line. */
   dividers: { index: number; label: string }[];
   y: { lo: number; hi: number; ticks: number[] };
-  /** The market's quarter so far (single-quarter mode): a hollow dashed point at the right edge. */
-  running: { index: number; label: string; months: number; of: number; growth: number | null; unread: string | null; companyWithheld: string | null } | null;
+  /** The market's quarter so far, for the months published (single-quarter mode): a hollow dashed point at the right edge. */
+  running: { index: number; label: string; months: number; of: number; to: Period; growth: number } | null;
   diff: { cap: number };
   /** A line the company stopped disclosing (Cosmax's direct exports from 3Q25): where it ends, and from when. */
   end: { index: number; label: string } | null;
@@ -346,13 +264,17 @@ export interface ChartModel {
 
 /**
  * The quarters on the x-axis, shared by every drawn line of a view so the
- * frame does not move when the reader switches lines: from the first quarter
- * any of them can be compared to the newest quarter filed — or, in
- * single-quarter mode, the quarter the export months have reached.
+ * frame does not move when the reader switches lines: from the start of the
+ * comparable span (the "since" the line's own summary counts from) to the
+ * newest quarter filed — or, in single-quarter mode, the quarter the export
+ * months have reached. A quarter before the first comparison is a gap like
+ * any other, so the whole span shows and the card has one "since". Empty when
+ * no drawn line has a compared point: then there is no chart (and no basis
+ * toggle for it).
  */
 export function chartDomain(view: HistoryViewFold, m: HistoryMeasure): string[] {
-  const lines = drawnLines(view);
-  const since = lines.map((l) => l.counts[m].since).filter((x): x is string => !!x && Q_RE.test(x));
+  const lines = drawnLines(view).filter((l) => !!l.counts[m].firstCompared);
+  const since = lines.map((l) => l.counts[m].since ?? l.counts[m].firstCompared).filter((x): x is string => !!x && Q_RE.test(x));
   if (!since.length) return [];
   let to = -Infinity;
   for (const l of lines) {
@@ -410,11 +332,11 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
   // A quarter with no comparison but a figure (a run's first year) keeps its point for the table, not the chart.
   const slots: ChartSlot[] = domain.map((q) => {
     const p = at.get(q) ?? null;
-    const lfl = !!p && p.likeForLike && p.state !== "before_bank";
-    const company = lfl && p!.yoy.usd != null ? p!.yoy.usd : null;
-    const market = lfl && p!.market?.growth != null ? p!.market.growth : null;
-    const held = !!p && p.state === "withheld" && !!p.flag && HELD_FLAGS.includes(p.flag);
-    const small = !!p && !held && smallBaseOnly(p);
+    // Only a compared quarter is drawn, both lines at once: a like-for-like quarter whose exports or USD/KRW
+    // were not read in full is a gap like any other, never one line without the other.
+    const pair = !!p && p.state === "compared" && p.yoy.usd != null && p.market?.growth != null;
+    const company = pair ? p!.yoy.usd : null;
+    const market = pair ? p!.market!.growth : null;
     return {
       q,
       label: m === "quarter" ? qLabel(q) : `${TRAILING_PREFIX}${qLabel(q)}`,
@@ -422,10 +344,6 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
       company,
       market,
       diffPp: p?.state === "compared" ? p.diffPp : null,
-      tick: !!p && p.state === "withheld" && !held && !small,
-      small,
-      held,
-      unread: !!p && p.state === "market_withheld" && !!p.market?.withheld && p.market.withheld.kind !== "before_bank",
       markers: markersAt.get(q) ?? [],
     };
   });
@@ -446,21 +364,13 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
   if (m === "quarter" && line.running) {
     const index = domain.indexOf(line.running.quarter);
     if (index >= 0) {
-      const w = line.running.market.withheld;
-      running = {
-        index,
-        label: line.running.label,
-        months: line.running.months,
-        of: line.running.of,
-        growth: line.running.market.growth,
-        unread: w && w.kind !== "before_bank" ? ("gaps" in w && w.gaps?.length ? w.gaps.join("; ") : w.text) : null,
-        companyWithheld: line.running.companyWithheld,
-      };
+      const r = line.running;
+      running = { index, label: r.label, months: r.months, of: r.of, to: r.monthsIn[r.monthsIn.length - 1], growth: r.market.growth };
     }
   }
 
   const vals = slots.flatMap((s) => [s.company, s.market]).filter((v): v is number => v != null);
-  if (running?.growth != null) vals.push(running.growth);
+  if (running) vals.push(running.growth);
   const clip = (v: number) => Math.max(-Y_CLIP, Math.min(Y_CLIP, v));
   const y = signedTicks(vals.length ? clip(Math.min(...vals)) : -0.1, vals.length ? clip(Math.max(...vals)) : 0.1);
 
@@ -481,13 +391,14 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
       share.push({ from: a - first, to: b - first, period: s.period, share: s.share });
     }
   }
-  // A run that stops before the newest quarter filed, its later quarters filed as "not disclosed".
+  // A run that stops before the newest quarter filed, its later quarters filed as "not disclosed": a fact about
+  // the filings, labelled as such.
   let end: ChartModel["end"] = null;
   const last = latestPoint(line, m);
   if (last) {
     const after = pointsOf(line, m).filter((p) => p.series === last.series && p.q > last.q);
     const i = domain.indexOf(last.q);
-    if (i >= 0 && after.length && after.every((p) => p.krwMn == null)) end = { index: i, label: `not disclosed from ${qLabel(after[0].q)}` };
+    if (i >= 0 && after.length && after.every((p) => p.krwMn == null)) end = { index: i, label: `ends ${qLabel(last.q)} (no longer disclosed)` };
   }
   return { slots, dividers, y, running, diff: { cap }, end, share };
 }
@@ -545,34 +456,10 @@ export function shareText(line: HistoryLineFold): string | null {
 
 // ─── Words ──────────────────────────────────────────────────────────────────
 
-const STATE_TEXT: Record<HistoryPointState, string> = {
-  compared: "compared",
-  like_for_like: "like-for-like",
-  withheld: "not like-for-like",
-  market_withheld: "exports not read in full",
-  fx_withheld: "USD/KRW not read",
-  before_bank: "before the customs bank",
-  no_prior: "no year-earlier figure",
-  not_disclosed: "not disclosed",
-};
-
-export function stateText(s: HistoryPointState): string {
-  return STATE_TEXT[s];
-}
-
 /** "2Q26 against 2Q25" · "four quarters to 2Q26 against the four to 2Q25". */
 export function periodText(p: HistoryPointFold, m: HistoryMeasure): string {
   if (m === "trailing") return `four quarters to ${qLabel(p.q)} against the four to ${qLabel(p.prior?.q ?? p.q)}`;
   return `${p.label} against ${p.prior ? qLabel(p.prior.q) : "a year earlier"}`;
-}
-
-/** Why the market side is missing, in words (amber unless it is simply before the bank). */
-export function marketGap(p: HistoryPointFold): { text: string; caution: boolean } | null {
-  const w = p.market?.withheld;
-  if (!w) return null;
-  if (w.kind === "before_bank") return { text: w.text, caution: false };
-  const gaps = "gaps" in w && w.gaps?.length ? w.gaps.join("; ") : null;
-  return { text: gaps ? `exports not read in full — ${gaps}` : w.text, caution: true };
 }
 
 export interface StatBox {
@@ -581,47 +468,35 @@ export interface StatBox {
   /** The value's direction for green/red — only the difference box carries one. */
   diffPp?: number | null;
   sub: string;
-  caution: boolean;
-  /** The amber outline: the latest comparison is not like-for-like. */
-  outline?: boolean;
 }
 
-/** The three stat boxes for the line's newest point. */
-export function statBoxes(f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, m: HistoryMeasure): { period: string; boxes: [StatBox, StatBox, StatBox] } | null {
-  const p = latestPoint(line, m);
+/** The newest COMPARED point of a line in a measure — what the stat boxes, the default readout and the chart's name read. */
+export function latestCompared(l: HistoryLineFold, m: HistoryMeasure): HistoryPointFold | null {
+  const cmp = pointsOf(l, m).filter((p) => p.state === "compared");
+  return cmp[cmp.length - 1] ?? null;
+}
+
+/**
+ * The three stat boxes, from the newest point whose state is "compared",
+ * labelled "Latest compared · 1Q25 against 1Q24" — a dated, complete fact,
+ * however old (LG H&H's latest compared quarter is 1Q25). A line with no
+ * compared point has no boxes.
+ */
+export function statBoxes(_f: Pick<CompanyHistoryFold, "events" | "windows">, line: HistoryLineFold, m: HistoryMeasure): { period: string; boxes: [StatBox, StatBox, StatBox] } | null {
+  const p = latestCompared(line, m);
   if (!p) return null;
-  const period = periodText(p, m);
-  const small = smallBaseOnly(p);
-  const withheld = p.state === "withheld" && !small;
-  const company: StatBox = {
-    label: `${lineShort(line.label)}, USD`,
-    value: pct(p.yoy.usd),
-    sub: p.yoy.krw == null ? (p.state === "no_prior" ? "no year-earlier figure" : "—") : `${pct(p.yoy.krw)} in KRW${p.state === "withheld" ? " · as filed" : ""}`,
-    caution: p.state === "fx_withheld",
-  };
-  const mg = marketGap(p);
-  const market: StatBox = {
-    label: `Exports to ${regionsShort(line)}`,
-    value: p.market?.growth != null ? pct(p.market.growth) : mg?.caution ? "not read" : "—",
-    sub: p.market?.growth != null ? "Korea Customs, FOB USD, same months" : (mg?.text ?? "no comparison"),
-    caution: !!mg?.caution && p.market?.growth == null,
-  };
-  let diff: StatBox;
-  if (p.state === "compared") diff = { label: "Difference", value: pp(p.diffPp), diffPp: p.diffPp, sub: "company − exports, pp", caution: false };
-  // A small base is no rate, not a break: neutral, no amber outline.
-  else if (small) diff = { label: "Difference", value: "no rate", sub: `no rate: ${reasonsText(f, line, p)}`, caution: false };
-  else if (withheld) diff = { label: "Difference", value: "withheld", sub: `not like-for-like: ${reasonsText(f, line, p)}`, caution: true, outline: true };
-  else if (p.state === "market_withheld") diff = { label: "Difference", value: "withheld", sub: "until every export month of both windows is read", caution: true };
-  else if (p.state === "fx_withheld") diff = { label: "Difference", value: "withheld", sub: "a USD/KRW average is missing; the KRW rate is kept", caution: true };
-  else diff = { label: "Difference", value: "—", sub: stateText(p.state), caution: false };
+  const period = `Latest compared · ${periodText(p, m)}`;
+  const company: StatBox = { label: `${lineShort(line.label)}, USD`, value: pct(p.yoy.usd), sub: p.yoy.krw == null ? "" : `${pct(p.yoy.krw)} in KRW` };
+  const market: StatBox = { label: `Exports to ${regionsShort(line)}`, value: pct(p.market!.growth), sub: "Korea Customs, FOB USD, same months" };
+  const diff: StatBox = { label: "Difference", value: pp(p.diffPp), diffPp: p.diffPp, sub: "company − exports, pp" };
   return { period, boxes: [company, market, diff] };
 }
 
 /** "Exports to the comparator, by member: China 45% → 34% · Hong Kong 33% → 13% … (12 months to Aug 2017 → to Aug 2026)". */
-export function mixText(line: HistoryLineFold): { text: string; caution: boolean } | null {
+export function mixText(line: HistoryLineFold): { text: string } | null {
   const mix = line.mix;
-  if (!mix) return null;
-  if (!mix.windows.length) return { text: `Comparator mix: ${mix.note ?? "not available"}`, caution: true };
+  // No complete 12-month window: no line.
+  if (!mix || !mix.windows.length) return null;
   const first = mix.windows[0];
   const last = mix.windows[mix.windows.length - 1];
   const share = (x: number) => `${Math.round(x * 100)}%`;
@@ -630,7 +505,7 @@ export function mixText(line: HistoryLineFold): { text: string; caution: boolean
     return first === last || !l ? `${s.label} ${share(s.share)}` : `${s.label} ${share(s.share)} → ${share(l.share)}`;
   });
   const when = first === last ? `12 months to ${monthLabel(first.to)}` : `12 months to ${monthLabel(first.to)} → to ${monthLabel(last.to)}`;
-  return { text: `What the summed exports are made of (${when}): ${parts.join(" · ")}.`, caution: false };
+  return { text: `What the summed exports are made of (${when}): ${parts.join(" · ")}.` };
 }
 
 /**
@@ -645,6 +520,17 @@ export function lineEvents(f: Pick<CompanyHistoryFold, "events">, line: HistoryL
   const ids = new Set(line.runs.map((r) => r.series));
   const withholds = (e: HistoryEventFold) => (e.effect === "withhold" && e.window ? 1 : 0);
   return f.events.filter((e) => e.lines.some((s) => ids.has(s))).sort((a, b) => withholds(b) - withholds(a) || b.number - a.number);
+}
+
+/**
+ * A declared event that does not break the line — a note: outside this line's
+ * perimeter (a subsidiary on a parent-only basis), or immaterial — is tagged
+ * as such wherever it is listed or read out, so a compared quarter beside it
+ * never looks like the like-for-like rule was broken. Null for a break.
+ */
+export const NOT_A_BREAK = "noted, not a break";
+export function eventTag(e: Pick<HistoryEventFold, "effect" | "window">): string | null {
+  return e.effect === "withhold" && e.window ? null : NOT_A_BREAK;
 }
 
 /** The card shows this many of a line's breaks on a phone, and this many from `md`; the rest are in Reference. */
@@ -742,80 +628,53 @@ export function eventCode(e: Pick<HistoryEventFold, "marker" | "number">): strin
   return e.marker ? `${e.marker}${e.number}` : `#${e.number}`;
 }
 
-/** "withholds 2Q24–2Q25" or "a note; nothing withheld". */
+/** "not compared 2Q24–2Q25" or "a note" — the Reference's words for an event's window (the card's break list leaves it out). */
 export function eventWindow(e: Pick<HistoryEventFold, "window" | "effect">): string {
-  if (e.effect !== "withhold" || !e.window) return "noted; nothing withheld";
-  return e.window.from === e.window.to ? `withholds ${qLabel(e.window.from)}` : `withholds ${qLabel(e.window.from)}–${qLabel(e.window.to)}`;
+  if (e.effect !== "withhold" || !e.window) return "a note";
+  return e.window.from === e.window.to ? `not compared ${qLabel(e.window.from)}` : `not compared ${qLabel(e.window.from)}–${qLabel(e.window.to)}`;
 }
 
-/** The hovered (or newest) slot as a readout line. */
+/**
+ * The hovered (or newest compared) slot as a readout line. A compared slot
+ * reads its three numbers; any other slot shows only its quarter label and
+ * its event letters — what is missing, and why, is stated once, in the
+ * Reference.
+ */
 export function readout(
   f: Pick<CompanyHistoryFold, "events" | "windows">,
-  line: HistoryLineFold,
+  _line: HistoryLineFold,
   s: ChartSlot,
   m: HistoryMeasure,
-): { head: string; parts: { text: string; tone: "text" | "faint" | "caution" | "diff"; diffPp?: number | null }[] } {
+): { head: string; parts: { text: string; tone: "text" | "faint" | "diff"; diffPp?: number | null }[] } {
   const p = s.point;
-  const head = !p ? s.label : m === "quarter" ? `${p.label} vs ${p.prior ? qLabel(p.prior.q) : "a year earlier"}` : `${p.label} vs the four before`;
+  const compared = !!p && p.state === "compared";
+  const head = !compared ? s.label : m === "quarter" ? `${p!.label} vs ${p!.prior ? qLabel(p!.prior.q) : "a year earlier"}` : `${p!.label} vs the four before`;
   const parts: ReturnType<typeof readout>["parts"] = [];
-  if (!p) {
-    parts.push({ text: "no comparison for this quarter", tone: "faint" });
-  } else if (p.state === "withheld") {
-    if (smallBaseOnly(p)) parts.push({ text: `small base, no rate: ${reasonsText(f, line, p)}`, tone: "faint" });
-    else parts.push({ text: `not like-for-like: ${reasonsText(f, line, p)}`, tone: "caution" });
-    parts.push({ text: "the as-filed figures are in the table", tone: "faint" });
-  } else if (p.state === "before_bank" || p.state === "no_prior" || p.state === "not_disclosed") {
-    parts.push({ text: stateText(p.state), tone: "faint" });
-  } else {
-    parts.push({ text: `company ${pct(p.yoy.usd)} USD (${pct(p.yoy.krw)} KRW)`, tone: "text" });
-    if (p.market?.growth != null) parts.push({ text: `exports ${pct(p.market.growth)}`, tone: "text" });
-    else {
-      const g = marketGap(p);
-      if (g) parts.push({ text: g.text, tone: g.caution ? "caution" : "faint" });
-    }
-    if (p.state === "compared") parts.push({ text: `difference ${pp(p.diffPp)}`, tone: "diff", diffPp: p.diffPp });
-    if (p.state === "fx_withheld") parts.push({ text: "USD/KRW not read: USD rate withheld, KRW kept", tone: "caution" });
+  if (compared) {
+    parts.push({ text: `company ${pct(p!.yoy.usd)} USD (${pct(p!.yoy.krw)} KRW)`, tone: "text" });
+    parts.push({ text: `exports ${pct(p!.market!.growth)}`, tone: "text" });
+    parts.push({ text: `difference ${pp(p!.diffPp)}`, tone: "diff", diffPp: p!.diffPp });
   }
   for (const mk of s.markers) {
     const e = f.events.find((x) => x.id === mk.id);
-    if (e) parts.push({ text: `${mk.marker} · ${e.label}`, tone: "faint" });
+    if (e) parts.push({ text: `${mk.marker} · ${e.label}${eventTag(e) ? ` (${eventTag(e)})` : ""}`, tone: "faint" });
   }
   return { head, parts };
 }
 
-/** The running quarter's readout. */
-export function runningText(r: NonNullable<ChartModel["running"]>): { text: string; caution: boolean } {
-  if (r.growth == null) return { text: `${r.months} of ${r.of} months: ${r.unread ? `exports not read in full — ${r.unread}` : "exports not read"}`, caution: true };
-  return {
-    text: `${r.months} of ${r.of} months: exports ${pct(r.growth)} against the same months a year earlier; the company has not filed the quarter${r.companyWithheld ? `, and its comparison will be withheld (${r.companyWithheld})` : ""}`,
-    caution: false,
-  };
+/** The running quarter's readout: "Jul–Aug 2026 (2 of 3 months of 3Q26): exports +x% against Jul–Aug 2025; the company has not filed the quarter". */
+export function runningText(r: NonNullable<ChartModel["running"]>): { text: string } {
+  const so = monthsSoFarLabel(r.to, r.label);
+  return { text: `${so.range} (${so.count}): exports ${pct(r.growth)} against ${so.priorRange}; the company has not filed the quarter` };
 }
 
-/** A chart's accessible name, with the latest numbers in it. */
+/** A chart's accessible name, with the latest compared numbers in it. */
 export function chartLabel(companyName: string, line: HistoryLineFold, m: HistoryMeasure, f: Pick<CompanyHistoryFold, "events" | "windows">): string {
   const s = statBoxes(f, line, m);
   const what = `${companyName}, ${lineShort(line.label)}: ${m === "quarter" ? "each quarter" : "each trailing four quarters"} against a year earlier, in USD, with Korea's cosmetics exports to ${regionsShort(line)} over the same months`;
   if (!s) return `${what}.`;
   const [a, b, c] = s.boxes;
-  return `${what}. Latest, ${s.period}: company ${a.value}; exports ${b.value}; difference ${c.value}${c.outline ? ` (${c.sub})` : ""}. Use the arrow keys to read each quarter.`;
-}
-
-/**
- * A listed line's count, for its listing: "12 of 42 quarters like-for-like
- * since 1Q16". Its own rates are NOT printed here — a line that is not
- * compared shows its year-on-year in the table only (judged spec, LG H&H
- * 'lines_shown'): beside the reason it is not compared, a bare rate reads
- * as a finding, and the newest one is often a perimeter spike or a negative
- * derived quarter (LG H&H Latin America 2Q26 is −₩188mn, "−104%"), which
- * the table prints with its flag and the reason it is held.
- */
-export function listedSummary(line: HistoryLineFold): string {
-  const c = line.counts.quarter;
-  const table = "each quarter as filed, with its rate, in the table below";
-  if (!line.quarters.some((p) => p.krwMn != null)) return "No disclosed quarter";
-  // A small base is counted apart, as the card's summary does: "12 of 42" is never read as thirty breaks.
-  return c.n ? `${c.lfl} of ${c.n} quarters like-for-like since ${qLabel(c.since!)}${c.small > 0 ? `; ${smallBaseClause(c.small)}` : ""} · ${table}` : `No year-on-year quarter yet · ${table}`;
+  return `${what}. ${s.period}: company ${a.value}; exports ${b.value}; difference ${c.value}. Use the arrow keys to read each quarter.`;
 }
 
 /** Every sentence this module writes for a fold, for the banned-words test. */
@@ -842,7 +701,7 @@ export function viewSentences(f: CompanyHistoryFold): string[] {
       if (mx) out.push(mx.text);
       const sh = shareText(l);
       if (sh) out.push(sh);
-      out.push(listedSummary(l), exportsLegend(l));
+      out.push(exportsLegend(l));
       const dc = disclosureCount(l);
       if (dc) out.push(dc);
     }
@@ -872,26 +731,12 @@ export function lflRanges(points: HistoryPointFold[]): string[] {
   return quarterRanges(points, (p) => p.likeForLike);
 }
 
-/** The quarters withheld for the small-base bar alone, as ranges — no rate, but not breaks. */
-export function smallBaseRanges(points: HistoryPointFold[]): string[] {
-  return quarterRanges(points, smallBaseOnly);
-}
-
-/**
- * A line's count for its Long-run disclosure: "like-for-like 17 of 35 quarters
- * since 4Q17: 1Q18, …; 12 on a small base (…): 1Q21–4Q22, …". The small-base
- * quarters are counted and listed apart, as the card's summary counts them —
- * left out of both, the ranges read as eighteen breaks against six amber ticks.
- */
+/** A line's count for its Long-run disclosure: "like-for-like 17 of 35 quarters since 4Q17: 1Q18, …". */
 export function disclosureCount(line: Pick<HistoryLineFold, "counts" | "quarters">): string | null {
   const c = line.counts.quarter;
   if (!c.n) return null;
   const lfl = lflRanges(line.quarters);
-  const small = c.small > 0 ? smallBaseRanges(line.quarters) : [];
-  return (
-    `like-for-like ${c.lfl} of ${c.n} quarters since ${qLabel(c.since!)}${lfl.length ? `: ${lfl.join(", ")}` : ""}` +
-    (c.small > 0 ? `; ${smallBaseClause(c.small)}${small.length ? `: ${small.join(", ")}` : ""}` : "")
-  );
+  return `like-for-like ${c.lfl} of ${c.n} quarters since ${qLabel(c.since!)}${lfl.length ? `: ${lfl.join(", ")}` : ""}`;
 }
 
 function quarterRanges(points: HistoryPointFold[], keep: (p: HistoryPointFold) => boolean): string[] {
