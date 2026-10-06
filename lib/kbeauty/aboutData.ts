@@ -1,5 +1,5 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
-import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
+import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
 import { EXPORT_GUARDRAILS, FLAT_YOY, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
@@ -278,22 +278,24 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; every record links its sources. " +
       "Half-yearly for most names, quarterly for APR and CLIO. The H1 2026 half-year reports used here were filed on DART on 11–14 August 2026, about six weeks after the half ended; a record stands until the next filing is read. " +
-      "In between, the quarter so far is a market reading for the months published, through the board month, which moves with each month of exports. Every export figure is kept as a dated vintage, so the market side of a past day's reading can be rebuilt exactly; its weights come from the revenue record, so the whole reading is reproduced only with the record as it stood that day. That comparison against reported results is not yet shown on the board.",
+      "In between, the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month, which moves with each month of exports; when a company's card moves to that quarter, the cell moves to the next. " +
+      "Every export figure is kept as a dated vintage, every revenue record is archived unchanged when a new filing replaces it, and each record states the date of the company's first disclosure of its period, so any past day's reading can be rebuilt exactly. " +
+      QUARTER_METHOD_NOTE,
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
       "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",
       "Some amounts are derived — by subtraction, or from rounded shares for VT — rather than printed, and several regional splits are IR-deck or management figures, unaudited; each line and record says which.",
       "iFamily SC discloses no regional split, so it has no market comparison; an ODM's overseas plants make and sell locally and are listed without one.",
       "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.",
-      "The quarter so far is a market reading at the latest disclosed mix, not a revenue estimate.",
+      QUARTER_LIMIT,
     ],
     leavesOut: [
       NOT_FULLY_READ_RULE,
       REGISTER_RULE + " The rule is computed from the dates, so it lifts once the window no longer holds the event; each company's profile lists its lines not compared, with the reason.",
       WEAK_LINK_RULE,
       `A line under ${SMALL_LINE_LABEL} a month (₩${(SMALL_LINE_KRW_MN_PER_MONTH * 6) / 1000}bn a half) in the prior period has no growth rate — its cell is blank — and still counts in the mix.`,
-      "A company with no compared line (iFamily SC, which discloses no regional split; LG H&H while the LG Pra.L acquisition sits in its window) shows its total revenue only, and is not in the Overview's count of companies compared.",
-      "The quarter so far is shown only for the months published through the board month, and only when every compared line's market is read for them.",
+      "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split; LG H&H while the LG Pra.L acquisition sits in its H1 2025–H1 2026 window) shows its total revenue only there, and is not in the Overview's count of companies compared.",
+      "The quarter not yet filed is shown only for the months published through the board month, and only when every compared line's market is read for them; it is blank until a month of the quarter is read. The register applies on the quarter's own window (the same quarter a year earlier through the quarter), so its lines can differ from the filed comparison's (LG H&H: the LG Pra.L acquisition of June 2025 sits inside H1 2025–H1 2026 but not 3Q25–3Q26), and the cell's tooltip names them.",
       "A sentence keeps only its complete clauses; the identity line and the totals row only when all three terms are complete.",
     ],
   },

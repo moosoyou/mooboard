@@ -46,7 +46,7 @@ import { syntheticCells } from "./companyFixtures";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 import type { BrandMovement } from "../shelfLede";
 import type { TradeStatus } from "../trade";
-import { formatPp } from "../tradeFormat";
+import { formatPct, formatPp } from "../tradeFormat";
 import { GERMANY_UNREAD, companiesPayload, cube, days, ledger, shelfRead } from "./overviewFixtures";
 
 /**
@@ -143,7 +143,15 @@ function stocks(over: { all?: number | null; ks?: number | null; kq?: number | n
   };
 }
 
-const co = (id: string, name: string, pp: number | null, kind = "odm", period = "H1 2026 vs H1 2025", offWorld: CompanyGroupEntry["offWorld"] = []): CompanyGroupEntry => ({ companyId: id, name, kind, pp, period, offWorld });
+const co = (id: string, name: string, pp: number | null, kind = "odm", period = "H1 2026 vs H1 2025", offWorld: CompanyGroupEntry["offWorld"] = []): CompanyGroupEntry => ({
+  companyId: id,
+  name,
+  kind,
+  pp,
+  period,
+  filed: period.split(" vs ")[0],
+  offWorld,
+});
 /** Cosmecca as the live payload has it: its Incheon plant is compared with US exports, not the World. */
 const COSMECCA_US = [{ line: "Englewood Lab Korea", regions: "the United States" }];
 function companies(over: Partial<CompaniesRead> = {}): CompaniesRead {
@@ -527,7 +535,8 @@ describe("what changed since you last looked", () => {
     it("names a company newly compared, with its outgrowth", () => {
       const genic = companiesRead(FULL).faster.concat(companiesRead(FULL).slower).find((c) => c.companyId === "genic")!;
       const lines = companiesChangeLines(FULL, { companies: { ...full, compared: full.compared.filter((id) => id !== "genic") } });
-      expect(lines).toEqual([{ source: "companies", text: `Now compared with their markets: Genic (${formatPp(genic.pp)}).` }]);
+      // The name carries its filed period, as on the tile.
+      expect(lines).toEqual([{ source: "companies", text: `Now compared with their markets: Genic H1 2026 (${formatPp(genic.pp)}).` }]);
     });
 
     it("never names a company that is no longer compared", () => {
@@ -536,9 +545,39 @@ describe("what changed since you last looked", () => {
       expect(companiesChangeLines(PARTIAL, { companies: full })).toEqual([]);
     });
 
-    it("names a new filing period, and says nothing when nothing changed", () => {
-      expect(companiesChangeLines(FULL, { companies: { ...full, periods: { ...full.periods, apr: "1Q26" } } })).toEqual([{ source: "companies", text: "New filing period: APR Corp (2Q26)." }]);
+    it("states a new filing as its one results-day line, and says nothing when nothing changed", () => {
+      const lines = companiesChangeLines(FULL, { companies: { ...full, periods: { ...full.periods, apr: "1Q26" } } });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].text).toMatch(
+        /^APR Corp filed 2Q26: compared revenue \(77% of 2Q25 revenue\) [+−]\d+\.\d% in USD, KRW [+−]\d+\.\d%; total revenue KRW [+−]\d+\.\d%; market growth at its mix [+−]\d+\.\d%; outgrowth [+−]\d+\.\dpp\.$/,
+      );
+      const apr = FULL.companies.find((c) => c.companyId === "apr")!;
+      expect(lines[0].text).toContain(`market growth at its mix ${formatPct(apr.fold.mix!.marketGrowth)}; outgrowth ${formatPp(apr.fold.mix!.outgrowthPp)}.`);
       expect(companiesChangeLines(FULL, { companies: full })).toEqual([]);
+    });
+
+    it("keeps only the complete clauses of a filing line, and names a one-line ODM's market for what it is", () => {
+      const cosmax = (p: ReturnType<typeof companiesPayload>) => p.companies.find((c) => c.companyId === "cosmax")!;
+      expect(overviewText.filingLine(cosmax(FULL))).toMatch(
+        /^Cosmax filed H1 2026: Korea-entity revenue \(\d+% of H1 2025 revenue\) [+−]\d+\.\d% in USD, KRW [+−]\d+\.\d%; total revenue KRW [+−]\d+\.\d%; World cosmetics exports [+−]\d+\.\d%; outgrowth [+−]\d+\.\dpp\.$/,
+      );
+      // No USD/KRW: no USD clause, no outgrowth — the KRW total stays.
+      expect(overviewText.filingLine(cosmax(companiesPayload({ fxRate: null })))).toMatch(/^Cosmax filed H1 2026: total revenue KRW [+−]\d+\.\d%\.$/);
+    });
+
+    it("states the quarter-not-yet-filed method change once — to a reader whose last snapshot predates it", () => {
+      const before = { ...full };
+      delete before.method;
+      const lines = companiesChangeLines(FULL, { companies: before });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].text).toMatch(
+        /^Method \(from 13 Oct 2026\): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — 3Q26 · Jul–Aug 2026 \(2 of 3 months\): APR Corp [+−]\d+\.\d% → [+−]\d+\.\d%, /,
+      );
+      // The snapshot this visit stores carries the key: the next visit has no such line.
+      expect(full.method).toBe("2026-10-13");
+      expect(companiesChangeLines(FULL, { companies: full })).toEqual([]);
+      // A reader new to the board has no snapshot, so no change to state.
+      expect(companiesChangeLines(FULL, null)).toEqual([]);
     });
 
     it("reads a real payload into a sentence with no verdict in it", () => {

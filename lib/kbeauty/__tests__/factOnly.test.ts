@@ -77,8 +77,13 @@ const SOURCE_PLACEHOLDERS: [string, RegExp][] = [
   ["'outside coverage'", /outside coverage/i],
 ];
 
-/** Words that name a figure as incomplete — none may reach a face sentence. */
-const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
+/**
+ * Words that name a figure as incomplete — none may reach a face sentence.
+ * "Not yet filed" is exempt: it names the quarter a company has not reported
+ * (a fact about its filings, the Companies cell's own label), not a figure
+ * the board is missing.
+ */
+const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet(?! filed)|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
 
 /** Every string leaf of a value (keys are not text). */
 function strings(x: unknown, out: string[] = []): string[] {
@@ -331,18 +336,23 @@ describe("weak links leave the comparison, and the register holds a line its win
     expect(read(applyRegister(clio, REGISTERS.get("clio")))).toEqual({ lines: ["asia", "greater_china", "north_america"], coverage: 38.98, composite: 82, krw: 7.943 });
   });
 
-  it("LG H&H: Japan and North America leave (5 lines, 31.63% → 3, 15.97%), then LG Pra.L holds the rest (0)", () => {
+  it("LG H&H: Japan, North America and then Europe leave (5 lines, 31.63% → 2, 15.17%), then LG Pra.L holds the rest (0)", () => {
     const lg = driverById("lg-hnh")!;
-    expect(read(restore(lg, { japan: { mapping: "direct", regions: ["JP"] }, north_america: { mapping: "approximate", regions: ["US"] } }))).toEqual({
+    expect(
+      read(restore(lg, { japan: { mapping: "direct", regions: ["JP"] }, north_america: { mapping: "approximate", regions: ["US"] }, europe: { mapping: "composite", regions: ["EU27", "UK"] } })),
+    ).toEqual({
       lines: ["china", "japan", "other_asia", "north_america", "europe"],
       coverage: 31.63,
       composite: 17.78,
       krw: 4.903,
     });
-    expect(read(lg)).toEqual({ lines: ["china", "other_asia", "europe"], coverage: 15.97, composite: 35.23, krw: -5.762 });
+    // Release 1 → fact-only (2026-10-05): Japan and North America leave.
+    expect(read(restore(lg, { europe: { mapping: "composite", regions: ["EU27", "UK"] } }))).toEqual({ lines: ["china", "other_asia", "europe"], coverage: 15.97, composite: 35.23, krw: -5.762 });
+    // 2026-10-06: Europe leaves too, as in the 10-year view — China and Other Asia remain.
+    expect(read(lg)).toEqual({ lines: ["china", "other_asia"], coverage: 15.17, composite: 31.82, krw: -6.356 });
     const held = applyRegister(lg, REGISTERS.get("lg-hnh"));
     expect(held.lines.filter(isCompared)).toEqual([]);
-    for (const id of ["china", "other_asia", "europe"]) expect(held.lines.find((l) => l.id === id)!.notComparedWhy, id).toMatch(/LG Pra\.L/);
+    for (const id of ["china", "other_asia"]) expect(held.lines.find((l) => l.id === id)!.notComparedWhy, id).toMatch(/LG Pra\.L/);
     // With no line compared, the region line states no "compared 0%", and the card heads its categories as a record.
     const fold = foldCompany({ driver: held, market: CTX, fx: { current: fxAt(1400, held.current), prior: fxAt(1400, held.prior) } });
     expect(fold.mix?.comparedLines ?? 0).toBe(0);
@@ -377,7 +387,7 @@ describe("weak links leave the comparison, and the register holds a line its win
     // Moved to H2: LG H&H's China line is compared again.
     const lg = driverById("lg-hnh")!;
     const h2 = { ...lg, current: { ...lg.current, from: "2026-07", to: "2026-12", label: "H2 2026" }, prior: { ...lg.prior, from: "2025-07", to: "2025-12", label: "H2 2025" } };
-    expect(applyRegister(h2, REGISTERS.get("lg-hnh")).lines.filter(isCompared).map((l) => l.id)).toEqual(["china", "other_asia", "europe"]);
+    expect(applyRegister(h2, REGISTERS.get("lg-hnh")).lines.filter(isCompared).map((l) => l.id)).toEqual(["china", "other_asia"]);
   });
 
   it("ties every compared line of a company with a 10-year record to a series that record holds", () => {
@@ -391,11 +401,15 @@ describe("weak links leave the comparison, and the register holds a line its win
     }
   });
 
-  it("says why LG H&H's Japan and North America are not compared in the 10-year record's own words", () => {
+  it("says why LG H&H's Japan, North America and Europe are not compared in the 10-year record's own words", () => {
     const lg = driverById("lg-hnh")!;
     const rec = historyRecord("lg-hnh")!;
     const why = (series: string) => rec.series.find((s) => s.id === series)!.notCompared!;
     expect(lg.lines.find((l) => l.id === "japan")!.notComparedWhy).toBe(why("lghh.dart.japan"));
+    expect(lg.lines.find((l) => l.id === "europe")!.notComparedWhy).toBe(why("lghh.dart.europe"));
+    // The two views on one tab compare the same LG H&H lines: the latest period's compared lines are the 10-year record's.
+    const tenYear = new Set(rec.series.filter((s) => s.compared && s.basis === "dart_consolidated").map((s) => s.lineId));
+    expect(lg.lines.filter(isCompared).map((l) => l.id)).toEqual([...tenYear].filter((id) => lg.lines.some((l) => l.id === id)));
     expect(why("lghh.dart.north_america").startsWith(lg.lines.find((l) => l.id === "north_america")!.notComparedWhy!.replace(/\.$/, ""))).toBe(true);
   });
 });

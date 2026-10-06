@@ -27,7 +27,8 @@ import {
 import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
-import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { COMPANIES_METHOD } from "../companyFold";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
@@ -417,9 +418,18 @@ describe("About the data", () => {
     expect(rev.cadence).toContain("quarterly for APR and CLIO");
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01"]));
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
-    // The track record is not on the board, and only the market side is exact.
-    expect(rev.cadence).toContain("That comparison against reported results is not yet shown on the board.");
-    expect(rev.cadence).not.toMatch(/rebuild exactly what/);
+    // The quarter not yet filed: what it is, how a past day is rebuilt (the vintaged bank, the archive, the first
+    // disclosure), and the dated method note — the Companies Method list's own sentence.
+    expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");
+    expect(rev.cadence).toContain(
+      "every revenue record is archived unchanged when a new filing replaces it, and each record states the date of the company's first disclosure of its period, so any past day's reading can be rebuilt exactly.",
+    );
+    expect(COMPANY_DRIVERS.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.firstDisclosure.date))).toBe(true);
+    expect(rev.cadence).toContain(QUARTER_METHOD_NOTE);
+    expect(QUARTER_METHOD_NOTE).toBe("From 13 Oct 2026, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.");
+    expect(COMPANIES_METHOD).toEqual(expect.arrayContaining([QUARTER_METHOD_NOTE, QUARTER_LIMIT]));
+    expect(rev.limits).toContain(QUARTER_LIMIT);
+    expect(rev.cadence).not.toMatch(/not yet shown on the board|rebuild exactly what/);
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))

@@ -1,0 +1,256 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { ABOUT_THE_DATA } from "../aboutData";
+import { nowcastCell, rowModel } from "../companiesView";
+import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
+import { COMPANY_DRIVERS_ARCHIVE, recordOnBoard } from "../companyDriversArchive";
+import { COMPANIES_METHOD, buildCompaniesPayload, marketContext, quarterAfter, spanKey, type CompaniesPayload, type CompanyEntry } from "../companyFold";
+import { COMPANY_HISTORIES } from "../companyHistory";
+import { companiesRead, snapshotOf } from "../overview";
+import { companiesChangeLines, companiesText, filingLine, quarterMethodLine } from "../overviewText";
+import type { FxAverage } from "../fx";
+import { formatPct } from "../tradeFormat";
+import type { TradeCell } from "../tradeTypes";
+import { fxAt, syntheticCells } from "./companyFixtures";
+import LIVE from "./data/customs-jul-aug-2026.json";
+
+/**
+ * The Companies tab's quarter not yet filed (plan item 2, Phase A): the cell
+ * weighs each line by the filed comparison's own base period, follows the
+ * record rather than the calendar, applies the register on its own window —
+ * pinned on the declared records and on the customs bank as read on
+ * 2026-10-06 (Jul–Aug 2025 and Jul–Aug 2026, every partner and line: the
+ * board month is Aug 2026), so the before/after figures stated to the user are
+ * the ones the code produces.
+ */
+
+const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
+const SPANS = [...new Map(COMPANY_DRIVERS.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
+const FX = new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(1400, s)]));
+
+function liveCells(): TradeCell[] {
+  const out: TradeCell[] = [];
+  for (const [partner, byLine] of Object.entries(LIVE.cells as Record<string, Record<string, (number | null)[]>>)) {
+    for (const [hs10, values] of Object.entries(byLine)) {
+      values.forEach((value, i) => {
+        if (value != null) out.push({ partner, hs10, period: LIVE.periods[i], value, qty: 0, first: value, vintages: 1 });
+      });
+    }
+  }
+  return out;
+}
+
+function payloadOn(cells: TradeCell[]): CompaniesPayload {
+  return buildCompaniesPayload({
+    now: new Date("2026-10-06T12:00:00Z"),
+    drivers: COMPANY_DRIVERS,
+    exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+    fx: FX,
+    prices: { result: null, failed: [] },
+    registers: REGISTERS,
+  });
+}
+
+const LIVE_PAYLOAD = payloadOn(liveCells());
+const SYNTH_PAYLOAD = payloadOn(
+  syntheticCells("2025-01", "2026-08", { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } }),
+);
+const by = (p: CompaniesPayload, id: string): CompanyEntry => p.companies.find((c) => c.companyId === id)!;
+
+describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
+  /** [before, after] as printed; null where there was, or is, no cell. */
+  const PINNED: Record<string, [string | null, string | null]> = {
+    apr: ["+75.2%", "+54.0%"],
+    "dalba-global": ["+52.5%", "+41.5%"],
+    vt: ["+56.2%", "+48.6%"],
+    clio: ["+13.3%", "+12.5%"],
+    "ifamily-sc": [null, null],
+    manyo: ["+40.3%", "+43.4%"],
+    silicon2: ["+85.8%", "+75.6%"],
+    amorepacific: ["+26.3%", "+23.8%"],
+    "lg-hnh": [null, "+12.3%"],
+    cosmax: ["+44.3%", "+44.3%"],
+    "kolmar-korea": ["+44.3%", "+44.3%"],
+    cosmecca: ["+44.6%", "+44.9%"],
+    "cnc-intl": ["+44.3%", "+44.3%"],
+    genic: ["+44.3%", "+44.3%"],
+  };
+
+  it("reads Aug 2026 as the board month, every quarter 3Q26 for two months", () => {
+    expect(marketContext(liveCells()).boardMonth).toBe("2026-08");
+    for (const e of LIVE_PAYLOAD.companies) {
+      expect(e.nowcast!.quarter, e.companyId).toBe("2026-Q3");
+      expect(e.nowcast!.monthsIn, e.companyId).toEqual(e.companyId === "ifamily-sc" ? [] : ["2026-07", "2026-08"]);
+    }
+  });
+
+  it("moves each company's cell from the latest disclosed mix to the filed comparison's base mix — every cell kept, LG H&H gains one", () => {
+    const got = Object.fromEntries(
+      LIVE_PAYLOAD.companies.map((e) => {
+        const now = nowcastCell(e.nowcast);
+        return [e.companyId, [e.quarterBefore ? formatPct(e.quarterBefore.marketGrowth) : null, now ? formatPct(now.value) : null]];
+      }),
+    );
+    expect(got).toEqual(PINNED);
+    // To four decimals of a percent, the figures the user was given.
+    const g = (id: string) => [by(LIVE_PAYLOAD, id).quarterBefore?.marketGrowth ?? null, by(LIVE_PAYLOAD, id).nowcast!.marketGrowth];
+    expect(g("apr")[0]).toBeCloseTo(0.752063, 6);
+    expect(g("apr")[1]).toBeCloseTo(0.540002, 6);
+    expect(g("dalba-global")[1]).toBeCloseTo(0.414991, 6);
+    expect(g("vt")[1]).toBeCloseTo(0.485725, 6);
+    expect(g("silicon2")[1]).toBeCloseTo(0.755587, 6);
+    expect(g("lg-hnh")[1]).toBeCloseTo(0.122688, 6);
+  });
+
+  it("is the base mix in the categories too: d'Alba's +42.4% weighed its categories by the latest split; at the H1 2025 split it is +41.5%", () => {
+    const d = by(LIVE_PAYLOAD, "dalba-global").nowcast!;
+    expect(d.weights).toBe("prior");
+    for (const l of d.lines) for (const gr of l.market.groups) expect(gr.weight).not.toBeNull();
+    const skin = d.lines[0].market.groups.find((x) => x.id === "skincare_sun")!;
+    const decl = driverById("dalba-global")!.categories.groups;
+    const base = decl.filter((x) => x.compared && x.buckets.length).reduce((s, x) => s + x.weight!.prior, 0);
+    expect(skin.weight).toBeCloseTo(decl.find((x) => x.id === "skincare_sun")!.weight!.prior / base, 12);
+  });
+
+  it("states the change once, with those numbers", () => {
+    expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(
+      "Method (from 13 Oct 2026): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — " +
+        "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.4%, " +
+        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
+    );
+    const before = { ...snapshotOf({ companies: LIVE_PAYLOAD }).companies! };
+    delete before.method;
+    expect(companiesChangeLines(LIVE_PAYLOAD, { companies: before }).map((l) => l.text)).toEqual([quarterMethodLine(LIVE_PAYLOAD)]);
+  });
+
+  it("prints APR's cell as the plan's mockup does", () => {
+    const c = nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast)!;
+    expect([c.period, formatPct(c.value), c.weights]).toEqual(["3Q26 · Jul–Aug 2026 (2 of 3 months)", "+54.0%", "weights 2Q25"]);
+    expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25");
+    expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.weights).toBe("World cosmetics exports");
+  });
+});
+
+describe("which lines and weights", () => {
+  it("weighs every line as the filed column's mix does, wherever the two compare the same lines", () => {
+    let n = 0;
+    for (const e of SYNTH_PAYLOAD.companies) {
+      const nc = e.nowcast!;
+      if (nc.state === "not_disclosed" || nc.linesDiffer) continue;
+      const cmp = e.fold.lines.filter((l) => l.compared);
+      expect(nc.lines.map((l) => l.id), e.companyId).toEqual(cmp.map((l) => l.id));
+      // The fold's own base weight: a line's market contribution over its market growth.
+      for (const l of cmp) expect(nc.lines.find((x) => x.id === l.id)!.weight, `${e.companyId} ${l.id}`).toBeCloseTo(l.contribution!.marketPp! / (l.market!.growth! * 100), 12);
+      n++;
+    }
+    expect(n).toBe(12);
+  });
+
+  it("gives LG H&H a cell — China and Other Asia, the 10-year view's compared lines — and iFamily SC none", () => {
+    const lg = by(LIVE_PAYLOAD, "lg-hnh");
+    expect(lg.fold.mix!.comparedLines).toBe(0);
+    expect(lg.nowcast!.lines.map((l) => [l.id, Number(l.weight.toFixed(4))])).toEqual([
+      ["china", Number((341_587 / (341_587 + 159_448)).toFixed(4))],
+      ["other_asia", Number((159_448 / (341_587 + 159_448)).toFixed(4))],
+    ]);
+    const c = nowcastCell(lg.nowcast)!;
+    expect(c.weights).toBe("weights H1 2025");
+    expect(c.linesDiffer).toBe(true);
+    expect(c.title).toMatch(/^Lines covered, by H1 2025 revenue shares: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
+    expect(nowcastCell(by(LIVE_PAYLOAD, "ifamily-sc").nowcast)).toBeNull();
+    expect(by(LIVE_PAYLOAD, "ifamily-sc").nowcast!.state).toBe("not_disclosed");
+  });
+
+  it("follows the record: every record today ends in June, so every cell is 3Q26", () => {
+    expect(new Set(COMPANY_DRIVERS.map((d) => quarterAfter(d.current.to)))).toEqual(new Set(["2026-Q3"]));
+  });
+});
+
+describe("the capture: each record's first disclosure, and the archive", () => {
+  it("declares every record's first disclosure: a dated DART receipt after its period ended, never a notice", () => {
+    for (const d of COMPANY_DRIVERS) {
+      const f = d.firstDisclosure;
+      expect(f.date > `${d.current.to}-31`, d.companyId).toBe(true);
+      // A DART receipt number starts with its filing date.
+      expect(/rcpNo=(\d{8})/.exec(f.url)?.[1], d.companyId).toBe(f.date.replace(/-/g, ""));
+      expect(["preliminary", "deck", "report"]).toContain(f.kind);
+      expect(f.what, d.companyId).not.toMatch(/예고|기업설명회|IR\)?개최/);
+      // A preliminary filing, where there is one, is the earlier of the two: never after the half-year report.
+      const report = d.sources.concat(d.customers.sources).map((s) => /rcpNo=(2026\d{4})/.exec(s.url)?.[1]).filter((x): x is string => !!x && x >= "20260801");
+      if (report.length) expect(f.date.replace(/-/g, "") <= report.sort()[0], d.companyId).toBe(true);
+    }
+    // The three with no preliminary results filed: the half-year report is the first disclosure.
+    expect(COMPANY_DRIVERS.filter((d) => d.firstDisclosure.kind === "report").map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "genic"]);
+    expect(driverById("apr")!.firstDisclosure.date).toBe("2026-08-05");
+  });
+
+  it("holds the archive to its shape: one entry per company and period, older than the record on the board, in date order", () => {
+    const seen = new Set<string>();
+    for (const a of COMPANY_DRIVERS_ARCHIVE) {
+      const key = `${a.record.companyId}|${a.record.current.label}`;
+      expect(seen.has(key), key).toBe(false);
+      seen.add(key);
+      const now = driverById(a.record.companyId)!;
+      expect(a.record.current.to < now.current.to, key).toBe(true);
+      expect(a.until >= a.record.firstDisclosure.date, key).toBe(true);
+    }
+    for (const id of new Set(COMPANY_DRIVERS_ARCHIVE.map((a) => a.record.companyId))) {
+      const xs = COMPANY_DRIVERS_ARCHIVE.filter((a) => a.record.companyId === id);
+      expect(xs.map((a) => a.until), id).toEqual([...xs.map((a) => a.until)].sort());
+    }
+    // Empty until the first re-transcription: every past day reads today's records.
+    expect(recordOnBoard("apr", "2026-10-06")).toBe(driverById("apr"));
+  });
+});
+
+describe("words", () => {
+  /** Never on screen in an affirmative sense. The fixed negations below are the only uses allowed. */
+  const BANNED = /\b(nowcasts?|forecasts?|estimat\w*|beats?|miss(es|ed)?|accura\w*|hit rate|track record)\b/i;
+  const ALLOWED = ["not a revenue estimate", "not a forecast or a score", "miss output made abroad"];
+  const affirmative = (t: string) => ALLOWED.reduce((s, a) => s.split(a).join(" "), t).match(BANNED)?.[0] ?? null;
+  /** The static text of a component: what sits between tags, outside braces. */
+  const jsxText = (file: string) =>
+    [...fs.readFileSync(path.join(__dirname, "../../../components/kbeauty", file), "utf8").matchAll(/(?<![=-])>([^<>{}]*[A-Za-z][^<>{}]*)</g)]
+      .map((m) => m[1])
+      .filter((t) => !/[;=]|&&|\|\|/.test(t));
+
+  it("never says nowcast, forecast, estimate, beat, miss, accuracy, hit rate or track record — except the fixed negations", () => {
+    const texts: string[] = [];
+    for (const p of [LIVE_PAYLOAD, SYNTH_PAYLOAD]) {
+      for (const e of p.companies) {
+        const c = nowcastCell(e.nowcast);
+        if (c) texts.push(c.period, c.weights, c.lead, c.line, c.title);
+        if (e.nowcast) texts.push(e.nowcast.note);
+        const r = rowModel(e);
+        texts.push(r.companyGrowth.period, r.companyGrowth.scope, r.companyGrowth.basis, r.mix.weights ?? "", r.mix.title);
+        texts.push(filingLine(e));
+      }
+      texts.push(quarterMethodLine(p) ?? "");
+      const t = companiesText(companiesRead(p));
+      if (t) texts.push(t.text, t.limit);
+    }
+    const rev = ABOUT_THE_DATA.find((s) => s.id === "revenue")!;
+    texts.push(...COMPANIES_METHOD, rev.measures, rev.cadence, ...rev.limits, ...(rev.leavesOut ?? []));
+    const panel = jsxText("CompaniesPanel.tsx");
+    // The scan reaches the headers: the two groups and the column.
+    for (const h of ["Last filing", "Not yet filed", "Quarter not yet filed", "its markets, YoY · weighted like the filed comparison"]) expect(panel.some((t) => t.includes(h)), h).toBe(true);
+    texts.push(...panel, ...jsxText("OverviewPanel.tsx"));
+    expect(texts.length).toBeGreaterThan(200);
+    for (const t of texts) expect(affirmative(t), t).toBeNull();
+  });
+
+  it("keeps the fixed negations where they belong", () => {
+    for (const e of LIVE_PAYLOAD.companies) if (e.nowcast?.state === "ok") expect(e.nowcast.note, e.companyId).toMatch(/A market reading, not a revenue estimate\.$/);
+    expect(COMPANIES_METHOD.join(" ")).toContain("not a revenue estimate");
+    expect(companiesText(companiesRead(LIVE_PAYLOAD.companies.some((e) => e.fold.mix?.marketGrowth != null) ? LIVE_PAYLOAD : SYNTH_PAYLOAD))!.limit).toContain("not a forecast or a score");
+  });
+
+  it("tags each Overview name with its filed period, so periods are never pooled silently", () => {
+    const r = companiesRead(SYNTH_PAYLOAD);
+    const all = [...r.faster, ...r.slower, ...r.level];
+    expect(all.length).toBeGreaterThan(0);
+    for (const c of all) expect(c.filed, c.companyId).toBe(driverById(c.companyId)!.current.label);
+    expect(all.find((c) => c.companyId === "apr")!.filed).toBe("2Q26");
+  });
+});

@@ -1,5 +1,6 @@
-import { andList, stop } from "./companiesView";
-import type { CompaniesPayload } from "./companyFold";
+import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView";
+import type { CompaniesPayload, CompanyEntry } from "./companyFold";
+import { QUARTER_METHOD_FROM, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, type ShelfHistory } from "./history";
 import {
@@ -409,17 +410,73 @@ export function stocksChangeLines(r: EquityIndexResult | null, sinceIso: string)
   ];
 }
 
-/** New filing periods and new comparisons since the last visit; nothing when neither changed. */
+/**
+ * THE RESULTS-DAY LINE — a company's new filing, in one templated line,
+ * complete clauses only: "APR filed 3Q26: compared revenue (77% of 3Q25
+ * revenue) +x.x% in USD, KRW +x.x%; total revenue KRW +x.x%; market growth at
+ * its mix +x.x%; outgrowth +x.xpp." The KRW total is the figure the press
+ * quotes. This is the whole results-day card: no separate card, no stock move
+ * on the day, no score.
+ */
+export function filingLine(e: CompanyEntry): string {
+  const f = e.fold;
+  const m = f.mix;
+  const parts: string[] = [];
+  if (m && m.comparedLines > 0 && m.company.usd.growth != null) {
+    const who = e.record.kind === "odm" ? (m.comparedLines > 1 ? "Korea entities' revenue" : "Korea-entity revenue") : "compared revenue";
+    const krw = m.company.krw.growth != null ? `, KRW ${formatPct(m.company.krw.growth)}` : "";
+    parts.push(`${who} (${Math.round(m.coverage.prior * 100)}% of ${f.prior.label} revenue) ${formatPct(m.company.usd.growth)} in USD${krw}`);
+  }
+  if (f.total.krw.growth != null) parts.push(`total revenue KRW ${formatPct(f.total.krw.growth)}`);
+  const c = mixCell(e);
+  if (c.state === "ok") {
+    parts.push(c.weights === WORLD_ONLY ? `${WORLD_ONLY} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
+    parts.push(`outgrowth ${formatPp(c.outgrowthPp)}`);
+  }
+  return stop(`${f.name} filed ${f.current.label}${parts.length ? `: ${parts.join("; ")}` : ""}`);
+}
+
+/**
+ * The one-time line for the quarter-not-yet-filed method change, with the
+ * numbers a reader saw before and sees now for the same quarter (only the
+ * names whose printed figure moved, and any newly shown); null when no
+ * company has a reading either way.
+ */
+export function quarterMethodLine(c: CompaniesPayload): string | null {
+  const moved: string[] = [];
+  const shown: string[] = [];
+  let when: string | null = null;
+  for (const e of c.companies) {
+    const now = nowcastCell(e.nowcast);
+    const was = e.quarterBefore && e.nowcast && e.quarterBefore.quarter === e.nowcast.quarter ? e.quarterBefore.marketGrowth : null;
+    if (now) when ??= now.period;
+    if (now && was != null && formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)} → ${formatPct(now.value)}`);
+    else if (now && was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}`);
+  }
+  if (!when) return null;
+  const list = [moved.length ? andList(moved) : "", shown.length ? `now shown: ${andList(shown)}` : ""].filter(Boolean).join("; ");
+  return `Method (from ${dayLabel(QUARTER_METHOD_FROM)}): the quarter not yet filed now weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix${list ? ` — ${when}: ${list}` : ""}.`;
+}
+
+/**
+ * Since the last visit: the method line once (a stored snapshot from before
+ * QUARTER_METHOD_FROM), each new filing as its results-day line, and names
+ * newly compared; nothing when none of these changed.
+ */
 export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewSnapshot | null): ChangeLine[] {
   if (!c || !prev?.companies) return [];
   const r: CompaniesRead = companiesRead(c);
   const was = prev.companies;
   const out: ChangeLine[] = [];
+  if (was.method !== QUARTER_METHOD_FROM) {
+    const line = quarterMethodLine(c);
+    if (line) out.push({ source: "companies", text: line });
+  }
+  const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
+  for (const e of filings) out.push({ source: "companies", text: filingLine(e) });
   const cmp = [...r.faster, ...r.slower, ...r.level];
   const added = cmp.filter((x) => !was.compared.includes(x.companyId));
-  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} (${formatPp(x.pp)})`))}.` });
-  const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
-  if (filings.length) out.push({ source: "companies", text: `New filing period: ${andList(filings.map((e) => `${e.fold.name} (${e.fold.current.label})`))}.` });
+  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} ${x.filed} (${formatPp(x.pp)})`))}.` });
   return out;
 }
 

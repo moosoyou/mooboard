@@ -9,10 +9,20 @@ import {
 } from "./companyDrivers";
 import { niceDate, type EquityIndexResult, type PeriodId } from "./equityIndex";
 import type { FxAverage } from "./fx";
-import { MIX_NOTE_PP, NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "./companyRules";
+import {
+  MIX_NOTE_PP,
+  NOT_FULLY_READ_RULE,
+  QUARTER_LIMIT,
+  QUARTER_METHOD_FROM,
+  QUARTER_METHOD_NOTE,
+  REGISTER_RULE,
+  SMALL_LINE_KRW_MN_PER_MONTH,
+  SMALL_LINE_LABEL,
+  WEAK_LINK_RULE,
+} from "./companyRules";
 import { SMALL_BASE_USD, boardMonth, destinationSeries, indexCells, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
-import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, periodYear, quarterKey, type Period } from "./tradePeriods";
+import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, quarterKey, quarterShort, type Period } from "./tradePeriods";
 import { REGIONS, WORLD, compositionChanges, membersAt, seriesLabel, type SeriesKey } from "./tradeRegions";
 import type { TradeCell, TradeVintage } from "./tradeTypes";
 import type { HistoryEvent } from "./companyHistory/types";
@@ -56,16 +66,18 @@ import type { HistoryEvent } from "./companyHistory/types";
  * regression on a handful of quarters, no verdict: "outgrowth" is a
  * difference, and the sentences say "difference".
  *
- * THE NOWCAST is the same market arithmetic for the running quarter so far
- * (the months published, through the board month) at the company's CURRENT
- * disclosed mix — the latest mix is
- * the best guess at the quarter being reported next. Its track record needs
- * no table for the MARKET side: the store is append-only and vintaged, so
- * `nowcastAsOf(date)` rebuilds exactly what the banked export vintages said
- * on any past date. The WEIGHTS are not vintaged — they come from the driver
- * record passed in — so once a record moves to a newer filing (APR and CLIO
- * to 3Q26, the others to their next regional disclosure), a past day's
- * reading is reproduced only when the record as it stood that day is passed.
+ * THE QUARTER NOT YET FILED (`nowcast`) is the same market arithmetic on the
+ * oldest quarter not yet on the company's card, for its months published
+ * through the board month — weighed like the filed column beside it, by the
+ * filed comparison's own BASE period (since QUARTER_METHOD_FROM; before, by
+ * the latest disclosed mix, which put a weighting difference between two
+ * cells on one row). At all three months and the same base it is exactly the
+ * market term the filed column will show. The MARKET side of any past day's
+ * reading is rebuilt exactly from the append-only, vintaged store
+ * (`nowcastAsOf`); the WEIGHTS come from the record, so every record that
+ * leaves the board is kept unchanged in companyDriversArchive.ts and
+ * `recordOnBoard` returns the one a past day read. A market reading, not a
+ * revenue estimate.
  */
 
 // ─── Guards ─────────────────────────────────────────────────────────────────
@@ -73,7 +85,7 @@ import type { HistoryEvent } from "./companyHistory/types";
 // The small-base guard (SMALL_LINE_KRW_MN_PER_MONTH) and the current-weight
 // note threshold (MIX_NOTE_PP) live in companyRules.ts, with their reasons,
 // so the client can print them without importing this fold.
-export { MIX_NOTE_PP, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL };
+export { MIX_NOTE_PP, QUARTER_METHOD_FROM, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL };
 
 // ─── Formatting for the templated sentences ─────────────────────────────────
 
@@ -96,7 +108,7 @@ export interface MarketContext {
   /**
    * The board month (trade.ts `boardMonth`): the newest month with World and
    * every named partner read — the one "latest month" the Exports tab, the
-   * Overview, the Companies quarter so far and the 10-year running point share.
+   * Overview, the Companies quarter not yet filed and the 10-year running point share.
    */
   boardMonth: Period | null;
   cache: Map<string, CellSeries>;
@@ -465,11 +477,15 @@ export function registerTouches(e: Pick<HistoryEvent, "date" | "effect">, window
   return e.effect === "withhold" && e.date.from <= lastDayOf(window.to) && e.date.to > `${window.from}-01`;
 }
 
-/** The register events that hold a line out of its company's comparison, oldest first. */
-export function registerHolds(driver: CompanyDriver, line: RevenueLine, events: readonly HistoryEvent[] | null | undefined): HistoryEvent[] {
+/** The register events that hold a compared line out of a comparison spanning `window`, oldest first. */
+export function registerHoldsIn(line: RevenueLine, events: readonly HistoryEvent[] | null | undefined, window: { from: Period; to: Period }): HistoryEvent[] {
   if (!events?.length || !line.historySeries || !isCompared(line)) return [];
-  const window = { from: driver.prior.from, to: driver.current.to };
   return events.filter((e) => e.lines.includes(line.historySeries!) && registerTouches(e, window)).sort((a, b) => (a.date.from < b.date.from ? -1 : 1));
+}
+
+/** The register events that hold a line out of its company's comparison (prior.from to current.to), oldest first. */
+export function registerHolds(driver: CompanyDriver, line: RevenueLine, events: readonly HistoryEvent[] | null | undefined): HistoryEvent[] {
+  return registerHoldsIn(line, events, { from: driver.prior.from, to: driver.current.to });
 }
 
 /**
@@ -743,26 +759,46 @@ export function foldCompany(input: FoldInput): CompanyFold {
   };
 }
 
-// ─── Nowcast ────────────────────────────────────────────────────────────────
+// ─── The quarter not yet filed ──────────────────────────────────────────────
+
+export interface QuarterLine {
+  id: string;
+  label: string;
+  regions: { key: SeriesKey; label: string }[];
+  /** The line's share of the quarter's compared lines' base-period revenue. */
+  weight: number;
+  market: MarketRead;
+}
 
 export interface NowcastFold {
   companyId: string;
-  /** "2026-Q3", or null when nothing is banked. */
-  quarter: string | null;
+  /** "2026-Q3": the oldest quarter not yet on the company's card. */
+  quarter: string;
+  /** "3Q26" — the board's one quarter notation. */
+  label: string;
   months: number;
   of: 3;
   monthsIn: Period[];
-  /** Always the company's latest disclosed mix. */
-  weights: "current";
+  /** Always the filed comparison's base period, as the filed column beside it. */
+  weights: "prior";
+  /** "2Q25", "H1 2025": the period whose revenue shares weigh each line. */
+  base: string;
   weightsLabel: string;
   marketGrowth: number | null;
-  lines: { id: string; label: string; weight: number; market: MarketRead }[];
+  lines: QuarterLine[];
+  /**
+   * The quarter compares other lines than the filed comparison does: the
+   * register is applied on each comparison's own window, so a declared event
+   * inside one window and not the other moves a line (LG H&H's LG Pra.L,
+   * June 2025, sits in H1 2025–H1 2026 but not in 3Q25–3Q26). The cell's
+   * tooltip names the lines.
+   */
+  linesDiffer: boolean;
   /**
    *  · ok           every compared line's market was read for the months published;
    *  · partial      a line's market was not fully read — no reading;
-   *  · no_lines     the company has no compared line (LG H&H while the LG Pra.L
-   *                 acquisition sits in its window) — no reading;
-   *  · no_data      no month of the quarter is banked;
+   *  · no_lines     no line is compared for the quarter — no reading;
+   *  · no_data      no month of the quarter is read in full yet;
    *  · not_disclosed no regional split.
    * Only `ok` carries a value; the face shows nothing for the others.
    */
@@ -780,55 +816,109 @@ export function quarterMonths(q: string): Period[] {
 }
 
 /**
- * Quarter-so-far market growth at the company's current mix: the months of
- * `quarter` (default: the quarter of the board month) published through the
- * board month, against the same months a year earlier — a complete fact for
- * those months, never a projection of the quarter.
+ * The first calendar quarter that starts after `to` — the oldest quarter a
+ * record whose filed period ends at `to` does not cover. A record filed for
+ * 2Q26 or H1 2026 (to 2026-06) gives 3Q26; once it moves to 3Q26, 4Q26.
  */
-export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: string): NowcastFold {
-  const q = quarter ?? (ctx.boardMonth ? quarterKey(ctx.boardMonth) : null);
+export function quarterAfter(to: Period): string {
+  const q = quarterKey(addMonths(to, 1));
+  return quarterMonths(q)[0] > to ? q : quarterKey(addMonths(quarterMonths(q)[2], 1));
+}
+
+/** The months a quarter's comparison spans, for the register: the same quarter a year earlier through the quarter. */
+export function quarterWindow(q: string): { from: Period; to: Period } {
+  const m = quarterMonths(q);
+  return { from: addMonths(m[0], -12), to: m[2] };
+}
+
+/**
+ * The lines a quarter is read on: the record's compared lines, less any a
+ * declared event touches inside the QUARTER'S OWN window (the 10-year rule,
+ * applied to the quarter against the same quarter a year earlier) — each
+ * weighted by its share of those lines' revenue in the filed comparison's
+ * BASE period (`line.prior`), exactly as the filed column's mix is weighted.
+ * Pass the record as declared, before the filed comparison's register.
+ */
+export function quarterLines(driver: CompanyDriver, events: readonly HistoryEvent[] | null | undefined, quarter: string): { line: RevenueLine; weight: number }[] {
+  const window = quarterWindow(quarter);
+  const lines = driver.lines.filter((l) => isCompared(l) && !registerHoldsIn(l, events, window).length);
+  const base = lines.reduce((s, l) => s + l.prior, 0);
+  if (base <= 0) return [];
+  return lines.map((line) => ({ line, weight: line.prior / base }));
+}
+
+export interface NowcastOptions {
+  /** Pin the quarter ("2026-Q3"); default: the oldest quarter after the record's filed period. */
+  quarter?: string;
+  /** The company's 10-year register, applied on the quarter's own window. */
+  events?: readonly HistoryEvent[] | null;
+}
+
+/**
+ * THE QUARTER NOT YET FILED: Korea Customs exports to the compared lines'
+ * regions, in the company's categories, for the months of the oldest quarter
+ * not yet on its card that are published through the board month, against
+ * the same months a year earlier — weighed by the filed comparison's own base
+ * period, line by line and category by category, so the cell is the filed
+ * column's market term on the next quarter's months: at all three months and
+ * the same base, it IS the figure the filed column will show (the tests pin
+ * the identity). A complete fact for the months published, never a projection
+ * of the quarter, and never a revenue estimate.
+ *
+ * Null when `opts.quarter` is a quarter the filed comparison already covers:
+ * one row never shows a quarter twice. Without a pin the quarter follows the
+ * record, not the calendar: when APR's card moves to 3Q26 the cell moves to
+ * 4Q26 (blank until a month of it is read), while a name still on H1 2026
+ * keeps 3Q26 — so a filed quarter never drops off the board.
+ *
+ * `driver` is the record as declared (before the filed comparison's
+ * register); `opts.events` is the company's register, applied on the
+ * quarter's own window.
+ */
+export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: NowcastOptions = {}): NowcastFold | null {
+  const q = opts.quarter ?? quarterAfter(driver.current.to);
+  const qm = quarterMonths(q);
+  if (qm[0] <= driver.current.to) return null;
+  const label = quarterShort(q);
   const base = {
     companyId: driver.companyId,
     quarter: q,
+    label,
     of: 3 as const,
-    weights: "current" as const,
-    weightsLabel: `${driver.current.label} revenue shares`,
+    weights: "prior" as const,
+    base: driver.prior.label,
+    weightsLabel: `${driver.prior.label} revenue shares`,
+    linesDiffer: false,
   };
   if (driver.regionalSplit === "not_disclosed") {
     return { ...base, months: 0, monthsIn: [], marketGrowth: null, lines: [], state: "not_disclosed", gaps: [], note: "No regional split is disclosed, so there is no mix to weigh exports by." };
   }
-  const monthsIn = q && ctx.boardMonth ? quarterMonths(q).filter((p) => p <= ctx.boardMonth!) : [];
-  if (!q || !monthsIn.length) {
-    return {
-      ...base,
-      months: 0,
-      monthsIn: [],
-      marketGrowth: null,
-      lines: [],
-      state: "no_data",
-      gaps: [],
-      // The board month needs World and every named partner, every line: a month with cells but a partner
-      // still unread is "not read in full", never "not banked".
-      note: q ? `No month of ${q} is read in full yet.` : "No month is read in full yet.",
-    };
+  const monthsIn = ctx.boardMonth ? qm.filter((p) => p <= ctx.boardMonth!) : [];
+  if (!monthsIn.length) {
+    // The board month needs World and every named partner, every line: a month with cells but a partner still
+    // unread is "not read in full", never "not banked".
+    return { ...base, months: 0, monthsIn: [], marketGrowth: null, lines: [], state: "no_data", gaps: [], note: `No month of ${label} is read in full yet.` };
+  }
+  const picked = quarterLines(driver, opts.events, q);
+  const filed = new Set(applyRegister(driver, opts.events).lines.filter(isCompared).map((l) => l.id));
+  const linesDiffer = picked.length !== filed.size || picked.some((x) => !filed.has(x.line.id));
+  if (!picked.length) {
+    return { ...base, linesDiffer, months: monthsIn.length, monthsIn, marketGrowth: null, lines: [], state: "no_lines", gaps: [], note: `No revenue line is compared for ${label}, so there is no mix to weigh exports by.` };
   }
   const prior = monthsIn.map((p) => addMonths(p, -12));
-  const compared = driver.lines.filter(isCompared);
-  const soFar = monthsSoFarLabel(monthsIn[monthsIn.length - 1]);
-  if (!compared.length) {
-    return { ...base, months: monthsIn.length, monthsIn, marketGrowth: null, lines: [], state: "no_lines", gaps: [], note: "No revenue line is compared, so there is no mix to weigh exports by." };
-  }
-  const curSum = compared.reduce((s, l) => s + l.current, 0);
-  const lines = compared.map((line) => ({
+  const soFar = monthsSoFarLabel(monthsIn[monthsIn.length - 1], label);
+  const lines: QuarterLine[] = picked.map(({ line, weight }) => ({
     id: line.id,
     label: line.label,
-    weight: curSum > 0 ? line.current / curSum : 0,
-    market: marketGrowth(ctx, line.regions, driver.categories, monthsIn, prior, "current"),
+    regions: line.regions.map((k) => ({ key: k, label: seriesLabel(k) })),
+    weight,
+    market: marketGrowth(ctx, line.regions, driver.categories, monthsIn, prior, "prior"),
   }));
   const bad = lines.filter((l) => l.market.withheld);
   const gaps = bad.map((l) => `${l.label}: ${l.market.withheld!.text}${(l.market.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
   return {
     ...base,
+    linesDiffer,
     months: monthsIn.length,
     monthsIn,
     marketGrowth: bad.length ? null : lines.reduce((s, l) => s + l.weight * l.market.growth!, 0),
@@ -836,19 +926,48 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, quarter?: str
     state: bad.length ? "partial" : "ok",
     gaps,
     note:
-      `${soFar.text}: exports to the compared lines' regions against ${soFar.priorRange}, ` +
-      `weighted by ${driver.current.label} revenue shares — the latest disclosed mix. A market reading, not a revenue estimate.`,
+      `${label}, ${soFar.range} (${soFar.of}): exports to the compared lines' regions against ${soFar.priorRange}, ` +
+      `weighted by ${driver.prior.label} revenue shares, as the filed comparison beside it is. A market reading, not a revenue estimate.`,
   };
 }
 
 /**
- * The months the track-record read needs for `date`: the pinned quarter, or
- * the six months up to `date` (the running quarter as of then lies inside
- * them) — each with the same month a year earlier.
+ * The quarter's reading under the rule in force BEFORE QUARTER_METHOD_FROM —
+ * the board month's quarter, each compared line of the filed comparison
+ * weighed by its LATEST disclosed revenue share (current-period weights,
+ * category weights likewise) — for the Overview's one-time "What changed"
+ * line, which states the change with the numbers a reader saw before
+ * (APR +75.2% → +54.0% on the Jul–Aug 2026 read). Never on the Companies tab.
+ * `registered` is the record with the filed comparison's register applied,
+ * as the old cell read it. Null unless complete.
  */
-export function trackRecordMonths(date: string, quarter?: string): Period[] {
-  const recent = quarter ? quarterMonths(quarter) : [-5, -4, -3, -2, -1, 0].map((n) => addMonths(date.slice(0, 7), n));
-  return [...new Set([...recent, ...recent.map((p) => addMonths(p, -12))])].sort();
+export function quarterBeforeMethod(registered: CompanyDriver, ctx: MarketContext): { quarter: string; marketGrowth: number } | null {
+  if (registered.regionalSplit !== "disclosed" || !ctx.boardMonth) return null;
+  const quarter = quarterKey(ctx.boardMonth);
+  const monthsIn = quarterMonths(quarter).filter((p) => p <= ctx.boardMonth!);
+  const prior = monthsIn.map((p) => addMonths(p, -12));
+  const compared = registered.lines.filter(isCompared);
+  const curSum = compared.reduce((s, l) => s + l.current, 0);
+  if (!compared.length || curSum <= 0) return null;
+  let g = 0;
+  for (const line of compared) {
+    const m = marketGrowth(ctx, line.regions, registered.categories, monthsIn, prior, "current");
+    if (m.growth == null) return null;
+    g += (line.current / curSum) * m.growth;
+  }
+  return { quarter, marketGrowth: g };
+}
+
+/**
+ * The months the track-record read needs for `date`: the pinned quarter alone;
+ * or the six months up to `date` (the board month as of then lies inside
+ * them) and every quarter in `quarters` (each record's quarter not yet filed)
+ * — each with the same month a year earlier.
+ */
+export function trackRecordMonths(date: string, pinned?: string, quarters: readonly string[] = []): Period[] {
+  const recent = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(date.slice(0, 7), n));
+  const months = pinned ? quarterMonths(pinned) : [...recent, ...quarters.flatMap(quarterMonths)];
+  return [...new Set([...months, ...months.map((p) => addMonths(p, -12))])].sort();
 }
 
 /**
@@ -876,22 +995,24 @@ export function cellsAsOf(vintages: TradeVintage[], date: string): TradeCell[] {
 }
 
 /**
- * What the nowcast said at the end of `date` (KST), rebuilt from the banked
- * vintages — the post-results track record, with no table of its own. Pass
- * `quarter` to pin the quarter being reported (a results date after the next
- * month's release would otherwise land on the following quarter). The market
- * side is exact; the weights are `driver`'s, so pass the record as it stood
- * on `date` to reproduce what was shown then (see the header).
+ * The quarter not yet filed as the board read it at the end of `date` (KST),
+ * rebuilt: the market side exactly, from the banked vintages; the base lines
+ * and weights from `record`, which must be the record that was on the board
+ * that day — companyDriversArchive.recordOnBoard(companyId, date) — passed
+ * as declared, with `opts.events` its register. Pin `opts.quarter` to read
+ * one quarter whatever the record says. Null when that quarter is one the
+ * record had already filed.
  */
-export function nowcastAsOf(driver: CompanyDriver, vintages: TradeVintage[], date: string, quarter?: string): NowcastFold & { asOf: string } {
+export function nowcastAsOf(record: CompanyDriver, vintages: TradeVintage[], date: string, opts: NowcastOptions = {}): (NowcastFold & { asOf: string }) | null {
   const cells = cellsAsOf(vintages, date);
-  const n = nowcast(driver, marketContext(cells), quarter);
+  const n = nowcast(record, marketContext(cells), opts);
+  if (!n) return null;
   // "Nothing banked" only when no cell of the months read was banked by then; otherwise cells were banked but no
   // month had World and every named partner read, every line (the board month) — say exactly that.
   if (n.state === "no_data") {
     n.note = cells.length
-      ? `No month${n.quarter ? ` of ${n.quarter}` : ""} was read in full (World and every named partner, every line) by the end of ${date} (KST).`
-      : `Nothing ${n.quarter ? `for ${n.quarter} ` : ""}had been banked by the end of ${date} (KST).`;
+      ? `No month of ${n.label} was read in full (World and every named partner, every line) by the end of ${date} (KST).`
+      : `Nothing for ${n.label} had been banked by the end of ${date} (KST).`;
   }
   return { asOf: date, ...n };
 }
@@ -1052,7 +1173,8 @@ export const COMPANIES_METHOD: string[] = [
   REGISTER_RULE,
   WEAK_LINK_RULE,
   `A line under ${SMALL_LINE_LABEL} a month in the prior period shows its values but no growth rate; it still counts in the mix.`,
-  "The quarter so far is market growth for the months published, at the company's latest disclosed mix (current-period weights) — a market reading, not a revenue estimate.",
+  QUARTER_METHOD_NOTE,
+  QUARTER_LIMIT,
   "Excess return is the share price change minus its own exchange index's change (KOSPI for .KS, KOSDAQ for .KQ), in percentage points: split-adjusted closes, not dividend-adjusted, the same price basis as the Overview's K-beauty equal-weight line.",
 ];
 
@@ -1062,7 +1184,13 @@ export interface CompanyEntry {
   companyId: string;
   record: CompanyDriver;
   fold: CompanyFold;
+  /** The quarter not yet filed; null without a customs read, or when a pinned quarter is already filed. */
   nowcast: NowcastFold | null;
+  /**
+   * The same quarter under the rule before QUARTER_METHOD_FROM (`quarterBeforeMethod`), for the Overview's one-time
+   * What changed line only. Null when it had no complete reading.
+   */
+  quarterBefore: { quarter: string; marketGrowth: number } | null;
   stock: StockExcess;
   state: CompanyState;
   /** Everything missing for this company, named. */
@@ -1120,9 +1248,12 @@ export interface CompaniesParts {
   /** By `${from}..${to}`. */
   fx: Map<string, FxAverage>;
   prices: { result: EquityIndexResult | null; error?: string; failed: string[] };
-  /** Pin the nowcast quarter ("2026-Q3"); default: the running quarter. */
+  /** Pin the quarter not yet filed ("2026-Q3"); default: each record's oldest quarter not yet filed. */
   quarter?: string;
-  /** The 10-year register's events by company (companyHistory/*.ts), applied to each record before it is folded (`applyRegister`). */
+  /**
+   * The 10-year register's events by company (companyHistory/*.ts): applied to each record on the filed comparison's
+   * window before it is folded (`applyRegister`), and on the quarter's own window for the quarter not yet filed.
+   */
   registers?: Map<string, readonly HistoryEvent[]>;
 }
 
@@ -1131,21 +1262,24 @@ export const spanKey = (s: { from: Period; to: Period }) => `${s.from}..${s.to}`
 export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
   const { drivers, exports: ex, fx, prices } = parts;
   const companies: CompanyEntry[] = drivers.map((declared) => {
-    const driver = applyRegister(declared, parts.registers?.get(declared.companyId));
+    const events = parts.registers?.get(declared.companyId);
+    const driver = applyRegister(declared, events);
     const fold = foldCompany({
       driver,
       market: ex.ctx,
       marketUnavailable: ex.unavailable,
       fx: { current: fx.get(spanKey(driver.current)) ?? null, prior: fx.get(spanKey(driver.prior)) ?? null },
     });
-    const nc = ex.ctx ? nowcast(driver, ex.ctx, parts.quarter) : null;
+    // The quarter reads the record as declared, with the register on its own window.
+    const nc = ex.ctx ? nowcast(declared, ex.ctx, { quarter: parts.quarter, events }) : null;
+    const before = ex.ctx ? quarterBeforeMethod(driver, ex.ctx) : null;
     const stock = stockExcess(prices.result, driver, prices.error);
     const gaps = [
       ...fold.gaps,
-      ...(nc?.gaps ?? []).map((g) => `Nowcast — ${g}`),
+      ...(nc?.gaps ?? []).map((g) => `Quarter not yet filed — ${g}`),
       ...(stock.error ? [`Share price: ${stock.error}`] : []),
     ];
-    return { companyId: driver.companyId, record: driver, fold, nowcast: nc, stock, state: gaps.length ? "partial" : "complete", gaps };
+    return { companyId: driver.companyId, record: driver, fold, nowcast: nc, quarterBefore: before, stock, state: gaps.length ? "partial" : "complete", gaps };
   });
 
   const gaps: FeedGap[] = [];

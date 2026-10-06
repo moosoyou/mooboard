@@ -2,7 +2,7 @@ import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure,
 import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
-import { monthsSoFarLabel } from "./tradePeriods";
+import { monthsSoFarLabel, quarterShort } from "./tradePeriods";
 import { WORLD } from "./tradeRegions";
 
 /**
@@ -75,10 +75,9 @@ export const pp = (x: number | null | undefined) => formatPp(x);
 /** The same, without the unit — for a column whose header carries it. */
 export const ppNum = (x: number | null | undefined) => formatPp(x).replace(/pp$/, "");
 
-/** "2026-Q3" → "Q3 2026". */
+/** "2026-Q3" → "3Q26": the board's one quarter notation. */
 export function quarterName(q: string | null | undefined): string {
-  const m = q ? /^(\d{4})-Q([1-4])$/.exec(q) : null;
-  return m ? `Q${m[2]} ${m[1]}` : "—";
+  return q && /^\d{4}-Q[1-4]$/.test(q) ? quarterShort(q) : "—";
 }
 
 /**
@@ -238,13 +237,19 @@ export interface MixCell {
   /** Market growth at mix, fractional. */
   marketGrowth: number | null;
   outgrowthPp: number | null;
-  /** "at H1 2025 mix". */
+  /** "at H1 2025 mix"; "World cosmetics exports" for a one-line World comparison (`WORLD_ONLY`), which has no mix. */
   weights: string | null;
   /** Tooltip: the current-weight note, when it applies. */
   title: string;
 }
 
 export interface CompanyGrowthCell {
+  /**
+   * "2Q26 vs 2Q25": the periods this row's filed figures compare. Every cell
+   * names its own, so a column holding APR's 2Q26 beside the others' H1 2026
+   * is never ambiguous.
+   */
+  period: string;
   /** USD growth of the compared lines (an ODM's Korea entity), fractional; null when nothing is compared or USD is not complete. */
   usd: number | null;
   krw: number | null;
@@ -256,12 +261,26 @@ export interface CompanyGrowthCell {
   total: number | null;
 }
 
-/** The quarter so far: a complete market reading for the months published, or null (a blank cell). */
+/**
+ * The quarter not yet filed: a complete market reading for the months
+ * published, or null (a blank cell).
+ */
 export interface NowcastCell {
+  /** "3Q26 · Jul–Aug 2026 (2 of 3 months)"; "3Q26 · Jul–Sep 2026 (all 3 months)" once September is read. */
+  period: string;
+  /** Its two unbreakable parts, for a narrow cell: "3Q26 · Jul–Aug 2026" and "2 of 3 months". */
   head: string;
+  count: string;
   value: number;
-  /** "Jul–Aug 2026 · 2 of 3 months of Q3". */
-  sub: string;
+  /** "weights 2Q25"; "World cosmetics exports" for a one-line World comparison, which has no mix. */
+  weights: string;
+  /** The quarter reads other lines than the filed comparison (the register on each window): the cell carries an ⓘ, and its tooltip names the lines. */
+  linesDiffer: boolean;
+  /** The card's lead below lg: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)". */
+  lead: string;
+  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25". */
+  line: string;
+  /** Tooltip: the lines covered, their weights and each one's market, then the fold's note. */
   title: string;
 }
 
@@ -284,14 +303,16 @@ export function companyGrowthCell(e: CompanyEntry): CompanyGrowthCell {
   const f = e.fold;
   const total = f.total.usd.growth;
   const n = f.mix?.comparedLines ?? 0;
+  const period = `${f.current.label} vs ${f.prior.label}`;
   if (!f.mix || !n) {
-    return { usd: null, krw: null, scope: "", basis: "No revenue is compared. Total revenue growth is shown for reference.", total };
+    return { period, usd: null, krw: null, scope: "", basis: "No revenue is compared. Total revenue growth is shown for reference.", total };
   }
   const usd = f.mix.company.usd.growth;
   const share = `${Math.round(f.mix.coverage.prior * 100)}% of ${f.prior.label} revenue`;
   const odm = e.record.kind === "odm";
   const lines = `${n} compared line${n === 1 ? "" : "s"}`;
   return {
+    period,
     usd,
     krw: f.mix.company.krw.growth,
     scope: odm ? `${n === 1 ? "Korea entity" : "Korea entities"} · ${share}` : share,
@@ -309,6 +330,17 @@ export function comparedGrowthLabel(e: CompanyEntry): string {
   return (e.fold.mix?.comparedLines ?? 0) > 1 ? "Korea entities' revenue growth" : "Korea-entity revenue growth";
 }
 
+/**
+ * A comparison on ONE line against Korea's total cosmetics exports to the
+ * World — the single-line ODMs (Cosmax, Kolmar Korea, C&C, Genic) — has no
+ * mix to name: its market figure is World cosmetics exports, and the cells
+ * say so instead of "at H1 2025 mix". Cosmecca, with two lines, keeps its mix.
+ */
+export const WORLD_ONLY = "World cosmetics exports";
+export function worldOnly(lines: { regions: { key: string }[] }[]): boolean {
+  return lines.length === 1 && lines[0].regions.length === 1 && lines[0].regions[0].key === WORLD;
+}
+
 /** Market growth at mix and outgrowth — only when every term is complete; otherwise a blank cell. */
 export function mixCell(e: CompanyEntry): MixCell {
   const f = e.fold;
@@ -316,18 +348,38 @@ export function mixCell(e: CompanyEntry): MixCell {
   if (!m || !m.comparedLines || m.marketGrowth == null || m.outgrowthPp == null) {
     return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" };
   }
-  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights: `at ${f.prior.label} mix`, title: m.currentWeights.note ?? "" };
+  const weights = worldOnly(f.lines.filter((l) => l.compared)) ? WORLD_ONLY : `at ${f.prior.label} mix`;
+  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights, title: m.currentWeights.note ?? "" };
 }
 
 /**
- * The quarter-so-far market reading, for the months published — a market
- * reading at the company's latest mix, NOT a revenue estimate (the card says
- * so in the fold's own words). Only a complete reading (`ok`) is shown.
+ * The quarter not yet filed, for the months published — a market reading
+ * weighed like the filed comparison beside it, NOT a revenue estimate (the
+ * tooltip says so in the fold's own words). Only a complete reading (`ok`) is
+ * shown; any other state is a blank cell, and the Reference says why.
  */
 export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
   if (!n || n.state !== "ok" || n.marketGrowth == null || !n.monthsIn.length) return null;
-  const soFar = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1]);
-  return { head: "Quarter so far", value: n.marketGrowth, sub: soFar.text, title: n.note };
+  const so = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1], n.label);
+  const head = `${n.label} · ${so.range}`;
+  const period = `${head} (${so.of})`;
+  const weights = worldOnly(n.lines) ? WORLD_ONLY : `weights ${n.base}`;
+  const covered = n.lines.map((l) => `${shortLineLabel(l.label)} ${Math.round(l.weight * 100)}% (${formatPct(l.market.growth)})`).join(" · ");
+  const differ = n.linesDiffer
+    ? " These are not the filed comparison's lines: a declared acquisition, disposal or exit touches one comparison's window and not the other (the 10-year register)."
+    : "";
+  const lead = `${n.label} not yet filed · ${so.range} (${so.of})`;
+  return {
+    period,
+    head,
+    count: so.of,
+    value: n.marketGrowth,
+    weights,
+    linesDiffer: n.linesDiffer,
+    lead,
+    line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}`,
+    title: `Lines covered, by ${n.weightsLabel}: ${covered}.${differ}\n${n.note}`,
+  };
 }
 
 /**

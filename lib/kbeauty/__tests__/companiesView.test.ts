@@ -17,6 +17,7 @@ import {
   mixLegend,
   nowcastCell,
   odmNote,
+  pct,
   ppNum,
   quarterName,
   readsAs,
@@ -98,7 +99,7 @@ describe("formatting", () => {
   });
 
   it("names quarters the way the board does, and lists in English", () => {
-    expect(quarterName("2026-Q3")).toBe("Q3 2026");
+    expect(quarterName("2026-Q3")).toBe("3Q26");
     expect(quarterName(null)).toBe("—");
     expect(andList(["Europe"])).toBe("Europe");
     expect(andList(["Europe", "Other"])).toBe("Europe and Other");
@@ -209,10 +210,16 @@ describe("the row", () => {
     expect(m.state).toBe("ok");
     expect(m.marketGrowth).toBe(e.fold.mix!.marketGrowth);
     expect(m.outgrowthPp).toBe(e.fold.mix!.outgrowthPp);
-    expect(m.weights).toBe("at H1 2025 mix");
+    // One line against the World is not a mix: the cell names the series instead.
+    expect(m.weights).toBe("World cosmetics exports");
+    expect(mixCell(by(FULL, "apr")).weights).toBe("at 2Q25 mix");
+    // Cosmecca compares two lines (the Korea parent with the World, Englewood Lab Korea with the US): it keeps its mix.
+    expect(mixCell(by(FULL, "cosmecca")).weights).toBe("at H1 2025 mix");
     expect("linesText" in m).toBe(false);
     const g = rowModel(e).companyGrowth;
     expect(g.usd).toBe(e.fold.mix!.company.usd.growth);
+    expect(g.period).toBe("H1 2026 vs H1 2025");
+    expect(rowModel(by(FULL, "apr")).companyGrowth.period).toBe("2Q26 vs 2Q25");
     expect(g.scope).toMatch(/^Korea entity · \d+% of H1 2025 revenue$/);
     expect(g.total).toBe(e.fold.total.usd.growth);
     // company growth = market growth at its mix + outgrowth, exactly.
@@ -229,7 +236,7 @@ describe("the row", () => {
   it("shows only the total for a company that discloses no regional split", () => {
     const e = by(FULL, "ifamily-sc");
     expect(mixCell(e).state).toBe("none");
-    expect(rowModel(e).companyGrowth).toMatchObject({ scope: "", usd: null, krw: null, total: e.fold.total.usd.growth });
+    expect(rowModel(e).companyGrowth).toMatchObject({ period: "H1 2026 vs H1 2025", scope: "", usd: null, krw: null, total: e.fold.total.usd.growth });
     expect(nowcastCell(e.nowcast)).toBeNull();
     expect(rowCautions(e)).toEqual([]);
   });
@@ -246,16 +253,33 @@ describe("the row", () => {
   });
 });
 
-describe("the quarter-so-far cell", () => {
-  it("names the months published first — 'Jul–Aug 2026 · 2 of 3 months of Q3' — and the value", () => {
-    const c = nowcastCell(by(FULL, "cosmax").nowcast)!;
-    expect(c).toMatchObject({ head: "Quarter so far", sub: "Jul–Aug 2026 · 2 of 3 months of Q3" });
-    expect(c.value).toBe(by(FULL, "cosmax").nowcast!.marketGrowth);
-    expect(c.title).toMatch(/A market reading, not a revenue estimate\./);
+describe("the quarter-not-yet-filed cell", () => {
+  it("names the quarter and the months published first — '3Q26 · Jul–Aug 2026 (2 of 3 months)' — then the value and its weights", () => {
+    const n = by(FULL, "apr").nowcast!;
+    const c = nowcastCell(n)!;
+    expect(c).toMatchObject({ period: "3Q26 · Jul–Aug 2026 (2 of 3 months)", weights: "weights 2Q25", linesDiffer: false });
+    expect(c.value).toBe(n.marketGrowth);
+    expect(c.lead).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)");
+    expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets ${pct(n.marketGrowth)} · weights 2Q25`);
+    // The tooltip names every line it covers, with its base weight and market, then the fold's note.
+    expect(c.title).toMatch(/^Lines covered, by 2Q25 revenue shares: North America \d+% \([+−]\d+\.\d%\) · /);
+    expect(c.title).toMatch(/A market reading, not a revenue estimate\.$/);
+    expect(nowcastCell(by(FULL, "dalba-global").nowcast)!.weights).toBe("weights H1 2025");
+  });
+
+  it("reads 'World cosmetics exports' for a one-line ODM — no mix to name — and keeps Cosmecca's", () => {
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(nowcastCell(by(FULL, id).nowcast)!.weights, id).toBe("World cosmetics exports");
+    expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
+  });
+
+  it("says 'all 3 months' once the quarter is read in full", () => {
+    const ctx = marketContext(syntheticCells("2025-01", "2026-09", GROWTH));
+    const p = buildCompaniesPayload({ now: NOW, drivers: COMPANY_DRIVERS, exports: { ctx, source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false }, fx: fxMap(), prices: { result: PRICES, failed: [] } });
+    expect(nowcastCell(by(p, "vt").nowcast)!.period).toBe("3Q26 · Jul–Sep 2026 (all 3 months)");
   });
 
   it("is blank when a month of the quarter is not fully read", () => {
-    // Germany unread for July 2026, inside Q3 (August, the board month, is read).
+    // Germany unread for July 2026, inside 3Q26 (August, the board month, is read).
     const p = payload({ skip: (partner, _hs, period) => partner === "DE" && period === "2026-07" });
     expect(by(p, "silicon2").nowcast!.state).toBe("partial");
     expect(nowcastCell(by(p, "silicon2").nowcast)).toBeNull();

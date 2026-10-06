@@ -153,7 +153,10 @@ describe("companies route", () => {
     // LG Pra.L (Jun 2025) sits in H1 2025–H1 2026 on every LG H&H line: no line is compared.
     expect(lg.fold.mix.comparedLines).toBe(0);
     expect(lg.fold.lines.find((l: { id: string }) => l.id === "china").notCompared).toMatch(/^Not compared for H1 2026 against H1 2025: LG Pra\.L beauty-device brand and assets acquired from LG Electronics, 2025-06 \(size not disclosed\)/);
-    expect(lg.nowcast.state).toBe("no_lines");
+    // The quarter not yet filed applies the register on ITS window (3Q25–3Q26), which LG Pra.L does not touch:
+    // LG H&H gains a cell, on China and Other Asia (Europe is not compared, as in the 10-year view).
+    expect(lg.nowcast).toMatchObject({ quarter: "2026-Q3", state: "ok", linesDiffer: true });
+    expect(lg.nowcast.lines.map((l: { id: string }) => l.id)).toEqual(["china", "other_asia"]);
     // The Goutal exit (2025) takes Amorepacific's EMEA out; its other lines stay compared.
     const ap = body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific");
     expect(ap.fold.lines.find((l: { id: string }) => l.id === "emea").compared).toBe(false);
@@ -250,14 +253,15 @@ describe("companies route — track record (?asOf)", () => {
     const res = await get("?asOf=2026-10-01");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANIES_ASOF_PAST_CACHE_CONTROL);
-    expect(store.readTradeVintages).toHaveBeenCalledWith({ periods: trackRecordMonths("2026-10-01"), codes: ALL_TRADE_CODES });
+    // The six months to the date, and every record's quarter not yet filed (3Q26 for all fourteen), with the year before.
+    expect(store.readTradeVintages).toHaveBeenCalledWith({ periods: trackRecordMonths("2026-10-01", undefined, ["2026-Q3"]), codes: ALL_TRADE_CODES });
     expect(yahoo.fetchDailyHistory).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body.asOf).toBe("2026-10-01");
-    expect(body.vintagesRead).toBe(vintages.filter((v) => trackRecordMonths("2026-10-01").includes(v.period)).length);
+    expect(body.vintagesRead).toBe(vintages.filter((v) => trackRecordMonths("2026-10-01", undefined, ["2026-Q3"]).includes(v.period)).length);
     const apr = body.companies.find((c: { companyId: string }) => c.companyId === "apr");
-    expect(apr.nowcast).toMatchObject({ asOf: "2026-10-01", quarter: "2026-Q3", months: 2, state: "ok" });
-    // Every disclosed company has its quarter so far — none is "nothing banked".
+    expect(apr.nowcast).toMatchObject({ asOf: "2026-10-01", quarter: "2026-Q3", months: 2, state: "ok", weights: "prior", base: "2Q25" });
+    // Every disclosed company has its quarter not yet filed — none is "nothing banked".
     for (const c of body.companies as { nowcast: { state: string; note: string } }[]) {
       expect(c.nowcast.state).not.toBe("no_data");
       expect(c.nowcast.note ?? "").not.toMatch(/had been banked/);
@@ -278,11 +282,33 @@ describe("companies route — track record (?asOf)", () => {
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "apr").nowcast.state).toBe("ok");
   });
 
-  it("pins a quarter when asked", async () => {
+  it("pins a quarter when asked — and gives no reading for a record that has already filed it", async () => {
     store.readTradeVintages.mockImplementation(storeAnswer);
-    const body = await (await get("?asOf=2026-10-01&quarter=2026-Q2")).json();
-    expect(store.readTradeVintages.mock.calls[0][0].periods).toEqual(trackRecordMonths("2026-10-01", "2026-Q2"));
-    expect(body.companies[0].nowcast.monthsIn).toEqual(["2026-04", "2026-05", "2026-06"]);
+    const body = await (await get("?asOf=2026-10-01&quarter=2026-Q3")).json();
+    expect(store.readTradeVintages.mock.calls[0][0].periods).toEqual(trackRecordMonths("2026-10-01", "2026-Q3"));
+    expect(body.companies[0].nowcast.monthsIn).toEqual(["2026-07", "2026-08"]);
+    // 2Q26 is APR's filed quarter (and inside everyone's H1 2026): one row never shows it twice.
+    const filed = await (await get("?asOf=2026-10-01&quarter=2026-Q2")).json();
+    expect(filed.companies.every((c: { nowcast: unknown }) => c.nowcast === null)).toBe(true);
+  });
+
+  it("reads a past day with the record that was on the board that day — the archive's weights, not today's", async () => {
+    store.readTradeVintages.mockImplementation(storeAnswer);
+    const apr = COMPANY_DRIVERS.find((d) => d.companyId === "apr")!;
+    // An APR record on the board until 1 Oct that compared North America alone (a stand-in for an older filing).
+    const archived = { ...apr, lines: apr.lines.map((l) => (l.id === "north_america" ? l : { ...l, mapping: "none" as const, regions: [] })) };
+    vi.doMock("@/lib/kbeauty/companyDriversArchive", async (orig) => {
+      const real = await orig<typeof import("@/lib/kbeauty/companyDriversArchive")>();
+      return { ...real, recordOnBoard: (id: string, date: string) => real.recordOnBoard(id, date, COMPANY_DRIVERS, [{ record: archived, until: "2026-10-01" }]) };
+    });
+    try {
+      const then = (await (await get("?asOf=2026-10-01")).json()).companies.find((c: { companyId: string }) => c.companyId === "apr");
+      expect(then.nowcast.lines.map((l: { id: string; weight: number }) => [l.id, l.weight])).toEqual([["north_america", 1]]);
+      const now = (await (await get("?asOf=2026-10-02")).json()).companies.find((c: { companyId: string }) => c.companyId === "apr");
+      expect(now.nowcast.lines.map((l: { id: string }) => l.id)).toEqual(apr.lines.filter((l) => l.exportLinked && l.mapping !== "none").map((l) => l.id));
+    } finally {
+      vi.doUnmock("@/lib/kbeauty/companyDriversArchive");
+    }
   });
 
   it("caches today's answer briefly — it can still gain vintages", async () => {

@@ -91,6 +91,13 @@ import type { SeriesKey } from "./tradeRegions";
  *
  * NO COMPOSITE SCORE, NO VERDICT. The fold returns numbers and templated
  * sentences; whether an outgrowth is good news is the reader's call.
+ *
+ * A NEW FILING NEVER OVERWRITES A RECORD. When a company files a new period,
+ * copy its record as it stands into companyDriversArchive.ts first (the
+ * procedure is in that file's header), then replace it here with the new
+ * period and that period's `firstDisclosure`. The quarter not yet filed is
+ * weighed by the record on the board, so a past day's reading can be rebuilt
+ * only from the record that was on the board that day.
  */
 
 export type CompanyKind = "brand" | "odm" | "distributor" | "conglomerate";
@@ -189,6 +196,28 @@ export interface CompanySource {
   where?: string;
 }
 
+/**
+ * The company's FIRST public disclosure of the period a record compares
+ * (`current`): the preliminary results filing (잠정실적 공정공시), the IR deck,
+ * or the quarterly / half-year report — whichever came first. A notice that
+ * results are coming (결산실적공시예고) or of an IR event (기업설명회 개최)
+ * does not count: it carries no figure.
+ *
+ * Declared per company-quarter, with every transcription, because it is the
+ * dividing line of the quarter's record: what the customs bank had published
+ * BEFORE this date is what the board could show before the company reported.
+ * Read from the DART receipt (a receipt number starts with its filing date).
+ * Not on the face of the board.
+ */
+export interface FirstDisclosure {
+  /** KST day, "2026-08-05". */
+  date: string;
+  kind: "preliminary" | "deck" | "report";
+  /** What it is, in English, with the filed title in brackets. */
+  what: string;
+  url: string;
+}
+
 // ─── Customer concentration, as filed (Release 2) ───────────────────────────
 
 /** Consolidated group, or the listed parent entity alone (separate statements / its own II.4 heading). */
@@ -271,6 +300,8 @@ export interface CompanyDriver {
    *  categories (C&C: Makeup; Genic: Skincare + Functional & sun care + Sheet masks). */
   secondary?: { label: string; note: string; categories: CategoryBasis };
   sources: CompanySource[];
+  /** The first public disclosure of `current` — the date its quarter's record divides on. */
+  firstDisclosure: FirstDisclosure;
   /** Customer concentration as filed (K-IFRS 1108 ¶34 and the business section). */
   customers: CustomerConcentration;
   confidence: Confidence;
@@ -639,6 +670,37 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
   },
 };
 
+/**
+ * FIRST DISCLOSURE of each record's current period (2Q26 for APR and CLIO,
+ * H1 2026 for the rest), read 2026-10-06 from the public DART filing list
+ * (dart.fss.or.kr, 15 Jul – 6 Oct 2026, every results-bearing filing kept).
+ * The earliest filing carrying the period's figures, by receipt date. A
+ * results notice (결산실적공시예고) and an IR-event notice do not count; the
+ * IR notices filed before a company's first results filing were read, and
+ * each names a later event day (VT 14 Aug, Silicon2 13 Aug, C&C 10 Aug), so
+ * none came first. VT, iFamily SC and Genic filed no preliminary results: the
+ * half-year report is their first disclosure.
+ */
+const PRELIM = "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))";
+const HALF_REPORT = "H1 2026 half-year report (반기보고서)";
+const FIRST_DISCLOSURES: Record<string, FirstDisclosure> = {
+  apr: { date: "2026-08-05", kind: "preliminary", what: PRELIM, url: dart("20260805800100") },
+  "dalba-global": { date: "2026-08-13", kind: "preliminary", what: PRELIM, url: dart("20260813800135") },
+  vt: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001156") },
+  clio: { date: "2026-08-13", kind: "preliminary", what: PRELIM, url: dart("20260813900811") },
+  "ifamily-sc": { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813000938") },
+  manyo: { date: "2026-08-12", kind: "preliminary", what: PRELIM, url: dart("20260812900626") },
+  silicon2: { date: "2026-08-12", kind: "preliminary", what: PRELIM, url: dart("20260812900140") },
+  amorepacific: { date: "2026-07-30", kind: "preliminary", what: PRELIM, url: dart("20260730800354") },
+  "lg-hnh": { date: "2026-07-29", kind: "preliminary", what: PRELIM, url: dart("20260729800683") },
+  cosmax: { date: "2026-08-11", kind: "preliminary", what: PRELIM, url: dart("20260811800420") },
+  // The consolidated and the separate preliminary results were filed the same day; the consolidated one is cited.
+  "kolmar-korea": { date: "2026-08-12", kind: "preliminary", what: PRELIM, url: dart("20260812800082") },
+  cosmecca: { date: "2026-08-10", kind: "preliminary", what: PRELIM, url: dart("20260810900426") },
+  "cnc-intl": { date: "2026-08-10", kind: "preliminary", what: PRELIM, url: dart("20260810900119") },
+  genic: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001174") },
+};
+
 export const COMPANY_DRIVERS: CompanyDriver[] = [
   // ── APR ────────────────────────────────────────────────────────────────
   {
@@ -765,6 +827,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "H1 2026 half-year report: 1H totals (₩1,360,889mn and ₩593,768mn), export channels, product table, subsidiaries", url: dart("20260814002503"), where: "III-2-2 (consolidated income statement), II-2, II-4, XII" },
       { what: "H1 2025 half-year report: 1H25 domestic sales ₩149,964mn", url: dart("20250814001828"), where: "II-4" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["apr"],
     customers: CUSTOMERS["apr"],
     confidence: "verified",
     caveats: [
@@ -951,6 +1014,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Company 2Q26 call notes: 'Other' regions; the Gold Apple shipment timing", url: DALBA_FACTSHEET, where: "Call-notes tab (gid=784797876)" },
       { what: "IR Book (ENG) regions, rounded ₩bn", url: "https://www.dalbaglobal.com/_upload_files/20260818150934_0x.pdf", where: "2Q26 IR Book p.17" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["dalba-global"],
     customers: CUSTOMERS["dalba-global"],
     confidence: "verified",
     caveats: [
@@ -1110,6 +1174,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Separate and consolidated geography; sales to VT JAPAN (related parties)", url: dart("20260813001156"), where: "H1 2026 half-year report: separate note 4, separate note 27, consolidated note 4" },
       { what: "VTCUBEJAPAN as a 20.3% associate in 2025", url: dart("20250812000592"), where: "H1 2025 half-year report, equity-method investments" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["vt"],
     customers: CUSTOMERS["vt"],
     confidence: "likely",
     caveats: [
@@ -1236,6 +1301,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "1Q26 on the old taxonomy: Japan, Southeast Asia, duty-free", url: CLIO_DECK_1Q26, where: "1Q26 IR deck p.6" },
       { what: "Three-month Korea/foreign split; category mix FY2024, FY2025, H1 2026", url: dart("20260814004258"), where: "[기재정정] H1 2026 half-year report, consolidated note 4; II-2" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["clio"],
     customers: CUSTOMERS["clio"],
     confidence: "verified",
     caveats: [
@@ -1316,6 +1382,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       },
       { what: "Company estimate of its share of Korea's colour-cosmetics exports (about 7%, 2024)", url: dart("20260320000432"), where: "FY2025 annual report (amended), II.7" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["ifamily-sc"],
     customers: CUSTOMERS["ifamily-sc"],
     confidence: "not_disclosed",
     caveats: [
@@ -1425,6 +1492,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         where: "Yuanta Corporate Day deck (2024-11-25) pp.4, 6, 10, 11",
       },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["manyo"],
     customers: CUSTOMERS["manyo"],
     confidence: "verified",
     caveats: [
@@ -1580,6 +1648,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Business lines, domestic/export, subsidiaries, related-party sales", url: dart("20260814003895"), where: "H1 2026 half-year report, II.4, XII.1, related-party note" },
       { what: "Quarterly IR regions and top-10 brands", url: "https://www.siliconii.com/sub/sub05_02.php?boardid=data&mode=view&idx=40", where: "2Q26 results deck pp.5, 6, 8" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["silicon2"],
     customers: CUSTOMERS["silicon2"],
     confidence: "verified",
     caveats: [
@@ -1700,6 +1769,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Shanghai output; sales channels", url: dart("20260814002449"), where: "H1 2026 half-year report, II.3, II.4" },
       { what: "2Q26 results release (Innisfree under opco Americas/EMEA)", url: "https://www.apgroup.com/int/en/news/2026-07-30-1.html" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["amorepacific"],
     customers: CUSTOMERS["amorepacific"],
     confidence: "verified",
     caveats: [
@@ -1808,11 +1878,15 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         label: "Europe (유럽)",
         current: 27_797,
         prior: 26_336,
-        mapping: "composite",
-        regions: ["EU27", "UK"],
+        // Not compared, as in the 10-year record (2026-10-06): the latest-period view and the 10-year view sit on one
+        // tab, so a line one of them compares and the other does not would read as two answers. The reason is the
+        // 10-year record's sentence word for word (lghh.ts, lghh.dart.europe; a test pins it).
+        mapping: "none",
+        regions: [],
         exportLinked: true,
         historySeries: "lghh.dart.europe",
-        outside: "non-EU continental Europe, if included (not stated), in Rest of world",
+        notComparedWhy:
+          "Not compared: under 1% of revenue and UK-weighted; it holds REACH/Euthymol oral care (outside the cosmetics basket) from Nov 2020, and the 1H25 Europe/Other re-allocation leaves no like-for-like quarter after 4Q24.",
         note: "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.9% of revenue.",
       },
       {
@@ -1863,6 +1937,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Avon US disposal closed 2026-09-01; Avon Canada to be transferred for USD 1", url: dart("20260901800452"), where: "[기재정정] 타법인주식및출자증권처분결정" },
       { what: "IR regional split (cross-check only)", url: "https://www.lghnh.com/ir/download.jsp?seq=1521&kind=ir", where: "2Q26 deck PDF p.7 (slide 5)" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["lg-hnh"],
     customers: CUSTOMERS["lg-hnh"],
     confidence: "verified",
     caveats: [
@@ -1952,6 +2027,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26", url: "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf", where: "Q2 2026 deck PDF pp.5, 8, 12" },
       { what: "Earnings by region, Q1'25 vs Q1'26", url: "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf", where: "Q1 2026 deck PDF p.5" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["cosmax"],
     customers: CUSTOMERS["cosmax"],
     confidence: "verified",
     caveats: [
@@ -2059,6 +2135,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "H1 2025 revenue by entity and regional note", url: dart("20250814003001"), where: "H1 2025 half-year report: II.4, note 23" },
       { what: "Toothpaste business transfer to an affiliate (planned closing 2026-11-02)", url: dart("20261001000180"), where: "특수관계인에대한영업양도, 2026-10-01" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["kolmar-korea"],
     customers: CUSTOMERS["kolmar-korea"],
     confidence: "verified",
     caveats: [
@@ -2185,6 +2262,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Englewood Lab: H1 2025 exports", url: dart("20250812000507"), where: "Englewood Lab H1 2025 half-year report, II.4" },
       { what: "Quarterly Korea, USA and China series; category and client mix", url: "http://www.cosmecca.com/file/get/2696/2Q26_IR_BOOK_CosmeccaKorea_EN.pdf", where: "2Q26 IR book PDF pp.18-21" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["cosmecca"],
     customers: CUSTOMERS["cosmecca"],
     confidence: "verified",
     caveats: [
@@ -2258,6 +2336,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Parent separate revenue; Shanghai revenue; regional notes; II.4 sales and exports by destination", url: dart("20260814002473"), where: "H1 2026 half-year report: separate income statement, note 1, notes 34-35, II.4" },
       { what: "H1 2025 sales and exports by destination", url: dart("20250814001817"), where: "H1 2025 half-year report, II.4" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["cnc-intl"],
     customers: CUSTOMERS["cnc-intl"],
     confidence: "verified",
     caveats: [
@@ -2312,6 +2391,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "Functional products named in the R&D results (a barrier cream, a sunscreen)", url: dart("20260813001174"), where: "H1 2026 half-year report, II.6 (연구개발 실적)" },
       { what: "H1 2025 product lines, exports, customers", url: dart("20250814002438"), where: "H1 2025 half-year report, II.4" },
     ],
+    firstDisclosure: FIRST_DISCLOSURES["genic"],
     customers: CUSTOMERS["genic"],
     confidence: "verified",
     caveats: [
