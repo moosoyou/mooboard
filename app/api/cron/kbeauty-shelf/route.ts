@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { LANE_DEADLINE_MS, MARKETS, collectMarket } from "@/lib/kbeauty/collector";
 import { collectedSince, nodeByKey, nodesInBatch, type CollectionBatch, type ShelfNode } from "@/lib/kbeauty/nodes";
 import {
-  crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type BotCheckedAt0700,
+  crossBatchApplies, crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type BotCheckedAt0700,
 } from "@/lib/kbeauty/shelfBatch";
 import { botCheckedMarkets, laneRunsSince, putCapture, putRun } from "@/lib/kbeauty/shelfStore.supabase";
 import { putRawPages } from "@/lib/kbeauty/rawStore.supabase";
@@ -79,13 +79,17 @@ function captureDate(): string {
  * misconfigured store into a green run: if no lane banked and at least one
  * failed in the store, the response is a 500 with the same summary.
  *
- * A BOT CHECK STOPS THE LANE, and at 07:20 the market. A lane Amazon answered
- * with its bot check is recorded as "bot_check p1"/"bot_check p2" with the
- * page kept whole. The 07:20 run then reads the day's 07:00 run rows and does
- * not ask that marketplace anything: each lane it would have read is recorded
- * as skipped, with the reason, so the day reads as not collected rather than
- * as missing. The 07:20 run also pauses itself whole while the 07:00 run's
- * Western lanes bank under 90% of their lane-days over a week (`pauseGuard`).
+ * A BOT CHECK STOPS THE LANE, and at 07:20 the lists that run adds. A lane
+ * Amazon answered with its bot check is recorded as "bot_check p1"/
+ * "bot_check p2" with the page kept whole. When the 07:20 run holds a list it
+ * adds to the day (`crossBatchApplies`: the category lists), it reads the
+ * day's 07:00 run rows and does not ask such a list in that marketplace: each
+ * lane it would have read is recorded as skipped, with the reason, so the day
+ * reads as not collected rather than as missing. A board ladder — Japan's
+ * Makeup, first in the 07:20 run — is read whatever 07:00 met, as it was
+ * inside that run. The 07:20 run also pauses itself whole while the 07:00
+ * run's Western lanes bank under 90% of their lane-days over a week
+ * (`pauseGuard`).
  *
  * A LIST IS NOT READ BEFORE ITS `since`: the declared first day of a category
  * list is also the day its collection begins, so its 14-day clock and its
@@ -132,17 +136,18 @@ export async function GET(req: NextRequest) {
   let banked = 0;
   let dark = 0;
 
-  // The 07:20 run asks nothing of a market Amazon bot-checked at 07:00 today,
-  // and nothing at all while the 07:00 run is struggling. A read that fails
-  // leaves the question open, and an open question is answered by not asking:
-  // every market is skipped, with that reason.
+  // A list the 07:20 run adds is not asked in a market Amazon bot-checked at
+  // 07:00 today, and nothing at all is asked while the 07:00 run is
+  // struggling. A read that fails leaves the question open, and an open
+  // question is answered by not asking: every lane it governs is skipped, with
+  // that reason. A run with no added list has no bot-check question to ask.
   let botChecked: BotCheckedAt0700 = new Set();
   let paused: string | null = null;
   let pauseRead: { banked: number; expected: number } | undefined;
   if (batch === "b") {
     const aNodes = nodesInBatch("a");
     const [checked, runs] = await Promise.allSettled([
-      botCheckedMarkets(date, aNodes.map((n) => n.key)),
+      nodes.some((n) => crossBatchApplies(batch, n)) ? botCheckedMarkets(date, aNodes.map((n) => n.key)) : new Set<string>(),
       laneRunsSince(aNodes.map((n) => n.key), [...WESTERN_MARKETS], daysBefore(date, PAUSE_WINDOW_DAYS - 1)),
     ]);
     botChecked = checked.status === "fulfilled" ? checked.value : { unreadable: String(checked.reason) };
@@ -169,7 +174,7 @@ export async function GET(req: NextRequest) {
         summary.push({ ...lane, status: "not_started", since });
         continue;
       }
-      const skip = paused ?? crossBatchSkip(batch, cfg.marketplace, botChecked);
+      const skip = paused ?? crossBatchSkip(batch, node, cfg.marketplace, botChecked);
       if (skip) {
         const row: Record<string, unknown> = { ...lane, status: "skipped", reason: skip };
         if (!dry && elapsed() < HARD_STOP_MS) {

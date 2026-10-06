@@ -39,11 +39,14 @@
  *       07:00 run's admission gate can never be the thing that skips it now
  *       that a lane's two pages are read one after the other.
  *
- * The 07:20 run never asks a marketplace that served Amazon's bot check at
- * 07:00 that day (see the cron route). It is NOT the other way round inside
- * the 07:00 run: of the 22 lanes read later the same morning in a market that
- * had just served a bot check (2026-09-20 to 10-06; Japan, Germany, France),
- * 8 banked fine, so one blocked lane is not proof the next one will be.
+ * A list the 07:20 run ADDS to the day is not asked in a marketplace that
+ * served Amazon's bot check at 07:00 that day (`crossBatchSkip`, shelfBatch.ts).
+ * A board ladder never is: Japan's Makeup ladder is read at 07:20 whatever the
+ * 07:00 run met, exactly as it was read inside that run, right after the same
+ * Japanese lanes, before it moved. Nor does the rule apply inside the 07:00
+ * run: of the 22 lanes read later the same morning in a market that had just
+ * served a bot check (2026-09-20 to 10-06; Japan, Germany, France), 8 banked
+ * fine, so one blocked lane is not proof the next one will be.
  */
 export type CollectionBatch = "a" | "b";
 
@@ -147,7 +150,9 @@ export const NODES: ShelfNode[] = [
     paths: { JP: "beauty/170191011" },
     // Read at 07:20, first in that run. It used to be the LAST lane of the
     // 07:00 run — the one an admission gate starves first — and reading a
-    // lane's pages one after the other lengthens that run.
+    // lane's pages one after the other lengthens that run. The move is for
+    // timing alone: it is still read on a morning Japan's 07:00 lanes were
+    // bot-checked, as it always was (see `crossBatchSkip`).
     batch: "b",
     kind: "broad",
     expectedSlots: 100,
@@ -241,6 +246,12 @@ export const COLLECTED_NODES: ShelfNode[] = [...NODES, ...CATEGORY_LISTS];
  *  `kind`/`reviewed` (or read NODES) before showing what it finds. */
 export function nodeByKey(key: string): ShelfNode | undefined {
   return COLLECTED_NODES.find((n) => n.key === key);
+}
+
+/** True for a ladder the board reads — one of NODES, a broad list. The 07:20
+ *  run's bot-check rule never skips one (see `crossBatchSkip`). */
+export function isBoardLadder(key: string): boolean {
+  return NODES.some((n) => n.key === key);
 }
 
 /** The nodes one daily run reads, in declared order: in the 07:20 run, Japan's

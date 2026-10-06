@@ -48,7 +48,17 @@ import { NODES, pagesOf, RANKS_PER_PAGE, ROOT_NODE_KEY, type ShelfNode } from ".
  * kept whole as evidence, and the run row says "bot_check p1" or
  * "bot_check p2". The two pages of a lane are read one after the other, never
  * at once, for the same reason: a page-1 bot check must be seen before page 2
- * is requested.
+ * is requested. A page-1 403, 429 or 503 stops the lane the same way — those
+ * statuses mean "stop asking" too, and with page 1 missing no page 2 could
+ * make the ladder whole.
+ *
+ * A BOT CHECK ON A RETRY ENDS THE LANE AS WELL, even when an earlier attempt
+ * had read a short page: the lane is recorded as the bot check and banks
+ * nothing, though a page of 49 ranks before it (or 50 + 46 on a broad list)
+ * would have passed validation. Accepted, not overlooked: of the kb_run rows
+ * from 2026-09-01 to 10-07, no short page read anything but 0 of 50 ranks, so
+ * there was no partial page to keep; and one verdict per lane keeps the
+ * "bot_check" row the 07:20 run reads unambiguous.
  *
  * RAW PAGES ARE RETURNED, not only the parse. The parser has been wrong before
  * (hex entities, the French rating label) and a parse that is wrong on the day
@@ -299,6 +309,8 @@ interface PageRead {
   attempts: number;
   /** The page was Amazon's bot check; `html` is that page, whole. */
   botCheck?: boolean;
+  /** The HTTP status (403/429/503) that stopped this page — "stop asking". */
+  stopped?: number;
   error?: string;
 }
 
@@ -325,8 +337,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * page's HTML is the only evidence of why a day is a hole.
  *
  * A 403/429/503 is not retried. Those mean "stop asking", and retrying them is
- * how a passive read becomes hammering. Nor is a bot check, whatever status it
- * came with: it is returned at once, marked, with the page kept whole.
+ * how a passive read becomes hammering; the page comes back marked `stopped`,
+ * and its lane asks for no later page. Nor is a bot check retried, whatever
+ * status it came with: it is returned at once, marked, with the page kept
+ * whole.
  */
 async function collectPage(
   cfg: MarketConfig,
@@ -340,6 +354,7 @@ async function collectPage(
   let best: { ladder: [number, string][]; detail: Map<string, Partial<ShelfSlot>> } = { ladder: [], detail: new Map() };
   let attempt = 0;
   let truncated = false;
+  let stopped: number | undefined;
 
   while (attempt < PAGE_ATTEMPTS) {
     if (Date.now() >= deadline) {
@@ -367,7 +382,10 @@ async function collectPage(
     }
     if (!ok || body == null) {
       reasons.push(`attempt ${attempt}: ${status == null ? "no response" : `HTTP ${status}`}`);
-      if (status != null && DO_NOT_RETRY.has(status)) break;
+      if (status != null && DO_NOT_RETRY.has(status)) {
+        stopped = status;
+        break;
+      }
       continue;
     }
     html = body;
@@ -384,6 +402,7 @@ async function collectPage(
     ladder: best.ladder,
     detail: best.detail,
     attempts: attempt,
+    ...(stopped != null ? { stopped } : {}),
     error: `page ${page}: ${reasons.join("; ")}`,
   };
 }
@@ -396,8 +415,9 @@ async function collectPage(
  * ONE AFTER THE OTHER, NOT AT ONCE. Both pages used to be requested together,
  * so a page-1 bot check could never stop the page-2 request already in
  * flight. Sequential reads cost a few seconds a lane and buy the rule that
- * matters: once Amazon has answered with its bot check, nothing more is asked
- * of that lane. No delay or jitter is added between the pages.
+ * matters: once Amazon has answered with its bot check — or a page has come
+ * back 403/429/503 — nothing more is asked of that lane. No delay or jitter is
+ * added between the pages.
  *
  * A node with no path for this marketplace is reported as such and never
  * fetched: an unconfigured market is an honest "not collected", not a failure.
@@ -417,12 +437,16 @@ export async function collectMarket(
   for (const pg of pagesOf(node)) {
     const read = await collectPage(cfg, path, pg, timeoutMs, deadline);
     reads.push(read);
-    if (read.botCheck) break;
+    if (read.botCheck || read.stopped != null) break;
   }
   const botCheck = reads.find((r) => r.botCheck)?.page;
   const pages = reads.flatMap((r) => (r.html == null ? [] : [{ page: r.page, html: r.html }]));
   const attempts = Math.max(...reads.map((r) => r.attempts), 0);
   const pageErrors = reads.filter((r) => r.error).map((r) => r.error!);
+  const stoppedAt = reads.find((r) => r.stopped != null);
+  const unasked = pagesOf(node).filter((pg) => !reads.some((r) => r.page === pg));
+  if (stoppedAt && unasked.length)
+    pageErrors.push(`page ${unasked.join(", ")} not asked after HTTP ${stoppedAt.stopped}`);
 
   const ladder: [number, string][] = [];
   const detail = new Map<string, Partial<ShelfSlot>>();
