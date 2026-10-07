@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { TradeError, useTrade, type TradePayload } from "@/lib/kbeauty/useTrade";
-import { EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, RELEASE_CADENCE, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
+import type { StoredByKind } from "@/lib/kbeauty/tradeCycle";
 import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
@@ -352,7 +353,6 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
           )}
         </p>
       )}
-      {h.revised && <p className="text-caution">Revised {pctSigned(h.revised.pct)} since first banked ({formatUsd(h.revised.first)}).</p>}
     </Tile>,
   ];
   if (h.yoy.delta.pct != null) {
@@ -434,6 +434,16 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
   );
 }
 
+/** "2,040 figures stored: 2,009 for the new month, 31 changed on re-read" — the kinds only when they add up to the run's own count. */
+function storedLine(inserted: number, by: StoredByKind | null): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const head = `${n(inserted)} figure${inserted === 1 ? "" : "s"} stored`;
+  if (!by || inserted === 0) return head;
+  const parts = [`${n(by.newMonth)} for the new month`, `${n(by.changed)} changed on re-read`];
+  if (by.earlier) parts.push(`${n(by.earlier)} first read for an earlier month`);
+  return `${head}: ${parts.join(", ")}`;
+}
+
 const pctSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
 const pctRange = (a: number, b: number) => `${pctSigned(a)} to ${pctSigned(b)}`;
 
@@ -454,17 +464,16 @@ function Footer({ data, maint }: { data: TradePayload; maint: boolean }) {
         </ul>
         <p className="mt-3 max-w-[120ch]">
           <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
-          dollars and net kilograms, confirmed monthly figures released around the 15th of the following month. Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes
-          only); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices
-          (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment. A revision
-          within the 13 months re-read each cycle is kept as a new vintage (R marks one above 1%); older months are not re-read. For months loaded by the initial backfill, the
-          comparison starts from that read, not KCS’s first release.
+          dollars and net kilograms. {RELEASE_CADENCE} {EARLIEST_HELD_NOTE} Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes only); in 2025 they summed to within
+          about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices (8543702020) are kept out of it. Quarterly,
+          annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment.
         </p>
       </details>
       {run && (
         <p className="mt-2">
           <b className="font-medium text-text-dim">Feed</b> last run {kstStamp(run.ranAt)} · {run.status.replace(/_/g, " ")} · {run.ok} of {run.requested} calls answered
-          {run.failed ? `, ${run.failed} failed` : ""} · {run.inserted} rows banked{run.note ? ` · ${run.note}` : ""}
+          {run.failed ? `, ${run.failed} failed` : ""} · {storedLine(run.inserted, data.lastRunStored ?? null)}
+          {run.note ? ` · ${run.note}` : ""}
         </p>
       )}
       {run && run.failedKeys.length > 0 && (

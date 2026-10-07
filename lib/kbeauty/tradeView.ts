@@ -7,8 +7,11 @@ import {
   movementOf,
   perKg,
   qtdAt,
-  revisionAt,
   pairYoY,
+  REVISION_FLAG,
+  REVISION_PCT_DIGITS,
+  overRevisionBar,
+  releaseLabel,
   viewPoints,
   windowSum,
   type BasisCube,
@@ -22,7 +25,7 @@ import {
   type View,
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
-import { formatPerKg, formatUsd } from "./tradeFormat";
+import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
@@ -131,6 +134,8 @@ export interface ChartPoint {
   /** Monthly view only: YoY of the 3-month window. */
   yoy3mma: Delta | null;
   shift: CalendarShift | null;
+  /** The R mark: monthly view, US dollars only — never in $ per kg, whose
+   *  revision is not what the mark measures. */
   revised: Revision | null;
   /** Worst member coverage in the period, when a member was unread. */
   missing?: [number, number];
@@ -180,7 +185,7 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
       pop: view === "annual" ? null : vp.complete ? deltaOf(s, periods, vp.end, vp.len, vp.len, measure) : { pct: null, why: "incomplete" },
       yoy3mma: monthly && vp.complete ? deltaOf(s, periods, vp.end, 3, 12, measure) : null,
       shift: vp.shift,
-      revised: vp.revised,
+      revised: measure === "usd" ? vp.revised : null,
       missing: vp.missing,
       note: firstNote(s, start, vp.end),
       notDefined,
@@ -193,6 +198,57 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
 function firstNote(s: CellSeries, from: number, to: number): string | undefined {
   for (let i = Math.max(0, from); i <= to; i++) if (s.notes?.[i]) return s.notes[i];
   return undefined;
+}
+
+// ─── The R mark ─────────────────────────────────────────────────────────────
+
+/**
+ * The revision readout, one templated sentence with the actor named:
+ * "Korea Customs revised this −1.2% since its mid-Sep 2026 release: first
+ * $1,311.4mn (−$15.7mn) · YoY at that release +52.0%".
+ *  · Fixed millions (formatMnFixed), so the first figure, the change and the
+ *    percentage agree with each other.
+ *  · "At that release", never "first released": for a month before Aug 2026
+ *    the release named is the one the initial load read (EARLIEST_RELEASE_HELD),
+ *    not the month's first, and the board never saw its first YoY.
+ *  · The percentage takes more decimals where one would print a zero, or
+ *    would print a change just over the bar as "1.0%" beside a legend that
+ *    says "more than 1%".
+ *  · A YoY that crossed the flat band by less than its one-decimal print
+ *    (+1.04%, up, now +0.97%, flat) is printed both ways, with the decimals
+ *    that tell them apart, so the clause never repeats the YoY beside it.
+ *  · A change under $0.005mn (only a turn in the YoY marks one) is "a change
+ *    under $0.01mn".
+ * The YoY clause appears only where the month had a YoY to print.
+ */
+export function revisionText(r: Revision): string {
+  const pct = r.pct == null ? "" : `${revisionPct(r.pct)} `;
+  const change = Math.abs(r.delta) < 5_000 ? "a change under $0.01mn" : formatMnFixed(r.delta, true);
+  return `Korea Customs revised this ${pct}since its ${releaseLabel(r.release)} release: first ${formatMnFixed(r.first)} (${change})${yoyClause(r)}`;
+}
+
+/**
+ * "−1.2%" · "+1.04%" (just over the bar) · "−0.04%" · "by less than 0.01%".
+ * A change over the bar (trade.ts `overRevisionBar`, read to
+ * REVISION_PCT_DIGITS decimals) takes the decimals that show it over — never
+ * more than REVISION_PCT_DIGITS, at which it is over by definition; one at or
+ * under it (marked only for a turn in the YoY) prints as it rounds.
+ */
+function revisionPct(p: number): string {
+  const a = Math.abs(p);
+  if (a < 0.00005) return "by less than 0.01%";
+  let digits = a < 0.0005 ? 2 : 1;
+  if (overRevisionBar(p)) while (digits < REVISION_PCT_DIGITS && Number((a * 100).toFixed(digits)) <= REVISION_FLAG * 100) digits += 1;
+  return formatPct(p, digits);
+}
+
+/** " · YoY at that release +52.0%", or both YoYs where one decimal cannot tell them apart. */
+function yoyClause(r: Revision): string {
+  if (r.firstYoY == null) return "";
+  if (r.latestYoY == null || formatPct(r.firstYoY) !== formatPct(r.latestYoY)) return ` · YoY at that release ${formatPct(r.firstYoY)}`;
+  let digits = 2;
+  while (digits < 4 && formatPct(r.firstYoY, digits) === formatPct(r.latestYoY, digits)) digits += 1;
+  return ` · YoY at that release ${formatPct(r.firstYoY, digits)}, now ${formatPct(r.latestYoY, digits)}`;
 }
 
 // ─── Headline ───────────────────────────────────────────────────────────────
@@ -224,7 +280,6 @@ export interface Headline {
   shift: CalendarShift | null;
   /** When shifted: the festival's two months combined, YoY (null until both are out). */
   pair: Delta | null;
-  revised: Revision | null;
 }
 
 /**
@@ -277,7 +332,6 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     t12m: figure(s, periods, i, 12, measure),
     shift,
     pair: measure === "usd" ? pair : null,
-    revised: revisionAt(s, i, 1),
   };
 }
 

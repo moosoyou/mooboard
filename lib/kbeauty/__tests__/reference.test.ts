@@ -31,7 +31,8 @@ import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
-import { EXPORT_GUARDRAILS } from "../trade";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
+import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -384,6 +385,56 @@ describe("About the data", () => {
     expect(read("app/api/cron/kbeauty-trade/route.ts")).toMatch(/trailing 13 months/);
   });
 
+  it("states how Korea Customs releases and revises, the R mark's rule, and why MOTIE's figure differs", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    // The release cadence and the earliest figure held, from the constants the readout uses.
+    expect(customs.cadence).toContain(RELEASE_CADENCE);
+    expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
+    expect(EARLIEST_HELD_NOTE).toBe("For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first.");
+    expect(CYCLE_REREAD_MONTHS).toBe(13);
+    expect(RELEASE_CADENCE).toContain(`re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release`);
+    // MOTIE's 1st-of-month figure: a guardrail, so Method and the Reference Limits read the same words.
+    const motie = "Korea's trade ministry (MOTIE) publishes preliminary export figures on the 1st of each month; the board reads Korea Customs' figures, released around the 15th, which can differ.";
+    expect(EXPORT_GUARDRAILS).toContain(motie);
+    expect(customs.limits).toContain(motie);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/EXPORT_GUARDRAILS\.map\(/);
+    // What is left out: the size bar, where R is set, and the two R marks told apart.
+    expect(customs.leavesOut).toContain(REVISION_RULE);
+    expect(customs.leavesOut).toContain(REVISION_SCOPE);
+    expect(customs.leavesOut).toContain(
+      "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
+    );
+    // The grey R is set where the line says, with the meaning it gives.
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/restated: \{ code: "R", title: "as printed in a later report's comparative column" \}/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>Show the numbers<\/summary>/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>10-year view<\/h2>/);
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/text-text-faint">\{how\.code\}/);
+  });
+
+  it("says 'stored' and 'figure', never 'banked' or 'vintage', about customs figures", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    const revenue = ABOUT_THE_DATA.find((s) => s.id === "revenue")!;
+    const words = [customs.feeds, customs.measures, customs.cadence, ...customs.limits, ...customs.leavesOut, revenue.cadence, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE, ...EXPORT_GUARDRAILS].join(" ");
+    expect(words).not.toMatch(/banked|vintage/i);
+    for (const f of ["components/kbeauty/ExportsPanel.tsx", "components/kbeauty/ExportsSeriesChart.tsx"]) {
+      const src = read(f);
+      for (const old of ["since first banked", "rows banked", "new vintage", "Revised {pctSigned"]) expect(src, `${f}: ${old}`).not.toContain(old);
+    }
+  });
+
+  it("never calls the stored customs figures a 'bank' anywhere in the Reference", () => {
+    for (const src of ABOUT_THE_DATA) {
+      const text = [src.name, src.feeds, src.measures, src.cadence, ...src.limits, ...src.leavesOut].join(" ");
+      // The Bank of Korea is a bank.
+      expect(text, src.id).not.toMatch(/\bbank\b(?! of Korea)/i);
+    }
+    const history = ABOUT_THE_DATA.find((s) => s.id === "history")!;
+    expect(history.cadence).toContain("a comparison needs both its windows among the months the board stores");
+    expect(history.limits).toContain(
+      "A quarter whose windows start before the first customs month the board stores is outside the span and not counted — whether or not the customs figures could be read.",
+    );
+  });
+
   it("states the price cut-off and cache as the code has them", () => {
     const yahoo = ABOUT_THE_DATA.find((s) => s.id === "yahoo")!;
     expect(KRX_CLOSED_BY_KST_MINUTES).toBe(17 * 60);
@@ -481,7 +532,7 @@ describe("About the data", () => {
     expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
     // Never a promise of ten years of comparisons; the extension is not run.
     expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
-    expect(h.cadence).toContain("The bank has not been extended back to January 2015.");
+    expect(h.cadence).toContain("The board's stored customs months have not been extended back to January 2015.");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {

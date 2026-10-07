@@ -22,8 +22,10 @@ import type { TradeCell, TradeRunRow, TradeRunStatus } from "./tradeTypes";
  *     month the probe proved published.
  *  2. Read what the store already holds for the window.
  *  3. Plan (tradePlan.planQueries): World first, then partners in region
- *     order, newest window first — so a run cut short has banked the headline
- *     and the recent end.
+ *     order — so a run cut short has banked the headline. A backfill takes
+ *     each line's newest window first, for the recent end; the monthly
+ *     refresh takes each line's OLDEST first, so a cut never leaves a line's
+ *     new month banked over an unread oldest month (planQueries, ORDER).
  *  4. Call with bounded concurrency behind an ADMISSION budget: a call is
  *     started only while the budget lasts, and one started is allowed to
  *     finish and bank.
