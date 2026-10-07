@@ -315,13 +315,13 @@ describe("companies route — track record (?asOf)", () => {
     store.readTradeVintages.mockImplementation(storeAnswer);
     const before = await (await get("?asOf=2026-10-01")).json();
     expect(before.method).toEqual({
-      from: "2026-10-13",
-      note: "Rebuilt under the method in force from 2026-10-13 (each line weighed by the filed comparison's base period); on 2026-10-01 the board weighed by the latest disclosed mix, so these are not the figures it showed that day.",
+      from: "2026-10-07",
+      note: "Rebuilt under the method in force from 2026-10-07 (each line weighed by the filed comparison's base period); on 2026-10-01 the board weighed by the latest disclosed mix, so these are not the figures it showed that day.",
     });
     // From the change on, nothing to say.
     vi.setSystemTime(new Date("2026-10-20T03:00:00Z"));
     try {
-      expect((await (await get("?asOf=2026-10-13")).json()).method).toEqual({ from: "2026-10-13", note: null });
+      expect((await (await get("?asOf=2026-10-07")).json()).method).toEqual({ from: "2026-10-07", note: null });
     } finally {
       vi.setSystemTime(NOW);
     }

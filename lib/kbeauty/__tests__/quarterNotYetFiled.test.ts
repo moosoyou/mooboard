@@ -65,7 +65,7 @@ const SYNTH_PAYLOAD = payloadOn(
 const by = (p: CompaniesPayload, id: string): CompanyEntry => p.companies.find((c) => c.companyId === id)!;
 
 const METHOD_LEAD =
-  "Method (from 13 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix";
+  "Method (from 7 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix";
 
 describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
   /** [before, after] as printed; null where there was, or is, no cell. */
@@ -150,7 +150,7 @@ describe("the one-time method line once the cards and the board month move on", 
   const through = (to: string, drivers = APR_ON_3Q) => payloadOn(syntheticCells("2025-01", to, GROWTH), drivers);
 
   it("dates its figures to the quarter the board month was in when the change shipped", () => {
-    expect(QUARTER_METHOD_FROM).toBe("2026-10-13");
+    expect(QUARTER_METHOD_FROM).toBe("2026-10-07");
     expect(QUARTER_METHOD_QUARTER).toBe("2026-Q3");
   });
 

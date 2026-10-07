@@ -46,7 +46,7 @@ export const WEAK_LINK_RULE =
  * changed" line (overview.ts `snapshotOf`). SET IT TO THE DAY THE CHANGE SHIPS,
  * in the commit that ships it.
  */
-export const QUARTER_METHOD_FROM = "2026-10-13";
+export const QUARTER_METHOD_FROM = "2026-10-07";
 
 /**
  * The quarter the board month was in on QUARTER_METHOD_FROM ("2026-Q3": Aug

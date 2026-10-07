@@ -422,11 +422,11 @@ describe("About the data", () => {
     // what a past day is rebuilt from (the vintaged bank, the archive, the first disclosure, the register's dates).
     expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");
     expect(rev.cadence).toContain(QUARTER_METHOD_NOTE);
-    expect(QUARTER_METHOD_NOTE).toBe("From 13 Oct 2026, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.");
+    expect(QUARTER_METHOD_NOTE).toBe("From 7 Oct 2026, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.");
     expect(rev.cadence).toContain(
       "Every export figure is kept as a dated vintage, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
         "so the market side of a past day's reading is rebuilt exactly from the vintages, and its lines and weights from the record and the register as they stood that day. " +
-        "A day before 13 Oct 2026 is rebuilt under the current method, not the one then on the board.",
+        "A day before 7 Oct 2026 is rebuilt under the current method, not the one then on the board.",
     );
     expect(COMPANY_DRIVERS.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.firstDisclosure.date))).toBe(true);
     expect(COMPANIES_METHOD).toEqual(expect.arrayContaining([QUARTER_METHOD_NOTE, QUARTER_LIMIT]));
