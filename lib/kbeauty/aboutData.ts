@@ -7,7 +7,8 @@ import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "
 import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
-import { MARKETS } from "./marketplaces";
+import { MARKETS, MARKET_LABEL } from "./marketplaces";
+import { normalizeAlias } from "./attribution";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
@@ -168,6 +169,125 @@ function lateMarkets(): string {
   return parts.length ? listJoin(parts) : "none";
 }
 
+/** "Amazon UK, Germany, France and Spain" — the board's own marketplace labels. */
+function amazonList(ms: string[]): string {
+  return `Amazon ${listJoin(ms.map((m) => (MARKET_LABEL[m] ?? m).replace(/^Amazon /, "")))}`;
+}
+
+/**
+ * "LG H&H's Physiogel rights cover Asia-Pacific and North America (as filed)
+ * …" — one sentence per brand whose rights are split by territory, from the
+ * `BrandOwnership.rights` the matcher reads. It says what the filing
+ * establishes and how the board counts, and no more: who holds the brand
+ * outside the territory is not the board's claim to make (a parallel-imported
+ * Korean pack on amazon.de would still be LG H&H's product), only that a
+ * listing there is not counted.
+ */
+export function territorySentences(): string[] {
+  const all = MARKETS.map((m) => m.marketplace);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of KBEAUTY_COMPANIES) {
+    for (const b of c.brands) {
+      if (!b.rights || seen.has(b.brand)) continue;
+      seen.add(b.brand);
+      const inside = all.filter((m) => b.rights!.markets.includes(m));
+      const outside = all.filter((m) => !b.rights!.markets.includes(m));
+      out.push(
+        `${c.nameEn}'s ${b.brand} rights cover ${b.rights.territory} (as filed), so a ${b.brand} listing counts as a K-brand slot on ${amazonList(inside)} only` +
+          (outside.length ? `; on ${amazonList(outside)} it is not counted.` : "."),
+      );
+    }
+  }
+  return out;
+}
+
+const LATIN = /[a-z]/i;
+/** The script a non-Latin name is written in, as the reader knows it. */
+const scriptOf = (n: string) => (/[가-힣]/.test(n) ? "Korean" : /[ァ-ヺ]/.test(n) ? "Japanese" : "Latin");
+
+/**
+ * The names the matcher is denied (`BrandOwnership.neverMatch`), and how each
+ * of those brands is still read — from the map itself, the way `aliasesFrom`
+ * reads it.
+ *
+ * Stated flatly: a denied name is never matched, anywhere — not "where
+ * ordinary copy writes it", which reads as a judgment made title by title.
+ * The second sentence says what each brand is left with, because a list of
+ * denials alone lets a reader assume the brands are still counted: one left
+ * with only its Korean name is not counted on a listing titled in Latin
+ * script, and some are read only through their product lines. English body
+ * copy: a Korean or Japanese denied name is named by its script, not printed
+ * (the English-labels rule).
+ */
+export function deniedNamesSentence(): string {
+  const listed: string[] = [];
+  const asOther: string[] = [];
+  const byLines: { brand: string; example: string }[] = [];
+  const byName: string[] = [];
+  const scriptOnly = new Map<string, string[]>();
+  const silent: string[] = [];
+  const seen = new Set<string>();
+  for (const c of KBEAUTY_COMPANIES) {
+    for (const b of c.brands) {
+      const denied = b.neverMatch ?? [];
+      if (!denied.length || seen.has(b.brand)) continue;
+      seen.add(b.brand);
+      const own = normalizeAlias(b.brand);
+      const banned = new Set(denied.map(normalizeAlias));
+
+      // What is denied: Latin names as the brand writes them; a Korean or
+      // Japanese one by its script.
+      const scripts = [...new Set(denied.filter((n) => !LATIN.test(n)).map(scriptOf))];
+      const latinDenied = denied.filter((n) => LATIN.test(n));
+      for (const n of latinDenied) {
+        if (normalizeAlias(n) !== own) listed.push(`${b.brand}'s ${n}`);
+        else listed.push(scripts.length ? `${n} (in Latin and ${listJoin(scripts)})` : n);
+      }
+      if (!latinDenied.length) for (const sc of scripts) listed.push(`${b.brand}'s ${sc} name`);
+
+      // What is left to read it by.
+      const readable = [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])].filter(
+        (x): x is string => !!x && !banned.has(normalizeAlias(x)),
+      );
+      const latin = readable.filter((n) => LATIN.test(n));
+      const lines = latin.filter((n) => normalizeAlias(n).startsWith(`${own} `));
+      const others = latin.filter((n) => !lines.includes(n));
+      if (!readable.length) silent.push(b.brand);
+      else if (!banned.has(own)) byName.push(b.brand);
+      else if (others.length) asOther.push(`${b.brand} is read as ${listJoin(others)}`);
+      else if (lines.length) byLines.push({ brand: b.brand, example: lines[0] });
+      else {
+        const key = listJoin([...new Set(readable.map(scriptOf))]).replace(/ and ([^ ]+)$/, " or $1");
+        scriptOnly.set(key, [...(scriptOnly.get(key) ?? []), b.brand]);
+      }
+    }
+  }
+  const one = (xs: unknown[]) => xs.length === 1;
+  const latinReads = [...asOther];
+  if (byLines.length) {
+    const who = byLines.map((x) => x.brand);
+    latinReads.push(
+      `${listJoin(who)} ${one(who) ? "is" : "are"} read only by ${one(who) ? "its" : "their"} product lines (e.g. ${byLines.map((x) => x.example).join(", ")})`,
+    );
+  }
+  if (byName.length) latinReads.push(`${listJoin(byName)} ${one(byName) ? "is" : "are"} read by ${one(byName) ? "its" : "their"} brand ${one(byName) ? "name" : "names"}`);
+  const parts: string[] = [];
+  if (latinReads.length) parts.push(`In Latin script, ${listJoin(latinReads)}`);
+  for (const [script, who] of scriptOnly) {
+    parts.push(
+      `${listJoin(who)} ${one(who) ? "is" : "are"} read only by ${one(who) ? "its" : "their"} ${script} ${one(who) ? "name" : "names"}, so a listing that names ${one(who) ? "it" : "them"} in Latin script alone is not counted`,
+    );
+  }
+  if (silent.length) {
+    parts.push(`${listJoin(silent)} ${one(silent) ? "has" : "have"} no name left to match, so ${one(silent) ? "it is" : "they are"} never counted`);
+  }
+  return (
+    `These names are never matched, because ordinary copy or another company's product can write them too: ${listJoin(listed)}.` +
+    (parts.length ? ` ${parts.join("; ")}.` : "")
+  );
+}
+
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
   `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the untitled-slot means differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
@@ -180,6 +300,8 @@ const AMAZON_LEAVES_OUT: string[] = [
   `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
   `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
   "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the live count is below).",
+  ...territorySentences(),
+  deniedNamesSentence(),
 ];
 
 /** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */

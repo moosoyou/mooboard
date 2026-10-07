@@ -4,10 +4,12 @@ import {
   buildIndex,
   eraCovers,
   expressionOf,
+  exposureOf,
   listedAncestor,
   normalizeBrand,
   readThroughCovers,
   resolveBrand,
+  rightsCover,
   staleCompanies,
   weakestConfidence,
 } from "../bridge";
@@ -558,5 +560,83 @@ describe("inherited IPO state names whose filing it is", () => {
     expect(r.expression).toBe("ipo_pending");
     expect(r.pendingVia?.id).toBe("filer");
     expect(r.confidence).toBe("uncertain");
+  });
+});
+
+/**
+ * TERRITORY. A brand whose rights are split resolves to its owner only on the
+ * marketplaces inside that owner's territory. Without a marketplace the
+ * question is about ownership (the Universe map, a profile), and the era
+ * answers it — those surfaces print the territory beside it.
+ */
+describe("territory-scoped rights", () => {
+  const SPLIT: Company = {
+    id: "splitco",
+    nameKo: "스플릿코",
+    nameEn: "SplitCo",
+    ticker: "333333.KS",
+    listed: true,
+    tier: "brand_owner",
+    confidence: "verified",
+    brands: [
+      {
+        brand: "Regional",
+        confidence: "verified",
+        rights: { markets: ["US", "JP"], territory: "Asia-Pacific and North America", source: "fixture" },
+      },
+    ],
+  };
+  const idx = buildIndex([SPLIT, LISTED]);
+
+  it("resolves inside the territory and nowhere else", () => {
+    expect(resolveBrand(idx, "Regional", "2026-09-20", "US")?.company.id).toBe("splitco");
+    expect(resolveBrand(idx, "Regional", "2026-09-20", "JP")?.tickers).toEqual(["333333.KS"]);
+    for (const m of ["UK", "DE", "FR", "ES"]) expect(resolveBrand(idx, "Regional", "2026-09-20", m), m).toBeNull();
+  });
+
+  it("answers the ownership question when no marketplace is asked", () => {
+    expect(resolveBrand(idx, "Regional", "2026-09-20")?.company.id).toBe("splitco");
+  });
+
+  it("leaves unscoped brands resolving everywhere", () => {
+    for (const m of ["US", "DE", "JP"]) expect(resolveBrand(idx, "AcmeGlow", "2026-09-20", m)?.company.id, m).toBe("acme");
+  });
+
+  it("gives no ticker to a slot outside the territory, whichever gate it came through", () => {
+    const byName = resolveBrand(idx, "Regional", "2026-09-20");
+    expect(exposureOf(byName, "US").ticker).toBe("333333.KS");
+    expect(exposureOf(byName).ticker).toBe("333333.KS");
+    expect(exposureOf(byName, "DE")).toEqual({});
+    expect(exposureOf(resolveBrand(idx, "Regional", "2026-09-20", "DE"), "DE")).toEqual({});
+  });
+
+  it("rightsCover is open for unscoped eras and unknown markets", () => {
+    const o = SPLIT.brands[0];
+    expect(rightsCover(o, "US")).toBe(true);
+    expect(rightsCover(o, "DE")).toBe(false);
+    expect(rightsCover(o)).toBe(true);
+    expect(rightsCover(LISTED.brands[0], "DE")).toBe(true);
+  });
+});
+
+describe("territory against the live map", () => {
+  const idx = buildIndex(KBEAUTY_COMPANIES);
+
+  it("credits Physiogel to LG H&H on US and JP only", () => {
+    for (const m of ["US", "JP"]) {
+      const r = resolveBrand(idx, "Physiogel", "2026-10-07", m)!;
+      expect(r.company.id, m).toBe("lg-hnh");
+      expect(exposureOf(r, m).ticker, m).toBe("051900.KS");
+    }
+    for (const m of ["UK", "DE", "FR", "ES"]) {
+      expect(resolveBrand(idx, "Physiogel", "2026-10-07", m), m).toBeNull();
+      expect(exposureOf(resolveBrand(idx, "Physiogel", "2026-10-07"), m), m).toEqual({});
+    }
+  });
+
+  it("still names LG H&H as Physiogel's owner on the map, with the territory", () => {
+    const r = resolveBrand(idx, "Physiogel", "2026-10-07")!;
+    expect(r.company.id).toBe("lg-hnh");
+    expect(r.ownership.rights?.territory).toBe("Asia-Pacific and North America");
   });
 });

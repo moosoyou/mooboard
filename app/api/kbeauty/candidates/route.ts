@@ -44,7 +44,11 @@ function parseDays(raw: string | null): number {
  */
 export async function GET(req: NextRequest) {
   const days = parseDays(req.nextUrl.searchParams.get("days"));
-  const aliases = aliasesFrom(KBEAUTY_COMPANIES);
+  // Territory scope stripped ON PURPOSE. The queue asks "has the map decided
+  // this name?", not "is this listing a K-brand here?". A Physiogel listing on
+  // amazon.de is a decided name — LG H&H's rights stop at Asia-Pacific and
+  // North America — so it is known, not a brand awaiting triage.
+  const aliases = aliasesFrom(KBEAUTY_COMPANIES).map(({ markets: _territory, ...a }) => a);
   try {
     const slots = await getCandidateWindow(days);
     const report = rankCandidates(

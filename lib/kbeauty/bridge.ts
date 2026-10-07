@@ -75,6 +75,24 @@ export function eraCovers(o: BrandOwnership, asOf: string): boolean {
 }
 
 /**
+ * Does this era's owner hold the brand on this marketplace?
+ *
+ * No market = the question is about ownership, not about a shelf slot (the
+ * Universe map, a profile, the distributor ranking), and the era answers it
+ * whatever its territory. Those surfaces do not print the territory beside
+ * the owner: it is in the brand's `note` (the map chip's hover text), in the
+ * same filed words as `rights.territory`, and in Reference › About the data. A
+ * shelf slot always has a market, and the matcher has already declined to
+ * attribute one read outside the territory (`attribution.ts`) — this check is
+ * the same rule at the second gate, so a caller that resolves a brand for a
+ * slot by name alone still cannot land it on the wrong owner.
+ */
+export function rightsCover(o: BrandOwnership, market?: string): boolean {
+  if (!o.rights || market == null) return true;
+  return o.rights.markets.includes(market);
+}
+
+/**
  * Does this read-through apply to THIS brand on THIS date?
  *
  * A read-through is stored on the brand OWNER, so without a filter it fans out
@@ -225,16 +243,21 @@ export function buildIndex(companies: Company[]): UniverseIndex {
  * Resolve a brand as of a date. Returns null when the brand is unknown OR when
  * no ownership era covers the date — both mean "we cannot say", and the caller
  * must render that rather than fall back to a current-day guess.
+ *
+ * `market` (a `MARKETS` code) is the marketplace a shelf slot was read on.
+ * Given one, an era whose owner holds the brand only elsewhere does not
+ * resolve (`rightsCover`): Physiogel on amazon.de is not LG H&H's.
  */
 export function resolveBrand(
   index: UniverseIndex,
   brand: string,
   asOf: string,
+  market?: string,
 ): BrandResolution | null {
   const candidates = index.byBrand.get(normalizeBrand(brand));
   if (!candidates?.length) return null;
 
-  const inEra = candidates.filter((c) => eraCovers(c.ownership, asOf));
+  const inEra = candidates.filter((c) => eraCovers(c.ownership, asOf) && rightsCover(c.ownership, market));
   if (!inEra.length) return null;
   // Overlapping eras are a data error; prefer the best-evidenced one and let
   // the universe test suite catch the overlap rather than silently averaging.
@@ -329,12 +352,21 @@ export function resolveBrand(
  *
  * Returning `via` alongside is the point: the ticker must never imply that the
  * brand's own owner is the listed entity.
+ *
+ * `market`, when the ticker is for a shelf slot: a resolution made by name
+ * alone (no market) still carries the owner's territory, and a slot read
+ * outside it gets no ticker — 051900.KS is never printed beside a European
+ * Physiogel listing, whichever gate the caller came through.
  */
-export function exposureOf(res: BrandResolution | null | undefined): {
+export function exposureOf(
+  res: BrandResolution | null | undefined,
+  market?: string,
+): {
   ticker?: string;
   via?: Company;
 } {
   if (!res) return {};
+  if (!rightsCover(res.ownership, market)) return {};
   if (res.company.listed && res.company.ticker) return { ticker: res.company.ticker };
   if (res.via?.ticker) return { ticker: res.via.ticker, via: res.via };
   return {};

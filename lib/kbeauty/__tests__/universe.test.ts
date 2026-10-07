@@ -1035,3 +1035,81 @@ describe("listing state is declared, and the prose agrees with it", () => {
     }
   });
 });
+
+/**
+ * TERRITORY-SCOPED RIGHTS (2026-10-07). The alias table is flattened across
+ * eras with no date, so a brand's territory must be the same on every era of
+ * it: an unscoped era would let the name match everywhere again.
+ */
+describe("brand rights split by territory", () => {
+  const scoped = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.rights).map((b) => ({ c, b })));
+
+  it("is declared for Physiogel alone, on US and JP", () => {
+    expect(scoped.map(({ c, b }) => `${c.id}/${b.brand}`)).toEqual(["lg-hnh/Physiogel"]);
+    const r = scoped[0].b.rights!;
+    expect([...r.markets]).toEqual(["US", "JP"]);
+    expect(r.territory).toBe("Asia-Pacific and North America");
+    expect(r.source).toMatch(/20200814000577/);
+    expect(r.elsewhere).toMatch(/Klinge Pharma/);
+    expect(r.elsewhere).toMatch(/Aristo Pharma/);
+  });
+
+  it("scopes every era of a scoped brand the same way", () => {
+    for (const { b } of scoped) {
+      const eras = KBEAUTY_COMPANIES.flatMap((c) => c.brands).filter(
+        (x) => normalizeBrand(x.brand) === normalizeBrand(b.brand),
+      );
+      for (const e of eras) expect(e.rights?.markets, `${e.brand} ${e.from ?? ""}`).toEqual(b.rights!.markets);
+    }
+  });
+
+  /**
+   * ONE WORDING, AS FILED. The territory reaches the reader twice — Reference ›
+   * About the data prints `rights.territory`, and the map chip's hover text
+   * prints the brand's note — and the note used to say "Asia + North America"
+   * (the press release's shorter form) beside a Reference line saying
+   * "Asia-Pacific and North America".
+   */
+  it("states the territory in one wording, the filed one, in the note as in the rights", () => {
+    for (const { b } of scoped) expect(b.note, b.brand).toContain(b.rights!.territory);
+    const physiogel = scoped.find(({ b }) => b.brand === "Physiogel")!.b;
+    expect(physiogel.note).toMatch(/^Asia-Pacific and North America rights only \(as filed\)/);
+    for (const text of [physiogel.note!, physiogel.rights!.territory]) {
+      expect(text).not.toMatch(/Asia \+ North America|\bAsia and North America/);
+    }
+  });
+
+  it("states a territory and a source for every scope", () => {
+    for (const { b } of scoped) {
+      expect(b.rights!.markets.length, b.brand).toBeGreaterThan(0);
+      expect(b.rights!.territory, b.brand).not.toBe("");
+      expect(b.rights!.source, b.brand).not.toBe("");
+    }
+  });
+});
+
+/**
+ * The matcher's denied names, pinned so the list stays deliberate: every entry
+ * here is a real name of the brand, kept on record, that ordinary copy or
+ * another company's product also writes. Adding one is a decision; so is
+ * removing one.
+ */
+describe("denied names", () => {
+  it("are exactly these", () => {
+    const denied = KBEAUTY_COMPANIES.flatMap((c) => c.brands.flatMap((b) => (b.neverMatch ?? []).map((n) => `${b.brand}: ${n}`))).sort();
+    expect(denied).toEqual([
+      "AMUSE: AMUSE",
+      "B_LAB: B_LAB",
+      "Beyond: Beyond",
+      "Free Moment: Free Moment",
+      "Happy Bath: Happy Bath",
+      "It's Skin: It's Skin",
+      "LUNA: LUNA",
+      "LUNA: 루나",
+      "NDY: NDY",
+      "Real Barrier: Real Barrier",
+      "Skinfood: Skinfood",
+      "TORRIDEN: Dive-In",
+    ]);
+  });
+});
