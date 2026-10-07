@@ -25,6 +25,14 @@ import type { Period } from "./tradePeriods";
  * are at least IMPORT_CALL_GAP_MS apart. A throttling answer (429, 403, 503)
  * stops that source at once — nothing is retried around it.
  *
+ * EACH SOURCE ON ITS OWN. A call that never gets an answer — DNS, a reset, a
+ * refused connection, the timeout — is that source's `error`, named in its run
+ * row with the reason; it stops that source (the next call to the same host
+ * would most likely fail the same way, and each timeout costs the cron 90 s)
+ * and never the other. So a refresh never rejects over the network: Japan's
+ * failure still lets the EU-27 be read, and the EU-27's failure still leaves
+ * Japan's banked files named in Japan's row.
+ *
  * WHAT IS WRITTEN. kb_import_obs keeps the LATEST value per (source, reporter,
  * partner, hs, period). For every month a file publishes, the writer compares
  * the file with the bank and upserts only what differs: a new or changed
@@ -81,11 +89,30 @@ export interface FetchAnswer {
 
 export type FetchText = (url: string) => Promise<FetchAnswer>;
 
+/** How long one call may take, answer and body: Comext's ~1 MB answer takes ~15 s. */
+export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
+
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
 export const defaultFetchText: FetchText = async (url) => {
-  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(90_000) });
+  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS) });
   return { status: res.status, text: await res.text() };
 };
+
+/**
+ * Why a call got no answer, in a few words for the run row: "timed out",
+ * "fetch failed (ECONNRESET)", "getaddrinfo ENOTFOUND www.e-stat.go.jp".
+ * Node's fetch throws a bare "fetch failed" and keeps the reason in `cause`.
+ */
+export function failureReason(e: unknown): string {
+  const name = typeof e === "object" && e != null && "name" in e ? String((e as { name: unknown }).name) : "";
+  if (name === "TimeoutError") return "timed out";
+  if (name === "AbortError") return "aborted";
+  const message = e instanceof Error ? e.message : typeof e === "object" && e != null && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  const cause = typeof e === "object" && e != null && "cause" in e ? (e as { cause: unknown }).cause : null;
+  const code = typeof cause === "object" && cause != null && "code" in cause ? String((cause as { code: unknown }).code) : null;
+  const text = code && !message.includes(code) ? `${message} (${code})` : message || "no answer";
+  return text.length > 160 ? `${text.slice(0, 157)}…` : text;
+}
 
 export interface ImportRefreshOptions {
   store: ImportStore;
@@ -99,6 +126,12 @@ export interface ImportRefreshOptions {
   force?: boolean;
   /** Stop after this many calls. */
   maxCalls?: number;
+  /**
+   * Every file's planned writes — what differs from the bank — whether or not
+   * they are written: the backfill's --dry builds "the bank as it would be"
+   * from these, since a dry run writes nothing.
+   */
+  onPlan?: (rows: ImportObsRow[]) => void;
   fetchText?: FetchText;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -107,13 +140,20 @@ export interface ImportRefreshOptions {
 export interface ImportSourceSummary extends ImportRunRow {
   /** Rows compared but already banked as they are. */
   unchanged: number;
+  /** Rows that differ from the bank: written (`upserted`), or with dry, the rows that would be. */
+  toWrite: number;
 }
 
 export interface ImportRefreshSummary {
   sources: ImportSourceSummary[];
   calls: number;
+  /** Rows written — always 0 with dry. */
   upserted: number;
+  /** Rows that differ from the bank, written or (dry) not. */
+  toWrite: number;
   dry: boolean;
+  /** Run rows written (one per source read) — 0 with dry, and 0 when the store could record nothing. */
+  runsRecorded: number;
   /** A store failure — the run could not bank or log. */
   storeError?: string;
 }
@@ -188,10 +228,15 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
   const maxCalls = opts.maxCalls ?? Infinity;
   let calls = 0;
   const lastCall = new Map<string, number>();
-  const summary: ImportRefreshSummary = { sources: [], calls: 0, upserted: 0, dry };
+  const summary: ImportRefreshSummary = { sources: [], calls: 0, upserted: 0, toWrite: 0, dry, runsRecorded: 0 };
 
-  /** One polite call: the per-host gap, the call cap, and throttling named. */
-  const call = async (url: string): Promise<FetchAnswer | { capped: true }> => {
+  /**
+   * One polite call: the per-host gap and the call cap. A call that gets no
+   * answer at all (DNS, reset, refused, timeout) comes back as `unreached`
+   * with its reason — never as a throw — so the caller can name it and stop
+   * only its own source.
+   */
+  const call = async (url: string): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
     if (calls >= maxCalls) return { capped: true };
     const host = new URL(url).host;
     const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - Date.now();
@@ -199,6 +244,10 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     calls++;
     try {
       return await fetchText(url);
+    } catch (e) {
+      const reason = failureReason(e);
+      log(`${host}: no answer — ${reason}`);
+      return { unreached: reason };
     } finally {
       lastCall.set(host, Date.now());
     }
@@ -216,84 +265,104 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     const have = await opts.store.readMonths({ source, reporter, periods: published });
     const plan = planImportWrites({ source, reporter, hs: "3304", currency }, cells, published, have);
     if (!dry && plan.rows.length) await opts.store.upsertObs(plan.rows);
+    if (plan.rows.length) opts.onPlan?.(plan.rows);
     return plan;
   };
 
+  const newRun = (source: ImportSourceId): ImportSourceSummary => ({ source, status: "up_to_date", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null, unchanged: 0, toWrite: 0 });
+
   /* ── Japan ── */
   if (opts.jpYears.length) {
-    const run: ImportSourceSummary = { source: "estat", status: "up_to_date", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null, unchanged: 0 };
+    const run = newRun("estat");
     const notes: string[] = [];
     const outcomes: YearOutcome[] = [];
     const start = calls;
-    for (const year of opts.jpYears) {
-      const listing = await call(estatListingUrl(year));
-      if ("capped" in listing) {
-        outcomes.push("capped");
-        notes.push(`${year}: call cap reached`);
-        break;
+    try {
+      for (const year of opts.jpYears) {
+        const listing = await call(estatListingUrl(year));
+        if ("capped" in listing) {
+          outcomes.push("capped");
+          notes.push(`${year}: call cap reached`);
+          break;
+        }
+        if ("unreached" in listing) {
+          outcomes.push("error");
+          notes.push(`${year}: listing not reached (${listing.unreached}) — stopped`);
+          break;
+        }
+        if (THROTTLED.has(listing.status)) {
+          outcomes.push("throttled");
+          notes.push(`${year}: listing answered HTTP ${listing.status} — stopped`);
+          break;
+        }
+        if (listing.status !== 200) {
+          outcomes.push("error");
+          notes.push(`${year}: listing answered HTTP ${listing.status}`);
+          continue;
+        }
+        const file = pickEstatFile(parseEstatListing(listing.text));
+        if (!file) {
+          outcomes.push("not_published");
+          notes.push(`${year}: no Section VI import file listed yet`);
+          continue;
+        }
+        const key = `${year}:${file.statInfId}@${file.updated ?? "?"}`;
+        if (banked.has(key) && !opts.force) {
+          outcomes.push("skipped");
+          notes.push(`${year}: unchanged (${file.statInfId})`);
+          log(`estat ${year}: ${key} already banked — skipped`);
+          continue;
+        }
+        const answer = await call(estatFileUrl(file.statInfId));
+        if ("capped" in answer) {
+          outcomes.push("capped");
+          notes.push(`${year}: call cap reached`);
+          break;
+        }
+        if ("unreached" in answer) {
+          outcomes.push("error");
+          notes.push(`${year}: file ${file.statInfId} not reached (${answer.unreached}) — stopped`);
+          break;
+        }
+        if (THROTTLED.has(answer.status)) {
+          outcomes.push("throttled");
+          notes.push(`${year}: file answered HTTP ${answer.status} — stopped`);
+          break;
+        }
+        if (answer.status !== 200) {
+          outcomes.push("error");
+          notes.push(`${year}: file answered HTTP ${answer.status}`);
+          continue;
+        }
+        const parsed = parseEstatCsv(answer.text, year);
+        if (!parsed.ok) {
+          outcomes.push("layout_changed");
+          notes.push(`${year} (${file.statInfId}): ${parsed.reason}`);
+          log(`estat ${year}: layout changed — ${parsed.reason}`);
+          continue;
+        }
+        try {
+          const plan = await bank("estat", "JP", "JPY", parsed.cells, parsed.published);
+          run.upserted += dry ? 0 : plan.rows.length;
+          run.toWrite += plan.rows.length;
+          run.unchanged += plan.unchanged;
+          run.files.push(key);
+          outcomes.push("ok");
+          const newest = parsed.published[parsed.published.length - 1] ?? null;
+          if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
+          notes.push(`${year}: ${parsed.published.length} months, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
+          log(`estat ${year}: ${file.title} — ${parsed.published.length} months, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
+        } catch (e) {
+          summary.storeError = e instanceof Error ? e.message : String(e);
+          outcomes.push("error");
+          notes.push(`${year}: store — ${summary.storeError}`);
+          break;
+        }
       }
-      if (THROTTLED.has(listing.status)) {
-        outcomes.push("throttled");
-        notes.push(`${year}: listing answered HTTP ${listing.status} — stopped`);
-        break;
-      }
-      if (listing.status !== 200) {
-        outcomes.push("error");
-        notes.push(`${year}: listing answered HTTP ${listing.status}`);
-        continue;
-      }
-      const file = pickEstatFile(parseEstatListing(listing.text));
-      if (!file) {
-        outcomes.push("not_published");
-        notes.push(`${year}: no Section VI import file listed yet`);
-        continue;
-      }
-      const key = `${year}:${file.statInfId}@${file.updated ?? "?"}`;
-      if (banked.has(key) && !opts.force) {
-        outcomes.push("skipped");
-        notes.push(`${year}: unchanged (${file.statInfId})`);
-        log(`estat ${year}: ${key} already banked — skipped`);
-        continue;
-      }
-      const answer = await call(estatFileUrl(file.statInfId));
-      if ("capped" in answer) {
-        outcomes.push("capped");
-        notes.push(`${year}: call cap reached`);
-        break;
-      }
-      if (THROTTLED.has(answer.status)) {
-        outcomes.push("throttled");
-        notes.push(`${year}: file answered HTTP ${answer.status} — stopped`);
-        break;
-      }
-      if (answer.status !== 200) {
-        outcomes.push("error");
-        notes.push(`${year}: file answered HTTP ${answer.status}`);
-        continue;
-      }
-      const parsed = parseEstatCsv(answer.text, year);
-      if (!parsed.ok) {
-        outcomes.push("layout_changed");
-        notes.push(`${year} (${file.statInfId}): ${parsed.reason}`);
-        log(`estat ${year}: layout changed — ${parsed.reason}`);
-        continue;
-      }
-      try {
-        const plan = await bank("estat", "JP", "JPY", parsed.cells, parsed.published);
-        run.upserted += dry ? 0 : plan.rows.length;
-        run.unchanged += plan.unchanged;
-        run.files.push(key);
-        outcomes.push("ok");
-        const newest = parsed.published[parsed.published.length - 1] ?? null;
-        if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
-        notes.push(`${year}: ${parsed.published.length} months, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
-        log(`estat ${year}: ${file.title} — ${parsed.published.length} months, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
-      } catch (e) {
-        summary.storeError = e instanceof Error ? e.message : String(e);
-        outcomes.push("error");
-        notes.push(`${year}: store — ${summary.storeError}`);
-        break;
-      }
+    } catch (e) {
+      // Anything else (a parser meeting what it never expected): this source's error, never the run's.
+      outcomes.push("error");
+      notes.push(`stopped — ${failureReason(e)}`);
     }
     run.status = yearsStatus(outcomes);
     run.calls = calls - start;
@@ -303,40 +372,49 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
 
   /* ── EU-27 ── */
   if (opts.eu && !summary.storeError) {
-    const run: ImportSourceSummary = { source: "comext", status: "ok", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null, unchanged: 0 };
+    const run = newRun("comext");
     const start = calls;
-    const answer = await call(comextUrl(COMEXT_FROM));
-    if ("capped" in answer) {
-      run.status = "partial";
-      run.note = "call cap reached";
-    } else if (THROTTLED.has(answer.status)) {
-      run.status = "throttled";
-      run.note = `Comext answered HTTP ${answer.status} — stopped`;
-    } else if (answer.status !== 200) {
-      run.status = "error";
-      run.note = `Comext answered HTTP ${answer.status}`;
-    } else {
-      const parsed = parseComextCsv(answer.text);
-      if (!parsed.ok) {
-        run.status = "layout_changed";
-        run.note = parsed.reason;
-        log(`comext: layout changed — ${parsed.reason}`);
+    try {
+      const answer = await call(comextUrl(COMEXT_FROM));
+      if ("capped" in answer) {
+        run.status = "partial";
+        run.note = "call cap reached";
+      } else if ("unreached" in answer) {
+        run.status = "error";
+        run.note = `Comext not reached (${answer.unreached})`;
+      } else if (THROTTLED.has(answer.status)) {
+        run.status = "throttled";
+        run.note = `Comext answered HTTP ${answer.status} — stopped`;
+      } else if (answer.status !== 200) {
+        run.status = "error";
+        run.note = `Comext answered HTTP ${answer.status}`;
       } else {
-        try {
-          const plan = await bank("comext", "EU27", "EUR", parsed.cells, parsed.published);
-          run.upserted = dry ? 0 : plan.rows.length;
-          run.unchanged = plan.unchanged;
-          run.files.push(`comext@${parsed.lastUpdate ?? "?"}`);
-          run.newestPeriod = parsed.published[parsed.published.length - 1] ?? null;
-          run.status = plan.rows.length ? "ok" : "up_to_date";
-          run.note = `${parsed.published.length} months from ${parsed.published[0]}, ${plan.rows.length} to write, ${plan.unchanged} unchanged`;
-          log(`comext: ${run.note}${dry ? " (dry)" : ""}`);
-        } catch (e) {
-          summary.storeError = e instanceof Error ? e.message : String(e);
-          run.status = "error";
-          run.note = `store — ${summary.storeError}`;
+        const parsed = parseComextCsv(answer.text);
+        if (!parsed.ok) {
+          run.status = "layout_changed";
+          run.note = parsed.reason;
+          log(`comext: layout changed — ${parsed.reason}`);
+        } else {
+          try {
+            const plan = await bank("comext", "EU27", "EUR", parsed.cells, parsed.published);
+            run.upserted = dry ? 0 : plan.rows.length;
+            run.toWrite = plan.rows.length;
+            run.unchanged = plan.unchanged;
+            run.files.push(`comext@${parsed.lastUpdate ?? "?"}`);
+            run.newestPeriod = parsed.published[parsed.published.length - 1] ?? null;
+            run.status = plan.rows.length ? "ok" : "up_to_date";
+            run.note = `${parsed.published.length} months from ${parsed.published[0]}, ${plan.rows.length} to write, ${plan.unchanged} unchanged`;
+            log(`comext: ${run.note}${dry ? " (dry)" : ""}`);
+          } catch (e) {
+            summary.storeError = e instanceof Error ? e.message : String(e);
+            run.status = "error";
+            run.note = `store — ${summary.storeError}`;
+          }
         }
       }
+    } catch (e) {
+      run.status = "error";
+      run.note = `stopped — ${failureReason(e)}`;
     }
     run.calls = calls - start;
     summary.sources.push(run);
@@ -344,10 +422,12 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
 
   summary.calls = calls;
   summary.upserted = summary.sources.reduce((a, s) => a + s.upserted, 0);
+  summary.toWrite = summary.sources.reduce((a, s) => a + s.toWrite, 0);
   if (!dry) {
     for (const s of summary.sources) {
       try {
         await opts.store.putRun({ source: s.source, status: s.status, newestPeriod: s.newestPeriod, calls: s.calls, files: s.files, upserted: s.upserted, note: s.note });
+        summary.runsRecorded++;
       } catch (e) {
         summary.storeError ??= e instanceof Error ? e.message : String(e);
       }

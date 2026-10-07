@@ -414,9 +414,11 @@ describe("About the data", () => {
     const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
     expect(imports.feeds).toBe("Exports — Share of imports");
     const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
-    // 12:00 UTC = 21:00 KST, on the 1st, 8th and 15th.
-    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15 * *");
-    expect(imports.cadence).toContain("1st, 8th and 15th at 21:00 KST");
+    // 12:00 UTC = 21:00 KST, on the 1st, 8th, 15th and 22nd.
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15,22 * *");
+    expect(imports.cadence).toContain("weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST");
+    // A market with no complete year is text only: the omission is listed once, here.
+    expect(imports.leavesOut.join(" ")).toContain("a market with no complete calendar year has no chart");
     expect(IMPORTS_CACHE_CONTROL).toContain("s-maxage=21600");
     expect(IMPORTS_CACHE_CONTROL).toContain("stale-while-revalidate=86400");
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");

@@ -282,7 +282,8 @@ export function changeText(latest: { korea: number }, prior: { end: Period; kore
 /**
  * The streak sentence, from the calendar-year ranks — only when Korea is 1st
  * (alone) in the latest window:
- *  · 1st in every drawn year: "Largest every year since 2015."
+ *  · 1st in every year since the market's first like-for-like year `first`:
+ *    "Largest every year since 2015."
  *  · 1st from Y to the latest year, Y > the first: "Largest every year since
  *    2021 (2nd in 2020, behind France)." — "since 2025 (4th in 2024)." when Y
  *    is the latest year itself; the leader is named only when Korea was 2nd.
@@ -291,25 +292,42 @@ export function changeText(latest: { korea: number }, prior: { end: Period; kore
  * ONLY OVER YEARS THAT ARE DRAWN. A calendar year with a month not banked is
  * not drawn, so its rank is unknown: a run never steps over it (the walk-back
  * goes through consecutive calendar years only, and a run that reaches a
- * missing year has no known start, so there is no sentence), and when the
- * newest complete year `through` is not drawn there is no sentence at all.
+ * missing year has no known start, so there is no sentence). That holds at the
+ * left end too: a run back to the oldest drawn year is "every year since" it
+ * only when that year is `first` — a bank that starts later (a backfill not yet
+ * complete) has missing years before it, so there is no sentence. And when
+ * the newest complete year `through` is not drawn there is no sentence at all.
+ *
+ * `first`: the first calendar year the latest like-for-like segment can hold
+ * whole — the market's first like-for-like year, or the first after a break.
  */
-export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, through?: number): string | null {
+export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, bounds: { first: number; through?: number }): string | null {
   const ys = years.filter((y) => y.segment === years[years.length - 1]?.segment);
   if (!ys.length) return null;
   const last = ys[ys.length - 1];
-  if (through != null && periodYear(last.end) !== through) return null;
+  if (bounds.through != null && periodYear(last.end) !== bounds.through) return null;
   const isFirst = (p: ImportPoint) => p.rank.n === 1 && !p.rank.joint.length;
   const behind = (p: ImportPoint) => (p.rank.n === 2 && !p.rank.joint.length && leaderOf(p) ? `, behind ${leaderOf(p)}` : "");
   const follows = (a: ImportPoint, b: ImportPoint) => periodYear(b.end) - periodYear(a.end) === 1;
   if (!isFirst(last)) return `${ordinal(last.rank.n)}${last.rank.joint.length ? " (joint)" : ""} in ${last.label}${behind(last)}.`;
   let k = ys.length - 1;
   while (k > 0 && follows(ys[k - 1], ys[k]) && isFirst(ys[k - 1])) k--;
-  if (k === 0) return `Largest every year since ${ys[0].label}.`;
+  if (k === 0) return periodYear(ys[0].end) === bounds.first ? `Largest every year since ${ys[0].label}.` : null;
   const before = ys[k - 1];
   if (!follows(before, ys[k])) return null;
   const head = k === ys.length - 1 ? `Largest since ${ys[k].label}` : `Largest every year since ${ys[k].label}`;
   return `${head} (${ordinal(before.rank.n)}${before.rank.joint.length ? " (joint)" : ""} in ${before.label}${behind(before)}).`;
+}
+
+/**
+ * The first calendar year a like-for-like segment holds whole: the segment
+ * starts at the market's first like-for-like month or at a declared break,
+ * whichever is later — that year when it starts in January, else the next.
+ */
+export function firstWholeYear(decl: MarketDecl, segment: number): number {
+  const breaks = [...IMPORT_BREAKS].sort();
+  const start = segment > 0 && breaks[segment - 1] > decl.from ? breaks[segment - 1] : decl.from;
+  return periodMonth(start) === 1 ? periodYear(start) : periodYear(start) + 1;
 }
 
 function point(decl: MarketDecl, s: Shares, others: string[], label: string, end: Period): ImportPoint {
@@ -370,7 +388,8 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   if (latest.rank.n === 1 && !latest.rank.joint.length) {
     // The newest calendar year the latest window can follow: its own year when it ends in December.
     const through = periodMonth(latestEnd) === 12 ? periodYear(latestEnd) : periodYear(latestEnd) - 1;
-    const s = streakText(years, (p) => leaders.get(p.label) ?? null, through);
+    const first = years.length ? firstWholeYear(decl, years[years.length - 1].segment) : periodYear(decl.from);
+    const s = streakText(years, (p) => leaders.get(p.label) ?? null, { first, through });
     if (s) readsAs.push(s);
   }
   // A share rises when Korea's imports grow faster than the rest's — or fall less: the sentence holds in a shrinking market too.

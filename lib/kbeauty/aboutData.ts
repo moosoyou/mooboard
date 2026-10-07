@@ -229,7 +229,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
-      "The board checks on the 1st, 8th and 15th at 21:00 KST; a re-statement replaces the banked value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
+      "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the banked value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
       "A share of imports, not of the market: goods made in Japan, or in the EU, are not in the denominator.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
@@ -243,7 +243,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Hong Kong: a re-export hub.",
       "China: no compliant automated source.",
       "Taiwan and ASEAN: no keyless source by product and country.",
-      "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn.",
+      "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
     ],
   },

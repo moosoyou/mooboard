@@ -3,7 +3,8 @@ import { NextRequest } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePolicy";
-import { importFixtureRows } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import type { ImportObsRow, ImportRunRow } from "../importRefresh";
 import { IMPORT_FIXTURE_BANNER } from "../importShare";
 
 /**
@@ -15,7 +16,7 @@ const store = vi.hoisted(() => ({
   readAllImportObs: vi.fn(),
   importTablesReady: vi.fn(),
   importStoreNotProvisioned: (m: string) => /not configured|not provisioned|does not exist|schema cache|42P01/i.test(m),
-  supabaseImportStore: {},
+  supabaseImportStore: {} as Record<string, unknown>,
 }));
 vi.mock("@/lib/kbeauty/importStore.supabase", () => store);
 const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026] }));
@@ -25,6 +26,7 @@ const ENV = { ...process.env };
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   for (const f of [store.readAllImportObs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
+  for (const k of Object.keys(store.supabaseImportStore)) delete store.supabaseImportStore[k];
   delete process.env.KB_IMPORTS_FIXTURE;
   process.env.CRON_SECRET = "s3cret";
 });
@@ -135,6 +137,68 @@ describe("cron", () => {
     expect(refresh.runImportRefresh.mock.calls.at(-1)![0].dry).toBe(true);
   });
 
+  describe("a source that cannot be reached (the real refresh, the network stubbed)", () => {
+    /** The real refresh against an in-memory store, through the route; `fetch` answers per host or throws. */
+    async function runReal(byHost: Record<string, () => Promise<Response>>) {
+      const real = await vi.importActual<typeof import("@/lib/kbeauty/importRefresh")>("@/lib/kbeauty/importRefresh");
+      const runs: ImportRunRow[] = [];
+      const obs: ImportObsRow[] = [];
+      Object.assign(store.supabaseImportStore, {
+        readMonths: async () => [],
+        readRuns: async () => runs,
+        upsertObs: async (rows: ImportObsRow[]) => void obs.push(...rows),
+        putRun: async (r: ImportRunRow) => void runs.unshift(r),
+      });
+      store.importTablesReady.mockResolvedValue(true);
+      refresh.runImportRefresh.mockImplementation(real.runImportRefresh);
+      const hosts: string[] = [];
+      globalThis.fetch = (async (url: string) => {
+        const host = new URL(url).host;
+        hosts.push(host);
+        return byHost[host]();
+      }) as unknown as typeof fetch;
+      const res = await cron();
+      return { res, body: await res.json(), runs, obs, hosts };
+    }
+    const reset = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }));
+    const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    const comext = () => Promise.resolve(new Response(readImportFixture(COMEXT_FIXTURE), { status: 200 }));
+
+    it("e-Stat reset: the EU-27 is still read and banked, both run rows are written, and the cron answers 200 JSON", async () => {
+      const { res, body, runs, obs, hosts } = await runReal({ "www.e-stat.go.jp": reset, "ec.europa.eu": comext });
+      expect(hosts).toEqual(["www.e-stat.go.jp", "ec.europa.eu"]);
+      expect(res.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.sources.map((x: { source: string; status: string }) => [x.source, x.status])).toEqual([
+        ["estat", "error"],
+        ["comext", "ok"],
+      ]);
+      expect(body.sources[0].note).toContain("not reached (fetch failed (ECONNRESET))");
+      expect(runs.map((r) => [r.source, r.status])).toEqual([
+        ["comext", "ok"],
+        ["estat", "error"],
+      ]);
+      expect(obs.length).toBeGreaterThan(0);
+    });
+
+    it("both unreachable: each failure recorded in its own run row, and a structured 502 — nothing new could be recorded", async () => {
+      const { res, body, runs } = await runReal({ "www.e-stat.go.jp": timeout, "ec.europa.eu": reset });
+      expect(res.status).toBe(502);
+      expect(body.ok).toBe(false);
+      expect(body.sources.map((x: { status: string }) => x.status)).toEqual(["error", "error"]);
+      expect(runs).toHaveLength(2);
+      expect(body.runsRecorded).toBe(2);
+    });
+
+    it("anything the refresh throws still answers JSON, never a bare 500", async () => {
+      store.importTablesReady.mockResolvedValue(true);
+      refresh.runImportRefresh.mockRejectedValue(new Error("boom"));
+      const res = await cron();
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ ok: false, dry: false, status: "error", note: "boom" });
+    });
+  });
+
   it("tells a store that is not set up from a store that is down (the real matcher)", async () => {
     const real = await vi.importActual<typeof import("@/lib/kbeauty/importStore.supabase")>("@/lib/kbeauty/importStore.supabase");
     expect(real.importStoreNotProvisioned('relation "public.kb_import_obs" does not exist')).toBe(true);
@@ -144,8 +208,26 @@ describe("cron", () => {
     expect(real.importStoreNotProvisioned("permission denied for table kb_import_obs")).toBe(false);
   });
 
-  it("is scheduled weekly from the 1st to the 21st, in the evening after Comext's mid-month release", () => {
+  it("is scheduled so a mid-month Comext release waits a week at most — with one run a week", () => {
     const crons = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../vercel.json"), "utf8")).crons as { path: string; schedule: string }[];
-    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15 * *");
+    const schedule = crons.find((c) => c.path === "/api/cron/kbeauty-imports")!.schedule;
+    const [min, hour, dom, mon, dow] = schedule.split(" ");
+    expect([mon, dow]).toEqual(["*", "*"]);
+    const days = dom.split(",").map(Number);
+    const at = Number(hour) * 60 + Number(min);
+    // Few requests: about one run a week, every run ~2 calls.
+    expect(days.length).toBeLessThanOrEqual(4);
+    // Comext's release lands mid-month (15 Sep 2026, 11:00); allow the 13th-21st, at any minute of the day.
+    // The wait is to the first run after it — in the same month, or on the 1st of the next.
+    const MIN_PER_DAY = 24 * 60;
+    for (let day = 13; day <= 21; day++) {
+      for (let t = 0; t < MIN_PER_DAY; t += 30) {
+        const release = day * MIN_PER_DAY + t;
+        const next = days.map((d) => d * MIN_PER_DAY + at).find((r) => r >= release) ?? (31 + 1) * MIN_PER_DAY + at;
+        expect((next - release) / MIN_PER_DAY, `release on the ${day}th at ${t} min`).toBeLessThanOrEqual(7);
+      }
+    }
+    // Japan's file lands near the end of the month: the 1st reads it.
+    expect(days).toContain(1);
   });
 });

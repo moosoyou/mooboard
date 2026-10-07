@@ -24,6 +24,13 @@ import { niceTicks, spreadLabels } from "./tradeView";
  *    latest window's after a bar, beside its dot in the right margin with
  *    the end labels — ordinals ("3rd") where they fit, digits where they
  *    would touch (a phone).
+ *  · NO CHART WITHOUT A COMPLETE YEAR (fact only). The chart is the calendar
+ *    years with the windows placed among them; a market whose bank holds no
+ *    whole calendar year yet (a backfill not complete) has only its latest
+ *    window — one dot on an axis with no span — so it has no chart at all
+ *    (`hasImportChart`), and its block is the text. The axis starts at the
+ *    oldest point drawn, so a year-earlier window older than the first
+ *    complete year sits on the plot, never left of it.
  */
 
 export const CHART_PLOT_H = 132;
@@ -97,7 +104,14 @@ export function rankText(p: ImportPoint, short: boolean): string {
   return p.rank.joint.length ? `=${n}` : n;
 }
 
-export function importChartLayout(view: ImportMarketView, w: number): ChartLayout {
+/** A chart needs at least one complete calendar year; until then the block is its text alone. */
+export function hasImportChart(view: ImportMarketView): boolean {
+  return view.years.length > 0;
+}
+
+/** The chart's geometry, or null when there is no chart to draw (`hasImportChart`). */
+export function importChartLayout(view: ImportMarketView, w: number): ChartLayout | null {
+  if (!hasImportChart(view)) return null;
   // End labels at the latest window: Korea, then the two others. The right
   // margin is exactly as wide as the longest of them needs.
   const series = [
@@ -108,7 +122,8 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   const plotR = Math.max(PADL + 40, w - padR);
   const years = view.years;
   const windows = [view.prior, view.latest].filter((p): p is ImportPoint => p != null);
-  const t0 = monthPos(years[0]?.end ?? windows[0].end);
+  // From the oldest point drawn — a year-earlier window can be older than the first complete year.
+  const t0 = Math.min(...[...years, ...windows].map((p) => monthPos(p.end)));
   const t1 = monthPos(view.latest.end);
   const span = Math.max(1, t1 - t0);
   const x = (pos: number) => PADL + ((pos - t0) / span) * (plotR - PADL);

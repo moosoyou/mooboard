@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { importChartLayout, rankText as trailText, readout, windowKey } from "../importChart";
+import { hasImportChart, importChartLayout, rankText as trailText, readout, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
   buildImportPayload,
   buildMarketView,
   changeText,
+  firstWholeYear,
   marketDecl,
   monthPos,
   ordinal,
@@ -142,7 +143,7 @@ describe("the rules", () => {
       ["2028", 1],
       ["2029", 1],
     ]);
-    const geo = importChartLayout(v, 800);
+    const geo = importChartLayout(v, 800)!;
     expect(geo.korea.match(/M/g)).toHaveLength(2);
   });
 
@@ -223,22 +224,49 @@ describe("templates", () => {
   });
 
   it("streak: 'since Y (Nth in Y−1)', the leader named only when Korea was 2nd", () => {
-    expect(streakText([pt("2015", 3), pt("2016", 2), pt("2017", 1), pt("2018", 1)], leader)).toBe("Largest every year since 2017 (2nd in 2016, behind France).");
-    expect(streakText([pt("2021", 5), pt("2024", 4), pt("2025", 1)], leader)).toBe("Largest since 2025 (4th in 2024).");
-    expect(streakText([pt("2015", 1), pt("2016", 1)], leader)).toBe("Largest every year since 2015.");
-    expect(streakText([pt("2024", 1), pt("2025", 2)], leader)).toBe("2nd in 2025, behind France.");
-    expect(streakText([], leader)).toBeNull();
+    expect(streakText([pt("2015", 3), pt("2016", 2), pt("2017", 1), pt("2018", 1)], leader, { first: 2015 })).toBe("Largest every year since 2017 (2nd in 2016, behind France).");
+    expect(streakText([pt("2021", 5), pt("2024", 4), pt("2025", 1)], leader, { first: 2021 })).toBe("Largest since 2025 (4th in 2024).");
+    expect(streakText([pt("2015", 1), pt("2016", 1)], leader, { first: 2015 })).toBe("Largest every year since 2015.");
+    expect(streakText([pt("2024", 1), pt("2025", 2)], leader, { first: 2015 })).toBe("2nd in 2025, behind France.");
+    expect(streakText([], leader, { first: 2015 })).toBeNull();
   });
 
   it("streak: never across a year that is not drawn — its rank is unknown", () => {
     // 2022 not drawn (a month not banked): the run from 2023 reaches it, so its start is unknown — no sentence.
-    expect(streakText([pt("2019", 2), pt("2020", 2), pt("2021", 1), pt("2023", 1), pt("2024", 1), pt("2025", 1)], leader)).toBeNull();
-    expect(streakText([pt("2015", 1), pt("2016", 1), pt("2018", 1)], leader)).toBeNull();
+    expect(streakText([pt("2019", 2), pt("2020", 2), pt("2021", 1), pt("2023", 1), pt("2024", 1), pt("2025", 1)], leader, { first: 2015 })).toBeNull();
+    expect(streakText([pt("2015", 1), pt("2016", 1), pt("2018", 1)], leader, { first: 2015 })).toBeNull();
     // A gap further back than the run's start changes nothing.
-    expect(streakText([pt("2015", 3), pt("2017", 3), pt("2018", 2), pt("2019", 1), pt("2020", 1)], leader)).toBe("Largest every year since 2019 (2nd in 2018, behind France).");
+    expect(streakText([pt("2015", 3), pt("2017", 3), pt("2018", 2), pt("2019", 1), pt("2020", 1)], leader, { first: 2015 })).toBe("Largest every year since 2019 (2nd in 2018, behind France).");
     // The newest complete year must itself be drawn.
-    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, 2025)).toBeNull();
-    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, 2024)).toBe("Largest every year since 2022 (2nd in 2021, behind France).");
+    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, { first: 2015, through: 2025 })).toBeNull();
+    expect(streakText([pt("2021", 2), pt("2022", 1), pt("2023", 1), pt("2024", 1)], leader, { first: 2015, through: 2024 })).toBe("Largest every year since 2022 (2nd in 2021, behind France).");
+  });
+
+  it("streak: 'every year since' only from the market's first like-for-like year — missing years before the bank's first are not a start", () => {
+    // Japan banked from 2017 only (a backfill not complete): 2015 and 2016 are missing, so the run's start is unknown.
+    expect(streakText([pt("2017", 1), pt("2018", 1), pt("2019", 1)], leader, { first: 2015 })).toBeNull();
+    expect(streakText([pt("2017", 1), pt("2018", 1), pt("2019", 1)], leader, { first: 2017 })).toBe("Largest every year since 2017.");
+    // A run with a drawn year before it still has a known start, wherever the bank begins.
+    expect(streakText([pt("2017", 2), pt("2018", 1), pt("2019", 1)], leader, { first: 2015 })).toBe("Largest every year since 2018 (2nd in 2017, behind France).");
+    // The view: Korea first in every month banked from Jan 2017 — no 'every year since 2017'.
+    const late = buildMarketView(JP, jpRows("2017-01", "2026-08", () => ({ "103": 45, "210": 30, "105": 25 })))!;
+    expect(late.years[0].label).toBe("2017");
+    expect(late.latest.rank).toEqual({ n: 1, joint: [] });
+    expect(late.text.readsAs.join(" ")).not.toMatch(/Largest/);
+    // The same rows from Jan 2015: the start is the market's first like-for-like year, so it reads as a run.
+    const whole = buildMarketView(JP, jpRows("2015-01", "2026-08", () => ({ "103": 45, "210": 30, "105": 25 })))!;
+    expect(whole.text.readsAs).toContain("Largest every year since 2015.");
+  });
+
+  it("the first whole year of a like-for-like segment: the market's first year, or the first after a break", () => {
+    expect(firstWholeYear(JP, 0)).toBe(2015);
+    expect(firstWholeYear(marketDecl("EU27"), 0)).toBe(2021);
+    // HS 2028 from Jan 2028.
+    expect(firstWholeYear(JP, 1)).toBe(2028);
+    expect(firstWholeYear({ ...JP, from: "2015-07" }, 0)).toBe(2016);
+    // Korea first in every year after the break: the run starts at the break, the segment's first year.
+    const v = buildMarketView(JP, jpRows("2026-01", "2029-12", () => ({ "103": 2, "210": 1 })))!;
+    expect(v.text.readsAs).toContain("Largest every year since 2028.");
   });
 
   it("streak: the view says nothing about a run that a missing year interrupts", () => {
@@ -256,7 +284,7 @@ describe("templates", () => {
 
 describe("the chart", () => {
   it("puts every point at the end of its twelve months on a true time axis", () => {
-    const geo = importChartLayout(jp, 900);
+    const geo = importChartLayout(jp, 900)!;
     const x = (label: string) => geo.points.find((p) => p.point.label === label)!.x;
     const yearStep = x("2025") - x("2024");
     // Aug 2025 is eight months after Dec 2024; Aug 2026 eight after Dec 2025.
@@ -272,7 +300,7 @@ describe("the chart", () => {
   for (const w of [343, 320, 900]) {
     it(`lays out at ${w}px with no label touching another`, () => {
       for (const m of [jp, eu]) {
-        const geo = importChartLayout(m, w);
+        const geo = importChartLayout(m, w)!;
         const width = (s: string) => s.length * 6.1;
         const row = (ls: { x: number; text: string }[]) => {
           for (let k = 1; k < ls.length; k++) expect(ls[k].x - ls[k - 1].x, `${m.reporter} ${w}px ${ls[k - 1].text}|${ls[k].text}`).toBeGreaterThanOrEqual((width(ls[k].text) + width(ls[k - 1].text)) / 2);
@@ -317,13 +345,54 @@ describe("the chart", () => {
 
   it("writes ordinals where they fit and digits on a phone", () => {
     const trail = (m: ImportMarketView, w: number) => {
-      const g = importChartLayout(m, w);
+      const g = importChartLayout(m, w)!;
       return `${g.rankLabels.map((l) => l.text).join(" ")} | ${g.windowRank!.text}`;
     };
     expect(trail(jp, 900)).toBe("3rd 3rd 3rd 2nd 2nd 2nd 1st 1st 1st 1st 1st | 1st");
     expect(trail(jp, 343)).toBe("3 3 3 2 2 2 1 1 1 1 1 | 1");
     expect(trail(eu, 343)).toBe("5th 5th 5th 4th 1st | 1st");
-    expect(importChartLayout(jp, 900).windowLabel!.text).toBe("Aug 26");
+    expect(importChartLayout(jp, 900)!.windowLabel!.text).toBe("Aug 26");
+  });
+
+  it("draws no chart until the market has a complete calendar year — never a lone dot at the left edge", () => {
+    // The EU-27 banked from Aug 2025 only: one full 12-month window, no complete year.
+    const rows: ImportObs[] = periodRange("2025-08", "2026-07").flatMap((period) => [
+      { reporter: "EU27" as const, partner: "EXT_EU27_2020", period, value: 100 },
+      { reporter: "EU27" as const, partner: "KR", period, value: 25 },
+      { reporter: "EU27" as const, partner: "CN", period, value: 20 },
+    ]);
+    const v = buildMarketView(marketDecl("EU27"), rows)!;
+    expect(v.latest.end).toBe("2026-07");
+    expect(v.years).toEqual([]);
+    // The block keeps its text; the chart is left out.
+    expect(v.text.figure).toMatch(/^25\.0% of EU beauty and skin-care imports from outside the EU · 12 months to Jul 2026$/);
+    expect(hasImportChart(v)).toBe(false);
+    for (const w of [343, 900]) expect(importChartLayout(v, w)).toBeNull();
+    // One complete year is enough for a chart.
+    expect(hasImportChart(jp)).toBe(true);
+  });
+
+  it("starts the axis at the oldest point, so a year-earlier window older than the first complete year sits on the plot", () => {
+    // The EU-27 banked from Aug 2024: 2025 is the only complete year, and the window to Jul 2025 is older than it.
+    const rows: ImportObs[] = periodRange("2024-08", "2026-07").flatMap((period) => [
+      { reporter: "EU27" as const, partner: "EXT_EU27_2020", period, value: 100 },
+      { reporter: "EU27" as const, partner: "KR", period, value: period < "2025-08" ? 20 : 25 },
+      { reporter: "EU27" as const, partner: "CN", period, value: 22 },
+    ]);
+    const v = buildMarketView(marketDecl("EU27"), rows)!;
+    expect(v.years.map((y) => y.label)).toEqual(["2025"]);
+    expect(v.prior!.end).toBe("2025-07");
+    for (const w of [343, 900]) {
+      const geo = importChartLayout(v, w)!;
+      for (const p of geo.points) {
+        expect(p.x, `${p.point.label} at ${w}px`).toBeGreaterThanOrEqual(geo.padL - 1e-9);
+        expect(p.x, `${p.point.label} at ${w}px`).toBeLessThanOrEqual(geo.plotR + 1e-9);
+      }
+      const x = (label: string) => geo.points.find((p) => p.point.label === label)!.x;
+      expect(x("12 months to Jul 2025")).toBeCloseTo(geo.padL, 6);
+      // Dec 2025 is five months after Jul 2025, and seven before Jul 2026.
+      expect((x("2025") - x("12 months to Jul 2025")) / (x("12 months to Jul 2026") - x("12 months to Jul 2025"))).toBeCloseTo(5 / 12, 6);
+    }
   });
 
   it("keys the hollow dots by the two windows they stand for", () => {

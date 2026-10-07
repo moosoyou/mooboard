@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, OTHER_DASH, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_MATERIALITY, pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
@@ -124,7 +124,7 @@ function MarketBlock({ m }: { m: ImportMarketView }) {
             </p>
           )}
         </div>
-        <ShareChart m={m} />
+        {hasImportChart(m) && <ShareChart m={m} />}
       </div>
     </section>
   );

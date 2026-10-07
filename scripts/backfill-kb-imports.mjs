@@ -16,7 +16,9 @@
  *                                                 captured files under the test fixtures, to compare
  *
  * --dry         every call is made and parsed, and compared with the bank if the
- *               tables exist; nothing is written (not even a run row).
+ *               tables exist; nothing is written (not even a run row). The
+ *               summary says so: "dry": true, "upserted": 0, and "toWrite" for
+ *               the rows that differ from the bank.
  * --from Y      Japan's first year (default 2015, the first like-for-like year).
  * --until Y     Japan's last year (default this year, KST).
  * --only jp|eu  one source.
@@ -60,7 +62,7 @@ async function loadModules() {
   });
   const load = (p) => jiti.import(path.join(ROOT, p));
   return {
-    refresh: await load("lib/kbeauty/importRefresh.ts"),
+    backfill: await load("lib/kbeauty/importBackfill.ts"),
     store: await load("lib/kbeauty/importStore.supabase.ts"),
     share: await load("lib/kbeauty/importShare.ts"),
     fixture: await load("lib/kbeauty/fixtures/importFixture.ts"),
@@ -105,20 +107,6 @@ function printHeadlines(m, rows, label) {
   }
 }
 
-/** A store that reads from `base` (or nothing) and keeps every write in memory — the dry run. */
-function memoryStore(base) {
-  const written = new Map();
-  return {
-    written,
-    readMonths: async (q) => (base ? base.readMonths(q) : []),
-    readRuns: async (limit) => (base ? base.readRuns(limit) : []),
-    upsertObs: async (rows) => {
-      for (const r of rows) written.set(`${r.source}|${r.reporter}|${r.partner}|${r.period}`, r);
-    },
-    putRun: async () => {},
-  };
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const m = await loadModules();
@@ -157,33 +145,29 @@ async function main() {
     process.exit(1);
   }
 
-  const dryStore = args.dry ? memoryStore(ready ? m.store.supabaseImportStore : null) : null;
   const years = [];
   for (let y = from; y <= until; y++) years.push(y);
-  const summary = await m.refresh.runImportRefresh({
-    store: dryStore ?? m.store.supabaseImportStore,
-    jpYears: args.only === "eu" ? [] : years,
-    eu: args.only !== "jp",
-    force: args.force,
-    maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
+  const { summary, bankAfter, closing } = await m.backfill.runImportBackfill({
+    run: {
+      dry: args.dry,
+      force: args.force,
+      jpYears: args.only === "eu" ? [] : years,
+      eu: args.only !== "jp",
+      maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
+    },
+    ready,
+    store: m.store.supabaseImportStore,
+    readAll: m.store.readAllImportObs,
     log: (line) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`),
   });
   console.log(JSON.stringify(summary, null, 2));
-  if (args.dry) console.log(`\nDRY RUN — nothing was written${ready ? "" : " (the tables do not exist yet, so nothing was compared)"}.`);
+  console.log(`\n${closing}`);
 
   if (summary.sources.some((s) => s.status === "throttled")) {
     console.log("\nA source answered as throttled and was stopped. Wait, then re-run the same command — it resumes after the years already banked.");
   }
   try {
-    if (dryStore) {
-      // The bank as it would be after this run: what is banked now, overlaid with this run's writes.
-      const banked = ready ? await m.store.readAllImportObs() : [];
-      const merged = new Map(banked.map((r) => [`${r.reporter === "JP" ? "estat" : "comext"}|${r.reporter}|${r.partner}|${r.period}`, r]));
-      for (const [k, r] of dryStore.written) merged.set(k, { reporter: r.reporter, partner: r.partner, period: r.period, value: r.value });
-      printHeadlines(m, [...merged.values()], "As the bank would be after this run");
-    } else {
-      printHeadlines(m, await m.store.readAllImportObs(), "Bank (kb_import_obs) after this run");
-    }
+    printHeadlines(m, await bankAfter(), args.dry ? "As the bank would be after this run" : "Bank (kb_import_obs) after this run");
   } catch (e) {
     console.log(`(headlines skipped: ${e.message})`);
   }

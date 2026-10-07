@@ -1,0 +1,111 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { COMEXT_FIXTURE, readImportFixture } from "../fixtures/importFixture";
+import { overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import type { FetchAnswer, ImportObsRow, ImportRunRow, ImportStore } from "../importRefresh";
+import type { ImportObs } from "../importShare";
+import { comextUrl } from "../importSource";
+
+/**
+ * The backfill's run (scripts/backfill-kb-imports.mjs is a shell around it):
+ * --dry passes dry through, writes nothing, and says so in its summary.
+ */
+
+function spyStore(banked: ImportObs[] = []) {
+  const runs: ImportRunRow[] = [];
+  const store = {
+    readMonths: vi.fn(async (q: { reporter: string; periods: string[] }) =>
+      banked.filter((r) => r.reporter === q.reporter && q.periods.includes(r.period)).map((r) => ({ partner: r.partner, period: r.period, value: r.value })),
+    ),
+    readRuns: vi.fn(async () => runs),
+    upsertObs: vi.fn(async (_rows: ImportObsRow[]) => {}),
+    putRun: vi.fn(async (r: ImportRunRow) => void runs.unshift(r)),
+  } satisfies ImportStore;
+  return store;
+}
+
+const comextOnly = async (url: string): Promise<FetchAnswer> => (url === comextUrl() ? { status: 200, text: readImportFixture(COMEXT_FIXTURE) } : { status: 404, text: "" });
+const run = (dry: boolean) => ({ dry, force: false, jpYears: [], eu: true, maxCalls: 60 });
+
+describe("runImportBackfill", () => {
+  it("--dry: the refresh runs dry — nothing written, and the summary says dry, 0 upserted, and what would be written", async () => {
+    const banked: ImportObs[] = [{ reporter: "EU27", partner: "KR", period: "2021-01", value: 1 }];
+    const store = spyStore(banked);
+    const r = await runImportBackfill({ run: run(true), ready: true, store, readAll: async () => banked, fetchText: comextOnly, sleep: async () => {} });
+    expect(r.summary.dry).toBe(true);
+    expect(r.summary.upserted).toBe(0);
+    expect(r.summary.sources.map((s) => [s.source, s.status, s.upserted])).toEqual([["comext", "ok", 0]]);
+    expect(r.summary.toWrite).toBeGreaterThan(0);
+    expect(r.summary.runsRecorded).toBe(0);
+    expect(store.upsertObs).not.toHaveBeenCalled();
+    expect(store.putRun).not.toHaveBeenCalled();
+    // It still compared with the bank.
+    expect(store.readMonths).toHaveBeenCalled();
+    expect(r.closing).toBe(`DRY RUN — nothing was written. ${r.summary.toWrite.toLocaleString("en-US")} rows differ from the bank and would be written (EU-27 ${r.summary.toWrite.toLocaleString("en-US")}).`);
+    // The bank as it would be: the banked row, replaced by the file's value for that key.
+    const after = await r.bankAfter();
+    const kr = after.filter((x) => x.partner === "KR" && x.period === "2021-01");
+    expect(kr).toHaveLength(1);
+    expect(kr[0].value).not.toBe(1);
+    expect(after.length).toBeGreaterThanOrEqual(r.summary.toWrite);
+  });
+
+  it("--dry before the tables exist: compares with an empty bank and never touches the store", async () => {
+    const store = spyStore();
+    const readAll = vi.fn(async () => []);
+    const r = await runImportBackfill({ run: run(true), ready: false, store, readAll, fetchText: comextOnly, sleep: async () => {} });
+    expect(r.summary.dry).toBe(true);
+    expect(r.summary.upserted).toBe(0);
+    expect(r.closing).toMatch(/^DRY RUN — nothing was written\. [\d,]+ rows differ from the bank and would be written \(EU-27 [\d,]+\); the tables do not exist yet, so every row was compared with an empty bank\.$/);
+    expect(Object.values(store).every((f) => f.mock.calls.length === 0)).toBe(true);
+    expect((await r.bankAfter()).length).toBe(r.summary.toWrite);
+    expect(readAll).not.toHaveBeenCalled();
+  });
+
+  it("a real run writes through and records its run row", async () => {
+    const store = spyStore();
+    const readAll = vi.fn(async () => []);
+    const r = await runImportBackfill({ run: run(false), ready: true, store, readAll, fetchText: comextOnly, sleep: async () => {} });
+    expect(r.summary.dry).toBe(false);
+    expect(r.summary.upserted).toBe(r.summary.toWrite);
+    expect(r.summary.upserted).toBeGreaterThan(0);
+    expect(store.upsertObs).toHaveBeenCalled();
+    expect(store.putRun).toHaveBeenCalledTimes(1);
+    expect(r.closing).toMatch(/^[\d,]+ rows written \(EU-27 [\d,]+\); 1 run row recorded\.$/);
+    expect(r.bankAfter).toBe(readAll);
+  });
+
+  it("the dry store reads but refuses every write", async () => {
+    const base = spyStore([{ reporter: "JP", partner: "103", period: "2026-01", value: 5 }]);
+    const ro = readOnlyImportStore(base);
+    expect(await ro.readMonths({ source: "estat", reporter: "JP", periods: ["2026-01"] })).toEqual([{ partner: "103", period: "2026-01", value: 5 }]);
+    await expect(ro.upsertObs([])).rejects.toThrow(/read-only/);
+    await expect(ro.putRun({ source: "estat", status: "ok", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null })).rejects.toThrow(/read-only/);
+    expect(await readOnlyImportStore(null).readRuns()).toEqual([]);
+  });
+
+  it("overlays planned writes on the bank, a planned row replacing its key", () => {
+    const banked: ImportObs[] = [
+      { reporter: "JP", partner: "103", period: "2026-01", value: 5 },
+      { reporter: "JP", partner: "210", period: "2026-01", value: 7 },
+    ];
+    const planned: ImportObsRow[] = [
+      { source: "estat", reporter: "JP", partner: "103", hs: "3304", period: "2026-01", value: 6, currency: "JPY" },
+      { source: "estat", reporter: "JP", partner: "105", hs: "3304", period: "2026-01", value: 2, currency: "JPY" },
+    ];
+    expect(overlayImportRows(banked, planned).map((r) => [r.partner, r.value])).toEqual([
+      ["103", 6],
+      ["210", 7],
+      ["105", 2],
+    ]);
+  });
+
+  it("the script runs through this module, so --dry reaches the refresh", () => {
+    const script = fs.readFileSync(path.resolve(__dirname, "../../../scripts/backfill-kb-imports.mjs"), "utf8");
+    expect(script).toContain('load("lib/kbeauty/importBackfill.ts")');
+    expect(script).toMatch(/runImportBackfill\(\{\s*run: \{\s*dry: args\.dry,/);
+    // No second way in: the script never calls the refresh itself.
+    expect(script).not.toMatch(/runImportRefresh\(/);
+  });
+});
