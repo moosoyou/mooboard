@@ -77,22 +77,36 @@ export function shortMonth(p: Period): string {
   return MONTHS[periodMonth(p) - 1];
 }
 
+/** "2026-Q3" → "3Q26": the board's ONE quarter notation (the filings' own, and the 10-year view's). */
+export function quarterShort(q: string): string {
+  const m = /^(\d{4})-Q([1-4])$/.exec(q);
+  if (!m) throw new Error(`not a quarter: ${q}`);
+  return `${m[2]}Q${m[1].slice(2)}`;
+}
+
 /**
  * A quarter so far, for the months published — ONE wording on every surface
- * that shows one (the Exports quarter-to-date tile, the Companies quarter so
- * far, the 10-year running point): "Jul–Aug 2026 · 2 of 3 months of Q3". It
- * names the months first because they are the fact; it is never a projection
- * of the quarter. `quarterName` lets the 10-year view keep its own quarter
- * notation ("3Q26"); a year earlier is `range` of the same months, a year back.
+ * that shows one (the Exports quarter-to-date tile, the Companies quarter not
+ * yet filed, the 10-year running point): "Jul–Aug 2026 · 2 of 3 months of
+ * 3Q26", and once the quarter is read in full "Jul–Sep 2026 · all 3 months of
+ * 3Q26". It names the months first because they are the fact; it is never a
+ * projection of the quarter. Month ranges always carry the year. `of` is the
+ * count alone ("2 of 3 months", "all 3 months"), for a cell that names the
+ * quarter itself; a year earlier is `range` of the same months, a year back.
  */
-export function monthsSoFarLabel(to: Period, quarterName?: string): { from: Period; months: number; range: string; priorRange: string; count: string; text: string } {
+export function monthsSoFarLabel(
+  to: Period,
+  quarterName?: string,
+): { from: Period; months: number; complete: boolean; range: string; priorRange: string; of: string; count: string; text: string } {
   const months = ((periodMonth(to) - 1) % 3) + 1;
   const from = addMonths(to, -(months - 1));
   const span = (a: Period, b: Period) => (a === b ? monthLabel(b) : `${shortMonth(a)}–${shortMonth(b)} ${periodYear(b)}`);
-  const q = quarterName ?? `Q${Math.ceil(periodMonth(to) / 3)}`;
+  const q = quarterName ?? quarterShort(quarterKey(to));
   const range = span(from, to);
-  const count = `${months} of 3 months of ${q}`;
-  return { from, months, range, priorRange: span(addMonths(from, -12), addMonths(to, -12)), count, text: `${range} · ${count}` };
+  const complete = months === 3;
+  const of = complete ? "all 3 months" : `${months} of 3 months`;
+  const count = `${of} of ${q}`;
+  return { from, months, complete, range, priorRange: span(addMonths(from, -12), addMonths(to, -12)), of, count, text: `${range} · ${count}` };
 }
 
 /** The API's query form, "202608". */

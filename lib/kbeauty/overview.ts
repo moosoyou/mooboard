@@ -1,5 +1,6 @@
 import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
+import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type OwnerHistory, type ShelfHistory } from "./history";
 import { MARKETS } from "./marketplaces";
@@ -804,7 +805,10 @@ export interface CompanyGroupEntry {
   kind: string;
   /** Outgrowth in pp (compared names only). */
   pp: number | null;
+  /** "H1 2026 vs H1 2025". */
   period: string;
+  /** "2Q26", "H1 2026": the filed period, tagged on the name wherever it is listed, so periods are never pooled silently. */
+  filed: string;
   /**
    * Compared lines whose comparator is NOT the World total, by short label and
    * region names. For a brand owner that is every compared line; for an ODM it
@@ -848,7 +852,7 @@ export function companiesRead(p: CompaniesPayload): CompaniesRead {
     const offWorld = f.lines
       .filter((l) => l.compared && !(l.regions.length === 1 && l.regions[0].key === WORLD))
       .map((l) => ({ line: shortLineLabel(l.label), regions: regionsPhrase(l.regions) }));
-    const base: CompanyGroupEntry = { companyId: e.companyId, name: f.name, kind: e.record.kind, pp: null, period: `${f.current.label} vs ${f.prior.label}`, offWorld };
+    const base: CompanyGroupEntry = { companyId: e.companyId, name: f.name, kind: e.record.kind, pp: null, period: `${f.current.label} vs ${f.prior.label}`, filed: f.current.label, offWorld };
     periods.set(base.period, [...(periods.get(base.period) ?? []), f.name]);
     const c = mixCell(e);
     if (c.state === "ok") {
@@ -881,14 +885,17 @@ export const DEFAULT_WINDOW_DAYS = 7;
 /**
  * What the Overview remembers of the board as the reader last saw it — only
  * what a dated feed cannot answer by itself: which export month was newest,
- * and which companies were compared. (`withheld` fields are read from older
- * records and never written.)
+ * which companies were compared and on which filed period, and which version
+ * of the quarter-not-yet-filed method was on screen (`companies.method`, the
+ * QUARTER_METHOD_FROM date; absent in a record stored before it, which is
+ * what fires the one-time method line). (`withheld` fields are read from
+ * older records and never written.)
  * (Shelf captures and KRX closes are dated, so their "since" is computed
  * from the dates, and needs nothing stored.)
  */
 export interface OverviewSnapshot {
   exports?: { latest: Period; withheld: SeriesKey[] };
-  companies?: { compared: string[]; withheld: string[]; periods: Record<string, string> };
+  companies?: { compared: string[]; withheld: string[]; periods: Record<string, string>; method?: string };
   /**
    * Release 2: destinations rising at the lede month — n of m read, and how
    * many slots were unread (so a change of denominator can say whether unread
@@ -995,6 +1002,7 @@ export function snapshotOf(parts: { demand?: DemandRead | null; companies?: Comp
       compared: [...r.faster, ...r.slower, ...r.level].map((c) => c.companyId),
       withheld: [],
       periods: Object.fromEntries(parts.companies.companies.map((c) => [c.companyId, c.fold.current.label])),
+      method: QUARTER_METHOD_FROM,
     };
   }
   return out;

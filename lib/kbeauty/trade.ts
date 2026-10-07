@@ -582,7 +582,7 @@ function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "late
  * THE BOARD MONTH: the newest month in which World AND every named partner is
  * read for every cosmetics line and the device line. It is the one "latest
  * month" every surface uses — the Exports axis ends there, the header says
- * "through" it, the Companies quarter so far and the 10-year running point
+ * "through" it, the Companies quarter not yet filed and the 10-year running point
  * stop at it — so no two surfaces disagree about which month is latest.
  *
  * WHY NOT WORLD ALONE. Every release cycle from the 15th, the World total
