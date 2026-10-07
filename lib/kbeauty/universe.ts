@@ -529,7 +529,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
             "'Klinge/Aristo übernehmen Physiogel'.",
         },
         note:
-          "Asia + North America rights only, bought from GSK for £125m, closed 2020-05-29 (LG release " +
+          "Asia-Pacific and North America rights only (as filed), bought from GSK for £125m, closed 2020-05-29 (LG release " +
           "2020-06-02). The release also planned Turkey/CIS rights; completion not verified. KIPRIS: " +
           "PHYSIOGEL class 03 reg. 40-0572086, filed by Stiefel, now held by LG H&H (주식회사 엘지생활건강). " +
           "Moved HDB → " +
@@ -1197,10 +1197,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
         // THE PRODUCT LINES ARE KEYS (2026-10-07), so the brand is readable
         // without the bare phrase: the five lines on NeoPharm's own brand page
         // (neopharm.co.kr/en/brand-realbarrier.do), each behind the brand name.
-        // Copy that says "a real barrier" is not followed by a line name, and
-        // none of the five occurs in a banked title. Not "Real Barrier Cream":
-        // a period is a soft separator (Dr.Jart+), so "…a real barrier. Cream
-        // for dry skin" would assemble it.
+        // None of the five occurs in a banked title. Where copy ends a
+        // sentence on "a real barrier" and opens the next with a line word
+        // ("…creates a real barrier. Extreme protection SPF50+"), the matcher's
+        // sentence rule refuses the assembly (SENTENCE_END in attribution.ts).
+        // What no punctuation rule can reach is copy that runs a line word
+        // straight on ("a real barrier extreme UV shield"): Extreme and Aqua
+        // Soothing are the exposed two, for the day-7 match review of the sun
+        // and moisturiser lists. Not "Real Barrier Cream" at all: "a real
+        // barrier cream" is ordinary English with no punctuation in it.
         aliases: [
           "Real Barrier Extreme",
           "Real Barrier Watery Hyal",

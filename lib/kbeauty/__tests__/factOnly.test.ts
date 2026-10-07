@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "../aboutData";
+import { ABOUT_THE_DATA, LEAVES_OUT_HEADING, deniedNamesSentence, territorySentences } from "../aboutData";
+import { aliasesFrom } from "../attribution";
 import { concentrationRows, fxText, nowcastCell, readsAs, regionLine, rowModel } from "../companiesView";
 import { COMPANY_DRIVERS, driverById, type CompanyDriver, type RevenueLine } from "../companyDrivers";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
@@ -273,19 +274,79 @@ describe("the Reference states every omission once, from the constants that deci
     for (const b of unresolved) expect(a, b).toContain(b);
   });
 
-  it("Amazon: every territory-scoped brand and every denied name, read off the map", () => {
+  it("Amazon: every territory-scoped brand, in its filed words, saying how it is counted and nothing more", () => {
     const a = out("amazon");
-    const scoped = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.rights));
+    const scoped = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.rights).map((b) => ({ c, b })));
     expect(scoped.length).toBeGreaterThan(0);
-    for (const b of scoped) {
-      expect(a, b.brand).toContain(`${b.brand} is LG H&H's only in ${b.rights!.territory}`);
-      expect(a, b.brand).toContain(`attributed on ${b.rights!.markets.join(" and ")} alone`);
+    for (const { c, b } of scoped) {
+      expect(a, b.brand).toContain(`${c.nameEn}'s ${b.brand} rights cover ${b.rights!.territory} (as filed)`);
     }
-    expect(a).toContain("a Physiogel listing on UK, DE, FR or ES is another company's product and is not counted as a K-brand slot");
-    const denied = KBEAUTY_COMPANIES.flatMap((c) => c.brands.flatMap((b) => b.neverMatch ?? []));
-    expect(denied.length).toBeGreaterThan(0);
-    for (const n of denied) expect(a, n).toContain(n);
-    expect(a).toContain("LUNA has no other name, so it is never counted");
+    expect(a).toContain(
+      "LG H&H's Physiogel rights cover Asia-Pacific and North America (as filed), so a Physiogel listing counts as a K-brand slot on Amazon US and Japan only; on Amazon UK, Germany, France and Spain it is not counted.",
+    );
+    // Who holds the name outside the territory is not established for every
+    // marketplace (the UK), and a parallel import would be LG H&H's own pack:
+    // the Reference says how the board counts, not whose product it is.
+    const t = territorySentences();
+    expect(t.length).toBe(scoped.length);
+    for (const line of t) {
+      expect(a).toContain(line);
+      expect(line).not.toContain("another company's product");
+      // Not "LG H&H's only …", which first reads as "LG H&H's only brand".
+      expect(line).not.toMatch(/'s only in /);
+    }
+  });
+
+  it("Amazon: every denied name, stated as never matched, with what each brand is left to be read by", () => {
+    const a = out("amazon");
+    const s = deniedNamesSentence();
+    expect(a).toContain(s);
+    // Flat, not conditional on the title.
+    expect(s).toMatch(/^These names are never matched, because ordinary copy or another company's product can write them too: /);
+    expect(s).not.toContain("where ordinary copy");
+    // English body copy: no Hangul or katakana printed, a non-Latin denial
+    // named by its script instead.
+    expect(s).not.toMatch(/[가-힣ァ-ヺ]/);
+    const brands = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.neverMatch?.length));
+    expect(brands.length).toBeGreaterThan(0);
+    for (const b of brands) {
+      for (const n of b.neverMatch!.filter((n) => /[a-z]/i.test(n))) expect(s, n).toContain(n);
+      if (b.neverMatch!.some((n) => /[가-힣]/.test(n))) expect(s, b.brand).toContain(`${b.brand} (in Latin and Korean)`);
+    }
+    // Every one of those brands appears in the second sentence, which says how
+    // it is still read (or that it is not).
+    const second = s.slice(s.indexOf(". ") + 2);
+    for (const b of brands) expect(second, b.brand).toContain(b.brand);
+    // The exact wording, so a change to it is a decision.
+    expect(s).toBe(
+      "These names are never matched, because ordinary copy or another company's product can write them too: " +
+        "NDY, Happy Bath, Beyond, AMUSE, Real Barrier, It's Skin, LUNA (in Latin and Korean), Skinfood, TORRIDEN's Dive-In, Free Moment and B_LAB. " +
+        "In Latin script, NDY is read as NERDY, Real Barrier and Skinfood are read only by their product lines (e.g. Real Barrier Extreme, SKINFOOD Black Sugar) and TORRIDEN is read by its brand name; " +
+        "Happy Bath, Beyond, AMUSE, It's Skin, Free Moment and B_LAB are read only by their Korean names, so a listing that names them in Latin script alone is not counted; " +
+        "LUNA has no name left to match, so it is never counted.",
+    );
+  });
+
+  it("Amazon: the denied-names reading agrees with the matcher, brand by brand", () => {
+    const A = aliasesFrom(KBEAUTY_COMPANIES);
+    const s = deniedNamesSentence();
+    const latinKeys = (brand: string) => A.filter((x) => x.brand === brand && /[a-z]/.test(x.needle ?? ""));
+    // "Never counted": no key at all.
+    expect(A.some((x) => x.brand === "LUNA")).toBe(false);
+    expect(s).toContain("LUNA has no name left to match");
+    // "Only by their Korean names": no Latin key left.
+    for (const b of ["Happy Bath", "Beyond", "AMUSE", "It's Skin", "Free Moment", "B_LAB"]) {
+      expect(latinKeys(b), b).toEqual([]);
+      expect(A.some((x) => x.brand === b), b).toBe(true);
+    }
+    // "Only by their product lines": every Latin key is brand name + line.
+    for (const b of ["Real Barrier", "Skinfood"]) {
+      const keys = latinKeys(b);
+      expect(keys.length, b).toBeGreaterThan(0);
+      for (const k of keys) expect(k.needle, b).toMatch(new RegExp(`^${b.toLowerCase()} \\S`));
+    }
+    expect(latinKeys("NDY").map((x) => x.alias)).toEqual(["NERDY"]);
+    expect(latinKeys("TORRIDEN").map((x) => x.alias)).toEqual(["TORRIDEN"]);
   });
 
   it("prices, the 10-year card and the derived readings: the close floor, the held flags, the cross-check's markets", () => {

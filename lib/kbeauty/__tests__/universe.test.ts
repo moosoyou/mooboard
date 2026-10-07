@@ -1063,6 +1063,22 @@ describe("brand rights split by territory", () => {
     }
   });
 
+  /**
+   * ONE WORDING, AS FILED. The territory reaches the reader twice — Reference ›
+   * About the data prints `rights.territory`, and the map chip's hover text
+   * prints the brand's note — and the note used to say "Asia + North America"
+   * (the press release's shorter form) beside a Reference line saying
+   * "Asia-Pacific and North America".
+   */
+  it("states the territory in one wording, the filed one, in the note as in the rights", () => {
+    for (const { b } of scoped) expect(b.note, b.brand).toContain(b.rights!.territory);
+    const physiogel = scoped.find(({ b }) => b.brand === "Physiogel")!.b;
+    expect(physiogel.note).toMatch(/^Asia-Pacific and North America rights only \(as filed\)/);
+    for (const text of [physiogel.note!, physiogel.rights!.territory]) {
+      expect(text).not.toMatch(/Asia \+ North America|\bAsia and North America/);
+    }
+  });
+
   it("states a territory and a source for every scope", () => {
     for (const { b } of scoped) {
       expect(b.rights!.markets.length, b.brand).toBeGreaterThan(0);

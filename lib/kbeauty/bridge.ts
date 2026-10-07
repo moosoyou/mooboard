@@ -79,7 +79,9 @@ export function eraCovers(o: BrandOwnership, asOf: string): boolean {
  *
  * No market = the question is about ownership, not about a shelf slot (the
  * Universe map, a profile, the distributor ranking), and the era answers it
- * whatever its territory; those surfaces print the territory beside it. A
+ * whatever its territory. Those surfaces do not print the territory beside
+ * the owner: it is in the brand's `note` (the map chip's hover text), in the
+ * same filed words as `rights.territory`, and in Reference › About the data. A
  * shelf slot always has a market, and the matcher has already declined to
  * attribute one read outside the territory (`attribution.ts`) — this check is
  * the same rule at the second gate, so a caller that resolves a brand for a

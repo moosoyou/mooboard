@@ -606,3 +606,101 @@ describe("brand names that are ordinary phrases", () => {
     expect(brandOf("TORRIDEN DIVE-IN Low Molecular Hyaluronic Acid Serum")).toBe("TORRIDEN");
   });
 });
+
+/**
+ * A SENTENCE BREAK ENDS A PHRASE (2026-10-07, the matcher branch's verify
+ * finding). A period used to be a soft separator for every key, so a
+ * multi-word key could be assembled out of the end of one sentence and the
+ * start of the next: "creates a real barrier. Extreme protection SPF50+" was
+ * credited to NeoPharm's Real Barrier Extreme. A full stop, '!', '?' or '…'
+ * followed by a space (or ending the title), a Japanese 。！？, and the clause
+ * breaks a colon or semicolon already were, now end a phrase for every key
+ * with more than one word. The second half matters as much: a brand that is
+ * itself written with a period (Dr.Jart+, Dr.Althea, Pra.L) still reads when
+ * a title spaces it ("Dr. Jart+").
+ */
+describe("a sentence break ends a phrase", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+  const brandOf = (t: string, m = "US") => attributeTitle(t, A, m)?.brand ?? null;
+
+  it("refuses a Real Barrier line assembled across a full stop, '!' or '?'", () => {
+    for (const m of ["US", "UK"]) {
+      expect(brandOf("Mineral Sunscreen Creates a Real Barrier. Extreme Protection SPF50+", m), m).toBeNull();
+      expect(brandOf("Barrier Balm for Dry Hands, a real barrier. extreme cold relief", m), m).toBeNull();
+    }
+    expect(brandOf("Want a Real Barrier? Extreme Hydration Cream 50ml")).toBeNull();
+    expect(brandOf("Finally a Real Barrier! Aqua Soothing Gel for Sunburn")).toBeNull();
+    expect(brandOf("Forms a real barrier… Extreme comfort for chapped lips")).toBeNull();
+  });
+
+  it("refuses one across a spaced colon or a semicolon, as before", () => {
+    expect(brandOf("Sun Cream: a Real Barrier: Extreme UV Protection")).toBeNull();
+    expect(brandOf("Lip Balm; a Real Barrier; Extreme Repair")).toBeNull();
+  });
+
+  it("refuses the other multi-word keys across a sentence break too", () => {
+    // "The Face Shop" is LG H&H's; "Round Lab" a Korean private company's.
+    expect(brandOf("Gentle Foaming Cleanser for the Face. Shop the Full Routine")).toBeNull();
+    expect(brandOf("Konjac Sponge, Soft and Round. Lab Tested for Sensitive Skin")).toBeNull();
+    expect(brandOf("Exfoliating Toner for Dry Skin! Lab Tested, Fragrance Free")).toBeNull();
+    // A Japanese full stop needs no space after it. (The map also keys
+    // マデカクリーム alone, so the two-word key is shown on its own table.)
+    const theMadeca = [{ alias: "ザ マデカクリーム", brand: "Centellian 24" }];
+    expect(attributeTitle("ザ マデカクリーム 50ml", theMadeca)?.brand).toBe("Centellian 24");
+    expect(attributeTitle("ザ。マデカクリーム配合の保湿ジェル", theMadeca)).toBeNull();
+    expect(attributeTitle("大人気！ザ マデカクリーム！50ml", theMadeca)?.brand).toBe("Centellian 24");
+  });
+
+  it("still reads a key that sits wholly inside one sentence, whatever follows", () => {
+    expect(brandOf("Real Barrier Extreme Cream 50ml. Korean Barrier Moisturizer")).toBe("Real Barrier");
+    expect(brandOf("Barrier cream. Real Barrier Extreme Cream 50ml")).toBe("Real Barrier");
+    expect(brandOf("Glow Serum: Propolis + Niacinamide by Beauty of Joseon.")).toBe("Beauty of Joseon");
+    expect(brandOf("Beauty of Joseon. Relief Sun Rice + Probiotics SPF50+")).toBe("Beauty of Joseon");
+    expect(brandOf("THE FACE SHOP Rice Water Bright Cleansing Foam! 150ml")).toBe("The Face Shop");
+  });
+
+  it("still reads the brands whose own names are written with a period, spaced or closed", () => {
+    for (const t of ["Dr. Jart+ Cicapair Tiger Grass Cream", "Dr.Jart+ Cicapair Tiger Grass Cream", "Dr Jart+ Cicapair"]) {
+      expect(brandOf(t), t).toBe("Dr.Jart+");
+    }
+    expect(brandOf("Dr. Althea 345 Relief Cream 50ml")).toBe("Dr.Althea");
+    expect(brandOf("Dr. Groot Anti-Hair Loss Shampoo", "JP")).toBe("Dr.Groot");
+    expect(brandOf("glam. D Bio Collagen Mask")).toBe("glam.D");
+    expect(brandOf("LG Pra. L Derma LED Mask")).toBe("Pra.L");
+  });
+
+  it("keeps the prefix reading a title that opens with sentence punctuation", () => {
+    expect(attributeTitle("... COSRX Snail Mucin 96% Essence", A, "US")).toMatchObject({ brand: "COSRX", basis: "prefix" });
+    expect(attributeTitle("COSRX. Snail Mucin 96% Essence", A, "US")).toMatchObject({ brand: "COSRX", basis: "prefix" });
+  });
+
+  /**
+   * The invariant behind the second half, over the whole map: every key reads
+   * its own spelling, and a key written with sentence punctuation also reads
+   * the spelling with a space after it. A key that a future edit spells with a
+   * period cannot become unreadable by the rule.
+   */
+  it("lets every key in the map read its own spelling, spaced after its own punctuation too", () => {
+    let punctuated = 0;
+    for (const a of A) {
+      const m = a.markets?.[0] ?? "US";
+      // A key under the length floors ("VT") is in the table but never live.
+      if (!attributeTitle(a.alias, [a], m)) continue;
+      const spaced = a.alias.replace(/([.!?…])(?=\S)/g, "$1 ");
+      if (spaced !== a.alias) punctuated++;
+      for (const t of [`${a.alias} cream`, `${spaced} cream`]) {
+        expect(attributeTitle(t, A, m)?.brand, `${a.brand}: "${t}"`).toBe(a.brand);
+      }
+    }
+    // Dr.Jart+, Dr.Althea, Dr.Groot, Pra.L, glam.D and the rest: the check
+    // above is not vacuous.
+    expect(punctuated).toBeGreaterThanOrEqual(10);
+  });
+
+  it("works the same for a hand-built table with no precomputed needles", () => {
+    const hand = [{ alias: "Real Barrier Extreme", brand: "Real Barrier" }, { alias: "Dr.Jart+", brand: "Dr.Jart+" }];
+    expect(attributeTitle("Creates a Real Barrier. Extreme Protection", hand)).toBeNull();
+    expect(attributeTitle("Real Barrier Extreme Cream", hand)?.brand).toBe("Real Barrier");
+    expect(attributeTitle("Dr. Jart+ Ceramidin Cream", hand)?.brand).toBe("Dr.Jart+");
+  });
+});

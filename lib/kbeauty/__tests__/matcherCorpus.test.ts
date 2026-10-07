@@ -73,6 +73,12 @@ const AFTER: Record<string, number> = {
  * Weleda "SkinFood Light" listing on Amazon DE's Facial skin care ladder,
  * which HEAD credited to Skinfood and so to Goodai Global. Nothing else moved
  * — measured over all 43,095 banked slots, not only this corpus.
+ *
+ * The sentence-break rule that followed the same day (a multi-word key is not
+ * assembled across ". ", "! ", "? " — `SENTENCE_END` in attribution.ts) moved
+ * nothing further: re-measured against 31e775a over the same 43,095 slots and
+ * all 1,678 banked (marketplace, title) variants, 0 owner rows, 0 listings and
+ * 0 matched keys or prefix readings changed. So AFTER stands as pinned.
  */
 const HEAD_MINUS_AFTER: Record<string, number> = { "goodai-global DE": 4 };
 

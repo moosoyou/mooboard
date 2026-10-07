@@ -111,7 +111,12 @@ export interface BrandRights {
    * mis-attribution.
    */
   markets: readonly string[];
-  /** The territory in the deal's own words, for the reader. */
+  /**
+   * The territory in the deal's own words, as the owner filed it — ONE
+   * wording, used everywhere the board states it: Reference › About the data
+   * prints it, and the brand's `note` (the map chip's hover text) repeats it
+   * verbatim (universe.test.ts holds the two together).
+   */
   territory: string;
   /** Who holds the brand outside the territory, as far as sources establish. */
   elsewhere?: string;
