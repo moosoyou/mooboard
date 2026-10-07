@@ -20,12 +20,43 @@
  * history and view unchanged.
  */
 
+/**
+ * Which daily run reads a node. Two runs, twenty minutes apart, each its own
+ * function invocation with its own run budget:
+ *
+ *   a — 07:00 KST, the ladders every existing view reads (Beauty and Facial
+ *       skin care, all six marketplaces). This series is the one to protect.
+ *   b — 07:20 KST, everything else: Japan's Makeup ladder, moved here so the
+ *       07:00 run's admission gate can never be the thing that skips it now
+ *       that a lane's two pages are read one after the other.
+ *
+ * A list the 07:20 run ADDS to the day is not asked in a marketplace Amazon
+ * refused at 07:00 that day — its bot check, or an HTTP 403, 429 or 503
+ * (`crossBatchSkip`, shelfBatch.ts).
+ * A board ladder never is: Japan's Makeup ladder is read at 07:20 whatever the
+ * 07:00 run met, exactly as it was read inside that run, right after the same
+ * Japanese lanes, before it moved. Nor does the rule apply inside the 07:00
+ * run: of the 22 lanes read later the same morning in a market that had just
+ * served a bot check (2026-09-20 to 10-06; Japan, Germany, France), 8 banked
+ * fine, so one blocked lane is not proof the next one will be.
+ */
+export type CollectionBatch = "a" | "b";
+
+/** When each batch's cron fires. Pinned to vercel.json by the tests:
+ *  22:00 and 22:20 UTC are 07:00 and 07:20 in Seoul (no daylight saving). */
+export const BATCH_SCHEDULE: Record<CollectionBatch, { path: string; cron: string; kst: string }> = {
+  a: { path: "/api/cron/kbeauty-shelf", cron: "0 22 * * *", kst: "07:00 KST" },
+  b: { path: "/api/cron/kbeauty-shelf?batch=b", cron: "20 22 * * *", kst: "07:20 KST" },
+};
+
 export interface ShelfNode {
   /** Stable key stored in kb_slot.node / kb_run.node. */
   key: string;
   label: string;
   /** marketplace → path under /gp/bestsellers/ on that site. */
   paths: Record<string, string>;
+  /** The daily run that reads this node — see CollectionBatch. */
+  batch: CollectionBatch;
   /**
    * marketplace → the date it began being collected on THIS node, for a market
    * that joined after the node itself began. Omitted = collected from the
@@ -51,6 +82,7 @@ export const NODES: ShelfNode[] = [
     key: ROOT_NODE_KEY,
     label: "Beauty · Top 100",
     paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty", JP: "beauty" },
+    batch: "a",
     // The other five go back to 2026-07-26; Japan was added on 2026-09-20.
     since: { JP: "2026-09-20" },
   },
@@ -70,6 +102,7 @@ export const NODES: ShelfNode[] = [
       ES: "beauty/6397954031",
       JP: "beauty/170040011",
     },
+    batch: "a",
   },
   {
     key: "beauty/makeup",
@@ -83,11 +116,33 @@ export const NODES: ShelfNode[] = [
     // a day to bank nothing. Adding the other marketplaces is a decision to
     // revisit with evidence, not an oversight.
     paths: { JP: "beauty/170191011" },
+    // Read at 07:20, first in that run. It used to be the LAST lane of the
+    // 07:00 run — the one an admission gate starves first — and reading a
+    // lane's pages one after the other lengthens that run. The move is for
+    // timing alone: it is still read on a morning Japan's 07:00 lanes were
+    // bot-checked, as it always was (see `crossBatchSkip`).
+    batch: "b",
   },
 ];
 
 export function nodeByKey(key: string): ShelfNode | undefined {
   return NODES.find((n) => n.key === key);
+}
+
+/** True for a ladder the board reads — one of NODES. The 07:20 run's
+ *  refusal rule never skips one (see `crossBatchSkip`). */
+export function isBoardLadder(key: string): boolean {
+  return NODES.some((n) => n.key === key);
+}
+
+/** The nodes one daily run reads, in declared order. */
+export function nodesInBatch(batch: CollectionBatch): ShelfNode[] {
+  return NODES.filter((n) => n.batch === batch);
+}
+
+/** "07:00 KST" — when the node's ladder is read each day. */
+export function readTimeOf(nodeKey: string): string {
+  return BATCH_SCHEDULE[nodeByKey(nodeKey)?.batch ?? "a"].kst;
 }
 
 /** The declared date `marketplace` joined `nodeKey`, if it joined late. */
