@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot } from "../shelf";
+import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot, marketWideGroups, marketWideTurnover, SALE_QUORUM, TAXONOMY_BREAK_CHURN } from "../shelf";
 
 function cap(slots: Partial<ShelfSlot>[], date = "2026-07-25", expected = 100): ShelfCapture {
   return {
@@ -66,18 +66,76 @@ describe("capture validation — the phantom-exit guard", () => {
 });
 
 describe("taxonomy break", () => {
-  it("suppresses everything when the node was reshuffled", () => {
+  it("keeps a heavily turned-over ladder on the board and leaves out only its movement", () => {
     const prior = full("2026-07-24");
-    // 50% of the ladder replaced by unseen ASINs
+    // 50% of the ladder replaced by unseen ASINs — a reshuffled node, or a
+    // market-wide sale day (8 Oct 2026: 28–47% in every Western market).
     const today: ShelfCapture = {
       ...full("2026-07-25"),
       slots: full().slots.map((s, i) => (i < 50 ? { ...s, asin: `Z${i}` } : s)),
     };
     const { diff } = diffShelf(today, prior);
-    expect(diff.rejected?.reason).toBe("taxonomy_break");
-    expect(diff.rows).toEqual([]);
-    expect(diff.exits).toEqual([]);
+    expect(diff.rejected).toBeUndefined();
     expect(diff.churn).toBeGreaterThan(0.25);
+    // The complete ladder is a fact and is shown, rank for rank…
+    expect(diff.rows).toHaveLength(100);
+    expect(diff.rows.map((r) => r.asin)).toEqual(today.slots.map((s) => s.asin));
+    // …but no movement is read off a prior that cannot vouch for it.
+    expect(diff.baseline).toBe(true);
+    expect(diff.rows.every((r) => r.move === "unknown")).toBe(true);
+    expect(diff.exits).toEqual([]);
+  });
+
+  it("reads movement on a market-wide sale day, not on a single-market reshuffle", () => {
+    const prior = (d: string) => full(d);
+    const churned = (d: string): ShelfCapture => ({ ...full(d), slots: full(d).slots.map((s, i) => (i < 40 ? { ...s, asin: `S${i}` } : s)) });
+    const W = ["US", "UK", "DE", "FR", "ES"];
+    const caps = Object.fromEntries([...W, "JP"].map((m) => [m, { ...churned("2026-10-08"), marketplace: m }]));
+    const pris = Object.fromEntries([...W, "JP"].map((m) => [m, { ...prior("2026-10-07"), marketplace: m }]));
+    // Five Western markets turned over 40% on the same day: a market-wide event.
+    const sale = marketWideTurnover(caps, pris);
+    expect([...sale].sort()).toEqual([...W].sort());
+    expect(sale.has("JP")).toBe(false); // Japan is never part of the quorum
+    const { diff } = diffShelf(caps.US, pris.US, {}, { marketEvent: sale.has("US") });
+    expect(diff.baseline).toBe(false);
+    expect(diff.exits).toHaveLength(40);
+    expect(diff.rows.some((r) => r.move === "new")).toBe(true);
+    // Two markets alone are not a quorum: each stays a reshuffle (movement left out).
+    const two = { US: caps.US, UK: caps.UK, DE: { ...full("2026-10-08"), marketplace: "DE" } };
+    const twoP = { US: pris.US, UK: pris.UK, DE: pris.DE };
+    expect(marketWideTurnover(two, twoP).size).toBe(0);
+    expect(diffShelf(two.US, twoP.US, {}, { marketEvent: false }).diff.baseline).toBe(true);
+    // Different date pairs never pool into one event.
+    const mixed = { US: caps.US, UK: { ...churned("2026-10-09"), marketplace: "UK" }, DE: caps.DE };
+    const mixedP = { US: pris.US, UK: { ...prior("2026-10-08"), marketplace: "UK" }, DE: pris.DE };
+    expect(marketWideTurnover(mixed, mixedP).size).toBe(0);
+    expect(SALE_QUORUM).toBe(3);
+  });
+
+  it("groups market-wide turnover by the pair of reads — the one rule the Shelf and History share", () => {
+    const t = (market: string, from: string, churn: number, to = "2026-10-08") => ({ market, from, to, churn });
+    // Three Western markets on one pair: one event, in collector order; JP and a sub-threshold market are not in it.
+    expect(
+      marketWideGroups([t("ES", "2026-10-07", 0.38), t("JP", "2026-10-07", 0.4), t("US", "2026-10-07", 0.47), t("FR", "2026-10-07", 0.1), t("UK", "2026-10-07", 0.42)]),
+    ).toEqual([[t("US", "2026-10-07", 0.47), t("UK", "2026-10-07", 0.42), t("ES", "2026-10-07", 0.38)]]);
+    // Exactly at the threshold is not past it.
+    expect(marketWideGroups([t("US", "2026-10-07", 0.4), t("UK", "2026-10-07", 0.4), t("DE", "2026-10-07", TAXONOMY_BREAK_CHURN)])).toEqual([]);
+    // Two read the day before and one across a gap are on different pairs: no event.
+    expect(marketWideGroups([t("US", "2026-10-07", 0.4), t("UK", "2026-10-07", 0.4), t("DE", "2026-10-06", 0.4)])).toEqual([]);
+    // Three that all missed the same day share a pair: one event.
+    expect(marketWideGroups([t("US", "2026-10-06", 0.4), t("UK", "2026-10-06", 0.4), t("DE", "2026-10-06", 0.4)]).map((g) => g.map((x) => x.market))).toEqual([["US", "UK", "DE"]]);
+    // Two events ascend by day.
+    const later = ["US", "UK", "DE"].map((m) => t(m, "2026-10-09", 0.3, "2026-10-10"));
+    const first = ["US", "UK", "DE"].map((m) => t(m, "2026-10-07", 0.4));
+    expect(marketWideGroups([...later, ...first]).map((g) => g[0].to)).toEqual(["2026-10-08", "2026-10-10"]);
+  });
+
+  it("still rejects a capture that is not complete", () => {
+    const prior = full("2026-07-24");
+    const today: ShelfCapture = { ...full("2026-07-25"), slots: full().slots.slice(0, 50) };
+    const { diff } = diffShelf(today, prior);
+    expect(diff.rejected?.reason).toBe("short_ladder");
+    expect(diff.rows).toEqual([]);
   });
 
   it("normal turnover passes through", () => {
