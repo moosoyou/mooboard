@@ -301,7 +301,10 @@ const pct1 = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).to
  * year the card does not draw keeps the reading where it was. One settled
  * definition per card (cardShares): a card whose series changed definition
  * starts once the change has settled, and its foot names its first year; the
- * reason is stated once, in the Method, never on the card.
+ * reason is stated once, in the Method, never on the card. Its title wraps,
+ * never cut to "Functional & sun …" (a phone has no hover to read the rest):
+ * the card takes three rows of its grid (subgrid), so a two-line title lowers
+ * every chart in that row alike and the cards stay aligned.
  */
 function YearSpark({
   label,
@@ -345,9 +348,9 @@ function YearSpark({
   const at = hover ?? latestIdx;
   const step = n > 1 && w ? (w - 2 * PAD) / (n - 1) : 0;
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-panel p-2.5" title={title}>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={title}>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="truncate text-label font-semibold text-text-dim">{label}</b>
+        <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{label}</b>
         <span className="num whitespace-nowrap text-data font-semibold text-text">
           {at >= 0 && shares[at]?.share != null ? (
             <>
@@ -358,7 +361,7 @@ function YearSpark({
           ) : null}
         </span>
       </div>
-      <div ref={ref} className="mt-1 h-12 w-full" onMouseLeave={() => setHover(null)}>
+      <div ref={ref} className="h-12 w-full" onMouseLeave={() => setHover(null)}>
         {w != null && w > 0 && (
           <svg width={w} height={HH} className="block overflow-visible" role="img" aria-label={`${label}: share of World by year`}>
             <line x1={0} x2={w} y1={HH - 0.5} y2={HH - 0.5} className="stroke-border" strokeWidth={1} />
@@ -381,7 +384,7 @@ function YearSpark({
           </svg>
         )}
       </div>
-      <div className="num mt-1 flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
+      <div className="num flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
     </div>
   );
 }
