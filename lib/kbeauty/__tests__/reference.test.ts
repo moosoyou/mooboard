@@ -461,6 +461,11 @@ describe("About the data", () => {
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
+    // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
+    const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
+    expect(cited).toContain("chiefly leaving out soap (3401.11, 3401.19 and 3401.20)");
+    expect(cited).toContain("From 2020 MFDS's published totals count the same lines and agree with the board's to within $1mn a year.");
+    expect(cited.replace("$1mn", "")).not.toMatch(/%|\$\d|\bbn\b|\bmn\b/);
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
     expect(all).toContain("a start year under $12mn");

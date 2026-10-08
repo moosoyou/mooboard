@@ -345,6 +345,12 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       ...EXPORT_GUARDRAILS,
       "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted).",
       `The long run never starts before ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a heading outside the basket: before it the All cosmetics and MFDS totals are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
+      // Checked 2026-10-09 against the published yearly totals (kept out of the
+      // repo, never displayed): the Korea Cosmetic Association's 2001–2019
+      // tables list 28–30 lines with no soap line, and soap is 90–101% of each
+      // year's gap; MFDS's 2020–2025 totals tie with the board's within $0.4mn.
+      // Words only — no published figure is restated here.
+      "Before 2020 the yearly cosmetics export totals most often cited — the Korea Cosmetic Association's, which the Ministry of Food and Drug Safety (MFDS) reprinted for 2017–2019 — count fewer customs lines than the board, chiefly leaving out soap (3401.11, 3401.19 and 3401.20), so they run below the board's years. From 2020 MFDS's published totals count the same lines and agree with the board's to within $1mn a year.",
       "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years; nothing is adjusted or excluded.",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
