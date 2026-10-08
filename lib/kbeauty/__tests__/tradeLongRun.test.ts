@@ -689,10 +689,11 @@ describe("the long-run view's face", () => {
     expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
   });
 
-  it("names the MFDS basis' buckets by their labels in the Method, and points to the published totals' basket", () => {
+  it("names the MFDS basis' buckets by their labels in the Method, and leaves the published totals to the Reference", () => {
     expect(src).toMatch(/Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\./);
     expect(src).not.toMatch(/MFDS Skincare/);
-    expect(code).toMatch(/The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here\. <AboutLink entry="customs" size="text-micro" \/>/);
+    // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
+    expect(code).not.toMatch(/most often cited|AboutLink/);
   });
 
   it("claims no more than is true of the start and of revisions", () => {

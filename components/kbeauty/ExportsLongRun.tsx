@@ -39,7 +39,6 @@ import { TradeError } from "@/lib/kbeauty/useTrade";
 import { useTradeHistory, type LongRunPayload } from "@/lib/kbeauty/useTradeHistory";
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
-import { AboutLink } from "./ReferenceLinks";
 import { SHARE_LINES_H, ShareLines } from "./ShareLines";
 
 /**
@@ -713,9 +712,6 @@ function Method({
               {EXPORT_GUARDRAILS.map((g) => (
                 <li key={g}>{g}</li>
               ))}
-              <li>
-                The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here. <AboutLink entry="customs" size="text-micro" />
-              </li>
             </ul>
           </div>
           {gaps.length > 0 && (
