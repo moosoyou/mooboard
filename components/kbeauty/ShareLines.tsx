@@ -1,6 +1,6 @@
 "use client";
 
-import { niceTicks, spreadLabels } from "@/lib/kbeauty/tradeView";
+import { centredLabels, niceTicks, spreadLabels } from "@/lib/kbeauty/tradeView";
 
 /**
  * Two shares of World on ONE axis, told apart by weight — the leader-of-two
@@ -16,6 +16,15 @@ import { niceTicks, spreadLabels } from "@/lib/kbeauty/tradeView";
  * called (`endTick`), and labels closer than 34px to the last one drawn are
  * skipped, so neither grain crowds a phone.
  *
+ * `tickAnchor` says where a label sits on its index. "start" (the Monthly
+ * view): a January's year starts at January and reads across the months it
+ * names. "middle" (the long run): a year is one point, so its label is
+ * centred under it — started there, "2004" would read as 2005. A centred
+ * label is held inside the plot, so the first never runs under the y-axis
+ * labels and the last never past the end point; labels are kept from the
+ * newest back, each at least 10px clear of the next, so the newest is always
+ * labelled (tradeView.centredLabels).
+ *
  * `marks` letters a point on one of the lines — the long run's lettered
  * single-month entries — in a neutral ink above it.
  */
@@ -28,6 +37,8 @@ const PADL = 40;
 const PADR_WIDE = 118;
 const PADR_NARROW = 64;
 const NARROW = 480;
+/** Half a tick label's width: about 6px a character in 10px mono. */
+const halfWidth = (t: string) => t.length * 3;
 
 const pctText = (x: number | null | undefined, digits = 1) => (x == null ? "—" : `${(x * 100).toFixed(digits)}%`);
 
@@ -53,12 +64,14 @@ export interface ShareLinesProps {
   tickAt: (i: number) => string | null;
   /** The end's own label, drawn when there is room after the last tick. */
   endTick: string;
+  /** Where a tick label sits on its index: from it ("start", the default) or centred under it. */
+  tickAnchor?: "start" | "middle";
   ariaLabel: string;
   setHover: (i: number | null) => void;
   marks?: { i: number; on: "a" | "b"; letter: string; title?: string }[];
 }
 
-export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aShort, bShort, tickAt, endTick, ariaLabel, setHover, marks = [] }: ShareLinesProps) {
+export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aShort, bShort, tickAt, endTick, tickAnchor = "start", ariaLabel, setHover, marks = [] }: ShareLinesProps) {
   const H = SHARE_LINES_H;
   const narrow = w < NARROW;
   const plotW = Math.max(40, w - PADL - (narrow ? PADR_NARROW : PADR_WIDE));
@@ -88,13 +101,26 @@ export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aS
     { key: "b", i: lastIndex(b), v: b[lastIndex(b)], text: narrow ? bShort : bLabel, strong: false },
   ].filter((e) => e.i >= 0 && e.v != null);
   const ly = spreadLabels(ends.map((e) => y(e.v!)), 12, TOP + 4, TOP + plotH);
-  const labels: { i: number; text: string }[] = [];
-  let lastX = -Infinity;
-  for (let i = first; i <= end; i++) {
-    const t = tickAt(i);
-    if (t == null || x(i) - lastX < 34) continue;
-    labels.push({ i, text: t });
-    lastX = x(i);
+  // The tick labels at their x, and whether the end's own label is drawn.
+  const labels: { i: number; text: string; at: number }[] = [];
+  let showEnd: boolean;
+  if (tickAnchor === "middle") {
+    // The end's own label, when its index has no tick, is the newest: it goes first.
+    showEnd = tickAt(end) == null && endTick !== "";
+    const ticks = Array.from({ length: end - first + 1 }, (_, k) => first + k).flatMap((i) => {
+      const text = tickAt(i);
+      return text == null ? [] : [{ i, text, x: x(i), half: halfWidth(text) }];
+    });
+    labels.push(...centredLabels(ticks, PADL, PADL + plotW, 10, showEnd ? x(end) - 2 * halfWidth(endTick) : Infinity));
+  } else {
+    let lastX = -Infinity;
+    for (let i = first; i <= end; i++) {
+      const t = tickAt(i);
+      if (t == null || x(i) - lastX < 34) continue;
+      labels.push({ i, text: t, at: x(i) });
+      lastX = x(i);
+    }
+    showEnd = x(end) - lastX > 40;
   }
   const step = plotW / span;
 
@@ -131,12 +157,12 @@ export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aS
         </g>
       ))}
       {labels.map((l) => (
-        <text key={l.i} x={x(l.i)} y={H - 5} fontSize={10} className="fill-text-faint" fontFamily={mono}>
+        <text key={l.i} x={l.at} y={H - 5} fontSize={10} textAnchor={tickAnchor} className="fill-text-faint" fontFamily={mono}>
           {l.text}
         </text>
       ))}
       <text x={x(end)} y={H - 5} fontSize={10} textAnchor="end" className="fill-text-faint" fontFamily={mono}>
-        {x(end) - lastX > 40 ? endTick : ""}
+        {showEnd ? endTick : ""}
       </text>
       {Array.from({ length: end - first + 1 }, (_, k) => first + k).map((i) => (
         <rect key={i} x={x(i) - step / 2} y={TOP} width={Math.max(1, step)} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} />
