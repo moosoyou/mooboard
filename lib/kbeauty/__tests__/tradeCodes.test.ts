@@ -64,6 +64,18 @@ describe("each basis maps every line it covers exactly once", () => {
     expect(BASES.all.buckets.map((b) => b.label)).toEqual(["Skincare", "Functional & sun care", "Makeup", "Sheet masks", "Other cosmetics"]);
   });
 
+  it("never gives two groupings one label: a label on two bases holds the same lines on both", () => {
+    expect(BASES.mfds.buckets.map((b) => b.label)).toEqual(["Skincare (MFDS)", "Makeup", "Other cosmetics (MFDS)"]);
+    const byLabel = new Map<string, string>();
+    for (const k of BASIS_KEYS) {
+      for (const b of BASES[k].buckets) {
+        const codes = [...b.codes].sort().join(",");
+        expect(byLabel.get(b.label) ?? codes, `${k} ${b.label}`).toBe(codes);
+        byLabel.set(b.label, codes);
+      }
+    }
+  });
+
   it("HS 3304: exactly the twelve 3304 lines", () => {
     const codes = basisCodes("hs3304");
     expect(codes).toHaveLength(12);

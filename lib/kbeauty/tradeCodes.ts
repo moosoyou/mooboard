@@ -336,8 +336,11 @@ export const BASES: Record<BasisKey, Basis> = {
       },
       MAKEUP_BUCKET,
       {
+        // Not All cosmetics' Other cosmetics: without 3307909000 (in Skincare
+        // (MFDS) here) and with children's preparations — named apart, like
+        // Skincare (MFDS), so one label never names two groupings.
         key: "other",
-        label: "Other cosmetics",
+        label: "Other cosmetics (MFDS)",
         tooltip: "Everything else in the 33-line basket, including children's preparations (3304993000).",
         codes: [
           "3304993000",

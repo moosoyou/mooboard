@@ -332,7 +332,7 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
     );
     expect(unitValueBasisReason("mfds")).toBe(
       "Unit value is read on the All cosmetics basis only, in its buckets of one or two customs lines (Skincare, Functional & sun care, Sheet masks). " +
-        "On the MFDS basis, Skincare (MFDS) pools 4 customs lines, Makeup 9 and Other cosmetics 20, so their $ per kg moves mostly with the product mix.",
+        "On the MFDS basis, Skincare (MFDS) pools 4 customs lines, Makeup 9 and Other cosmetics (MFDS) 20, so their $ per kg moves mostly with the product mix.",
     );
     for (const key of ["hs3304", "mfds"] as const) {
       const cube = { ...uvCube(), key } as BasisCube;
