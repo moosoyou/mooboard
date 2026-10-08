@@ -458,6 +458,9 @@ describe("About the data", () => {
     expect(customs.limits.join(" ")).not.toContain("one unbroken run of complete calendar years");
     expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
+    // A split names every basis' bucket that holds one side of it, each once.
+    expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
+    expect(all).toContain("got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and");
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
@@ -476,9 +479,10 @@ describe("About the data", () => {
     expect(entry.match(/Ministry of Food and Drug Safety/g)).toHaveLength(1);
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
-    expect(all).toContain("cannot be computed on the series' current definition, after it settled, is not drawn");
+    expect(all).toContain("is not drawn when it cannot be computed on the series' current definition after it settled — a line not yet created");
+    // A member not read and a small start year are reasons of their own, not filed under the definition.
+    expect(all).toContain("the first complete year after the move) — when a member was not read, or, for a growth period, when the start year is under $12mn; the view's Method lists each one.");
     expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
-    expect(all).toContain("a start year under $12mn");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     // HS 3304 holds no shampoo line, so entry a is not shown there.
     expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");

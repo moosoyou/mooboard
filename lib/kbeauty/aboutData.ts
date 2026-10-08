@@ -13,7 +13,7 @@ import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { BASES, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
+import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
 import { HISTORY_READ } from "./tradeLongRun";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -134,7 +134,10 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     `A change on a base averaging under $${SMALL_BASE_USD / 1e6}mn a month is left blank; the value stays.`,
   ];
   for (const split of CODE_SPLITS) {
-    const buckets = BASES.all.buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label);
+    // Every basis' buckets holding one side: the 2002 skin-washing line is in Other cosmetics (MFDS) too.
+    const buckets = [
+      ...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label))),
+    ];
     const first = addMonths(split.period, BREADTH_WINDOW - 1 + 12);
     out.push(
       `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): a change spanning it is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
@@ -152,7 +155,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     REVISION_RULE,
     REVISION_SCOPE,
     "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
-    `The long run draws one unbroken run of complete calendar years; the year in progress is compared only with the same months a year earlier. A year, a share or a growth period that cannot be computed on the series' current definition, after it settled, is not drawn — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks), a split exporters were still moving to (Sheet masks' and Other cosmetics' shares and growth rates start in ${MASK_SETTLED}, the first complete year after the move), a member not read, or a start year under $${(12 * SMALL_BASE_USD) / 1e6}mn — and the view's Method lists each one.`,
+    `The long run draws one unbroken run of complete calendar years; the year in progress is compared only with the same months a year earlier. A year, a share or a growth period is not drawn when it cannot be computed on the series' current definition after it settled — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks) or a split exporters were still moving to (Sheet masks' and Other cosmetics' shares and growth rates start in ${MASK_SETTLED}, the first complete year after the move) — when a member was not read, or, for a growth period, when the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn; the view's Method lists each one.`,
   );
   return out;
 })();
