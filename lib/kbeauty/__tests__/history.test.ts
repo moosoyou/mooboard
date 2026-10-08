@@ -6,11 +6,14 @@ import {
   calendarDates,
   compareWindows,
   coverageSpan,
+  separateMarketEvents,
   type HistoryInput,
+  type MarketCalendar,
   type OwnerRef,
   type SeriesDay,
 } from "../history";
-import { ownerRead } from "../historyText";
+import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
+import { marketEventsLine, SALE_LADDER_KEYS, ownerRead } from "../historyText";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -574,5 +577,254 @@ describe("territory — the fold passes each slot's marketplace to both gates", 
     expect(Object.keys(lg.markets)).toEqual(["US"]);
     expect(h.owners.some((o) => o.id === "unresolved")).toBe(false);
     expect(seen).toEqual(["Physiogel US"]);
+  });
+});
+
+/**
+ * A market-wide sale day is not a reshuffle (history.ts rule 2). The shapes
+ * below are the banked ones: on 8 Oct 2026 (Amazon's October Prime event)
+ * the Beauty top 100 turned over US 47%, UK 42%, DE 35%, FR 28%, ES 38% from
+ * 7 Oct, and no Western Beauty ladder had crossed 25% on any earlier banked
+ * day; Facial skin care US 35%, UK 33%, DE 26%, ES 29%, with France not read
+ * on 7 or 8 Oct; Japan was read on 6 and 7 Oct (6%) and not on 8 Oct.
+ */
+describe("market events — a sale day across the Western markets is not a reshuffle", () => {
+  const FROM = "2026-09-24";
+  const EVE = "2026-10-07";
+  const SALE = "2026-10-08";
+  /** medicube K1/K2 pinned at ranks 1–2 every day; the other 98 slide by `shift`
+   *  from `on`, so the pair (on − 1, on) turns over exactly shift%. */
+  const pinned = (market: string, date: string, shift: number): ShelfCapture => {
+    const cap = ladder(market, date, (r) => (r > 2 ? `Other brand ${r}` : undefined), { shift });
+    cap.slots[0] = { rank: 1, asin: "K1", title: "medicube pad" };
+    cap.slots[1] = { rank: 2, asin: "K2", title: "medicube serum" };
+    return cap;
+  };
+  /** One market read every day of [from, to] except `skip`; turnover `pct` on each day of `turns`. */
+  const lane = (market: string, from: string, to: string, turns: Record<string, number>, skip: string[] = []) => {
+    const out: Record<string, ShelfCapture> = {};
+    let shift = 0;
+    for (const d of calendarDates(from, to)) {
+      shift += turns[d] ?? 0;
+      if (!skip.includes(d)) out[d] = pinned(market, d, shift);
+    }
+    return out;
+  };
+  const westernSale = (churn: Record<string, number>, extra: HistoryInput["captures"] = {}) =>
+    buildHistory(
+      input({
+        ...Object.fromEntries(Object.entries(churn).map(([m, c]) => [m, lane(m, FROM, SALE, { [SALE]: c })])),
+        ...extra,
+      }),
+    );
+  const BEAUTY = { US: 47, UK: 42, DE: 35, FR: 28, ES: 38 };
+
+  it("reads the real 8 Oct Beauty shape as one market event: no break, no run cut, the 7-vs-7 comparable", () => {
+    const h = westernSale(BEAUTY, { JP: lane("JP", FROM, "2026-10-07", { "2026-10-07": 6 }) });
+    expect(h.marketEvents).toEqual([
+      { kind: "market_event", date: SALE, from: EVE, markets: ["US", "UK", "DE", "FR", "ES"], churn: { US: 0.47, UK: 0.42, DE: 0.35, FR: 0.28, ES: 0.38 } },
+    ]);
+    for (const m of [...SALE_QUORUM_MARKETS, "JP"]) expect(h.calendar[m].breaks, m).toEqual([]);
+    const apr = h.owners.find((o) => o.id === "apr")!;
+    for (const m of SALE_QUORUM_MARKETS) {
+      const mk = apr.markets[m];
+      expect(mk.breaks, m).toEqual([]);
+      // 15 observed days, 24 Sep–8 Oct: the run is not cut on the sale day.
+      for (const li of mk.listings) expect([li.longest, li.current], `${m} ${li.asin}`).toEqual([15, 15]);
+      const c = compareWindows(mk.series, mk.breaks)!;
+      expect(c.comparable, m).toBe(true);
+      expect(c.reason).toBeUndefined();
+    }
+  });
+
+  it("reads the real 8 Oct Facial skin care shape the same way, France unread on 7–8 Oct", () => {
+    const h = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 }, { FR: lane("FR", FROM, SALE, {}, ["2026-10-07", SALE]), JP: lane("JP", FROM, "2026-10-07", {}, ["2026-10-04", "2026-10-06"]) });
+    expect(h.marketEvents).toEqual([{ kind: "market_event", date: SALE, from: EVE, markets: ["US", "UK", "DE", "ES"], churn: { US: 0.35, UK: 0.33, DE: 0.26, ES: 0.29 } }]);
+    for (const m of h.markets) expect(h.calendar[m].breaks, m).toEqual([]);
+  });
+
+  it("before the fold's cross-market step, each market's own calendar still sees the turnover — the step lifts exactly those", () => {
+    const h = westernSale(BEAUTY);
+    const own: Record<string, MarketCalendar> = Object.fromEntries(
+      h.markets.map((m) => [m, { ...h.calendar[m], breaks: [{ date: SALE, kind: "reshuffle" as const, churn: h.marketEvents[0].churn[m] }] }]),
+    );
+    const frozen = JSON.stringify(own);
+    const r = separateMarketEvents(own);
+    expect(r.events.map((e) => e.date)).toEqual([SALE]);
+    for (const m of h.markets) expect(r.calendar[m].breaks).toEqual([]);
+    expect(JSON.stringify(own)).toBe(frozen); // pure: the input is not touched
+  });
+
+  it("keeps a single-market turnover a reshuffle that cuts the run", () => {
+    const h = westernSale({ US: 30, UK: 5, DE: 5, FR: 5, ES: 5 });
+    expect(h.marketEvents).toEqual([]);
+    expect(h.calendar.US.breaks).toEqual([{ date: SALE, kind: "reshuffle", churn: expect.closeTo(0.3, 6) }]);
+    for (const m of ["UK", "DE", "FR", "ES"]) expect(h.calendar[m].breaks).toEqual([]);
+    const us = h.owners.find((o) => o.id === "apr")!.markets.US;
+    expect(us.listings[0].longest).toBe(14);
+    expect(us.listings[0].current).toBe(1);
+    expect(compareWindows(us.series, us.breaks)!.reason).toMatch(/reshuffled on 2026-10-08/);
+  });
+
+  it(`keeps a two-market turnover as two breaks — the quorum is ${SALE_QUORUM}`, () => {
+    const h = westernSale({ US: 30, UK: 40, DE: 5, FR: 5, ES: 5 });
+    expect(h.marketEvents).toEqual([]);
+    expect(h.calendar.US.breaks.map((b) => b.kind)).toEqual(["reshuffle"]);
+    expect(h.calendar.UK.breaks.map((b) => b.kind)).toEqual(["reshuffle"]);
+  });
+
+  it("makes three markets past the threshold an event of those three; the two below it are not named", () => {
+    const h = westernSale({ US: 30, UK: 40, DE: 26, FR: 10, ES: 12 });
+    expect(h.marketEvents).toEqual([{ kind: "market_event", date: SALE, from: EVE, markets: ["US", "UK", "DE"], churn: { US: 0.3, UK: 0.4, DE: 0.26 } }]);
+    for (const m of SALE_QUORUM_MARKETS) expect(h.calendar[m].breaks).toEqual([]);
+  });
+
+  it(`counts only turnover past ${TAXONOMY_BREAK_CHURN * 100}% — exactly at it is not a break, so not toward the quorum`, () => {
+    const h = westernSale({ US: 30, UK: 40, DE: TAXONOMY_BREAK_CHURN * 100, FR: 10, ES: 10 });
+    expect(h.marketEvents).toEqual([]);
+    expect(h.calendar.DE.breaks).toEqual([]);
+    expect(h.calendar.US.breaks).toHaveLength(1);
+  });
+
+  it("needs the same day: three markets past the threshold on three different days are three breaks", () => {
+    const h = buildHistory(
+      input({
+        US: lane("US", FROM, SALE, { "2026-10-06": 30 }),
+        UK: lane("UK", FROM, SALE, { "2026-10-07": 30 }),
+        DE: lane("DE", FROM, SALE, { [SALE]: 30 }),
+      }),
+    );
+    expect(h.marketEvents).toEqual([]);
+    expect(["US", "UK", "DE"].map((m) => h.calendar[m].breaks.map((b) => b.date))).toEqual([["2026-10-06"], ["2026-10-07"], [SALE]]);
+  });
+
+  it("never counts Japan toward the quorum, and reads Japan by its own turnover on a Western sale day", () => {
+    const two = buildHistory(
+      input({ US: lane("US", FROM, SALE, { [SALE]: 40 }), UK: lane("UK", FROM, SALE, { [SALE]: 40 }), JP: lane("JP", FROM, SALE, { [SALE]: 40 }) }),
+    );
+    expect(two.marketEvents).toEqual([]);
+    for (const m of ["US", "UK", "JP"]) expect(two.calendar[m].breaks.map((b) => b.kind), m).toEqual(["reshuffle"]);
+
+    const five = westernSale(BEAUTY, { JP: lane("JP", FROM, SALE, { [SALE]: 40 }) });
+    expect(five.marketEvents[0].markets).toEqual(["US", "UK", "DE", "FR", "ES"]);
+    expect(five.calendar.JP.breaks).toEqual([{ date: SALE, kind: "reshuffle", churn: expect.closeTo(0.4, 6) }]);
+    expect(five.owners.find((o) => o.id === "apr")!.markets.JP.listings[0].current).toBe(1);
+  });
+
+  it("keeps a gap-spanning turnover a break even across a sale day — the turnover is spread over days nobody read", () => {
+    // France unread on 7–8 Oct, then read on 9 Oct 40% away from 6 Oct.
+    const h = westernSale(
+      { US: 47, UK: 42, DE: 35, ES: 38 },
+      { FR: lane("FR", FROM, "2026-10-09", { [SALE]: 40 }, ["2026-10-07", SALE]) },
+    );
+    expect(h.marketEvents.map((e) => e.markets)).toEqual([["US", "UK", "DE", "ES"]]);
+    expect(h.calendar.FR.breaks).toEqual([{ date: "2026-10-09", kind: "continuity_unobservable", churn: expect.closeTo(0.4, 6) }]);
+  });
+
+  it("reads three markets that all missed the day before, and turned over across it, as one event from their shared read", () => {
+    const missed = ["2026-10-07"];
+    const h = buildHistory(
+      input({
+        US: lane("US", FROM, SALE, { [SALE]: 40 }, missed),
+        UK: lane("UK", FROM, SALE, { [SALE]: 40 }, missed),
+        DE: lane("DE", FROM, SALE, { [SALE]: 40 }, missed),
+        FR: lane("FR", FROM, SALE, { [SALE]: 5 }),
+      }),
+    );
+    expect(h.marketEvents).toEqual([{ kind: "market_event", date: SALE, from: "2026-10-06", markets: ["US", "UK", "DE"], churn: { US: 0.4, UK: 0.4, DE: 0.4 } }]);
+    for (const m of ["US", "UK", "DE", "FR"]) expect(h.calendar[m].breaks, m).toEqual([]);
+    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }])).toBe(
+      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty (from 6 Oct): US 40%, UK 40%, DE 40%.",
+    );
+  });
+
+  it("keeps two markets read the day before and one that missed it as three breaks — they are not on the same pair of reads", () => {
+    const h = buildHistory(
+      input({
+        US: lane("US", FROM, SALE, { [SALE]: 40 }),
+        UK: lane("UK", FROM, SALE, { [SALE]: 40 }),
+        DE: lane("DE", FROM, SALE, { [SALE]: 40 }, ["2026-10-07"]),
+      }),
+    );
+    expect(h.marketEvents).toEqual([]);
+    expect(["US", "UK", "DE"].map((m) => h.calendar[m].breaks.map((b) => b.kind))).toEqual([["reshuffle"], ["reshuffle"], ["continuity_unobservable"]]);
+  });
+
+  it("reads every shape exactly as the Shelf does — the same markets on the newest day, by the same rule", () => {
+    /** The Shelf's read of the same lanes: each market's newest read against its read before. */
+    const shelfRead = (caps: HistoryInput["captures"]) => {
+      const today: Record<string, ShelfCapture> = {};
+      const prior: Record<string, ShelfCapture> = {};
+      for (const [m, days] of Object.entries(caps)) {
+        const ds = Object.keys(days).sort();
+        today[m] = days[ds[ds.length - 1]];
+        if (ds.length > 1) prior[m] = days[ds[ds.length - 2]];
+      }
+      return [...marketWideTurnover(today, prior)].sort();
+    };
+    const historyRead = (caps: HistoryInput["captures"]) =>
+      buildHistory(input(caps))
+        .marketEvents.filter((e) => e.date === SALE)
+        .flatMap((e) => e.markets)
+        .sort();
+    const lanes = (turns: Record<string, number>, missed: string[] = [], skip7: string[] = []) =>
+      Object.fromEntries(Object.entries(turns).map(([m, c]) => [m, lane(m, FROM, SALE, { [SALE]: c }, skip7.includes(m) ? missed : [])]));
+    const shapes: Record<string, HistoryInput["captures"]> = {
+      "8 Oct Beauty, JP turning over too": lanes({ ...BEAUTY, JP: 40 }),
+      "8 Oct Facial skin care, FR unread 7–8 Oct": {
+        ...lanes({ US: 35, UK: 33, DE: 26, ES: 29 }),
+        FR: lane("FR", FROM, SALE, {}, ["2026-10-07", SALE]),
+      },
+      "one market": lanes({ US: 30, UK: 5, DE: 5, FR: 5, ES: 5 }),
+      "two markets": lanes({ US: 30, UK: 40, DE: 5, FR: 5, ES: 5 }),
+      "two markets and JP": lanes({ US: 40, UK: 40, JP: 40 }),
+      "three that all missed 7 Oct": lanes({ US: 40, UK: 40, DE: 40, FR: 5 }, ["2026-10-07"], ["US", "UK", "DE"]),
+      "two read on 7 Oct, one not": lanes({ US: 40, UK: 40, DE: 40 }, ["2026-10-07"], ["DE"]),
+      "three on 7 Oct, two that missed it": lanes(BEAUTY, ["2026-10-07"], ["FR", "ES"]),
+    };
+    const seen: Record<string, string[]> = {};
+    for (const [name, caps] of Object.entries(shapes)) {
+      expect(historyRead(caps), name).toEqual(shelfRead(caps));
+      seen[name] = historyRead(caps);
+    }
+    expect(seen).toEqual({
+      "8 Oct Beauty, JP turning over too": ["DE", "ES", "FR", "UK", "US"],
+      "8 Oct Facial skin care, FR unread 7–8 Oct": ["DE", "ES", "UK", "US"],
+      "one market": [],
+      "two markets": [],
+      "two markets and JP": [],
+      "three that all missed 7 Oct": ["DE", "UK", "US"],
+      "two read on 7 Oct, one not": [],
+      "three on 7 Oct, two that missed it": ["DE", "UK", "US"],
+    });
+  });
+
+  it("lifts only the event day: a market's reshuffle on another day stays", () => {
+    const h = buildHistory(
+      input(
+        Object.fromEntries(
+          SALE_QUORUM_MARKETS.map((m) => [m, lane(m, "2026-09-10", SALE, m === "US" ? { "2026-09-20": 30, [SALE]: 40 } : { [SALE]: 40 })]),
+        ),
+      ),
+    );
+    expect(h.marketEvents.map((e) => e.date)).toEqual([SALE]);
+    expect(h.calendar.US.breaks).toEqual([{ date: "2026-09-20", kind: "reshuffle", churn: expect.closeTo(0.3, 6) }]);
+    for (const m of ["UK", "DE", "FR", "ES"]) expect(h.calendar[m].breaks).toEqual([]);
+  });
+
+  it("is read per ladder: a Makeup ladder read in Japan alone can hold no event", () => {
+    expect(SALE_LADDER_KEYS).toEqual(["beauty", "beauty/face"]);
+  });
+
+  it("is named once, by the Reference line, per day and ladder", () => {
+    const h = westernSale(BEAUTY);
+    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: [] }])).toBe(
+      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38%.",
+    );
+    const face = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 });
+    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: face.marketEvents }])).toMatch(
+      /: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38% · Facial skin care: US 35%, UK 33%, DE 26%, ES 29%\.$/,
+    );
+    expect(marketEventsLine([{ label: "Beauty", events: [] }])).toBeNull();
   });
 });

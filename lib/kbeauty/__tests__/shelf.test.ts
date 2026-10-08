@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot, marketWideTurnover, SALE_QUORUM} from "../shelf";
+import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot, marketWideGroups, marketWideTurnover, SALE_QUORUM, TAXONOMY_BREAK_CHURN } from "../shelf";
 
 function cap(slots: Partial<ShelfSlot>[], date = "2026-07-25", expected = 100): ShelfCapture {
   return {
@@ -110,6 +110,24 @@ describe("taxonomy break", () => {
     const mixedP = { US: pris.US, UK: { ...prior("2026-10-08"), marketplace: "UK" }, DE: pris.DE };
     expect(marketWideTurnover(mixed, mixedP).size).toBe(0);
     expect(SALE_QUORUM).toBe(3);
+  });
+
+  it("groups market-wide turnover by the pair of reads — the one rule the Shelf and History share", () => {
+    const t = (market: string, from: string, churn: number, to = "2026-10-08") => ({ market, from, to, churn });
+    // Three Western markets on one pair: one event, in collector order; JP and a sub-threshold market are not in it.
+    expect(
+      marketWideGroups([t("ES", "2026-10-07", 0.38), t("JP", "2026-10-07", 0.4), t("US", "2026-10-07", 0.47), t("FR", "2026-10-07", 0.1), t("UK", "2026-10-07", 0.42)]),
+    ).toEqual([[t("US", "2026-10-07", 0.47), t("UK", "2026-10-07", 0.42), t("ES", "2026-10-07", 0.38)]]);
+    // Exactly at the threshold is not past it.
+    expect(marketWideGroups([t("US", "2026-10-07", 0.4), t("UK", "2026-10-07", 0.4), t("DE", "2026-10-07", TAXONOMY_BREAK_CHURN)])).toEqual([]);
+    // Two read the day before and one across a gap are on different pairs: no event.
+    expect(marketWideGroups([t("US", "2026-10-07", 0.4), t("UK", "2026-10-07", 0.4), t("DE", "2026-10-06", 0.4)])).toEqual([]);
+    // Three that all missed the same day share a pair: one event.
+    expect(marketWideGroups([t("US", "2026-10-06", 0.4), t("UK", "2026-10-06", 0.4), t("DE", "2026-10-06", 0.4)]).map((g) => g.map((x) => x.market))).toEqual([["US", "UK", "DE"]]);
+    // Two events ascend by day.
+    const later = ["US", "UK", "DE"].map((m) => t(m, "2026-10-09", 0.3, "2026-10-10"));
+    const first = ["US", "UK", "DE"].map((m) => t(m, "2026-10-07", 0.4));
+    expect(marketWideGroups([...later, ...first]).map((g) => g[0].to)).toEqual(["2026-10-08", "2026-10-10"]);
   });
 
   it("still rejects a capture that is not complete", () => {
