@@ -107,8 +107,8 @@ describe("a monthly cycle", () => {
     expect(new Set(mem.obs.map((r) => r.first_seen))).toEqual(new Set(["2026-09-29"]));
     expect(mem.runs).toHaveLength(1);
     expect(mem.runs[0]).toMatchObject({ status: "ok", expectedPeriod: "2026-08", newestPeriod: "2026-08", failed: 0 });
-    // World first, newest window first.
-    expect(kcs.seen[2]).toBe(`WORLD:${ALL_TRADE_CODES[0]}:2025-09..2026-08`);
+    // World first; each line's oldest month before its newest window (tradePlan, ORDER).
+    expect(kcs.seen.slice(2, 4)).toEqual([`WORLD:${ALL_TRADE_CODES[0]}:2025-08..2025-08`, `WORLD:${ALL_TRADE_CODES[0]}:2025-09..2026-08`]);
   });
 
   it("writes nothing on a second run of the same month — up to date after two probe calls", async () => {
@@ -250,6 +250,32 @@ describe("failures", () => {
     expect(s.skipped).toBeGreaterThan(0);
     expect(mem.obs.length).toBeGreaterThan(0);
     expect(mem.runs[0].note).toMatch(/stopped: budget/);
+  });
+
+  it("a cycle its budget cuts between a line's two windows still re-reads that line's oldest month before the cycle ends", async () => {
+    // Jul's cycle in full; then Aug is out, with every Aug 2025 figure revised. Run 1 is cut
+    // after an odd number of queries — between one line's two windows — and run 2 finishes.
+    const partners = ["WORLD", "US"];
+    const revised = (p: string, h: string, per: Period) => val(p, h, per) + (per === "2025-08" ? 50 : 0);
+    for (const cutAfter of [1, 3, 5]) {
+      const mem = memStore();
+      const jul = await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners, fetchImpl: fakeKcs({ published: "2026-07" }).fetchImpl });
+      expect(jul.publishedThrough).toBe("2026-07");
+      let t = 0;
+      const kcs = fakeKcs({ published: "2026-08", value: revised });
+      const fetchImpl = (async (u: string) => {
+        t += 1_000; // each call costs a second: two probes, then `cutAfter` queries inside the budget
+        return kcs.fetchImpl(u);
+      }) as unknown as typeof fetch;
+      const run1 = await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners, concurrency: 1, fetchImpl, clock: () => t, budgetMs: (2 + cutAfter) * 1_000 - 1 });
+      expect(run1.stoppedBy).toBe("budget");
+      expect(run1.ok).toBe(cutAfter);
+      const run2 = await runTradeRefresh({ key: "k", store: mem.store, strategy: "refresh", now: NOW, partners, fetchImpl: kcs.fetchImpl });
+      expect(run2.status).toBe("ok");
+      const aug25 = await mem.store.readCells({ since: "2025-08", until: "2025-08" });
+      expect(aug25).toHaveLength(partners.length * ALL_TRADE_CODES.filter((c) => lineExists(c, "2025-08")).length);
+      for (const c of aug25) expect(c.value, `${c.partner} ${c.hs10} cut after ${cutAfter}`).toBe(revised(c.partner, c.hs10, "2025-08"));
+    }
   });
 
   it("names a mis-shaped answer as a failed call without banking any of it", async () => {

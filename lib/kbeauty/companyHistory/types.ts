@@ -197,6 +197,16 @@ export interface HistoryEvent {
   /** withhold: the rule applies; note: printed beside the chart only. */
   effect: "withhold" | "note";
   /**
+   * The KST day this event joined the register on the board — the day the
+   * commit adding it shipped, "2026-11-11". Absent only on the events declared
+   * before QUARTER_METHOD_FROM (a test freezes that list), so every event added
+   * later carries it: the Companies quarter not yet filed, read as of a past
+   * day (companyFold.nowcastAsOf), applies only the events on the register
+   * that day. A declared event is never edited or removed afterwards; a
+   * correction is a new event with its own `declared`.
+   */
+  declared?: string;
+  /**
    * The declared single-quarter window (from the verified research). A test
    * asserts it is never looser than the rule; the fold withholds the union of
    * the two.

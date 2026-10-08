@@ -322,8 +322,8 @@ export function RankArrows({
           ) : (
             <ul className="divide-y divide-border/30">
               {shown.map((m) => {
-                const res = resolveBrand(idx, m.brand, captures[m.market].date);
-                const { ticker } = exposureOf(res);
+                const res = resolveBrand(idx, m.brand, captures[m.market].date, m.market);
+                const { ticker } = exposureOf(res, m.market);
                 const href = productUrl(m.market, m.asin);
                 return (
                   <li

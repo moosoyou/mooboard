@@ -69,7 +69,7 @@ function readPartnerCells(since: Period, partners: string[]): Promise<TradeCell[
  * with World and every named partner read. A company's own read covers only
  * its mapped partners, so the rest are read for these recent months alone —
  * about sixty partners × six months, one page — and the running point stops
- * at the same month as the Exports tab and the Companies quarter so far.
+ * at the same month as the Exports tab and the Companies quarter not yet filed.
  */
 const BOARD_LOOKBACK_MONTHS = 6;
 

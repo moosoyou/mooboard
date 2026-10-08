@@ -60,8 +60,8 @@ export async function GET(req: NextRequest) {
   // 5.7 s to 0.6 s, with the response byte-identical for every node. See
   // `brandAttributor`.
   const attribute = brandAttributor(aliases);
-  const resolve = (brand: string, date: string): OwnerRef | null => {
-    const r = resolveBrand(idx, brand, date);
+  const resolve = (brand: string, date: string, market: string): OwnerRef | null => {
+    const r = resolveBrand(idx, brand, date, market);
     if (!r) return null;
     return {
       id: r.company.id,
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
       // The ticker that actually carries the brand — the owner's own when it
       // is listed, otherwise the listed ancestor's. Without the fallback an
       // owner inside a listed group reported `direct` with no ticker at all.
-      ticker: exposureOf(r).ticker,
+      ticker: exposureOf(r, market).ticker,
       viaName: r.via?.nameEn,
       // Whose filing makes this owner read IPO PENDING, when it is not its
       // own. Without it the history tab stated a pending listing for a company

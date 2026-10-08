@@ -30,6 +30,12 @@ export interface BrandAlias {
    *  the matcher normalizes each alias once per table rather than once per
    *  title; a hand-built table may omit it and pays the old cost. */
   needle?: string;
+  /** The token sequences this alias may stand as in a title read with its
+   *  sentence breaks (`phrasesOf`). Filled by `aliasesFrom` like `needle`. */
+  phrases?: readonly string[];
+  /** The marketplaces this alias may attribute in, when the brand's owner holds
+   *  it only in some (`BrandOwnership.rights`). Omitted = every marketplace. */
+  markets?: readonly string[];
 }
 
 export interface Attribution {
@@ -54,7 +60,7 @@ export interface Attribution {
  * that is the intended outcome: it surfaces in the unmapped queue for a human
  * rather than being guessed at.
  */
-const KEEP = /[^a-z0-9가-힣ァ-ヺー\u0001]+/g;
+const KEEP = /[^a-z0-9가-힣ァ-ヺー\u0001\u0002]+/g;
 
 /**
  * A CHANGE OF SCRIPT IS A WORD BOUNDARY.
@@ -83,7 +89,8 @@ const SCRIPT_EDGE_B = /([가-힣ァ-ヺー])([a-z0-9])/g;
  * Clause punctuation becomes a token of its own that no alias can contain, so
  * a multi-word brand name cannot be assembled across it. Deliberately NARROW:
  * only separators that end a clause. A period is excluded because "Dr. Jart+"
- * is a brand written with one, a colon because ma:nyo and Su:m37 are, and a
+ * is a brand written with one (a period that ends a sentence is handled
+ * below, by `SENTENCE_END`), a colon because ma:nyo and Su:m37 are, and a
  * hyphen because AXIS-Y and LABO-H are. Widening this list means checking each
  * addition against the alias table first — `normalizeAlias` runs the same
  * transform, so a separator that appears in a real brand name would make that
@@ -124,30 +131,93 @@ function foldDiacritics(s: string): string {
 }
 const BREAK = "\u0001";
 
-function normalize(s: string): string {
-  return foldDiacritics(s)
+/**
+ * A SENTENCE BREAK ENDS A PHRASE.
+ *
+ * A period stays out of `CLAUSE_BREAK` because brand names are written with
+ * one — and that left it soft everywhere, so a multi-word key could be
+ * assembled out of the end of one sentence and the start of the next:
+ * "Creates a real barrier. Extreme protection SPF50+" read as NeoPharm's Real
+ * Barrier Extreme (found by the matcher branch's verify pass, 2026-10-07). Sun
+ * and moisturiser copy is exactly where a brand phrase ends one sentence and a
+ * product word opens the next.
+ *
+ * So a full stop, '!', '?' or '…' followed by whitespace or ending the title,
+ * and a Japanese 。！？ (Japanese sets no space after one), becomes a STOP
+ * token in the title. No key spans a STOP it does not write itself. A colon or
+ * semicolon at a sentence break is already a clause break above.
+ *
+ * THE KEY'S OWN PUNCTUATION IS PART OF ITS NAME. "Dr.Jart+" is mapped closed
+ * up and titled "Dr. Jart+" as often as not; a STOP where the key itself
+ * writes a period is the key's spelling, not a sentence end (`phrasesOf`).
+ * That is what keeps Dr.Jart+, Dr.Althea, Dr.Groot, Pra.L and glam.D readable,
+ * and it holds for any key a later edit spells with a period.
+ *
+ * A one-word key is untouched: it cannot straddle anything, and a STOP is a
+ * token of its own, so " cosrx " still stands whole in "COSRX. Snail Mucin".
+ */
+const SENTENCE_END = /[.!?…]+(?=\s|$)|[。！？]+/g;
+/** Sentence punctuation an alias writes itself, closed up or spaced. */
+const OWN_STOP = /[.!?…。！？]+/g;
+const STOP = "\u0002";
+
+function normalize(s: string, stops?: RegExp): string {
+  let t = foldDiacritics(s)
     .toLowerCase()
     .replace(/[’'`´]/g, "")
     .replace(CLAUSE_BREAK, ` ${BREAK} `)
-    .replace(SPACED_BREAK, ` ${BREAK} `)
+    .replace(SPACED_BREAK, ` ${BREAK} `);
+  if (stops) t = t.replace(stops, ` ${STOP} `);
+  return t
     .replace(KEEP, " ")
     .replace(SCRIPT_EDGE_A, "$1 $2")
     .replace(SCRIPT_EDGE_B, "$1 $2")
     .trim();
 }
 
-/** Lowercase; collapse punctuation to single spaces; keep Hangul and katakana;
- *  split at a change of script. Crucially does NOT delete separators, so word
- *  boundaries survive. */
-export function normalizeTitle(s: string): string {
-  return ` ${normalize(s)} `;
+/** Tokens without the STOPs at either end: a stop that opens or closes the
+ *  text separates nothing, and keeping it would cost a key that opens the
+ *  title its prefix reading. */
+function innerTokens(normalized: string): string[] {
+  const toks = normalized.split(" ").filter(Boolean);
+  let a = 0;
+  let b = toks.length;
+  while (a < b && toks[a] === STOP) a++;
+  while (b > a && toks[b - 1] === STOP) b--;
+  return toks.slice(a, b);
 }
 
-/** Same normalization, trimmed to the bare token sequence. Alias and title go
+/** A title as the matcher reads it: lowercase; punctuation collapsed to single
+ *  spaces; Hangul and katakana kept; split at a change of script; a clause
+ *  break and a sentence end each a token of their own. Crucially does NOT
+ *  delete separators, so word boundaries survive. Padded with a space either
+ *  side, so a whole-word lookup is one `indexOf`. */
+export function normalizeTitle(s: string): string {
+  return ` ${innerTokens(normalize(s, SENTENCE_END)).join(" ")} `;
+}
+
+/** The same normalization, trimmed to the bare token sequence, with no
+ *  sentence stops: an alias is a name, not a sentence. Alias and title go
  *  through the identical transform, so a mixed-script alias such as "スム37"
- *  splits the same way on both sides and still matches. */
+ *  splits the same way on both sides and still matches. This is the needle
+ *  the length floors, the longest-alias rule and `neverMatch` read. */
 export function normalizeAlias(s: string): string {
   return normalize(s);
+}
+
+/**
+ * The token sequences `alias` may stand as in a `normalizeTitle` reading: its
+ * needle, and — where the alias writes sentence punctuation itself — the same
+ * with a STOP at each of those gaps, in every combination, because a title may
+ * close it up ("Dr.Jart+") or space it ("Dr. Jart+"). Everywhere else a STOP
+ * in the title is a gap the key cannot span.
+ */
+function phrasesOf(alias: string): string[] {
+  let out = [""];
+  for (const t of innerTokens(normalize(alias, OWN_STOP))) {
+    out = t === STOP ? out.flatMap((p) => [p, `${p} ${STOP}`]) : out.map((p) => (p ? `${p} ${t}` : t));
+  }
+  return out;
 }
 
 /** Latin aliases shorter than this are too collision-prone to match alone
@@ -184,18 +254,42 @@ function longEnough(needle: string): boolean {
 }
 
 /**
+ * May this alias attribute a title read on `market`?
+ *
+ * A NAME IS NOT ALWAYS ONE OWNER'S. Physiogel is LG H&H's in Asia-Pacific and
+ * North America and two German companies' in Europe, so a Physiogel title on
+ * amazon.de is not a K-brand listing at all. The answer is decided here, at
+ * the match, rather than by finding no owner afterwards: an attributed title
+ * with no owner is still counted as a K-brand slot ("parent not established"),
+ * which would be a different wrong answer.
+ *
+ * FAILS CLOSED. A scoped alias with no market to check against does not match.
+ * Every shelf slot is read on a marketplace, so a caller without one has
+ * dropped it, and the safe reading of a dropped market is "not inside the
+ * territory".
+ */
+function inMarket(markets: readonly string[] | undefined, market: string | undefined): boolean {
+  if (!markets) return true;
+  return market != null && markets.includes(market);
+}
+
+/**
  * Attribute a product title to a brand. Returns null when nothing matches at a
  * word boundary — the caller must render that as unattributed, never guess.
  *
  * Longest alias wins, so "medicube AGE-R" beats "medicube"; ties break toward
  * a prefix match.
+ *
+ * `market` is the marketplace the title was read on (`MARKETS` code). A brand
+ * whose rights are split by territory matches only inside its owner's.
  */
-export function attributeTitle(title: string, aliases: BrandAlias[]): Attribution | null {
+export function attributeTitle(title: string, aliases: BrandAlias[], market?: string): Attribution | null {
   const hay = normalizeTitle(title);
   let best: Attribution | null = null;
   let bestLen = 0;
 
-  for (const { alias, brand, needle: pre } of aliases) {
+  for (const { alias, brand, needle: pre, phrases: prePhrases, markets } of aliases) {
+    if (!inMarket(markets, market)) continue;
     // Two Unicode normalizations and six regex passes per alias, repeated for
     // every title: re-normalizing here was about two thirds of the matcher's
     // cost (the history fold alone went 5.4 s → 1.7 s without it). The table
@@ -204,8 +298,13 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
     const needle = pre ?? normalizeAlias(alias);
     if (!longEnough(needle)) continue;
     // Padding both sides forces whole-word alignment: " hera " will not match
-    // inside " meditherapy ".
-    const idx = hay.indexOf(` ${needle} `);
+    // inside " meditherapy ". Each phrase is the needle as the title may write
+    // it; a sentence STOP the key does not write itself breaks the match.
+    let idx = -1;
+    for (const p of prePhrases ?? phrasesOf(alias)) {
+      const i = hay.indexOf(` ${p} `);
+      if (i !== -1 && (idx === -1 || i < idx)) idx = i;
+    }
     if (idx === -1) continue;
     const basis: Attribution["basis"] = idx === 0 ? "prefix" : "word";
     const score = needle.length;
@@ -218,25 +317,28 @@ export function attributeTitle(title: string, aliases: BrandAlias[]): Attributio
 }
 
 /**
- * `attributeTitle(title, aliases)?.brand`, memoized by title for the life of
- * the returned function. Build one per request, next to the alias table it
- * closes over, so a change to the map can never be answered from a stale memo.
+ * `attributeTitle(title, aliases, market)?.brand`, memoized by marketplace and
+ * title for the life of the returned function. Build one per request, next to
+ * the alias table it closes over, so a change to the map can never be
+ * answered from a stale memo.
  *
  * WHY. The shelf-history fold attributes every titled slot on every banked
  * day, and the same listing sits on the ladder day after day: on 2026-09-28
  * the root node's 64-day window held 26,526 titled slot-days but only 1,109
  * distinct titles. Re-matching each one against the whole alias table on every
  * sighting was the bulk of a ~25 s uncached read in production. Attribution is
- * a pure function of (title, table), so the memo cannot change an answer —
- * only how many times it is computed.
+ * a pure function of (title, market, table), so the memo cannot change an
+ * answer — only how many times it is computed. The market is part of the key:
+ * the same Physiogel title is LG H&H's on amazon.com and nobody's on amazon.de.
  */
-export function brandAttributor(aliases: BrandAlias[]): (title: string) => string | null {
+export function brandAttributor(aliases: BrandAlias[]): (title: string, market?: string) => string | null {
   const memo = new Map<string, string | null>();
-  return (title) => {
-    const hit = memo.get(title);
+  return (title, market) => {
+    const key = `${market ?? ""}\u0000${title}`;
+    const hit = memo.get(key);
     if (hit !== undefined) return hit;
-    const brand = attributeTitle(title, aliases)?.brand ?? null;
-    memo.set(title, brand);
+    const brand = attributeTitle(title, aliases, market)?.brand ?? null;
+    memo.set(key, brand);
     return brand;
   };
 }
@@ -250,6 +352,7 @@ export function aliasesFrom(
       brandJa?: string;
       aliases?: string[];
       neverMatch?: string[];
+      rights?: { markets: readonly string[] };
     }[];
   }[],
 ): BrandAlias[] {
@@ -262,17 +365,22 @@ export function aliasesFrom(
       // here rather than deleted, so the ownership fact survives and only the
       // matcher loses it.
       const banned = new Set((b.neverMatch ?? []).map((x) => normalizeAlias(x)));
+      // Every name of a territory-scoped brand carries the territory, the
+      // Korean and Japanese ones included: the scope is a fact about the
+      // brand, not about one spelling of it.
+      const markets = b.rights?.markets;
+      const scope = markets ? { markets } : {};
       for (const a of [b.brand, b.brandKo, b.brandJa, ...(b.aliases ?? [])]) {
         if (!a) continue;
         const needle = normalizeAlias(a);
         if (banned.has(needle)) continue;
-        out.push({ alias: a, brand: b.brand, needle });
+        out.push({ alias: a, brand: b.brand, needle, phrases: phrasesOf(a), ...scope });
         // An apostrophe is a spelling choice, not a word break: listings write
         // "d'alba", "dAlba" and "d alba". Register the split form too so the
         // word-boundary matcher sees all three without loosening boundaries.
         if (/['’]/.test(a)) {
           const split = a.replace(/['’]/g, " ");
-          out.push({ alias: split, brand: b.brand, needle: normalizeAlias(split) });
+          out.push({ alias: split, brand: b.brand, needle: normalizeAlias(split), phrases: phrasesOf(split), ...scope });
         }
       }
     }

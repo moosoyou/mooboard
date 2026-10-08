@@ -796,6 +796,8 @@ function CompanyGroups({ r }: { r: CompaniesRead }) {
         <CompanyName id={c.companyId} className="text-text">
           {c.name}
         </CompanyName>{" "}
+        {/* Each name carries its filed period, so 2Q26 and H1 2026 are never pooled silently. */}
+        <span className="text-label text-text-faint">{c.filed}</span>{" "}
         <span className={`num ${moveText(c.pp == null ? null : c.pp / 100)}`}>{formatPp(c.pp)}</span>
       </span>
     ));

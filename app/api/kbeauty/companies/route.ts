@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES_ASOF_PAST_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL, companiesCacheControl } from "@/lib/kbeauty/cachePolicy";
 import { COMPANY_DRIVERS } from "@/lib/kbeauty/companyDrivers";
+import { recordOnBoard } from "@/lib/kbeauty/companyDriversArchive";
+import { QUARTER_METHOD_FROM } from "@/lib/kbeauty/companyRules";
 import { COMPANY_HISTORIES } from "@/lib/kbeauty/companyHistory";
 import {
-  applyRegister,
   buildCompaniesPayload,
   marketContext,
   nowcastAsOf,
+  quarterAfter,
+  quarterWindow,
   trackRecordMonths,
   spanKey,
   type CompaniesParts,
@@ -91,7 +94,7 @@ type Read = { symbol: string; ok: true; history: DailyHistory } | { symbol: stri
 /**
  * Per-company driver data for the Companies view: each company's declared
  * revenue by region (lib/kbeauty/companyDrivers.ts) against Korea Customs
- * exports to those regions in its categories, the quarter-so-far nowcast, and
+ * exports to those regions in its categories, the quarter not yet filed, and
  * its share price against its own exchange's index. The arithmetic is the
  * pure fold in lib/kbeauty/companyFold.ts; this route only reads.
  *
@@ -104,9 +107,14 @@ type Read = { symbol: string; ok: true; history: DailyHistory } | { symbol: stri
  *    never an empty board.
  *  · 500, uncached — the fold itself threw.
  *
- * `?asOf=YYYY-MM-DD[&quarter=YYYY-Qn]` is the track-record mode: what the
- * nowcast said at the end of that KST day, rebuilt from the banked vintages
- * (no prices, no FX). A past day is immutable and cached for a day.
+ * `?asOf=YYYY-MM-DD[&quarter=YYYY-Qn]` is the track-record mode: the quarter
+ * not yet filed at the end of that KST day — the market side rebuilt exactly
+ * from the banked vintages, the lines and weights from the record that was on
+ * the board that day (companyDriversArchive.recordOnBoard) and the register as
+ * it stood then (companyFold.registerAsOf) — no prices, no FX. Always under the
+ * current method: for a day before QUARTER_METHOD_FROM the answer says, in
+ * `method.note`, that the board then weighed by the latest disclosed mix. A
+ * past day is immutable and cached for a day.
  */
 export async function GET(req: NextRequest) {
   const now = new Date();
@@ -134,8 +142,8 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
   // ── what to read ──
   const expected = expectedLatest(now);
   // Every company's prior window, and a year behind the running quarter for
-  // the nowcast.
-  const since = [...drivers.map((d) => d.prior.from), addMonths(expected, -14)].sort()[0];
+  // the quarter not yet filed.
+  const since = [...drivers.map((d) => d.prior.from), ...drivers.map((d) => quarterWindow(quarterAfter(d.current.to)).from), addMonths(expected, -14)].sort()[0];
   const closedThrough = krxClosedThrough(nowMs);
   const priceBase = monthsBefore(closedThrough, PRICE_MONTHS);
   const priceFrom = daysBefore(priceBase, PRICE_LEAD_DAYS);
@@ -263,25 +271,34 @@ async function trackRecord(date: string, quarter: string | undefined, now: Date)
     return NextResponse.json({ error: "asOf must be a date, YYYY-MM-DD (KST)" }, { status: 400 });
   }
   if (date > today) return NextResponse.json({ error: `asOf ${date} is after today (${today} KST)` }, { status: 400 });
+  // The records on the board that day: their weights, and which quarter each had not yet filed.
+  const records = COMPANY_DRIVERS.map((d) => recordOnBoard(d.companyId, date) ?? d);
   let vintages;
   try {
     // Every line, the device line included: the board month as of `date` is
     // decided on World and every named partner × every line (trade.ts
     // `boardMonth`), exactly as the board decided it that day. A cosmetics-only
     // read has no device cells, so no month would ever be complete.
-    vintages = await readTradeVintages({ periods: trackRecordMonths(date, quarter), codes: ALL_TRADE_CODES });
+    vintages = await readTradeVintages({ periods: trackRecordMonths(date, quarter, [...new Set(records.map((r) => quarterAfter(r.current.to)))]), codes: ALL_TRADE_CODES });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const status = NOT_PROVISIONED.test(message) ? 503 : 500;
     return NextResponse.json({ error: `trade vintages could not be read: ${message}` }, { status });
   }
-  const companies: { companyId: string; name: string; nowcast: NowcastFold & { asOf: string } }[] = COMPANY_DRIVERS.map((d) => ({
-    companyId: d.companyId,
-    name: d.name,
-    nowcast: nowcastAsOf(applyRegister(d, REGISTERS.get(d.companyId)), vintages, date, quarter),
+  const companies: { companyId: string; name: string; nowcast: (NowcastFold & { asOf: string }) | null }[] = records.map((r) => ({
+    companyId: r.companyId,
+    name: r.name,
+    nowcast: nowcastAsOf(r, vintages, date, { quarter, events: REGISTERS.get(r.companyId) }),
   }));
+  const method = {
+    from: QUARTER_METHOD_FROM,
+    note:
+      date < QUARTER_METHOD_FROM
+        ? `Rebuilt under the method in force from ${QUARTER_METHOD_FROM} (each line weighed by the filed comparison's base period); on ${date} the board weighed by the latest disclosed mix, so these are not the figures it showed that day.`
+        : null,
+  };
   return NextResponse.json(
-    { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, companies },
+    { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, method, companies },
     { headers: { "Cache-Control": date < today ? COMPANIES_ASOF_PAST_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL } },
   );
 }
