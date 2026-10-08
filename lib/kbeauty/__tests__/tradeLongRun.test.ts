@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { exportsViews } from "../boardTabs";
-import { compare, indexCells, type CellSeries } from "../trade";
+import { SMALL_BASE_USD, compare, indexCells, type CellSeries } from "../trade";
 import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
@@ -200,7 +200,7 @@ describe("growth by five-year period", () => {
   it("leaves a cell empty on a break between the endpoints, a missing endpoint, or a small base", () => {
     const b = basisAll();
     expect(periodGrowth(b.world.other!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "break", at: "2019-10" });
-    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017)).toMatchObject({ pct: null, why: "before", at: "2019-10" });
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "incomplete" });
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.destinations.JP!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
@@ -223,14 +223,47 @@ describe("growth by five-year period", () => {
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2021, 2024).why).toBe("settling");
     expect(periodGrowth(b.world.other!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
-    // Old definition on both ends: a rate.
-    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2018).pct).toBeCloseTo(0.1, 12);
+    // Old definition on both ends: no rate either — the row's rates start where its card does.
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2018)).toMatchObject({ pct: null, why: "before", at: "2019-10" });
+    expect(growthWhyText({ why: "before", at: "2019-10" })).toBe("until Oct 2019 the series also held fabric sheet masks");
+    // A change after the axis' last month is not inside it.
+    expect(periodGrowth(b.world.other!, periodRange("2002-01", "2019-09"), 2012, 2017).pct).toBeCloseTo(0.1, 12);
     // A series holding both sides, or neither, is untouched.
     expect(periodGrowth(b.world.total!, PERIODS, 2020, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.world.skincare!, PERIODS, 2021, 2025).pct).toBeCloseTo(0.1, 12);
     expect(growthWhyText({ why: "settling", at: "2019-10" })).toBe("the start year is before 2022, while exporters were still moving to the line created in Oct 2019");
     expect(growthWhyText({ why: "break", at: "2019-10" })).toBe("the series' definition changes between the two years (Oct 2019)");
     expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, on one settled definition, and the start year is $12mn or more.");
+  });
+
+  it("leaves All cosmetics' Other cosmetics empty before 2022 — 2002–07, 07–12 and 12–17 too — and changes no rate on HS 3304, MFDS or any destination", () => {
+    const t = growthTable(basisAll(), PERIODS, DESTS)!;
+    const other = t.rows.find((r) => r.bucket === "other")!;
+    expect(other.cells.map((c) => [c.why, c.pct == null])).toEqual([["before", true], ["before", true], ["before", true], ["break", true], [null, false]]);
+    // The rule before this change: a change counted only when it fell inside or before the period.
+    const before = (s: CellSeries, periods: Period[], from: number, to: number) => {
+      const a = yearValue(s, periods, from).value;
+      const z = yearValue(s, periods, to).value;
+      if (a == null || z == null) return null;
+      if (s.breaks?.some((x) => from < settledYearOf(x) && x <= `${to}-12`)) return null;
+      return a < 12 * SMALL_BASE_USD ? null : cagr(a, z, to - from);
+    };
+    const p = buildLongRunPayload({ cells: syntheticTradeCells({ through: "2026-08", months: 296 }), runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
+    let compared = 0;
+    for (const key of BASIS_KEYS) {
+      const g = growthTable(p.bases[key], p.periods, p.destinations)!;
+      for (const r of g.rows) {
+        if (key === "all" && r.group === "world" && r.bucket !== "total") continue;
+        const s = r.dest === "WORLD" ? p.bases[key].world[r.bucket]! : p.bases[key].destinations[r.dest as Exclude<typeof r.dest, "WORLD">]!;
+        r.cells.forEach((c, i) => {
+          expect(c.why, `${key} ${r.label} ${spanLabel(g.spans[i], i)}`).not.toBe("before");
+          expect(c.pct, `${key} ${r.label} ${spanLabel(g.spans[i], i)}`).toBe(before(s, p.periods, c.from, c.to));
+          compared += 1;
+        });
+      }
+    }
+    // HS 3304 (World and 3 buckets), MFDS (World and 3) and every basis' 11 destinations, five periods each.
+    expect(compared).toBe(5 * (4 + 4 + 1 + 3 * 11));
   });
 
   it("lists rows in declared order — World, its buckets, the ten destinations, Rest of world — with the latest year's value and share", () => {
@@ -419,6 +452,8 @@ describe("the method's list of gaps", () => {
     expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
     expect(o).toContain("Japan: 2016 not drawn — not stored.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
+    // The periods before the split: one line, its own reason.
+    expect(o).toContain("Growth 2002–07, 07–12, 12–17, Other cosmetics: left empty — until Oct 2019 the series also held fabric sheet masks.");
     // The share cards' own cut, beyond the years the series itself does not draw.
     expect(o).toContain("Other cosmetics, share of World: 2002–2018, 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
     expect(o).toContain("Sheet masks, share of World: 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");

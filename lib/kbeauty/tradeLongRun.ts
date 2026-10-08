@@ -55,10 +55,12 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  * FACT ONLY. A year is drawn only when all twelve of its months are, the
  * series' lines all existed for the whole of it, and no definition change
  * falls inside it. A growth rate needs both of its years drawn, its start
- * year on the settled definition (settledYearOf: 2022 for a series holding
- * one side of the Oct 2019 sheet-mask split, which exporters took two years
- * to move to) and a start year of at least 12 × SMALL_BASE_USD; a share card
- * starts on the settled definition too. The view draws one unbroken run of
+ * year on the settled definition of every change inside the axis
+ * (settledYearOf: 2022 for a series holding one side of the Oct 2019
+ * sheet-mask split, which exporters took two years to move to — so Other
+ * cosmetics has no rate before 2022, even for 2002–07) and a start year of
+ * at least 12 × SMALL_BASE_USD; a share card starts on the settled
+ * definition too. The view draws one unbroken run of
  * complete years (yearSpan), from the year every basis holds it
  * (longRunFirstYear) — the year the Exports switch names. Anything else is
  * simply not drawn — no hatch, no amber, no "withheld" label — and
@@ -421,8 +423,13 @@ export function cagr(a: number, b: number, years: number): number {
  * the start year is before the change it follows had settled (a split's
  * settledYear) — Other cosmetics or Sheet masks from 2020 or 2021, while
  * exporters were still moving to the sheet-mask line.
+ * "before": both years are complete and BOTH fall before a change inside the
+ * axis — Other cosmetics 2002–07, 07–12 and 12–17, while fabric sheet masks
+ * were still filed in it. A rate on the old definition in the row of the new
+ * one would read as the same series, and the share card leaves those years
+ * out for the same reason, so the row's rates start where its card does.
  */
-export type GrowthWhy = "incomplete" | "break" | "settling" | "small_base";
+export type GrowthWhy = "incomplete" | "break" | "settling" | "before" | "small_base";
 
 export interface PeriodGrowth {
   from: number;
@@ -436,14 +443,18 @@ export interface PeriodGrowth {
 /**
  * Average growth a year from `from` to `to`, or why there is none. A change
  * counts until it has settled (settledYearOf): a rate needs its start year on
- * the settled definition, not merely after the change.
+ * the settled definition of EVERY change inside the axis — not merely after
+ * the change, and not before it either: a period that ends before the change
+ * is on the old definition. A change after the axis' last month is skipped,
+ * as oneDefinitionFrom skips it; one at the axis start settled there.
  */
 export function periodGrowth(s: CellSeries, periods: Period[], from: number, to: number): PeriodGrowth {
   const a = yearValue(s, periods, from);
   const z = yearValue(s, periods, to);
   if (a.value == null || z.value == null) return { from, to, pct: null, why: "incomplete" };
-  const brk = s.breaks?.find((b) => from < settledYearOf(b) && b <= `${to}-12`);
-  if (brk) return { from, to, pct: null, why: from < firstYearOn(brk) ? "break" : "settling", at: brk };
+  const end = periods[periods.length - 1];
+  const brk = s.breaks?.find((b) => b <= end && from < settledYearOf(b));
+  if (brk) return { from, to, pct: null, why: `${to}-12` < brk ? "before" : from < firstYearOn(brk) ? "break" : "settling", at: brk };
   if (a.value < 12 * SMALL_BASE_USD) return { from, to, pct: null, why: "small_base" };
   return { from, to, pct: cagr(a.value, z.value, to - from), why: null };
 }
@@ -452,6 +463,7 @@ export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
   incomplete: "not a complete year at one end",
   break: "the series' definition changes between the two years",
   settling: "the start year is before exporters had finished moving to a new customs line",
+  before: "both years are before the series' definition changes",
   small_base: `the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate`,
 };
 
@@ -460,6 +472,14 @@ export function growthWhyText(c: Pick<PeriodGrowth, "why" | "at">): string {
   if (c.why == null) return "";
   if (c.why === "settling" && c.at) return `the start year is before ${settledYearOf(c.at)}, while exporters were still moving to the line created in ${monthLabel(c.at)}`;
   if (c.why === "break" && c.at) return `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})`;
+  if (c.why === "before" && c.at) {
+    const split = CODE_SPLITS.find((x) => x.period === c.at);
+    if (!split) return `${GROWTH_WHY_TEXT.before} (${changeText(c.at)})`;
+    // A split inside the basket: only a series holding its old line has years
+    // before it (one holding just the new line starts with it — the tradeCodes
+    // test pins that). One from outside: the series held the new line only.
+    return lineOf(split.from) ? `until ${monthLabel(c.at)} the series also held ${split.goods}` : `until ${monthLabel(c.at)} the series did not hold ${split.goods}`;
+  }
   return GROWTH_WHY_TEXT[c.why];
 }
 

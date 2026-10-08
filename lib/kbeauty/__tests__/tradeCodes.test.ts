@@ -3,6 +3,7 @@ import {
   ALL_TRADE_CODES,
   BASES,
   BASIS_KEYS,
+  CODE_SPLITS,
   COSMETICS_CODES,
   COSMETICS_LINES,
   DEVICE_LINE,
@@ -147,6 +148,21 @@ describe("the long run from 2002-01", () => {
     expect(definitionBreaks(basisCodes("all")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
     expect(definitionBreaks(basisCodes("mfds")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
     expect(definitionBreaks(basisCodes("hs3304"))).toEqual([]);
+  });
+
+  it("has years before a split inside the basket only on a series holding its old line — so the long run may say such a series 'also held' what moved", () => {
+    for (const split of CODE_SPLITS) expect(split.goods, split.period).toMatch(/^[a-z]/);
+    const inside = CODE_SPLITS.filter((x) => lineOf(x.from));
+    expect(inside.map((x) => x.period)).toEqual(["2019-10"]);
+    for (const split of inside) {
+      for (const b of BASIS_KEYS) {
+        for (const codes of [basisCodes(b), ...BASES[b].buckets.map((k) => k.codes)]) {
+          if (!codes.includes(split.to) || codes.includes(split.from)) continue;
+          // Every line it holds starts with the split: no year before it is drawn.
+          for (const c of codes) expect((lineOf(c)?.since ?? "") >= split.period, `${b} ${c}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("breaks Other cosmetics at 2019-10 only inside the long run; HS 3304, MFDS Skincare and Skincare never", () => {
