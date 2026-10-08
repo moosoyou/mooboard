@@ -464,9 +464,16 @@ describe("About the data", () => {
     expect(all).toContain("Months older than the 13 re-read each cycle stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: when the history was loaded, 6–9 Oct 2026)");
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
     const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
-    expect(cited).toContain("chiefly leaving out soap (3401.11, 3401.19 and 3401.20)");
-    expect(cited).toContain("From 2020 MFDS's published totals count the same lines and agree with the board's to within $1mn a year.");
+    expect(cited).toContain("the same figures MFDS published for 2017–2019");
+    expect(cited).toContain("chiefly without its four soap lines (3401111000, 3401119000, 3401191090 and 3401200000)");
+    // A totals match is all that is on file: "the same lines" is worded as the inference it is.
+    expect(cited).toContain("From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).");
+    expect(cited).not.toMatch(/totals count the same lines/);
     expect(cited.replace("$1mn", "")).not.toMatch(/%|\$\d|\bbn\b|\bmn\b/);
+    // MFDS is spelled out at its first use in the entry, and only there.
+    const entry = [customs.measures, ...customs.limits].join(" ");
+    expect(entry.indexOf("MFDS")).toBe(entry.indexOf("Ministry of Food and Drug Safety (MFDS)") + "Ministry of Food and Drug Safety (".length);
+    expect(entry.match(/Ministry of Food and Drug Safety/g)).toHaveLength(1);
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
     expect(all).toContain("a start year under $12mn");
