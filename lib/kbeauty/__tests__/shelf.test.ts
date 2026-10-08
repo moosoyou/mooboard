@@ -66,18 +66,32 @@ describe("capture validation — the phantom-exit guard", () => {
 });
 
 describe("taxonomy break", () => {
-  it("suppresses everything when the node was reshuffled", () => {
+  it("keeps a heavily turned-over ladder on the board and leaves out only its movement", () => {
     const prior = full("2026-07-24");
-    // 50% of the ladder replaced by unseen ASINs
+    // 50% of the ladder replaced by unseen ASINs — a reshuffled node, or a
+    // market-wide sale day (8 Oct 2026: 28–47% in every Western market).
     const today: ShelfCapture = {
       ...full("2026-07-25"),
       slots: full().slots.map((s, i) => (i < 50 ? { ...s, asin: `Z${i}` } : s)),
     };
     const { diff } = diffShelf(today, prior);
-    expect(diff.rejected?.reason).toBe("taxonomy_break");
-    expect(diff.rows).toEqual([]);
-    expect(diff.exits).toEqual([]);
+    expect(diff.rejected).toBeUndefined();
     expect(diff.churn).toBeGreaterThan(0.25);
+    // The complete ladder is a fact and is shown, rank for rank…
+    expect(diff.rows).toHaveLength(100);
+    expect(diff.rows.map((r) => r.asin)).toEqual(today.slots.map((s) => s.asin));
+    // …but no movement is read off a prior that cannot vouch for it.
+    expect(diff.baseline).toBe(true);
+    expect(diff.rows.every((r) => r.move === "unknown")).toBe(true);
+    expect(diff.exits).toEqual([]);
+  });
+
+  it("still rejects a capture that is not complete", () => {
+    const prior = full("2026-07-24");
+    const today: ShelfCapture = { ...full("2026-07-25"), slots: full().slots.slice(0, 50) };
+    const { diff } = diffShelf(today, prior);
+    expect(diff.rejected?.reason).toBe("short_ladder");
+    expect(diff.rows).toEqual([]);
   });
 
   it("normal turnover passes through", () => {
