@@ -182,18 +182,27 @@ function Plot({
     pen = true;
   });
 
-  // X labels: the year at each January (monthly) / Q1 (quarterly) / every
-  // year (annual), skipped when too close to the last one drawn.
+  // X labels: the year at each January (monthly) / Q1 (quarterly), skipped
+  // when too close to the last one drawn. Annual: every `stride`-th year,
+  // counted back from the newest, so the newest bar is always labelled (on
+  // 24 years at 390px, 2004 … 2025 — not 2002 … 2023).
   const xLabels: { k: number; text: string }[] = [];
   let lastX = -Infinity;
-  pts.forEach((p, k) => {
-    const period: Period = periodOf(p);
-    const isStart = view === "annual" || (view === "quarterly" ? p.key.endsWith("Q1") : periodMonth(period) === 1);
-    if (!isStart) return;
-    if (cx(k) - lastX < 34) return;
-    xLabels.push({ k, text: String(periodYear(period)) });
-    lastX = cx(k);
-  });
+  if (view === "annual") {
+    const stride = Math.max(1, Math.ceil(34 / band));
+    pts.forEach((p, k) => {
+      if ((n - 1 - k) % stride === 0) xLabels.push({ k, text: String(periodYear(periodOf(p))) });
+    });
+  } else {
+    pts.forEach((p, k) => {
+      const period: Period = periodOf(p);
+      const isStart = view === "quarterly" ? p.key.endsWith("Q1") : periodMonth(period) === 1;
+      if (!isStart) return;
+      if (cx(k) - lastX < 34) return;
+      xLabels.push({ k, text: String(periodYear(period)) });
+      lastX = cx(k);
+    });
+  }
   const endK = n - 1;
   const endText = view === "monthly" ? shortMonth(periodOf(pts[endK])) : view === "quarterly" ? pts[endK].key.slice(5) : "";
   const showEnd = endText && cx(endK) - lastX >= 30 && !xLabels.some((l) => l.k === endK);
