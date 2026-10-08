@@ -162,8 +162,8 @@ export const NODES: ShelfNode[] = [
 
 /**
  * The first day the category lists are collected: the first 07:20 KST run
- * after they ship (planned for 2026-10-10, after clean 07:00 runs on 9 and 10
- * October). Declared, like every `since`: the collector does not read a list
+ * after they ship (2026-10-10: shipped 9 October, after clean 07:00 runs on 8
+ * and 9 October). Declared, like every `since`: the collector does not read a list
  * on a day before its `since`, so the date is also the start of its 14-day
  * clock. A list added later gets its own date.
  *
