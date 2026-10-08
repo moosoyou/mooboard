@@ -465,7 +465,7 @@ describe("About the data", () => {
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
     const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
     expect(cited).toContain("the same figures MFDS published for 2017–2019");
-    expect(cited).toContain("chiefly without its four soap lines (3401111000, 3401119000, 3401191090 and 3401200000)");
+    expect(cited).toContain("chiefly without bar and other soap (3401.11, 3401.19, 3401.20), so they run below the board's years.");
     // A totals match is all that is on file: "the same lines" is worded as the inference it is.
     expect(cited).toContain("From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).");
     expect(cited).not.toMatch(/totals count the same lines/);
