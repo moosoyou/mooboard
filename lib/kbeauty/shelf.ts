@@ -133,6 +133,53 @@ export interface ShelfRejection {
  *  The ladder itself is still a complete fact and is shown; only the up/down,
  *  new and exit reads are left out (and History cuts runs at the break). */
 export const TAXONOMY_BREAK_CHURN = 0.25;
+/**
+ * A same-day turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of
+ * these marketplaces is a MARKET-WIDE event (a sale such as October Prime),
+ * not a reshuffled node: Amazon reshuffles one market's node, never five at
+ * once. On such a day the prior still vouches for each listing — the moves are
+ * real, if large — so movement is read as recorded. Japan runs its own sale
+ * calendar and is never part of the quorum.
+ */
+export const SALE_QUORUM_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
+export const SALE_QUORUM = 3;
+
+/** Share of yesterday's listings gone today (0–1), or null without a usable pair. */
+export function churnOf(today: ShelfCapture, prior: ShelfCapture | null): number | null {
+  if (!prior || validateCapture(today) || validateCapture(prior)) return null;
+  const todayAsins = new Set(today.slots.map((s) => s.asin));
+  const priorAsins = new Set(prior.slots.map((s) => s.asin));
+  if (!priorAsins.size) return null;
+  let gone = 0;
+  for (const a of priorAsins) if (!todayAsins.has(a)) gone++;
+  return gone / priorAsins.size;
+}
+
+/**
+ * The marketplaces whose turnover today is part of a market-wide event: at
+ * least SALE_QUORUM of SALE_QUORUM_MARKETS above TAXONOMY_BREAK_CHURN on the
+ * same pair of dates. Empty on an ordinary day, and for a single-market spike
+ * (that stays a reshuffle).
+ */
+export function marketWideTurnover(
+  captures: Record<string, ShelfCapture>,
+  priors?: Record<string, ShelfCapture | null> | null,
+): Set<string> {
+  const byPair = new Map<string, string[]>();
+  for (const m of SALE_QUORUM_MARKETS) {
+    const t = captures[m];
+    const p = priors?.[m] ?? null;
+    if (!t || !p) continue;
+    const c = churnOf(t, p);
+    if (c == null || c <= TAXONOMY_BREAK_CHURN) continue;
+    const key = `${p.date}>${t.date}`;
+    byPair.set(key, [...(byPair.get(key) ?? []), m]);
+  }
+  const out = new Set<string>();
+  for (const ms of byPair.values()) if (ms.length >= SALE_QUORUM) for (const m of ms) out.add(m);
+  return out;
+}
+
 /** A capture must carry at least this share of its expected depth to be usable. */
 export const MIN_LADDER_COMPLETENESS = 0.95;
 /** Rank moves smaller than this are chart noise, not events. */
@@ -178,6 +225,7 @@ export function diffShelf(
   today: ShelfCapture,
   prior: ShelfCapture | null,
   history: ShelfHistory = {},
+  opts: { marketEvent?: boolean } = {},
 ): { diff: ShelfDiff; history: ShelfHistory } {
   const rejected = validateCapture(today);
   if (rejected) {
@@ -205,7 +253,8 @@ export function diffShelf(
     const gone = [...priorAsins].filter((a) => !todayAsins.has(a)).length;
     churn = priorAsins.size ? gone / priorAsins.size : null;
   }
-  const priorUsable = validPrior && !(churn != null && churn > TAXONOMY_BREAK_CHURN) ? validPrior : null;
+  // A market-wide event (marketWideTurnover) keeps the prior: the moves are real.
+  const priorUsable = validPrior && (opts.marketEvent || !(churn != null && churn > TAXONOMY_BREAK_CHURN)) ? validPrior : null;
   const priorRank = new Map<string, number>();
   for (const s of priorUsable?.slots ?? []) priorRank.set(s.asin, s.rank);
 

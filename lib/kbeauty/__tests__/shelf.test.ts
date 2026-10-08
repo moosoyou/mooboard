@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot } from "../shelf";
+import { brandRollup, detailCoverage, diffShelf, validateCapture, type ShelfCapture, type ShelfSlot, marketWideTurnover, SALE_QUORUM} from "../shelf";
 
 function cap(slots: Partial<ShelfSlot>[], date = "2026-07-25", expected = 100): ShelfCapture {
   return {
@@ -84,6 +84,32 @@ describe("taxonomy break", () => {
     expect(diff.baseline).toBe(true);
     expect(diff.rows.every((r) => r.move === "unknown")).toBe(true);
     expect(diff.exits).toEqual([]);
+  });
+
+  it("reads movement on a market-wide sale day, not on a single-market reshuffle", () => {
+    const prior = (d: string) => full(d);
+    const churned = (d: string): ShelfCapture => ({ ...full(d), slots: full(d).slots.map((s, i) => (i < 40 ? { ...s, asin: `S${i}` } : s)) });
+    const W = ["US", "UK", "DE", "FR", "ES"];
+    const caps = Object.fromEntries([...W, "JP"].map((m) => [m, { ...churned("2026-10-08"), marketplace: m }]));
+    const pris = Object.fromEntries([...W, "JP"].map((m) => [m, { ...prior("2026-10-07"), marketplace: m }]));
+    // Five Western markets turned over 40% on the same day: a market-wide event.
+    const sale = marketWideTurnover(caps, pris);
+    expect([...sale].sort()).toEqual([...W].sort());
+    expect(sale.has("JP")).toBe(false); // Japan is never part of the quorum
+    const { diff } = diffShelf(caps.US, pris.US, {}, { marketEvent: sale.has("US") });
+    expect(diff.baseline).toBe(false);
+    expect(diff.exits).toHaveLength(40);
+    expect(diff.rows.some((r) => r.move === "new")).toBe(true);
+    // Two markets alone are not a quorum: each stays a reshuffle (movement left out).
+    const two = { US: caps.US, UK: caps.UK, DE: { ...full("2026-10-08"), marketplace: "DE" } };
+    const twoP = { US: pris.US, UK: pris.UK, DE: pris.DE };
+    expect(marketWideTurnover(two, twoP).size).toBe(0);
+    expect(diffShelf(two.US, twoP.US, {}, { marketEvent: false }).diff.baseline).toBe(true);
+    // Different date pairs never pool into one event.
+    const mixed = { US: caps.US, UK: { ...churned("2026-10-09"), marketplace: "UK" }, DE: caps.DE };
+    const mixedP = { US: pris.US, UK: { ...prior("2026-10-08"), marketplace: "UK" }, DE: pris.DE };
+    expect(marketWideTurnover(mixed, mixedP).size).toBe(0);
+    expect(SALE_QUORUM).toBe(3);
   });
 
   it("still rejects a capture that is not complete", () => {

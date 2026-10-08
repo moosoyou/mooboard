@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { diffShelf, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
+import { diffShelf, marketWideTurnover, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
@@ -68,8 +68,10 @@ export function RankArrows({
   const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
     const read: string[] = [];
+    // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
+    const saleDay = marketWideTurnover(captures, priors);
     for (const m of Object.keys(captures)) {
-      const { diff } = diffShelf(captures[m], priors?.[m] ?? null);
+      const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });
       // A rejected capture, or no usable prior: no movement was observed, so the market is left out.
       if (diff.rejected || diff.baseline) continue;
       read.push(m);

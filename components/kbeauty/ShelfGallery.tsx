@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { diffShelf, floorLine, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
+import { diffShelf, floorLine, marketWideTurnover, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
@@ -62,7 +62,10 @@ export function ShelfGallery({
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
 
   const perMarket = useMemo(
-    () => Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null).diff])),
+    () => {
+      const saleDay = marketWideTurnover(captures, priors);
+      return Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) }).diff]));
+    },
     [captures, priors],
   );
   // A rejected capture is left out of the chips and the groups.
