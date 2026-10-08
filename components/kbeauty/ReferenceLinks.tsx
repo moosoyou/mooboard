@@ -119,15 +119,26 @@ export function BrandList({ brands, asOf, className }: { brands: string[]; asOf?
  * "How this is counted →": opens Reference › About the data at the entry
  * that defines the section's numbers, thresholds and guards. Outside a
  * provider it renders nothing — a link that cannot open would promise a
- * definition the reader cannot reach.
+ * definition the reader cannot reach. `size` matches the text it closes (a
+ * Method's micro text, a Limit line's label text).
  */
-export function AboutLink({ entry, className = "", children = "How this is counted →" }: { entry: DataSourceId; className?: string; children?: ReactNode }) {
+export function AboutLink({
+  entry,
+  className = "",
+  size = "text-label",
+  children = "How this is counted →",
+}: {
+  entry: DataSourceId;
+  className?: string;
+  size?: "text-label" | "text-micro";
+  children?: ReactNode;
+}) {
   const api = useReferenceApi();
   if (!api) return null;
   return (
     <button
       type="button"
-      className={`${className} ${NAME_LINK} text-label text-text-faint`}
+      className={`${className} ${NAME_LINK} ${size} text-text-faint`}
       title="Open the definitions, thresholds and guards in Reference › About the data"
       onClick={(e) => {
         e.stopPropagation();

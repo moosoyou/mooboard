@@ -714,7 +714,7 @@ function Method({
                 <li key={g}>{g}</li>
               ))}
               <li>
-                The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here. <AboutLink entry="customs" />
+                The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here. <AboutLink entry="customs" size="text-micro" />
               </li>
             </ul>
           </div>

@@ -692,7 +692,7 @@ describe("the long-run view's face", () => {
   it("names the MFDS basis' buckets by their labels in the Method, and points to the published totals' basket", () => {
     expect(src).toMatch(/Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\./);
     expect(src).not.toMatch(/MFDS Skincare/);
-    expect(code).toMatch(/The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here\. <AboutLink entry="customs" \/>/);
+    expect(code).toMatch(/The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here\. <AboutLink entry="customs" size="text-micro" \/>/);
   });
 
   it("claims no more than is true of the start and of revisions", () => {
