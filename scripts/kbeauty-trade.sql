@@ -16,6 +16,11 @@
 --                  a JSON object. No bucket, region or sum is baked in — every
 --                  definition lives in TypeScript and applies at read time.
 -- kb_trade_run     one row per cron or backfill run, naming every failed call.
+--
+-- Serving speed: scripts/kbeauty-trade-serving.sql re-points kb_trade_packed
+-- at a trigger-maintained stored copy (same columns and rows). Re-running THIS
+-- file after it points the view back at the live aggregate — still correct,
+-- only slower — so run the serving file again after it.
 
 create table if not exists public.kb_trade_obs (
   source      text    not null,            -- 'kcs' = Korea Customs via data.go.kr

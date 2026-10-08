@@ -52,6 +52,18 @@ export const TRADE_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalida
 export const TRADE_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;
 
 /**
+ * Edge cache for /api/kbeauty/trade-history — the Exports tab's long run
+ * (2002 on), served whole. Six hours fresh, as the monthly route, and a DAY of
+ * stale-while-revalidate: the view draws complete calendar years and one
+ * year-to-date line, so a copy a day old differs only when a release has
+ * landed in between — and it reads ~18,000 packed rows, the heaviest read on
+ * the board, which a reader should almost never wait for. Only a current feed
+ * gets it; any other state uses TRADE_EMPTY_CACHE_CONTROL, and a store
+ * failure answers an uncached 500.
+ */
+export const TRADE_HISTORY_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=86400";
+
+/**
  * Edge cache for /api/kbeauty/equity-index — daily closes, which change once a
  * day when KRX closes.
  *

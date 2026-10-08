@@ -5,9 +5,10 @@ import { mixShift, shareAt, type BasisCube, type DestinationInfo } from "@/lib/k
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
-import { crossover, lastIndex, niceTicks, ppMovement, spreadLabels } from "@/lib/kbeauty/tradeView";
+import { crossover, lastIndex, ppMovement } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
 import { SectionHeader, Swatch, useWidth } from "./ExportsBits";
+import { SHARE_LINES_H, ShareLines } from "./ShareLines";
 
 /**
  * Mix shift — each destination's share of World exports, trailing twelve
@@ -28,14 +29,7 @@ import { SectionHeader, Swatch, useWidth } from "./ExportsBits";
  * under it, so a middle destination's change cannot be read at all.
  */
 
-const H = 180;
-const TOP = 12;
-const BOTTOM = 20;
-const PADL = 40;
-/** Room for the end labels: full names on a wide card, short ones on a phone. */
-const PADR_WIDE = 118;
-const PADR_NARROW = 64;
-const NARROW = 480;
+const H = SHARE_LINES_H;
 const T12M = 12;
 
 const pctText = (x: number | null | undefined, digits = 1) => (x == null ? "" : `${(x * 100).toFixed(digits)}%`);
@@ -110,7 +104,25 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
         )}
       </p>
       <div ref={ref} className="mt-1 w-full" style={{ height: H }}>
-        {w != null && w > 0 && end >= first && <HeadlinePlot us={us} cn={cn} periods={periods} first={first} end={end} w={w} at={at} flipAt={flip?.index ?? null} usLabel={usLabel} cnLabel={cnLabel} setHover={setHover} />}
+        {w != null && w > 0 && end >= first && (
+          <ShareLines
+            a={us}
+            b={cn}
+            first={first}
+            end={end}
+            w={w}
+            at={at}
+            flipAt={flip?.index ?? null}
+            aLabel={usLabel}
+            bLabel={cnLabel}
+            aShort="US"
+            bShort="CN"
+            tickAt={(i) => (periodMonth(periods[i]) === 1 ? String(periodYear(periods[i])) : null)}
+            endTick={shortMonth(periods[end])}
+            ariaLabel={`${usLabel} and ${cnLabel} share of World exports, trailing twelve months`}
+            setHover={setHover}
+          />
+        )}
       </div>
       <p className="mt-1 flex flex-wrap gap-x-4 text-micro text-text-faint">
         <span>
@@ -127,107 +139,12 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
   );
 }
 
-function HeadlinePlot({
-  us,
-  cn,
-  periods,
-  first,
-  end,
-  w,
-  at,
-  flipAt,
-  usLabel,
-  cnLabel,
-  setHover,
-}: {
-  us: (number | null)[];
-  cn: (number | null)[];
-  periods: Period[];
-  first: number;
-  end: number;
-  w: number;
-  at: number;
-  flipAt: number | null;
-  usLabel: string;
-  cnLabel: string;
-  setHover: (i: number | null) => void;
-}) {
-  const narrow = w < NARROW;
-  const plotW = Math.max(40, w - PADL - (narrow ? PADR_NARROW : PADR_WIDE));
-  const plotH = H - TOP - BOTTOM;
-  const span = Math.max(1, end - first);
-  const x = (i: number) => PADL + ((i - first) / span) * plotW;
-  const ticks = niceTicks(Math.max(0.05, ...[...us, ...cn].map((v) => v ?? 0)));
-  const yMax = ticks[ticks.length - 1];
-  const y = (v: number) => TOP + plotH * (1 - v / yMax);
-  const mono = "var(--font-mono), monospace";
-  const path = (s: (number | null)[]) => {
-    let d = "";
-    let pen = false;
-    for (let i = first; i <= end; i++) {
-      const v = s[i];
-      if (v == null) {
-        pen = false;
-        continue;
-      }
-      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-      pen = true;
-    }
-    return d;
-  };
-  const ends = [
-    { key: "us", i: lastIndex(us), v: us[lastIndex(us)], text: narrow ? "US" : usLabel, strong: true },
-    { key: "cn", i: lastIndex(cn), v: cn[lastIndex(cn)], text: narrow ? "CN" : cnLabel, strong: false },
-  ].filter((e) => e.i >= 0 && e.v != null);
-  const ly = spreadLabels(ends.map((e) => y(e.v!)), 12, TOP + 4, TOP + plotH);
-  const years: { i: number; text: string }[] = [];
-  let lastX = -Infinity;
-  for (let i = first; i <= end; i++) {
-    if (periodMonth(periods[i]) !== 1 || x(i) - lastX < 34) continue;
-    years.push({ i, text: String(periodYear(periods[i])) });
-    lastX = x(i);
-  }
-  const step = plotW / span;
-
-  return (
-    <svg width={w} height={H} className="block overflow-visible" role="img" aria-label={`${usLabel} and ${cnLabel} share of World exports, trailing twelve months`} onMouseLeave={() => setHover(null)}>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={PADL} x2={PADL + plotW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth={1} />
-          <text x={PADL - 6} y={y(t) + 3.5} fontSize={10} textAnchor="end" className="fill-text-faint" fontFamily={mono}>
-            {Math.round(t * 100)}%
-          </text>
-        </g>
-      ))}
-      {flipAt != null && flipAt >= first && (
-        <line x1={x(flipAt)} x2={x(flipAt)} y1={TOP} y2={TOP + plotH} className="stroke-text-faint" strokeWidth={1} />
-      )}
-      <line x1={x(at)} x2={x(at)} y1={TOP} y2={TOP + plotH} className="stroke-border-strong" strokeWidth={1} />
-      <path d={path(cn)} fill="none" className="stroke-text-dim" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      <path d={path(us)} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      {ends.map((e, k) => (
-        <g key={e.key}>
-          <circle cx={x(e.i)} cy={y(e.v!)} r={4} className={`${e.strong ? "fill-text" : "fill-text-dim"} stroke-panel`} strokeWidth={2} />
-          <text x={x(e.i) + 8} y={ly[k] + 3.5} fontSize={10} fontWeight={e.strong ? 700 : 400} className={e.strong ? "fill-text" : "fill-text-dim"} fontFamily={mono}>
-            {e.text} {pctText(e.v, 1)}
-          </text>
-        </g>
-      ))}
-      {years.map((l) => (
-        <text key={l.i} x={x(l.i)} y={H - 5} fontSize={10} className="fill-text-faint" fontFamily={mono}>
-          {l.text}
-        </text>
-      ))}
-      <text x={x(end)} y={H - 5} fontSize={10} textAnchor="end" className="fill-text-faint" fontFamily={mono}>
-        {x(end) - lastX > 40 ? shortMonth(periods[end]) : ""}
-      </text>
-      {Array.from({ length: end - first + 1 }, (_, k) => first + k).map((i) => (
-        <rect key={i} x={x(i) - step / 2} y={TOP} width={Math.max(1, step)} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} />
-      ))}
-    </svg>
-  );
-}
-
+/**
+ * One destination's small multiple. Its title wraps, never cut to "Russia &
+ * Central A…" (a phone has no hover to read the rest): the card takes three
+ * rows of its grid (subgrid), so a two-line title lowers every chart in that
+ * row alike — as the long run's YearSpark does.
+ */
 function Multiple({ dest, share, cube, periods }: { dest: DestinationInfo; share: (number | null)[]; cube: BasisCube; periods: Period[] }) {
   const li = lastIndex(share);
   const end = periods.length - 1;
@@ -255,16 +172,16 @@ function Multiple({ dest, share, cube, periods }: { dest: DestinationInfo; share
   const tip = [dest.note, dest.members.length > 1 ? `${dest.members.length} countries: ${dest.members.map((m) => m.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
 
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-panel p-2.5" title={tip || undefined}>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={tip || undefined}>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="truncate text-label font-semibold text-text-dim">{dest.label}</b>
-        <span className="num text-data font-semibold text-text">{li === end ? pctText(share[li]) : ""}</span>
+        <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{dest.label}</b>
+        <span className="num whitespace-nowrap text-data font-semibold text-text">{li === end ? pctText(share[li]) : ""}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${HH}`} preserveAspectRatio="none" className="mt-1 block h-11 w-full" aria-hidden>
+      <svg viewBox={`0 0 ${W} ${HH}`} preserveAspectRatio="none" className="block h-11 w-full" aria-hidden>
         <line x1={0} x2={W} y1={HH - 0.5} y2={HH - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {d && <path d={d} fill="none" className="stroke-text-dim" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
       </svg>
-      <div className="num mt-1 flex items-baseline justify-between gap-2 whitespace-nowrap text-micro text-text-faint">
+      <div className="num flex items-baseline justify-between gap-2 whitespace-nowrap text-micro text-text-faint">
         <span className={movementText(ppMovement(pp))} title="Change in share against the twelve months to the same month a year earlier">
           {pp == null || li !== end ? "" : `${formatPp(pp)} YoY`}
         </span>

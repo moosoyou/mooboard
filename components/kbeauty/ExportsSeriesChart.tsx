@@ -7,6 +7,7 @@ import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/
 import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, revisionText, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
+import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
 import { DeltaText, Swatch, useWidth } from "./ExportsBits";
 
 /**
@@ -29,7 +30,24 @@ import { DeltaText, Swatch, useWidth } from "./ExportsBits";
  * The readout above the chart shows the hovered (or tapped, or arrow-keyed)
  * period, and the newest one otherwise — every value on the chart is readable
  * without a tooltip.
+ *
+ * THE LONG RUN'S OPTIONS (ExportsLongRun), each off by default so the Monthly
+ * view draws exactly as before:
+ *  · `completeOnly` — complete periods only: no slot for the period in
+ *    progress (the year-to-date lives in the lede). C stays and R does not
+ *    (chartFlags, tradeLongRun.ts, says why: R measures a year against the
+ *    board's own first read, which only the newest months can differ from);
+ *  · `events` — neutral letters in the flag lane (a, b: single-month entries
+ *    the view lists under the chart);
+ *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.
  */
+
+/** A letter in the flag lane at the point keyed `key` ("2004"). */
+export interface ChartEvent {
+  key: string;
+  letter: string;
+  title?: string;
+}
 
 const FLAG = 14;
 const GAP = 10;
@@ -46,6 +64,9 @@ export function ExportsSeriesChart({
   label,
   barsHeight = 150,
   lines = Infinity,
+  completeOnly = false,
+  events,
+  volume = true,
 }: {
   series: CellSeries;
   periods: Period[];
@@ -56,8 +77,14 @@ export function ExportsSeriesChart({
   barsHeight?: number;
   /** The series' customs lines: its $ per kg is printed only when `unitValueOffered` (a pooled one is mostly mix). */
   lines?: number;
+  completeOnly?: boolean;
+  events?: ChartEvent[];
+  volume?: boolean;
 }) {
-  const pts = useMemo(() => chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined), [series, periods, view, measure]);
+  const pts = useMemo(() => {
+    const all = chartPoints(series, periods, view, measure, view === "monthly" ? MONTHLY_BARS : undefined);
+    return completeOnly && all.length && !all[all.length - 1].complete ? all.slice(0, -1) : all;
+  }, [series, periods, view, measure, completeOnly]);
   const [hover, setHover] = useState<number | null>(null);
   const [ref, w] = useWidth<HTMLDivElement>();
   const H = FLAG + barsHeight + GAP + STRIP + AXIS;
@@ -71,13 +98,26 @@ export function ExportsSeriesChart({
 
   return (
     <div className="min-w-0">
-      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} />}
+      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} completeOnly={completeOnly} volume={volume} />}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
-          <Plot pts={pts} w={w} H={H} barsHeight={barsHeight} view={view} measure={measure} hover={hover} focus={focus} setHover={setHover} label={label} />
+          <Plot
+            pts={pts}
+            w={w}
+            H={H}
+            barsHeight={barsHeight}
+            view={view}
+            measure={measure}
+            hover={hover}
+            focus={focus}
+            setHover={setHover}
+            label={label}
+            completeOnly={completeOnly}
+            events={events}
+          />
         )}
       </div>
-      <Legend pts={pts} view={view} measure={measure} />
+      <Legend pts={pts} view={view} measure={measure} completeOnly={completeOnly} events={events} />
     </div>
   );
 }
@@ -93,6 +133,8 @@ function Plot({
   focus,
   setHover,
   label,
+  completeOnly,
+  events,
 }: {
   pts: ChartPoint[];
   w: number;
@@ -104,6 +146,8 @@ function Plot({
   focus: number;
   setHover: (k: number | null) => void;
   label: string;
+  completeOnly: boolean;
+  events?: ChartEvent[];
 }) {
   const n = pts.length;
   const plotW = Math.max(40, w - PADL - PADR);
@@ -138,18 +182,27 @@ function Plot({
     pen = true;
   });
 
-  // X labels: the year at each January (monthly) / Q1 (quarterly) / every
-  // year (annual), skipped when too close to the last one drawn.
+  // X labels: the year at each January (monthly) / Q1 (quarterly), skipped
+  // when too close to the last one drawn. Annual: every `stride`-th year,
+  // counted back from the newest, so the newest bar is always labelled (on
+  // 24 years at 390px, 2004 … 2025 — not 2002 … 2023).
   const xLabels: { k: number; text: string }[] = [];
   let lastX = -Infinity;
-  pts.forEach((p, k) => {
-    const period: Period = periodOf(p);
-    const isStart = view === "annual" || (view === "quarterly" ? p.key.endsWith("Q1") : periodMonth(period) === 1);
-    if (!isStart) return;
-    if (cx(k) - lastX < 34) return;
-    xLabels.push({ k, text: String(periodYear(period)) });
-    lastX = cx(k);
-  });
+  if (view === "annual") {
+    const stride = Math.max(1, Math.ceil(34 / band));
+    pts.forEach((p, k) => {
+      if ((n - 1 - k) % stride === 0) xLabels.push({ k, text: String(periodYear(periodOf(p))) });
+    });
+  } else {
+    pts.forEach((p, k) => {
+      const period: Period = periodOf(p);
+      const isStart = view === "quarterly" ? p.key.endsWith("Q1") : periodMonth(period) === 1;
+      if (!isStart) return;
+      if (cx(k) - lastX < 34) return;
+      xLabels.push({ k, text: String(periodYear(period)) });
+      lastX = cx(k);
+    });
+  }
   const endK = n - 1;
   const endText = view === "monthly" ? shortMonth(periodOf(pts[endK])) : view === "quarterly" ? pts[endK].key.slice(5) : "";
   const showEnd = endText && cx(endK) - lastX >= 30 && !xLabels.some((l) => l.k === endK);
@@ -202,14 +255,21 @@ function Plot({
       {/* the 3-month line: text colour, 2px, on top of the bars */}
       {line && <path d={line} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
 
-      {/* flags: C calendar-shifted, R revised — caution, in a lane of their own */}
+      {/* flags: C calendar-shifted, R revised — caution, in a lane of their own;
+          an event's letter in neutral ink beside them */}
       {pts.map((p, k) => {
-        const f = `${p.shift ? "C" : ""}${p.revised ? "R" : ""}`;
-        return f ? (
-          <text key={`f${p.key}`} x={cx(k)} y={FLAG - 4} fontSize={8} fontWeight={700} textAnchor="middle" className="fill-caution" fontFamily={mono}>
-            {f}
+        const fl = chartFlags(p, completeOnly);
+        const f = `${fl.shift ? "C" : ""}${fl.revised ? "R" : ""}`;
+        const ev = events?.filter((e) => e.key === p.key) ?? [];
+        if (!f && !ev.length) return null;
+        const letters = ev.map((e) => e.letter).join("");
+        return (
+          <text key={`f${p.key}`} x={cx(k)} y={FLAG - 4} fontSize={8} fontWeight={700} textAnchor="middle" fontFamily={mono}>
+            {ev.length > 0 && <title>{ev.map((e) => e.title ?? e.letter).join("\n")}</title>}
+            {letters && <tspan className="fill-text-dim">{letters}</tspan>}
+            {f && <tspan className="fill-caution">{letters ? ` ${f}` : f}</tspan>}
           </text>
-        ) : null;
+        );
       })}
 
       {/* YoY strip */}
@@ -266,7 +326,23 @@ function periodOf(p: ChartPoint): Period {
   return `${p.key}-12`;
 }
 
-function Readout({ p, view, measure, hovered, perKgShown }: { p: ChartPoint; view: View; measure: Measure; hovered: boolean; perKgShown: boolean }) {
+function Readout({
+  p,
+  view,
+  measure,
+  hovered,
+  perKgShown,
+  completeOnly,
+  volume,
+}: {
+  p: ChartPoint;
+  view: View;
+  measure: Measure;
+  hovered: boolean;
+  perKgShown: boolean;
+  completeOnly: boolean;
+  volume: boolean;
+}) {
   const pop = view === "monthly" ? "MoM" : "QoQ";
   // Each clause only when its figure is there — never a "—" — and $/kg only for a series of at most two lines.
   const side =
@@ -286,17 +362,17 @@ function Readout({ p, view, measure, hovered, perKgShown }: { p: ChartPoint; vie
           {p.pop && <DeltaText d={p.pop} label={pop} />}
           <DeltaText d={p.yoy} label="YoY" />
           {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
-          {sideText && <span className="text-text-faint">{sideText}</span>}
+          {volume && sideText && <span className="text-text-faint">{sideText}</span>}
         </>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
       {/* Its own line: the clause is long, and at phone width it must not split the figures above it. */}
-      {p.revised && <span className="basis-full text-caution">{revisionText(p.revised)}</span>}
+      {p.revised && chartFlags(p, completeOnly).revised && <span className="basis-full text-caution">{revisionText(p.revised)}</span>}
     </p>
   );
 }
 
-function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure: Measure }) {
+function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[]; view: View; measure: Measure; completeOnly: boolean; events?: ChartEvent[] }) {
   const any = (f: (p: ChartPoint) => boolean) => pts.some(f);
   const unit = view === "monthly" ? "Monthly" : view === "quarterly" ? "Quarterly" : "Annual";
   return (
@@ -317,8 +393,9 @@ function Legend({ pts, view, measure }: { pts: ChartPoint[]; view: View; measure
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
+      {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
-      {any((p) => !!p.revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}
+      {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}
     </p>
   );
 }

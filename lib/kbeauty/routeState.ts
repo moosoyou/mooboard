@@ -8,7 +8,8 @@
  *   /kbeauty/shelf/movement       Shelf · Movement
  *   /kbeauty/shelf/history        Shelf · History
  *   /kbeauty/shelf/distributor    Shelf · Distributor ranking
- *   /kbeauty/exports              Exports
+ *   /kbeauty/exports              Exports · Monthly
+ *   /kbeauty/exports/history      Exports · the long run ("Since {year}")
  *   /kbeauty/companies            Companies · Latest period
  *   /kbeauty/companies/history    Companies · 10-year view, Amorepacific (also …/history/amorepacific)
  *   /kbeauty/companies/history/lg-hnh | cosmax | kolmar-korea
@@ -32,7 +33,8 @@
  * every navigation while a reader's HTML never carries the flag's tab.
  *
  * Parsing never throws: an unknown tab falls back to the Overview, an
- * unknown Shelf view to Today, an unknown Companies view to Latest period,
+ * unknown Shelf view to Today, an unknown Exports view to Monthly, an
+ * unknown Companies view to Latest period,
  * an unknown 10-year company to the first in the declared order, and
  * anything after the last segment the board defines is ignored. The server never serves such a path (it is a
  * 404), so these only guard the client against a path it did not build.
@@ -42,9 +44,11 @@
 import {
   BOARD_TABS,
   DEFAULT_COMPANIES_VIEW,
+  DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
   DEFAULT_TAB,
+  EXPORTS_VIEWS,
   HISTORY_COMPANIES,
   isHistoryCompany,
   MAINT_PARAM,
@@ -53,6 +57,7 @@ import {
   SHELF_VIEWS,
   type BoardTab,
   type CompaniesView,
+  type ExportsView,
   type HistoryCompanyId,
   type ShelfView,
 } from "./boardTabs";
@@ -63,13 +68,15 @@ export interface KBeautyRoute {
   tab: BoardTab;
   /** The Shelf view. Set only when `tab` is "shelf" (a parsed route always sets it there). */
   view?: ShelfView;
+  /** The Exports view. Set only when `tab` is "exports" (a parsed route always sets it there). */
+  exports?: ExportsView;
   /** The Companies view. Set only when `tab` is "companies" (a parsed route always sets it there). */
   companies?: CompaniesView;
   /** The 10-year card. Set only on the Companies 10-year view (a parsed route always sets it there). */
   company?: HistoryCompanyId;
 }
 
-/** The address word of the Companies 10-year view. */
+/** The address word of the Companies 10-year view, and of the Exports long run. */
 const HISTORY_SEGMENT = "history";
 
 /**
@@ -101,19 +108,22 @@ export function parseKBeautyRoute(pathname: string): KBeautyRoute {
     if (seg[2] !== HISTORY_SEGMENT) return { tab, companies: DEFAULT_COMPANIES_VIEW };
     return { tab, companies: "history", company: isHistoryCompany(seg[3]) ? seg[3] : DEFAULT_HISTORY_COMPANY };
   }
+  if (tab === "exports") return { tab, exports: seg[2] === HISTORY_SEGMENT ? "history" : DEFAULT_EXPORTS_VIEW };
   if (tab !== "shelf") return { tab };
   return { tab, view: (seg[2] && VIEW_BY_SEGMENT.get(seg[2])) || DEFAULT_SHELF_VIEW };
 }
 
 /** The canonical path for a route. Defaults are left out: the Overview is
- *  /kbeauty, Shelf · Today is /kbeauty/shelf, Companies · Latest period is
- *  /kbeauty/companies and the first 10-year card is /kbeauty/companies/history. */
+ *  /kbeauty, Shelf · Today is /kbeauty/shelf, Exports · Monthly is
+ *  /kbeauty/exports, Companies · Latest period is /kbeauty/companies and the
+ *  first 10-year card is /kbeauty/companies/history. */
 export function pathForKBeauty(route: KBeautyRoute): string {
   if (route.tab === DEFAULT_TAB) return KBEAUTY_BASE;
   if (route.tab === "shelf") {
     const view = route.view ?? DEFAULT_SHELF_VIEW;
     return view === DEFAULT_SHELF_VIEW ? `${KBEAUTY_BASE}/shelf` : `${KBEAUTY_BASE}/shelf/${SHELF_SEGMENT[view]}`;
   }
+  if (route.tab === "exports" && (route.exports ?? DEFAULT_EXPORTS_VIEW) === "history") return `${KBEAUTY_BASE}/exports/${HISTORY_SEGMENT}`;
   if (route.tab === "companies" && (route.companies ?? DEFAULT_COMPANIES_VIEW) === "history") {
     const company = route.company ?? DEFAULT_HISTORY_COMPANY;
     const base = `${KBEAUTY_BASE}/companies/${HISTORY_SEGMENT}`;
@@ -152,23 +162,26 @@ export function canonicalHref(pathname: string, search: string): string {
 export interface BoardRoute {
   tab: BoardTab | null;
   view: ShelfView;
+  exports: ExportsView;
   companies: CompaniesView;
   company: HistoryCompanyId;
 }
 
 export function boardRouteFor(pathname: string, maint: boolean | null): BoardRoute {
   const route = parseKBeautyRoute(pathname);
-  const rest = { view: DEFAULT_SHELF_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY };
+  const rest = { view: DEFAULT_SHELF_VIEW, exports: DEFAULT_EXPORTS_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY };
   if (maint === null && resolveTab(route.tab, false) !== route.tab) return { tab: null, ...rest };
   const tab = resolveTab(route.tab, maint === true);
   if (tab === "shelf") return { tab, ...rest, view: route.view ?? DEFAULT_SHELF_VIEW };
+  if (tab === "exports") return { tab, ...rest, exports: route.exports ?? DEFAULT_EXPORTS_VIEW };
   if (tab === "companies") return { tab, ...rest, companies: route.companies ?? DEFAULT_COMPANIES_VIEW, company: route.company ?? DEFAULT_HISTORY_COMPANY };
   return { tab, ...rest };
 }
 
-/** Every route the board defines, in tab-bar order (Shelf by view; Companies by view, the 10-year view by company). */
+/** Every route the board defines, in tab-bar order (Shelf and Exports by view; Companies by view, the 10-year view by company). */
 export const KBEAUTY_ROUTES: readonly KBeautyRoute[] = BOARD_TABS.flatMap((t): KBeautyRoute[] => {
   if (t.id === "shelf") return SHELF_VIEWS.map((v) => ({ tab: "shelf" as const, view: v.id }));
+  if (t.id === "exports") return EXPORTS_VIEWS.map((v) => ({ tab: "exports" as const, exports: v.id }));
   if (t.id === "companies")
     return [{ tab: "companies", companies: "latest" }, ...HISTORY_COMPANIES.map((c): KBeautyRoute => ({ tab: "companies", companies: "history", company: c.id }))];
   return [{ tab: t.id }];
@@ -176,10 +189,11 @@ export const KBEAUTY_ROUTES: readonly KBeautyRoute[] = BOARD_TABS.flatMap((t): K
 
 /**
  * The segments under /kbeauty to prerender: every canonical path except the
- * Overview (which is app/kbeauty/page.tsx), plus the explicit spellings of
- * two defaults — /kbeauty/shelf/today and /kbeauty/companies/history/amorepacific.
- * Nothing else exists (dynamicParams = false): /kbeauty/companies/history/apr
- * is a 404, not the first card.
+ * Overview (which is app/kbeauty/page.tsx) — /kbeauty/exports/history among
+ * them — plus the explicit spellings of two defaults — /kbeauty/shelf/today
+ * and /kbeauty/companies/history/amorepacific. Nothing else exists
+ * (dynamicParams = false): /kbeauty/companies/history/apr is a 404, not the
+ * first card, and so is /kbeauty/exports/monthly.
  */
 export function kbeautyStaticSlugs(): string[][] {
   const slugs = KBEAUTY_ROUTES.filter((r) => r.tab !== DEFAULT_TAB).map((r) => pathForKBeauty(r).split("/").filter(Boolean).slice(1));

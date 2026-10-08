@@ -1,3 +1,6 @@
+import { LONG_RUN_FROM } from "./tradeCodes";
+import { monthLabel } from "./tradePeriods";
+
 /**
  * The K-beauty board's information architecture — which tabs exist, in what
  * order, which one opens first, and the views inside the Shelf tab.
@@ -16,7 +19,8 @@
  *                of time: today's ladder, the move since the prior capture,
  *                the banked window, and a distributor's book (yearly, then
  *                by results deck).
- *  · Exports   — Korea Customs, monthly.
+ *  · Exports   — Korea Customs: monthly, and the long run since 2002, as
+ *                two views of one tab.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
  * The Universe tab became the Reference drawer (it is a lookup, not a read of
@@ -95,6 +99,55 @@ export const DEFAULT_SHELF_VIEW: ShelfView = "today";
  * banked window or the distributor's ranking table, which it does not describe.
  */
 export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["today", "movement"]);
+
+/* ── Exports views ───────────────────────────────────────────────────── */
+
+/**
+ * The Exports tab reads Korea Customs two ways, as views of ONE tab (the Shelf
+ * pattern), never as a new tab:
+ *
+ *  · Monthly — the latest month, quarter and year to date against a year
+ *    earlier, by destination and category (Release 1-2);
+ *  · the long run — complete calendar years, from LONG_RUN_FROM at the
+ *    earliest: World, the categories and the destinations, growth by
+ *    five-year period, and home beauty devices. It loads its own data only
+ *    when opened, so the Monthly view reads exactly what it read before.
+ *
+ * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
+ * from the payload's first complete year (tradeLongRun.longRunFirstYear) —
+ * "Since 2017" on a bank from Sep 2016, "Since 2002" once the history is
+ * loaded — and "Long run", with no year, until the payload has been read (the
+ * Monthly view never requests it). Never the declared LONG_RUN_FROM: a label
+ * must not claim a span the bank does not hold.
+ */
+export type ExportsView = "monthly" | "history";
+
+export interface ExportsViewDef {
+  id: ExportsView;
+  label: string;
+  /** The grain and the span — the switcher's tooltip. */
+  title: string;
+}
+
+/** The views, the long run labelled by `firstYear` — the payload's first complete year, or null before it is read. */
+export function exportsViews(firstYear: number | null): readonly ExportsViewDef[] {
+  const what = "World, the categories and the destinations, growth by five-year period, and home beauty devices";
+  return [
+    {
+      id: "monthly",
+      label: "Monthly",
+      title: "Month by month over the last ten years: the latest month, quarter and year to date against a year earlier, by destination and category",
+    },
+    firstYear == null
+      ? { id: "history", label: "Long run", title: `Complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest: ${what}` }
+      : { id: "history", label: `Since ${firstYear}`, title: `Complete calendar years from ${firstYear}: ${what}` },
+  ];
+}
+
+/** The views before the long run's payload is read: no year claimed. */
+export const EXPORTS_VIEWS: readonly ExportsViewDef[] = exportsViews(null);
+
+export const DEFAULT_EXPORTS_VIEW: ExportsView = "monthly";
 
 /* ── Companies views ─────────────────────────────────────────────────── */
 

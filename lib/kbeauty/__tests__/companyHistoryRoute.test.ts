@@ -16,7 +16,7 @@ import { syntheticCells } from "./companyFixtures";
  */
 const yahoo = vi.hoisted(() => ({ fetchDailyHistory: vi.fn() }));
 vi.mock("@/lib/kbeauty/yahooDaily", () => yahoo);
-const store = vi.hoisted(() => ({ readTradeCells: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
+const store = vi.hoisted(() => ({ readTradeCellsPooled: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
 vi.mock("@/lib/kbeauty/tradeStore.supabase", () => store);
 const boom = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/kbeauty/companyHistoryFold", async (importOriginal) => {
@@ -55,9 +55,9 @@ beforeEach(() => {
   vi.resetModules(); // a fresh route module: an empty FX memo
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  for (const f of [yahoo.fetchDailyHistory, store.readTradeCells, store.readTradeRuns]) f.mockReset();
+  for (const f of [yahoo.fetchDailyHistory, store.readTradeCellsPooled, store.readTradeRuns]) f.mockReset();
   yahoo.fetchDailyHistory.mockImplementation((symbol: string, from: string) => Promise.resolve(weekdayBars(from, 1400)));
-  store.readTradeCells.mockImplementation(readCells);
+  store.readTradeCellsPooled.mockImplementation(readCells);
   store.readTradeRuns.mockResolvedValue([]);
   boom.on = false;
   process.env.DATA_GO_KR_SERVICE_KEY = "k";
@@ -78,9 +78,10 @@ describe("company-history route", () => {
     expect(body.state).toBe("complete");
     expect(body.gaps).toEqual([]);
     expect(body.companyId).toBe("lg-hnh");
-    // Its own partners — China, Taiwan, ASEAN-10 and World — from 2016-09, in groups of at most eight, side by side.
-    const calls = store.readTradeCells.mock.calls.map((c) => c[0] as { since: string; partners: string[] });
-    for (const q of calls) expect(q.partners.length).toBeLessThanOrEqual(8);
+    // Its own partners — China, Taiwan, ASEAN-10 and World — from 2016-09 in one
+    // pooled read (the store groups them; tradeStore.test.ts pins how).
+    const calls = store.readTradeCellsPooled.mock.calls.map((c) => c[0] as { since: string; partners: string[] });
+    expect(calls.filter((q) => q.since === CUSTOMS_BANK_FROM)).toHaveLength(1);
     // LG H&H's record starts in 2015, but its own read never reaches before the
     // span the comparison is verified for (CUSTOMS_BANK_FROM, 2016-09).
     const own = calls.filter((q) => q.since === CUSTOMS_BANK_FROM).flatMap((q) => q.partners);
@@ -103,7 +104,7 @@ describe("company-history route", () => {
 
   it("reads customs from CUSTOMS_BANK_FROM at the earliest, so a bank reaching back to 2002 changes no card", async () => {
     const answer = async (cells: typeof CELLS, company: string) => {
-      store.readTradeCells.mockImplementation((q: { since: string; partners?: string[] }) =>
+      store.readTradeCellsPooled.mockImplementation((q: { since: string; partners?: string[] }) =>
         Promise.resolve(cells.filter((c) => c.period >= q.since && (!q.partners || q.partners.includes(c.partner)))),
       );
       const body = await (await get(`?company=${company}`)).json();
@@ -111,11 +112,11 @@ describe("company-history route", () => {
     };
     const long = syntheticCells("2002-01", "2026-08");
     for (const company of ["amorepacific", "lg-hnh", "cosmax", "kolmar-korea"]) {
-      store.readTradeCells.mockClear();
+      store.readTradeCellsPooled.mockClear();
       const fromBank = await answer(CELLS, company);
       const fromLong = await answer(long, company);
       expect(fromLong, company).toEqual(fromBank);
-      for (const [q] of store.readTradeCells.mock.calls as [{ since: string }][]) expect(q.since >= CUSTOMS_BANK_FROM, company).toBe(true);
+      for (const [q] of store.readTradeCellsPooled.mock.calls as [{ since: string }][]) expect(q.since >= CUSTOMS_BANK_FROM, company).toBe(true);
     }
   });
 
@@ -128,7 +129,7 @@ describe("company-history route", () => {
 
   it("is partial for fifteen minutes while Russia & Central Asia is unread, naming it; an ODM on World alone keeps every comparison", async () => {
     const unread = new Set(["RU", "KZ", "KG", "UZ", "TJ", "TM"]);
-    store.readTradeCells.mockImplementation((q: { since: string; partners?: string[] }) => readCells(q).then((cs) => cs.filter((c) => !unread.has(c.partner))));
+    store.readTradeCellsPooled.mockImplementation((q: { since: string; partners?: string[] }) => readCells(q).then((cs) => cs.filter((c) => !unread.has(c.partner))));
     const res = await get("?company=amorepacific");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_PARTIAL_CACHE_CONTROL);
@@ -150,7 +151,7 @@ describe("company-history route", () => {
   });
 
   it("keeps the declared history when the store cannot be read: partial, the failure named", async () => {
-    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    store.readTradeCellsPooled.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
     const res = await get("?company=kolmar-korea");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_PARTIAL_CACHE_CONTROL);
@@ -172,7 +173,7 @@ describe("company-history route", () => {
   });
 
   it("keeps Amorepacific's comparison span at 4Q17 when the store cannot be read — no pre-bank quarter called 'not read'", async () => {
-    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    store.readTradeCellsPooled.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
     const body = await (await get("?company=amorepacific")).json();
     expect(body.state).toBe("partial");
     type L = { id: string; compared: boolean; comparator: { link: string }; counts: { quarter: { since: string | null } }; quarters: { q: string; state: string }[] };

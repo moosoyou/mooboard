@@ -1,6 +1,7 @@
 /**
- * Backfill Korea Customs exports into kb_trade_obs — ten years by default —
- * and, with --probe, settle the key-day checklist (lib/kbeauty/tradeSource.ts).
+ * Backfill Korea Customs exports into kb_trade_obs — from LONG_RUN_FROM
+ * (2002-01, lib/kbeauty/tradeCodes.ts) by default — and, with --probe, settle
+ * the key-day checklist (lib/kbeauty/tradeSource.ts).
  *
  * Run locally with the data.go.kr key in .env.local (or inline, which wins over
  * the file). Scripts run under plain node, which does not read .env.local by
@@ -9,13 +10,28 @@
  * drop the prefix:
  *
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --probe
- *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade
- *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --from 2016-09 --max-calls 9000 --concurrency 4
+ *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --from 2002-01 --until 2012-12 --max-calls 9000
+ *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --from 2013-01 --until 2016-08 --max-calls 9000
  *   DATA_GO_KR_SERVICE_KEY=... npm run backfill:kb-trade -- --partners WORLD,US --dry
+ *
+ * Pass --until. With no flags at all the fill runs from 2002-01 to the newest
+ * published month: every month the bank lacks, both phases below at once,
+ * several days of quota, including phase 2's months, which wait for the
+ * company-history clamp to be live (below).
  *
  * --probe       ~10 calls, prints the raw answers (key redacted), writes nothing.
  *               Do this FIRST on key day, and flip the switches in KCS_API.
- * --from P      oldest month (default: 120 months before the newest published).
+ * --from P      oldest month (default LONG_RUN_FROM, 2002-01). Never earlier
+ *               than KCS_API.historyFloor (1995-01, the API's verified floor):
+ *               an earlier --from is clamped to it.
+ * --until P     newest month (default: the newest published). The windows align
+ *               on it, and zeros are proven only up to it.
+ *               A fill whose plan holds no query on the newest published
+ *               month (any --until before it, or no --until over a bank that
+ *               already has that month) is a HISTORY fill: its run row names
+ *               no expected month, so the board never reads a capped history
+ *               run, or one that fails at its first call, as this month's
+ *               cycle (lib/kbeauty/tradeRefresh.ts, `history`).
  * --max-calls N stop after N calls, probes included (default 9000 — the dev
  *               key's quota is 10,000 a day, and the cron needs a few).
  * --concurrency calls in flight (default KCS_API.concurrency).
@@ -27,10 +43,18 @@
  * same command after a daily-limit stop (code 22) or --max-calls picks up
  * where it stopped and never duplicates a row.
  *
- * QUOTA ARITHMETIC. Exact mode: 34 lines × 60 partners × 10 windows ≈ 20,400
- * calls for ten years — about three days of a dev key. Once --probe shows a
- * heading expands into its lines and KCS_API.hsQueryMode is "heading": ≈ 3,600,
- * one day.
+ * QUOTA ARITHMETIC (exact mode, 60 partners = World + 59; 3307904000 is never
+ * asked for before 2019-10, nor the device line before 2007-01):
+ *   phase 1  --from 2002-01 --until 2012-12   60 × (32 lines × 11 windows + 6
+ *            device windows) = 21,480 calls, about 2.4 days at --max-calls 9000;
+ *   phase 2  --from 2013-01 --until 2016-08   60 × (32 × 4 + 4) = 7,920 calls.
+ * The bank already holds 2016-09 onward (the first backfill, 2026-10-01..03).
+ * Phase 2 extends what the live 10-year cards could read before Sep 2016, so
+ * it waits for the company-history clamp (CUSTOMS_BANK_FROM) to be live.
+ * Run either ONLY from code that declares the device line's and 3401300000's
+ * `since` (tradeCodes.ts): without them the empty answers before each line
+ * existed are banked as permanent false zeros (the store is append-only).
+ * Any other call on the same key that day counts against the same quota.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain) so this script runs the SAME planner, parser and writer as the
@@ -59,6 +83,7 @@ async function loadModules() {
     source: await load("lib/kbeauty/tradeSource.ts"),
     periods: await load("lib/kbeauty/tradePeriods.ts"),
     codes: await load("lib/kbeauty/tradeCodes.ts"),
+    lines: await load("lib/kbeauty/tradeLineReport.ts"),
   };
 }
 
@@ -69,6 +94,7 @@ function parseArgs(argv) {
     if (a === "--probe") out.probe = true;
     else if (a === "--dry") out.dry = true;
     else if (a === "--from") out.from = argv[++i];
+    else if (a === "--until") out.until = argv[++i];
     else if (a === "--max-calls") out.maxCalls = Number(argv[++i]);
     else if (a === "--concurrency") out.concurrency = Number(argv[++i]);
     else if (a === "--partners") out.partners = argv[++i].split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
@@ -148,8 +174,14 @@ async function main() {
   }
   if (args.probe) return probe(m, key);
 
-  if (args.from && !m.periods.isPeriod(args.from)) {
-    console.error(`--from must be YYYY-MM, got ${args.from}`);
+  for (const flag of ["from", "until"]) {
+    if (args[flag] && !m.periods.isPeriod(args[flag])) {
+      console.error(`--${flag} must be YYYY-MM, got ${args[flag]}`);
+      process.exit(2);
+    }
+  }
+  if (args.from && args.until && args.until < args.from) {
+    console.error(`--until (${args.until}) is before --from (${args.from})`);
     process.exit(2);
   }
   const maxCalls = Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 9000;
@@ -158,6 +190,7 @@ async function main() {
     store: m.store.supabaseTradeStore,
     strategy: "fill",
     from: args.from,
+    until: args.until,
     maxCalls,
     concurrency: Number.isFinite(args.concurrency) && args.concurrency > 0 ? args.concurrency : undefined,
     dry: args.dry,
@@ -173,31 +206,23 @@ async function main() {
     console.log(`\nStopped at the quota guard (${summary.stoppedBy}). Re-run the same command tomorrow — it resumes where it stopped.`);
   }
 
-  // Checklist 8: when does each line first show exports? A line that starts
-  // after the floor needs a `since` in lib/kbeauty/tradeCodes.ts, or its early
-  // months read as unread members instead of a line that did not exist — AND
-  // a CODE_SPLITS entry naming the line it was carved from. `since` alone
-  // marks only a bucket made entirely of late lines; a bucket or total that
-  // also holds older lines would jump when the new line starts, with no break
-  // flagged and a YoY computed across it.
+  // Checklist 8: each line's first and last month with World exports, and
+  // every whole year with none. The API answers a mistyped or not-in-force
+  // code exactly as it answers a line with no trade, and the writer banks both
+  // as zeros, so a year of zeros is the tell (lib/kbeauty/tradeLineReport.ts).
   if (!args.dry && summary.publishedThrough) {
     try {
       const cells = await m.store.readTradeCells({ since: m.source.KCS_API.historyFloor, partners: ["WORLD"] });
-      const firstShown = new Map();
-      for (const c of cells) {
-        if (c.value <= 0) continue;
-        if (!firstShown.has(c.hs10) || c.period < firstShown.get(c.hs10)) firstShown.set(c.hs10, c.period);
-      }
-      const oldest = cells.reduce((a, c) => (a == null || c.period < a ? c.period : a), null);
-      console.log(`\nFirst month each line shows World exports (oldest banked month: ${oldest ?? "none"}):`);
-      for (const code of m.codes.ALL_TRADE_CODES) {
-        const first = firstShown.get(code);
-        const declared = m.codes.lineOf(code)?.since;
-        const flag = first && oldest && first > oldest && first !== declared ? "  ← starts late: declare `since` AND a CODE_SPLITS entry for its predecessor?" : "";
-        console.log(`  ${code}  ${first ?? "never"}${declared ? ` (declared since ${declared})` : ""}${flag}`);
+      const report = m.lines.lineReport(cells, m.codes.ALL_TRADE_LINES);
+      console.log(`\nWorld exports by line, banked ${report.oldest ?? "none"} to ${report.newest ?? "none"} (first · last month with exports):`);
+      for (const r of report.rows) {
+        const span = `${r.first ?? "never"} · ${r.last ?? "never"}`;
+        const declared = r.since ? ` (declared from ${r.since})` : "";
+        const flags = r.flags.length ? `  ← ${r.flags.join("; ")}` : "";
+        console.log(`  ${r.hs10}  ${span}${declared}${flags}`);
       }
     } catch (e) {
-      console.log(`(line start report skipped: ${e.message})`);
+      console.log(`(line report skipped: ${e.message})`);
     }
   }
   process.exit(summary.status === "error" ? 1 : 0);

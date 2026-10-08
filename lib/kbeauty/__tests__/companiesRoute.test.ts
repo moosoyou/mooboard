@@ -19,7 +19,7 @@ import { syntheticCells } from "./companyFixtures";
  */
 const yahoo = vi.hoisted(() => ({ fetchDailyHistory: vi.fn() }));
 vi.mock("@/lib/kbeauty/yahooDaily", () => yahoo);
-const store = vi.hoisted(() => ({ readTradeCells: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
+const store = vi.hoisted(() => ({ readTradeCellsPooled: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
 vi.mock("@/lib/kbeauty/tradeStore.supabase", () => store);
 const boom = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/kbeauty/companyFold", async (importOriginal) => {
@@ -67,9 +67,9 @@ beforeEach(() => {
   vi.resetModules(); // a fresh route module: an empty FX memo
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  for (const f of [yahoo.fetchDailyHistory, store.readTradeCells, store.readTradeRuns, store.readTradeVintages]) f.mockReset();
+  for (const f of [yahoo.fetchDailyHistory, store.readTradeCellsPooled, store.readTradeRuns, store.readTradeVintages]) f.mockReset();
   yahoo.fetchDailyHistory.mockImplementation(ok);
-  store.readTradeCells.mockResolvedValue(CELLS);
+  store.readTradeCellsPooled.mockResolvedValue(CELLS);
   store.readTradeRuns.mockResolvedValue([]);
   boom.on = false;
   process.env.DATA_GO_KR_SERVICE_KEY = "k";
@@ -101,7 +101,7 @@ describe("companies route", () => {
       ["H1 2025", 1400],
     ]);
     // It read every company's prior window and the year behind the running quarter.
-    expect(store.readTradeCells.mock.calls[0][0].since).toBe("2025-01");
+    expect(store.readTradeCellsPooled.mock.calls[0][0].since).toBe("2025-01");
     const apr = body.companies.find((c: { companyId: string }) => c.companyId === "apr");
     expect(apr.fold.mix.marketGrowth).not.toBeNull();
     expect(apr.nowcast.quarter).toBe("2026-Q3");
@@ -131,7 +131,7 @@ describe("companies route", () => {
   });
 
   it("caches a not-fully-read export market for fifteen minutes and names the gap", async () => {
-    store.readTradeCells.mockResolvedValue(CELLS.filter((c) => !(c.partner === "DE" && c.period === "2026-05")));
+    store.readTradeCellsPooled.mockResolvedValue(CELLS.filter((c) => !(c.partner === "DE" && c.period === "2026-05")));
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(TRADE_EMPTY_CACHE_CONTROL);
@@ -196,7 +196,7 @@ describe("companies route", () => {
   });
 
   it("answers the declared records and prices, with the export gap named, when the store cannot be read", async () => {
-    store.readTradeCells.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
+    store.readTradeCellsPooled.mockRejectedValue(new Error("kb_trade_packed read failed: timeout"));
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(EQUITY_PARTIAL_CACHE_CONTROL);
@@ -212,7 +212,7 @@ describe("companies route", () => {
 
   it("says 'not connected' when the tables are missing and there is no key", async () => {
     delete process.env.DATA_GO_KR_SERVICE_KEY;
-    store.readTradeCells.mockRejectedValue(new Error('relation "public.kb_trade_packed" does not exist'));
+    store.readTradeCellsPooled.mockRejectedValue(new Error('relation "public.kb_trade_packed" does not exist'));
     const body = await (await get()).json();
     expect(body.exports.state).toBe("not_connected");
     expect(body.exports.message).toBe("Export feed not connected yet — waiting for the data.go.kr key.");
@@ -224,7 +224,7 @@ describe("companies route", () => {
     const body = await (await get()).json();
     expect(body.exports.source).toBe("fixture");
     expect(body.exports.banner).toBe(SAMPLE_BANNER);
-    expect(store.readTradeCells).not.toHaveBeenCalled();
+    expect(store.readTradeCellsPooled).not.toHaveBeenCalled();
   });
 
   it("is a loud, uncached 500 when the fold itself throws", async () => {

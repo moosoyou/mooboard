@@ -5,9 +5,11 @@ import {
   BOARD_TABS,
   COMPANIES_VIEWS,
   DEFAULT_COMPANIES_VIEW,
+  DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
   DEFAULT_TAB,
+  EXPORTS_VIEWS,
   HISTORY_COMPANIES,
   SHELF_VIEWS,
 } from "../boardTabs";
@@ -41,6 +43,7 @@ describe("K-beauty addresses", () => {
       "/kbeauty/shelf/history",
       "/kbeauty/shelf/distributor",
       "/kbeauty/exports",
+      "/kbeauty/exports/history",
       "/kbeauty/companies",
       "/kbeauty/companies/history",
       "/kbeauty/companies/history/lg-hnh",
@@ -58,11 +61,18 @@ describe("K-beauty addresses", () => {
     expect(pathForKBeauty({ tab: "companies", companies: "history", company: "amorepacific" })).toBe("/kbeauty/companies/history");
     expect(pathForKBeauty({ tab: "companies", companies: "latest", company: "cosmax" })).toBe("/kbeauty/companies");
     expect(pathForKBeauty({ tab: "exports", companies: "history", company: "cosmax" })).toBe("/kbeauty/exports");
+    // Exports: Monthly by default; the long run at its own address.
+    expect(pathForKBeauty({ tab: "exports" })).toBe("/kbeauty/exports");
+    expect(pathForKBeauty({ tab: "exports", exports: "monthly" })).toBe("/kbeauty/exports");
+    expect(pathForKBeauty({ tab: "exports", exports: "history" })).toBe("/kbeauty/exports/history");
+    // An Exports view means nothing on another tab.
+    expect(pathForKBeauty({ tab: "companies", exports: "history" })).toBe("/kbeauty/companies");
   });
 
   it("cover every tab and every view the board declares", () => {
     expect(new Set(KBEAUTY_ROUTES.map((r) => r.tab))).toEqual(new Set(BOARD_TABS.map((t) => t.id)));
     expect(KBEAUTY_ROUTES.filter((r) => r.tab === "shelf").map((r) => r.view)).toEqual(SHELF_VIEWS.map((v) => v.id));
+    expect(KBEAUTY_ROUTES.filter((r) => r.tab === "exports").map((r) => r.exports)).toEqual(EXPORTS_VIEWS.map((v) => v.id));
     const companies = KBEAUTY_ROUTES.filter((r) => r.tab === "companies");
     expect(new Set(companies.map((r) => r.companies))).toEqual(new Set(COMPANIES_VIEWS.map((v) => v.id)));
     // One address per 10-year card, in the declared order (strongest export links first), never sorted.
@@ -121,6 +131,16 @@ describe("unknown addresses", () => {
     expect(parseKBeautyRoute("/kbeauty/shelf/yesterday")).toEqual({ tab: "shelf", view: "today" });
   });
 
+  it("fall back to Monthly for an Exports view the board does not have — and the server 404s it", () => {
+    expect(parseKBeautyRoute("/kbeauty/exports/foo")).toEqual({ tab: "exports", exports: DEFAULT_EXPORTS_VIEW });
+    expect(parseKBeautyRoute("/kbeauty/exports/monthly")).toEqual({ tab: "exports", exports: "monthly" });
+    expect(parseKBeautyRoute("/kbeauty/exports/History/")).toEqual({ tab: "exports", exports: "history" });
+    const slugs = kbeautyStaticSlugs().map((x) => x.join("/"));
+    expect(slugs).toContain("exports/history");
+    expect(slugs).not.toContain("exports/foo");
+    expect(slugs).not.toContain("exports/monthly");
+  });
+
   it("fall back to Latest period, or the first 10-year card, for what the Companies tab does not have", () => {
     expect(parseKBeautyRoute("/kbeauty/companies/apr")).toEqual({ tab: "companies", companies: "latest" });
     expect(parseKBeautyRoute("/kbeauty/companies/historyx")).toEqual({ tab: "companies", companies: "latest" });
@@ -135,7 +155,7 @@ describe("unknown addresses", () => {
   });
 
   it("read the path only — a query or hash never picks the tab", () => {
-    expect(parseKBeautyRoute("/kbeauty/exports?maint=1")).toEqual({ tab: "exports" });
+    expect(parseKBeautyRoute("/kbeauty/exports?maint=1")).toEqual({ tab: "exports", exports: "monthly" });
     expect(parseKBeautyRoute("/kbeauty?tab=exports")).toEqual({ tab: "overview" });
     expect(parseKBeautyRoute("/kbeauty/shelf/movement#top")).toEqual({ tab: "shelf", view: "movement" });
   });
@@ -150,7 +170,7 @@ describe("the maintainers' flag on addresses", () => {
   });
 
   it("opens Unmapped on a deep link only with the flag; the Overview without it", () => {
-    const rest = { view: DEFAULT_SHELF_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY };
+    const rest = { view: DEFAULT_SHELF_VIEW, exports: DEFAULT_EXPORTS_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY };
     expect(boardRouteFor("/kbeauty/unmapped", true)).toEqual({ tab: "unmapped", ...rest });
     expect(boardRouteFor("/kbeauty/unmapped", false)).toEqual({ tab: "overview", ...rest });
   });
@@ -159,13 +179,13 @@ describe("the maintainers' flag on addresses", () => {
     // The Overview rendered first, started five data requests and aborted
     // them once the flag turned out to be on. Nothing maintainers-only
     // renders either: the server HTML stays free of Unmapped.
-    expect(boardRouteFor("/kbeauty/unmapped", null)).toEqual({ tab: null, view: DEFAULT_SHELF_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY });
+    expect(boardRouteFor("/kbeauty/unmapped", null)).toEqual({ tab: null, view: DEFAULT_SHELF_VIEW, exports: DEFAULT_EXPORTS_VIEW, companies: DEFAULT_COMPANIES_VIEW, company: DEFAULT_HISTORY_COMPANY });
   });
 
   it("changes nothing else a deep link opens, whether the flag is on, off or not yet read", () => {
     for (const r of KBEAUTY_ROUTES.filter((x) => x.tab !== "unmapped")) {
       const p = pathForKBeauty(r);
-      const want = { tab: r.tab, view: r.view ?? DEFAULT_SHELF_VIEW, companies: r.companies ?? DEFAULT_COMPANIES_VIEW, company: r.company ?? DEFAULT_HISTORY_COMPANY };
+      const want = { tab: r.tab, view: r.view ?? DEFAULT_SHELF_VIEW, exports: r.exports ?? DEFAULT_EXPORTS_VIEW, companies: r.companies ?? DEFAULT_COMPANIES_VIEW, company: r.company ?? DEFAULT_HISTORY_COMPANY };
       for (const maint of [false, true, null]) expect(boardRouteFor(p, maint), `${p} ${maint}`).toEqual(want);
     }
   });
@@ -283,14 +303,16 @@ describe("the route wrappers", () => {
 describe("the board's navigation", () => {
   const src = read("components/kbeauty/KBeautyBoard.tsx");
 
-  it("derives the tab, the Shelf view and the Companies view from usePathname, with no tab state of its own", () => {
+  it("derives the tab, the Shelf view, the Exports view and the Companies view from usePathname, with no tab state of its own", () => {
     expect(src).toMatch(/const pathname = usePathname\(\)/);
     expect(src).toMatch(/boardRouteFor\(pathname, maint\)/);
-    expect(src).toMatch(/const \{ tab, view: shelfView, companies: companiesView, company: historyCompany \} = boardRouteFor\(pathname, maint\)/);
+    expect(src).toMatch(/const \{ tab, view: shelfView, exports: exportsView, companies: companiesView, company: historyCompany \} = boardRouteFor\(pathname, maint\)/);
     expect(src).not.toMatch(/useState<BoardTab/);
     // The view states are the ones to RETURN to, never the ones shown.
     expect(src.match(/useState<ShelfView>/g)).toHaveLength(1);
     expect(src).toMatch(/const \[lastShelfView, setLastShelfView\] = useState<ShelfView>/);
+    expect(src.match(/useState<ExportsView>/g)).toHaveLength(1);
+    expect(src).toMatch(/const \[lastExportsView, setLastExportsView\] = useState<ExportsView>/);
     expect(src.match(/useState<CompaniesView>/g)).toHaveLength(1);
     expect(src.match(/useState<HistoryCompanyId>/g)).toHaveLength(1);
   });
@@ -313,13 +335,14 @@ describe("the board's navigation", () => {
     expect(src).toMatch(/useEffect\(\(\) => \{\s*pendingHref\.current = null;\s*\}, \[pathname, maint\]\);/);
   });
 
-  it("remembers the Shelf view, the Companies view and the 10-year card at click time and on Back/Forward — not in an effect after the move", () => {
+  it("remembers the Shelf view, the Exports view, the Companies view and the 10-year card at click time and on Back/Forward — not in an effect after the move", () => {
     expect(src).toMatch(/const \[lastShelfView, setLastShelfView\] = useState<ShelfView>\(shelfView\)/);
+    expect(src).toMatch(/const \[lastExportsView, setLastExportsView\] = useState<ExportsView>\(exportsView\)/);
     expect(src).toMatch(/const \[lastCompaniesView, setLastCompaniesView\] = useState<CompaniesView>\(companiesView\)/);
     expect(src).toMatch(/const \[lastHistoryCompany, setLastHistoryCompany\] = useState<HistoryCompanyId>\(historyCompany\)/);
     // One function records a route asked for…
     expect(src).toMatch(
-      /const remember = useCallback\(\(r: KBeautyRoute\) => \{\s*if \(r\.tab === "shelf"\) setLastShelfView\(r\.view \?\? DEFAULT_SHELF_VIEW\);\s*if \(r\.tab === "companies"\) \{\s*const v = r\.companies \?\? DEFAULT_COMPANIES_VIEW;\s*setLastCompaniesView\(v\);\s*if \(v === "history"\) setLastHistoryCompany\(r\.company \?\? DEFAULT_HISTORY_COMPANY\);/,
+      /const remember = useCallback\(\(r: KBeautyRoute\) => \{\s*if \(r\.tab === "shelf"\) setLastShelfView\(r\.view \?\? DEFAULT_SHELF_VIEW\);\s*if \(r\.tab === "exports"\) setLastExportsView\(r\.exports \?\? DEFAULT_EXPORTS_VIEW\);\s*if \(r\.tab === "companies"\) \{\s*const v = r\.companies \?\? DEFAULT_COMPANIES_VIEW;\s*setLastCompaniesView\(v\);\s*if \(v === "history"\) setLastHistoryCompany\(r\.company \?\? DEFAULT_HISTORY_COMPANY\);/,
     );
     // …in go(), before the move is pushed…
     expect(src).toMatch(/const go = useCallback\(\s*\(to: KBeautyRoute\) => \{\s*remember\(to\);/);
@@ -327,10 +350,24 @@ describe("the board's navigation", () => {
     expect(src).toMatch(/const onPop = \(\) => remember\(parseKBeautyRoute\(window\.location\.pathname\)\);/);
     // And nowhere else: no effect copies the shown view after a move commits.
     expect(src.match(/setLastShelfView\(/g)).toHaveLength(1);
+    expect(src.match(/setLastExportsView\(/g)).toHaveLength(1);
     expect(src.match(/setLastCompaniesView\(/g)).toHaveLength(1);
     expect(src.match(/setLastHistoryCompany\(/g)).toHaveLength(1);
     expect(src.match(/remember\(/g)).toHaveLength(2);
     expect(src).not.toMatch(/lastShelfView\.current/);
+  });
+
+  it("renders the Exports views as links to their addresses, the current one marked, and fetches the long run only inside its own view", () => {
+    const views = read("components/kbeauty/ExportsViews.tsx");
+    expect(views).toMatch(/const views = exportsViews\(useLongRunFirstYear\(\)\);/);
+    expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
+    expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
+    expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
+    // The Monthly view makes no new request; the long run's hook is called by its view alone.
+    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
+    expect(read("components/kbeauty/ExportsLongRun.tsx")).toMatch(/const q = useTradeHistory\(\);/);
+    // The switch's label only watches the long run's cache: it never fetches.
+    expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, enabled: false, select: longRunFirstYear \}\)/);
   });
 
   it("renders the tabs and the Shelf views as links to their addresses, the current one marked", () => {
