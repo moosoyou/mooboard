@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
 import { LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
   GROWTH_RULE,
   HISTORY_READ,
+  HISTORY_READ_TEXT,
   axisYears,
   beforeStartText,
   cardShares,
@@ -694,9 +695,8 @@ function Method({
           <p>
             <b className="font-medium text-text-dim">Revisions</b> Each year is summed from its months as the board last read them. The thirteen most recent months are re-read
             at each monthly release; an older month stays as Korea Customs served it when the board last read it
-            {from <= periodYear(HISTORY_READ.to) ? ` (${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: when the history was loaded, ${HISTORY_READ.on})` : ""},
-            and whether Korea Customs restates months that old is not known. So this view marks no revision: the board’s first read of a year loaded with the history is that
-            load, not a first print, and only the newest months could ever differ from it.
+            {from <= periodYear(HISTORY_READ.to) ? ` (${HISTORY_READ_TEXT})` : ""}, and whether Korea Customs restates months that old is not known. {EARLIEST_HELD_NOTE} So
+            this view marks no revision.
           </p>
           <div>
             <b className="font-medium text-text-dim">Read with care</b>

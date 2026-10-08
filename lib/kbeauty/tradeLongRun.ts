@@ -14,11 +14,13 @@ import {
 } from "./tradeCodes";
 import {
   CUSTOMS_BANK_FROM,
+  EARLIEST_RELEASE_HELD,
   SAMPLE_BANNER,
   SMALL_BASE_USD,
   compare,
   destinationSeries,
   indexCells,
+  releaseLabel,
   restOfWorldSeries,
   tradeStatus,
   windowSum,
@@ -117,11 +119,18 @@ export interface LongRunPayload {
  * What the history fill read — LONG_RUN_FROM to the month before
  * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
  * every such figure in the store was first stored on 6–9 Oct 2026 (its
- * first_seen). The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
+ * first_seen). Korea Customs released nothing between its mid-Sep 2026
+ * release and the 15 Oct one, so what it served on those days was that
+ * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–3 Oct read:
+ * one release is the earliest figure held for every month before Aug 2026.
+ * The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
  * (tradeCycle.ts), so those months stay as Korea Customs served them then —
- * what the view's Method and the Reference say.
+ * what the view's Method and the Reference say, in HISTORY_READ_TEXT.
  */
-export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026" } as const;
+export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD } as const;
+
+/** "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release" — the Method's and the Reference's one wording. */
+export const HISTORY_READ_TEXT = `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release`;
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
 export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];

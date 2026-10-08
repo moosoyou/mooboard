@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { exportsViews } from "../boardTabs";
-import { SMALL_BASE_USD, compare, indexCells, type CellSeries } from "../trade";
+import { EARLIEST_RELEASE_HELD, SMALL_BASE_USD, compare, indexCells, type CellSeries } from "../trade";
 import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
   GROWTH_RULE,
   HISTORY_READ,
+  HISTORY_READ_TEXT,
   annualOf,
   annualShares,
   axisYears,
@@ -733,7 +734,12 @@ describe("the long-run view's face", () => {
     expect(src).not.toMatch(/the earliest it can start|serves it now/);
     expect(src).toMatch(/HS 3304 alone could start there, but every basis starts together, on one span\./);
     expect(src).toMatch(/Each year is summed from its months as the board last read them\./);
-    expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026" });
+    expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD });
+    // The history read and the earliest figure held are one release, said one way in the Method and the Reference.
+    expect(HISTORY_READ_TEXT).toBe("Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release");
+    expect(code).toMatch(/\(\$\{HISTORY_READ_TEXT\}\)/);
+    expect(code).toMatch(/is not known\. \{EARLIEST_HELD_NOTE\} So\s+this view marks no revision\./);
+    expect(src).not.toMatch(/that\s+load\b|when the history was loaded/);
   });
 
   it("starts from the payload's run and lists entries on its axis only", () => {
