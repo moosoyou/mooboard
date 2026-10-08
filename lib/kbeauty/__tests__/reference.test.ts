@@ -467,12 +467,14 @@ describe("About the data", () => {
     expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release)");
     // One answer with the cadence's earliest figure held: the history read is that release, not a figure of its own.
     expect(customs.cadence).toContain("the earliest figure the board holds is Korea Customs' mid-Sep 2026 release");
-    expect(all).toContain("for a year loaded with the history, the earliest figure the board holds is that release, not a first print.");
+    expect(all).toContain("The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.");
+    expect(all).not.toMatch(/a year loaded with the history/);
     expect(all).not.toMatch(/that load\b|when the history was loaded/);
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
     const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
     expect(cited).toContain("the same figures MFDS published for 2017–2019");
-    expect(cited).toContain("chiefly without bar and other soap (3401.11, 3401.19, 3401.20), so they run below the board's years.");
+    // Only the All cosmetics and MFDS basis totals hold the soap lines; HS 3304's years run below the cited totals.
+    expect(cited).toContain("count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals.");
     // A totals match is all that is on file: "the same lines" is worded as the inference it is.
     expect(cited).toContain("From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).");
     expect(cited).not.toMatch(/totals count the same lines/);
@@ -485,7 +487,7 @@ describe("About the data", () => {
     expect(all).toContain("Other cosmetics in 2019");
     expect(all).toContain("is not drawn when it cannot be computed on the series' current definition after it settled — a line not yet created");
     // A member not read and a small start year are reasons of their own, not filed under the definition.
-    expect(all).toContain("the first complete year after the move) — when a member was not read, or, for a growth period, when the start year is under $12mn; the view's Method lists each one.");
+    expect(all).toContain("the first complete year after the move) — or when a member was not read, or, for a growth period, when the start year is under $12mn; the view's Method lists each one.");
     expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     // HS 3304 holds no shampoo line, so entry a is not shown there.

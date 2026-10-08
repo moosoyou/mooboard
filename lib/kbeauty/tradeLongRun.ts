@@ -121,7 +121,7 @@ export interface LongRunPayload {
  * every such figure in the store was first stored on 6–9 Oct 2026 (its
  * first_seen). Korea Customs released nothing between its mid-Sep 2026
  * release and the 15 Oct one, so what it served on those days was that
- * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–3 Oct read:
+ * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read:
  * one release is the earliest figure held for every month before Aug 2026.
  * The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
  * (tradeCycle.ts), so those months stay as Korea Customs served them then —
