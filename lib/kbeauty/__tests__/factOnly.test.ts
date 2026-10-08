@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "../aboutData";
+import { ABOUT_THE_DATA, LEAVES_OUT_HEADING, deniedNamesSentence, territorySentences } from "../aboutData";
+import { aliasesFrom } from "../attribution";
 import { concentrationRows, fxText, nowcastCell, readsAs, regionLine, rowModel } from "../companiesView";
 import { COMPANY_DRIVERS, driverById, type CompanyDriver, type RevenueLine } from "../companyDrivers";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
@@ -77,8 +78,13 @@ const SOURCE_PLACEHOLDERS: [string, RegExp][] = [
   ["'outside coverage'", /outside coverage/i],
 ];
 
-/** Words that name a figure as incomplete — none may reach a face sentence. */
-const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
+/**
+ * Words that name a figure as incomplete — none may reach a face sentence.
+ * "Not yet filed" is exempt: it names the quarter a company has not reported
+ * (a fact about its filings, the Companies cell's own label), not a figure
+ * the board is missing.
+ */
+const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet(?! filed)|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
 
 /** Every string leaf of a value (keys are not text). */
 function strings(x: unknown, out: string[] = []): string[] {
@@ -273,6 +279,81 @@ describe("the Reference states every omission once, from the constants that deci
     for (const b of unresolved) expect(a, b).toContain(b);
   });
 
+  it("Amazon: every territory-scoped brand, in its filed words, saying how it is counted and nothing more", () => {
+    const a = out("amazon");
+    const scoped = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.rights).map((b) => ({ c, b })));
+    expect(scoped.length).toBeGreaterThan(0);
+    for (const { c, b } of scoped) {
+      expect(a, b.brand).toContain(`${c.nameEn}'s ${b.brand} rights cover ${b.rights!.territory} (as filed)`);
+    }
+    expect(a).toContain(
+      "LG H&H's Physiogel rights cover Asia-Pacific and North America (as filed), so a Physiogel listing counts as a K-brand slot on Amazon US and Japan only; on Amazon UK, Germany, France and Spain it is not counted.",
+    );
+    // Who holds the name outside the territory is not established for every
+    // marketplace (the UK), and a parallel import would be LG H&H's own pack:
+    // the Reference says how the board counts, not whose product it is.
+    const t = territorySentences();
+    expect(t.length).toBe(scoped.length);
+    for (const line of t) {
+      expect(a).toContain(line);
+      expect(line).not.toContain("another company's product");
+      // Not "LG H&H's only …", which first reads as "LG H&H's only brand".
+      expect(line).not.toMatch(/'s only in /);
+    }
+  });
+
+  it("Amazon: every denied name, stated as never matched, with what each brand is left to be read by", () => {
+    const a = out("amazon");
+    const s = deniedNamesSentence();
+    expect(a).toContain(s);
+    // Flat, not conditional on the title.
+    expect(s).toMatch(/^These names are never matched, because ordinary copy or another company's product can write them too: /);
+    expect(s).not.toContain("where ordinary copy");
+    // English body copy: no Hangul or katakana printed, a non-Latin denial
+    // named by its script instead.
+    expect(s).not.toMatch(/[가-힣ァ-ヺ]/);
+    const brands = KBEAUTY_COMPANIES.flatMap((c) => c.brands.filter((b) => b.neverMatch?.length));
+    expect(brands.length).toBeGreaterThan(0);
+    for (const b of brands) {
+      for (const n of b.neverMatch!.filter((n) => /[a-z]/i.test(n))) expect(s, n).toContain(n);
+      if (b.neverMatch!.some((n) => /[가-힣]/.test(n))) expect(s, b.brand).toContain(`${b.brand} (in Latin and Korean)`);
+    }
+    // Every one of those brands appears in the second sentence, which says how
+    // it is still read (or that it is not).
+    const second = s.slice(s.indexOf(". ") + 2);
+    for (const b of brands) expect(second, b.brand).toContain(b.brand);
+    // The exact wording, so a change to it is a decision.
+    expect(s).toBe(
+      "These names are never matched, because ordinary copy or another company's product can write them too: " +
+        "NDY, Happy Bath, Beyond, AMUSE, Real Barrier, It's Skin, LUNA (in Latin and Korean), Skinfood, TORRIDEN's Dive-In, Free Moment and B_LAB. " +
+        "In Latin script, NDY is read as NERDY, Real Barrier and Skinfood are read only by their product lines (e.g. Real Barrier Extreme, SKINFOOD Black Sugar) and TORRIDEN is read by its brand name; " +
+        "Happy Bath, Beyond, AMUSE, It's Skin, Free Moment and B_LAB are read only by their Korean names, so a listing that names them in Latin script alone is not counted; " +
+        "LUNA has no name left to match, so it is never counted.",
+    );
+  });
+
+  it("Amazon: the denied-names reading agrees with the matcher, brand by brand", () => {
+    const A = aliasesFrom(KBEAUTY_COMPANIES);
+    const s = deniedNamesSentence();
+    const latinKeys = (brand: string) => A.filter((x) => x.brand === brand && /[a-z]/.test(x.needle ?? ""));
+    // "Never counted": no key at all.
+    expect(A.some((x) => x.brand === "LUNA")).toBe(false);
+    expect(s).toContain("LUNA has no name left to match");
+    // "Only by their Korean names": no Latin key left.
+    for (const b of ["Happy Bath", "Beyond", "AMUSE", "It's Skin", "Free Moment", "B_LAB"]) {
+      expect(latinKeys(b), b).toEqual([]);
+      expect(A.some((x) => x.brand === b), b).toBe(true);
+    }
+    // "Only by their product lines": every Latin key is brand name + line.
+    for (const b of ["Real Barrier", "Skinfood"]) {
+      const keys = latinKeys(b);
+      expect(keys.length, b).toBeGreaterThan(0);
+      for (const k of keys) expect(k.needle, b).toMatch(new RegExp(`^${b.toLowerCase()} \\S`));
+    }
+    expect(latinKeys("NDY").map((x) => x.alias)).toEqual(["NERDY"]);
+    expect(latinKeys("TORRIDEN").map((x) => x.alias)).toEqual(["TORRIDEN"]);
+  });
+
   it("prices, the 10-year card and the derived readings: the close floor, the held flags, the cross-check's markets", () => {
     expect(out("yahoo")).toContain(`fewer than ${MIN_CLOSES_PER_MONTH} closes`);
     for (const f of HELD_FLAGS) expect(out("history"), f).toContain(f.replace(/_/g, " "));
@@ -331,18 +412,23 @@ describe("weak links leave the comparison, and the register holds a line its win
     expect(read(applyRegister(clio, REGISTERS.get("clio")))).toEqual({ lines: ["asia", "greater_china", "north_america"], coverage: 38.98, composite: 82, krw: 7.943 });
   });
 
-  it("LG H&H: Japan and North America leave (5 lines, 31.63% → 3, 15.97%), then LG Pra.L holds the rest (0)", () => {
+  it("LG H&H: Japan, North America and then Europe leave (5 lines, 31.63% → 2, 15.17%), then LG Pra.L holds the rest (0)", () => {
     const lg = driverById("lg-hnh")!;
-    expect(read(restore(lg, { japan: { mapping: "direct", regions: ["JP"] }, north_america: { mapping: "approximate", regions: ["US"] } }))).toEqual({
+    expect(
+      read(restore(lg, { japan: { mapping: "direct", regions: ["JP"] }, north_america: { mapping: "approximate", regions: ["US"] }, europe: { mapping: "composite", regions: ["EU27", "UK"] } })),
+    ).toEqual({
       lines: ["china", "japan", "other_asia", "north_america", "europe"],
       coverage: 31.63,
       composite: 17.78,
       krw: 4.903,
     });
-    expect(read(lg)).toEqual({ lines: ["china", "other_asia", "europe"], coverage: 15.97, composite: 35.23, krw: -5.762 });
+    // Release 1 → fact-only (2026-10-05): Japan and North America leave.
+    expect(read(restore(lg, { europe: { mapping: "composite", regions: ["EU27", "UK"] } }))).toEqual({ lines: ["china", "other_asia", "europe"], coverage: 15.97, composite: 35.23, krw: -5.762 });
+    // 2026-10-06: Europe leaves too, as in the 10-year view — China and Other Asia remain.
+    expect(read(lg)).toEqual({ lines: ["china", "other_asia"], coverage: 15.17, composite: 31.82, krw: -6.356 });
     const held = applyRegister(lg, REGISTERS.get("lg-hnh"));
     expect(held.lines.filter(isCompared)).toEqual([]);
-    for (const id of ["china", "other_asia", "europe"]) expect(held.lines.find((l) => l.id === id)!.notComparedWhy, id).toMatch(/LG Pra\.L/);
+    for (const id of ["china", "other_asia"]) expect(held.lines.find((l) => l.id === id)!.notComparedWhy, id).toMatch(/LG Pra\.L/);
     // With no line compared, the region line states no "compared 0%", and the card heads its categories as a record.
     const fold = foldCompany({ driver: held, market: CTX, fx: { current: fxAt(1400, held.current), prior: fxAt(1400, held.prior) } });
     expect(fold.mix?.comparedLines ?? 0).toBe(0);
@@ -377,7 +463,7 @@ describe("weak links leave the comparison, and the register holds a line its win
     // Moved to H2: LG H&H's China line is compared again.
     const lg = driverById("lg-hnh")!;
     const h2 = { ...lg, current: { ...lg.current, from: "2026-07", to: "2026-12", label: "H2 2026" }, prior: { ...lg.prior, from: "2025-07", to: "2025-12", label: "H2 2025" } };
-    expect(applyRegister(h2, REGISTERS.get("lg-hnh")).lines.filter(isCompared).map((l) => l.id)).toEqual(["china", "other_asia", "europe"]);
+    expect(applyRegister(h2, REGISTERS.get("lg-hnh")).lines.filter(isCompared).map((l) => l.id)).toEqual(["china", "other_asia"]);
   });
 
   it("ties every compared line of a company with a 10-year record to a series that record holds", () => {
@@ -391,11 +477,15 @@ describe("weak links leave the comparison, and the register holds a line its win
     }
   });
 
-  it("says why LG H&H's Japan and North America are not compared in the 10-year record's own words", () => {
+  it("says why LG H&H's Japan, North America and Europe are not compared in the 10-year record's own words", () => {
     const lg = driverById("lg-hnh")!;
     const rec = historyRecord("lg-hnh")!;
     const why = (series: string) => rec.series.find((s) => s.id === series)!.notCompared!;
     expect(lg.lines.find((l) => l.id === "japan")!.notComparedWhy).toBe(why("lghh.dart.japan"));
+    expect(lg.lines.find((l) => l.id === "europe")!.notComparedWhy).toBe(why("lghh.dart.europe"));
+    // The two views on one tab compare the same LG H&H lines: the latest period's compared lines are the 10-year record's.
+    const tenYear = new Set(rec.series.filter((s) => s.compared && s.basis === "dart_consolidated").map((s) => s.lineId));
+    expect(lg.lines.filter(isCompared).map((l) => l.id)).toEqual([...tenYear].filter((id) => lg.lines.some((l) => l.id === id)));
     expect(why("lghh.dart.north_america").startsWith(lg.lines.find((l) => l.id === "north_america")!.notComparedWhy!.replace(/\.$/, ""))).toBe(true);
   });
 });

@@ -539,3 +539,40 @@ describe("backdrop — the buyable part of the K-brand count", () => {
     for (const d of h.backdrop.US) expect(d.kt).toBeLessThanOrEqual(d.k);
   });
 });
+
+/**
+ * The fold reads each slot on its own marketplace. A brand whose rights are
+ * split by territory (Physiogel: LG H&H's in Asia-Pacific and North America
+ * only) is a K-brand slot inside the territory and an ordinary slot outside —
+ * never "parent not established", which would still count it.
+ */
+describe("territory — the fold passes each slot's marketplace to both gates", () => {
+  it("counts the same listing on US and not on DE", async () => {
+    const { aliasesFrom, brandAttributor } = await import("../attribution");
+    const { buildIndex, resolveBrand } = await import("../bridge");
+    const { KBEAUTY_COMPANIES } = await import("../universe");
+    const idx = buildIndex(KBEAUTY_COMPANIES);
+    const attr = brandAttributor(aliasesFrom(KBEAUTY_COMPANIES));
+    const seen: string[] = [];
+    const titledP = (rank: number) => (rank === 1 ? "Physiogel Daily Moisture Therapy Cream 150ml" : `Other brand ${rank}`);
+    const h = buildHistory({
+      node: "beauty",
+      captures: {
+        US: { "2026-10-07": ladder("US", "2026-10-07", titledP) },
+        DE: { "2026-10-07": ladder("DE", "2026-10-07", titledP) },
+      },
+      runs: [],
+      attribute: (t, m) => attr(t, m),
+      resolve: (brand, date, m) => {
+        seen.push(`${brand} ${m}`);
+        const r = resolveBrand(idx, brand, date, m);
+        return r ? { id: r.company.id, name: r.company.nameEn, listed: r.company.listed, expression: r.expression } : null;
+      },
+    });
+    expect(h.attributedSlotDays).toBe(1);
+    const lg = h.owners.find((o) => o.id === "lg-hnh")!;
+    expect(Object.keys(lg.markets)).toEqual(["US"]);
+    expect(h.owners.some((o) => o.id === "unresolved")).toBe(false);
+    expect(seen).toEqual(["Physiogel US"]);
+  });
+});

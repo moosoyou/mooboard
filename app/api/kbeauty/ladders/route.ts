@@ -46,7 +46,7 @@ function attribute(
       ...cap,
       slots: cap.slots.map((s) => {
         if (!s.title) return { ...s, brand: undefined };
-        const hit = attributeTitle(s.title, aliases);
+        const hit = attributeTitle(s.title, aliases, market);
         return hit ? { ...s, brand: hit.brand } : { ...s, brand: undefined };
       }),
     };

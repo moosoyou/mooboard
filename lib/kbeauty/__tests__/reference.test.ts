@@ -27,11 +27,13 @@ import {
 import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
-import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { COMPANIES_METHOD } from "../companyFold";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
-import { CUSTOMS_BANK_FROM, EXPORT_GUARDRAILS } from "../trade";
+import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
+import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { LONG_RUN_FROM } from "../tradeCodes";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
@@ -385,13 +387,63 @@ describe("About the data", () => {
     expect(read("app/api/cron/kbeauty-trade/route.ts")).toMatch(/trailing 13 months/);
   });
 
+  it("states how Korea Customs releases and revises, the R mark's rule, and why MOTIE's figure differs", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    // The release cadence and the earliest figure held, from the constants the readout uses.
+    expect(customs.cadence).toContain(RELEASE_CADENCE);
+    expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
+    expect(EARLIEST_HELD_NOTE).toBe("For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first.");
+    expect(CYCLE_REREAD_MONTHS).toBe(13);
+    expect(RELEASE_CADENCE).toContain(`re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release`);
+    // MOTIE's 1st-of-month figure: a guardrail, so Method and the Reference Limits read the same words.
+    const motie = "Korea's trade ministry (MOTIE) publishes preliminary export figures on the 1st of each month; the board reads Korea Customs' figures, released around the 15th, which can differ.";
+    expect(EXPORT_GUARDRAILS).toContain(motie);
+    expect(customs.limits).toContain(motie);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/EXPORT_GUARDRAILS\.map\(/);
+    // What is left out: the size bar, where R is set, and the two R marks told apart.
+    expect(customs.leavesOut).toContain(REVISION_RULE);
+    expect(customs.leavesOut).toContain(REVISION_SCOPE);
+    expect(customs.leavesOut).toContain(
+      "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
+    );
+    // The grey R is set where the line says, with the meaning it gives.
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/restated: \{ code: "R", title: "as printed in a later report's comparative column" \}/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>Show the numbers<\/summary>/);
+    expect(read("components/kbeauty/CompanyHistoryView.tsx")).toMatch(/>10-year view<\/h2>/);
+    expect(read("components/kbeauty/HistoryTable.tsx")).toMatch(/text-text-faint">\{how\.code\}/);
+  });
+
+  it("says 'stored' and 'figure', never 'banked' or 'vintage', about customs figures", () => {
+    const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
+    const revenue = ABOUT_THE_DATA.find((s) => s.id === "revenue")!;
+    const words = [customs.feeds, customs.measures, customs.cadence, ...customs.limits, ...customs.leavesOut, revenue.cadence, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE, ...EXPORT_GUARDRAILS].join(" ");
+    expect(words).not.toMatch(/banked|vintage/i);
+    for (const f of ["components/kbeauty/ExportsPanel.tsx", "components/kbeauty/ExportsSeriesChart.tsx", "components/kbeauty/ExportsLongRun.tsx"]) {
+      const src = read(f);
+      for (const old of ["since first banked", "rows banked", "new vintage", "Revised {pctSigned", "is banked yet", "in this bank"]) expect(src, `${f}: ${old}`).not.toContain(old);
+    }
+  });
+
+  it("never calls the stored customs figures a 'bank' anywhere in the Reference", () => {
+    for (const src of ABOUT_THE_DATA) {
+      const text = [src.name, src.feeds, src.measures, src.cadence, ...src.limits, ...src.leavesOut].join(" ");
+      // The Bank of Korea is a bank.
+      expect(text, src.id).not.toMatch(/\bbank\b(?! of Korea)/i);
+    }
+    const history = ABOUT_THE_DATA.find((s) => s.id === "history")!;
+    expect(history.cadence).toContain("a comparison needs both its windows among the months the board stores");
+    expect(history.limits).toContain(
+      "A quarter whose windows start before the first customs month the board stores is outside the span and not counted — whether or not the customs figures could be read.",
+    );
+  });
+
   it("states the long run's start, its fact-only rule and every gap kind it leaves, as the code has them", () => {
     const customs = ABOUT_THE_DATA.find((s) => s.id === "customs")!;
     const all = [customs.feeds, customs.measures, ...customs.limits, ...customs.leavesOut].join(" ");
     expect(LONG_RUN_FROM).toBe("2002-01");
-    // The view is named by what it is, never by a year the bank may not hold: its switch names the year from the payload.
+    // The view is named by what it is, never by a year the board may not store: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
-    expect(customs.measures).toContain('its switch reads "Since" and the first year of the unbroken run of complete years the bank holds.');
+    expect(customs.measures).toContain('its switch reads "Since" and the first year of the unbroken run of complete years the board stores.');
     expect(all).not.toMatch(/Since 2002/);
     // What the long run does not draw is an omission: listed once, under what the board leaves out.
     expect(customs.leavesOut.join(" ")).toContain("one unbroken run of complete calendar years");
@@ -470,9 +522,33 @@ describe("About the data", () => {
     expect(rev.cadence).toContain("quarterly for APR and CLIO");
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01"]));
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
-    // The track record is not on the board, and only the market side is exact.
-    expect(rev.cadence).toContain("That comparison against reported results is not yet shown on the board.");
-    expect(rev.cadence).not.toMatch(/rebuild exactly what/);
+    // The quarter not yet filed: what it is, the dated method note — the Companies Method list's own sentence — and
+    // what a past day is rebuilt from (the vintaged bank, the archive, the first disclosure, the register's dates).
+    expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");
+    expect(rev.cadence).toContain(QUARTER_METHOD_NOTE);
+    expect(QUARTER_METHOD_NOTE).toBe("From 7 Oct 2026, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.");
+    expect(rev.cadence).toContain(
+      "Every export figure is stored with the day it was read, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
+        "so the market side of a past day's reading is rebuilt exactly from the stored figures, and its lines and weights from the record and the register as they stood that day. " +
+        "A day before 7 Oct 2026 is rebuilt under the current method, not the one then on the board.",
+    );
+    expect(COMPANY_DRIVERS.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.firstDisclosure.date))).toBe(true);
+    expect(COMPANIES_METHOD).toEqual(expect.arrayContaining([QUARTER_METHOD_NOTE, QUARTER_LIMIT]));
+    expect(rev.limits).toContain(QUARTER_LIMIT);
+    expect(rev.cadence).not.toMatch(/not yet shown on the board|rebuild exactly what|any past day's reading/);
+    // Only the market side is exact by itself: no clause, here or in the code that makes the claim, says a reading is
+    // rebuilt "exactly" without saying it is the market side (the weights and lines need the archive and the register;
+    // a day before the method change is rebuilt under the new one).
+    const unqualified = (t: string) => [...t.matchAll(/([^.;:]*)\brebuil\w* exactly/g)].map((m) => m[0]).filter((c) => !/market side/i.test(c));
+    expect(unqualified(rev.cadence)).toEqual([]);
+    for (const f of ["lib/kbeauty/companyFold.ts", "lib/kbeauty/companyDriversArchive.ts", "app/api/kbeauty/companies/route.ts", "lib/kbeauty/companyDrivers.ts"]) {
+      const src = fs.readFileSync(path.join(__dirname, "../../..", f), "utf8").replace(/\n\s*(\*|\/\/)\s?/g, " ");
+      expect(unqualified(src), f).toEqual([]);
+      expect(src, f).not.toMatch(/any past day's reading can be rebuilt|whole capture/);
+    }
+    // The limit: the filing of the quarter brings its own base, so its market figure can differ with no restatement.
+    expect(QUARTER_LIMIT).toContain("When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months.");
+    expect(QUARTER_LIMIT).not.toMatch(/restate/);
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
@@ -534,9 +610,10 @@ describe("About the data", () => {
     expect(h.limits.join(" ")).toContain("only LG H&H's states that regions follow customer location");
     // Never a promise of ten years of comparisons; the extension is not run.
     expect([h.measures, h.cadence, ...h.limits].join(" ")).not.toMatch(/10 years|ten years/i);
-    // The comparison stays on the span it was reviewed for, however far back the bank reaches.
+    // The comparison stays on the span it was reviewed for, however far back the stored customs months reach.
     expect(CUSTOMS_BANK_FROM).toBe("2016-09");
-    expect(h.cadence).toContain("The comparison reads the bank from Sep 2016 only, the span it was reviewed for, even where the bank holds earlier months.");
+    expect(h.cadence).toContain("The comparison reads Korea Customs figures from Sep 2016 only, the span it was reviewed for, even where the board stores earlier months.");
+    expect(h.cadence).not.toContain("have not been extended back");
   });
 
   it("names the Silicon2 ranking as one distributor's book, never an Amazon rank or market share", () => {

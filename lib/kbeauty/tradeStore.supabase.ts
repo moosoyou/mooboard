@@ -193,15 +193,18 @@ const MAX_VINTAGE_PAGES = 80;
 
 /**
  * Every banked VINTAGE (not just the latest) of the cells in `periods`,
- * optionally for some lines and partners only — what `nowcastAsOf` needs to
- * rebuild what the board knew on a past date. Read from kb_trade_obs itself,
- * because the packed view keeps only the first and latest vintage.
+ * optionally for some lines and partners only, or only those first seen on
+ * one KST day — what `nowcastAsOf` needs to rebuild what the board knew on a
+ * past date, and what the Exports route needs to hold Rest of world and the
+ * blocs at the last complete release cycle (tradeCycle.ts). Read from
+ * kb_trade_obs itself, because the packed view keeps only the first and
+ * latest vintage.
  *
  * Paged on (partner, period, hs10, first_seen), which is the table's primary
  * key within one source and flow, so offset paging can neither repeat nor
  * drop a row. A row that is not a finite non-negative number throws.
  */
-export async function readTradeVintages(q: { periods: Period[]; codes?: string[]; partners?: string[] }): Promise<TradeVintage[]> {
+export async function readTradeVintages(q: { periods: Period[]; codes?: string[]; partners?: string[]; firstSeen?: string }): Promise<TradeVintage[]> {
   if (!q.periods.length) return [];
   const rows = await pageAll<{ hs10: string; partner: string; period: string; value_usd: unknown; qty_kg: unknown; first_seen: string }>(
     "kb_trade_obs vintage read",
@@ -214,6 +217,7 @@ export async function readTradeVintages(q: { periods: Period[]; codes?: string[]
         .in("period", q.periods);
       if (q.codes?.length) b = b.in("hs10", q.codes);
       if (q.partners?.length) b = b.in("partner", q.partners);
+      if (q.firstSeen) b = b.eq("first_seen", q.firstSeen);
       return b
         .order("partner", { ascending: true })
         .order("period", { ascending: true })

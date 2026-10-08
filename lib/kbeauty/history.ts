@@ -247,10 +247,13 @@ export interface HistoryInput {
   captures: Record<string, Record<string, ShelfCapture>>;
   /** Run rows, used ONLY to explain missing days. */
   runs: { marketplace: string; captureDate: string; status: string; error?: string | null }[];
-  /** brand for a title, or null when unattributed. */
-  attribute: (title: string) => string | null;
-  /** owner of a brand as of a date, or null when the map cannot say. */
-  resolve: (brand: string, date: string) => OwnerRef | null;
+  /** brand for a title read on a marketplace, or null when unattributed. The
+   *  market matters: a brand whose rights are split by territory is a K-brand
+   *  listing only inside its owner's (Physiogel is LG H&H's on US and JP). */
+  attribute: (title: string, market: string) => string | null;
+  /** owner of a brand as of a date on a marketplace, or null when the map
+   *  cannot say. */
+  resolve: (brand: string, date: string, market: string) => OwnerRef | null;
 }
 
 /** Every calendar day from `first` to `last`, inclusive. */
@@ -380,10 +383,10 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
   interface ListingAcc { brand: string; title?: string; ranks: (number | null)[]; weight: number }
   interface MarketAcc { series: Map<string, { slots: number; best: number }>; listings: Map<string, ListingAcc> }
   const owners = new Map<string, { ref: OwnerRef; brands: Set<string>; markets: Map<string, MarketAcc> }>();
-  const ownerOf = new Map<string, OwnerRef | null>(); // `${brand}|${date}` memo
-  const resolveMemo = (brand: string, date: string) => {
-    const k = `${brand}|${date}`;
-    if (!ownerOf.has(k)) ownerOf.set(k, input.resolve(brand, date));
+  const ownerOf = new Map<string, OwnerRef | null>(); // `${brand}|${date}|${market}` memo
+  const resolveMemo = (brand: string, date: string, market: string) => {
+    const k = `${brand}|${date}|${market}`;
+    if (!ownerOf.has(k)) ownerOf.set(k, input.resolve(brand, date, market));
     return ownerOf.get(k)!;
   };
   /** market → best bare rank per observed day (Infinity when no bare slot). */
@@ -424,7 +427,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
           minBare = Math.min(minBare, rank);
           continue;
         }
-        const brand = input.attribute(title);
+        const brand = input.attribute(title, m);
         if (!brand) continue;
         attributedSlotDays += 1;
         k += 1;
@@ -432,7 +435,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
         const lrRow = lr.get(asin) ?? Array<number | null>(nObs).fill(null);
         lr.set(asin, lrRow);
         lrRow[di] = rank;
-        const ref = resolveMemo(brand, d) ?? {
+        const ref = resolveMemo(brand, d, m) ?? {
           id: "unresolved",
           name: "Parent not established",
           listed: false,

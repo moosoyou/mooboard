@@ -5,7 +5,10 @@ import { DEFAULT_WINDOW_MONTHS, MAX_WINDOW_MONTHS, buildTradePayload, type Trade
 import { addMonths, expectedLatest } from "@/lib/kbeauty/tradePeriods";
 import { tradeServerTiming } from "@/lib/kbeauty/serverTiming";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCellsPooled, readTradeRuns, type PooledReadStats } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCellsPooled, readTradeRuns, readTradeVintages, type PooledReadStats } from "@/lib/kbeauty/tradeStore.supabase";
+import { cellsAsOf } from "@/lib/kbeauty/companyFold";
+import { cycleWindow, releaseCycleState, runDay } from "@/lib/kbeauty/tradeCycle";
+import type { TradeCell, TradeRunRow, TradeVintage } from "@/lib/kbeauty/tradeTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,9 +70,9 @@ export async function GET(req: NextRequest) {
   const stats: PooledReadStats = { rows: 0, groups: 0 };
   const t0 = performance.now();
   let cells;
-  let runs;
+  let log: RunLog;
   try {
-    [cells, runs] = await Promise.all([readTradeCellsPooled({ since }, stats), readTradeRuns()]);
+    [cells, log] = await Promise.all([readTradeCellsPooled({ since }, stats), readRunLog()]);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (NOT_PROVISIONED.test(message)) {
@@ -83,7 +86,17 @@ export async function GET(req: NextRequest) {
   }
 
   const t1 = performance.now();
-  const payload = buildTradePayload({ cells, runs, now, keyConfigured, source: "banked", windowMonths: months, since });
+  const payload = buildTradePayload({
+    cells,
+    runs: log.runs,
+    now,
+    keyConfigured,
+    source: "banked",
+    windowMonths: months,
+    since,
+    settledCells: log.settledCells,
+    storedRows: log.storedRows,
+  });
   const t2 = performance.now();
   return NextResponse.json(payload, {
     headers: {
@@ -91,4 +104,47 @@ export async function GET(req: NextRequest) {
       "Server-Timing": tradeServerTiming(t1 - t0, t2 - t1, stats),
     },
   });
+}
+
+/** Run rows read: two months of daily cycle runs (14 a month) with room for
+ *  history fills and manual runs, so the last complete cycle is in reach. */
+const RUNS_READ = 60;
+
+interface RunLog {
+  runs: TradeRunRow[];
+  settledCells: TradeCell[] | null;
+  storedRows: TradeVintage[] | null;
+}
+
+/**
+ * The run log, and the two reads it calls for, side by side with the cell
+ * read:
+ *  · while a release cycle is part-read (tradeCycle.ts), every figure of its
+ *    re-read months, rebuilt as they stood at the end of the last complete
+ *    cycle's `asOf` day — which months of Rest of world and the blocs the
+ *    part-read has moved, and so carry no R until it completes (trade.ts
+ *    `settled`). With no such day (a later run stored figures on the day the
+ *    cycle completed, after its own), nothing is read: no R on the sums there;
+ *  · after a monthly run that stored figures, those figures (first seen that
+ *    day, in its cycle's months), for the feed line's breakdown.
+ * Either read failing costs only what it feeds — no R on the sums in those
+ * months, no breakdown — never the tab: the run log itself throws.
+ */
+async function readRunLog(): Promise<RunLog> {
+  const runs = await readTradeRuns(RUNS_READ);
+  const cycle = releaseCycleState(runs);
+  const last = runs.find((r) => r.expectedPeriod != null) ?? null;
+  const asOf = cycle.complete?.asOf ?? null;
+  const pending = asOf && cycle.pending ? await readTradeVintages({ periods: cycle.pending.window }).catch(() => null) : null;
+  const settledCells = pending && asOf ? cellsAsOf(pending, asOf) : null;
+  let storedRows: TradeVintage[] | null = null;
+  if (last?.newestPeriod && last.inserted > 0) {
+    const day = runDay(last);
+    const window = cycleWindow(last.newestPeriod);
+    storedRows =
+      pending && cycle.pending && window.every((p) => cycle.pending!.window.includes(p))
+        ? pending.filter((v) => v.firstSeen === day)
+        : await readTradeVintages({ periods: window, firstSeen: day }).catch(() => null);
+  }
+  return { runs, settledCells, storedRows };
 }

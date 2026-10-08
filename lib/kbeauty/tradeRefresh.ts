@@ -22,8 +22,10 @@ import type { TradeCell, TradeRunRow, TradeRunStatus } from "./tradeTypes";
  *     month the probe proved published.
  *  2. Read what the store already holds for the window.
  *  3. Plan (tradePlan.planQueries): World first, then partners in region
- *     order, newest window first — so a run cut short has banked the headline
- *     and the recent end.
+ *     order — so a run cut short has banked the headline. A backfill takes
+ *     each line's newest window first, for the recent end; the monthly
+ *     refresh takes each line's OLDEST first, so a cut never leaves a line's
+ *     new month banked over an unread oldest month (planQueries, ORDER).
  *  4. Call with bounded concurrency behind an ADMISSION budget: a call is
  *     started only while the budget lasts, and one started is allowed to
  *     finish and bank.
@@ -131,13 +133,13 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
   /**
    * WHICH RUNS SPEAK FOR THIS MONTH'S CYCLE. The board's status line reads
    * the newest run row that names an expected month (tradeStatus), and a
-   * partial one there says "the destinations are not fully banked yet". The
+   * partial one there says "{month} is published but not fully read yet". The
    * cron's refresh always names it. A fill names it only when its plan holds
    * work on the target month (a query whose window covers it) — a HISTORY
    * fill otherwise, whatever its --until: the documented long-run fill with
    * no --until over a bank that is current plans only months before the
    * bank, and capped by --max-calls it is "partial", which on this month's
-   * row would put an amber "not fully banked" over a complete month for every
+   * row would put an amber "not fully read" over a complete month for every
    * day the history takes. Until a fill's plan is known it names no month, so
    * a fill that fails early (the publication probe on a resume day's daily
    * limit) never writes "Sep check failed" over the cron's own check.

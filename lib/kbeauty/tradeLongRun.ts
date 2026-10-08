@@ -337,8 +337,9 @@ export function longRunView(p: Pick<LongRunPayload, "bases" | "periods">, key: B
 
 /**
  * The years before the view's start, once, for the Method — "2002–2016 not
- * drawn — not complete in the bank." — or, when complete years sit before a
- * gap, which years break the run. Null when the view starts at LONG_RUN_FROM.
+ * drawn — not complete among the months the board stores." — or, when
+ * complete years sit before a gap, which years break the run. Null when the
+ * view starts at LONG_RUN_FROM.
  */
 export function beforeStartText(total: CellSeries, periods: Period[], from: number): string | null {
   const start = periodYear(LONG_RUN_FROM);
@@ -347,10 +348,10 @@ export function beforeStartText(total: CellSeries, periods: Period[], from: numb
   for (let y = start; y < from; y++) before.push(y);
   const gaps = before.filter((y) => yearValue(total, periods, y).value == null);
   const head = `${yearRunsText(before)} not drawn`;
-  if (gaps.length === before.length) return `${head} — not complete in the bank.`;
+  if (gaps.length === before.length) return `${head} — not complete among the months the board stores.`;
   const run = `the view draws one unbroken run of complete years, from ${from}`;
   if (!gaps.length) return `${head} — ${run}, the first year every basis holds in one.`;
-  return `${head} — ${run}, and ${yearRunsText(gaps)} ${gaps.length === 1 ? "is" : "are"} not complete in the bank.`;
+  return `${head} — ${run}, and ${yearRunsText(gaps)} ${gaps.length === 1 ? "is" : "are"} not complete among the months the board stores.`;
 }
 
 export interface Ytd {
@@ -817,7 +818,7 @@ const YEAR_WHY: Record<YearWhy, (at?: Period) => string> = {
   undefined: (at) => `the line starts in ${at ? monthLabel(at) : "a later month"}`,
   break: (at) => `the definition changes inside the year${at ? ` (${monthLabel(at)})` : ""}`,
   unread: () => "not every member read",
-  not_banked: () => "not in the bank",
+  not_banked: () => "not stored",
 };
 
 /**

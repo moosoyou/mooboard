@@ -179,11 +179,13 @@ describe("guards", () => {
     expect(compare(ok, p, 5, 3, 3).pct).toBeCloseTo(1);
   });
 
-  it("flags a revision beyond 1% of the first print, and not one within it", () => {
-    const s: CellSeries = { value: [10_000_000, 10_000_000], kg: [1, 1], first: { 0: 9_800_000, 1: 9_950_000 } };
-    expect(revisionAt(s, 0)!.pct).toBeCloseTo(10 / 9.8 - 1);
-    expect(revisionAt(s, 1)).toBeNull();
-    expect(revisionAt({ value: [5], kg: [1] }, 0)).toBeNull();
+  it("marks a revision beyond 1% and $0.5mn of the first figure, and not one within either bar", () => {
+    const p = periodRange("2026-01", "2026-03");
+    const s: CellSeries = { value: [60_000_000, 60_000_000, 10_000_000], kg: [1, 1, 1], first: { 0: 59_000_000, 1: 59_500_000, 2: 9_800_000 } };
+    expect(revisionAt(s, p, 0)!.pct).toBeCloseTo(60 / 59 - 1); // +1.7%, +$1mn
+    expect(revisionAt(s, p, 1)).toBeNull(); // +0.84%: under 1%
+    expect(revisionAt(s, p, 2)).toBeNull(); // +2.0% but +$0.2mn: under $0.5mn
+    expect(revisionAt({ value: [5], kg: [1] }, ["2026-01"], 0)).toBeNull();
   });
 
   it("withholds a comparison that spans a definition break", () => {
@@ -358,7 +360,7 @@ describe("destination totals are shown only when every member was read", () => {
     const s = payload.bases.all.series.US.total!;
     const i = payload.periods.indexOf("2020-06");
     expect(s.first![i]).toBe(9_000_000);
-    expect(revisionAt(s, i)!.pct).toBeCloseTo(10 / 9 - 1);
+    expect(revisionAt(s, payload.periods, i)!.pct).toBeCloseTo(10 / 9 - 1);
   });
 });
 
@@ -592,7 +594,7 @@ describe("feed status", () => {
       source: "banked",
     });
     expect(partial.state).toBe("partial");
-    expect(partial.message).toBe("Aug 2026 is banked; the last run left calls for the next one (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
+    expect(partial.message).toBe("Aug 2026 is read for every destination; the last run left calls for the next one (last run 29 Sep 10:10 KST: 2 failed, 2678 left for the next run).");
     // The next run finished the cycle.
     expect(tradeStatus({ latestBanked: "2026-08", runs: [run({ status: "ok" })], now: NOW, keyConfigured: true, source: "banked" }).state).toBe("current");
     // A partial run for an OLDER expected month says nothing about this one.
@@ -667,7 +669,7 @@ describe("synthetic fixture", () => {
   it("exercises a revision and a full set of tiles", () => {
     const us = payload.bases.all.series.US.skincare!;
     // Revised two months before the fixture's end (the board month).
-    expect(revisionAt(us, last - 2)).not.toBeNull();
+    expect(revisionAt(us, payload.periods, last - 2)).not.toBeNull();
     for (const b of ["all", "hs3304", "mfds"] as const) {
       const t = payload.tiles[b]!;
       expect(t.latest.period).toBe("2026-08");

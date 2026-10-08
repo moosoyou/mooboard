@@ -21,6 +21,10 @@
       "schedule": "0 22 * * *"
     },
     {
+      "path": "/api/cron/kbeauty-shelf?batch=b",
+      "schedule": "20 22 * * *"
+    },
+    {
       "path": "/api/cron/pipeline-snapshots",
       "schedule": "30 22 * * *"
     },

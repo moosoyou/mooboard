@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aliasesFrom, attributeTitle, normalizeAlias, normalizeTitle } from "../attribution";
+import { aliasesFrom, attributeTitle, brandAttributor, normalizeAlias, normalizeTitle } from "../attribution";
+import { MARKETS } from "../marketplaces";
 import { KBEAUTY_COMPANIES } from "../universe";
 
 const ALIASES = aliasesFrom(KBEAUTY_COMPANIES);
@@ -214,9 +215,9 @@ describe("a change of script is a word boundary", () => {
  * Japan writes Skinfood as スキンフード, which is also the ordinary katakana for
  * "skin food" and the Japanese product name of Weleda's Skin Food — a
  * long-running non-Korean staple of that shelf. Registering it credited
- * Weleda's slots to Skinfood, and through it to Goodai Global. English writes
- * the phrase as two tokens, so the Latin alias never had the exposure; a word
- * boundary is no defence once the whole phrase is one run.
+ * Weleda's slots to Skinfood, and through it to Goodai Global. A word boundary
+ * is no defence once the whole phrase is one run — and the Latin form turned
+ * out to be one run too (below).
  */
 describe("generic katakana compounds are left unattributed", () => {
   const A = aliasesFrom(KBEAUTY_COMPANIES);
@@ -226,9 +227,31 @@ describe("generic katakana compounds are left unattributed", () => {
     expect(attributeTitle("WELEDA(ヴェレダ) スキンフード 30mL", A)).toBeNull();
   });
 
-  it("still reads Skinfood from its Latin or Hangul form", () => {
-    expect(attributeTitle("SKINFOOD(スキンフード) ロイヤルハニー エッセンス", A)?.brand).toBe("Skinfood");
+  it("does not credit Weleda's Skin Food written closed up in Latin either", () => {
+    // Banked on Amazon DE (B07JK519V7, Facial skin care, from 2026-10-03) and
+    // credited to Skinfood until the bare Latin name was denied — the only
+    // Skinfood attribution in 74 banked days.
+    expect(
+      attributeTitle(
+        "WELEDA Skin Food Light Feuchtigkeitscreme 75ml Gesichtspflege Körperpflege | Naturkosmetik intensiv beruhigend feuchtigkeitsspendend trockene Haut leichte Textur Bio-zertifiziert SkinFood Light",
+        A,
+        "DE",
+      ),
+    ).toBeNull();
+    expect(attributeTitle("Weleda SkinFood Original Ultra-Rich Cream", A, "US")).toBeNull();
+  });
+
+  it("still reads Skinfood from its Hangul name and its own product lines", () => {
     expect(attributeTitle("스킨푸드 블랙슈가 마스크", A)?.brand).toBe("Skinfood");
+    expect(attributeTitle("SKINFOOD Black Sugar Perfect Essential Scrub 2X", A, "US")?.brand).toBe("Skinfood");
+    expect(attributeTitle("SKINFOOD Royal Honey Propolis Enrich Essence 50ml", A, "UK")?.brand).toBe("Skinfood");
+    expect(attributeTitle("SKINFOOD Carrot Carotene Calming Water Pad", A, "US")?.brand).toBe("Skinfood");
+  });
+
+  it("pays for it on titles that carry only the bare Latin name", () => {
+    // The accepted cost: the Japanese "LATIN(カタカナ)" shape and any listing
+    // that names no product line go unattributed. A blank, never Weleda's slot.
+    expect(attributeTitle("SKINFOOD(スキンフード) ロイヤルハニー エッセンス", A, "JP")).toBeNull();
   });
 
   it("uses the compound trade name for Etude, not the bare loanword", () => {
@@ -484,5 +507,200 @@ describe("normalization preserves every script the map is written in", () => {
     for (const w of ["달바", "メディキューブ", "scène", "Su:m37", "SKIN&LAB"]) {
       expect(normalizeTitle(w).trim(), w).toBe(normalizeAlias(w));
     }
+  });
+});
+
+/**
+ * A NAME IS NOT ALWAYS ONE OWNER'S (2026-10-07).
+ *
+ * LG H&H bought Physiogel from GSK for Asia-Pacific and North America only;
+ * in Europe the same name belongs to Klinge Pharma and Aristo Pharma. On a
+ * European marketplace a Physiogel listing is not a K-brand listing at all, so
+ * the matcher must not attribute it — finding "no owner" afterwards would
+ * still count it as a K-brand slot ("parent not established").
+ */
+describe("territory-scoped brands", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+  const EU = ["UK", "DE", "FR", "ES"];
+  const TITLES = [
+    "PHYSIOGEL Daily Moisture Therapy Cream 150ml",
+    "Physiogel Calming Relief A.I. Cream, 50 ml",
+    "피지오겔 DMT 크림 150ml",
+  ];
+
+  it("reads Physiogel inside LG H&H's territory", () => {
+    for (const m of ["US", "JP"]) for (const t of TITLES) expect(attributeTitle(t, A, m)?.brand, `${m} ${t}`).toBe("Physiogel");
+  });
+
+  it("does not attribute it anywhere else — not a K-brand slot", () => {
+    for (const m of EU) for (const t of TITLES) expect(attributeTitle(t, A, m), `${m} ${t}`).toBeNull();
+  });
+
+  it("fails closed when the marketplace is unknown", () => {
+    for (const t of TITLES) expect(attributeTitle(t, A), t).toBeNull();
+  });
+
+  it("scopes every name of the brand, Korean included, and nothing else", () => {
+    const scoped = A.filter((a) => a.markets);
+    expect([...new Set(scoped.map((a) => a.brand))]).toEqual(["Physiogel"]);
+    expect(scoped.map((a) => a.needle).sort()).toEqual(["physiogel", "피지오겔"]);
+    for (const a of scoped) expect(a.markets).toEqual(["US", "JP"]);
+  });
+
+  it("lets the next brand in the title win outside the territory", () => {
+    // The scope removes Physiogel, not the listing: a bundle naming a brand
+    // that IS readable on that marketplace still reads as that brand.
+    const t = "Physiogel Calming Relief Cream + COSRX Snail Mucin Essence Set";
+    expect(attributeTitle(t, A, "DE")?.brand).toBe("COSRX");
+    expect(attributeTitle(t, A, "US")?.brand).toBe("Physiogel");
+  });
+
+  it("keys the memoized attributor by marketplace", () => {
+    const attr = brandAttributor(A);
+    const t = TITLES[0];
+    expect(attr(t, "US")).toBe("Physiogel");
+    expect(attr(t, "DE")).toBeNull();
+    expect(attr(t, "US")).toBe("Physiogel");
+    expect(attr(t)).toBeNull();
+  });
+
+  it("names only marketplaces the board reads", () => {
+    const codes = MARKETS.map((m) => m.marketplace);
+    for (const a of A) for (const m of a.markets ?? []) expect(codes, `${a.brand}: ${m}`).toContain(m);
+  });
+});
+
+/**
+ * ORDINARY PHRASES, the Beyond/Real Barrier rule applied to the rest of the map
+ * (2026-10-07). Each name below is real and kept on record; only the matcher is
+ * denied it, and each brand keeps a key that cannot occur in ordinary copy.
+ */
+describe("brand names that are ordinary phrases", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+  const brandOf = (t: string, m = "US") => attributeTitle(t, A, m)?.brand ?? null;
+
+  it("reads Real Barrier from its own product lines, never from barrier copy", () => {
+    expect(brandOf("Real Barrier Extreme Cream 50ml, Korean Barrier Moisturizer")).toBe("Real Barrier");
+    expect(brandOf("REAL BARRIER Extreme Essence Toner 190ml", "UK")).toBe("Real Barrier");
+    expect(brandOf("Real Barrier Aqua Soothing Gel Cream 50ml")).toBe("Real Barrier");
+    expect(brandOf("Real Barrier Cicarelief Fade-in Serum")).toBe("Real Barrier");
+    expect(brandOf("Real Barrier Control-T Tea Tree AC Cooling Cleansing Gel")).toBe("Real Barrier");
+    expect(brandOf("Real Barrier Watery Hyal Cream")).toBe("Real Barrier");
+    // Atopalm is NeoPharm's too; the longer, more specific line name wins.
+    expect(brandOf("ATOPALM Real Barrier Extreme Cream 50ml")).toBe("Real Barrier");
+    // Ordinary copy, including the soft-period shape a bare "Real Barrier
+    // Cream" key would have assembled.
+    expect(brandOf("Zinc Oxide Sunscreen SPF 50, Creates a Real Barrier Against UVA and UVB Rays")).toBeNull();
+    expect(brandOf("Diaper Rash Ointment Forms a Real Barrier. Cream for Sensitive Skin")).toBeNull();
+  });
+
+  it("does not read Happy Bath, It's Skin or Dive-In out of ordinary copy", () => {
+    expect(brandOf("Bubble Bath Bombs Gift Set for a Happy Bath Time, 12 Pack")).toBeNull();
+    expect(brandOf("Pet Shampoo that Soothes Its Skin and Coat")).toBeNull();
+    expect(brandOf("Hyaluronic Serum: Dive In to Deep Hydration")).toBeNull();
+  });
+
+  it("still reads those brands where they are named unambiguously", () => {
+    expect(brandOf("해피바스 바디워시 900g")).toBe("Happy Bath");
+    expect(brandOf("잇츠스킨 파워 10 포뮬라")).toBe("It's Skin");
+    expect(brandOf("TORRIDEN DIVE-IN Low Molecular Hyaluronic Acid Serum")).toBe("TORRIDEN");
+  });
+});
+
+/**
+ * A SENTENCE BREAK ENDS A PHRASE (2026-10-07, the matcher branch's verify
+ * finding). A period used to be a soft separator for every key, so a
+ * multi-word key could be assembled out of the end of one sentence and the
+ * start of the next: "creates a real barrier. Extreme protection SPF50+" was
+ * credited to NeoPharm's Real Barrier Extreme. A full stop, '!', '?' or '…'
+ * followed by a space (or ending the title), a Japanese 。！？, and the clause
+ * breaks a colon or semicolon already were, now end a phrase for every key
+ * with more than one word. The second half matters as much: a brand that is
+ * itself written with a period (Dr.Jart+, Dr.Althea, Pra.L) still reads when
+ * a title spaces it ("Dr. Jart+").
+ */
+describe("a sentence break ends a phrase", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+  const brandOf = (t: string, m = "US") => attributeTitle(t, A, m)?.brand ?? null;
+
+  it("refuses a Real Barrier line assembled across a full stop, '!' or '?'", () => {
+    for (const m of ["US", "UK"]) {
+      expect(brandOf("Mineral Sunscreen Creates a Real Barrier. Extreme Protection SPF50+", m), m).toBeNull();
+      expect(brandOf("Barrier Balm for Dry Hands, a real barrier. extreme cold relief", m), m).toBeNull();
+    }
+    expect(brandOf("Want a Real Barrier? Extreme Hydration Cream 50ml")).toBeNull();
+    expect(brandOf("Finally a Real Barrier! Aqua Soothing Gel for Sunburn")).toBeNull();
+    expect(brandOf("Forms a real barrier… Extreme comfort for chapped lips")).toBeNull();
+  });
+
+  it("refuses one across a spaced colon or a semicolon, as before", () => {
+    expect(brandOf("Sun Cream: a Real Barrier: Extreme UV Protection")).toBeNull();
+    expect(brandOf("Lip Balm; a Real Barrier; Extreme Repair")).toBeNull();
+  });
+
+  it("refuses the other multi-word keys across a sentence break too", () => {
+    // "The Face Shop" is LG H&H's; "Round Lab" a Korean private company's.
+    expect(brandOf("Gentle Foaming Cleanser for the Face. Shop the Full Routine")).toBeNull();
+    expect(brandOf("Konjac Sponge, Soft and Round. Lab Tested for Sensitive Skin")).toBeNull();
+    expect(brandOf("Exfoliating Toner for Dry Skin! Lab Tested, Fragrance Free")).toBeNull();
+    // A Japanese full stop needs no space after it. (The map also keys
+    // マデカクリーム alone, so the two-word key is shown on its own table.)
+    const theMadeca = [{ alias: "ザ マデカクリーム", brand: "Centellian 24" }];
+    expect(attributeTitle("ザ マデカクリーム 50ml", theMadeca)?.brand).toBe("Centellian 24");
+    expect(attributeTitle("ザ。マデカクリーム配合の保湿ジェル", theMadeca)).toBeNull();
+    expect(attributeTitle("大人気！ザ マデカクリーム！50ml", theMadeca)?.brand).toBe("Centellian 24");
+  });
+
+  it("still reads a key that sits wholly inside one sentence, whatever follows", () => {
+    expect(brandOf("Real Barrier Extreme Cream 50ml. Korean Barrier Moisturizer")).toBe("Real Barrier");
+    expect(brandOf("Barrier cream. Real Barrier Extreme Cream 50ml")).toBe("Real Barrier");
+    expect(brandOf("Glow Serum: Propolis + Niacinamide by Beauty of Joseon.")).toBe("Beauty of Joseon");
+    expect(brandOf("Beauty of Joseon. Relief Sun Rice + Probiotics SPF50+")).toBe("Beauty of Joseon");
+    expect(brandOf("THE FACE SHOP Rice Water Bright Cleansing Foam! 150ml")).toBe("The Face Shop");
+  });
+
+  it("still reads the brands whose own names are written with a period, spaced or closed", () => {
+    for (const t of ["Dr. Jart+ Cicapair Tiger Grass Cream", "Dr.Jart+ Cicapair Tiger Grass Cream", "Dr Jart+ Cicapair"]) {
+      expect(brandOf(t), t).toBe("Dr.Jart+");
+    }
+    expect(brandOf("Dr. Althea 345 Relief Cream 50ml")).toBe("Dr.Althea");
+    expect(brandOf("Dr. Groot Anti-Hair Loss Shampoo", "JP")).toBe("Dr.Groot");
+    expect(brandOf("glam. D Bio Collagen Mask")).toBe("glam.D");
+    expect(brandOf("LG Pra. L Derma LED Mask")).toBe("Pra.L");
+  });
+
+  it("keeps the prefix reading a title that opens with sentence punctuation", () => {
+    expect(attributeTitle("... COSRX Snail Mucin 96% Essence", A, "US")).toMatchObject({ brand: "COSRX", basis: "prefix" });
+    expect(attributeTitle("COSRX. Snail Mucin 96% Essence", A, "US")).toMatchObject({ brand: "COSRX", basis: "prefix" });
+  });
+
+  /**
+   * The invariant behind the second half, over the whole map: every key reads
+   * its own spelling, and a key written with sentence punctuation also reads
+   * the spelling with a space after it. A key that a future edit spells with a
+   * period cannot become unreadable by the rule.
+   */
+  it("lets every key in the map read its own spelling, spaced after its own punctuation too", () => {
+    let punctuated = 0;
+    for (const a of A) {
+      const m = a.markets?.[0] ?? "US";
+      // A key under the length floors ("VT") is in the table but never live.
+      if (!attributeTitle(a.alias, [a], m)) continue;
+      const spaced = a.alias.replace(/([.!?…])(?=\S)/g, "$1 ");
+      if (spaced !== a.alias) punctuated++;
+      for (const t of [`${a.alias} cream`, `${spaced} cream`]) {
+        expect(attributeTitle(t, A, m)?.brand, `${a.brand}: "${t}"`).toBe(a.brand);
+      }
+    }
+    // Dr.Jart+, Dr.Althea, Dr.Groot, Pra.L, glam.D and the rest: the check
+    // above is not vacuous.
+    expect(punctuated).toBeGreaterThanOrEqual(10);
+  });
+
+  it("works the same for a hand-built table with no precomputed needles", () => {
+    const hand = [{ alias: "Real Barrier Extreme", brand: "Real Barrier" }, { alias: "Dr.Jart+", brand: "Dr.Jart+" }];
+    expect(attributeTitle("Creates a Real Barrier. Extreme Protection", hand)).toBeNull();
+    expect(attributeTitle("Real Barrier Extreme Cream", hand)?.brand).toBe("Real Barrier");
+    expect(attributeTitle("Dr. Jart+ Ceramidin Cream", hand)?.brand).toBe("Dr.Jart+");
   });
 });

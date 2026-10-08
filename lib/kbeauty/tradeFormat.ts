@@ -29,6 +29,25 @@ export function formatUsd(v: number | null | undefined): string {
   return `${sign}$${mn.toFixed(2)}mn`;
 }
 
+/**
+ * "$1,311.4mn" · "−$15.7mn" · "+$0.6mn" — FIXED millions, never switching to
+ * bn. A revision readout prints a first figure and the change beside it, and
+ * formatUsd's bands would print a −1.2% revision of World as "$1.31bn →
+ * $1.30bn", which reads as −0.8%. One decimal; a figure under $0.1mn (only a
+ * change can be one) gets two, and under $0.005mn says "<$0.01mn" rather
+ * than printing a zero for a change that happened. `signed` adds "+" to a
+ * positive figure; a negative one always carries a true minus.
+ */
+export function formatMnFixed(v: number, signed = false): string {
+  const a = Math.abs(v);
+  const sign = v < 0 ? "−" : signed && v > 0 ? "+" : "";
+  if (a === 0) return "$0.0mn";
+  const mn = a / 1e6;
+  if (mn < 0.005) return `${sign}<$0.01mn`;
+  const body = mn >= 0.095 ? mn.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : mn.toFixed(2);
+  return `${sign}$${body}mn`;
+}
+
 /** "+12.3%" · "−4.0%" · "0.0%"; "—" when withheld. A true minus sign, so a
  *  column of changes aligns. */
 export function formatPct(p: number | null | undefined, digits = 1): string {

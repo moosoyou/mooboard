@@ -104,7 +104,7 @@ function Board({ data }: { data: LongRunPayload }) {
     return (
       <div className="max-w-[90ch] px-4 py-6">
         {data.banner && <SampleBanner text={data.banner} />}
-        <p className="text-sm font-semibold text-text">No complete year of exports is banked yet.</p>
+        <p className="text-sm font-semibold text-text">No complete year of exports is stored yet.</p>
         <p className="mt-2 text-data text-text-dim">
           This view shows Korean cosmetics exports from Korea Customs in complete calendar years, from {monthLabel(LONG_RUN_FROM)} at the earliest — World, the categories and
           the ten destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
@@ -654,7 +654,7 @@ function Method({
             <b className="font-medium text-text-dim">Start</b>{" "}
             {from === periodYear(LONG_RUN_FROM)
               ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest it can start`
-              : `One unbroken run of complete years, from ${from} in this bank, and never before ${monthLabel(LONG_RUN_FROM)}`}
+              : `One unbroken run of complete years, from ${from} among the months the board stores, and never before ${monthLabel(LONG_RUN_FROM)}`}
             : the skin-washing line 3401300000 was created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are
             a different basket and nothing is drawn across the change.
             {from === periodYear(LONG_RUN_FROM) && data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches
