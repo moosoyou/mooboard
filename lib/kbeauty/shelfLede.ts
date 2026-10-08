@@ -1,4 +1,4 @@
-import { diffShelf, type ShelfCapture } from "./shelf";
+import { diffShelf, marketWideTurnover, type ShelfCapture } from "./shelf";
 
 /**
  * The lede — what the shelf data actually says, in one line.
@@ -85,12 +85,14 @@ export function brandMovements(
   const unread: string[] = [];
   const noPrior: string[] = [];
   let anyPrior = false;
+  // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
+  const saleDay = marketWideTurnover(captures, priors);
 
   // Markets we have a prior for but did not capture today: not read, so named.
   if (priors) for (const m of Object.keys(priors)) if (!(m in captures)) unread.push(m);
 
   for (const m of Object.keys(captures)) {
-    const { diff } = diffShelf(captures[m], priors?.[m] ?? null);
+    const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });
     if (diff.rejected) {
       unread.push(m);
       continue;

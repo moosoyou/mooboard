@@ -173,6 +173,18 @@ describe("the change against the prior 30 days", () => {
     expect(c.detail).toMatch(/reshuffled on 15 Sep/);
   });
 
+  it("is not withheld across a market-wide sale day (three Western markets turned over the same day); a two-market turnover still is", () => {
+    const turned = (d: string) => ({ ...usDay(d), shift: d >= "2026-09-15" ? 40 : 0 });
+    const sale = companyShelf({ beauty: ledgerOf(FROM, TO, { DE: turned, FR: turned, ES: turned }) }, APR);
+    expect(sale.lanes.map((l) => l.market)).toEqual(["DE", "FR", "ES"]);
+    for (const l of sale.lanes) {
+      expect(l.change.why, l.market).toBeNull();
+      expect(l.change.delta, l.market).toBeCloseTo(64 / 30 - 85 / 30, 12);
+    }
+    const two = companyShelf({ beauty: ledgerOf(FROM, TO, { DE: turned, FR: turned, ES: usDay }) }, APR);
+    expect(two.lanes.map((l) => l.change.why)).toEqual(["break", "break", null]);
+  });
+
   it("is withheld when the bare-slot means differ by 2.5 or more", () => {
     const es = ledgerOf(FROM, TO, {
       ES: (d) => {

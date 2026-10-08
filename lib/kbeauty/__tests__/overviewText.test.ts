@@ -187,6 +187,11 @@ describe("formatting", () => {
     expect(slots(-5.62)).toBe("−5.6");
     expect(slots(-0.04)).toBe("0.0");
     expect(slots(0)).toBe("0.0");
+    // Inside the flat band a change never prints as the band's edge (UK, 8 Oct 2026: 0.976).
+    expect(slots(0.976)).toBe("+0.97");
+    expect(slots(-0.996)).toBe("−0.99");
+    expect(slots(0.94)).toBe("+0.9");
+    expect(slots(1.04)).toBe("+1.0");
   });
 });
 
