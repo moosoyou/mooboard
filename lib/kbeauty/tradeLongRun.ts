@@ -429,14 +429,14 @@ export function cagr(a: number, b: number, years: number): number {
  * one would read as the same series, and the share card leaves those years
  * out for the same reason, so the row's rates start where its card does.
  */
-export type GrowthWhy = "incomplete" | "break" | "settling" | "before" | "small_base";
+export type GrowthWhy = "undefined" | "incomplete" | "break" | "settling" | "before" | "small_base";
 
 export interface PeriodGrowth {
   from: number;
   to: number;
   pct: number | null;
   why: GrowthWhy | null;
-  /** The definition change (why "break" or "settling"). */
+  /** The definition change (why "break", "settling" or "before"), or the line's start (why "undefined"). */
   at?: Period;
 }
 
@@ -451,6 +451,9 @@ export interface PeriodGrowth {
 export function periodGrowth(s: CellSeries, periods: Period[], from: number, to: number): PeriodGrowth {
   const a = yearValue(s, periods, from);
   const z = yearValue(s, periods, to);
+  // A year before the line existed (Sheet masks before Oct 2019) says so, not merely "incomplete".
+  const unborn = [a, z].find((v) => v.why === "undefined");
+  if (unborn) return { from, to, pct: null, why: "undefined", at: unborn.at };
   if (a.value == null || z.value == null) return { from, to, pct: null, why: "incomplete" };
   const end = periods[periods.length - 1];
   const brk = s.breaks?.find((b) => b <= end && from < settledYearOf(b));
@@ -460,6 +463,7 @@ export function periodGrowth(s: CellSeries, periods: Period[], from: number, to:
 }
 
 export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
+  undefined: "the line starts after the start year",
   incomplete: "not a complete year at one end",
   break: "the series' definition changes between the two years",
   settling: "the start year is before exporters had finished moving to a new customs line",
@@ -470,6 +474,7 @@ export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
 /** An empty growth cell's reason in words, with the change it follows — for the Method only, never the face. */
 export function growthWhyText(c: Pick<PeriodGrowth, "why" | "at">): string {
   if (c.why == null) return "";
+  if (c.why === "undefined" && c.at) return YEAR_WHY.undefined(c.at);
   if (c.why === "settling" && c.at) return `the start year is before ${settledYearOf(c.at)}, while exporters were still moving to the line created in ${monthLabel(c.at)}`;
   if (c.why === "break" && c.at) return `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})`;
   if (c.why === "before" && c.at) {
@@ -842,18 +847,27 @@ const YEAR_WHY: Record<YearWhy, (at?: Period) => string> = {
 };
 
 /**
- * Every gap the view leaves, once, in words — the years each series does not
- * draw inside the World total's span, and the growth cells left empty —
- * grouped by series and reason. Read by the view's Method; nothing on the
- * charts annotates a gap.
+ * Every gap the view leaves inside the World total's span, once, in words,
+ * grouped by series and reason — for the view's Method; nothing on the
+ * charts annotates a gap. Each series is listed as the view DRAWS it:
+ *  · World, a bar a year: none — the span is its unbroken run of drawn years
+ *    (the years before it are beforeStartText's);
+ *  · every bucket and destination, drawn year by year only as its share of
+ *    World (a card, or a line in United States vs China): the card's gaps —
+ *    the years before its settled start (cardShares), whatever else also
+ *    keeps them out, then the years the series itself does not draw. No line
+ *    speaks of a bucket's or a destination's yearly VALUE, which no chart
+ *    draws;
+ *  · every growth cell left empty.
  */
 export function omissions(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): string[] {
   const total = basis.world.total;
   const span = total ? yearSpan(total, periods) : null;
   if (!span || !total) return [];
   const out: string[] = [];
-  const series: { label: string; s: CellSeries }[] = [
-    { label: "World", s: total },
+  const years: number[] = [];
+  for (let y = span.first; y <= span.last; y++) years.push(y);
+  const parts: { label: string; s: CellSeries }[] = [
     ...basis.buckets.flatMap((b) => (basis.world[b.key] ? [{ label: b.label, s: basis.world[b.key]! }] : [])),
     ...destinations
       .filter((d) => d.key !== "WORLD")
@@ -862,25 +876,15 @@ export function omissions(basis: LongRunBasis, periods: Period[], destinations: 
         return s ? [{ label: d.label, s }] : [];
       }),
   ];
-  for (const { label, s } of series) {
-    const gaps = new Map<string, number[]>();
-    for (let y = span.first; y <= span.last; y++) {
-      const v = yearValue(s, periods, y);
-      if (v.value != null) continue;
-      const why = YEAR_WHY[v.why ?? "not_banked"](v.at);
-      gaps.set(why, [...(gaps.get(why) ?? []), y]);
-    }
-    for (const [why, ys] of gaps) out.push(`${label}: ${yearRunsText(ys)} not drawn — ${why}.`);
-  }
-  // The share cards keep one settled definition (cardShares): the years a
-  // card leaves out before it, beyond those the series itself does not draw.
-  for (const { label, s } of series.slice(1)) {
+  for (const { label, s } of parts) {
     const card = cardShares(s, total, periods);
-    if (!card.from) continue;
-    const cut = annualShares(s, total, periods)
-      .filter((x) => x.share != null && x.year >= span.first && x.year < card.from!.year)
-      .map((x) => x.year);
-    if (cut.length) out.push(`${label}, share of World: ${yearRunsText(cut)} not drawn — ${cardStartText(card.from)}.`);
+    const gaps = new Map<string, number[]>();
+    for (const y of years) {
+      const v = yearValue(s, periods, y);
+      const why = card.from && y < card.from.year ? cardStartText(card.from) : v.value == null ? YEAR_WHY[v.why ?? "not_banked"](v.at) : null;
+      if (why) gaps.set(why, [...(gaps.get(why) ?? []), y]);
+    }
+    for (const [why, ys] of gaps) out.push(`${label}, share of World: ${yearRunsText(ys)} not drawn — ${why}.`);
   }
   const table = growthTable(basis, periods, destinations);
   if (table) {

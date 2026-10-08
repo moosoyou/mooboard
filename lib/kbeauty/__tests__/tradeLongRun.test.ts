@@ -201,7 +201,9 @@ describe("growth by five-year period", () => {
     const b = basisAll();
     expect(periodGrowth(b.world.other!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "break", at: "2019-10" });
     expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017)).toMatchObject({ pct: null, why: "before", at: "2019-10" });
-    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "incomplete" });
+    // A start year before the line existed says so.
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "undefined", at: "2019-10" });
+    expect(growthWhyText({ why: "undefined", at: "2019-10" })).toBe("the line starts in Oct 2019");
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.destinations.JP!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.destinations.JP!, PERIODS, 2016, 2021).why).toBe("incomplete");
@@ -277,7 +279,7 @@ describe("growth by five-year period", () => {
     const us = t.rows.find((r) => r.dest === "US")!;
     expect(us.share).toBeCloseTo(0.33, 12);
     expect(t.rows[0].share).toBe(1);
-    expect(t.rows.find((r) => r.bucket === "sheet_masks")!.cells.map((c) => c.why)).toEqual(["incomplete", "incomplete", "incomplete", "incomplete", null]);
+    expect(t.rows.find((r) => r.bucket === "sheet_masks")!.cells.map((c) => c.why)).toEqual(["undefined", "undefined", "undefined", "undefined", null]);
   });
 });
 
@@ -446,20 +448,24 @@ describe("single-month entries", () => {
 });
 
 describe("the method's list of gaps", () => {
-  it("names each year not drawn and each growth cell left empty, once, with the reason", () => {
+  it("names each gap the view draws and each growth cell left empty, once, with the reason", () => {
     const o = omissions(basisAll(), PERIODS, DESTS);
-    expect(o).toContain("Sheet masks: 2002–2019 not drawn — the line starts in Oct 2019.");
-    expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
-    expect(o).toContain("Japan: 2016 not drawn — not stored.");
+    // A card leaves out every year before its settled start, whatever else also keeps them out: one line.
+    expect(o).toContain("Other cosmetics, share of World: 2002–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
+    expect(o).toContain("Sheet masks, share of World: 2002–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
+    // A destination drawn only as a share: its gap is the card's.
+    expect(o).toContain("Japan, share of World: 2016 not drawn — not stored.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
     // The periods before the split: one line, its own reason.
     expect(o).toContain("Growth 2002–07, 07–12, 12–17, Other cosmetics: left empty — until Oct 2019 the series also held fabric sheet masks.");
-    // The share cards' own cut, beyond the years the series itself does not draw.
-    expect(o).toContain("Other cosmetics, share of World: 2002–2018, 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
-    expect(o).toContain("Sheet masks, share of World: 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
-    expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — not a complete year at one end.");
+    expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — the line starts in Oct 2019.");
     expect(o.filter((x) => x.startsWith("World"))).toEqual([]);
+    // No line about a yearly value no chart draws.
+    expect(o.filter((x) => !x.startsWith("Growth") && !x.includes(", share of World: "))).toEqual([]);
+    expect(o.join("\n")).not.toMatch(/inside the year|not a complete year at one end/);
+    expect(o).toHaveLength(6);
   });
+
 
   it("words the sheet-mask migration from computed shares", () => {
     expect(
