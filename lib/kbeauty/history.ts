@@ -27,6 +27,17 @@ import type { Expression } from "./types";
  *     TAXONOMY_BREAK_CHURN (a reshuffle if adjacent, "continuity unobservable"
  *     if a gap lies between). Presence stays exact on both days.
  *
+ *     EXCEPT ON A SALE DAY. When at least MARKET_EVENT_QUORUM of the Western
+ *     markets turn over past the threshold day-over-day on the SAME day of
+ *     the same ladder, the day is a market-wide event, not a reshuffle: on
+ *     8 Oct 2026 Amazon's October Prime event turned over 28–47% of every
+ *     Western Beauty top 100 overnight (the normal day is 5–12%, and no
+ *     Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
+ *     Such a day cuts no run and withholds no comparison; it is recorded once
+ *     in `marketEvents` instead. This is the fold's only cross-market step
+ *     (`separateMarketEvents`): each market's calendar and turnover are still
+ *     computed on its own.
+ *
  *  3. CENSORING IS PRINTED. A listing present on the market's first observed
  *     day may have been there for months; its tenure is "≥ N", never "N".
  *
@@ -73,7 +84,37 @@ export interface MarketCalendar {
   days: CalendarDay[];
   /** Observed dates, ascending. */
   observed: string[];
+  /** True breaks only: a market's turnover on a market-event day is not one. */
   breaks: ContinuityBreak[];
+}
+
+/**
+ * The marketplaces that share Amazon's sale calendar: on 8 Oct 2026 all five
+ * Western Beauty ladders turned over 28–47% on the same day. The quorum for a
+ * market event is counted among these alone. Japan is not one — Amazon Japan
+ * runs its own sale calendar (its Beauty ladder, read on 6 and 7 Oct, turned
+ * over 6% between them) — so its turnover is always read by the per-market rule.
+ */
+export const WESTERN_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
+
+/** At least this many WESTERN_MARKETS turning over past TAXONOMY_BREAK_CHURN,
+ *  day-over-day, on the same day of one ladder make that day a market event.
+ *  One or two such markets on a day remain continuity breaks. */
+export const MARKET_EVENT_QUORUM = 3;
+
+/**
+ * A market-wide sale day on one ladder: the day the quorum's ladders all
+ * turned over at once. Neutral — not a break, so it cuts no run and withholds
+ * no comparison. Day-over-day movement on it is still unobservable (diffShelf
+ * leaves it out); it is named once, in the Reference.
+ */
+export interface MarketEvent {
+  kind: "market_event";
+  date: string;
+  /** The Western markets whose turnover from the day before exceeded TAXONOMY_BREAK_CHURN, in collector order. */
+  markets: string[];
+  /** marketplace → that day's turnover (0–1), for each of `markets`. */
+  churn: Record<string, number>;
 }
 
 /**
@@ -216,6 +257,8 @@ export interface ShelfHistory {
   window: { first: string; last: string; dates: string[] };
   markets: string[];
   calendar: Record<string, MarketCalendar>;
+  /** Market-wide sale days on this ladder, ascending — see rule 2. */
+  marketEvents: MarketEvent[];
   backdrop: Record<string, BackdropDay[]>;
   owners: OwnerHistory[];
   /** Share of banked slot-rows with no title, by rank band — where blindness lives. */
@@ -331,6 +374,45 @@ function buildCalendar(
   return { marketplace, days, observed, breaks };
 }
 
+/**
+ * Tell a market-wide sale day from a reshuffle — the fold's one cross-market
+ * step, run over every market's own calendar (built per market, unchanged).
+ *
+ * A day is a market event when at least MARKET_EVENT_QUORUM of the
+ * WESTERN_MARKETS have a reshuffle on it: turnover past TAXONOMY_BREAK_CHURN
+ * from the calendar day before. Those markets' breaks on that day are lifted
+ * into the event. Nothing else moves:
+ *  · a gap-spanning pair ("continuity unobservable") neither counts toward the
+ *    quorum nor is lifted — its turnover is spread over days nobody read, so
+ *    the sale cannot be said to account for it;
+ *  · one or two markets past the threshold on a day stay breaks;
+ *  · Japan is never counted and never lifted (see WESTERN_MARKETS).
+ * Pure: the calendars passed in are not touched.
+ */
+export function separateMarketEvents(calendar: Record<string, MarketCalendar>): { calendar: Record<string, MarketCalendar>; events: MarketEvent[] } {
+  const turned = new Map<string, Record<string, number>>(); // date → market → churn, in collector order
+  for (const m of WESTERN_MARKETS) {
+    for (const b of calendar[m]?.breaks ?? []) {
+      if (b.kind !== "reshuffle") continue;
+      const day = turned.get(b.date) ?? {};
+      day[m] = b.churn;
+      turned.set(b.date, day);
+    }
+  }
+  const events: MarketEvent[] = [...turned.entries()]
+    .filter(([, churn]) => Object.keys(churn).length >= MARKET_EVENT_QUORUM)
+    .map(([date, churn]) => ({ kind: "market_event" as const, date, markets: WESTERN_MARKETS.filter((m) => m in churn), churn }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!events.length) return { calendar, events };
+  const on = new Set(events.map((e) => e.date));
+  const out: Record<string, MarketCalendar> = { ...calendar };
+  for (const m of WESTERN_MARKETS) {
+    const cal = calendar[m];
+    if (cal) out[m] = { ...cal, breaks: cal.breaks.filter((b) => !(b.kind === "reshuffle" && on.has(b.date))) };
+  }
+  return { calendar: out, events };
+}
+
 /** Longest and trailing runs over the observed-day axis, cut at breaks. */
 function runsOf(ranks: (number | null)[], breakAt: Set<number>): { longest: number; current: number } {
   let longest = 0;
@@ -354,6 +436,7 @@ const EMPTY: ShelfHistory = {
   window: { first: "", last: "", dates: [] },
   markets: [],
   calendar: {},
+  marketEvents: [],
   backdrop: {},
   owners: [],
   blindByBand: { "1-30": 0, "31-50": 0, "51-80": 0, "81-100": 0 },
@@ -362,8 +445,9 @@ const EMPTY: ShelfHistory = {
 };
 
 /**
- * Compute the whole ledger. Pure; every market is independent, and an owner's
- * slot-days are credited per DAY to whoever owned the brand on that day.
+ * Compute the whole ledger. Pure; every market is independent except for the
+ * sale-day check (`separateMarketEvents`), and an owner's slot-days are
+ * credited per DAY to whoever owned the brand on that day.
  */
 export function buildHistory(input: HistoryInput): ShelfHistory {
   const markets = Object.keys(input.captures).filter((m) => Object.keys(input.captures[m]).length > 0).sort();
@@ -374,7 +458,11 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
   if (markets.length === 0 || allDates.length === 0) return { ...EMPTY, node: input.node };
   const dates = calendarDates(allDates[0], allDates[allDates.length - 1]);
 
-  const calendar: Record<string, MarketCalendar> = {};
+  // Each market's calendar on its own, then the one cross-market step: a
+  // turnover the Western markets share on a day is a sale, not a break.
+  const own: Record<string, MarketCalendar> = {};
+  for (const m of markets) own[m] = buildCalendar(m, dates, input.captures[m], input.runs);
+  const { calendar, events: marketEvents } = separateMarketEvents(own);
   const backdrop: Record<string, BackdropDay[]> = {};
   const bandBare: Record<string, [number, number]> = { "1-30": [0, 0], "31-50": [0, 0], "51-80": [0, 0], "81-100": [0, 0] };
   let attributedSlotDays = 0;
@@ -397,8 +485,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
 
   for (const m of markets) {
     const caps = input.captures[m];
-    const cal = buildCalendar(m, dates, caps, input.runs);
-    calendar[m] = cal;
+    const cal = calendar[m];
     backdrop[m] = [];
     const nObs = cal.observed.length;
     const bareDay = new Map<string, number>();
@@ -567,6 +654,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
     window: { first: dates[0], last: dates[dates.length - 1], dates },
     markets,
     calendar,
+    marketEvents,
     backdrop,
     owners: ownersOut,
     blindByBand,

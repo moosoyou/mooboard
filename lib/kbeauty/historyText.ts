@@ -1,5 +1,7 @@
-import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, type MarketPresence, type OwnerHistory } from "./history";
+import { compareWindows, DURABLE_RESIDENCY, MARKET_EVENT_QUORUM, TRANSIENT_RESIDENCY, WESTERN_MARKETS, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
+import { NODES } from "./nodes";
+import { dayMonthLabel } from "./tradePeriods";
 
 /**
  * The "so what" under an owner's shelf history — three fixed lines, every one
@@ -97,4 +99,32 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
+}
+
+/** The ladders a market-wide sale day can be read on: those collected in at
+ *  least MARKET_EVENT_QUORUM of the Western markets (Beauty and Facial skin
+ *  care; Japan's Makeup ladder never can be). */
+export const SALE_LADDER_KEYS: readonly string[] = NODES.filter(
+  (n) => WESTERN_MARKETS.filter((m) => m in n.paths).length >= MARKET_EVENT_QUORUM,
+).map((n) => n.key);
+
+/**
+ * The Reference's one naming of the market-wide sale days (history.ts rule 2):
+ * per day, each ladder with the markets that turned over past the threshold
+ * and by how much. Null when no ladder given holds one.
+ */
+export function marketEventsLine(ladders: readonly { label: string; events: readonly MarketEvent[] }[]): string | null {
+  const byDate = new Map<string, string[]>();
+  for (const l of ladders) {
+    for (const e of l.events) {
+      const part = `${l.label}: ${e.markets.map((m) => `${m} ${pct(e.churn[m])}`).join(", ")}`;
+      byDate.set(e.date, [...(byDate.get(e.date) ?? []), part]);
+    }
+  }
+  if (!byDate.size) return null;
+  const days = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([d, parts]) => `${dayMonthLabel(d)} — ${parts.join(" · ")}`);
+  return (
+    `Market-wide sale ${days.length === 1 ? "day" : "days"} in the window, read as one event rather than a reshuffle — ` +
+    `the share of each top 100 that turned over from the day before: ${days.join("; ")}.`
+  );
 }

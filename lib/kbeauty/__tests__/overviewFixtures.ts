@@ -105,6 +105,7 @@ export function ledger(
     calendar,
     backdrop,
     owners,
+    marketEvents: [],
     blindByBand: { "1-30": 0, "31-50": 0, "51-80": 0, "81-100": 0 },
     attributedSlotDays: 0,
     totalSlotDays: 0,

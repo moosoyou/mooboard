@@ -669,6 +669,21 @@ describe("largestOwner — the Shelf tile's Top owner column, on the 30-day chan
     expect(shares.map((o) => o.id)).toEqual(["apr"]);
   });
 
+  it("computes the 30-day change and the Top owner across a market-wide sale day, and withholds them across a two-market turnover", () => {
+    // 15 Sep lies between the two windows (26 Aug–1 Sep and 23–29 Sep).
+    const turned = (d: string) => ({ ...day(d), shift: d >= "2026-09-15" ? 40 : 0 });
+    const sale = ledgerOf(FROM, TO, { US: turned, UK: turned, DE: turned, FR: day, ES: day });
+    expect(sale.marketEvents.map((e) => e.markets)).toEqual([["US", "UK", "DE"]]);
+    const markets = shelfMarkets(sale);
+    for (const m of ["US", "UK", "DE", "FR", "ES"]) {
+      expect(markets.find((x) => x.market === m)!.change.why, m).toBeNull();
+      expect(largestOwner(sale).find((r) => r.market === m)!.change.why, m).toBe("owner_changed");
+    }
+    const two = ledgerOf(FROM, TO, { US: turned, UK: turned, DE: day });
+    expect(shelfMarkets(two).filter((x) => ["US", "UK", "DE"].includes(x.market)).map((x) => x.change.why)).toEqual(["break", "break", null]);
+    expect(largestOwner(two).find((r) => r.market === "US")!.change.why).toBe("break");
+  });
+
   it("reads the top owner as of a past day — what the column showed then", () => {
     const h = ledgerOf(FROM, TO, { US: day });
     expect(topOwnerAsOf(h, "US", "2026-08-30")!.name).toBe("APR Corp");
