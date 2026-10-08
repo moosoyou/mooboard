@@ -42,7 +42,7 @@ export const TRADE_NOTES: readonly TradeNote[] = [
     period: "2004-12",
     partner: "CN",
     hs10: "3305100000",
-    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, 15101609 item × World); found in a research read of 2026-10-05, figures as the board stores them",
+    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, 15101609 item × World); found in a research read of 5 Oct 2026, figures as the board stores them",
   },
   {
     id: "cn-2010-12-3304999000",
@@ -50,6 +50,6 @@ export const TRADE_NOTES: readonly TradeNote[] = [
     period: "2010-12",
     partner: "CN",
     hs10: "3304999000",
-    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, 15101609 item × World); found in a research read of 2026-10-05, figures as the board stores them",
+    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, 15101609 item × World); found in a research read of 5 Oct 2026, figures as the board stores them",
   },
 ];

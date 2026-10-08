@@ -417,8 +417,10 @@ describe("single-month entries", () => {
 
   it("date where they were found, not when the printed figures were read — the Revisions sentence dates those", () => {
     for (const n of TRADE_NOTES) {
-      expect(n.source).toMatch(/; found in a research read of 2026-10-05, figures as the board stores them$/);
+      expect(n.source).toMatch(/; found in a research read of 5 Oct 2026, figures as the board stores them$/);
       expect(n.source).not.toMatch(/\), read 2026/);
+      // In the Method's own day-month-year form, never ISO beside "6–9 Oct 2026".
+      expect(n.source).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     }
   });
 
