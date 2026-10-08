@@ -113,8 +113,8 @@ export interface ShelfDiff {
   /** Set when the capture was rejected; rows/exits are empty and NOTHING may
    *  be banked or rendered as a change. */
   rejected?: ShelfRejection;
-  /** Day-over-day ASIN churn (0-1). High churn = Amazon reshuffled the node,
-   *  not a wave of real exits. */
+  /** Day-over-day ASIN churn (0-1). Above TAXONOMY_BREAK_CHURN the prior is
+   *  not used for movement (`baseline` is true), never a wave of real exits. */
   churn: number | null;
   /** How much of the ladder carries product detail. When `partial`, every
    *  brand slot-count derived from these rows is a LOWER BOUND. */
@@ -122,12 +122,16 @@ export interface ShelfDiff {
 }
 
 export interface ShelfRejection {
-  reason: "short_ladder" | "empty" | "duplicate_ranks" | "taxonomy_break";
+  reason: "short_ladder" | "empty" | "duplicate_ranks";
   detail: string;
 }
 
-/** Churn above this means the browse node was reshuffled, not that 25% of the
- *  chart genuinely turned over overnight. Suppress rather than bank fiction. */
+/** Day-over-day turnover above this makes a day's MOVEMENT unobservable: a
+ *  reshuffled browse node and a market-wide sale day (Amazon's October Prime
+ *  event turned over 28–47% of every Western top 100 on 8 Oct 2026, against a
+ *  normal 5–12%) both break the link between yesterday's ranks and today's.
+ *  The ladder itself is still a complete fact and is shown; only the up/down,
+ *  new and exit reads are left out (and History cuts runs at the break). */
 export const TAXONOMY_BREAK_CHURN = 0.25;
 /** A capture must carry at least this share of its expected depth to be usable. */
 export const MIN_LADDER_COMPLETENESS = 0.95;
@@ -186,33 +190,24 @@ export function diffShelf(
     };
   }
 
-  const priorUsable = prior && !validateCapture(prior) ? prior : null;
+  const validPrior = prior && !validateCapture(prior) ? prior : null;
+
+  // Churn first. Above TAXONOMY_BREAK_CHURN the prior cannot vouch for today's
+  // movement (a reshuffled node, or a market-wide sale day), so it is not used:
+  // today's complete ladder is still shown — a true fact — with every row's
+  // movement "unknown" and no exits, exactly as with no prior. It used to be
+  // rejected outright, which on 8 Oct 2026 (October Prime) hid all five
+  // Western ladders and left Japan's as the only shelf on the board.
+  let churn: number | null = null;
+  if (validPrior) {
+    const todayAsins = new Set(today.slots.map((s) => s.asin));
+    const priorAsins = new Set(validPrior.slots.map((s) => s.asin));
+    const gone = [...priorAsins].filter((a) => !todayAsins.has(a)).length;
+    churn = priorAsins.size ? gone / priorAsins.size : null;
+  }
+  const priorUsable = validPrior && !(churn != null && churn > TAXONOMY_BREAK_CHURN) ? validPrior : null;
   const priorRank = new Map<string, number>();
   for (const s of priorUsable?.slots ?? []) priorRank.set(s.asin, s.rank);
-
-  // Churn first: if the node was reshuffled, suppress rather than bank fiction.
-  let churn: number | null = null;
-  if (priorUsable) {
-    const todayAsins = new Set(today.slots.map((s) => s.asin));
-    const gone = [...priorRank.keys()].filter((a) => !todayAsins.has(a)).length;
-    churn = priorRank.size ? gone / priorRank.size : null;
-    if (churn != null && churn > TAXONOMY_BREAK_CHURN) {
-      return {
-        diff: {
-          rows: [],
-          exits: [],
-          baseline: false,
-          churn,
-          coverage: detailCoverage(today.slots, today.expectedSlots),
-          rejected: {
-            reason: "taxonomy_break",
-            detail: `${Math.round(churn * 100)}% of the ladder turned over — the browse node was reshuffled, not the market`,
-          },
-        },
-        history,
-      };
-    }
-  }
 
   const nextHistory: ShelfHistory = { ...history };
   const rows: ShelfRow[] = today.slots
