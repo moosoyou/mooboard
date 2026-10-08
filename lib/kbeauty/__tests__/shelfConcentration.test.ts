@@ -177,6 +177,20 @@ describe("the 7-vs-7 change", () => {
     expect(laneConcentration(re, "US").change.why).toBe("break");
   });
 
+  it("computes it across a market-wide sale day — the same turnover on three Western markets that day — and still withholds it for two", () => {
+    const turned = (d: string) => ({ ...base(d), shift: d >= "2026-09-20" ? 40 : 0 });
+    const sale = ledgerOf(FROM, TO, { US: turned, UK: turned, DE: turned });
+    expect(sale.marketEvents.map((e) => [e.date, e.markets])).toEqual([["2026-09-20", ["US", "UK", "DE"]]]);
+    for (const m of ["US", "UK", "DE"]) {
+      const l = laneConcentration(sale, m);
+      expect(l.change.why, m).toBeNull();
+      expect(l.change.delta, m).toBe(laneConcentration(H, "US").change.delta);
+    }
+    const two = ledgerOf(FROM, TO, { US: turned, UK: turned, DE: base });
+    expect(two.marketEvents).toEqual([]);
+    expect(["US", "UK"].map((m) => laneConcentration(two, m).change.why)).toEqual(["break", "break"]);
+  });
+
   it("names a different top owner over the prior 7 days", () => {
     const sw = ledgerOf(FROM, TO, {
       US: (d) => {

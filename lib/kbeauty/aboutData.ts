@@ -15,7 +15,7 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, CODE_SPLITS, lineOf } from "./tradeCodes";
 import { addMonths, monthLabel } from "./tradePeriods";
-import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, TAXONOMY_BREAK_CHURN } from "./shelf";
+import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
 
@@ -293,7 +293,10 @@ const AMAZON_LEAVES_OUT: string[] = [
   `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the untitled-slot means differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
   `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
-  `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots, or whose listings turned over by more than ${pctOf(TAXONOMY_BREAK_CHURN)} from the day before (a reshuffled node), is rejected: that market is left out of the day's views. A rank move under ${MOVE_THRESHOLD} places is flat.`,
+  `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `When at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) turned over that much between the same two reads of the same ladder — a market-wide event, such as Amazon's October Prime sale — the moves are shown as recorded, no run is cut and no change is left out. ` +
+    `JP, on Amazon Japan's own sale calendar, is never counted toward it and is read by its own turnover. A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
