@@ -73,9 +73,13 @@ export function moved(x: number): string {
   return r > 0 ? `rose ${Math.abs(r).toFixed(1)}%` : r < 0 ? `fell ${Math.abs(r).toFixed(1)}%` : "was unchanged";
 }
 
-/** A slot change, one decimal, true minus: "+2.4" · "−5.6" · "0.0". */
+/** A slot change, one decimal, true minus: "+2.4" · "−5.6" · "0.0". A change
+ *  inside the flat band that one decimal would round up to the band's edge
+ *  prints two (0.976 → "+0.97", never "+1.0" beside "moved less than 1 slot"). */
 export function slots(delta: number): string {
-  const s = Math.abs(delta).toFixed(1);
+  const abs = Math.abs(delta);
+  let s = abs.toFixed(1);
+  if (abs < FLAT_SLOTS && Number(s) >= FLAT_SLOTS) s = (Math.floor(abs * 100) / 100).toFixed(2);
   if (Number(s) === 0) return "0.0";
   return `${delta > 0 ? "+" : "−"}${s}`;
 }
