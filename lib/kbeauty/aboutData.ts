@@ -14,6 +14,7 @@ import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2R
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
+import { HISTORY_READ } from "./tradeLongRun";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
@@ -354,7 +355,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years; nothing is adjusted or excluded.",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
-      "Months older than the 13 re-read each cycle are as Korea Customs served them when the history was loaded; whether it restates months that old is not known. The long run marks no revision: for a year loaded with the history, the earliest figure the board holds is that load, not a first print.",
+      `Months older than the 13 re-read each cycle stay as Korea Customs served them when the board last read them (${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: when the history was loaded, ${HISTORY_READ.on}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for a year loaded with the history, the earliest figure the board holds is that load, not a first print.`,
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
   },

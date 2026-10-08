@@ -7,6 +7,7 @@ import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
   GROWTH_RULE,
+  HISTORY_READ,
   annualOf,
   annualShares,
   axisYears,
@@ -678,6 +679,14 @@ describe("the long-run view's face", () => {
     expect(code).toMatch(/A category with no year drawn has no card|card && m \? \[\{ b, card, m \}\] : \[\]/);
     expect(code).toMatch(/shareMarks\(share\.get\(d\.key\)\?\.shares \?\? \[\]\) != null/);
     expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
+  });
+
+  it("claims no more than is true of the start and of revisions", () => {
+    expect(src).toMatch(/the earliest every basis can start on one definition/);
+    expect(src).not.toMatch(/the earliest it can start|serves it now/);
+    expect(src).toMatch(/HS 3304 alone could start there, but every basis starts together, on one span\./);
+    expect(src).toMatch(/Each year is summed from its months as the board last read them\./);
+    expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026" });
   });
 
   it("starts from the payload's run and lists entries on its axis only", () => {

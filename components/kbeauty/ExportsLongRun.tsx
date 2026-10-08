@@ -6,6 +6,7 @@ import { CODE_SPLITS, LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCo
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
   GROWTH_RULE,
+  HISTORY_READ,
   axisYears,
   beforeStartText,
   cardShares,
@@ -660,12 +661,12 @@ function Method({
           <p>
             <b className="font-medium text-text-dim">Start</b>{" "}
             {from === periodYear(LONG_RUN_FROM)
-              ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest it can start`
+              ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest every basis can start on one definition`
               : `One unbroken run of complete years, from ${from} among the months the board stores, and never before ${monthLabel(LONG_RUN_FROM)}`}
             : the skin-washing line 3401300000 was created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are
             a different basket and nothing is drawn across the change.
             {from === periodYear(LONG_RUN_FROM) && data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches
-            back to Jan 1995.
+            back to Jan 1995; HS 3304 alone could start there, but every basis starts together, on one span.
           </p>
           <p>
             <b className="font-medium text-text-dim">Code changes</b> Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 (Ministry of Economy and
@@ -698,9 +699,11 @@ function Method({
             </div>
           )}
           <p>
-            <b className="font-medium text-text-dim">Revisions</b> Each year is drawn as Korea Customs serves it now. The thirteen most recent months are re-read each cycle; older
-            months are as Korea Customs served them when the history was loaded, and whether it restates months that old is not known. So this view marks no revision: the
-            board’s first read of a year loaded with the history is that load, not a first print, and only the newest months could ever differ from it.
+            <b className="font-medium text-text-dim">Revisions</b> Each year is summed from its months as the board last read them. The thirteen most recent months are re-read
+            at each monthly release; an older month stays as Korea Customs served it when the board last read it
+            {from <= periodYear(HISTORY_READ.to) ? ` (${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: when the history was loaded, ${HISTORY_READ.on})` : ""},
+            and whether Korea Customs restates months that old is not known. So this view marks no revision: the board’s first read of a year loaded with the history is that
+            load, not a first print, and only the newest months could ever differ from it.
           </p>
           <div>
             <b className="font-medium text-text-dim">Read with care</b>

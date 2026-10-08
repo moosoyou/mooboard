@@ -13,6 +13,7 @@ import {
   type BucketKey,
 } from "./tradeCodes";
 import {
+  CUSTOMS_BANK_FROM,
   SAMPLE_BANNER,
   SMALL_BASE_USD,
   compare,
@@ -29,7 +30,7 @@ import {
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
-import { monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
+import { addMonths, monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
 import { TRADE_NOTES, type TradeNote } from "./tradeNotes";
 import { crossover } from "./tradeView";
@@ -111,6 +112,16 @@ export interface LongRunPayload {
   /** Set (false) only when the trade tables do not exist yet and no key is configured. */
   storeProvisioned?: false;
 }
+
+/**
+ * What the history fill read — LONG_RUN_FROM to the month before
+ * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
+ * every such figure in the store was first stored on 6–9 Oct 2026 (its
+ * first_seen). The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
+ * (tradeCycle.ts), so those months stay as Korea Customs served them then —
+ * what the view's Method and the Reference say.
+ */
+export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026" } as const;
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
 export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];
@@ -818,8 +829,9 @@ export function notesOnAxis(notes: LongRunNote[], periods: Period[]): LongRunNot
  * THE LONG RUN (completeOnly) DROPS R — decided by the fact-only rule, which
  * keeps amber only for a caution the reader needs to read a COMPLETE figure
  * right:
- *  · the bar is the year as Korea Customs serves it now, a complete figure
- *    that reads the same with the mark or without it;
+ *  · the bar is the year as the board last read its months from Korea
+ *    Customs, a complete figure that reads the same with the mark or without
+ *    it;
  *  · R measures it against the board's own first read (trade.REVISION_FLAG),
  *    not a Korea Customs first print — for a year loaded by the history fill,
  *    that read is the load itself, a figure no reader saw;

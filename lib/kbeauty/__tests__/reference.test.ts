@@ -461,6 +461,7 @@ describe("About the data", () => {
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
+    expect(all).toContain("Months older than the 13 re-read each cycle stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: when the history was loaded, 6–9 Oct 2026)");
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
     const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
     expect(cited).toContain("chiefly leaving out soap (3401.11, 3401.19 and 3401.20)");
