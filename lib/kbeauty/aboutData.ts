@@ -338,8 +338,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
-      "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own. " +
-      `The long run reads the same lines in complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest, in US dollars only; its switch reads "Since" and the first year of the unbroken run of complete years the board stores.`,
+      "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
+      `The long run reads the same lines in complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest, in US dollars only; its switch reads "Long run" until the view's data has been read, then "Since" and the first year of the unbroken run of complete years the board stores.`,
     cadence: `Monthly. ${RELEASE_CADENCE} The board checks daily from the 15th to the 28th at about 10:10 KST. ${EARLIEST_HELD_NOTE}`,
     limits: [
       ...EXPORT_GUARDRAILS,

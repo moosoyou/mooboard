@@ -34,7 +34,8 @@ import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
 import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
-import { LONG_RUN_FROM } from "../tradeCodes";
+import { BASES, LONG_RUN_FROM } from "../tradeCodes";
+import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -443,7 +444,14 @@ describe("About the data", () => {
     expect(LONG_RUN_FROM).toBe("2002-01");
     // The view is named by what it is, never by a year the board may not store: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
-    expect(customs.measures).toContain('its switch reads "Since" and the first year of the unbroken run of complete years the board stores.');
+    // True before the view's data is read (boardTabs.exportsViews: "Long run") and after it.
+    expect(customs.measures).toContain('its switch reads "Long run" until the view\'s data has been read, then "Since" and the first year of the unbroken run of complete years the board stores.');
+    expect(exportsViews(null).find((v) => v.id === "history")!.label).toBe("Long run");
+    // KCII is spelled out where the Reference first names it.
+    expect(customs.measures).toContain("the export basket of the Korea Cosmetic Industry Institute (KCII)");
+    expect(customs.measures.indexOf("KCII")).toBe(customs.measures.indexOf("Korea Cosmetic Industry Institute (KCII)") + "Korea Cosmetic Industry Institute (".length);
+    // And in the basis note both Exports views print above their charts.
+    expect(BASES.all.note).toMatch(/^The 33-line export basket of the Korea Cosmetic Industry Institute \(KCII\)\. /);
     expect(all).not.toMatch(/Since 2002/);
     // What the long run does not draw is an omission: listed once, under what the board leaves out.
     expect(customs.leavesOut.join(" ")).toContain("one unbroken run of complete calendar years");

@@ -291,7 +291,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "all",
     label: "All cosmetics",
     note:
-      "KCII's 33-line export basket. In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
+      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
     inferred: false,
     buckets: [
       SKINCARE,
