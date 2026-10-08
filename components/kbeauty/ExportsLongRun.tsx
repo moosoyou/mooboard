@@ -39,6 +39,7 @@ import { TradeError } from "@/lib/kbeauty/useTrade";
 import { useTradeHistory, type LongRunPayload } from "@/lib/kbeauty/useTradeHistory";
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
+import { AboutLink } from "./ReferenceLinks";
 import { SHARE_LINES_H, ShareLines } from "./ShareLines";
 
 /**
@@ -673,9 +674,10 @@ function Method({
             Finance notice 2019-17, in force 1 Oct 2019). Exporters moved to it gradually, not on the day
             {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn
             only on the settled definition: their shares of World and their growth rates start in {settled}, the first complete year after the move, so no card or rate shows the
-            reclassification as a change in the market. MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan
-            2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In
-            Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
+            reclassification as a change in the market. Skincare (MFDS) holds both lines and Other cosmetics (MFDS) neither, so both are unaffected. 3307902000 (scented
+            sachets), never in the basket, was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the
+            destination), and no break is declared for it. In Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line
+            and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
           </p>
           <p>
@@ -711,6 +713,9 @@ function Method({
               {EXPORT_GUARDRAILS.map((g) => (
                 <li key={g}>{g}</li>
               ))}
+              <li>
+                The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here. <AboutLink entry="customs" />
+              </li>
             </ul>
           </div>
           {gaps.length > 0 && (

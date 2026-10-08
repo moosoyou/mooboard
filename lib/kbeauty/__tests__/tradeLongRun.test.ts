@@ -414,6 +414,13 @@ describe("single-month entries", () => {
     for (const n of TRADE_NOTES) expect(Object.keys(n).sort()).toEqual(["hs10", "id", "letter", "partner", "period", "source"]);
   });
 
+  it("date where they were found, not when the printed figures were read — the Revisions sentence dates those", () => {
+    for (const n of TRADE_NOTES) {
+      expect(n.source).toMatch(/; found in a research read of 2026-10-05, figures as the board stores them$/);
+      expect(n.source).not.toMatch(/\), read 2026/);
+    }
+  });
+
   it("land only on series holding that partner and line", () => {
     expect(noteLands(shampoo, "all", "total", "WORLD")).toBe(true);
     expect(noteLands(shampoo, "all", "other", "WORLD")).toBe(true);
@@ -680,6 +687,12 @@ describe("the long-run view's face", () => {
     expect(code).toMatch(/A category with no year drawn has no card|card && m \? \[\{ b, card, m \}\] : \[\]/);
     expect(code).toMatch(/shareMarks\(share\.get\(d\.key\)\?\.shares \?\? \[\]\) != null/);
     expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
+  });
+
+  it("names the MFDS basis' buckets by their labels in the Method, and points to the published totals' basket", () => {
+    expect(src).toMatch(/Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\./);
+    expect(src).not.toMatch(/MFDS Skincare/);
+    expect(code).toMatch(/The yearly totals most often cited before 2020 count fewer customs lines, so they run below the years drawn here\. <AboutLink entry="customs" \/>/);
   });
 
   it("claims no more than is true of the start and of revisions", () => {

@@ -340,7 +340,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
-      `The long run reads the same lines in complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest, in US dollars only; its switch reads "Long run" until the view's data has been read, then "Since" and the first year of the unbroken run of complete years the board stores.`,
+      `The long run reads the same lines in complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest, in US dollars only; once its data is read, its switch names the first year it draws.`,
     cadence: `Monthly. ${RELEASE_CADENCE} The board checks daily from the 15th to the 28th at about 10:10 KST. ${EARLIEST_HELD_NOTE}`,
     limits: [
       ...EXPORT_GUARDRAILS,
@@ -358,7 +358,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years; nothing is adjusted or excluded.",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
-      `Months older than the 13 re-read each cycle stay as Korea Customs served them when the board last read them (${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: when the history was loaded, ${HISTORY_READ.on}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for a year loaded with the history, the earliest figure the board holds is that load, not a first print.`,
+      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: when the history was loaded, ${HISTORY_READ.on}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for a year loaded with the history, the earliest figure the board holds is that load, not a first print.`,
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
   },
