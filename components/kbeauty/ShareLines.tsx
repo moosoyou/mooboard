@@ -19,11 +19,12 @@ import { centredLabels, niceTicks, spreadLabels } from "@/lib/kbeauty/tradeView"
  * `tickAnchor` says where a label sits on its index. "start" (the Monthly
  * view): a January's year starts at January and reads across the months it
  * names. "middle" (the long run): a year is one point, so its label is
- * centred under it — started there, "2004" would read as 2005. A centred
- * label is held inside the plot, so the first never runs under the y-axis
- * labels and the last never past the end point; labels are kept from the
- * newest back, each at least 10px clear of the next, so the newest is always
- * labelled (tradeView.centredLabels).
+ * centred under it — started there, "2004" would read as 2005. The first is
+ * held clear of the y-axis labels; the newest is centred on its point too,
+ * half its width into the right gutter, whose end labels sit above the tick
+ * row, never on it. Labels are kept from the newest back, each at least 10px
+ * clear of the next, so the newest is always labelled
+ * (tradeView.centredLabels).
  *
  * `marks` letters a point on one of the lines — the long run's lettered
  * single-month entries — in a neutral ink above it.
@@ -105,13 +106,13 @@ export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aS
   const labels: { i: number; text: string; at: number }[] = [];
   let showEnd: boolean;
   if (tickAnchor === "middle") {
-    // The end's own label, when its index has no tick, is the newest: it goes first.
-    showEnd = tickAt(end) == null && endTick !== "";
+    // The end's own label, when its index has no tick, is centred like any other: it is the newest.
+    showEnd = false;
     const ticks = Array.from({ length: end - first + 1 }, (_, k) => first + k).flatMap((i) => {
-      const text = tickAt(i);
+      const text = tickAt(i) ?? (i === end && endTick !== "" ? endTick : null);
       return text == null ? [] : [{ i, text, x: x(i), half: halfWidth(text) }];
     });
-    labels.push(...centredLabels(ticks, PADL, PADL + plotW, 10, showEnd ? x(end) - 2 * halfWidth(endTick) : Infinity));
+    labels.push(...centredLabels(ticks, PADL, w, 10));
   } else {
     let lastX = -Infinity;
     for (let i = first; i <= end; i++) {

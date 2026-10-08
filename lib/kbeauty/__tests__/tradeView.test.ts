@@ -434,22 +434,21 @@ describe("axes and labels", () => {
     expect(spreadLabels([95, 96, 97], 10, 0, 100)).toEqual([80, 90, 100]);
   });
 
-  it("centres year labels under their points inside the plot, kept from the newest back", () => {
-    const at = (xs: number[], lo: number, hi: number, right?: number) => centredLabels(xs.map((x) => ({ x, half: 12 })), lo, hi, 10, right).map((l) => l.at);
-    // The long run's US vs China at 390px: 24 years over a 228px plot from x = 40, a label every 5 years from 2025.
+  it("centres year labels under their points, kept from the newest back", () => {
+    const at = (xs: number[], lo: number, hi: number) => centredLabels(xs.map((x) => ({ x, half: 12 })), lo, hi, 10).map((l) => l.at);
+    // The long run's US vs China at 390px: 24 years over a 228px plot from x = 40 in a 332px chart, a label every 5 years from 2025.
     const x = (i: number) => 40 + (i / 23) * 228;
     const years = [3, 8, 13, 18, 23].map(x);
-    const placed = at(years, 40, 268);
-    expect(placed).toHaveLength(5);
-    // The newest is flush with the end point, never past it; the rest sit on their points.
-    expect(placed.at(-1)).toBe(268 - 12);
-    expect(placed.slice(0, -1)).toEqual(years.slice(0, -1));
+    const placed = at(years, 40, 332);
+    // Every label on its point, the newest too: it runs half its width into the right gutter.
+    expect(placed).toEqual(years);
+    expect(placed.at(-1)).toBe(268);
     for (let k = 1; k < placed.length; k++) expect(placed[k] - 12 - (placed[k - 1] + 12)).toBeGreaterThanOrEqual(10);
-    // A label on the first point is held clear of the y-axis labels.
+    // Held inside [lo, hi]: a label on the first point clear of the y-axis labels, one at hi inside it.
     expect(at([40, 100], 40, 268)).toEqual([52, 100]);
-    // Too close: the older label is dropped, never the newest — and none crowds the end's own label.
+    expect(at([100, 268], 40, 268)).toEqual([100, 256]);
+    // Too close: the older label is dropped, never the newest.
     expect(at([100, 130, 160, 190], 0, 1000)).toEqual([130, 190]);
-    expect(at([100, 130, 160, 190], 0, 1000, 180)).toEqual([130]);
   });
 
   it("labels period keys for people", () => {

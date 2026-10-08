@@ -523,11 +523,11 @@ function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: Y
   const years = us.map((x) => x.year);
   if (end < 0) return null;
   // Year labels every `every` years counted back from the latest, so the
-  // latest year is always labelled. ShareLines centres each under its year
-  // and holds the latest inside the plot, flush with its point — half a
-  // 24px label left of it — so points ≥ 46px apart keep every pair of labels
-  // 10px clear (the plot is the card less ShareLines' 40px axis and its
-  // end-label room).
+  // latest year is always labelled. ShareLines centres each under its year,
+  // the latest too, and holds the first clear of the y-axis — up to half a
+  // 24px label right of its point — so points ≥ 46px apart keep every pair
+  // of labels 10px clear (the plot is the card less ShareLines' 40px axis and
+  // its end-label room).
   const plotW = w ? Math.max(40, w - 40 - (w < 480 ? 64 : 118)) : 0;
   const every = plotW > 0 && end > first ? Math.max(1, Math.ceil(46 / (plotW / (end - first)))) : 1;
   return (

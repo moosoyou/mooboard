@@ -587,17 +587,17 @@ export function spreadLabels(ys: number[], gap: number, lo: number, hi: number):
 
 /**
  * Axis labels centred under their points — a year that is one point (the
- * long run) — held inside [lo, hi], the plot, so the first never runs under
- * the y-axis labels and the last never past the end point. Kept from the
- * NEWEST back, each at least `gap` px clear of the next and of `right` (the
- * left edge of the end's own label, when one is drawn): the newest is always
- * labelled, and an older label that would crowd it is the one dropped.
+ * long run) — held inside [lo, hi]: from the plot's left edge, so the first
+ * never runs under the y-axis labels, to the chart's right edge, so the newest
+ * stays centred on its point, half its width into the right gutter. Kept from
+ * the NEWEST back, each at least `gap` px clear of the next: the newest is
+ * always labelled, and an older label that would crowd it is the one dropped.
  * `xs` oldest first, each with its point's x and its label's half width;
  * returns the kept ones, oldest first, with the centre each is drawn at.
  */
-export function centredLabels<T extends { x: number; half: number }>(xs: T[], lo: number, hi: number, gap: number, right = Infinity): (T & { at: number })[] {
+export function centredLabels<T extends { x: number; half: number }>(xs: T[], lo: number, hi: number, gap: number): (T & { at: number })[] {
   const out: (T & { at: number })[] = [];
-  let left = right;
+  let left = Infinity;
   for (let k = xs.length - 1; k >= 0; k--) {
     const at = Math.min(hi - xs[k].half, Math.max(lo + xs[k].half, xs[k].x));
     if (at + xs[k].half + gap > left) continue;
