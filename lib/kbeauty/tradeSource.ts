@@ -44,23 +44,33 @@ import { periodFromApi, toYymm, type Period } from "./tradePeriods";
  *  4. The NODATA shape: an empty <items/>, a resultCode "03", or something
  *     else. Empty items are a real zero; code 03 is treated the same
  *     (`nodataIsEmpty`); anything else fails loud.
- *  5. History depth. The docs sample is 201601. → `historyFloor`
+ *  5. History depth. SETTLED 2026-10-05: both endpoints reach back to
+ *     1995-01 and no further — every month up to 1994-12 answers empty (code
+ *     00), and a window straddling the floor quietly returns only its months
+ *     from 1995-01. → `historyFloor` "1995-01", a CLAMP, never a request
+ *     default: an empty answer is identical for "no trade", "not published",
+ *     "before 1995" and "no such code", so the floor must never go lower, or
+ *     the writer would bank invented zeros. The board's own start is
+ *     LONG_RUN_FROM (tradeCodes.ts, 2002-01).
  *  6. The `year` spelling — "2016.01" per the docs; "201601" and "2016-01" are
  *     accepted too. Anything else is dropped as a non-month row and counted.
  *  7. Paging. No numOfRows/pageNo is documented. If a <totalCount> larger than
  *     the rows returned appears, or the items exactly fill a <numOfRows> with
  *     no total, the parse fails loud ("truncated") — then add paging here. The
  *     probe asks for a full 12-month window so a default page of 10 shows.
- *  8. Line start dates. The backfill prints each line's first banked month.
- *     A line that starts after the floor needs TWO declarations in
- *     tradeCodes.ts: a `since`, and a CODE_SPLITS entry naming the line it
- *     was carved from (even one outside the basket) — and that predecessor
- *     added to the basket where it held the same goods. `since` alone only
- *     marks a bucket made entirely of late lines; a bucket or total that
+ *  8. Line start dates. SETTLED 2026-10-05 from KCS's yearly HSK tables and
+ *     the export data: inside 1995-01..now only 3401300000 (2002-01) and
+ *     3307904000 (2019-10) start late among the basket's 33 lines, and the
+ *     device line 8543702020 starts 2007-01 (its predecessor code is not
+ *     chained). Each is declared in tradeCodes.ts with a `since`, and each
+ *     basket line with a CODE_SPLITS entry naming what it was carved from
+ *     (even goods outside the basket). A late line needs BOTH: `since` alone
+ *     only marks a bucket made entirely of late lines; a bucket or total that
  *     also holds older lines would jump when the new line starts, with no
- *     break flagged. Only sheet masks (from 3307909000) is declared today,
- *     at 2019-10 — the month of the first customs ruling to the new line, not
- *     a published start date. Confirm it from the first banked month.
+ *     break flagged. The backfill's line report prints each line's first and
+ *     last month with World exports and flags any year with none, so a
+ *     mistyped or not-in-force code — whose empty answers look exactly like
+ *     real zeros — is caught.
  *  9. Per-second limit (code 23) and latency FROM VERCEL — tune
  *     `concurrency`. The local --probe proves the key and the shapes, not
  *     that Vercel's region reaches apis.data.go.kr quickly: once the key is
@@ -83,8 +93,10 @@ export const KCS_API = {
   hsQueryMode: "exact" as "exact" | "heading",
   /** Checklist 4. */
   nodataIsEmpty: true,
-  /** Checklist 5 — the oldest month the backfill asks for. */
-  historyFloor: "2016-01" as Period,
+  /** Checklist 5 — the API's verified floor. A clamp only: no request is ever
+   *  made for a month before it. The backfill's default start is
+   *  LONG_RUN_FROM (tradeCodes.ts). */
+  historyFloor: "1995-01" as Period,
   /** Checklist 9. Calls in flight at once. */
   concurrency: 4,
   fetchTimeoutMs: 15_000,

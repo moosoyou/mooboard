@@ -5,7 +5,10 @@ import {
   BOARD_TABS,
   COMPANIES_VIEWS,
   DEFAULT_COMPANIES_VIEW,
+  DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
+  EXPORTS_VIEWS,
+  exportsViews,
   HISTORY_COMPANIES,
   isHistoryCompany,
   DEFAULT_SHELF_VIEW,
@@ -20,6 +23,7 @@ import {
 
 import { HISTORY_COMPANIES as FOLD_HISTORY_COMPANIES } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
+import { LONG_RUN_FROM } from "../tradeCodes";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8");
@@ -83,6 +87,24 @@ describe("the Shelf tab's views", () => {
     expect(src).toMatch(/<RankArrows captures=\{latest\} priors=\{prior\} onSelect=\{onSelect\} \/>/);
     expect(src).toMatch(/<ShelfHistoryPanel onSelect=\{onSelect\} \/>/);
     expect(src).toMatch(/<Silicon2Billboard onSelect=\{onSelect\} \/>/);
+  });
+});
+
+describe("the Exports tab's views", () => {
+  it("are Monthly (the default) and the long run, labelled by the first year the payload holds — never the declared start", () => {
+    expect(EXPORTS_VIEWS.map((v) => v.id)).toEqual(["monthly", "history"]);
+    // Before the long run's payload is read: no year claimed.
+    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run"]);
+    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017"]);
+    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002"]);
+    expect(LONG_RUN_FROM.slice(0, 4)).toBe("2002");
+    expect(DEFAULT_EXPORTS_VIEW).toBe("monthly");
+  });
+
+  it("name the grain and the span in their tooltips", () => {
+    expect(EXPORTS_VIEWS[0].title).toMatch(/^Month by month/);
+    expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years, from Jan 2002 at the earliest: /);
+    expect(exportsViews(2017)[1].title).toMatch(/^Complete calendar years from 2017: /);
   });
 });
 
@@ -169,7 +191,8 @@ describe("what the board mounts", () => {
   const src = read("components/kbeauty/KBeautyBoard.tsx");
 
   it("mounts a panel for every tab and nothing that left the bar", () => {
-    for (const p of ["OverviewPanel", "ShelfPanel", "ExportsPanel", "CompaniesPanel", "UnmappedPanel", "ReferenceDrawer"]) expect(src, p).toContain(`<${p}`);
+    for (const p of ["OverviewPanel", "ShelfPanel", "ExportsPanel", "ExportsLongRun", "CompaniesPanel", "UnmappedPanel", "ReferenceDrawer"]) expect(src, p).toContain(`<${p}`);
+    expect(src).toMatch(/<ExportsViews view=\{exportsView\} viewLink=\{exportsViewLink\}>/);
     expect(src).toMatch(/<CompaniesPanel view=\{companiesView\} company=\{historyCompany\} viewLink=\{companiesViewLink\} companyLink=\{historyLink\}/);
     expect(src).not.toMatch(/<EquityIndexPanel|<KBeautyUniversePanel/);
   });

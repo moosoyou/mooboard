@@ -1,6 +1,6 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
-import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
@@ -13,7 +13,8 @@ import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { BASES, CODE_SPLITS, lineOf } from "./tradeCodes";
+import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
+import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
@@ -66,6 +67,9 @@ export interface DataSourceNote {
   /** What the board leaves out of this section's face, and why — generated from the deciding constants. */
   leavesOut: string[];
 }
+
+/** The first complete year after exporters had moved to the Oct 2019 sheet-mask line (tradeCodes.CODE_SPLITS). */
+const MASK_SETTLED = CODE_SPLITS.find((x) => x.to === "3307904000")?.settledYear;
 
 const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -130,7 +134,10 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     `A change on a base averaging under $${SMALL_BASE_USD / 1e6}mn a month is left blank; the value stays.`,
   ];
   for (const split of CODE_SPLITS) {
-    const buckets = BASES.all.buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label);
+    // Every basis' buckets holding one side: the 2002 skin-washing line is in Other cosmetics (MFDS) too.
+    const buckets = [
+      ...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label))),
+    ];
     const first = addMonths(split.period, BREADTH_WINDOW - 1 + 12);
     out.push(
       `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): a change spanning it is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
@@ -148,6 +155,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     REVISION_RULE,
     REVISION_SCOPE,
     "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
+    `The long run draws one unbroken run of complete calendar years; the year in progress is compared only with the same months a year earlier. A year, a share or a growth period is not drawn when it cannot be computed on the series' current definition after it settled — a line not yet created (sheet masks before Oct 2019, home beauty devices before ${monthLabel(DEVICE_LINE.since ?? LONG_RUN_FROM)}), a definition change inside it (Other cosmetics in 2019, when sheet masks got their own line), years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks) or a split exporters were still moving to (Sheet masks' and Other cosmetics' shares and growth rates start in ${MASK_SETTLED}, the first complete year after the move) — or when a member was not read, or, for a growth period, when the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn; the view's Method lists each one.`,
   );
   return out;
 })();
@@ -331,12 +339,30 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
+    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
-      "Cosmetics are the 33 HSK10 lines of KCII's export basket; home beauty devices (8543702020) are kept on a panel of their own.",
+      "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
+      `The long run reads the same lines in complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest, in US dollars only; once its data is read, its switch names the first year it draws.`,
     cadence: `Monthly. ${RELEASE_CADENCE} The board checks daily from the 15th to the 28th at about 10:10 KST. ${EARLIEST_HELD_NOTE}`,
-    limits: [...EXPORT_GUARDRAILS, "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted)."],
+    limits: [
+      ...EXPORT_GUARDRAILS,
+      "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted).",
+      `The long run never starts before ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a heading outside the basket: before it the totals on the All cosmetics and Ministry of Food and Drug Safety (MFDS) bases are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
+      // Checked 2026-10-09 against the published yearly totals (kept out of the
+      // repo, never displayed): the Korea Cosmetic Association's 2001–2019
+      // tables list 28–30 lines with none of the board's four soap lines, and
+      // soap is 90–101% of each year's gap; MFDS's 2022 release prints the same
+      // figures for 2017–2019. The board's 2020–2025 totals sit $0.05–0.38mn
+      // above MFDS's — a totals match only: MFDS publishes no code list, so
+      // "the same lines" is an inference and is worded as one. Words only — no
+      // published figure is restated here.
+      "Before 2020 the yearly cosmetics export totals most often cited — the Korea Cosmetic Association's, the same figures MFDS published for 2017–2019 — count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals. From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).",
+      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted or excluded.",
+      "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
+      "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
+      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
+    ],
     leavesOut: EXPORTS_LEAVES_OUT,
   },
   {
@@ -447,7 +473,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
       "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
-      "The market side moves with each new month of Korea Customs figures; a comparison needs both its windows among the months the board stores, so the first quarter compared is now 4Q17 (Kolmar Korea's, 3Q18). The board's stored customs months have not been extended back to January 2015.",
+      "The market side moves with each new month of Korea Customs figures; a comparison needs both its windows among the months the board stores, so the first quarter compared is now 4Q17 (Kolmar Korea's, 3Q18). " +
+      `The comparison reads Korea Customs figures from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the board stores earlier months.`,
     limits: [
       ...HISTORY_LINK_CLASSES.filter((c) => c.id !== "none").map((c) => `${c.id[0].toUpperCase()}${c.id.slice(1)} link: ${c.text}`),
       "The like-for-like rule: a quarter is not compared when a declared event on the line — an acquisition, a disposal, a licence that ended, a merger, a restatement — falls after the start of the year-earlier quarter and by the end of the quarter (an event dated only to a month, a quarter or a year is taken as all of it); when either quarter lies in a declared quality window or is a held figure (two prints that disagree, a derived quarter that cannot be read as sales, a quarter mixing two allocations); " +

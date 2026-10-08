@@ -3,14 +3,18 @@ import {
   ALL_TRADE_CODES,
   BASES,
   BASIS_KEYS,
+  CODE_SPLITS,
   COSMETICS_CODES,
   COSMETICS_LINES,
   DEVICE_LINE,
+  LONG_RUN_FROM,
   basisCodes,
+  breaksAfter,
   definitionBreaks,
   lineExists,
   lineOf,
 } from "../tradeCodes";
+import { periodRange } from "../tradePeriods";
 import { NAMED_PARTNERS, REGIONS, REST_OF_WORLD, WORLD, compositionChanges, membersAt, namedPartnersAt, type Region } from "../tradeRegions";
 
 /**
@@ -60,6 +64,18 @@ describe("each basis maps every line it covers exactly once", () => {
     expect(BASES.all.buckets.map((b) => b.label)).toEqual(["Skincare", "Functional & sun care", "Makeup", "Sheet masks", "Other cosmetics"]);
   });
 
+  it("never gives two groupings one label: a label on two bases holds the same lines on both", () => {
+    expect(BASES.mfds.buckets.map((b) => b.label)).toEqual(["Skincare (MFDS)", "Makeup", "Other cosmetics (MFDS)"]);
+    const byLabel = new Map<string, string>();
+    for (const k of BASIS_KEYS) {
+      for (const b of BASES[k].buckets) {
+        const codes = [...b.codes].sort().join(",");
+        expect(byLabel.get(b.label) ?? codes, `${k} ${b.label}`).toBe(codes);
+        byLabel.set(b.label, codes);
+      }
+    }
+  });
+
   it("HS 3304: exactly the twelve 3304 lines", () => {
     const codes = basisCodes("hs3304");
     expect(codes).toHaveLength(12);
@@ -92,20 +108,85 @@ describe("each basis maps every line it covers exactly once", () => {
 });
 
 describe("the 2019-10 sheet-mask split", () => {
-  it("declares the line from 2019-10 only", () => {
+  it("declares the line from 2019-10 only, cited to the notice that created it", () => {
     expect(lineOf("3307904000")!.since).toBe("2019-10");
     expect(lineExists("3307904000", "2019-09")).toBe(false);
     expect(lineExists("3307904000", "2019-10")).toBe(true);
     expect(lineExists("3304991000", "2016-01")).toBe(true);
+    const tip = BASES.all.buckets.find((b) => b.key === "sheet_masks")!.tooltip;
+    expect(tip).toContain("2019-17");
+    expect(tip).not.toMatch(/confirmed from the data/);
   });
 
   it("is a definition break for a bucket holding one side, and not for one holding both or neither", () => {
     const at = (key: string, basis: "all" | "mfds") => definitionBreaks(BASES[basis].buckets.find((b) => b.key === key)!.codes).map((s) => s.period);
     expect(at("sheet_masks", "all")).toEqual(["2019-10"]);
-    expect(at("other", "all")).toEqual(["2019-10"]);
+    // Other cosmetics also holds the 2002 skin-wash line (see below).
+    expect(at("other", "all")).toEqual(["2002-01", "2019-10"]);
     expect(at("skincare", "mfds")).toEqual([]);
     expect(at("makeup", "all")).toEqual([]);
-    expect(definitionBreaks(COSMETICS_CODES)).toEqual([]);
+    // The basket holds both sides of the mask split; the skin-wash line's
+    // predecessor is outside it.
+    expect(definitionBreaks(COSMETICS_CODES).map((s) => s.period)).toEqual(["2002-01"]);
+  });
+});
+
+describe("the long run from 2002-01", () => {
+  it("starts where the skin-wash line starts: 3401300000 exists from LONG_RUN_FROM, carved from goods outside the basket", () => {
+    expect(LONG_RUN_FROM).toBe("2002-01");
+    expect(lineOf("3401300000")!.since).toBe(LONG_RUN_FROM);
+    expect(lineExists("3401300000", "2001-12")).toBe(false);
+    expect(lineExists("3401300000", "2002-01")).toBe(true);
+    const split = definitionBreaks(["3401300000"]);
+    expect(split).toHaveLength(1);
+    expect(split[0]).toMatchObject({ period: LONG_RUN_FROM, to: "3401300000" });
+    expect(COSMETICS_CODES).not.toContain(split[0].from);
+  });
+
+  it("has every basket line in every month from LONG_RUN_FROM, except sheet masks before 2019-10", () => {
+    for (const p of periodRange(LONG_RUN_FROM, "2026-08")) {
+      for (const c of COSMETICS_CODES) expect(lineExists(c, p), `${c} ${p}`).toBe(c !== "3307904000" || p >= "2019-10");
+    }
+  });
+
+  it("starts the device line in 2007-01, so no backfill banks the years before it as zeros", () => {
+    expect(DEVICE_LINE.since).toBe("2007-01");
+    expect(lineExists(DEVICE_LINE.hs10, "2006-12")).toBe(false);
+    expect(lineExists(DEVICE_LINE.hs10, "2007-01")).toBe(true);
+  });
+
+  it("gives every basis total no break after LONG_RUN_FROM, and the skin-wash break exactly at it — why the axis starts in 2002", () => {
+    for (const b of BASIS_KEYS) expect(breaksAfter(basisCodes(b), LONG_RUN_FROM), b).toEqual([]);
+    expect(definitionBreaks(basisCodes("all")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
+    expect(definitionBreaks(basisCodes("mfds")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
+    expect(definitionBreaks(basisCodes("hs3304"))).toEqual([]);
+  });
+
+  it("has years before a split inside the basket only on a series holding its old line — so the long run may say such a series 'also held' what moved", () => {
+    for (const split of CODE_SPLITS) expect(split.goods, split.period).toMatch(/^[a-z]/);
+    const inside = CODE_SPLITS.filter((x) => lineOf(x.from));
+    expect(inside.map((x) => x.period)).toEqual(["2019-10"]);
+    for (const split of inside) {
+      for (const b of BASIS_KEYS) {
+        for (const codes of [basisCodes(b), ...BASES[b].buckets.map((k) => k.codes)]) {
+          if (!codes.includes(split.to) || codes.includes(split.from)) continue;
+          // Every line it holds starts with the split: no year before it is drawn.
+          for (const c of codes) expect((lineOf(c)?.since ?? "") >= split.period, `${b} ${c}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("breaks Other cosmetics at 2019-10 only inside the long run; HS 3304, MFDS Skincare and Skincare never", () => {
+    const after = (basis: "all" | "hs3304" | "mfds", key: string) => breaksAfter(BASES[basis].buckets.find((b) => b.key === key)!.codes, LONG_RUN_FROM);
+    expect(after("all", "other")).toEqual(["2019-10"]);
+    expect(after("all", "sheet_masks")).toEqual(["2019-10"]);
+    expect(after("all", "skincare")).toEqual([]);
+    expect(after("all", "functional")).toEqual([]);
+    expect(after("all", "makeup")).toEqual([]);
+    expect(after("mfds", "skincare")).toEqual([]);
+    expect(after("mfds", "other")).toEqual([]);
+    for (const b of BASES.hs3304.buckets) expect(after("hs3304", b.key), b.key).toEqual([]);
   });
 });
 

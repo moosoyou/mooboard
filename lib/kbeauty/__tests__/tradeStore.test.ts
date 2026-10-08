@@ -47,7 +47,9 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
   }),
 }));
 
-const { OBS_CHUNK, putTradeObs, putTradeRun, readTradeCells, readTradeRuns, readTradeVintages } = await import("../tradeStore.supabase");
+const { OBS_CHUNK, POOLED_READS, pooledGroupSize, putTradeObs, putTradeRun, readTradeCells, readTradeCellsPooled, readTradeRuns, readTradeVintages } = await import("../tradeStore.supabase");
+const { NAMED_PARTNERS } = await import("../tradeRegions");
+const { periodRange } = await import("../tradePeriods");
 
 beforeEach(() => {
   fake.calls = [];
@@ -122,6 +124,75 @@ describe("readTradeCells", () => {
   it("refuses a cell it does not recognise", async () => {
     fake.respond = async () => ({ data: [{ partner: "US", period: "2026-08", cells: { "3304991000": [1, 2] } }], error: null, count: 1 });
     await expect(readTradeCells({ since: "2026-01" })).rejects.toThrow(/unexpected cell shape/);
+  });
+});
+
+describe("readTradeCellsPooled", () => {
+  /** The packed view as a function of the filter: one row per partner asked × month in range. */
+  function packedFor(c: Call): { partner: string; period: string; cells: Record<string, number[]> }[] {
+    const months = periodRange(String(c.gte.period), String(c.lte.period ?? "2026-08"));
+    return (c.in.partner as string[]).flatMap((partner) => months.map((period) => ({ partner, period, cells: { "3304991000": [1, 1, 1, 1] } })));
+  }
+
+  it("sizes groups to fit one page: 296 months → 3 partners, 132 → 7, 120 → 8, never below one", () => {
+    expect(pooledGroupSize(296)).toBe(3);
+    expect(pooledGroupSize(132)).toBe(7);
+    expect(pooledGroupSize(120)).toBe(8);
+    expect(pooledGroupSize(5000)).toBe(1);
+  });
+
+  it("reads World and every named partner from 2002 in twenty groups of three, six at a time, every row once", async () => {
+    let inFlight = 0;
+    let most = 0;
+    fake.respond = async (c) => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 2));
+      inFlight -= 1;
+      const call = c as Call;
+      const rows = packedFor(call);
+      const [a, z] = call.range!;
+      return { data: rows.slice(a, z + 1), error: null, count: rows.length };
+    };
+    const stats = { rows: 0, groups: 0 };
+    const cells = await readTradeCellsPooled({ since: "2002-01", until: "2026-08" }, stats);
+    const calls = fake.calls as Call[];
+    expect(calls).toHaveLength(20);
+    expect(stats).toEqual({ rows: 60 * 296, groups: 20 });
+    expect(cells).toHaveLength(60 * 296);
+    expect(most).toBeLessThanOrEqual(POOLED_READS);
+    expect(most).toBe(6);
+    const asked = calls.flatMap((c) => c.in.partner as string[]);
+    expect(asked).toEqual(["WORLD", ...NAMED_PARTNERS]);
+    for (const c of calls) {
+      expect((c.in.partner as string[]).length).toBeLessThanOrEqual(3);
+      expect(c.count).toBe("exact");
+      expect(c.order).toEqual(["partner", "period"]);
+      expect(c.gte).toEqual({ period: "2002-01" });
+      expect(c.lte).toEqual({ period: "2026-08" });
+      expect(c.range).toEqual([0, 999]);
+    }
+  });
+
+  it("throws when the rows do not add up to the counts — never folds a month short or twice", async () => {
+    fake.respond = async (c) => {
+      const rows = packedFor(c as Call);
+      return { data: rows, error: null, count: rows.length - 1 };
+    };
+    await expect(readTradeCellsPooled({ since: "2026-01", until: "2026-08", partners: ["US", "CN"] })).rejects.toThrow(/came back 16 rows for 15 counted/);
+  });
+
+  it("throws on a (partner, month) returned twice", async () => {
+    fake.respond = async (c) => {
+      const rows = packedFor(c as Call);
+      return { data: [...rows, rows[0]], error: null, count: rows.length + 1 };
+    };
+    await expect(readTradeCellsPooled({ since: "2026-08", until: "2026-08", partners: ["US"] })).rejects.toThrow(/US 2026-08 twice/);
+  });
+
+  it("names the SQL to run when the view does not exist", async () => {
+    fake.respond = async () => ({ data: null, error: { message: 'relation "public.kb_trade_packed" does not exist' }, count: null });
+    await expect(readTradeCellsPooled({ since: "2020-01", until: "2020-12" })).rejects.toThrow(/run scripts\/kbeauty-trade\.sql/);
   });
 });
 

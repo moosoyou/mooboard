@@ -464,9 +464,10 @@ function Footer({ data, maint }: { data: TradePayload; maint: boolean }) {
         </ul>
         <p className="mt-3 max-w-[120ch]">
           <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
-          dollars and net kilograms. {RELEASE_CADENCE} {EARLIEST_HELD_NOTE} Cosmetics = the 33 HSK10 lines of KCII’s export basket (the list of codes only); in 2025 they summed to within
-          about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code list; home beauty devices (8543702020) are kept out of it. Quarterly,
-          annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them. No seasonal adjustment.
+          dollars and net kilograms. {RELEASE_CADENCE} {EARLIEST_HELD_NOTE} Cosmetics = the 33 HSK10 lines (the list of codes only) of the export basket of the Korea Cosmetic
+          Industry Institute (KCII); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code
+          list; home beauty devices (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them.
+          No seasonal adjustment.
         </p>
       </details>
       {run && (

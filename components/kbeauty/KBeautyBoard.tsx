@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { OverviewPanel } from "./OverviewPanel";
 import { ShelfPanel } from "./ShelfPanel";
 import { ExportsPanel } from "./ExportsPanel";
+import { ExportsLongRun } from "./ExportsLongRun";
+import { ExportsViews } from "./ExportsViews";
 import { CompaniesPanel } from "./CompaniesPanel";
 import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
@@ -12,12 +14,14 @@ import { ReferenceProvider, type ReferenceApi } from "./ReferenceLinks";
 import { MaintFlag } from "./MaintFlag";
 import {
   DEFAULT_COMPANIES_VIEW,
+  DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
   parseMaintFlag,
   visibleTabs,
   type BoardTab,
   type CompaniesView,
+  type ExportsView,
   type HistoryCompanyId,
   type ShelfView,
 } from "@/lib/kbeauty/boardTabs";
@@ -51,9 +55,10 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  * header button or any company or brand name on the board — and, behind
  * `?maint=1`, the Unmapped review queue the map is curated from.
  *
- * The tab, the Shelf view and the Companies view (with the 10-year card) are
- * the URL (/kbeauty, /kbeauty/shelf/history, /kbeauty/companies/history/lg-hnh
- * …; lib/kbeauty/routeState.ts): derived from usePathname()
+ * The tab, the Shelf view, the Exports view and the Companies view (with the
+ * 10-year card) are the URL (/kbeauty, /kbeauty/shelf/history,
+ * /kbeauty/exports/history, /kbeauty/companies/history/lg-hnh …;
+ * lib/kbeauty/routeState.ts): derived from usePathname()
  * and moved with router.push (see `go` for why not raw history.pushState), so
  * Back and Forward step between them — after a refresh too — and a deep link
  * or a refresh opens the exact view. The tabs and the Shelf views are links
@@ -73,7 +78,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // updated on every navigation.
   const [maint, setMaint] = useState<boolean | null>(null);
   const pathname = usePathname();
-  const { tab, view: shelfView, companies: companiesView, company: historyCompany } = boardRouteFor(pathname, maint);
+  const { tab, view: shelfView, exports: exportsView, companies: companiesView, company: historyCompany } = boardRouteFor(pathname, maint);
   const [ref, dispatch] = useReducer(referenceReducer, INITIAL_REFERENCE);
   const tabs = visibleTabs(maint === true);
 
@@ -84,6 +89,8 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // commits: a click on the Shelf tab while a view move was still in flight
   // reopened the older view.
   const [lastShelfView, setLastShelfView] = useState<ShelfView>(shelfView);
+  // The same for the Exports tab: Monthly or the long run.
+  const [lastExportsView, setLastExportsView] = useState<ExportsView>(exportsView);
   // The same for the Companies tab: the view last shown (Latest period or
   // 10-year view), and the 10-year card last shown, so "10-year view" from
   // Latest period returns to the company the reader was reading.
@@ -91,6 +98,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   const [lastHistoryCompany, setLastHistoryCompany] = useState<HistoryCompanyId>(historyCompany);
   const remember = useCallback((r: KBeautyRoute) => {
     if (r.tab === "shelf") setLastShelfView(r.view ?? DEFAULT_SHELF_VIEW);
+    if (r.tab === "exports") setLastExportsView(r.exports ?? DEFAULT_EXPORTS_VIEW);
     if (r.tab === "companies") {
       const v = r.companies ?? DEFAULT_COMPANIES_VIEW;
       setLastCompaniesView(v);
@@ -147,18 +155,20 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     if (maint === null) return;
     for (const path of kbeautyPrefetchPaths(maint)) router.prefetch(path);
   }, [router, maint]);
-  // A tab as the reader left it: the Shelf on its last view, Companies on its
-  // last view (and the 10-year card last read).
+  // A tab as the reader left it: the Shelf and Exports on their last view,
+  // Companies on its last view (and the 10-year card last read).
   const tabRoute = useCallback(
     (t: BoardTab, view?: ShelfView): KBeautyRoute =>
       t === "shelf"
         ? { tab: t, view: view ?? lastShelfView }
-        : t === "companies"
-          ? lastCompaniesView === "history"
-            ? { tab: t, companies: "history", company: lastHistoryCompany }
-            : { tab: t, companies: "latest" }
-          : { tab: t },
-    [lastShelfView, lastCompaniesView, lastHistoryCompany],
+        : t === "exports"
+          ? { tab: t, exports: lastExportsView }
+          : t === "companies"
+            ? lastCompaniesView === "history"
+              ? { tab: t, companies: "history", company: lastHistoryCompany }
+              : { tab: t, companies: "latest" }
+            : { tab: t },
+    [lastShelfView, lastExportsView, lastCompaniesView, lastHistoryCompany],
   );
   const openTab = useCallback((t: BoardTab, view?: ShelfView) => go(tabRoute(t, view)), [go, tabRoute]);
   // A tab or a Shelf view as a link: its address as the href, so the browser
@@ -175,6 +185,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     [go, maint],
   );
   const shelfViewLink = useCallback((v: ShelfView) => linkTo({ tab: "shelf", view: v }), [linkTo]);
+  const exportsViewLink = useCallback((v: ExportsView) => linkTo({ tab: "exports", exports: v }), [linkTo]);
   const companiesViewLink = useCallback(
     (v: CompaniesView) => linkTo(v === "history" ? { tab: "companies", companies: "history", company: lastHistoryCompany } : { tab: "companies", companies: "latest" }),
     [linkTo, lastHistoryCompany],
@@ -241,7 +252,9 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           </nav>
           {(tab === "exports" || tab === "unmapped") && (
             <span className="hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint md:inline">
-              {tab === "exports" ? "Monthly · Korea Customs · FOB USD" : "Maintainers · brands the map doesn’t know"}
+              {tab === "exports"
+                ? `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
+                : "Maintainers · brands the map doesn’t know"}
             </span>
           )}
           <button
@@ -261,7 +274,11 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             <OverviewPanel onOpen={openTab} historyLink={historyLink} onSelect={onSelect} />
           )}
           {tab === "shelf" && <ShelfPanel view={shelfView} viewLink={shelfViewLink} onSelect={onSelect} />}
-          {tab === "exports" && <ExportsPanel maint={maint === true} />}
+          {tab === "exports" && (
+            <ExportsViews view={exportsView} viewLink={exportsViewLink}>
+              {exportsView === "history" ? <ExportsLongRun /> : <ExportsPanel maint={maint === true} />}
+            </ExportsViews>
+          )}
           {tab === "companies" && (
             <CompaniesPanel view={companiesView} company={historyCompany} viewLink={companiesViewLink} companyLink={historyLink} onSelect={onSelect} />
           )}
