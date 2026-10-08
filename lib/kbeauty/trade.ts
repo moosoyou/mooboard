@@ -118,7 +118,7 @@ export function overRevisionBar(pct: number): boolean {
   return Number((Math.abs(pct) * 100).toFixed(REVISION_PCT_DIGITS)) > REVISION_FLAG * 100;
 }
 
-/** The release whose figures the initial load read (it ran 1–3 Oct 2026, before
+/** The release whose figures the initial load read (it ran 1–5 Oct 2026, before
  *  the 15 Oct release): the earliest figure the store holds for every month up
  *  to Aug 2026. A later month's earliest figure is its own first release. */
 export const EARLIEST_RELEASE_HELD: Period = "2026-09";

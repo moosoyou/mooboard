@@ -13,11 +13,14 @@ import {
   type BucketKey,
 } from "./tradeCodes";
 import {
+  CUSTOMS_BANK_FROM,
+  EARLIEST_RELEASE_HELD,
   SAMPLE_BANNER,
   SMALL_BASE_USD,
   compare,
   destinationSeries,
   indexCells,
+  releaseLabel,
   restOfWorldSeries,
   tradeStatus,
   windowSum,
@@ -29,7 +32,7 @@ import {
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
-import { monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
+import { addMonths, monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
 import { TRADE_NOTES, type TradeNote } from "./tradeNotes";
 import { crossover } from "./tradeView";
@@ -55,10 +58,12 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  * FACT ONLY. A year is drawn only when all twelve of its months are, the
  * series' lines all existed for the whole of it, and no definition change
  * falls inside it. A growth rate needs both of its years drawn, its start
- * year on the settled definition (settledYearOf: 2022 for a series holding
- * one side of the Oct 2019 sheet-mask split, which exporters took two years
- * to move to) and a start year of at least 12 × SMALL_BASE_USD; a share card
- * starts on the settled definition too. The view draws one unbroken run of
+ * year on the settled definition of every change inside the axis
+ * (settledYearOf: 2022 for a series holding one side of the Oct 2019
+ * sheet-mask split, which exporters took two years to move to — so Other
+ * cosmetics has no rate before 2022, even for 2002–07) and a start year of
+ * at least 12 × SMALL_BASE_USD; a share card starts on the settled
+ * definition too. The view draws one unbroken run of
  * complete years (yearSpan), from the year every basis holds it
  * (longRunFirstYear) — the year the Exports switch names. Anything else is
  * simply not drawn — no hatch, no amber, no "withheld" label — and
@@ -109,6 +114,23 @@ export interface LongRunPayload {
   /** Set (false) only when the trade tables do not exist yet and no key is configured. */
   storeProvisioned?: false;
 }
+
+/**
+ * What the history fill read — LONG_RUN_FROM to the month before
+ * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
+ * every such figure in the store was first stored on 6–9 Oct 2026 (its
+ * first_seen). Korea Customs released nothing between its mid-Sep 2026
+ * release and the 15 Oct one, so what it served on those days was that
+ * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read:
+ * one release is the earliest figure held for every month before Aug 2026.
+ * The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
+ * (tradeCycle.ts), so those months stay as Korea Customs served them then —
+ * what the view's Method and the Reference say, in HISTORY_READ_TEXT.
+ */
+export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD } as const;
+
+/** "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release" — the Method's and the Reference's one wording. */
+export const HISTORY_READ_TEXT = `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release`;
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
 export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];
@@ -421,53 +443,79 @@ export function cagr(a: number, b: number, years: number): number {
  * the start year is before the change it follows had settled (a split's
  * settledYear) — Other cosmetics or Sheet masks from 2020 or 2021, while
  * exporters were still moving to the sheet-mask line.
+ * "before": both years are complete and BOTH fall before a change inside the
+ * axis — Other cosmetics 2002–07, 07–12 and 12–17, while fabric sheet masks
+ * were still filed in it. A rate on the old definition in the row of the new
+ * one would read as the same series, and the share card leaves those years
+ * out for the same reason, so the row's rates start where its card does.
  */
-export type GrowthWhy = "incomplete" | "break" | "settling" | "small_base";
+export type GrowthWhy = "undefined" | "incomplete" | "break" | "settling" | "before" | "small_base";
 
 export interface PeriodGrowth {
   from: number;
   to: number;
   pct: number | null;
   why: GrowthWhy | null;
-  /** The definition change (why "break" or "settling"). */
+  /** The definition change (why "break", "settling" or "before"), or the line's start (why "undefined"). */
   at?: Period;
 }
 
 /**
  * Average growth a year from `from` to `to`, or why there is none. A change
  * counts until it has settled (settledYearOf): a rate needs its start year on
- * the settled definition, not merely after the change.
+ * the settled definition of EVERY change inside the axis — not merely after
+ * the change, and not before it either: a period that ends before the change
+ * is on the old definition. A change after the axis' last month is skipped,
+ * as oneDefinitionFrom skips it; one at the axis start settled there.
  */
 export function periodGrowth(s: CellSeries, periods: Period[], from: number, to: number): PeriodGrowth {
   const a = yearValue(s, periods, from);
   const z = yearValue(s, periods, to);
+  // A year before the line existed (Sheet masks before Oct 2019) says so, not merely "incomplete".
+  const unborn = [a, z].find((v) => v.why === "undefined");
+  if (unborn) return { from, to, pct: null, why: "undefined", at: unborn.at };
   if (a.value == null || z.value == null) return { from, to, pct: null, why: "incomplete" };
-  const brk = s.breaks?.find((b) => from < settledYearOf(b) && b <= `${to}-12`);
-  if (brk) return { from, to, pct: null, why: from < firstYearOn(brk) ? "break" : "settling", at: brk };
+  const end = periods[periods.length - 1];
+  const brk = s.breaks?.find((b) => b <= end && from < settledYearOf(b));
+  if (brk) return { from, to, pct: null, why: `${to}-12` < brk ? "before" : from < firstYearOn(brk) ? "break" : "settling", at: brk };
   if (a.value < 12 * SMALL_BASE_USD) return { from, to, pct: null, why: "small_base" };
   return { from, to, pct: cagr(a.value, z.value, to - from), why: null };
 }
 
 export const GROWTH_WHY_TEXT: Record<GrowthWhy, string> = {
+  undefined: "the line starts after the start year",
   incomplete: "not a complete year at one end",
   break: "the series' definition changes between the two years",
   settling: "the start year is before exporters had finished moving to a new customs line",
+  before: "both years are before the series' definition changes",
   small_base: `the start year is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate`,
 };
 
 /** An empty growth cell's reason in words, with the change it follows — for the Method only, never the face. */
 export function growthWhyText(c: Pick<PeriodGrowth, "why" | "at">): string {
   if (c.why == null) return "";
+  if (c.why === "undefined" && c.at) return YEAR_WHY.undefined(c.at);
   if (c.why === "settling" && c.at) return `the start year is before ${settledYearOf(c.at)}, while exporters were still moving to the line created in ${monthLabel(c.at)}`;
   if (c.why === "break" && c.at) return `${GROWTH_WHY_TEXT.break} (${monthLabel(c.at)})`;
+  if (c.why === "before" && c.at) {
+    const split = CODE_SPLITS.find((x) => x.period === c.at);
+    if (!split) return `${GROWTH_WHY_TEXT.before} (${changeText(c.at)})`;
+    // A split inside the basket: only a series holding its old line has years
+    // before it (one holding just the new line starts with it — the tradeCodes
+    // test pins that). One from outside: the series held the new line only.
+    return lineOf(split.from) ? `until ${monthLabel(c.at)} the series also held ${split.goods}` : `until ${monthLabel(c.at)} the series did not hold ${split.goods}`;
+  }
   return GROWTH_WHY_TEXT[c.why];
 }
 
 /**
  * The growth table's rule, stated once under it — what a rate needs, not why
- * a given cell is empty (the Method lists those).
+ * a given cell is empty (the Method lists those). "Current" is the series'
+ * definition at the axis' end, as periodGrowth reads it: both years on it,
+ * after it settled — so a period wholly before a change (Other cosmetics
+ * 2002–07) fails the rule as plainly as one spanning it.
  */
-export const GROWTH_RULE = `A rate is shown where both years are complete, on one settled definition, and the start year is $${(12 * SMALL_BASE_USD) / 1e6}mn or more.`;
+export const GROWTH_RULE = `A rate is shown where both years are complete, both on the series' current definition after it settled, and the start year is $${(12 * SMALL_BASE_USD) / 1e6}mn or more.`;
 
 export interface GrowthRow {
   key: string;
@@ -793,8 +841,9 @@ export function notesOnAxis(notes: LongRunNote[], periods: Period[]): LongRunNot
  * THE LONG RUN (completeOnly) DROPS R — decided by the fact-only rule, which
  * keeps amber only for a caution the reader needs to read a COMPLETE figure
  * right:
- *  · the bar is the year as Korea Customs serves it now, a complete figure
- *    that reads the same with the mark or without it;
+ *  · the bar is the year as the board last read its months from Korea
+ *    Customs, a complete figure that reads the same with the mark or without
+ *    it;
  *  · R measures it against the board's own first read (trade.REVISION_FLAG),
  *    not a Korea Customs first print — for a year loaded by the history fill,
  *    that read is the load itself, a figure no reader saw;
@@ -822,18 +871,27 @@ const YEAR_WHY: Record<YearWhy, (at?: Period) => string> = {
 };
 
 /**
- * Every gap the view leaves, once, in words — the years each series does not
- * draw inside the World total's span, and the growth cells left empty —
- * grouped by series and reason. Read by the view's Method; nothing on the
- * charts annotates a gap.
+ * Every gap the view leaves inside the World total's span, once, in words,
+ * grouped by series and reason — for the view's Method; nothing on the
+ * charts annotates a gap. Each series is listed as the view DRAWS it:
+ *  · World, a bar a year: none — the span is its unbroken run of drawn years
+ *    (the years before it are beforeStartText's);
+ *  · every bucket and destination, drawn year by year only as its share of
+ *    World (a card, or a line in United States vs China): the card's gaps —
+ *    the years before its settled start (cardShares), whatever else also
+ *    keeps them out, then the years the series itself does not draw. No line
+ *    speaks of a bucket's or a destination's yearly VALUE, which no chart
+ *    draws;
+ *  · every growth cell left empty.
  */
 export function omissions(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): string[] {
   const total = basis.world.total;
   const span = total ? yearSpan(total, periods) : null;
   if (!span || !total) return [];
   const out: string[] = [];
-  const series: { label: string; s: CellSeries }[] = [
-    { label: "World", s: total },
+  const years: number[] = [];
+  for (let y = span.first; y <= span.last; y++) years.push(y);
+  const parts: { label: string; s: CellSeries }[] = [
     ...basis.buckets.flatMap((b) => (basis.world[b.key] ? [{ label: b.label, s: basis.world[b.key]! }] : [])),
     ...destinations
       .filter((d) => d.key !== "WORLD")
@@ -842,25 +900,15 @@ export function omissions(basis: LongRunBasis, periods: Period[], destinations: 
         return s ? [{ label: d.label, s }] : [];
       }),
   ];
-  for (const { label, s } of series) {
-    const gaps = new Map<string, number[]>();
-    for (let y = span.first; y <= span.last; y++) {
-      const v = yearValue(s, periods, y);
-      if (v.value != null) continue;
-      const why = YEAR_WHY[v.why ?? "not_banked"](v.at);
-      gaps.set(why, [...(gaps.get(why) ?? []), y]);
-    }
-    for (const [why, ys] of gaps) out.push(`${label}: ${yearRunsText(ys)} not drawn — ${why}.`);
-  }
-  // The share cards keep one settled definition (cardShares): the years a
-  // card leaves out before it, beyond those the series itself does not draw.
-  for (const { label, s } of series.slice(1)) {
+  for (const { label, s } of parts) {
     const card = cardShares(s, total, periods);
-    if (!card.from) continue;
-    const cut = annualShares(s, total, periods)
-      .filter((x) => x.share != null && x.year >= span.first && x.year < card.from!.year)
-      .map((x) => x.year);
-    if (cut.length) out.push(`${label}, share of World: ${yearRunsText(cut)} not drawn — ${cardStartText(card.from)}.`);
+    const gaps = new Map<string, number[]>();
+    for (const y of years) {
+      const v = yearValue(s, periods, y);
+      const why = card.from && y < card.from.year ? cardStartText(card.from) : v.value == null ? YEAR_WHY[v.why ?? "not_banked"](v.at) : null;
+      if (why) gaps.set(why, [...(gaps.get(why) ?? []), y]);
+    }
+    for (const [why, ys] of gaps) out.push(`${label}, share of World: ${yearRunsText(ys)} not drawn — ${why}.`);
   }
   const table = growthTable(basis, periods, destinations);
   if (table) {
@@ -967,4 +1015,24 @@ export function maskShareText(xs: { period: Period; share: number }[]): string |
     parts.push(`${range} in ${months}`);
   }
   return parts.join(", ");
+}
+
+/**
+ * The Method's account of the Oct 2019 sheet-mask split on the open basis,
+ * naming only buckets that basis draws. All cosmetics: Sheet masks and Other
+ * cosmetics each hold one side, so their shares and rates start once the move
+ * had settled (settledYearOf), with `masks` (maskShareText) saying how slowly
+ * exporters moved. MFDS basis: Skincare (MFDS) holds both lines and Other
+ * cosmetics (MFDS) neither. HS 3304 holds neither line.
+ */
+export function maskSplitText(basis: BasisKey, masks: string | null): string {
+  const split = CODE_SPLITS.find((x) => x.to === "3307904000")!;
+  const head = `Oct 2019: fabric sheet masks got their own line, ${split.to}, carved out of ${split.from} (Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019).`;
+  if (basis === "hs3304") return `${head} HS 3304 holds neither line, so nothing on this basis is affected.`;
+  if (basis === "mfds") return `${head} Skincare (MFDS) holds both lines and Other cosmetics (MFDS) neither, so both are unaffected.`;
+  return (
+    `${head} Exporters moved to it gradually, not on the day${masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. ` +
+    `So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn only on the settled definition: their shares of World and their growth rates start in ${settledYearOf(split.period)}, ` +
+    "the first complete year after the move, so no card or rate shows the reclassification as a change in the market."
+  );
 }

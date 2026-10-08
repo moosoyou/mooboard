@@ -34,7 +34,8 @@ import { COMPANY_DRIVERS } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
 import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
-import { LONG_RUN_FROM } from "../tradeCodes";
+import { BASES, LONG_RUN_FROM } from "../tradeCodes";
+import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -443,20 +444,54 @@ describe("About the data", () => {
     expect(LONG_RUN_FROM).toBe("2002-01");
     // The view is named by what it is, never by a year the board may not store: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
-    expect(customs.measures).toContain('its switch reads "Since" and the first year of the unbroken run of complete years the board stores.');
+    // True before the view's data is read (boardTabs.exportsViews: "Long run") and after it.
+    expect(customs.measures).toContain("in US dollars only; once its data is read, its switch names the first year it draws.");
+    expect(exportsViews(null).find((v) => v.id === "history")!.label).toBe("Long run");
+    // KCII is spelled out where the Reference first names it.
+    expect(customs.measures).toContain("the export basket of the Korea Cosmetic Industry Institute (KCII)");
+    expect(customs.measures.indexOf("KCII")).toBe(customs.measures.indexOf("Korea Cosmetic Industry Institute (KCII)") + "Korea Cosmetic Industry Institute (".length);
+    // And in the basis note both Exports views print above their charts.
+    expect(BASES.all.note).toMatch(/^The 33-line export basket of the Korea Cosmetic Industry Institute \(KCII\)\. /);
     expect(all).not.toMatch(/Since 2002/);
     // What the long run does not draw is an omission: listed once, under what the board leaves out.
     expect(customs.leavesOut.join(" ")).toContain("one unbroken run of complete calendar years");
     expect(customs.limits.join(" ")).not.toContain("one unbroken run of complete calendar years");
     expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
+    // A split names every basis' bucket that holds one side of it, each once.
+    expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
+    expect(all).toContain("got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and");
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
+    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release)");
+    // One answer with the cadence's earliest figure held: the history read is that release, not a figure of its own.
+    expect(customs.cadence).toContain("the earliest figure the board holds is Korea Customs' mid-Sep 2026 release");
+    expect(all).toContain("The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.");
+    expect(all).not.toMatch(/a year loaded with the history/);
+    expect(all).not.toMatch(/that load\b|when the history was loaded/);
+    // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
+    const cited = customs.limits.find((l) => l.startsWith("Before 2020 the yearly cosmetics export totals most often cited"))!;
+    expect(cited).toContain("the same figures MFDS published for 2017–2019");
+    // Only the All cosmetics and MFDS basis totals hold the soap lines; HS 3304's years run below the cited totals.
+    expect(cited).toContain("count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals.");
+    // A totals match is all that is on file: "the same lines" is worded as the inference it is.
+    expect(cited).toContain("From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).");
+    expect(cited).not.toMatch(/totals count the same lines/);
+    expect(cited.replace("$1mn", "")).not.toMatch(/%|\$\d|\bbn\b|\bmn\b/);
+    // MFDS is spelled out at its first use in the entry, and only there.
+    const entry = [customs.measures, ...customs.limits].join(" ");
+    expect(entry.indexOf("MFDS")).toBe(entry.indexOf("Ministry of Food and Drug Safety (MFDS)") + "Ministry of Food and Drug Safety (".length);
+    expect(entry.match(/Ministry of Food and Drug Safety/g)).toHaveLength(1);
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
-    expect(all).toContain("a start year under $12mn");
+    expect(all).toContain("is not drawn when it cannot be computed on the series' current definition after it settled — a line not yet created");
+    // A member not read and a small start year are reasons of their own, not filed under the definition.
+    expect(all).toContain("the first complete year after the move) — or when a member was not read, or, for a growth period, when the start year is under $12mn; the view's Method lists each one.");
+    expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
+    // HS 3304 holds no shampoo line, so entry a is not shown there.
+    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);

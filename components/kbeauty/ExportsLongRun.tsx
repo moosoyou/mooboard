@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
-import { CODE_SPLITS, LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
+import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
+import { LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
   GROWTH_RULE,
+  HISTORY_READ,
+  HISTORY_READ_TEXT,
   axisYears,
   beforeStartText,
   cardShares,
@@ -17,11 +19,11 @@ import {
   longRunLede,
   longRunView,
   maskShareText,
+  maskSplitText,
   noteEvents,
   notesFor,
   notesOnAxis,
   omissions,
-  settledYearOf,
   shareMarks,
   spanLabel,
   type CardShares,
@@ -301,7 +303,10 @@ const pct1 = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).to
  * year the card does not draw keeps the reading where it was. One settled
  * definition per card (cardShares): a card whose series changed definition
  * starts once the change has settled, and its foot names its first year; the
- * reason is stated once, in the Method, never on the card.
+ * reason is stated once, in the Method, never on the card. Its title wraps,
+ * never cut to "Functional & sun …" (a phone has no hover to read the rest):
+ * the card takes three rows of its grid (subgrid), so a two-line title lowers
+ * every chart in that row alike and the cards stay aligned.
  */
 function YearSpark({
   label,
@@ -345,9 +350,9 @@ function YearSpark({
   const at = hover ?? latestIdx;
   const step = n > 1 && w ? (w - 2 * PAD) / (n - 1) : 0;
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-panel p-2.5" title={title}>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={title}>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="truncate text-label font-semibold text-text-dim">{label}</b>
+        <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{label}</b>
         <span className="num whitespace-nowrap text-data font-semibold text-text">
           {at >= 0 && shares[at]?.share != null ? (
             <>
@@ -358,7 +363,7 @@ function YearSpark({
           ) : null}
         </span>
       </div>
-      <div ref={ref} className="mt-1 h-12 w-full" onMouseLeave={() => setHover(null)}>
+      <div ref={ref} className="h-12 w-full" onMouseLeave={() => setHover(null)}>
         {w != null && w > 0 && (
           <svg width={w} height={HH} className="block overflow-visible" role="img" aria-label={`${label}: share of World by year`}>
             <line x1={0} x2={w} y1={HH - 0.5} y2={HH - 0.5} className="stroke-border" strokeWidth={1} />
@@ -381,7 +386,7 @@ function YearSpark({
           </svg>
         )}
       </div>
-      <div className="num mt-1 flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
+      <div className="num flex flex-wrap justify-between gap-x-2 text-micro text-text-faint">{foot}</div>
     </div>
   );
 }
@@ -518,10 +523,13 @@ function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: Y
   const years = us.map((x) => x.year);
   if (end < 0) return null;
   // Year labels every `every` years counted back from the latest, so the
-  // latest year is always labelled and labels stay ≥ 36px apart (the plot is
-  // the card less ShareLines' 40px axis and its end-label room).
+  // latest year is always labelled. ShareLines centres each under its year,
+  // the latest too, and holds the first clear of the y-axis — up to half a
+  // 24px label right of its point — so points ≥ 46px apart keep every pair
+  // of labels 10px clear (the plot is the card less ShareLines' 40px axis and
+  // its end-label room).
   const plotW = w ? Math.max(40, w - 40 - (w < 480 ? 64 : 118)) : 0;
-  const every = plotW > 0 && end > first ? Math.max(1, Math.ceil(36 / (plotW / (end - first)))) : 1;
+  const every = plotW > 0 && end > first ? Math.max(1, Math.ceil(46 / (plotW / (end - first)))) : 1;
   return (
     <div className="min-w-0 rounded-lg border border-border bg-panel p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -567,6 +575,7 @@ function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: Y
             bShort="CN"
             tickAt={(i) => ((end - i) % every === 0 ? String(years[i]) : null)}
             endTick={String(years[end])}
+            tickAnchor="middle"
             ariaLabel={`${usLabel} and ${cnLabel} share of World exports by year`}
             setHover={setHover}
             marks={marks.map((n) => ({ i: years.indexOf(periodYear(n.period)), on: "b" as const, letter: n.letter, title: n.text ?? undefined }))}
@@ -613,9 +622,6 @@ function Devices({ data, from }: { data: LongRunPayload; from: number }) {
 
 /* ── Method ───────────────────────────────────────────────────────── */
 
-/** The Oct 2019 sheet-mask split, and the first year it had settled (2022). */
-const MASK_SPLIT = CODE_SPLITS.find((x) => x.to === "3307904000")!;
-
 function Method({
   data,
   basisKey,
@@ -638,8 +644,8 @@ function Method({
   }, [data.bases, data.periods, data.destinations, basisKey, basis, periods, from]);
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
-  const settled = settledYearOf(MASK_SPLIT.period);
-  const entries = notes.filter((n) => n.text);
+  // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's.
+  const entries = notesFor(notes, basisKey, "total", "WORLD");
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>
@@ -653,19 +659,15 @@ function Method({
           <p>
             <b className="font-medium text-text-dim">Start</b>{" "}
             {from === periodYear(LONG_RUN_FROM)
-              ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest it can start`
+              ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest every basis can start on one definition`
               : `One unbroken run of complete years, from ${from} among the months the board stores, and never before ${monthLabel(LONG_RUN_FROM)}`}
             : the skin-washing line 3401300000 was created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are
             a different basket and nothing is drawn across the change.
             {from === periodYear(LONG_RUN_FROM) && data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches
-            back to Jan 1995.
+            back to Jan 1995; HS 3304 alone could start there, but every basis starts together, on one span.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Code changes</b> Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 (Ministry of Economy and
-            Finance notice 2019-17, in force 1 Oct 2019). Exporters moved to it gradually, not on the day
-            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn
-            only on the settled definition: their shares of World and their growth rates start in {settled}, the first complete year after the move, so no card or rate shows the
-            reclassification as a change in the market. MFDS Skincare holds both lines and is unaffected. 3307902000 (scented sachets), never in the basket, was deleted in Jan
+            <b className="font-medium text-text-dim">Code changes</b> {maskSplitText(basisKey, masks)} 3307902000 (scented sachets), never in the basket, was deleted in Jan
             2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In
             Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
@@ -691,9 +693,10 @@ function Method({
             </div>
           )}
           <p>
-            <b className="font-medium text-text-dim">Revisions</b> Each year is drawn as Korea Customs serves it now. The thirteen most recent months are re-read each cycle; older
-            months are as Korea Customs served them when the history was loaded, and whether it restates months that old is not known. So this view marks no revision: the
-            board’s first read of a year loaded with the history is that load, not a first print, and only the newest months could ever differ from it.
+            <b className="font-medium text-text-dim">Revisions</b> Each year is summed from its months as the board last read them. The thirteen most recent months are re-read
+            at each monthly release; an older month stays as Korea Customs served it when the board last read it
+            {from <= periodYear(HISTORY_READ.to) ? ` (${HISTORY_READ_TEXT})` : ""}, and whether Korea Customs restates months that old is not known. {EARLIEST_HELD_NOTE} So
+            this view marks no revision.
           </p>
           <div>
             <b className="font-medium text-text-dim">Read with care</b>

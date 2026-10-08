@@ -139,6 +139,12 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
   );
 }
 
+/**
+ * One destination's small multiple. Its title wraps, never cut to "Russia &
+ * Central A…" (a phone has no hover to read the rest): the card takes three
+ * rows of its grid (subgrid), so a two-line title lowers every chart in that
+ * row alike — as the long run's YearSpark does.
+ */
 function Multiple({ dest, share, cube, periods }: { dest: DestinationInfo; share: (number | null)[]; cube: BasisCube; periods: Period[] }) {
   const li = lastIndex(share);
   const end = periods.length - 1;
@@ -166,16 +172,16 @@ function Multiple({ dest, share, cube, periods }: { dest: DestinationInfo; share
   const tip = [dest.note, dest.members.length > 1 ? `${dest.members.length} countries: ${dest.members.map((m) => m.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
 
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-panel p-2.5" title={tip || undefined}>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={tip || undefined}>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="truncate text-label font-semibold text-text-dim">{dest.label}</b>
-        <span className="num text-data font-semibold text-text">{li === end ? pctText(share[li]) : ""}</span>
+        <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{dest.label}</b>
+        <span className="num whitespace-nowrap text-data font-semibold text-text">{li === end ? pctText(share[li]) : ""}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${HH}`} preserveAspectRatio="none" className="mt-1 block h-11 w-full" aria-hidden>
+      <svg viewBox={`0 0 ${W} ${HH}`} preserveAspectRatio="none" className="block h-11 w-full" aria-hidden>
         <line x1={0} x2={W} y1={HH - 0.5} y2={HH - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {d && <path d={d} fill="none" className="stroke-text-dim" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
       </svg>
-      <div className="num mt-1 flex items-baseline justify-between gap-2 whitespace-nowrap text-micro text-text-faint">
+      <div className="num flex items-baseline justify-between gap-2 whitespace-nowrap text-micro text-text-faint">
         <span className={movementText(ppMovement(pp))} title="Change in share against the twelve months to the same month a year earlier">
           {pp == null || li !== end ? "" : `${formatPp(pp)} YoY`}
         </span>

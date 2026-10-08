@@ -116,6 +116,10 @@ export const COSMETICS_LINES: HsLine[] = [
   { hs10: "3307200000", titleKo: "인체용 탈취제와 땀 억제제", titleEn: "Deodorants and antiperspirants" },
   { hs10: "3307301000", titleKo: "가향한 목욕용 염", titleEn: "Perfumed bath salts" },
   { hs10: "3307302000", titleKo: "그 밖의 목욕용 제품류", titleEn: "Other bath preparations" },
+  // In force since 1995 (KCS rows from 1995-06; imports in 2002; exports in
+  // 1997–2001 and from Dec 2003): 2002 to Nov 2003 has no exports, and no
+  // predecessor is missing (tradeLineReport's "no World exports in 2002" is
+  // a true zero, checked 2026-10-09).
   { hs10: "3307901000", titleKo: "제모제", titleEn: "Depilatories" },
   { hs10: "3307904000", titleKo: "마스크 팩", titleEn: "Sheet masks", since: "2019-10" },
   { hs10: "3307909000", titleKo: "기타 (3307.90)", titleEn: "Other preparations of 3307.90 (held fabric sheet masks until the 2019 split)" },
@@ -195,6 +199,12 @@ export interface CodeSplit {
   to: string;
   note: string;
   /**
+   * What moved to the new line, in words ("fabric sheet masks"): the long run
+   * says a series holding `from` "also held" them until the split, where it
+   * leaves a growth rate empty whose two years both fall before it.
+   */
+  goods: string;
+  /**
    * The first complete calendar year after exporters had finished moving to
    * the new line — declared only where the move took years, not days. The
    * long run (tradeLongRun.ts) draws a series that holds ONE side of the split
@@ -211,12 +221,14 @@ export const CODE_SPLITS: CodeSplit[] = [
     from: "ex3402.20 (outside the basket)",
     to: "3401300000",
     note: "Skin-washing liquids and creams got their own line (3401300000) at HS2002, from part of 3402.20, a heading outside the basket; before 2002 they were not counted.",
+    goods: "skin-washing liquids and creams",
   },
   {
     period: "2019-10",
     from: "3307909000",
     to: "3307904000",
     note: "Fabric sheet masks got their own line (3307904000) in Oct 2019 (Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019); before that they sat inside 3307909000.",
+    goods: "fabric sheet masks",
     // Exporters moved over two years, not on the day: the new line's share of
     // the two lines (World) was about a fifth in Oct 2019, a half by Dec 2019
     // and 70–82% in Oct–Dec 2021 (the long-run payload computes these from
@@ -283,7 +295,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "all",
     label: "All cosmetics",
     note:
-      "KCII's 33-line export basket. In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
+      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
     inferred: false,
     buckets: [
       SKINCARE,
@@ -328,8 +340,11 @@ export const BASES: Record<BasisKey, Basis> = {
       },
       MAKEUP_BUCKET,
       {
+        // Not All cosmetics' Other cosmetics: without 3307909000 (in Skincare
+        // (MFDS) here) and with children's preparations — named apart, like
+        // Skincare (MFDS), so one label never names two groupings.
         key: "other",
-        label: "Other cosmetics",
+        label: "Other cosmetics (MFDS)",
         tooltip: "Everything else in the 33-line basket, including children's preparations (3304993000).",
         codes: [
           "3304993000",

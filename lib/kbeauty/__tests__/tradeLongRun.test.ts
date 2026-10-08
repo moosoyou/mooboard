@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { exportsViews } from "../boardTabs";
-import { compare, indexCells, type CellSeries } from "../trade";
+import { EARLIEST_RELEASE_HELD, SMALL_BASE_USD, compare, indexCells, type CellSeries } from "../trade";
 import { BASES, BASIS_KEYS, DEVICE_LINE, LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells, SYNTHETIC_UNREAD } from "../fixtures/tradeSynthetic";
 import {
   GROWTH_RULE,
+  HISTORY_READ,
+  HISTORY_READ_TEXT,
   annualOf,
   annualShares,
   axisYears,
@@ -35,6 +37,7 @@ import {
   longRunHeader,
   longRunLede,
   maskShareText,
+  maskSplitText,
   noteEvents,
   noteLands,
   notesFor,
@@ -200,8 +203,10 @@ describe("growth by five-year period", () => {
   it("leaves a cell empty on a break between the endpoints, a missing endpoint, or a small base", () => {
     const b = basisAll();
     expect(periodGrowth(b.world.other!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "break", at: "2019-10" });
-    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
-    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "incomplete" });
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2017)).toMatchObject({ pct: null, why: "before", at: "2019-10" });
+    // A start year before the line existed says so.
+    expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2017, 2022)).toMatchObject({ pct: null, why: "undefined", at: "2019-10" });
+    expect(growthWhyText({ why: "undefined", at: "2019-10" })).toBe("the line starts in Oct 2019");
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.destinations.JP!, PERIODS, 2012, 2017).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.destinations.JP!, PERIODS, 2016, 2021).why).toBe("incomplete");
@@ -223,14 +228,48 @@ describe("growth by five-year period", () => {
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2021, 2024).why).toBe("settling");
     expect(periodGrowth(b.world.other!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.world.sheet_masks!, PERIODS, 2022, 2025).pct).toBeCloseTo(0.1, 12);
-    // Old definition on both ends: a rate.
-    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2018).pct).toBeCloseTo(0.1, 12);
+    // Old definition on both ends: no rate either — the row's rates start where its card does.
+    expect(periodGrowth(b.world.other!, PERIODS, 2012, 2018)).toMatchObject({ pct: null, why: "before", at: "2019-10" });
+    expect(growthWhyText({ why: "before", at: "2019-10" })).toBe("until Oct 2019 the series also held fabric sheet masks");
+    // A change after the axis' last month is not inside it.
+    expect(periodGrowth(b.world.other!, periodRange("2002-01", "2019-09"), 2012, 2017).pct).toBeCloseTo(0.1, 12);
     // A series holding both sides, or neither, is untouched.
     expect(periodGrowth(b.world.total!, PERIODS, 2020, 2025).pct).toBeCloseTo(0.1, 12);
     expect(periodGrowth(b.world.skincare!, PERIODS, 2021, 2025).pct).toBeCloseTo(0.1, 12);
     expect(growthWhyText({ why: "settling", at: "2019-10" })).toBe("the start year is before 2022, while exporters were still moving to the line created in Oct 2019");
     expect(growthWhyText({ why: "break", at: "2019-10" })).toBe("the series' definition changes between the two years (Oct 2019)");
-    expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, on one settled definition, and the start year is $12mn or more.");
+    // The rule printed under the table covers the "before" cells too: a period wholly on the old definition is not on the current one.
+    expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, both on the series' current definition after it settled, and the start year is $12mn or more.");
+  });
+
+  it("leaves All cosmetics' Other cosmetics empty before 2022 — 2002–07, 07–12 and 12–17 too — and changes no rate on HS 3304, MFDS or any destination", () => {
+    const t = growthTable(basisAll(), PERIODS, DESTS)!;
+    const other = t.rows.find((r) => r.bucket === "other")!;
+    expect(other.cells.map((c) => [c.why, c.pct == null])).toEqual([["before", true], ["before", true], ["before", true], ["break", true], [null, false]]);
+    // The rule before this change: a change counted only when it fell inside or before the period.
+    const before = (s: CellSeries, periods: Period[], from: number, to: number) => {
+      const a = yearValue(s, periods, from).value;
+      const z = yearValue(s, periods, to).value;
+      if (a == null || z == null) return null;
+      if (s.breaks?.some((x) => from < settledYearOf(x) && x <= `${to}-12`)) return null;
+      return a < 12 * SMALL_BASE_USD ? null : cagr(a, z, to - from);
+    };
+    const p = buildLongRunPayload({ cells: syntheticTradeCells({ through: "2026-08", months: 296 }), runs: [], now: new Date("2026-10-05T03:00:00Z"), keyConfigured: true, source: "fixture" });
+    let compared = 0;
+    for (const key of BASIS_KEYS) {
+      const g = growthTable(p.bases[key], p.periods, p.destinations)!;
+      for (const r of g.rows) {
+        if (key === "all" && r.group === "world" && r.bucket !== "total") continue;
+        const s = r.dest === "WORLD" ? p.bases[key].world[r.bucket]! : p.bases[key].destinations[r.dest as Exclude<typeof r.dest, "WORLD">]!;
+        r.cells.forEach((c, i) => {
+          expect(c.why, `${key} ${r.label} ${spanLabel(g.spans[i], i)}`).not.toBe("before");
+          expect(c.pct, `${key} ${r.label} ${spanLabel(g.spans[i], i)}`).toBe(before(s, p.periods, c.from, c.to));
+          compared += 1;
+        });
+      }
+    }
+    // HS 3304 (World and 3 buckets), MFDS (World and 3) and every basis' 11 destinations, five periods each.
+    expect(compared).toBe(5 * (4 + 4 + 1 + 3 * 11));
   });
 
   it("lists rows in declared order — World, its buckets, the ten destinations, Rest of world — with the latest year's value and share", () => {
@@ -244,7 +283,7 @@ describe("growth by five-year period", () => {
     const us = t.rows.find((r) => r.dest === "US")!;
     expect(us.share).toBeCloseTo(0.33, 12);
     expect(t.rows[0].share).toBe(1);
-    expect(t.rows.find((r) => r.bucket === "sheet_masks")!.cells.map((c) => c.why)).toEqual(["incomplete", "incomplete", "incomplete", "incomplete", null]);
+    expect(t.rows.find((r) => r.bucket === "sheet_masks")!.cells.map((c) => c.why)).toEqual(["undefined", "undefined", "undefined", "undefined", null]);
   });
 });
 
@@ -377,6 +416,15 @@ describe("single-month entries", () => {
     for (const n of TRADE_NOTES) expect(Object.keys(n).sort()).toEqual(["hs10", "id", "letter", "partner", "period", "source"]);
   });
 
+  it("date where they were found, not when the printed figures were read — the Revisions sentence dates those", () => {
+    for (const n of TRADE_NOTES) {
+      expect(n.source).toMatch(/; found in a research read of 5 Oct 2026, figures as the board stores them$/);
+      expect(n.source).not.toMatch(/\), read 2026/);
+      // In the Method's own day-month-year form, never ISO beside "6–9 Oct 2026".
+      expect(n.source).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    }
+  });
+
   it("land only on series holding that partner and line", () => {
     expect(noteLands(shampoo, "all", "total", "WORLD")).toBe(true);
     expect(noteLands(shampoo, "all", "other", "WORLD")).toBe(true);
@@ -413,18 +461,24 @@ describe("single-month entries", () => {
 });
 
 describe("the method's list of gaps", () => {
-  it("names each year not drawn and each growth cell left empty, once, with the reason", () => {
+  it("names each gap the view draws and each growth cell left empty, once, with the reason", () => {
     const o = omissions(basisAll(), PERIODS, DESTS);
-    expect(o).toContain("Sheet masks: 2002–2019 not drawn — the line starts in Oct 2019.");
-    expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
-    expect(o).toContain("Japan: 2016 not drawn — not stored.");
+    // A card leaves out every year before its settled start, whatever else also keeps them out: one line.
+    expect(o).toContain("Other cosmetics, share of World: 2002–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
+    expect(o).toContain("Sheet masks, share of World: 2002–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
+    // A destination drawn only as a share: its gap is the card's.
+    expect(o).toContain("Japan, share of World: 2016 not drawn — not stored.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
-    // The share cards' own cut, beyond the years the series itself does not draw.
-    expect(o).toContain("Other cosmetics, share of World: 2002–2018, 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
-    expect(o).toContain("Sheet masks, share of World: 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
-    expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — not a complete year at one end.");
+    // The periods before the split: one line, its own reason.
+    expect(o).toContain("Growth 2002–07, 07–12, 12–17, Other cosmetics: left empty — until Oct 2019 the series also held fabric sheet masks.");
+    expect(o).toContain("Growth 2002–07, 07–12, 12–17, 17–22, Sheet masks: left empty — the line starts in Oct 2019.");
     expect(o.filter((x) => x.startsWith("World"))).toEqual([]);
+    // No line about a yearly value no chart draws.
+    expect(o.filter((x) => !x.startsWith("Growth") && !x.includes(", share of World: "))).toEqual([]);
+    expect(o.join("\n")).not.toMatch(/inside the year|not a complete year at one end/);
+    expect(o).toHaveLength(6);
   });
+
 
   it("words the sheet-mask migration from computed shares", () => {
     expect(
@@ -437,6 +491,33 @@ describe("the method's list of gaps", () => {
       ]),
     ).toBe("21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021");
     expect(maskShareText([])).toBeNull();
+  });
+
+  it("tells the sheet-mask split on each basis naming only the buckets that basis draws", () => {
+    const labels = [...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.map((b) => b.label)))].sort((a, b) => b.length - a.length);
+    // Longest first, so "Other cosmetics (MFDS)" is never also read as "Other cosmetics".
+    const named = (t: string) => {
+      const out: string[] = [];
+      for (const l of labels) {
+        if (!t.includes(l)) continue;
+        out.push(l);
+        t = t.split(l).join("·");
+      }
+      return out.sort();
+    };
+    const masks = "21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021";
+    for (const k of BASIS_KEYS) {
+      const t = maskSplitText(k, masks);
+      expect(t).toMatch(/^Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 \(Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019\)\. /);
+      for (const l of named(t)) expect(BASES[k].buckets.map((b) => b.label), `${k}: ${l}`).toContain(l);
+    }
+    expect(named(maskSplitText("all", masks))).toEqual(["Other cosmetics", "Sheet masks"]);
+    expect(maskSplitText("all", masks)).toContain(`Exporters moved to it gradually, not on the day: the new line's share of the two lines (World) was ${masks}. `);
+    expect(maskSplitText("all", null)).toContain("Exporters moved to it gradually, not on the day. So Sheet masks and Other cosmetics");
+    expect(maskSplitText("all", masks)).toContain("their shares of World and their growth rates start in 2022, the first complete year after the move");
+    expect(maskSplitText("mfds", masks)).toMatch(/ Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\.$/);
+    expect(maskSplitText("hs3304", masks)).toMatch(/ HS 3304 holds neither line, so nothing on this basis is affected\.$/);
+    expect(named(maskSplitText("hs3304", masks))).toEqual([]);
   });
 });
 
@@ -636,7 +717,29 @@ describe("the long-run view's face", () => {
     expect(code).not.toMatch(/cardFromText|from=\{card/);
     expect(code).toMatch(/A category with no year drawn has no card|card && m \? \[\{ b, card, m \}\] : \[\]/);
     expect(code).toMatch(/shareMarks\(share\.get\(d\.key\)\?\.shares \?\? \[\]\) != null/);
-    expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
+    expect(code).toMatch(/<b className="font-medium text-text-dim">Code changes<\/b> \{maskSplitText\(basisKey, masks\)\}/);
+  });
+
+  it("tells the code changes and single-month entries of the open basis only, and leaves the published totals to the Reference", () => {
+    expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
+    // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
+    expect(code).toMatch(/const entries = notesFor\(notes, basisKey, "total", "WORLD"\);/);
+    expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
+    // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
+    expect(code).not.toMatch(/most often cited|AboutLink/);
+  });
+
+  it("claims no more than is true of the start and of revisions", () => {
+    expect(src).toMatch(/the earliest every basis can start on one definition/);
+    expect(src).not.toMatch(/the earliest it can start|serves it now/);
+    expect(src).toMatch(/HS 3304 alone could start there, but every basis starts together, on one span\./);
+    expect(src).toMatch(/Each year is summed from its months as the board last read them\./);
+    expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD });
+    // The history read and the earliest figure held are one release, said one way in the Method and the Reference.
+    expect(HISTORY_READ_TEXT).toBe("Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release");
+    expect(code).toMatch(/\(\$\{HISTORY_READ_TEXT\}\)/);
+    expect(code).toMatch(/is not known\. \{EARLIEST_HELD_NOTE\} So\s+this view marks no revision\./);
+    expect(src).not.toMatch(/that\s+load\b|when the history was loaded/);
   });
 
   it("starts from the payload's run and lists entries on its axis only", () => {

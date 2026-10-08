@@ -3,6 +3,7 @@ import {
   ALL_TRADE_CODES,
   BASES,
   BASIS_KEYS,
+  CODE_SPLITS,
   COSMETICS_CODES,
   COSMETICS_LINES,
   DEVICE_LINE,
@@ -61,6 +62,18 @@ describe("each basis maps every line it covers exactly once", () => {
     expect(codes).toHaveLength(33);
     expect(new Set(codes)).toEqual(new Set(COSMETICS_CODES));
     expect(BASES.all.buckets.map((b) => b.label)).toEqual(["Skincare", "Functional & sun care", "Makeup", "Sheet masks", "Other cosmetics"]);
+  });
+
+  it("never gives two groupings one label: a label on two bases holds the same lines on both", () => {
+    expect(BASES.mfds.buckets.map((b) => b.label)).toEqual(["Skincare (MFDS)", "Makeup", "Other cosmetics (MFDS)"]);
+    const byLabel = new Map<string, string>();
+    for (const k of BASIS_KEYS) {
+      for (const b of BASES[k].buckets) {
+        const codes = [...b.codes].sort().join(",");
+        expect(byLabel.get(b.label) ?? codes, `${k} ${b.label}`).toBe(codes);
+        byLabel.set(b.label, codes);
+      }
+    }
   });
 
   it("HS 3304: exactly the twelve 3304 lines", () => {
@@ -147,6 +160,21 @@ describe("the long run from 2002-01", () => {
     expect(definitionBreaks(basisCodes("all")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
     expect(definitionBreaks(basisCodes("mfds")).map((s) => s.period)).toEqual([LONG_RUN_FROM]);
     expect(definitionBreaks(basisCodes("hs3304"))).toEqual([]);
+  });
+
+  it("has years before a split inside the basket only on a series holding its old line — so the long run may say such a series 'also held' what moved", () => {
+    for (const split of CODE_SPLITS) expect(split.goods, split.period).toMatch(/^[a-z]/);
+    const inside = CODE_SPLITS.filter((x) => lineOf(x.from));
+    expect(inside.map((x) => x.period)).toEqual(["2019-10"]);
+    for (const split of inside) {
+      for (const b of BASIS_KEYS) {
+        for (const codes of [basisCodes(b), ...BASES[b].buckets.map((k) => k.codes)]) {
+          if (!codes.includes(split.to) || codes.includes(split.from)) continue;
+          // Every line it holds starts with the split: no year before it is drawn.
+          for (const c of codes) expect((lineOf(c)?.since ?? "") >= split.period, `${b} ${c}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("breaks Other cosmetics at 2019-10 only inside the long run; HS 3304, MFDS Skincare and Skincare never", () => {
