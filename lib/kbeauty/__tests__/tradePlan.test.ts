@@ -34,20 +34,51 @@ describe("query groups", () => {
 describe("planning", () => {
   const base = { codes: ["3304991000", "3307904000"], mode: "exact" as const, maxWindowMonths: 12 };
 
-  it("refresh: re-reads the whole trailing window for a partner-line lacking the target month, keeping priority order", () => {
+  it("refresh: re-reads the whole trailing window for a partner-line lacking the target month, keeping priority order, each line's oldest window first", () => {
     const have = new Set(periodRange("2025-08", "2026-08").map((per) => cellKey("WORLD", "3304991000", per)));
     const plan = planQueries({
       ...base, partners: ["WORLD", "US"], from: "2025-08", to: "2026-08", strategy: "refresh",
       has: (p, c, per) => have.has(cellKey(p, c, per)),
     });
     expect(plan.map(queryKey)).toEqual([
-      "WORLD:3307904000:2025-09..2026-08",
       "WORLD:3307904000:2025-08..2025-08",
-      "US:3304991000:2025-09..2026-08",
+      "WORLD:3307904000:2025-09..2026-08",
       "US:3304991000:2025-08..2025-08",
-      "US:3307904000:2025-09..2026-08",
+      "US:3304991000:2025-09..2026-08",
       "US:3307904000:2025-08..2025-08",
+      "US:3307904000:2025-09..2026-08",
     ]);
+  });
+
+  it("refresh: a run cut anywhere never leaves a line's new month banked over an unread oldest month — the next run re-reads it", () => {
+    // Last cycle's store: 2025-07..2026-07 for every partner and line. Aug is out; run 1 takes the
+    // first `cut` queries of its plan and stops (the admission budget), run 2 plans from what is banked.
+    const partners = ["WORLD", "US", "JP"];
+    const codes = base.codes;
+    const p = { ...base, partners, codes, from: "2025-08", to: "2026-08", strategy: "refresh" as const };
+    const plan1 = planQueries({ ...p, has: (_p, _c, per) => per <= "2026-07" });
+    expect(plan1).toHaveLength(partners.length * codes.length * 2);
+    for (let cut = 0; cut <= plan1.length; cut++) {
+      const read1 = plan1.slice(0, cut);
+      const banked = new Set(read1.flatMap((q) => q.codes.flatMap((c) => periodRange(q.from, q.to).map((per) => cellKey(q.partner, c, per)))));
+      const plan2 = planQueries({ ...p, has: (pa, c, per) => per <= "2026-07" || banked.has(cellKey(pa, c, per)) });
+      const read = [...read1, ...plan2];
+      for (const partner of partners) {
+        for (const c of codes) {
+          const hasNew = read.some((q) => q.partner === partner && q.codes.includes(c) && q.to === "2026-08");
+          const oldest = read.some((q) => q.partner === partner && q.codes.includes(c) && q.from === "2025-08");
+          expect(hasNew, `${partner} ${c} cut ${cut}`).toBe(true);
+          expect(oldest, `${partner} ${c} cut ${cut}`).toBe(true);
+        }
+      }
+      // Only the order changed: run 2 asks for nothing run 1 had already taken in full for a line.
+      expect(plan2.length).toBeLessThanOrEqual(plan1.length);
+    }
+  });
+
+  it("fill: keeps each line's newest window first, for the recent end", () => {
+    const plan = planQueries({ ...base, codes: ["3304991000"], partners: ["US"], from: "2024-08", to: "2026-08", strategy: "fill", has: () => false });
+    expect(plan.map(queryKey)).toEqual(["US:3304991000:2025-09..2026-08", "US:3304991000:2024-09..2025-08", "US:3304991000:2024-08..2024-08"]);
   });
 
   it("refresh: a group holding every month but the target re-reads the older window too — the re-statement lands", () => {
@@ -59,7 +90,7 @@ describe("planning", () => {
       ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "refresh",
       has: (p, c, per) => have.has(cellKey(p, c, per)),
     });
-    expect(plan.map(queryKey)).toEqual(["US:3304991000:2025-09..2026-08", "US:3304991000:2025-08..2025-08"]);
+    expect(plan.map(queryKey)).toEqual(["US:3304991000:2025-08..2025-08", "US:3304991000:2025-09..2026-08"]);
     // The backfill's fill rule alone would ask only for the window with the hole.
     const fill = planQueries({
       ...base, codes: ["3304991000"], partners: ["US"], from: "2025-08", to: "2026-08", strategy: "fill",

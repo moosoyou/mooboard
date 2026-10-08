@@ -14,7 +14,7 @@ import {
 } from "@/lib/kbeauty/history";
 import { DURABLE_LABEL, heroBoundEstablished, mainMarket, ownerRead } from "@/lib/kbeauty/historyText";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
-import { collectedSince, NODES } from "@/lib/kbeauty/nodes";
+import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking";
 import type { Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, markTone } from "@/lib/kbeauty/signal";
@@ -450,7 +450,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   // falls back to its main one rather than rendering a hole.
   const mk = (picked && o.markets[picked]) || mainMarket(o);
   const cal = data.calendar[mk.marketplace];
-  const read = ownerRead(o, nodeLabel);
+  const read = ownerRead(o, nodeLabel, readTimeOf(data.node));
   const chip = EXPRESSION_CHIP[o.expression];
   const tone = markTone(o.expression);
   const since = collectedSince(data.node, mk.marketplace);
@@ -599,7 +599,7 @@ function Ribbon({ rows, mk, cal, dates, tone }: { rows: ListingTenure[]; mk: Mar
 function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }) {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-micro text-text-faint">
-      <span><b className="font-medium text-text-dim">Node</b> Amazon Best Sellers · {nodeLabel} · 07:00 KST snapshot · {data.windowDays}-day window</span>
+      <span><b className="font-medium text-text-dim">Node</b> Amazon Best Sellers · {nodeLabel} · {readTimeOf(data.node)} snapshot · {data.windowDays}-day window</span>
       <span><b className="font-medium text-text-dim">Not captured</b> price, seller of record, coupons</span>
       <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed at read time against the live universe map</span>
     </p>

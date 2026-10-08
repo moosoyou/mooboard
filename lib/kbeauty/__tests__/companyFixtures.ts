@@ -90,6 +90,7 @@ export function testDriver(lines: RevenueLine[], over: Partial<CompanyDriver> = 
     lines,
     categories: ALL_CATS,
     sources: [{ what: "test source", url: "https://example.com" }],
+    firstDisclosure: { date: "2026-08-13", kind: "report", what: "test report", url: "https://example.com" },
     customers: {
       basis: "consolidated",
       measure: "each_at_10pct",

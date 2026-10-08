@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { movementOf, type CellSeries, type View } from "@/lib/kbeauty/trade";
-import { formatPct, formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
+import { REVISION_LEGEND, movementOf, type CellSeries, type View } from "@/lib/kbeauty/trade";
+import { formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
+import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, revisionText, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
 import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
@@ -23,7 +23,9 @@ import { DeltaText, Swatch, useWidth } from "./ExportsBits";
  * first month. A change that is not shown (a small base, a definition change)
  * leaves its slot in the YoY strip empty. Calendar-shifted and revised periods
  * are marked C and R in a lane above the bars, in the caution hue: those are
- * cautions about figures that ARE shown.
+ * cautions about figures that ARE shown. R is a month's mark only, in US
+ * dollars only (trade.ts `revisionAt`, tradeView `chartPoints`): a quarter, a
+ * year or a $ per kg reading never carries one.
  *
  * The readout above the chart shows the hovered (or tapped, or arrow-keyed)
  * period, and the newest one otherwise — every value on the chart is readable
@@ -355,11 +357,8 @@ function Readout({
         </>
       )}
       {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
-      {p.revised && chartFlags(p, completeOnly).revised && (
-        <span className="text-caution">
-          revised {formatPct(p.revised.pct)} since first banked ({formatUsd(p.revised.first)} → {formatUsd(p.revised.latest)})
-        </span>
-      )}
+      {/* Its own line: the clause is long, and at phone width it must not split the figures above it. */}
+      {p.revised && chartFlags(p, completeOnly).revised && <span className="basis-full text-caution">{revisionText(p.revised)}</span>}
     </p>
   );
 }
@@ -387,7 +386,7 @@ function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[
       </span>
       {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
       {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
-      {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R revised more than 1% since first banked</span>}
+      {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}
     </p>
   );
 }

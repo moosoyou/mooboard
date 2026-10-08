@@ -282,7 +282,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
         aliases: ["Mise en Scene", "Mise-en-scene"],
         confidence: "verified",
       },
-      { brand: "Happy Bath", brandKo: "해피바스", confidence: "verified" },
+      {
+        brand: "Happy Bath", brandKo: "해피바스",
+        // An ordinary English phrase that bath-product copy writes ("for a
+        // happy bath time"), and the root Beauty ladder carries bath products.
+        // The Beyond/Real Barrier rule: the Latin name is real and denied, the
+        // Hangul name stays a key. It had no attribution in 74 banked days.
+        neverMatch: ["Happy Bath"],
+        confidence: "verified",
+      },
       {
         brand: "Tata Harper", confidence: "verified",
         note:
@@ -495,8 +503,33 @@ export const KBEAUTY_COMPANIES: Company[] = [
       },
       {
         brand: "Physiogel", brandKo: "피지오겔", from: "2020-05-29", confidence: "verified",
+        // THE NAME IS NOT LG H&H'S EVERYWHERE. GSK sold the brand in pieces in
+        // 2020: Asia-Pacific and North America to LG H&H, Europe and Latin America to
+        // three Strüngmann-family companies. Physiogel is a pharmacy derma
+        // staple of exactly the European moisturiser and sun lists the shelf
+        // is about to read, so without this every one of those listings would
+        // be a K-brand slot credited to 051900.KS. Japan is in Asia-Pacific and
+        // the US in North America; the four European marketplaces are out.
+        // The territory is the FILED wording (the same filings the company
+        // history's Physiogel event reads), not the press release's shorter
+        // "Asia and North America".
+        rights: {
+          markets: ["US", "JP"],
+          territory: "Asia-Pacific and North America",
+          elsewhere:
+            "Europe went to Strüngmann-family companies in the same 2020 sale: Klinge Pharma (Germany, " +
+            "Austria, France) and Aristo Pharma (Spain, Portugal, Italy, Poland, Ukraine); Megalabs took " +
+            "Brazil, Mexico and Chile. physiogel.de is published by Klinge Pharma GmbH (Holzkirchen), " +
+            "physiogel.es carries '© Aristo Pharma', and physiogel.co.uk forwards to aristo-pharma.com; " +
+            "physiogel.com is LG H&H's (© LG H&H Co., Ltd.). Checked 2026-10-07.",
+          source:
+            "LG H&H H1 2020 반기보고서 (DART rcpNo 20200814000577), II new business: '아시아퍼시픽 및 북미 " +
+            "지역 사업권'; LG Corp. release 2020-02-20 (lg.co.kr/media/release/21587): '피지오겔의 아시아와 " +
+            "북미 사업권을 … GSK로부터 인수하는 계약을 체결했다'. Europe: apotheke adhoc, 2020-03-04, " +
+            "'Klinge/Aristo übernehmen Physiogel'.",
+        },
         note:
-          "Asia + North America rights only, bought from GSK for £125m, closed 2020-05-29 (LG release " +
+          "Asia-Pacific and North America rights only (as filed), bought from GSK for £125m, closed 2020-05-29 (LG release " +
           "2020-06-02). The release also planned Turkey/CIS rights; completion not verified. KIPRIS: " +
           "PHYSIOGEL class 03 reg. 40-0572086, filed by Stiefel, now held by LG H&H (주식회사 엘지생활건강). " +
           "Moved HDB → " +
@@ -1161,6 +1194,25 @@ export const KBEAUTY_COMPANIES: Company[] = [
         // uses verbatim ("creates a real barrier against UVA"). No separator
         // is involved, so no punctuation rule can reach it — only this can.
         neverMatch: ["Real Barrier"],
+        // THE PRODUCT LINES ARE KEYS (2026-10-07), so the brand is readable
+        // without the bare phrase: the five lines on NeoPharm's own brand page
+        // (neopharm.co.kr/en/brand-realbarrier.do), each behind the brand name.
+        // None of the five occurs in a banked title. Where copy ends a
+        // sentence on "a real barrier" and opens the next with a line word
+        // ("…creates a real barrier. Extreme protection SPF50+"), the matcher's
+        // sentence rule refuses the assembly (SENTENCE_END in attribution.ts).
+        // What no punctuation rule can reach is copy that runs a line word
+        // straight on ("a real barrier extreme UV shield"): Extreme and Aqua
+        // Soothing are the exposed two, for the day-7 match review of the sun
+        // and moisturiser lists. Not "Real Barrier Cream" at all: "a real
+        // barrier cream" is ordinary English with no punctuation in it.
+        aliases: [
+          "Real Barrier Extreme",
+          "Real Barrier Watery Hyal",
+          "Real Barrier Aqua Soothing",
+          "Real Barrier Cicarelief",
+          "Real Barrier Control-T",
+        ],
         confidence: "likely",
       },
       { brand: "Atopalm", brandKo: "아토팜", confidence: "likely" },
@@ -1178,7 +1230,16 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "unassessed",
     channelNote: "It's Skin has not charted on a banked ladder.",
     reviewBy: "2026-12-31",
-    brands: [{ brand: "It's Skin", brandKo: "잇츠스킨", confidence: "likely" }],
+    brands: [
+      {
+        brand: "It's Skin", brandKo: "잇츠스킨",
+        // Normalised, the name is the English phrase "its skin" (an apostrophe
+        // is dropped, so "it's skin" is too). The Beyond/Real Barrier rule;
+        // no attribution in 74 banked days. 잇츠스킨 stays a key.
+        neverMatch: ["It's Skin"],
+        confidence: "likely",
+      },
+    ],
   },
   {
     id: "outin-futures",
@@ -1891,11 +1952,29 @@ export const KBEAUTY_COMPANIES: Company[] = [
         // name of Weleda's Skin Food — a long-running non-Korean staple of that
         // shelf. Registering it credited Weleda's slots to Skinfood and
         // therefore to Goodai Global, verified against this repo's own matcher.
-        // English writes the phrase as two tokens so the Latin alias never had
-        // the exposure; Japanese writes it as one run, and a word boundary is
-        // no defence against a generic compound. Its Japanese listings go
-        // unattributed unless they also carry the Latin or Hangul form, which
-        // is the trade `attribution.ts` exists to make.
+        // Its Japanese listings go unattributed unless they also carry the
+        // Latin or Hangul form, which is the trade `attribution.ts` exists to
+        // make.
+        //
+        // THE BARE LATIN NAME IS DENIED TOO (2026-10-07). This comment used to
+        // say English writes Weleda's product as two tokens, so the Latin key
+        // never had the exposure. The banked corpus says otherwise: Amazon DE
+        // carries "WELEDA Skin Food Light Feuchtigkeitscreme … SkinFood Light"
+        // (B07JK519V7, Facial skin care from 2026-10-03), closed up at the end
+        // of the title, and the board credited it to Skinfood and so to Goodai
+        // Global — the only Skinfood attribution in 74 banked days. The
+        // brand keeps its own product lines as keys instead, each the brand
+        // name followed by a line on theskinfood.com: none of them is a Weleda
+        // product name, and none occurs in a banked title.
+        neverMatch: ["Skinfood"],
+        aliases: [
+          "SKINFOOD Black Sugar",
+          "SKINFOOD Royal Honey",
+          "SKINFOOD Carrot",
+          "SKINFOOD Peach Sake",
+          "SKINFOOD Egg White",
+          "SKINFOOD Rice",
+        ],
       },
       // Two consolidated brands the map was missing (FY2025 audit note 42).
       // No brandJa for either — none was sourced, and katakana is never
@@ -2174,7 +2253,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "unassessed",
     brands: [
       {
-        brand: "TORRIDEN", brandJa: "トリデン", brandKo: "토리든", aliases: ["Dive-In"], confidence: "verified",
+        // "Dive-In" is the line name, and it is the English phrase "dive in":
+        // kept as a name, denied as a key (the Beyond/Real Barrier rule).
+        // Torriden's own listings name the brand beside the line, so the key
+        // bought nothing the brand name does not.
+        brand: "TORRIDEN", brandJa: "トリデン", brandKo: "토리든", aliases: ["Dive-In"], neverMatch: ["Dive-In"],
+        confidence: "verified",
         source: "https://www.torriden.com/",
         note:
           "KIPRIS class 03: Torriden reg. 40-1640602 (filed 2020-02-24) and the Korean form (토리든) reg. " +

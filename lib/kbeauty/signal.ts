@@ -168,11 +168,12 @@ export const READ_COVERAGE_WARN = 0.8;
  * the reading itself rather than a rank arrow.
  *
  * Three states, never two: inside ±1% a change is FLAT and grey (the fold's
- * FLAT_YOY — a move no larger than a revision is allowed to make unflagged is
- * not a movement), so a +0.3% month cannot light a grid cell green. The grid
- * cell's background carries the direction (`tint`), so its numbers stay in
- * the text colours; a lone change in a tile or a readout wears `text`; a bar
- * in the YoY strip, `fill`, and its legend key, `swatch` (the same shade).
+ * FLAT_YOY — a rate that small is within what one customs re-release can move
+ * a line, so it is not a movement), so a +0.3% month cannot light a grid cell
+ * green. The grid cell's background carries the direction (`tint`), so its
+ * numbers stay in the text colours; a lone change in a tile or a readout
+ * wears `text`; a bar in the YoY strip, `fill`, and its legend key, `swatch`
+ * (the same shade).
  *
  * Complete class strings, not assembled ones — Tailwind only generates a class
  * it can find written out in the source.

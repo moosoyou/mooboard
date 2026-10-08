@@ -22,7 +22,6 @@ import {
   pp,
   ppNum,
   historyLinkText,
-  quarterName,
   readsAs,
   rowModel,
   tabHasCaution,
@@ -186,7 +185,20 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
       <div className="hidden px-4 pb-4 lg:block">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">Companies: revenue growth against market growth at each company’s mix, and each share price against its own index</caption>
+          <colgroup span={3} />
+          <colgroup span={3} />
+          <colgroup span={1} />
           <thead>
+            {/* The two clocks on one row: what the last filing compared, and the quarter it has not filed yet. */}
+            <tr className="text-micro font-semibold uppercase tracking-wider text-text-faint">
+              <td colSpan={3} />
+              <th scope="colgroup" colSpan={3} className="pr-3 pt-2 font-semibold">
+                <span className="block border-b border-border-strong pb-0.5 text-center">Last filing</span>
+              </th>
+              <th scope="colgroup" className="pt-2 font-semibold">
+                <span className="block border-b border-border-strong pb-0.5">Not yet filed</span>
+              </th>
+            </tr>
             <tr className="border-b border-border align-bottom text-micro font-semibold uppercase tracking-wider text-text-faint">
               <th scope="col" className="py-2 pr-3 font-semibold">Company</th>
               <th scope="col" className="py-2 pr-3 font-semibold">
@@ -199,7 +211,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold" title="Growth of the revenue lines with an export comparator (an ODM's Korea entity), not total revenue. Total revenue growth is the faint last line.">
                 Compared revenue growth
-                <span className="block font-normal normal-case tracking-normal">USD, YoY · share of revenue</span>
+                <span className="block font-normal normal-case tracking-normal">USD, YoY · its period · share of revenue</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
                 Market growth at its mix
@@ -210,8 +222,8 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
                 <span className="block font-normal normal-case tracking-normal">difference, pp</span>
               </th>
               <th scope="col" className="py-2 font-semibold">
-                Quarter so far
-                <span className="block font-normal normal-case tracking-normal">its markets, latest mix</span>
+                Quarter not yet filed
+                <span className="block font-normal normal-case tracking-normal">its markets, YoY · weighted like the filed comparison</span>
               </th>
             </tr>
           </thead>
@@ -392,7 +404,7 @@ function TableRows(p: RowProps) {
         <td className="min-w-[13rem] py-2 pr-3">
           <MixBarView bar={bar} compact />
         </td>
-        <td className="w-[7.5rem] py-2 pr-3 text-right">
+        <td className="w-[9.5rem] py-2 pr-3 text-right">
           <GrowthCell g={g} />
         </td>
         <td className="w-[9rem] py-2 pr-3 text-right">
@@ -401,7 +413,7 @@ function TableRows(p: RowProps) {
         <td className="w-[6.5rem] py-2 pr-3 text-right">
           <OutgrowthValue row={row} />
         </td>
-        <td className="w-[11rem] py-2">
+        <td className="w-[12rem] py-2">
           <NowcastValue row={row} />
         </td>
       </tr>
@@ -416,12 +428,18 @@ function TableRows(p: RowProps) {
   );
 }
 
-/** Compared revenue growth, its scope, and the filing's total growth faint beneath — never the total in its place. A figure that is not complete is left out. */
+/**
+ * Compared revenue growth, the periods it compares, its scope, and the
+ * filing's total growth faint beneath — never the total in its place. A figure
+ * that is not complete is left out; the period shows beside any figure shown.
+ */
 function GrowthCell({ g }: { g: RowModel["companyGrowth"] }) {
   return (
     <div title={g.basis}>
       {g.usd != null && <span className="num text-data font-semibold text-text">{pct(g.usd)}</span>}
       {g.usd != null && g.krw != null && <span className="num block text-micro text-text-faint">KRW {pct(g.krw)}</span>}
+      {/* The period on a line of its own, never broken: it is what makes a mixed column (2Q26 beside H1 2026) readable. */}
+      {(g.usd != null || g.total != null) && <span className="block whitespace-nowrap text-micro leading-tight text-text-dim">{g.period}</span>}
       {g.scope && <span className="block text-micro leading-tight text-text-faint">{g.scope}</span>}
       {g.total != null && <span className="num block text-micro leading-tight text-text-faint">total {pct(g.total)}</span>}
     </div>
@@ -446,15 +464,27 @@ function OutgrowthValue({ row }: { row: RowModel }) {
   return <PpText v={m.outgrowthPp} className="text-data font-semibold" />;
 }
 
-/** The quarter so far for the months published — or a blank cell. */
+/** The quarter not yet filed, for the months published: its period, the figure, its weights — or a blank cell. */
 function NowcastValue({ row }: { row: RowModel }) {
   const n = row.nowcast;
   if (!n) return null;
   return (
     <div title={n.title}>
-      <span className="block text-micro text-text-faint">{n.head}</span>
+      {/* The quarter and its months stay whole; a narrow cell breaks only before the count. */}
+      <span className="block text-micro leading-tight text-text-dim">
+        <span className="whitespace-nowrap">{n.head}</span> <span className="whitespace-nowrap text-text-faint">({n.count})</span>
+      </span>
       <span className="num text-data font-semibold text-text">{pct(n.value)}</span>
-      <span className="block text-micro leading-tight text-text-faint">{n.sub}</span>
+      <span className="block text-micro leading-tight text-text-faint">
+        {n.weights}
+        {n.linesDiffer && (
+          <>
+            {" "}
+            <span aria-hidden>ⓘ</span>
+            <span className="sr-only">(other lines than the filed comparison; the lines are listed in the driver card)</span>
+          </>
+        )}
+      </span>
     </div>
   );
 }
@@ -574,9 +604,11 @@ function CompanyCard(p: RowProps) {
         )}
       </div>
       {row.nowcast && (
-        <div className="mt-2">
-          <NowcastValue row={row} />
-        </div>
+        <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
+          {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span> · {row.nowcast.weights}
+          {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
+          {row.nowcast.covers && <> · {row.nowcast.covers}</>}
+        </p>
       )}
       <button
         type="button"
@@ -732,7 +764,7 @@ function DriverCard({
         </Section>
 
         {nowcastShown && (
-          <Section title="Quarter so far">
+          <Section title="Quarter not yet filed">
             <NowcastDetail e={e} />
           </Section>
         )}
@@ -1033,7 +1065,7 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   );
 }
 
-/** The quarter so far for the months published — shown only when complete (`nowcastCell`). */
+/** The quarter not yet filed, for the months published — shown only when complete (`nowcastCell`): the figure, the fold's note, each line's weight and market. */
 function NowcastDetail({ e }: { e: CompanyEntry }) {
   const n = e.nowcast;
   const cell = nowcastCell(n);
@@ -1041,7 +1073,7 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
   return (
     <div className="text-label leading-snug">
       <p className="text-text">
-        {cell.sub}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
+        {cell.period}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
       </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
       {n.lines.length > 0 && (
@@ -1051,13 +1083,18 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
             return (
               <li key={l.id} className="flex justify-between gap-2 text-micro">
                 <span className="min-w-0 text-text-dim">
-                  {l.label} <span className="text-text-faint">· {Math.round(l.weight * 100)}%</span>
+                  {l.label} <span className="text-text-faint">· {Math.round(l.weight * 100)}% of {n.base}</span>
                 </span>
                 <MarketText c={c} />
               </li>
             );
           })}
         </ul>
+      )}
+      {n.linesDiffer && (
+        <p className="mt-1 text-micro text-text-faint">
+          These are not the filed comparison’s lines: a declared acquisition, disposal or exit touches one comparison’s window and not the other (the 10-year register).
+        </p>
       )}
     </div>
   );

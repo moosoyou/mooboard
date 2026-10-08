@@ -3,7 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import type { CandidateSlot } from "./candidates";
-import { DEPTH, NODE } from "./collector";
+import { DEPTH, NODE, refusalsByMarket } from "./collector";
 import { MARKETS } from "./marketplaces";
 import { MAX_PAGES, PAGE_SIZE, missingSchema, pageAll } from "./storePaging";
 
@@ -183,6 +183,28 @@ export async function putRun(run: ShelfRun): Promise<{ note?: string }> {
     return { note: "kb_run row written without a node column (pre-migration)" };
   }
   throw new Error(`kb_run insert failed: ${error.message}`);
+}
+
+/**
+ * Marketplaces whose lanes on `nodes` Amazon refused on `date`, each with what
+ * it refused them with: its bot check ("bot_check p1"/"bot_check p2") or an
+ * HTTP 403, 429 or 503 ("stopped p1: HTTP 503") — see `refusalOf`. The 07:20
+ * run reads this for the 07:00 run's nodes and asks those markets no list it
+ * adds that day. Every failed row of the day is read (a dozen at most) and
+ * classified here rather than in the filter, so the row formats live in one
+ * place. Throws on a failed read: the caller decides what an unanswered
+ * question means, and must not mistake it for "no refusals".
+ */
+export async function refusedMarkets(date: string, nodes: string[]): Promise<Map<string, string>> {
+  const { data, error } = await db()
+    .from("kb_run")
+    .select("marketplace,error")
+    .eq("capture_date", date)
+    .in("node", nodes)
+    .eq("status", "error")
+    .limit(PAGE_SIZE);
+  if (error) throw new Error(`kb_run refusal read failed: ${error.message}`);
+  return refusalsByMarket((data ?? []) as { marketplace: string; error: string | null }[]);
 }
 
 /** The most recent N distinct capture dates that were banked for a marketplace. */

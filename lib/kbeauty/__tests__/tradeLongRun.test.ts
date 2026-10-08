@@ -417,7 +417,7 @@ describe("the method's list of gaps", () => {
     const o = omissions(basisAll(), PERIODS, DESTS);
     expect(o).toContain("Sheet masks: 2002–2019 not drawn — the line starts in Oct 2019.");
     expect(o).toContain("Other cosmetics: 2019 not drawn — the definition changes inside the year (Oct 2019).");
-    expect(o).toContain("Japan: 2016 not drawn — not in the bank.");
+    expect(o).toContain("Japan: 2016 not drawn — not stored.");
     expect(o).toContain("Growth 17–22, Other cosmetics: left empty — the series' definition changes between the two years (Oct 2019).");
     // The share cards' own cut, beyond the years the series itself does not draw.
     expect(o).toContain("Other cosmetics, share of World: 2002–2018, 2020–2021 not drawn — the card starts in 2022, once exporters had moved to the line created in Oct 2019.");
@@ -543,7 +543,7 @@ describe("the span the switch and the header claim — from the payload, never t
     // The header holds the run even when handed the whole axis.
     expect(longRunHeader(today.bases.all, today.periods)).toBe("Korea Customs · FOB USD · complete years 2017–2025 · Jan–Aug 2026");
     expect(beforeStartText(today.bases.all.world.total!, today.periods, 2017)).toBe(
-      "2002–2016 not drawn — the view draws one unbroken run of complete years, from 2017, and 2013–2016 are not complete in the bank.",
+      "2002–2016 not drawn — the view draws one unbroken run of complete years, from 2017, and 2013–2016 are not complete among the months the board stores.",
     );
   });
 
@@ -566,7 +566,7 @@ describe("the span the switch and the header claim — from the payload, never t
     // A bank from Sep 2016: nothing before it at all.
     const recent = build(all.filter((c) => c.period >= "2016-09"));
     expect(longRunFirstYear(recent)).toBe(2017);
-    expect(beforeStartText(recent.bases.all.world.total!, recent.periods, 2017)).toBe("2002–2016 not drawn — not complete in the bank.");
+    expect(beforeStartText(recent.bases.all.world.total!, recent.periods, 2017)).toBe("2002–2016 not drawn — not complete among the months the board stores.");
   });
 
   it("starts every basis at the latest of their runs, so no basis opens on a year it does not hold", () => {
@@ -590,15 +590,20 @@ describe("the span the switch and the header claim — from the payload, never t
 });
 
 describe("the R flag on the long run", () => {
-  // A complete 2025 whose December moved 5% since it was first banked: the year's total moves well over 1%.
+  // A December 2025 that Korea Customs moved from $50mn to $100mn since the earliest figure held: the Monthly view
+  // marks the month; a year never carries R at all (trade.ts revisionAt — monthly charts in US dollars only), and
+  // chartFlags hides R under completeOnly whatever a point carries.
   const periods = periodRange("2023-01", "2026-08");
   const s: CellSeries = { ...series(() => 100e6, {}, periods), first: { [periods.indexOf("2025-12")]: 50e6 } };
   const y2025 = chartPoints(s, periods, "annual", "usd").find((p) => p.key === "2025")!;
+  const dec2025 = chartPoints(s, periods, "monthly", "usd").find((p) => p.key === "2025-12")!;
 
   it("is hidden under completeOnly and kept on the Monthly view; C is kept on both", () => {
-    expect(y2025.revised).not.toBeNull();
-    expect(chartFlags(y2025, false)).toEqual({ shift: false, revised: true });
-    expect(chartFlags(y2025, true)).toEqual({ shift: false, revised: false });
+    expect(y2025.revised).toBeNull();
+    expect(chartFlags(y2025, false)).toEqual({ shift: false, revised: false });
+    expect(dec2025.revised).not.toBeNull();
+    expect(chartFlags(dec2025, false)).toEqual({ shift: false, revised: true });
+    expect(chartFlags(dec2025, true)).toEqual({ shift: false, revised: false });
     const shifted = { shift: { festival: "Chuseok" }, revised: null };
     expect(chartFlags(shifted, true)).toEqual({ shift: true, revised: false });
     expect(chartFlags(shifted, false)).toEqual({ shift: true, revised: false });

@@ -15,7 +15,11 @@ import type { TradeCell, TradeRunRow } from "../tradeTypes";
  * It deliberately exercises the states the board must render honestly:
  *  - Malaysia unread in the newest month → ASEAN-10 "9 of 10 read" and Rest of
  *    world withheld for that month.
- *  - US skincare revised 4% since its first banked vintage, two months back.
+ *  - US skincare revised 4% since the first figure held, two months back —
+ *    large enough to mark R on US and US skincare — and Taiwan's sheet masks
+ *    revised −20% the same month, a small cell whose change is under
+ *    REVISION_MIN_USD, so it must NOT mark. World carries both revisions (its
+ *    figure is the sum of the same shipments), so Rest of world is unrevised.
  *  - Sheet masks absent before 2019-10, their value inside 3307909000 until
  *    then (the real split's shape, with made-up numbers).
  *  - Small Central Asian lines under the $1mn small-base guard.
@@ -118,6 +122,8 @@ export interface SyntheticOptions {
  */
 export const SYNTHETIC_UNREAD = { partner: "MY", monthsBack: 3 } as const;
 export const SYNTHETIC_REVISION = { partner: "US", hs10: "3304991000", monthsBack: 2, factor: 0.96 } as const;
+/** A small cell revised −20% (first = 1.25 × latest): a change of about $0.3mn, under the R mark's size bar. */
+export const SYNTHETIC_SMALL_REVISION = { partner: "TW", hs10: "3307904000", monthsBack: 2, factor: 1.25 } as const;
 
 /**
  * Every (partner, line, month) cell the fixture holds, WORLD included — the
@@ -128,12 +134,14 @@ export function syntheticTradeCells(o: SyntheticOptions): TradeCell[] {
   const start = addMonths(o.through, -(months - 1));
   const periods = periodRange(start, o.through);
   const revisedAt = addMonths(o.through, -SYNTHETIC_REVISION.monthsBack);
+  const smallAt = addMonths(o.through, -SYNTHETIC_SMALL_REVISION.monthsBack);
   const unreadAt = addMonths(o.through, -SYNTHETIC_UNREAD.monthsBack);
   const out: TradeCell[] = [];
   for (const period of periods) {
     for (const hs10 of ALL_TRADE_CODES) {
       if (!lineExists(hs10, period)) continue;
       let worldValue = 0;
+      let worldFirst = 0;
       let worldQty = 0;
       const partnerValue = (p: string) => {
         let v = cellValue(p, hs10, period, start);
@@ -144,18 +152,16 @@ export function syntheticTradeCells(o: SyntheticOptions): TradeCell[] {
       for (const partner of [...NAMED_PARTNERS, "ROW"]) {
         const value = partnerValue(partner);
         const qty = Math.round(value / unitPrice(hs10));
+        const rev = [SYNTHETIC_REVISION, SYNTHETIC_SMALL_REVISION].find((r) => partner === r.partner && hs10 === r.hs10 && period === (r === SYNTHETIC_REVISION ? revisedAt : smallAt));
+        const first = rev ? Math.round(value * rev.factor) : value;
         worldValue += value;
+        worldFirst += first;
         worldQty += qty;
         if (partner === "ROW") continue;
         if (partner === SYNTHETIC_UNREAD.partner && period === unreadAt) continue;
-        const revised = partner === SYNTHETIC_REVISION.partner && hs10 === SYNTHETIC_REVISION.hs10 && period === revisedAt;
-        out.push({
-          partner, hs10, period, value, qty,
-          first: revised ? Math.round(value * SYNTHETIC_REVISION.factor) : value,
-          vintages: revised ? 2 : 1,
-        });
+        out.push({ partner, hs10, period, value, qty, first, vintages: rev ? 2 : 1 });
       }
-      out.push({ partner: WORLD, hs10, period, value: worldValue, qty: worldQty, first: worldValue, vintages: 1 });
+      out.push({ partner: WORLD, hs10, period, value: worldValue, qty: worldQty, first: worldFirst, vintages: worldFirst === worldValue ? 1 : 2 });
     }
   }
   return out;
