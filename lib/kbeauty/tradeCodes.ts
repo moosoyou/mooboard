@@ -116,6 +116,10 @@ export const COSMETICS_LINES: HsLine[] = [
   { hs10: "3307200000", titleKo: "인체용 탈취제와 땀 억제제", titleEn: "Deodorants and antiperspirants" },
   { hs10: "3307301000", titleKo: "가향한 목욕용 염", titleEn: "Perfumed bath salts" },
   { hs10: "3307302000", titleKo: "그 밖의 목욕용 제품류", titleEn: "Other bath preparations" },
+  // In force since 1995 (KCS rows from 1995-06; imports in 2002; exports in
+  // 1997–2001 and from Dec 2003): 2002 to Nov 2003 has no exports, and no
+  // predecessor is missing (tradeLineReport's "no World exports in 2002" is
+  // a true zero, checked 2026-10-09).
   { hs10: "3307901000", titleKo: "제모제", titleEn: "Depilatories" },
   { hs10: "3307904000", titleKo: "마스크 팩", titleEn: "Sheet masks", since: "2019-10" },
   { hs10: "3307909000", titleKo: "기타 (3307.90)", titleEn: "Other preparations of 3307.90 (held fabric sheet masks until the 2019 split)" },
