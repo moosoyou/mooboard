@@ -1,6 +1,7 @@
-import { compareWindows, DURABLE_RESIDENCY, MARKET_EVENT_QUORUM, TRANSIENT_RESIDENCY, WESTERN_MARKETS, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
+import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
 import { NODES } from "./nodes";
+import { SALE_QUORUM, SALE_QUORUM_MARKETS } from "./shelf";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
@@ -102,22 +103,27 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
 }
 
 /** The ladders a market-wide sale day can be read on: those collected in at
- *  least MARKET_EVENT_QUORUM of the Western markets (Beauty and Facial skin
- *  care; Japan's Makeup ladder never can be). */
+ *  least SALE_QUORUM of the Western markets (Beauty and Facial skin care;
+ *  Japan's Makeup ladder never can be). */
 export const SALE_LADDER_KEYS: readonly string[] = NODES.filter(
-  (n) => WESTERN_MARKETS.filter((m) => m in n.paths).length >= MARKET_EVENT_QUORUM,
+  (n) => SALE_QUORUM_MARKETS.filter((m) => m in n.paths).length >= SALE_QUORUM,
 ).map((n) => n.key);
+
+const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 /**
  * The Reference's one naming of the market-wide sale days (history.ts rule 2):
  * per day, each ladder with the markets that turned over past the threshold
- * and by how much. Null when no ladder given holds one.
+ * and by how much — against the read before, named when it was not the day
+ * before (every one of those markets missed a day). Null when no ladder given
+ * holds one.
  */
 export function marketEventsLine(ladders: readonly { label: string; events: readonly MarketEvent[] }[]): string | null {
   const byDate = new Map<string, string[]>();
   for (const l of ladders) {
     for (const e of l.events) {
-      const part = `${l.label}: ${e.markets.map((m) => `${m} ${pct(e.churn[m])}`).join(", ")}`;
+      const since = e.from === dayBefore(e.date) ? "" : ` (from ${dayMonthLabel(e.from)})`;
+      const part = `${l.label}${since}: ${e.markets.map((m) => `${m} ${pct(e.churn[m])}`).join(", ")}`;
       byDate.set(e.date, [...(byDate.get(e.date) ?? []), part]);
     }
   }

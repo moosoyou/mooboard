@@ -1,4 +1,4 @@
-import { TAXONOMY_BREAK_CHURN, validateCapture, type ShelfCapture } from "./shelf";
+import { marketWideGroups, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN, validateCapture, type PairTurnover, type ShelfCapture } from "./shelf";
 import type { Expression } from "./types";
 
 /**
@@ -27,16 +27,17 @@ import type { Expression } from "./types";
  *     TAXONOMY_BREAK_CHURN (a reshuffle if adjacent, "continuity unobservable"
  *     if a gap lies between). Presence stays exact on both days.
  *
- *     EXCEPT ON A SALE DAY. When at least MARKET_EVENT_QUORUM of the Western
- *     markets turn over past the threshold day-over-day on the SAME day of
- *     the same ladder, the day is a market-wide event, not a reshuffle: on
- *     8 Oct 2026 Amazon's October Prime event turned over 28–47% of every
- *     Western Beauty top 100 overnight (the normal day is 5–12%, and no
- *     Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
+ *     EXCEPT ON A SALE DAY. When at least SALE_QUORUM of the Western markets
+ *     (SALE_QUORUM_MARKETS, shelf.ts) turn over past the threshold between the
+ *     SAME two reads of the same ladder, the day is a market-wide event, not a
+ *     reshuffle: on 8 Oct 2026 Amazon's October Prime event turned over 28–47%
+ *     of every Western Beauty top 100 overnight (the normal day is 5–12%, and
+ *     no Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
  *     Such a day cuts no run and withholds no comparison; it is recorded once
  *     in `marketEvents` instead. This is the fold's only cross-market step
- *     (`separateMarketEvents`): each market's calendar and turnover are still
- *     computed on its own.
+ *     (`separateMarketEvents`), and it reads "the same day" exactly as the
+ *     Shelf does (`marketWideGroups`): each market's calendar and turnover
+ *     are still computed on its own.
  *
  *  3. CENSORING IS PRINTED. A listing present on the market's first observed
  *     day may have been there for months; its tenure is "≥ N", never "N".
@@ -89,31 +90,24 @@ export interface MarketCalendar {
 }
 
 /**
- * The marketplaces that share Amazon's sale calendar: on 8 Oct 2026 all five
- * Western Beauty ladders turned over 28–47% on the same day. The quorum for a
- * market event is counted among these alone. Japan is not one — Amazon Japan
- * runs its own sale calendar (its Beauty ladder, read on 6 and 7 Oct, turned
- * over 6% between them) — so its turnover is always read by the per-market rule.
- */
-export const WESTERN_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
-
-/** At least this many WESTERN_MARKETS turning over past TAXONOMY_BREAK_CHURN,
- *  day-over-day, on the same day of one ladder make that day a market event.
- *  One or two such markets on a day remain continuity breaks. */
-export const MARKET_EVENT_QUORUM = 3;
-
-/**
- * A market-wide sale day on one ladder: the day the quorum's ladders all
- * turned over at once. Neutral — not a break, so it cuts no run and withholds
- * no comparison. Day-over-day movement on it is still unobservable (diffShelf
- * leaves it out); it is named once, in the Reference.
+ * A market-wide sale day on one ladder: the day at least SALE_QUORUM of the
+ * SALE_QUORUM_MARKETS (shelf.ts — the Western markets; Japan runs its own sale
+ * calendar and is never one) all turned over past TAXONOMY_BREAK_CHURN between
+ * the same two reads. Neutral — not a break, so it cuts no run and withholds no
+ * comparison. The Shelf reads the day's movement as recorded (diffShelf's
+ * `marketEvent`, from `marketWideTurnover`, the same rule); it is named once,
+ * in the Reference.
  */
 export interface MarketEvent {
   kind: "market_event";
+  /** The later read: the sale day. */
   date: string;
-  /** The Western markets whose turnover from the day before exceeded TAXONOMY_BREAK_CHURN, in collector order. */
+  /** The read before, shared by every one of `markets`: the calendar day
+   *  before `date`, unless all of them went unread in between. */
+  from: string;
+  /** The Western markets whose turnover from `from` exceeded TAXONOMY_BREAK_CHURN, in collector order. */
   markets: string[];
-  /** marketplace → that day's turnover (0–1), for each of `markets`. */
+  /** marketplace → that turnover (0–1), for each of `markets`. */
   churn: Record<string, number>;
 }
 
@@ -257,7 +251,7 @@ export interface ShelfHistory {
   window: { first: string; last: string; dates: string[] };
   markets: string[];
   calendar: Record<string, MarketCalendar>;
-  /** Market-wide sale days on this ladder, ascending — see rule 2. */
+  /** Market-wide sale days on this ladder, ascending by date — see rule 2. */
   marketEvents: MarketEvent[];
   backdrop: Record<string, BackdropDay[]>;
   owners: OwnerHistory[];
@@ -378,37 +372,42 @@ function buildCalendar(
  * Tell a market-wide sale day from a reshuffle — the fold's one cross-market
  * step, run over every market's own calendar (built per market, unchanged).
  *
- * A day is a market event when at least MARKET_EVENT_QUORUM of the
- * WESTERN_MARKETS have a reshuffle on it: turnover past TAXONOMY_BREAK_CHURN
- * from the calendar day before. Those markets' breaks on that day are lifted
- * into the event. Nothing else moves:
- *  · a gap-spanning pair ("continuity unobservable") neither counts toward the
- *    quorum nor is lifted — its turnover is spread over days nobody read, so
- *    the sale cannot be said to account for it;
- *  · one or two markets past the threshold on a day stay breaks;
- *  · Japan is never counted and never lifted (see WESTERN_MARKETS).
+ * Each Western market's breaks are its turnovers past TAXONOMY_BREAK_CHURN
+ * between two consecutive reads; `marketWideGroups` (shelf.ts, the rule the
+ * Shelf reads movement by) finds the pairs of reads that at least SALE_QUORUM
+ * of them share. Those markets' breaks on that pair are lifted into one event.
+ * Nothing else moves:
+ *  · one or two markets past the threshold between the same reads stay breaks;
+ *  · a market whose read before was on another day (it missed a day the others
+ *    read, or the reverse) is on another pair: it neither counts nor is lifted
+ *    — its turnover is spread over days the others' is not;
+ *  · Japan is never counted and never lifted.
  * Pure: the calendars passed in are not touched.
  */
 export function separateMarketEvents(calendar: Record<string, MarketCalendar>): { calendar: Record<string, MarketCalendar>; events: MarketEvent[] } {
-  const turned = new Map<string, Record<string, number>>(); // date → market → churn, in collector order
-  for (const m of WESTERN_MARKETS) {
-    for (const b of calendar[m]?.breaks ?? []) {
-      if (b.kind !== "reshuffle") continue;
-      const day = turned.get(b.date) ?? {};
-      day[m] = b.churn;
-      turned.set(b.date, day);
+  const turnovers: PairTurnover[] = [];
+  for (const m of SALE_QUORUM_MARKETS) {
+    const cal = calendar[m];
+    if (!cal) continue;
+    for (const b of cal.breaks) {
+      const i = cal.observed.indexOf(b.date);
+      if (i > 0) turnovers.push({ market: m, from: cal.observed[i - 1], to: b.date, churn: b.churn });
     }
   }
-  const events: MarketEvent[] = [...turned.entries()]
-    .filter(([, churn]) => Object.keys(churn).length >= MARKET_EVENT_QUORUM)
-    .map(([date, churn]) => ({ kind: "market_event" as const, date, markets: WESTERN_MARKETS.filter((m) => m in churn), churn }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  if (!events.length) return { calendar, events };
-  const on = new Set(events.map((e) => e.date));
+  const groups = marketWideGroups(turnovers);
+  if (!groups.length) return { calendar, events: [] };
+  const events: MarketEvent[] = groups.map((g) => ({
+    kind: "market_event",
+    date: g[0].to,
+    from: g[0].from,
+    markets: g.map((t) => t.market),
+    churn: Object.fromEntries(g.map((t) => [t.market, t.churn])),
+  }));
+  const lifted = new Set(groups.flat().map((t) => `${t.market}|${t.to}`));
   const out: Record<string, MarketCalendar> = { ...calendar };
-  for (const m of WESTERN_MARKETS) {
+  for (const m of SALE_QUORUM_MARKETS) {
     const cal = calendar[m];
-    if (cal) out[m] = { ...cal, breaks: cal.breaks.filter((b) => !(b.kind === "reshuffle" && on.has(b.date))) };
+    if (cal) out[m] = { ...cal, breaks: cal.breaks.filter((b) => !lifted.has(`${m}|${b.date}`)) };
   }
   return { calendar: out, events };
 }

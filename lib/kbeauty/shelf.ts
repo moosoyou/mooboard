@@ -126,23 +126,63 @@ export interface ShelfRejection {
   detail: string;
 }
 
-/** Day-over-day turnover above this makes a day's MOVEMENT unobservable: a
- *  reshuffled browse node and a market-wide sale day (Amazon's October Prime
- *  event turned over 28–47% of every Western top 100 on 8 Oct 2026, against a
- *  normal 5–12%) both break the link between yesterday's ranks and today's.
- *  The ladder itself is still a complete fact and is shown; only the up/down,
- *  new and exit reads are left out (and History cuts runs at the break). */
+/** Turnover from a market's read before above this, in that market alone (or
+ *  with one other), makes the day's MOVEMENT unobservable: a reshuffled browse
+ *  node breaks the link between yesterday's ranks and today's (normal days
+ *  turn over 5–12%). The ladder itself is still a complete fact and is shown;
+ *  only the up/down, new and exit reads are left out, and History cuts runs at
+ *  the break. The same turnover across the Western markets at once is a sale,
+ *  not a reshuffle — see SALE_QUORUM_MARKETS. */
 export const TAXONOMY_BREAK_CHURN = 0.25;
 /**
- * A same-day turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of
- * these marketplaces is a MARKET-WIDE event (a sale such as October Prime),
- * not a reshuffled node: Amazon reshuffles one market's node, never five at
- * once. On such a day the prior still vouches for each listing — the moves are
- * real, if large — so movement is read as recorded. Japan runs its own sale
- * calendar and is never part of the quorum.
+ * A turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of these
+ * marketplaces between the same two reads is a MARKET-WIDE event (a sale: on
+ * 8 Oct 2026 Amazon's October Prime event turned over 28–47% of every Western
+ * Beauty top 100), not a reshuffled node: Amazon reshuffles one market's node, never
+ * five at once. On such a day the prior still vouches for each listing — the
+ * moves are real, if large — so the Shelf reads movement as recorded and
+ * History neither cuts runs nor withholds comparisons (history.ts rule 2).
+ * Both read the day through `marketWideGroups`, so they read it alike.
+ * Japan runs its own sale calendar and is never part of the quorum.
  */
 export const SALE_QUORUM_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
 export const SALE_QUORUM = 3;
+
+/** One market's turnover (0–1) between two of its reads (`from` → `to`,
+ *  capture dates): the share of the `from` ladder's listings gone by `to`. */
+export interface PairTurnover {
+  market: string;
+  from: string;
+  to: string;
+  churn: number;
+}
+
+/**
+ * The market-wide events among some markets' turnovers — the one reading of
+ * "the same day" the Shelf (`marketWideTurnover`) and History
+ * (`separateMarketEvents`) share: at least SALE_QUORUM of SALE_QUORUM_MARKETS
+ * above TAXONOMY_BREAK_CHURN between the SAME pair of reads. A market read the
+ * day before and one that was not (a gap) are on different pairs and never
+ * pool; three markets that all missed the same day and all turned over across
+ * it are on one. Turnover at or under the threshold, and any market outside
+ * SALE_QUORUM_MARKETS (Japan), is ignored. Each group lists its markets in
+ * SALE_QUORUM_MARKETS order; groups ascend by `to`.
+ */
+export function marketWideGroups(turnovers: Iterable<PairTurnover>): PairTurnover[][] {
+  const order = new Map<string, number>(SALE_QUORUM_MARKETS.map((m, i) => [m, i]));
+  const byPair = new Map<string, Map<string, PairTurnover>>();
+  for (const t of turnovers) {
+    if (!order.has(t.market) || !(t.churn > TAXONOMY_BREAK_CHURN)) continue;
+    const key = `${t.from}>${t.to}`;
+    const pair = byPair.get(key) ?? new Map<string, PairTurnover>();
+    pair.set(t.market, t);
+    byPair.set(key, pair);
+  }
+  return [...byPair.values()]
+    .filter((pair) => pair.size >= SALE_QUORUM)
+    .map((pair) => [...pair.values()].sort((a, b) => order.get(a.market)! - order.get(b.market)!))
+    .sort((a, b) => a[0].to.localeCompare(b[0].to) || a[0].from.localeCompare(b[0].from));
+}
 
 /** Share of yesterday's listings gone today (0–1), or null without a usable pair. */
 export function churnOf(today: ShelfCapture, prior: ShelfCapture | null): number | null {
@@ -156,28 +196,24 @@ export function churnOf(today: ShelfCapture, prior: ShelfCapture | null): number
 }
 
 /**
- * The marketplaces whose turnover today is part of a market-wide event: at
- * least SALE_QUORUM of SALE_QUORUM_MARKETS above TAXONOMY_BREAK_CHURN on the
- * same pair of dates. Empty on an ordinary day, and for a single-market spike
- * (that stays a reshuffle).
+ * The marketplaces whose turnover today is part of a market-wide event
+ * (`marketWideGroups` over each market's pair of today and its prior). Empty
+ * on an ordinary day, and for a one- or two-market spike (that stays a
+ * reshuffle).
  */
 export function marketWideTurnover(
   captures: Record<string, ShelfCapture>,
   priors?: Record<string, ShelfCapture | null> | null,
 ): Set<string> {
-  const byPair = new Map<string, string[]>();
+  const turnovers: PairTurnover[] = [];
   for (const m of SALE_QUORUM_MARKETS) {
     const t = captures[m];
     const p = priors?.[m] ?? null;
     if (!t || !p) continue;
     const c = churnOf(t, p);
-    if (c == null || c <= TAXONOMY_BREAK_CHURN) continue;
-    const key = `${p.date}>${t.date}`;
-    byPair.set(key, [...(byPair.get(key) ?? []), m]);
+    if (c != null) turnovers.push({ market: m, from: p.date, to: t.date, churn: c });
   }
-  const out = new Set<string>();
-  for (const ms of byPair.values()) if (ms.length >= SALE_QUORUM) for (const m of ms) out.add(m);
-  return out;
+  return new Set(marketWideGroups(turnovers).flatMap((g) => g.map((t) => t.market)));
 }
 
 /** A capture must carry at least this share of its expected depth to be usable. */
@@ -241,8 +277,9 @@ export function diffShelf(
   const validPrior = prior && !validateCapture(prior) ? prior : null;
 
   // Churn first. Above TAXONOMY_BREAK_CHURN the prior cannot vouch for today's
-  // movement (a reshuffled node, or a market-wide sale day), so it is not used:
-  // today's complete ladder is still shown — a true fact — with every row's
+  // movement (a reshuffled node), so it is not used — unless the caller found
+  // the turnover market-wide (opts.marketEvent, from marketWideTurnover). When
+  // it is not used, today's complete ladder is still shown — a true fact — with every row's
   // movement "unknown" and no exits, exactly as with no prior. It used to be
   // rejected outright, which on 8 Oct 2026 (October Prime) hid all five
   // Western ladders and left Japan's as the only shelf on the board.
