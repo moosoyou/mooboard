@@ -501,9 +501,12 @@ export function growthWhyText(c: Pick<PeriodGrowth, "why" | "at">): string {
 
 /**
  * The growth table's rule, stated once under it — what a rate needs, not why
- * a given cell is empty (the Method lists those).
+ * a given cell is empty (the Method lists those). "Current" is the series'
+ * definition at the axis' end, as periodGrowth reads it: both years on it,
+ * after it settled — so a period wholly before a change (Other cosmetics
+ * 2002–07) fails the rule as plainly as one spanning it.
  */
-export const GROWTH_RULE = `A rate is shown where both years are complete, on one settled definition, and the start year is $${(12 * SMALL_BASE_USD) / 1e6}mn or more.`;
+export const GROWTH_RULE = `A rate is shown where both years are complete, both on the series' current definition after it settled, and the start year is $${(12 * SMALL_BASE_USD) / 1e6}mn or more.`;
 
 export interface GrowthRow {
   key: string;

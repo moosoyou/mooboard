@@ -236,7 +236,8 @@ describe("growth by five-year period", () => {
     expect(periodGrowth(b.world.skincare!, PERIODS, 2021, 2025).pct).toBeCloseTo(0.1, 12);
     expect(growthWhyText({ why: "settling", at: "2019-10" })).toBe("the start year is before 2022, while exporters were still moving to the line created in Oct 2019");
     expect(growthWhyText({ why: "break", at: "2019-10" })).toBe("the series' definition changes between the two years (Oct 2019)");
-    expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, on one settled definition, and the start year is $12mn or more.");
+    // The rule printed under the table covers the "before" cells too: a period wholly on the old definition is not on the current one.
+    expect(GROWTH_RULE).toBe("A rate is shown where both years are complete, both on the series' current definition after it settled, and the start year is $12mn or more.");
   });
 
   it("leaves All cosmetics' Other cosmetics empty before 2022 — 2002–07, 07–12 and 12–17 too — and changes no rate on HS 3304, MFDS or any destination", () => {

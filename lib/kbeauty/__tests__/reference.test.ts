@@ -476,6 +476,8 @@ describe("About the data", () => {
     expect(entry.match(/Ministry of Food and Drug Safety/g)).toHaveLength(1);
     expect(all).toContain("home beauty devices before Jan 2007");
     expect(all).toContain("Other cosmetics in 2019");
+    expect(all).toContain("cannot be computed on the series' current definition, after it settled, is not drawn");
+    expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("a start year under $12mn");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     expect(all).toContain("Jul–Dec 2016");
