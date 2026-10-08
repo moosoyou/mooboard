@@ -174,7 +174,7 @@ export const NODES: ShelfNode[] = [
  * on 14 October would put every list at 11 of 14 days read (79%) and hold all
  * of them out of the first view, for no reason in the data.
  */
-export const CATEGORY_LISTS_FROM = "2026-10-11";
+export const CATEGORY_LISTS_FROM = "2026-10-10";
 
 const sinceFor = (markets: string[]) => Object.fromEntries(markets.map((m) => [m, CATEGORY_LISTS_FROM]));
 
