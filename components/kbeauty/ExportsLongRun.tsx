@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { EXPORT_GUARDRAILS, movementOf } from "@/lib/kbeauty/trade";
-import { CODE_SPLITS, LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
+import { LONG_RUN_FROM, type BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import {
   GROWTH_RULE,
@@ -18,11 +18,11 @@ import {
   longRunLede,
   longRunView,
   maskShareText,
+  maskSplitText,
   noteEvents,
   notesFor,
   notesOnAxis,
   omissions,
-  settledYearOf,
   shareMarks,
   spanLabel,
   type CardShares,
@@ -621,9 +621,6 @@ function Devices({ data, from }: { data: LongRunPayload; from: number }) {
 
 /* ── Method ───────────────────────────────────────────────────────── */
 
-/** The Oct 2019 sheet-mask split, and the first year it had settled (2022). */
-const MASK_SPLIT = CODE_SPLITS.find((x) => x.to === "3307904000")!;
-
 function Method({
   data,
   basisKey,
@@ -646,8 +643,8 @@ function Method({
   }, [data.bases, data.periods, data.destinations, basisKey, basis, periods, from]);
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
-  const settled = settledYearOf(MASK_SPLIT.period);
-  const entries = notes.filter((n) => n.text);
+  // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's.
+  const entries = notesFor(notes, basisKey, "total", "WORLD");
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>
@@ -669,14 +666,9 @@ function Method({
             back to Jan 1995; HS 3304 alone could start there, but every basis starts together, on one span.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Code changes</b> Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 (Ministry of Economy and
-            Finance notice 2019-17, in force 1 Oct 2019). Exporters moved to it gradually, not on the day
-            {masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn
-            only on the settled definition: their shares of World and their growth rates start in {settled}, the first complete year after the move, so no card or rate shows the
-            reclassification as a change in the market. Skincare (MFDS) holds both lines and Other cosmetics (MFDS) neither, so both are unaffected. 3307902000 (scented
-            sachets), never in the basket, was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the
-            destination), and no break is declared for it. In Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line
-            and are not counted.
+            <b className="font-medium text-text-dim">Code changes</b> {maskSplitText(basisKey, masks)} 3307902000 (scented sachets), never in the basket, was deleted in Jan
+            2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In
+            Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
           </p>
           <p>

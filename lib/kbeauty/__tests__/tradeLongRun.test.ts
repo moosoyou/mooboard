@@ -36,6 +36,7 @@ import {
   longRunHeader,
   longRunLede,
   maskShareText,
+  maskSplitText,
   noteEvents,
   noteLands,
   notesFor,
@@ -488,6 +489,33 @@ describe("the method's list of gaps", () => {
     ).toBe("21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021");
     expect(maskShareText([])).toBeNull();
   });
+
+  it("tells the sheet-mask split on each basis naming only the buckets that basis draws", () => {
+    const labels = [...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.map((b) => b.label)))].sort((a, b) => b.length - a.length);
+    // Longest first, so "Other cosmetics (MFDS)" is never also read as "Other cosmetics".
+    const named = (t: string) => {
+      const out: string[] = [];
+      for (const l of labels) {
+        if (!t.includes(l)) continue;
+        out.push(l);
+        t = t.split(l).join("·");
+      }
+      return out.sort();
+    };
+    const masks = "21% in Oct 2019, 50% in Dec 2019, 70–82% in Oct–Dec 2021";
+    for (const k of BASIS_KEYS) {
+      const t = maskSplitText(k, masks);
+      expect(t).toMatch(/^Oct 2019: fabric sheet masks got their own line, 3307904000, carved out of 3307909000 \(Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019\)\. /);
+      for (const l of named(t)) expect(BASES[k].buckets.map((b) => b.label), `${k}: ${l}`).toContain(l);
+    }
+    expect(named(maskSplitText("all", masks))).toEqual(["Other cosmetics", "Sheet masks"]);
+    expect(maskSplitText("all", masks)).toContain(`Exporters moved to it gradually, not on the day: the new line's share of the two lines (World) was ${masks}. `);
+    expect(maskSplitText("all", null)).toContain("Exporters moved to it gradually, not on the day. So Sheet masks and Other cosmetics");
+    expect(maskSplitText("all", masks)).toContain("their shares of World and their growth rates start in 2022, the first complete year after the move");
+    expect(maskSplitText("mfds", masks)).toMatch(/ Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\.$/);
+    expect(maskSplitText("hs3304", masks)).toMatch(/ HS 3304 holds neither line, so nothing on this basis is affected\.$/);
+    expect(named(maskSplitText("hs3304", masks))).toEqual([]);
+  });
 });
 
 describe("slicing a series from a month", () => {
@@ -686,12 +714,14 @@ describe("the long-run view's face", () => {
     expect(code).not.toMatch(/cardFromText|from=\{card/);
     expect(code).toMatch(/A category with no year drawn has no card|card && m \? \[\{ b, card, m \}\] : \[\]/);
     expect(code).toMatch(/shareMarks\(share\.get\(d\.key\)\?\.shares \?\? \[\]\) != null/);
-    expect(code).toMatch(/their shares of World and their growth rates start in \{settled\}/);
+    expect(code).toMatch(/<b className="font-medium text-text-dim">Code changes<\/b> \{maskSplitText\(basisKey, masks\)\}/);
   });
 
-  it("names the MFDS basis' buckets by their labels in the Method, and leaves the published totals to the Reference", () => {
-    expect(src).toMatch(/Skincare \(MFDS\) holds both lines and Other cosmetics \(MFDS\) neither, so both are unaffected\./);
-    expect(src).not.toMatch(/MFDS Skincare/);
+  it("tells the code changes and single-month entries of the open basis only, and leaves the published totals to the Reference", () => {
+    expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
+    // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
+    expect(code).toMatch(/const entries = notesFor\(notes, basisKey, "total", "WORLD"\);/);
+    expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
     // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
     expect(code).not.toMatch(/most often cited|AboutLink/);
   });

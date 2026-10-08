@@ -480,6 +480,8 @@ describe("About the data", () => {
     expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("a start year under $12mn");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
+    // HS 3304 holds no shampoo line, so entry a is not shown there.
+    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);

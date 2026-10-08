@@ -1007,3 +1007,23 @@ export function maskShareText(xs: { period: Period; share: number }[]): string |
   }
   return parts.join(", ");
 }
+
+/**
+ * The Method's account of the Oct 2019 sheet-mask split on the open basis,
+ * naming only buckets that basis draws. All cosmetics: Sheet masks and Other
+ * cosmetics each hold one side, so their shares and rates start once the move
+ * had settled (settledYearOf), with `masks` (maskShareText) saying how slowly
+ * exporters moved. MFDS basis: Skincare (MFDS) holds both lines and Other
+ * cosmetics (MFDS) neither. HS 3304 holds neither line.
+ */
+export function maskSplitText(basis: BasisKey, masks: string | null): string {
+  const split = CODE_SPLITS.find((x) => x.to === "3307904000")!;
+  const head = `Oct 2019: fabric sheet masks got their own line, ${split.to}, carved out of ${split.from} (Ministry of Economy and Finance notice 2019-17, in force 1 Oct 2019).`;
+  if (basis === "hs3304") return `${head} HS 3304 holds neither line, so nothing on this basis is affected.`;
+  if (basis === "mfds") return `${head} Skincare (MFDS) holds both lines and Other cosmetics (MFDS) neither, so both are unaffected.`;
+  return (
+    `${head} Exporters moved to it gradually, not on the day${masks ? `: the new line's share of the two lines (World) was ${masks}` : ""}. ` +
+    `So Sheet masks and Other cosmetics, which each hold one side of the split, are drawn only on the settled definition: their shares of World and their growth rates start in ${settledYearOf(split.period)}, ` +
+    "the first complete year after the move, so no card or rate shows the reclassification as a change in the market."
+  );
+}
