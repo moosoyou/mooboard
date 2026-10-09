@@ -526,6 +526,11 @@ describe("About the data", () => {
     }
     expect(imports.limits.join(" ")).toContain("HS 2028 from Jan 2028");
     expect(imports.limits).toContain("Japan leaves out parcels of ¥200,000 or less.");
+    // Why the board says "1st since 2021" in Japan where the press says 2022 — in words, no published figure.
+    const cited = imports.limits.find((l) => l.startsWith("The figures most often cited for Japan's cosmetics imports"))!;
+    expect(cited).toContain("the Cosmetic Importers Association of Japan's — also count perfume and hair care");
+    expect(cited).toContain("France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.");
+    expect(cited.replace(/\b(2021|2022|3304)\b/g, "")).not.toMatch(/\d|%|¥|\bbn\b/);
     const omitted = imports.leavesOut.slice(0, 5);
     expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United States", "The United Kingdom", "Hong Kong", "China", "Taiwan and ASEAN"]);
     // Reasons only: no share, value or rank for a market the view does not draw.

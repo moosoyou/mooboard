@@ -383,6 +383,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A share of imports, not of the market: goods made in Japan, or in the EU, are not in the denominator.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
       "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
+      // Checked 2026-10-09 against Japan Customs' own trade statistics search
+      // (kept out of the repo, never displayed): on 3303+3304+3305+3307 France
+      // led in 2021 (¥65.1bn against Korea's ¥62.6bn; its perfume alone
+      // ¥14.2bn, Korea's ¥0.1bn) and Korea in 2022 (¥78.5bn against ¥77.7bn) —
+      // the association's own 2022 totals are a few lines narrower. On 3304
+      // alone Korea led in 2021 (31.2% against France's 28.3%). Words only — no
+      // published figure is restated here.
+      "The figures most often cited for Japan's cosmetics imports — the Cosmetic Importers Association of Japan's — also count perfume and hair care: on that wider set France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.",
       "Japan leaves out parcels of ¥200,000 or less.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
     ],
