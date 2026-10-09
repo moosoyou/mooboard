@@ -1,4 +1,4 @@
-import { COMEXT_EXTRA, COMEXT_KOREA, MOF_KOREA, MOF_SPECIAL, comextKind, comextName, mofName } from "./importCodes";
+import { COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, comextKind, comextName, mofName } from "./importCodes";
 import { IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
 import type { ImportReporter, ImportSourceId } from "./importSource";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
@@ -28,7 +28,12 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    printed tie reads "joint", not a rank the figures cannot show; the
  *    origins printed above Korea are named with its rank (`Rank.ahead`), since
  *    the chart draws only two other origins and they need not be those;
- *  · shares only: no value is printed, so no currency is converted.
+ *  · shares only: no value is printed, so no currency is converted;
+ *  · a month counts only when it is whole: for the EU-27, its stored origins
+ *    and special codes must add up to its stored EXT_EU27_2020 — the
+ *    parser's check at ingest, applied again to what is stored — so a month
+ *    written in part can never move a share (the writer also sends each
+ *    month in one statement: importRefresh.monthChunks).
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -55,8 +60,11 @@ export interface MarketDecl {
   korea: string;
   /** The first like-for-like month. */
   from: Period;
-  /** Japan: the sum of every row is "all origins". EU: the published extra-EU aggregate. */
-  denominator: "sum" | { aggregate: string };
+  /**
+   * Japan: the sum of every row is "all origins". EU: the published extra-EU
+   * aggregate, which the month's other rows must add up to within `tolerance`.
+   */
+  denominator: "sum" | { aggregate: string; tolerance: number };
   kind: (code: string) => CodeKind;
   name: (code: string) => string;
   title: string;
@@ -91,7 +99,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     owner: "the EU's",
     korea: COMEXT_KOREA,
     from: IMPORT_FIRST_MONTH.EU27,
-    denominator: { aggregate: COMEXT_EXTRA },
+    denominator: { aggregate: COMEXT_EXTRA, tolerance: COMEXT_SUM_TOLERANCE },
     kind: (c) => {
       const k = comextKind(c);
       return k === "origin" ? "origin" : k === "aggregate" ? "total" : "special";
@@ -141,15 +149,21 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 interface MonthCell {
   total: number;
+  /** Every row but the aggregate: origins and special codes. */
+  parts: number;
   byOrigin: Map<string, number>;
 }
 
-/** The banked months of one market: the denominator and each ORIGIN's value. A month with no denominator is not published. */
+/**
+ * The banked months of one market: the denominator and each ORIGIN's value. A
+ * month with no denominator is not published; nor is an EU month whose parts
+ * do not add up to its aggregate (a month stored in part).
+ */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
   const cell = (p: Period) => {
     let c = out.get(p);
-    if (!c) out.set(p, (c = { total: 0, byOrigin: new Map() }));
+    if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map() }));
     return c;
   };
   for (const r of rows) {
@@ -160,10 +174,15 @@ function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
       if (kind !== "total") c.total += r.value;
     } else if (r.partner === decl.denominator.aggregate) {
       c.total = r.value;
+    } else {
+      c.parts += r.value;
     }
     if (kind === "origin") c.byOrigin.set(r.partner, (c.byOrigin.get(r.partner) ?? 0) + r.value);
   }
-  for (const [p, c] of out) if (!(c.total > 0)) out.delete(p);
+  const d = decl.denominator;
+  for (const [p, c] of out) {
+    if (!(c.total > 0) || (d !== "sum" && Math.abs(c.parts - c.total) > c.total * d.tolerance)) out.delete(p);
+  }
   return out;
 }
 

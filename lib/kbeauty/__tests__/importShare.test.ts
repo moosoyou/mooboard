@@ -154,6 +154,28 @@ describe("the rules", () => {
     expect(geo.korea.match(/M/g)).toHaveLength(2);
   });
 
+  it("counts an EU month only when its stored parts add up to EXT_EU27_2020 — a month written in part never moves a share", () => {
+    const EU = marketDecl("EU27");
+    // The failure the writer once allowed: Jul 2026 stored without its KR row read 22.4% (+4.0 pts) instead of 25.1% (+6.7).
+    const partial = importFixtureRows().filter((r) => !(r.reporter === "EU27" && r.partner === "KR" && r.period === "2026-07"));
+    const v = buildMarketView(EU, partial)!;
+    expect(v.newest).toBe("2026-06");
+    expect(v.latest.end).toBe("2026-06");
+    expect(v.text.figure).toMatch(/ · 12 months to Jun 2026$/);
+    // Within the parser's tolerance (a hundredth of a percent) a month counts; past it, it does not.
+    const month = (kr: number) => periodRange("2025-01", "2025-12").flatMap((period) => [
+      { reporter: "EU27" as const, partner: "EXT_EU27_2020", period, value: 100_000 },
+      { reporter: "EU27" as const, partner: "KR", period, value: period === "2025-12" ? kr : 25_000 },
+      { reporter: "EU27" as const, partner: "CN", period, value: 70_000 },
+      { reporter: "EU27" as const, partner: "QW", period, value: 5_000 },
+    ]);
+    expect(buildMarketView(EU, month(25_009))?.latest.end).toBe("2025-12");
+    expect(buildMarketView(EU, month(25_011))).toBeNull();
+    expect(buildMarketView(EU, month(24_989))).toBeNull();
+    // Japan's denominator is the sum of its rows, so it has nothing to check against.
+    expect(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1, "210": 2 })))!.latest.end).toBe("2025-12");
+  });
+
   it("counts Japan's special areas in the total but never ranks or names them", () => {
     const v = buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 30, "210": 20, "702": 50 })))!;
     expect(v.latest.korea).toBeCloseTo(0.3);
@@ -387,6 +409,8 @@ describe("the chart", () => {
       { reporter: "EU27" as const, partner: "EXT_EU27_2020", period, value: 100 },
       { reporter: "EU27" as const, partner: "KR", period, value: 25 },
       { reporter: "EU27" as const, partner: "CN", period, value: 20 },
+      // The rest, so the month adds up to its total: countries not specified.
+      { reporter: "EU27" as const, partner: "QZ", period, value: 55 },
     ]);
     const v = buildMarketView(marketDecl("EU27"), rows)!;
     expect(v.latest.end).toBe("2026-07");
@@ -405,6 +429,7 @@ describe("the chart", () => {
       { reporter: "EU27" as const, partner: "EXT_EU27_2020", period, value: 100 },
       { reporter: "EU27" as const, partner: "KR", period, value: period < "2025-08" ? 20 : 25 },
       { reporter: "EU27" as const, partner: "CN", period, value: 22 },
+      { reporter: "EU27" as const, partner: "QZ", period, value: period < "2025-08" ? 58 : 53 },
     ]);
     const v = buildMarketView(marketDecl("EU27"), rows)!;
     expect(v.years.map((y) => y.label)).toEqual(["2025"]);

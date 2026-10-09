@@ -114,6 +114,14 @@ export const COMEXT_EXTRA = "EXT_EU27_2020";
 export const COMEXT_INTRA = "INT_EU27_2020";
 
 /**
+ * Relative tolerance for "the parts add up to EXT_EU27_2020" — checked by the
+ * parser on every file, and by the fold on every stored month. Every month of
+ * the 2026-10-07 answer matched to the euro; a hundredth of a percent leaves
+ * room for rounding in a re-statement and none for a code that moved.
+ */
+export const COMEXT_SUM_TOLERANCE = 1e-4;
+
+/**
  * GEONOM's special partner codes: stores and provisions, high seas, and
  * countries not specified (some for commercial or military reasons). Not a
  * country — never ranked, never an "other" origin. QV, QR and QY are their

@@ -3,7 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import { missingSchema, pageAll } from "./storePaging";
 import type { ImportObs } from "./importShare";
-import type { ImportObsRow, ImportRunRow, ImportRunStatus, ImportStore } from "./importRefresh";
+import { monthChunks, type ImportObsRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
 import type { ImportReporter, ImportSourceId } from "./importSource";
 import type { Period } from "./tradePeriods";
 
@@ -134,15 +134,16 @@ async function readMonths(q: { source: ImportSourceId; reporter: ImportReporter;
   return rows.map((r) => ({ partner: r.partner, period: r.period, value: toObs(r).value }));
 }
 
-/** Rows per upsert. */
-const OBS_CHUNK = 500;
-
-/** Upsert on the primary key: a changed value replaces the banked one, with its updated_at. */
+/**
+ * Upsert on the primary key: a changed value replaces the banked one, with its
+ * updated_at. Whole months per request (monthChunks), each request one
+ * statement — so a failure part-way never leaves a month half written, which
+ * would move its share without a sign.
+ */
 async function upsertObs(rows: ImportObsRow[]): Promise<void> {
   const now = new Date().toISOString();
-  for (let i = 0; i < rows.length; i += OBS_CHUNK) {
-    const chunk = rows.slice(i, i + OBS_CHUNK).map((r) => ({ ...r, updated_at: now }));
-    const { error } = await db().from("kb_import_obs").upsert(chunk, { onConflict: "source,reporter,partner,hs,period" });
+  for (const chunk of monthChunks(rows)) {
+    const { error } = await db().from("kb_import_obs").upsert(chunk.map((r) => ({ ...r, updated_at: now })), { onConflict: "source,reporter,partner,hs,period" });
     if (error) throw storeError("kb_import_obs upsert", error.message);
   }
 }

@@ -37,7 +37,9 @@ import type { Period } from "./tradePeriods";
  * partner, hs, period). For every month a file publishes, the writer compares
  * the file with the bank and upserts only what differs: a new or changed
  * value, and a 0 for a banked origin the file no longer lists for that month
- * (a re-statement to nothing). An unchanged re-read writes nothing.
+ * (a re-statement to nothing). An unchanged re-read writes nothing. A month's
+ * writes travel together, in one upsert (`monthChunks`), so a run that fails
+ * part-way leaves each month as it was or as the file has it — never half.
  *
  * RESUMABLE. Each banked Japanese file is named in its run row as
  * "year:statInfId@update-date"; a later run that finds the same file in the
@@ -196,8 +198,42 @@ export function planImportWrites(
     const [partner, period] = key.split("|");
     rows.push({ ...base, partner, period, value: 0 });
   }
-  rows.sort((a, b) => a.partner.localeCompare(b.partner) || a.period.localeCompare(b.period));
+  rows.sort((a, b) => a.period.localeCompare(b.period) || a.partner.localeCompare(b.partner));
   return { rows, unchanged };
+}
+
+/** Rows per upsert request — a ceiling a month never breaks (see `monthChunks`). */
+export const OBS_WRITE_ROWS = 500;
+
+/**
+ * The upsert requests for a set of writes: WHOLE MONTHS packed into each, oldest
+ * first, up to `max` rows. A month (one source, reporter and period: its
+ * origins, its zeros, and the EU's EXT_EU27_2020 total) is never split across
+ * two requests, and each request is one atomic statement in PostgREST, so a
+ * failed request leaves its months exactly as they were. A month larger than
+ * `max` goes alone, whole — none is near it: the EU-27 has ~145 rows a month,
+ * Japan ~51.
+ */
+export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportObsRow[][] {
+  const months = new Map<string, ImportObsRow[]>();
+  for (const r of rows) {
+    const key = `${r.period}|${r.source}|${r.reporter}`;
+    const m = months.get(key);
+    if (m) m.push(r);
+    else months.set(key, [r]);
+  }
+  const chunks: ImportObsRow[][] = [];
+  let open: ImportObsRow[] = [];
+  for (const key of [...months.keys()].sort()) {
+    const m = months.get(key)!;
+    if (open.length && open.length + m.length > max) {
+      chunks.push(open);
+      open = [];
+    }
+    open.push(...m);
+  }
+  if (open.length) chunks.push(open);
+  return chunks;
 }
 
 type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "error" | "throttled" | "capped";

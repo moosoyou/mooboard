@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * The import store's "do the tables exist" probe, run through the REAL
- * supabase-js client against a stand-in for PostgREST's HTTP answers — the
- * cron's 200 'not_configured' rests on it, and a mocked probe cannot see how
- * the client reads an answer.
+ * The import store's "do the tables exist" probe, and its writer, run through
+ * the REAL supabase-js client against a stand-in for PostgREST's HTTP answers —
+ * the cron's 200 'not_configured' rests on the probe, and a mocked probe cannot
+ * see how the client reads an answer.
  *
  * The case that mattered: PostgREST answers a missing table with a 404 and a
  * PGRST205 body; a HEAD answer carries no body, and supabase-js turns a 404
@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => ({
   configured: true,
   answer: (_table: string, _method: string): { status: number; body?: string } => ({ status: 200, body: "[]" }),
   requests: [] as { table: string; method: string }[],
+  /** Each write's rows, as sent. */
+  bodies: [] as { partner: string; period: string }[][],
 }));
 
 vi.mock("@/lib/biopharma/supabaseClient", () => ({
@@ -30,6 +32,7 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
               const table = url.pathname.split("/").pop()!;
               const method = init?.method ?? "GET";
               fake.requests.push({ table, method });
+              if (method === "POST") fake.bodies.push(JSON.parse(String(init?.body)));
               const a = fake.answer(table, method);
               // A HEAD answer never has a body, as on the wire.
               return new Response(method === "HEAD" ? null : (a.body ?? null), { status: a.status, headers: { "content-type": "application/json" } });
@@ -39,7 +42,7 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
       : null,
 }));
 
-const { importTablesReady } = await import("../importStore.supabase");
+const { importTablesReady, supabaseImportStore } = await import("../importStore.supabase");
 
 const PGRST205 = (table: string) =>
   JSON.stringify({ code: "PGRST205", details: null, hint: null, message: `Could not find the table 'public.${table}' in the schema cache` });
@@ -47,6 +50,7 @@ const PGRST205 = (table: string) =>
 beforeEach(() => {
   fake.configured = true;
   fake.requests = [];
+  fake.bodies = [];
   fake.answer = () => ({ status: 200, body: "[]" });
 });
 
@@ -99,5 +103,31 @@ describe("importTablesReady", () => {
       fake.answer = () => a;
       await expect(importTablesReady(), `HTTP ${a.status}`).rejects.toThrow(/kb_import_obs probe failed/);
     }
+  });
+});
+
+describe("upsertObs", () => {
+  it("writes whole months per request, so a request that fails leaves no month half written", async () => {
+    // Three EU months of 200 rows, in the planner's old partner-first order: 500-row slices would have cut Mar 2026 in two.
+    const rows = ["2026-01", "2026-02", "2026-03"]
+      .flatMap((period) =>
+        Array.from({ length: 200 }, (_, k) => ({
+          source: "comext" as const,
+          reporter: "EU27" as const,
+          partner: k === 0 ? "EXT_EU27_2020" : `P${String(k).padStart(3, "0")}`,
+          hs: "3304" as const,
+          period,
+          value: 1,
+          currency: "EUR" as const,
+        })),
+      )
+      .sort((a, b) => a.partner.localeCompare(b.partner) || a.period.localeCompare(b.period));
+    let posts = 0;
+    fake.answer = (_t, method) => (method === "POST" && ++posts === 2 ? { status: 500, body: JSON.stringify({ code: "XX000", message: "the second write failed" }) } : { status: 201, body: "" });
+    await expect(supabaseImportStore.upsertObs(rows)).rejects.toThrow(/kb_import_obs upsert failed: the second write failed/);
+    const months = fake.bodies.map((b) => [...new Set(b.map((r) => r.period))].join(",") + ` ${b.length}`);
+    // Jan and Feb went whole, in one statement; Mar went whole in the one that failed — never part of a month in each.
+    expect(months).toEqual(["2026-01,2026-02 400", "2026-03 200"]);
+    for (const b of fake.bodies) expect(b.filter((r) => r.partner === "EXT_EU27_2020")).toHaveLength(new Set(b.map((r) => r.period)).size);
   });
 });

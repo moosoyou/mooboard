@@ -1,4 +1,4 @@
-import { COMEXT_EXTRA, COMEXT_UK_SPLIT, comextBanked } from "./importCodes";
+import { COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, comextBanked } from "./importCodes";
 import { makePeriod, type Period } from "./tradePeriods";
 
 /**
@@ -235,13 +235,6 @@ export function comextUrl(startPeriod: Period = COMEXT_FROM): string {
 }
 
 const COMEXT_HEADER = ["DATAFLOW", "LAST UPDATE", "freq", "reporter", "partner", "product", "flow", "indicators", "TIME_PERIOD", "OBS_VALUE"];
-
-/**
- * Relative tolerance for "the parts add up to EXT_EU27_2020". Every month of the
- * 2026-10-07 answer matched to the euro; a hundredth of a percent leaves room
- * for rounding in a re-statement and none for a code that moved.
- */
-export const COMEXT_SUM_TOLERANCE = 1e-4;
 
 /**
  * Parse the Comext answer (SDMX-CSV 1.0). Keeps extra-EU partners only

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMEXT_FIXTURE, estatFixtureName, readImportFixture } from "../fixtures/importFixture";
-import { failureReason, planImportWrites, runImportRefresh, scheduledJpYears, yearsStatus, type FetchAnswer, type ImportObsRow, type ImportRunRow, type ImportStore } from "../importRefresh";
+import { OBS_WRITE_ROWS, failureReason, monthChunks, planImportWrites, runImportRefresh, scheduledJpYears, yearsStatus, type FetchAnswer, type ImportObsRow, type ImportRunRow, type ImportStore } from "../importRefresh";
 import { IMPORT_CALL_GAP_MS, IMPORT_USER_AGENT, comextUrl, estatFileUrl, estatListingUrl } from "../importSource";
 
 /**
@@ -302,11 +302,59 @@ describe("planImportWrites", () => {
       ],
     );
     expect(plan.unchanged).toBe(1);
+    // Month first, so a month's writes sit together.
     expect(plan.rows.map((r) => [r.partner, r.period, r.value])).toEqual([
-      ["105", "2026-02", 3],
       ["210", "2026-01", 7],
+      ["105", "2026-02", 3],
       ["304", "2026-02", 0],
     ]);
+  });
+});
+
+describe("monthChunks", () => {
+  const row = (reporter: "JP" | "EU27", period: string, partner: string): ImportObsRow => ({
+    source: reporter === "JP" ? "estat" : "comext",
+    reporter,
+    partner,
+    hs: "3304",
+    period,
+    value: 1,
+    currency: reporter === "JP" ? "JPY" : "EUR",
+  });
+  /** A month of `n` rows: the EU's carries its EXT_EU27_2020 total among them. */
+  const month = (reporter: "JP" | "EU27", period: string, n: number) =>
+    Array.from({ length: n }, (_, k) => row(reporter, period, reporter === "EU27" && k === 0 ? "EXT_EU27_2020" : `P${String(k).padStart(3, "0")}`));
+  const periodsOf = (chunk: ImportObsRow[]) => new Set(chunk.map((r) => `${r.reporter}|${r.period}`));
+
+  it("never splits a month across two requests, whatever the order the rows come in", () => {
+    // 67 EU months of 145 rows (Jan 2021 to Jul 2026) and 20 Japanese months of 51, shuffled partner-first.
+    const eu = Array.from({ length: 67 }, (_, k) => month("EU27", `${2021 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`, 145)).flat();
+    const jp = Array.from({ length: 20 }, (_, k) => month("JP", `${2025 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`, 51)).flat();
+    const rows = [...eu, ...jp].sort((a, b) => a.partner.localeCompare(b.partner) || a.period.localeCompare(b.period));
+    const chunks = monthChunks(rows);
+    const seen = new Map<string, number>();
+    chunks.forEach((c, i) => {
+      expect(c.length, `request ${i}`).toBeLessThanOrEqual(OBS_WRITE_ROWS);
+      for (const m of periodsOf(c)) {
+        expect(seen.has(m), `${m} split across requests ${seen.get(m)} and ${i}`).toBe(false);
+        seen.set(m, i);
+      }
+    });
+    expect(seen.size).toBe(87);
+    // Every row is written once, and each EU month's total travels with its origins.
+    expect(chunks.flat()).toHaveLength(rows.length);
+    for (const c of chunks) for (const m of periodsOf(c)) if (m.startsWith("EU27")) expect(c.filter((r) => `${r.reporter}|${r.period}` === m)).toHaveLength(145);
+    // Oldest month first.
+    const firsts = chunks.map((c) => c[0].period);
+    expect([...firsts].sort()).toEqual(firsts);
+    // Whole months packed, not one month per request: 3 EU months (435 rows) fit in 500, 4 do not.
+    expect(chunks[0]).toHaveLength(435);
+  });
+
+  it("sends a month larger than the ceiling alone and whole, never split", () => {
+    const rows = [...month("EU27", "2026-01", 3), ...month("EU27", "2026-02", 7), ...month("EU27", "2026-03", 2)];
+    expect(monthChunks(rows, 5).map((c) => [...periodsOf(c)].join(",") + ` ${c.length}`)).toEqual(["EU27|2026-01 3", "EU27|2026-02 7", "EU27|2026-03 2"]);
+    expect(monthChunks([], 5)).toEqual([]);
   });
 });
 
