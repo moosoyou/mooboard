@@ -20,15 +20,28 @@ import { addMonths, makePeriod, periodMonth, periodYear, type Period } from "./t
  *
  * SOURCES. Festival days are the lunar-calendar dates (lunar 1/1 and 8/15; the
  * Korea Astronomy and Space Science Institute publishes them each year in its
- * 월력요항). All 28 were checked on 2026-09-29 against the festival-date table
- * in Wikipedia's "Public holidays in South Korea" (2014-2027) and agree. The
- * span is the day before,
+ * 월력요항). All 52, 2002-2027, were read on 2026-10-09 from KASI's own
+ * lunar-to-solar conversion (astro.kasi.re.kr/life/lunc, the 평 — non-leap —
+ * month) and recomputed independently from the sky: the KST date of the new
+ * moon opening the lunar month that holds the sun's 330° term (month 1) or
+ * the autumn equinox (month 8; Chuseok is its 15th day), by Meeus' algorithms
+ * on VSOP87 (the astronomia package; the script is kept out of the repo). The
+ * two agree on every date. The 2014-2027 rows were also checked on 2026-09-29
+ * against the festival-date table in Wikipedia's "Public holidays in South
+ * Korea" and agree. The span is the day before,
  * the day and the day after (관공서의 공휴일에 관한 규정 art. 2). Substitute
  * days follow art. 3 (from Chuseok 2014: a span overlapping a Sunday or
- * another public holiday adds the next working day); temporary holidays
- * (임시공휴일) are the government's own designations. 2026 and 2027 are
- * verified day by day against KRX's published closure list
+ * another public holiday adds the next working day; there were none from 1991
+ * until the rule took effect on 5 Nov 2013); temporary holidays (임시공휴일)
+ * are the government's own designations — from 2002 to 2013 the only one was
+ * 1 Jul 2002, next to no festival (Korean Wikipedia, 대한민국의 공휴일). 2026
+ * and 2027 are verified day by day against KRX's published closure list
  * (scripts/exchange-closures.mjs) by the test suite.
+ *
+ * WORKING DAYS ARE MONDAY TO FRIDAY THROUGHOUT. Before the five-day week
+ * (July 2005 for government offices, phased in for firms from 2004 to 2011)
+ * a Saturday was also a working morning, so a festival Saturday before then
+ * cost a half day that is not counted here.
  *
  * The `date-holidays` package was tried as a source and rejected: it places
  * Seollal's span one day late in several years (2015, 2026) and lists no
@@ -50,6 +63,30 @@ export interface FestivalYear {
 }
 
 export const FESTIVALS: FestivalYear[] = [
+  { festival: "Seollal", day: "2002-02-12" },
+  { festival: "Chuseok", day: "2002-09-21" },
+  { festival: "Seollal", day: "2003-02-01" },
+  { festival: "Chuseok", day: "2003-09-11" },
+  { festival: "Seollal", day: "2004-01-22" },
+  { festival: "Chuseok", day: "2004-09-28" },
+  { festival: "Seollal", day: "2005-02-09" },
+  { festival: "Chuseok", day: "2005-09-18" },
+  { festival: "Seollal", day: "2006-01-29" },
+  { festival: "Chuseok", day: "2006-10-06" },
+  { festival: "Seollal", day: "2007-02-18" },
+  { festival: "Chuseok", day: "2007-09-25" },
+  { festival: "Seollal", day: "2008-02-07" },
+  { festival: "Chuseok", day: "2008-09-14" },
+  { festival: "Seollal", day: "2009-01-26" },
+  { festival: "Chuseok", day: "2009-10-03" },
+  { festival: "Seollal", day: "2010-02-14" },
+  { festival: "Chuseok", day: "2010-09-22" },
+  { festival: "Seollal", day: "2011-02-03" },
+  { festival: "Chuseok", day: "2011-09-12" },
+  { festival: "Seollal", day: "2012-01-23" },
+  { festival: "Chuseok", day: "2012-09-30" },
+  { festival: "Seollal", day: "2013-02-10" },
+  { festival: "Chuseok", day: "2013-09-19" },
   { festival: "Seollal", day: "2014-01-31" },
   { festival: "Chuseok", day: "2014-09-08", substitute: ["2014-09-10"] },
   { festival: "Seollal", day: "2015-02-19" },
@@ -84,7 +121,7 @@ export const FESTIVALS: FestivalYear[] = [
 
 /** First and last year the table covers. Outside it, no month is flagged —
  *  and the flag says nothing rather than guessing. */
-export const CALENDAR_YEARS = { from: 2014, to: 2027 } as const;
+export const CALENDAR_YEARS = { from: 2002, to: 2027 } as const;
 
 /**
  * Fixed-date public holidays that can fall inside a festival span. A day that
@@ -216,6 +253,16 @@ export function calendarShift(end: Period, len = 1): CalendarShift | null {
     };
   }
   return best;
+}
+
+/**
+ * Whether calendarShift can answer for a window of `len` months ending at
+ * `end`: every month of it and of the same window a year earlier lies in the
+ * declared years. Outside them a null from calendarShift means "not known",
+ * not "not shifted" — a ranking that must skip shifted windows skips these too.
+ */
+export function calendarDeclared(end: Period, len = 1): boolean {
+  return periodYear(addMonths(end, -(len - 1) - 12)) >= CALENDAR_YEARS.from && periodYear(end) <= CALENDAR_YEARS.to;
 }
 
 function monthName(p: Period): string {

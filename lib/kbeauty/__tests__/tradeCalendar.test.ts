@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXCHANGE_CLOSURES } from "../../../scripts/exchange-closures.mjs";
-import { CALENDAR_YEARS, FESTIVALS, calendarShift, festivalDaysOff, festivalWorkdays, festivalWorkdaysOff } from "../tradeCalendar";
+import { CALENDAR_YEARS, FESTIVALS, calendarDeclared, calendarShift, festivalDaysOff, festivalWorkdays, festivalWorkdaysOff } from "../tradeCalendar";
 import {
   addMonths,
   expectedLatest,
@@ -70,6 +70,17 @@ describe("the declared Seollal / Chuseok table", () => {
     }
   });
 
+  it("reaches back to 2002, the long run's first year, with no substitute or temporary day before Chuseok 2014", () => {
+    // From 1991 to the rule of 5 Nov 2013 there were no substitute holidays, and
+    // the one temporary holiday of 2002-2013 (1 Jul 2002) was next to no festival.
+    expect(CALENDAR_YEARS.from).toBe(2002);
+    const early = FESTIVALS.filter((f) => f.day < "2014-09-01");
+    expect(early).toHaveLength(25); // 2002-2013, and Seollal 2014
+    for (const f of early) expect([f.substitute, f.temporary], f.day).toEqual([undefined, undefined]);
+    // Chuseok 2009 fell on National Foundation Day (Sat 3 Oct): Fri 2 Oct was the one working day it took.
+    expect(festivalWorkdaysOff(FESTIVALS.find((f) => f.day === "2009-10-03")!)).toEqual(["2009-10-02"]);
+  });
+
   it("does not count a day that was a holiday anyway (Chuseok eve 2017 was National Foundation Day)", () => {
     const c2017 = FESTIVALS.find((f) => f.day === "2017-10-04")!;
     expect(festivalDaysOff(c2017)).toContain("2017-10-03");
@@ -83,7 +94,8 @@ describe("calendar-shift flags", () => {
     expect(festivalWorkdays("2026-09")).toEqual({ Seollal: 0, Chuseok: 2 }); // Thu 24, Fri 25
     expect(festivalWorkdays("2025-10")).toEqual({ Seollal: 0, Chuseok: 3 }); // Mon 6 - Wed 8
     expect(festivalWorkdays("2025-01")).toEqual({ Seollal: 4, Chuseok: 0 }); // 27 (temporary) - 30
-    expect(festivalWorkdays("2013-09")).toBeNull();
+    expect(festivalWorkdays("2013-09")).toEqual({ Seollal: 0, Chuseok: 3 }); // Wed 18 - Fri 20
+    expect(festivalWorkdays("2001-09")).toBeNull();
   });
 
   it("flags both months when a festival changes month, with the direction", () => {
@@ -131,7 +143,16 @@ describe("calendar-shift flags", () => {
 
   it("says nothing outside the declared years rather than guessing", () => {
     expect(calendarShift("2028-09")).toBeNull();
-    expect(calendarShift("2014-09")).toBeNull(); // its comparator, 2013, is not declared
+    expect(calendarShift("2002-09")).toBeNull(); // its comparator, 2001, is not declared
+  });
+
+  it("says when its null means 'not known' rather than 'not shifted'", () => {
+    expect(calendarDeclared("2003-03", 3)).toBe(true); // Jan-Mar 2003 against Jan-Mar 2002
+    expect(calendarDeclared("2002-12", 3)).toBe(false); // the comparator is 2001
+    expect(calendarDeclared("2027-12", 3)).toBe(true);
+    expect(calendarDeclared("2028-01", 3)).toBe(false);
+    // Seollal 2004 took Wed 21 - Fri 23 Jan; 2003's took Fri 31 Jan and a weekend: January gained two working days.
+    expect(calendarShift("2004-01")).toMatchObject({ festival: "Seollal", workdays: 3, priorWorkdays: 1 });
   });
 });
 
