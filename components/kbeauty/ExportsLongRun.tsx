@@ -65,10 +65,11 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  * toggle never refetches.
  *
  * One clause reads months, not years: on All cosmetics, United States vs
- * China says which of the two is the largest of the ten destinations on
- * 12-month totals to the newest month, and since when (lib/kbeauty/
+ * China says which of the two has been the largest of the ten destinations in
+ * every 12-month total from which window to the newest (lib/kbeauty/
  * tradeRecords.ts, folded here from this view's own payload — the same fold
- * the record line's route runs).
+ * the record line's route runs). Whom it passed is left to the header when
+ * it is the chart's other line.
  */
 
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
@@ -108,10 +109,11 @@ function Board({ data }: { data: LongRunPayload }) {
   const view = useMemo(() => longRunView(data, basisKey), [data, basisKey]);
   const lede = useMemo(() => (view ? longRunLede(view.basis, view.periods, data.destinations) : null), [view, data.destinations]);
   const notes = useMemo(() => (view ? notesOnAxis(data.notes, view.periods) : []), [view, data.notes]);
-  // "On 12-month totals to Aug 2026, the United States has been the largest destination since …" — US or China only.
+  // "The United States has been the largest destination in every 12-month total from the one to Oct 2025
+  // to the one to Aug 2026." — US or China only; "when it passed China" is the header's, on calendar years.
   const largest = useMemo(() => {
     const r = recordsOf(data);
-    return r?.largest && (r.largest.key === "US" || r.largest.key === "CN") ? largestText(r.largest, r.end) : null;
+    return r?.largest && (r.largest.key === "US" || r.largest.key === "CN") ? largestText(r.largest, r.end, ["US", "CN"]) : null;
   }, [data]);
 
   if (!view || !lede) {
@@ -513,7 +515,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
   );
 }
 
-/** `largest`: which of the two is the largest of the ten on 12-month totals, to the newest month (All cosmetics only) — one clause under the title. */
+/** `largest`: which of the two has been the largest of the ten on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
 function UsVsChina({
   us,
   cn,

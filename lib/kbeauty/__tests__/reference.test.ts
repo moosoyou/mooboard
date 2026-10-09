@@ -737,38 +737,47 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     expect(DERIVED_SIGNALS.measures).toContain(RECORDS_RULE);
     expect(everywhere.split(RECORDS_RULE)).toHaveLength(2);
     for (const s of [
-      "In the record since 2002: on the All cosmetics basis, for World and each destination,",
+      "The record line (\"Since 2002, to <month>: …\", under the Monthly lede): on the All cosmetics basis, for World and each destination,",
       "every 12-month window from Jan–Dec 2002",
-      "the 3-month YoY against every one from Jan–Mar 2003",
+      "the 3-month YoY against every one from Jan–Mar 2003; a window is named by its last month.",
       "when it holds one of the two lettered single-month entries to China (for World and China)",
-      "averages under $1mn a month or the window is calendar-shifted",
+      // Calendar-shifted windows are skipped for a 12-month total too — which only one ending in January or September can be.
+      "when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks it; a 12-month window can be only when it ends in January or September, holding that festival twice or not at all;",
+      "working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted;",
+      "where the festival dates, 2002–2027, do not reach the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $1mn a month.",
       "only when it is 24 months or more back",
       "Before 2020 the board's totals run above the most-cited ones",
-      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"highest since\", \"below its peak\" or \"the first time since\" names such a window.",
+      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"last this high in\", \"below its peak\" or \"before that\" names such a window.",
       // Every clause the line can print is defined here: a record, and one that starts later than the history.
-      "A record is above every earlier window that counts; where a series' first window that counts comes later than the history's first, a record says so (\"ranked from <month>\").",
-      // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is no "since".
-      "\"Highest (lowest) since <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
+      "A record — \"a record\" for a 12-month total, \"above (below) every earlier one\" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches (\"back to <month>\").",
+      // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is none.
+      "\"Last this high (low) in <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
       // What ends a run.
       "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
-      // The largest destination is read from 2020 only, so it never names a pre-2020 window either.
-      "The largest destination is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on, and is named only from the month it passed another among them; Rest of world is never one.",
+      // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
+      "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {
       expect(RECORDS_RULE, s).toContain(s);
     }
-    // No cycle words: "peak" only as "below its … peak".
-    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover/i);
+    // No cycle words: "peak" only as "below its … peak"; no "ranked from" jargon; "highest" only as the highest window.
+    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover|ranked from/i);
     expect(RECORDS_RULE.replace(/below its (<month> )?peak/g, "")).not.toMatch(/peak/i);
+    expect(RECORDS_RULE.replace(/its highest window/g, "")).not.toMatch(/highest/i);
     expect(DERIVED_SIGNALS.feeds).toContain(
       "the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China",
     );
-    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
-      "In the record since 2002: a 12-month total that is not a record and whose highest window starts before Jan 2020 has no clause; a 3-month YoY that is calendar-shifted, or whose latest window at least as high (or as low) is under 24 months back, is not ranked; a run under 12 months is not named;",
-    );
-    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
-      "The line is shown on the All cosmetics basis only, and only when its readings end at the Monthly view's month; a destination's line sits only under a grid window ending at that month.",
-    );
-    expect(all).not.toMatch(/latest match/);
+    // What it leaves out, worded as the code decides it (tradeRecords.ts levelReading, growthReading, tradeRecords' atRecord).
+    const leaves = DERIVED_SIGNALS.leavesOut.join(" ");
+    for (const s of [
+      "The record line: a 12-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before Jan 2020, and the latest window at least as high is under 24 months back or also starts before Jan 2020;",
+      "a 3-month YoY is not ranked when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under 24 months back;",
+      "a run under 12 months is not named; the count of destinations at a record is left out unless every destination's 12-month total to the newest month counts.",
+      "The line is shown on the All cosmetics basis only, and only when its readings end at the Monthly view's month; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month.",
+      "The largest destination is left out when its run reaches back to the first window read (the one to Dec 2020) or the window just before it is not read: there is then no window it began in.",
+    ]) {
+      expect(leaves, s).toContain(s);
+    }
+    expect(all).not.toMatch(/latest match|In the record since/);
   });
 
   it("says what the entry never does in words that agree with the record line: no composite figure, no estimate, a record only against its own series", () => {

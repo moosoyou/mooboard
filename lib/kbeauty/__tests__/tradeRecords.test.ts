@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { windowSum, type CellSeries, type DestinationInfo } from "../trade";
+import { gridWindow, windowSum, type CellSeries, type DestinationInfo } from "../trade";
 import { calendarShift } from "../tradeCalendar";
 import type { LongRunBasis } from "../tradeLongRun";
 import type { TradeNote } from "../tradeNotes";
@@ -13,11 +13,13 @@ import {
   SINCE_MIN_MONTHS,
   largestText,
   levelClause,
+  levelReading,
   rankedWindows,
   recordsLine,
   seriesClauses,
   seriesLine,
   tradeRecords,
+  windowLine,
   type TradeRecords,
 } from "../tradeRecords";
 
@@ -63,18 +65,24 @@ function upTo(end: Period): TradeRecords {
   return tradeRecords(basisOf(FIXTURE, cut), FIXTURE.periods.slice(0, n), FIXTURE.notes, destinations)!;
 }
 
-describe("in the record since 2002 — today's readings (to Aug 2026)", () => {
+describe("the record line, since 2002 — today's readings (to Aug 2026)", () => {
   it("reads to the newest month the route serves", () => {
     expect(FIXTURE.periods[0]).toBe("2002-01");
     expect(records.end).toBe("2026-08");
   });
 
-  it("World: the 12-month total $13.71bn is a record — over every window from Jan–Dec 2002", () => {
+  it("World: the 12-month total $13.71bn is a record — over every window from Jan–Dec 2002, the calendar-shifted ones skipped or not", () => {
+    expect(calendarShift("2026-08", 12)).toBeNull(); // Sep 2025 - Aug 2026 holds both months of each festival's pair
     expect(records.world.level).toMatchObject({ record: true, rankedFrom: null, since: null, peak: null });
     expect(levelClause(records.world.level!)).toBe("12-month total $13.71bn, a record");
+    // Skipping the calendar-shifted benchmarks changes nothing here: it is above every window, shifted ones included.
+    const w = rankedWindows(withKg(FIXTURE.world), FIXTURE.periods, FIXTURE.periods.length - 1, entryIdx("WORLD"));
+    const before = w.sizes.filter((x) => x.period < "2026-08");
+    expect(before.length).toBeGreaterThan(w.levels.length - 1);
+    expect(Math.max(...before.map((x) => x.value))).toBeLessThan(records.world.level!.value);
   });
 
-  it("World: the 3-month YoY, +43.3%, is the highest since Jul 2018 — Aug 2026 is not calendar-shifted, so it is ranked", () => {
+  it("World: the 3-month YoY, +43.3%, was last this high in Jul 2018 — Aug 2026 is not calendar-shifted, so it is ranked", () => {
     expect(calendarShift("2026-08", 3)).toBeNull(); // Jun-Aug holds no festival month
     expect(records.world.growth!.pct).toBeCloseTo(0.433, 3);
     expect(records.world.growth!.rank).toEqual({ kind: "high", since: "2018-07", rankedFrom: null });
@@ -90,11 +98,11 @@ describe("in the record since 2002 — today's readings (to Aug 2026)", () => {
     expect(records.world.run).toEqual({ months: 38, from: "2023-07" });
   });
 
-  it("China: 59% below its Nov 2021 peak, and its 3-month YoY the highest since Nov 2021", () => {
+  it("China: 59% below its Nov 2021 peak, and its 3-month YoY last this high in Nov 2021", () => {
     const cn = dest(records, "CN");
     expect(cn.level).toMatchObject({ record: false, since: null, peak: { period: "2021-11" } });
     expect(cn.level!.peak!.below).toBeCloseTo(0.593, 3);
-    expect(seriesClauses(cn)).toEqual(["12-month total $1.99bn, 59% below its Nov 2021 peak", "3-month YoY +17.8%, the highest since Nov 2021"]);
+    expect(seriesClauses(cn)).toEqual(["12-month total $1.99bn, 59% below its Nov 2021 peak", "3-month YoY +17.8%, last this high in Nov 2021"]);
   });
 
   it("8 of 11 destinations are at a record 12-month total — all but China, Hong Kong and Taiwan", () => {
@@ -102,9 +110,27 @@ describe("in the record since 2002 — today's readings (to Aug 2026)", () => {
     expect(records.destinations.filter((d) => !d.level!.record).map((d) => d.key)).toEqual(["CN", "HK", "TW"]);
   });
 
-  it("the United States: the largest destination on 12-month totals to Aug 2026 since Oct 2025, passing China — no earlier time named", () => {
+  it("the United States: the largest destination in every 12-month total from the one to Oct 2025 to the one to Aug 2026, passing China — no earlier time named", () => {
     expect(records.largest).toEqual({ key: "US", label: "United States", since: "2025-10", passed: { key: "CN", label: "China" }, before: null });
-    expect(largestText(records.largest!, records.end)).toBe("On 12-month totals to Aug 2026, the United States has been the largest destination since Oct 2025, passing China.");
+    expect(largestText(records.largest!, records.end)).toBe(
+      "The United States has been the largest destination in every 12-month total from the one to Oct 2025, when it passed China, to the one to Aug 2026.",
+    );
+    // Under United States vs China, whose header already says "United States passed China in 2025", China is not named twice.
+    expect(largestText(records.largest!, records.end, ["US", "CN"])).toBe(
+      "The United States has been the largest destination in every 12-month total from the one to Oct 2025 to the one to Aug 2026.",
+    );
+    // "Every": the run is unbroken — the calendar-shifted windows to Jan 2026 (Seollal) and Sep 2025 (Chuseok) are read
+    // for it, since a shift moves no destination past another in one window. China led the one to Sep 2025.
+    const usw = rankedWindows(withKg(FIXTURE.destinations.US), FIXTURE.periods, FIXTURE.periods.length - 1, []);
+    const cnw = rankedWindows(withKg(FIXTURE.destinations.CN), FIXTURE.periods, FIXTURE.periods.length - 1, entryIdx("CN"));
+    for (const p of ["2025-09", "2026-01"]) {
+      expect(calendarShift(p, 12), p).not.toBeNull();
+      expect(usw.levels.some((x) => x.period === p)).toBe(false);
+      expect(usw.sizes.some((x) => x.period === p)).toBe(true);
+    }
+    const at = (w: typeof usw, p: string) => w.sizes.find((x) => x.period === p)!.value;
+    expect(at(cnw, "2025-09")).toBeGreaterThan(at(usw, "2025-09"));
+    expect(at(usw, "2026-01")).toBeGreaterThan(at(cnw, "2026-01"));
     // On the board's own totals it was last larger in the window to Apr 2004 — by 1.1%, and by 0.1-5.4%
     // from Jul 2003: soap lines the cited totals leave out are in both, so that order is not established
     // and, as a window before 2020, never named.
@@ -112,30 +138,56 @@ describe("in the record since 2002 — today's readings (to Aug 2026)", () => {
     const us = windowSum(withKg(FIXTURE.destinations.US), end, 12).value!;
     const cn = windowSum(withKg(FIXTURE.destinations.CN), end, 12).value!;
     expect(us / cn - 1).toBeCloseTo(0.011, 3);
-    expect(largestText(records.largest!, records.end)).not.toMatch(/2004|first time/);
+    expect(largestText(records.largest!, records.end)).not.toMatch(/2004|before that/);
   });
 
-  it("says it in one line, tied to the data month, with the records as one count — a record 12-month total, never a '12-month record'", () => {
-    expect(recordsLine(records)).toBe(
-      "In the record since 2002, to Aug 2026: World 12-month total $13.71bn, a record; 3-month YoY +43.3%, the highest since Jul 2018, above zero for 38 months in a row; 8 of 11 destinations at a record 12-month total.",
+  it("says it in one line, tied to the data month, with the records as one count — 'record' once, never a '12-month record', never 'highest'", () => {
+    const line = recordsLine(records)!;
+    expect(line).toBe(
+      "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 8 of 11 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row.",
     );
-    expect(recordsLine(records)).not.toMatch(/12-month (record|high)/);
+    expect(line).not.toMatch(/12-month (record|high)/);
+    expect(line.match(/record/g)).toHaveLength(1);
+    // The Overview tile prints this line under its "Highest 3-month YoY" (the fastest destination): no second sense of "highest".
+    expect(line).not.toMatch(/highest/i);
+  });
+
+  it("states the count as its own clause when World's total is not a record", () => {
+    const r: TradeRecords = { ...records, world: { ...records.world, level: { value: 1.3e10, record: false, rankedFrom: null, since: null, peak: { period: "2026-06", value: 1.32e10, below: 0.015 } } } };
+    expect(recordsLine(r)).toBe(
+      "Since 2002, to Aug 2026: World 12-month total $13.00bn, 1.5% below its Jun 2026 peak; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row; 8 of 11 destinations at a record 12-month total.",
+    );
+    expect(recordsLine({ ...records, atRecord: { count: 0, of: 11 } })).toMatch(/^Since 2002, to Aug 2026: World 12-month total \$13\.71bn, a record, as for none of the 11 destinations; /);
   });
 
   it("gives a destination its own line, tied to the month — the grid tooltip's and the picked panel's", () => {
-    expect(seriesLine(records, "CN")).toBe("In the record since 2002, to Aug 2026: 12-month total $1.99bn, 59% below its Nov 2021 peak; 3-month YoY +17.8%, the highest since Nov 2021.");
+    expect(seriesLine(records, "CN")).toBe("Since 2002, to Aug 2026: 12-month total $1.99bn, 59% below its Nov 2021 peak; 3-month YoY +17.8%, last this high in Nov 2021.");
     expect(seriesLine(records, "WORLD")).toBe(
-      "In the record since 2002, to Aug 2026: 12-month total $13.71bn, a record; 3-month YoY +43.3%, the highest since Jul 2018, above zero for 38 months in a row.",
+      "Since 2002, to Aug 2026: 12-month total $13.71bn, a record; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row.",
     );
     expect(seriesLine(records, "HK")).toBeNull();
+    for (const d of destinations) expect((seriesLine(records, d.key) ?? "").match(/record/g)?.length ?? 0, d.key).toBeLessThanOrEqual(1);
   });
 
-  it("the United Kingdom: a record-high 3-month YoY says its ranking starts in Jun 2013, not 2002 — a small base before", () => {
+  it("puts a destination's line only under a grid window ending at the readings' month — Monthly, not Quarterly (Q2 2026) or Annual (2025)", () => {
+    const world = withKg(FIXTURE.world);
+    const end = (view: "monthly" | "quarterly" | "annual") => FIXTURE.periods[gridWindow(world, FIXTURE.periods, view)!.end];
+    expect([end("monthly"), end("quarterly"), end("annual")]).toEqual(["2026-08", "2026-06", "2025-12"]);
+    expect(windowLine(records, end("monthly"), "CN")).toBe(seriesLine(records, "CN"));
+    expect(windowLine(records, end("quarterly"), "CN")).toBeNull();
+    expect(windowLine(records, end("annual"), "CN")).toBeNull();
+    expect(windowLine(null, end("monthly"), "CN")).toBeNull();
+    expect(windowLine(records, null, "CN")).toBeNull();
+    // A quarter that closes at the readings' month carries it: Q3 2026 once Sep 2026 is the newest month.
+    expect(windowLine({ ...records, end: "2026-09" }, "2026-09", "CN")).toMatch(/^Since 2002, to Sep 2026: /);
+  });
+
+  it("the United Kingdom: a 3-month YoY above every earlier one says how far back that reaches — Jun 2013, not 2002, a small base before", () => {
     const uk = dest(records, "UK");
     expect(uk.growth!.rank).toEqual({ kind: "high", since: null, rankedFrom: "2013-06" });
-    expect(seriesClauses(uk)[1]).toBe("3-month YoY +215.9%, a record high (ranked from Jun 2013), above zero for 48 months in a row");
+    expect(seriesClauses(uk)[1]).toBe("3-month YoY +215.9%, above every earlier one back to Jun 2013, above zero for 48 months in a row");
     // Rest of world's ranking reaches back to Jan–Mar 2003, so its record says nothing more.
-    expect(seriesClauses(dest(records, "ROW"))[1]).toBe("3-month YoY +105.0%, a record high, above zero for 73 months in a row");
+    expect(seriesClauses(dest(records, "ROW"))[1]).toBe("3-month YoY +105.0%, above every earlier one, above zero for 73 months in a row");
   });
 });
 
@@ -163,28 +215,57 @@ describe("the ranking rule", () => {
     expect(japan.growth.some((x) => x.period === "2011-02")).toBe(true);
   });
 
-  it("draws no 3-month superlative from a calendar-shifted month, and skips such months as benchmarks — the run counts them as printed", () => {
-    // Nov 2023–Jan 2024: Seollal took two working days in Jan 2023 and none in Jan 2024.
+  it("draws no superlative from a calendar-shifted window, 3 months or 12, and skips such windows as benchmarks — the run counts them as printed", () => {
+    // Nov 2023–Jan 2024: Seollal took two working days in Jan 2023 and none in Jan 2024. Feb 2023–Jan 2024 held
+    // no Seollal at all (2023's fell in January 2023, 2024's in February 2024); Feb 2022–Jan 2023 held two.
     expect(calendarShift("2024-01", 3)).toMatchObject({ festival: "Seollal" });
+    expect(calendarShift("2024-01", 12)).toMatchObject({ festival: "Seollal", workdays: 0, priorWorkdays: 4 });
     const jan = upTo("2024-01");
     expect(jan.world.growth!.pct).toBeCloseTo(0.33, 2);
     expect(jan.world.growth!.rank).toBeNull();
+    expect(jan.world.level).toBeNull();
+    expect(jan.atRecord).toBeNull();
     expect(jan.world.run).toEqual({ months: 7, from: "2023-07" });
-    // The 12-month reading stands: a whole year holds both months of each festival.
-    expect(levelClause(jan.world.level!)).toBe("12-month total $8.79bn, 4.3% below its Dec 2021 peak");
+    expect(recordsLine(jan)).toBeNull(); // a run under 12 months is not named either
+    // A month on, both windows count again.
+    expect(levelClause(upTo("2024-02").world.level!)).toBe("12-month total $8.86bn, last this high in Feb 2022");
     const w = rankedWindows(withKg(FIXTURE.world), FIXTURE.periods, FIXTURE.periods.length - 1, entryIdx("WORLD"));
     expect(w.growth.some((x) => x.period === "2024-01")).toBe(false);
+    // Every 12-month window skipped for the calendar since 2020 ends in January or September.
+    expect(w.sizes.filter((x) => x.period >= "2020-01" && !w.levels.includes(x)).map((x) => x.period)).toEqual([
+      "2020-01", "2021-01", "2021-09", "2022-01", "2022-09", "2024-01", "2024-09", "2025-01", "2025-09", "2026-01",
+    ]);
   });
 
-  it("on the Sep 2026 print (15 Oct), Jul–Sep is calendar-shifted: the line keeps the 12-month reading and the run, and ranks no 3-month YoY", () => {
+  it("skips a calendar-shifted 12-month window as a benchmark: one holding a festival twice cannot hold a record back", () => {
+    // Synthetic: $100mn a month; Feb 2024 and Jan 2025 each $60mn more — only Feb 2024–Jan 2025, which holds
+    // Seollal 2024 and 2025 (6 working days against none a year earlier), holds both — and the newest month $90mn more.
+    const periods = periodRange("2020-01", "2026-08");
+    const value = periods.map((p) => 1e8 + (p === "2024-02" || p === "2025-01" ? 6e7 : 0) + (p === "2026-08" ? 9e7 : 0));
+    const end = periods.length - 1;
+    const w = rankedWindows({ value, kg: [] }, periods, end, []);
+    expect(calendarShift("2025-01", 12)).toMatchObject({ festival: "Seollal", workdays: 6, priorWorkdays: 0 });
+    expect(w.sizes.reduce((m, x) => (x.value > m.value ? x : m)).period).toBe("2025-01"); // above the newest, and read for the largest destination…
+    expect(w.levels.some((x) => x.period === "2025-01")).toBe(false); // …but no benchmark
+    expect(levelReading(w, periods, end)).toMatchObject({ record: true });
+  });
+
+  it("on the Sep 2026 print (15 Oct), Jul–Sep and Oct 2025–Sep 2026 are calendar-shifted: the line keeps only the run, and the largest destination still reads", () => {
     // Synthetic: every series' Sep 2026 set at its Sep 2025 figure plus a third. Not a forecast — the shape of the line only.
     const periods = [...FIXTURE.periods, "2026-09"];
     const grow = (s: CellSeries): CellSeries => ({ ...s, value: [...s.value, Math.round(s.value[s.value.length - 12]! * 1.33)] });
     const r = tradeRecords(basisOf(FIXTURE, grow), periods, FIXTURE.notes, destinations)!;
     expect(calendarShift("2026-09", 3)).toMatchObject({ festival: "Chuseok" });
+    expect(calendarShift("2026-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 5, priorWorkdays: 0 });
     expect(r.world.growth!.rank).toBeNull();
+    expect(r.world.level).toBeNull();
+    expect(r.atRecord).toBeNull();
     expect(r.world.run!.months).toBe(39);
-    expect(recordsLine(r)).toMatch(/^In the record since 2002, to Sep 2026: World 12-month total \$[\d.]+bn, a record; 3-month YoY above zero for 39 months in a row; \d+ of 11 destinations at a record 12-month total\.$/);
+    expect(recordsLine(r)).toBe("Since 2002, to Sep 2026: 3-month YoY above zero for 39 months in a row.");
+    // Destinations set against each other within one window: the shift moves none past another.
+    expect(r.largest).toMatchObject({ key: "US", since: "2025-10" });
+    // A month later both windows hold Chuseok whole or not at all a year apart, and count again.
+    expect(calendarShift("2026-10", 12)).toBeNull();
   });
 
   it(`compares a 12-month total with windows before ${LEVEL_BASIS_FROM} only where it is above them — no "since" or "peak" names one`, () => {
@@ -199,15 +280,27 @@ describe("the ranking rule", () => {
     expect(records.world.level!.record).toBe(true);
   });
 
-  it(`says "since" only ${SINCE_MIN_MONTHS} months or more back; a nearer window falls to the distance below the highest window`, () => {
+  it(`says "last this high (low) in" only ${SINCE_MIN_MONTHS} months or more back; a nearer window falls to the distance below the highest window`, () => {
     const tw = dest(records, "TW");
     expect(tw.level).toMatchObject({ record: false, since: null, peak: { period: "2026-06" } });
     expect(seriesClauses(tw)[0]).toBe("12-month total $365mn, 1.7% below its Jun 2026 peak");
-    expect(seriesClauses(tw)[1]).toBe("3-month YoY −7.1%, the lowest since Jun 2023");
-    // One place per total: a "since" does not also give the distance below the highest window.
+    expect(seriesClauses(tw)[1]).toBe("3-month YoY −7.1%, last this low in Jun 2023");
+    // One place per total: a "last this high" does not also give the distance below the highest window.
     expect(levelClause({ value: 1.5e9, record: false, rankedFrom: null, since: "2023-03", peak: { period: "2021-11", value: 3e9, below: 0.5 } })).toBe(
-      "12-month total $1.50bn, the highest since Mar 2023",
+      "12-month total $1.50bn, last this high in Mar 2023",
     );
+    // A record whose ranking starts later than the history says how far back it reaches.
+    expect(levelClause({ value: 1.5e9, record: true, rankedFrom: "2021-12", since: null, peak: null })).toBe("12-month total $1.50bn, a record back to Dec 2021");
+  });
+
+  it(`gives a 12-month total no clause when it is no record, its highest window starts before ${LEVEL_BASIS_FROM} and the latest window at least as high is near or also before it`, () => {
+    // Hong Kong today: highest Aug 2017–Jul 2018; the latest window at least as high ends Jul 2026, under 24 months back.
+    const w = rankedWindows(withKg(FIXTURE.destinations.HK), FIXTURE.periods, FIXTURE.periods.length - 1, []);
+    const cur = w.levels.at(-1)!;
+    expect(w.levels.filter((x) => x.end < cur.end && x.value >= cur.value).at(-1)!.period).toBe("2026-07");
+    expect(dest(records, "HK").level).toMatchObject({ record: false, since: null, peak: null });
+    // Were that latest window 24 months or more back and from 2020, the total would say so, highest window or not.
+    expect(levelClause({ value: 7e8, record: false, rankedFrom: null, since: "2023-03", peak: null })).toBe("12-month total $700mn, last this high in Mar 2023");
   });
 
   it(`names a run of 3-month YoYs above zero only from ${RUN_MIN_MONTHS} months`, () => {
@@ -216,10 +309,21 @@ describe("the ranking rule", () => {
     expect(seriesClauses(dest(records, "ASEAN"))).toEqual(["12-month total $1.62bn, a record", "3-month YoY above zero for 17 months in a row"]);
   });
 
-  it("names the largest destination only from a month it passed another, on windows from 2020 — never a run reaching back to the first", () => {
+  it("names the largest destination only for an unbroken run that began when it passed another, on windows from 2020 — never a run reaching back to the first", () => {
     // Cut at Sep 2025, China had been the largest in every window from Jan–Dec 2020: there is no month it began.
     expect(upTo("2025-09").largest).toBeNull();
     expect(upTo("2025-10").largest).toEqual({ key: "US", label: "United States", since: "2025-10", passed: { key: "CN", label: "China" }, before: null });
+    // A window not read just before the run (synthetic: one US month unread, Oct 2024, so the US windows to
+    // Oct 2024 - Sep 2025 are not read): there is no window the run began in, so nothing is said.
+    const n = FIXTURE.periods.indexOf("2025-12") + 1;
+    const gap = FIXTURE.periods.indexOf("2024-10");
+    const cut = (s: CellSeries): CellSeries => ({ ...s, value: s.value.slice(0, n) });
+    const b = basisOf(FIXTURE, cut);
+    const us = b.destinations.US!;
+    b.destinations.US = { ...us, value: us.value.map((v, k) => (k === gap ? null : v)) };
+    const r = tradeRecords(b, FIXTURE.periods.slice(0, n), FIXTURE.notes, destinations)!;
+    expect(upTo("2025-12").largest).toMatchObject({ key: "US", since: "2025-10" });
+    expect(r.largest).toBeNull();
   });
 
   it("skips a YoY on a small base and any window starting before a definition change", () => {

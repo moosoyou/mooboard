@@ -8,7 +8,7 @@ import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { exportsLede, formatMeasure, headline, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
-import { recordsLine, seriesLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { recordsLine, windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
@@ -50,10 +50,11 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * views → the method, folded. Breadth and concentration and Volume and unit
  * value (Release 2) read the same cube under their own fixed windows.
  *
- * IN THE RECORD SINCE 2002. One line under the lede, and a destination's line
- * in its Total tooltip (in a grid window ending at that month) and in the
- * panel a picked Total opens, place the newest month in the whole stored
- * history (lib/kbeauty/tradeRecords.ts). Read from its own small route
+ * THE RECORD LINE ("Since 2002, to Aug 2026: …"). One line under the lede, and
+ * a destination's line in its Total tooltip and in the panel a picked Total
+ * opens — both only under a grid window ending at that month (windowLine) —
+ * place the newest month in the whole stored history
+ * (lib/kbeauty/tradeRecords.ts). Read from its own small route
  * (useTradeRecords, about 3KB, made beside this view's request, never the
  * long run's). On the All cosmetics basis only, and only when the readings
  * end at this view's month: otherwise the line is not there.
@@ -174,15 +175,17 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
   const world = cube.series.WORLD.total!;
   const h = useMemo(() => headline(world, periods, measure), [world, periods, measure]);
   const lede = useMemo(() => exportsLede(cube, periods, data.destinations), [cube, periods, data.destinations]);
-  const hasGrid = useMemo(() => gridWindow(world, periods, view) != null, [world, periods, view]);
+  const gw = useMemo(() => gridWindow(world, periods, view), [world, periods, view]);
+  const hasGrid = gw != null;
   // The record readings are All cosmetics, to the long run's newest month: shown
   // on that basis, and only when that month is this view's.
   const records = basis === "all" && allRecords && allRecords.end === periods[periods.length - 1] ? allRecords : null;
   // A picked cell survives a basis change only if that basis has the bucket.
   const pickedSeries = picked ? cube.series[picked.dest]?.[picked.bucket] : undefined;
   const pickedLabel = picked ? `${data.destinations.find((d) => d.key === picked.dest)?.label ?? picked.dest} · ${bucketLabel(cube, picked.bucket)}` : "";
-  // A picked Total's record line, as in its tooltip — the tap's way to it on a phone.
-  const pickedRecord = records && picked?.bucket === "total" ? seriesLine(records, picked.dest) : null;
+  // A picked Total's record line, as in its tooltip — the tap's way to it on a phone — and, as there,
+  // only under a grid window ending at the readings' month: never above a Q2 2026 or a 2025 chart.
+  const pickedRecord = picked?.bucket === "total" ? windowLine(records, gw ? periods[gw.end] : null, picked.dest) : null;
   // The picked series' customs lines: its $/kg is printed only for a bucket of at most two.
   const pickedLines = picked ? (picked.bucket === "total" ? cube.buckets.reduce((n, b) => n + b.codes.length, 0) : (cube.buckets.find((b) => b.key === picked.bucket)?.codes.length ?? Infinity)) : Infinity;
 

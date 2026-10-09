@@ -6,9 +6,10 @@ import type { TradeRecords } from "./tradeRecords";
 import { TradeError } from "./useTrade";
 
 /**
- * "In the record since 2002" (see /api/kbeauty/trade-records): the newest
- * export month placed in the whole stored history, for the line under the
- * Monthly lede, the grid's tooltips and the Overview's Exports tile. Folded
+ * The record line, "Since 2002, to <month>: …" (see
+ * /api/kbeauty/trade-records): the newest export month placed in the whole
+ * stored history, for the line under the Monthly lede, the grid's tooltips,
+ * the picked-cell panel and the Overview's Exports tile. Folded
  * on the server from the long run's read, so neither view downloads the long
  * run itself; its own key, made beside the views' own requests, never
  * instead of them. Null data while it loads, when it cannot, or when the

@@ -1,58 +1,67 @@
 import { SMALL_BASE_USD, compare, windowSum, type CellSeries, type DestinationInfo } from "./trade";
-import { calendarDeclared, calendarShift } from "./tradeCalendar";
+import { CALENDAR_YEARS, calendarDeclared, calendarShift, splitsFestivalPair } from "./tradeCalendar";
 import { LONG_RUN_FROM } from "./tradeCodes";
 import { formatPct, formatUsd } from "./tradeFormat";
-import { noteLands, type LongRunBasis, type LongRunPayload } from "./tradeLongRun";
+import { noteLands, type LongRunBasis } from "./tradeLongRun";
 import { addMonths, monthLabel, monthsBetween, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, type RegionKey, type SeriesKey } from "./tradeRegions";
 import type { TradeNote } from "./tradeNotes";
 
 /**
- * "In the record since 2002" — where the newest export reading sits in the
- * whole stored history: a fold over the long run's cube (tradeLongRun.ts), on
- * the All cosmetics basis, for World and each of the eleven destinations.
- * Pure, and run in two places on the same read: on the server for
- * /api/kbeauty/trade-records (the Monthly lede and the Overview's Exports
- * tile, ~3KB), and in the browser by the long-run view on the payload it
- * already holds. No new data, so it recomputes with every month Korea Customs
- * prints.
+ * The record line — where the newest export reading sits in the whole stored
+ * history ("Since 2002, to Aug 2026: …"): a fold over the long run's cube
+ * (tradeLongRun.ts), on the All cosmetics basis, for World and each of the
+ * eleven destinations. Pure, and run in two places on the same read: on the
+ * server for /api/kbeauty/trade-records (the Monthly lede and the Overview's
+ * Exports tile, ~3KB), and in the browser by the long-run view on the payload
+ * it already holds. No new data, so it recomputes with every month Korea
+ * Customs prints.
  *
  * WHAT IT READS, per series, at the newest month:
  *  · the 12-month total against every 12-month window since the first (Jan–Dec
- *    2002): a record, or "the highest since <month>", or how far below its
+ *    2002): a record, or "last this high in <month>", or how far below its
  *    highest window ("59% below its Nov 2021 peak");
  *  · the 3-month YoY — the Monthly lede's — against every 3-month YoY since the
- *    first (Jan–Mar 2003): "the highest (lowest) since <month>", or a record;
+ *    first (Jan–Mar 2003): "last this high (low) in <month>", or above (below)
+ *    every earlier one;
  *  · how many months in a row the 3-month YoY has been above zero;
  *  · and, across the ten named destinations, which is the largest on 12-month
- *    totals, since when, whom it passed, and when it last was before that —
- *    on windows from LEVEL_BASIS_FROM only.
- * Counts and clauses only — never a badge, a colour or a score.
+ *    totals, from which window, whom it passed, and when it last was before
+ *    that — on windows from LEVEL_BASIS_FROM only.
+ * Counts and clauses only — never a badge, a colour or a score. A window is
+ * named by its last month.
  *
  * THE RANKING RULE, stated once in the Reference (RECORDS_RULE). A window is
  * SKIPPED — neither the reading nor a benchmark — when it holds one of the two
  * lettered single-month entries (tradeNotes.ts; World and China only), when it
  * starts before a definition change the series holds (CODE_SPLITS, or a bloc's
- * membership), and, for a YoY, when its year-earlier base is under the small-
- * base bar or the window is calendar-shifted (Seollal or Chuseok moved month
- * against a year earlier; tradeCalendar.ts, declared from 2002). "Since"
- * names the latest window at least as high (or as low), and only when it is
- * SINCE_MIN_MONTHS or more back. A record on a series whose ranking starts
- * later than the history (a small base early on) says where it starts.
- * Levels before LEVEL_BASIS_FROM are compared only one way (see there).
- * Nothing is adjusted: a skipped window is simply not used.
+ * membership), when it is calendar-shifted (Seollal or Chuseok moved month
+ * against a year earlier: tradeCalendar.ts, declared from 2002 — a 12-month
+ * window can be only when it ends in January or September, holding that
+ * festival twice or not at all), and, for a YoY, when its year-earlier base is
+ * under the small-base bar. "Last this high in" names the latest window at
+ * least as high (or as low), and only when it is SINCE_MIN_MONTHS or more
+ * back. A record on a series whose ranking starts later than the history (a
+ * small base early on) says how far back it reaches. Levels before
+ * LEVEL_BASIS_FROM are compared only one way (see there). Nothing is
+ * adjusted: a skipped window is simply not used.
  */
 
-/** The level: a 12-month total, a whole year of festivals in every window. */
+/**
+ * The level: a 12-month total. Every one holds a year of working days, but not
+ * always one of each festival: twelve months ending in January or September
+ * can hold Seollal or Chuseok twice or not at all (calendarShift), and such a
+ * window is skipped like any calendar-shifted one.
+ */
 export const LEVEL_MONTHS = 12;
 
 /** The growth: a 3-month total against the same three months a year earlier — the Monthly lede's 3-month YoY. */
 export const GROWTH_MONTHS = 3;
 
 /**
- * "The highest since <month>" is said only when that month is at least this
- * far back. A nearer one is not a superlative: "the highest since last March"
- * is a month-to-month wobble, not a place in the record.
+ * "Last this high in <month>" is said only when that month is at least this
+ * far back. A nearer one is not a superlative: "last this high last March" is
+ * a month-to-month wobble, not a place in the record.
  */
 export const SINCE_MIN_MONTHS = 24;
 
@@ -62,8 +71,8 @@ export const SINCE_MIN_MONTHS = 24;
  * — they hold soap lines the cited totals leave out — and from it they agree to
  * within $1mn a year. So a 12-month total is compared with a window that starts
  * earlier only where it is ABOVE it — above the board's figure is above the
- * cited one too, so a record holds on either count — and no "highest since",
- * "below its peak" or "the first time since" ever names such a window. The
+ * cited one too, so a record holds on either count — and no "last this high
+ * in", "below its peak" or "last the largest in" ever names such a window. The
  * largest destination is read on these windows only: before it, the order of
  * two destinations can sit inside the gap — on the board's totals, soap lines
  * included, the United States was larger than China by only 0.1-5.4% in the
@@ -81,15 +90,18 @@ export const RUN_MIN_MONTHS = 12;
 /** "Jan–Dec 2002": a window of `len` months from `from`. */
 const windowLabel = (from: Period, len: number) => `${shortMonth(from)}–${monthLabel(addMonths(from, len - 1))}`;
 
+/** "Since 2002" — the record line's opening words, and its name in the Reference. */
+const SINCE_HEAD = `Since ${periodYear(LONG_RUN_FROM)}`;
+
 /** The rule, once, for the Reference (aboutData.ts) — every number read from the constants. */
 export const RECORDS_RULE =
-  `In the record since ${periodYear(LONG_RUN_FROM)}: on the All cosmetics basis, for World and each destination, the ${LEVEL_MONTHS}-month total to the newest month is set against every ${LEVEL_MONTHS}-month window from ${windowLabel(LONG_RUN_FROM, LEVEL_MONTHS)}, and the ${GROWTH_MONTHS}-month YoY against every one from ${windowLabel(addMonths(LONG_RUN_FROM, 12), GROWTH_MONTHS)}. ` +
-  `A window is skipped — neither the reading nor a benchmark — when it holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month or the window is calendar-shifted (Seollal or Chuseok moved month against a year earlier). ` +
-  `A record is above every earlier window that counts; where a series' first window that counts comes later than the history's first, a record says so ("ranked from <month>"). ` +
-  `"Highest (lowest) since <month>" names the latest window at least as high (low), only when it is ${SINCE_MIN_MONTHS} months or more back; otherwise a ${LEVEL_MONTHS}-month total gives how far it is below its highest window ("N% below its <month> peak"). ` +
-  `Before ${periodYear(LEVEL_BASIS_FROM)} the board's totals run above the most-cited ones, so a ${LEVEL_MONTHS}-month window starting before ${monthLabel(LEVEL_BASIS_FROM)} can keep a reading from being a record but is never named: a record holds on either count, and no "highest since", "below its peak" or "the first time since" names such a window. ` +
+  `The record line ("${SINCE_HEAD}, to <month>: …", under the Monthly lede): on the All cosmetics basis, for World and each destination, the ${LEVEL_MONTHS}-month total to the newest month is set against every ${LEVEL_MONTHS}-month window from ${windowLabel(LONG_RUN_FROM, LEVEL_MONTHS)}, and the ${GROWTH_MONTHS}-month YoY against every one from ${windowLabel(addMonths(LONG_RUN_FROM, 12), GROWTH_MONTHS)}; a window is named by its last month. ` +
+  `A window is skipped — neither the reading nor a benchmark — when it holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks it; a ${LEVEL_MONTHS}-month window can be only when it ends in January or September, holding that festival twice or not at all; working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted; where the festival dates, ${CALENDAR_YEARS.from}–${CALENDAR_YEARS.to}, do not reach the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month. ` +
+  `A record — "a record" for a ${LEVEL_MONTHS}-month total, "above (below) every earlier one" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches ("back to <month>"). ` +
+  `"Last this high (low) in <month>" names the latest window at least as high (low), only when it is ${SINCE_MIN_MONTHS} months or more back; otherwise a ${LEVEL_MONTHS}-month total gives how far it is below its highest window ("N% below its <month> peak"). ` +
+  `Before ${periodYear(LEVEL_BASIS_FROM)} the board's totals run above the most-cited ones, so a ${LEVEL_MONTHS}-month window starting before ${monthLabel(LEVEL_BASIS_FROM)} can keep a reading from being a record but is never named: a record holds on either count, and no "last this high in", "below its peak" or "before that" names such a window. ` +
   `A run — the months in a row whose ${GROWTH_MONTHS}-month YoY, as printed, is above zero; a month with no YoY, or touching a lettered entry, ends it — is named from ${RUN_MIN_MONTHS} months. ` +
-  `The largest destination is the largest of the ten named on ${LEVEL_MONTHS}-month totals, in windows from ${windowLabel(LEVEL_BASIS_FROM, LEVEL_MONTHS)} on, and is named only from the month it passed another among them; Rest of world is never one.`;
+  `The largest destination (the long run's United States vs China) is the largest of the ten named on ${LEVEL_MONTHS}-month totals, in windows from ${windowLabel(LEVEL_BASIS_FROM, LEVEL_MONTHS)} on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.`;
 
 // ─── Windows ────────────────────────────────────────────────────────────────
 
@@ -105,6 +117,12 @@ interface SeriesWindows {
   levels: Ranked[];
   /** 3-month YoYs that count, oldest first (value = the fractional change). */
   growth: Ranked[];
+  /**
+   * 12-month totals for the largest destination, oldest first: `levels` with
+   * the calendar-shifted windows kept — destinations in one window share its
+   * working days, so a shift moves no destination past another.
+   */
+  sizes: Ranked[];
 }
 
 /** The first index a window may start at to be on the definition the series has at `end`: after the latest change at or before it. */
@@ -117,6 +135,27 @@ function definitionStart(s: CellSeries, periods: Period[], end: number): number 
   return from;
 }
 
+/** calendarSkipped's answers: the festival table is fixed, and every series asks about the same windows. */
+const SKIPPED = new Map<string, boolean>();
+
+/**
+ * Whether a window of `len` months ending at `p` is skipped for the calendar:
+ * calendar-shifted, or — where the declared festival dates do not reach its
+ * year-earlier window, so calendarShift's null means "not known" — one that
+ * could be (it holds one month of a festival's pair). A window holding whole
+ * pairs never can be, declared or not: the first 12-month windows of 2002-03
+ * still count.
+ */
+export function calendarSkipped(p: Period, len: number): boolean {
+  const k = `${p}/${len}`;
+  let v = SKIPPED.get(k);
+  if (v === undefined) {
+    v = calendarDeclared(p, len) ? calendarShift(p, len) != null : splitsFestivalPair(null, p, len);
+    SKIPPED.set(k, v);
+  }
+  return v;
+}
+
 /**
  * Every window of `s` that counts, up to `end`, under the ranking rule.
  * `entries`: the indices of the lettered entries that land on this series.
@@ -126,19 +165,24 @@ export function rankedWindows(s: CellSeries, periods: Period[], end: number, ent
   const touches = (lo: number, hi: number) => entries.some((i) => i >= lo && i <= hi);
   const levels: Ranked[] = [];
   const growth: Ranked[] = [];
+  const sizes: Ranked[] = [];
   for (let e = 0; e <= end; e++) {
     const lo = e - LEVEL_MONTHS + 1;
     if (lo >= from) {
       const v = windowSum(s, e, LEVEL_MONTHS).value;
-      if (v != null && !touches(lo, e)) levels.push({ end: e, period: periods[e], value: v });
+      if (v != null && !touches(lo, e)) {
+        const w = { end: e, period: periods[e], value: v };
+        sizes.push(w);
+        if (!calendarSkipped(periods[e], LEVEL_MONTHS)) levels.push(w);
+      }
     }
     const base = e - 12 - GROWTH_MONTHS + 1;
-    if (base >= from && !touches(e - GROWTH_MONTHS + 1, e) && !touches(base, e - 12) && calendarDeclared(periods[e], GROWTH_MONTHS) && !calendarShift(periods[e], GROWTH_MONTHS)) {
+    if (base >= from && !touches(e - GROWTH_MONTHS + 1, e) && !touches(base, e - 12) && !calendarSkipped(periods[e], GROWTH_MONTHS)) {
       const c = compare(s, periods, e, GROWTH_MONTHS, 12);
       if (c.pct != null) growth.push({ end: e, period: periods[e], value: c.pct });
     }
   }
-  return { levels, growth };
+  return { levels, growth, sizes };
 }
 
 /** The indices of the lettered entries that land on a series of `basis` to `dest`. */
@@ -172,13 +216,13 @@ export interface LevelReading {
   record: boolean;
   /** A record only: the first window that counts, when later than the history's first (rankedFrom). */
   rankedFrom: Period | null;
-  /** Not a record: the latest earlier window at least as high — "the highest since <month>" — when far enough back and on the cited basis. */
+  /** Not a record: the latest earlier window at least as high — "last this high in <month>" — when far enough back and on the cited basis. */
   since: Period | null;
   /** Not a record: the highest window that counts (the earlier on a tie) and how far below it the reading is (0.59 = 59% below) — only when it is on the cited basis. */
   peak: { period: Period; value: number; below: number } | null;
 }
 
-/** The newest 12-month total's place among the windows that count; null when it does not count itself, or nothing comes before it. */
+/** The newest 12-month total's place among the windows that count; null when it does not count itself (calendar-shifted, say), or nothing comes before it. */
 export function levelReading(w: SeriesWindows, periods: Period[], end: number): LevelReading | null {
   const cur = w.levels.find((x) => x.end === end);
   const earlier = w.levels.filter((x) => x.end < end);
@@ -197,7 +241,7 @@ export interface GrowthReading {
   /**
    * "high"/"low" with `since` null: above (below) every earlier YoY that counts
    * — a record, with `rankedFrom` when the ranking starts later than the
-   * history's first YoY. With `since`: the highest (lowest) since that month.
+   * history's first YoY. With `since`: last this high (low) in that month.
    * Null when the reading does not count (calendar-shifted, say) or is no
    * superlative.
    */
@@ -226,9 +270,10 @@ export function growthReading(s: CellSeries, w: SeriesWindows, periods: Period[]
 
 /**
  * Months in a row, to the newest, whose 3-month YoY is above zero AS PRINTED —
- * a calendar-shifted month counts as the board prints it, so the run never
- * disagrees with the YoY strip. A month with no YoY, or one touching a
- * lettered entry, ends it. Null when the newest is not above zero.
+ * a calendar-shifted month counts as the Monthly lede prints its 3-month YoY
+ * (with its marker), so the run never disagrees with the lede's figure for any
+ * month of it. A month with no YoY, or one touching a lettered entry, ends it.
+ * Null when the newest is not above zero.
  */
 export function positiveRun(s: CellSeries, periods: Period[], end: number, entries: number[]): { months: number; from: Period } | null {
   const touches = (lo: number, hi: number) => entries.some((i) => i >= lo && i <= hi);
@@ -253,11 +298,11 @@ export interface SeriesRecords {
 export interface LargestRun {
   key: RegionKey;
   label: string;
-  /** The first 12-month window of the run that reaches the newest month. */
+  /** The first 12-month window of the unbroken run that reaches the newest month. */
   since: Period;
-  /** The largest in the window that counts just before it. */
+  /** The largest in the window just before it. */
   passed: { key: RegionKey; label: string };
-  /** The last window that counts, before the run, in which it was the largest — null when it never was. */
+  /** The last window read, before the run, in which it was the largest — null when it never was. */
   before: Period | null;
 }
 
@@ -269,7 +314,7 @@ export interface TradeRecords {
   world: SeriesRecords;
   /** The ten named destinations and Rest of world, in the board's order. */
   destinations: SeriesRecords[];
-  /** Destinations at a 12-month record — only when every one has a 12-month reading. */
+  /** Destinations at a record 12-month total — only when every destination's 12-month total to the newest month counts. */
   atRecord: { count: number; of: number } | null;
   largest: LargestRun | null;
 }
@@ -277,15 +322,17 @@ export interface TradeRecords {
 /**
  * The largest of the ten named destinations on 12-month totals, as a run
  * reaching the newest month — read on windows from LEVEL_BASIS_FROM only, so
- * "since", "passing" and "the first time since" never rest on a pre-2020
- * window. A month counts only when every named destination's window does
- * (rankedWindows); the run steps over a month that does not, as "since"
- * does. A tie goes to the destination declared first. Null when the run
- * reaches back to the first window read: there is then no month it began.
+ * "from", "passed" and "before that" never rest on a pre-2020 window. A
+ * window is read only when every named destination's is (rankedWindows'
+ * `sizes`: a calendar-shifted window is read, a lettered or pre-change one is
+ * not). The run is UNBROKEN — "every 12-month total from … to …" — and the
+ * window just before it must be read too, or there is no month it began:
+ * null then, as when the run reaches back to the first window read. A tie goes
+ * to the destination declared first.
  */
 function largestRun(byKey: Map<SeriesKey, SeriesWindows>, periods: Period[], end: number, label: (k: SeriesKey) => string): LargestRun | null {
   const named = REGIONS.map((r) => r.key);
-  const maps = named.map((k) => new Map((byKey.get(k)?.levels ?? []).map((x) => [x.end, x.value])));
+  const maps = named.map((k) => new Map((byKey.get(k)?.sizes ?? []).map((x) => [x.end, x.value])));
   const leaders: { end: number; key: RegionKey }[] = [];
   for (let e = LEVEL_MONTHS - 1; e <= end; e++) {
     if (periods[e - LEVEL_MONTHS + 1] < LEVEL_BASIS_FROM) continue;
@@ -298,9 +345,10 @@ function largestRun(byKey: Map<SeriesKey, SeriesWindows>, periods: Period[], end
   const last = leaders[leaders.length - 1];
   if (!last || last.end !== end) return null;
   let a = leaders.length - 1;
-  while (a > 0 && leaders[a - 1].key === last.key) a--;
+  while (a > 0 && leaders[a - 1].key === last.key && leaders[a - 1].end === leaders[a].end - 1) a--;
   if (a === 0) return null;
   const prev = leaders[a - 1];
+  if (prev.end !== leaders[a].end - 1) return null;
   let before: Period | null = null;
   for (let i = a - 1; i >= 0; i--) {
     if (leaders[i].key === last.key) {
@@ -351,16 +399,26 @@ export function tradeRecords(basis: LongRunBasis, periods: Period[], notes: read
   };
 }
 
-/** The long-run payload's readings, on the All cosmetics basis (the select of useTradeRecords). */
-export function recordsOf(p: Pick<LongRunPayload, "bases" | "periods" | "notes" | "destinations">): TradeRecords | null {
+/** The readings on the All cosmetics basis, from the long-run payload (its view) or the All-only fold (the trade-records route). */
+export function recordsOf(p: { bases: { all?: LongRunBasis }; periods: Period[]; notes: readonly TradeNote[]; destinations: DestinationInfo[] }): TradeRecords | null {
   return p.bases.all ? tradeRecords(p.bases.all, p.periods, p.notes, p.destinations) : null;
+}
+
+/**
+ * A destination's line under a grid window — its Total tooltip and the panel a
+ * picked Total opens — only when the window ends at the readings' month: the
+ * Monthly grid, or a quarter or a year that closes that month. Never under Q2
+ * or 2025 when the readings are to Aug 2026.
+ */
+export function windowLine(r: TradeRecords | null, windowEnd: Period | null | undefined, key: SeriesKey): string | null {
+  return r && windowEnd === r.end ? seriesLine(r, key) : null;
 }
 
 // ─── Words ──────────────────────────────────────────────────────────────────
 
-/** "In the record since 2002, to Aug 2026" — every line opens with it, so it is tied to the data month. */
+/** "Since 2002, to Aug 2026" — every line opens with it, so it is tied to the data month. */
 export function recordsHead(r: TradeRecords): string {
-  return `In the record since ${periodYear(r.from)}, to ${monthLabel(r.end)}`;
+  return `Since ${periodYear(r.from)}, to ${monthLabel(r.end)}`;
 }
 
 /** "59%", but "1.7%" under ten: a whole percent would print a window a fraction below its peak as "0% below". */
@@ -368,37 +426,39 @@ function belowText(x: number): string {
   return x >= 0.095 ? `${Math.round(x * 100)}%` : `${(x * 100).toFixed(1)}%`;
 }
 
-/** " (ranked from Jun 2013)": a record whose ranking starts later than the history's. */
-const rankedFromText = (p: Period | null) => (p ? ` (ranked from ${monthLabel(p)})` : "");
+/** " back to Jun 2013": how far a record reaches, when its ranking starts later than the history's. */
+const backTo = (p: Period | null) => (p ? ` back to ${monthLabel(p)}` : "");
 
 /**
- * "12-month total $13.71bn, a record" · "…, the highest since Mar 2023" ·
- * "…, 59% below its Nov 2021 peak". One place per total: a "since" does not
- * also give the distance below the highest window. Null when the total has no
- * place to state (its highest window starts before LEVEL_BASIS_FROM): a bare
- * total is not a reading of the record.
+ * "12-month total $13.71bn, a record" · "…, last this high in Mar 2023" ·
+ * "…, 59% below its Nov 2021 peak". One place per total: a "last this high"
+ * does not also give the distance below the highest window. Null when the
+ * total has no place to state (its highest window starts before
+ * LEVEL_BASIS_FROM): a bare total is not a reading of the record.
  */
 export function levelClause(l: LevelReading): string | null {
   const head = `${LEVEL_MONTHS}-month total ${formatUsd(l.value)}`;
-  if (l.record) return `${head}, a record${rankedFromText(l.rankedFrom)}`;
-  if (l.since) return `${head}, the highest since ${monthLabel(l.since)}`;
+  if (l.record) return `${head}, a record${backTo(l.rankedFrom)}`;
+  if (l.since) return `${head}, last this high in ${monthLabel(l.since)}`;
   if (l.peak) return `${head}, ${belowText(l.peak.below)} below its ${monthLabel(l.peak.period)} peak`;
   return null;
 }
 
 /**
- * "3-month YoY +43.3%, the highest since Jul 2018, above zero for 38 months in
- * a row" · "…+215.9%, a record high (ranked from Jun 2013), …". The figure
- * only with its rank: a shifted YoY's figure is in the lede, with its marker,
- * and a bare repeat here would travel without it. The run alone otherwise
- * ("3-month YoY above zero for 39 months in a row"); null when there is
- * neither.
+ * "3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months
+ * in a row" · "…+215.9%, above every earlier one back to Jun 2013, …". Never
+ * "record" (a line holding a record 12-month total would say it twice) and
+ * never "highest" (the Overview tile's "Highest 3-month YoY" is the fastest
+ * destination, another sense). The figure only with its rank: a shifted
+ * YoY's figure is in the lede, with its marker, and a bare repeat here would
+ * travel without it. The run alone otherwise ("3-month YoY above zero for 39
+ * months in a row"); null when there is neither.
  */
 export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"]): string | null {
   const parts: string[] = [];
   if (g?.rank) {
-    const kind = g.rank.kind === "high" ? "highest" : "lowest";
-    parts.push(g.rank.since ? `the ${kind} since ${monthLabel(g.rank.since)}` : `a record ${g.rank.kind}${rankedFromText(g.rank.rankedFrom)}`);
+    const { kind, since, rankedFrom } = g.rank;
+    parts.push(since ? `last this ${kind} in ${monthLabel(since)}` : `${kind === "high" ? "above" : "below"} every earlier one${backTo(rankedFrom)}`);
   }
   if (run && run.months >= RUN_MIN_MONTHS) parts.push(`above zero for ${run.months} months in a row`);
   if (!parts.length) return null;
@@ -407,18 +467,21 @@ export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"])
 
 /**
  * The one line under the Monthly lede and in the Overview's Exports tile:
- * "In the record since 2002, to Aug 2026: World 12-month total $13.71bn, a
- * record; 3-month YoY +43.3%, the highest since Jul 2018, above zero for 38
- * months in a row; 8 of 11 destinations at a record 12-month total." Records
- * are one count, never badges. Null when World has nothing to say.
+ * "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 8
+ * of 11 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above
+ * zero for 38 months in a row." Records are one count, never badges, and
+ * "record" is said once: the count joins World's own record, or stands as its
+ * own clause when World's total is not one. Null when World has nothing to say.
  */
 export function recordsLine(r: TradeRecords): string | null {
   const parts: string[] = [];
   const level = r.world.level ? levelClause(r.world.level) : null;
-  if (level) parts.push(`World ${level}`);
+  const n = r.atRecord;
+  const joined = n != null && level != null && r.world.level!.record && !r.world.level!.rankedFrom;
+  if (level) parts.push(`World ${level}${joined ? `, as for ${n.count ? n.count : "none"} of ${n.count ? "" : "the "}${n.of} destinations` : ""}`);
   const g = growthClause(r.world.growth, r.world.run);
   if (g) parts.push(g);
-  if (r.atRecord) parts.push(`${r.atRecord.count} of ${r.atRecord.of} destinations at a record ${LEVEL_MONTHS}-month total`);
+  if (n && !joined) parts.push(`${n.count} of ${n.of} destinations at a record ${LEVEL_MONTHS}-month total`);
   return parts.length ? `${recordsHead(r)}: ${parts.join("; ")}.` : null;
 }
 
@@ -428,10 +491,10 @@ export function seriesClauses(s: SeriesRecords): string[] {
 }
 
 /**
- * One destination's line, for its grid tooltip and the picked-cell panel:
- * "In the record since 2002, to Aug 2026: 12-month total $1.99bn, 59% below
- * its Nov 2021 peak; 3-month YoY +17.8%, the highest since Nov 2021." Null
- * when it has no clause.
+ * One destination's line, for its grid tooltip and the picked-cell panel
+ * (through windowLine): "Since 2002, to Aug 2026: 12-month total $1.99bn, 59%
+ * below its Nov 2021 peak; 3-month YoY +17.8%, last this high in Nov 2021."
+ * Null when it has no clause.
  */
 export function seriesLine(r: TradeRecords, key: SeriesKey): string | null {
   const s = key === "WORLD" ? r.world : r.destinations.find((d) => d.key === key);
@@ -440,15 +503,22 @@ export function seriesLine(r: TradeRecords, key: SeriesKey): string | null {
 }
 
 /**
- * "On 12-month totals to Aug 2026, the United States has been the largest
- * destination since Oct 2025, passing China." — tied to `end`, the newest
- * month. The closing "— the first time since <month>" only when it was the
- * largest in an earlier window read (LEVEL_BASIS_FROM on).
+ * "The United States has been the largest destination in every 12-month total
+ * from the one to Oct 2025 to the one to Aug 2026." — each window named, the
+ * newest (`end`) among them, so no month reads as a calendar month or a single
+ * window. ", when it passed China," after the first, unless `shown` already
+ * draws the one it passed (the long run's United States vs China says so on
+ * calendar years in its header); "; before that, it last was in the one to
+ * <month>" only when it was the largest in an earlier window read
+ * (LEVEL_BASIS_FROM on).
  */
-export function largestText(l: LargestRun, end: Period): string {
-  const before = l.before ? ` — the first time since ${monthLabel(l.before)}` : "";
-  return `On ${LEVEL_MONTHS}-month totals to ${monthLabel(end)}, ${theName(l.label)} has been the largest destination since ${monthLabel(l.since)}, passing ${theName(l.passed.label)}${before}.`;
+export function largestText(l: LargestRun, end: Period, shown: readonly SeriesKey[] = []): string {
+  const passed = shown.includes(l.passed.key) ? "" : `, when it passed ${theName(l.passed.label)},`;
+  const before = l.before ? `; before that, it last was in the one to ${monthLabel(l.before)}` : "";
+  return `${capital(theName(l.label))} has been the largest destination in every ${LEVEL_MONTHS}-month total from the one to ${monthLabel(l.since)}${passed} to the one to ${monthLabel(end)}${before}.`;
 }
+
+const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** "the United States", "the EU-27", but "China", "ASEAN-10" — a destination's name inside a sentence. */
 function theName(label: string): string {
