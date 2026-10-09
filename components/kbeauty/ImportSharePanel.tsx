@@ -307,8 +307,8 @@ function Method() {
             Korea’s, so this is not the Korean exports HS 3304 basis.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Threshold</b> Japan leaves out goods of ¥200,000 or less per item, such as most cross-border e-commerce parcels;
-            they are in neither Korea’s figure nor the total.
+            <b className="font-medium text-text-dim">Threshold</b> Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code),
+            such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total.
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it.

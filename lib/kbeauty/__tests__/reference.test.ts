@@ -528,7 +528,9 @@ describe("About the data", () => {
     expect(imports.limits).toContain("A share of imports, not of the market: Japan's share leaves out goods made in Japan, and the EU-27's leaves out goods made in any EU member.");
     expect(panel).toContain("Japan’s share leaves out goods made in Japan; the EU-27’s leaves out goods made in any EU member.");
     expect(panel).not.toMatch(/goods made in Japan or in the EU/);
-    expect(panel).toContain("Japan leaves out goods of ¥200,000 or less per item, such as most cross-border e-commerce parcels;");
+    // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
+    expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
+    expect(panel).not.toMatch(/per item/);
     expect(panel).toContain("the EU-27 from Jan 2021 (the first month after the Brexit transition)");
     expect([panel, imports.measures].join(" ")).not.toMatch(/the UK traded with the EU as a non-member|its goods recorded at customs by country of origin like any other's/);
     // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
@@ -545,7 +547,7 @@ describe("About the data", () => {
     }
     expect(imports.limits.join(" ")).toContain("HS 2028 from Jan 2028");
     // The threshold says what it means for the share: those goods are on neither side of it.
-    expect(imports.limits).toContain("Japan leaves out goods of ¥200,000 or less per item, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.");
+    expect(imports.limits).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.");
     expect(imports.cadence).toContain("a re-statement replaces the stored value.");
     // Why the board says "1st since 2021" in Japan where the press says 2022 — in words, no published figure.
     const cited = imports.limits.find((l) => l.startsWith("The figures most often cited for Japan's cosmetics imports"))!;
