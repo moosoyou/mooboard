@@ -1,0 +1,89 @@
+import { runImportRefresh, type FetchText, type ImportObsRow, type ImportRefreshSummary, type ImportStore } from "./importRefresh";
+import type { ImportObs } from "./importShare";
+
+/**
+ * The backfill's run — scripts/backfill-kb-imports.mjs is a thin shell around
+ * this, so what --dry does is pinned by tests rather than read off a script.
+ *
+ * --dry PASSES DRY THROUGH. The refresh is run with `dry: true`, so it writes
+ * nothing (no observation, no run row) and its summary says so: `dry: true`,
+ * `upserted: 0`, and `toWrite` for the rows that differ from the bank. The
+ * store it is handed can only read (a write would throw), and "the bank as it
+ * would be after this run" is the bank as read, overlaid with the planned
+ * writes the refresh reports (`onPlan`) — nothing is absorbed by a store that
+ * pretends to write.
+ */
+
+export interface ImportBackfillRun {
+  dry: boolean;
+  force: boolean;
+  jpYears: number[];
+  eu: boolean;
+  maxCalls: number;
+}
+
+export interface ImportBackfillResult {
+  summary: ImportRefreshSummary;
+  /** The bank after this run — with dry, as it WOULD be: the bank read, overlaid with every planned write. */
+  bankAfter: () => Promise<ImportObs[]>;
+  /** The closing line the script prints. */
+  closing: string;
+}
+
+/** A store that reads from `base` (or holds nothing) and refuses every write. */
+export function readOnlyImportStore(base: ImportStore | null): ImportStore {
+  const refuse = async () => {
+    throw new Error("dry run: the store is read-only");
+  };
+  return {
+    readMonths: async (q) => (base ? base.readMonths(q) : []),
+    readRuns: async (limit) => (base ? base.readRuns(limit) : []),
+    upsertObs: refuse,
+    putRun: refuse,
+  };
+}
+
+const key = (r: { reporter: string; partner: string; period: string }) => `${r.reporter}|${r.partner}|${r.period}`;
+
+/** The bank overlaid with planned writes: a planned row replaces the banked value of its key. */
+export function overlayImportRows(banked: ImportObs[], planned: ImportObsRow[]): ImportObs[] {
+  const merged = new Map<string, ImportObs>(banked.map((r) => [key(r), r]));
+  for (const r of planned) merged.set(key(r), { reporter: r.reporter, partner: r.partner, period: r.period, value: r.value });
+  return [...merged.values()];
+}
+
+export async function runImportBackfill(o: {
+  run: ImportBackfillRun;
+  /** The tables exist (importTablesReady). With dry and no tables, the run compares with an empty bank. */
+  ready: boolean;
+  store: ImportStore;
+  readAll: () => Promise<ImportObs[]>;
+  fetchText?: FetchText;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+}): Promise<ImportBackfillResult> {
+  const { run } = o;
+  const planned: ImportObsRow[] = [];
+  const summary = await runImportRefresh({
+    store: run.dry ? readOnlyImportStore(o.ready ? o.store : null) : o.store,
+    jpYears: run.jpYears,
+    eu: run.eu,
+    dry: run.dry,
+    force: run.force,
+    maxCalls: run.maxCalls,
+    onPlan: (rows) => void planned.push(...rows),
+    fetchText: o.fetchText,
+    sleep: o.sleep,
+    log: o.log,
+  });
+  const n = (x: number) => x.toLocaleString("en-US");
+  const bySource = summary.sources.map((s) => `${s.source === "estat" ? "Japan" : "EU-27"} ${n(s.toWrite)}`).join(", ");
+  const closing = run.dry
+    ? `DRY RUN — nothing was written. ${n(summary.toWrite)} rows differ from the bank and would be written${bySource ? ` (${bySource})` : ""}${o.ready ? "" : "; the tables do not exist yet, so every row was compared with an empty bank"}.`
+    : `${n(summary.upserted)} rows written${bySource ? ` (${bySource})` : ""}; ${summary.runsRecorded} run row${summary.runsRecorded === 1 ? "" : "s"} recorded.`;
+  return {
+    summary,
+    bankAfter: run.dry ? async () => overlayImportRows(o.ready ? await o.readAll() : [], planned) : o.readAll,
+    closing,
+  };
+}

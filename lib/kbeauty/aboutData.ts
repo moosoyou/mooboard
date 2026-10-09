@@ -19,6 +19,7 @@ import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
+import { IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -53,7 +54,7 @@ import { HELD_FLAGS } from "./companyHistoryView";
 /** The heading of each entry's fourth field. */
 export const LEAVES_OUT_HEADING = "What the board leaves out, and why";
 
-export type DataSourceId = "amazon" | "customs" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
+export type DataSourceId = "amazon" | "customs" | "imports" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
 
 export interface DataSourceNote {
   id: DataSourceId;
@@ -364,6 +365,49 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
+  },
+  {
+    id: "imports",
+    name: "Importers' trade statistics — Japan and the EU-27",
+    feeds: "Exports — Share of imports",
+    measures:
+      "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
+      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
+      `${IMPORT_SCOPE_EXCLUDES} ` +
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's).`,
+    cadence:
+      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
+      "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
+      "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
+    limits: [
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.",
+      "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
+      "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
+      // Checked 2026-10-09 against Japan Customs' own trade statistics search
+      // (the check's scripts and files kept out of the repo; these figures
+      // never displayed): on 3303+3304+3305+3307 France led in 2021 (¥65.1bn
+      // against Korea's ¥62.6bn; its perfume alone ¥14.2bn, Korea's ¥0.1bn)
+      // and Korea in 2022 (¥78.5bn against ¥77.7bn) — the association's own
+      // 2022 totals are a few lines narrower. On 3304 alone Korea led in 2021
+      // (31.2% against France's 28.3%). Words only — no published figure is
+      // restated here.
+      "Widely cited figures for Japan's cosmetics imports — the Cosmetic Importers Association of Japan's — also count perfume and hair care: on that wider set France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.",
+      // Japan Customs' basic circular on trade statistics (21-2(1)): small-value
+      // goods are those whose value per statistical-code line of the declaration
+      // is ¥200,000 or less — per line, not per article (nearly every cosmetic
+      // article is under ¥200,000, and the data plainly counts them).
+      "Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.",
+      `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
+    ],
+    leavesOut: [
+      "The United States: its import statistics need a Census API key.",
+      "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
+      "Hong Kong: a re-export hub.",
+      "China: no compliant automated source.",
+      "Taiwan and ASEAN: no keyless source by product and country.",
+      "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
+      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
+    ],
   },
   {
     id: "silicon2",

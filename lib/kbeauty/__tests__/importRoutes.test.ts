@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
+import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePolicy";
+import { COMEXT_FIXTURE, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import type { ImportObsRow, ImportRunRow } from "../importRefresh";
+import { IMPORT_FIXTURE_BANNER } from "../importShare";
+
+/**
+ * The import-share routes: the read route (/api/kbeauty/imports) and the cron
+ * (/api/cron/kbeauty-imports), with the store and the refresh mocked — and the
+ * cron's promise that, before the SQL has been run, it calls no source at all.
+ */
+const store = vi.hoisted(() => ({
+  readAllImportObs: vi.fn(),
+  importTablesReady: vi.fn(),
+  importStoreNotProvisioned: (m: string) => /not configured|not provisioned|does not exist|schema cache|42P01/i.test(m),
+  supabaseImportStore: {} as Record<string, unknown>,
+}));
+vi.mock("@/lib/kbeauty/importStore.supabase", () => store);
+const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026] }));
+vi.mock("@/lib/kbeauty/importRefresh", () => refresh);
+
+const ENV = { ...process.env };
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  for (const f of [store.readAllImportObs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
+  for (const k of Object.keys(store.supabaseImportStore)) delete store.supabaseImportStore[k];
+  delete process.env.KB_IMPORTS_FIXTURE;
+  process.env.CRON_SECRET = "s3cret";
+});
+afterEach(() => {
+  process.env = { ...ENV };
+  globalThis.fetch = realFetch;
+});
+
+const read = () => import("@/app/api/kbeauty/imports/route").then((m) => m.GET());
+const cron = (auth = "Bearer s3cret", qs = "") =>
+  import("@/app/api/cron/kbeauty-imports/route").then((m) =>
+    m.GET(new NextRequest(`http://localhost/api/cron/kbeauty-imports${qs}`, { headers: auth ? { authorization: auth } : {} })),
+  );
+const uncached = (res: Response) => expect(res.headers.get("cache-control") ?? "").not.toMatch(/s-maxage|max-age|public/);
+
+describe("read route", () => {
+  it("folds the banked rows and caches an answer with markets for six hours", async () => {
+    store.readAllImportObs.mockResolvedValue(importFixtureRows());
+    const res = await read();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.source).toBe("banked");
+    expect(body.provisioned).toBe(true);
+    expect(body.banner).toBeUndefined();
+    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+  });
+
+  it("answers 200 with no markets — briefly cached, and never the fixture — while the tables do not exist", async () => {
+    store.readAllImportObs.mockRejectedValue(new Error('kb_import_obs read failed: relation "public.kb_import_obs" does not exist — import tables not provisioned'));
+    const res = await read();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.provisioned).toBe(false);
+    expect(body.markets).toEqual([]);
+    expect(body.source).toBe("banked");
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
+  });
+
+  it("answers an uncached 500 when the store is down", async () => {
+    store.readAllImportObs.mockRejectedValue(new Error("kb_import_obs read failed: connection reset"));
+    const res = await read();
+    expect(res.status).toBe(500);
+    uncached(res);
+    expect((await res.json()).kind).toBe("failed");
+  });
+
+  it("serves the captured files, with their banner and no-store, only under the dev fixture flag", async () => {
+    process.env.KB_IMPORTS_FIXTURE = "1";
+    const res = await read();
+    const body = await res.json();
+    expect(body.source).toBe("fixture");
+    expect(body.banner).toBe(IMPORT_FIXTURE_BANNER);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(store.readAllImportObs).not.toHaveBeenCalled();
+    // Production never: the flag is ignored there, and the store is read.
+    vi.stubEnv("NODE_ENV", "production");
+    store.readAllImportObs.mockResolvedValue([]);
+    const prod = await (await read()).json();
+    vi.unstubAllEnvs();
+    expect(prod.source).toBe("banked");
+  });
+});
+
+describe("cron", () => {
+  it("refuses without the cron secret", async () => {
+    expect((await cron("")).status).toBe(401);
+    expect((await cron("Bearer nope")).status).toBe(401);
+  });
+
+  it("answers 200 'not_configured' until the tables exist — and calls no source", async () => {
+    const spy = vi.fn();
+    globalThis.fetch = spy as unknown as typeof fetch;
+    store.importTablesReady.mockResolvedValue(false);
+    const res = await cron();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.status).toBe("not_configured");
+    expect(body.ok).toBe(true);
+    expect(refresh.runImportRefresh).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("is a loud 500 when the store answers anything else", async () => {
+    store.importTablesReady.mockRejectedValue(new Error("kb_import_runs probe failed: permission denied"));
+    const res = await cron();
+    expect(res.status).toBe(500);
+    expect(refresh.runImportRefresh).not.toHaveBeenCalled();
+  });
+
+  it("runs both sources once the tables exist; 502 when neither could be read or a layout changed; 500 on a store failure", async () => {
+    store.importTablesReady.mockResolvedValue(true);
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }], calls: 3, upserted: 5, dry: false });
+    let res = await cron();
+    expect(res.status).toBe(200);
+    expect(refresh.runImportRefresh.mock.calls[0][0]).toMatchObject({ jpYears: [2026], eu: true, dry: false });
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "throttled" }, { source: "comext", status: "error" }], calls: 2, upserted: 0, dry: false });
+    res = await cron();
+    expect(res.status).toBe(502);
+    // A file the parser no longer knows: the bank is kept, and the cron goes red.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "layout_changed" }, { source: "comext", status: "ok" }], calls: 3, upserted: 4, dry: false });
+    res = await cron();
+    expect(res.status).toBe(502);
+    refresh.runImportRefresh.mockResolvedValue({ sources: [], calls: 0, upserted: 0, dry: false, storeError: "kb_import_runs read failed" });
+    res = await cron();
+    expect(res.status).toBe(500);
+    await cron("Bearer s3cret", "?dry=1");
+    expect(refresh.runImportRefresh.mock.calls.at(-1)![0].dry).toBe(true);
+  });
+
+  describe("a source that cannot be reached (the real refresh, the network stubbed)", () => {
+    /** The real refresh against an in-memory store, through the route; `fetch` answers per host or throws. */
+    async function runReal(byHost: Record<string, () => Promise<Response>>) {
+      const real = await vi.importActual<typeof import("@/lib/kbeauty/importRefresh")>("@/lib/kbeauty/importRefresh");
+      const runs: ImportRunRow[] = [];
+      const obs: ImportObsRow[] = [];
+      Object.assign(store.supabaseImportStore, {
+        readMonths: async () => [],
+        readRuns: async () => runs,
+        upsertObs: async (rows: ImportObsRow[]) => void obs.push(...rows),
+        putRun: async (r: ImportRunRow) => void runs.unshift(r),
+      });
+      store.importTablesReady.mockResolvedValue(true);
+      refresh.runImportRefresh.mockImplementation(real.runImportRefresh);
+      const hosts: string[] = [];
+      globalThis.fetch = (async (url: string) => {
+        const host = new URL(url).host;
+        hosts.push(host);
+        return byHost[host]();
+      }) as unknown as typeof fetch;
+      const res = await cron();
+      return { res, body: await res.json(), runs, obs, hosts };
+    }
+    const reset = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }));
+    const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    const comext = () => Promise.resolve(new Response(readImportFixture(COMEXT_FIXTURE), { status: 200 }));
+
+    it("e-Stat reset: the EU-27 is still read and banked, both run rows are written, and the cron answers 200 JSON", async () => {
+      const { res, body, runs, obs, hosts } = await runReal({ "www.e-stat.go.jp": reset, "ec.europa.eu": comext });
+      expect(hosts).toEqual(["www.e-stat.go.jp", "ec.europa.eu"]);
+      expect(res.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.sources.map((x: { source: string; status: string }) => [x.source, x.status])).toEqual([
+        ["estat", "error"],
+        ["comext", "ok"],
+      ]);
+      expect(body.sources[0].note).toContain("not reached (fetch failed (ECONNRESET))");
+      expect(runs.map((r) => [r.source, r.status])).toEqual([
+        ["comext", "ok"],
+        ["estat", "error"],
+      ]);
+      expect(obs.length).toBeGreaterThan(0);
+    });
+
+    it("both unreachable: each failure recorded in its own run row, and a structured 502 — nothing new could be recorded", async () => {
+      const { res, body, runs } = await runReal({ "www.e-stat.go.jp": timeout, "ec.europa.eu": reset });
+      expect(res.status).toBe(502);
+      expect(body.ok).toBe(false);
+      expect(body.sources.map((x: { status: string }) => x.status)).toEqual(["error", "error"]);
+      expect(runs).toHaveLength(2);
+      expect(body.runsRecorded).toBe(2);
+    });
+
+    it("anything the refresh throws still answers JSON, never a bare 500", async () => {
+      store.importTablesReady.mockResolvedValue(true);
+      refresh.runImportRefresh.mockRejectedValue(new Error("boom"));
+      const res = await cron();
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ ok: false, dry: false, status: "error", note: "boom" });
+    });
+  });
+
+  it("tells a store that is not set up from a store that is down (the real matcher)", async () => {
+    const real = await vi.importActual<typeof import("@/lib/kbeauty/importStore.supabase")>("@/lib/kbeauty/importStore.supabase");
+    expect(real.importStoreNotProvisioned('relation "public.kb_import_obs" does not exist')).toBe(true);
+    expect(real.importStoreNotProvisioned("Could not find the table 'public.kb_import_runs' in the schema cache")).toBe(true);
+    expect(real.importStoreNotProvisioned("Supabase is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)")).toBe(true);
+    expect(real.importStoreNotProvisioned("connection reset")).toBe(false);
+    expect(real.importStoreNotProvisioned("permission denied for table kb_import_obs")).toBe(false);
+  });
+
+  it("is scheduled so a mid-month Comext release waits a week at most — with one run a week", () => {
+    const crons = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../vercel.json"), "utf8")).crons as { path: string; schedule: string }[];
+    const schedule = crons.find((c) => c.path === "/api/cron/kbeauty-imports")!.schedule;
+    const [min, hour, dom, mon, dow] = schedule.split(" ");
+    expect([mon, dow]).toEqual(["*", "*"]);
+    const days = dom.split(",").map(Number);
+    const at = Number(hour) * 60 + Number(min);
+    // Few requests: about one run a week, every run ~2 calls.
+    expect(days.length).toBeLessThanOrEqual(4);
+    // Comext's release lands mid-month (15 Sep 2026, 11:00); allow the 13th-21st, at any minute of the day.
+    // The wait is to the first run after it — in the same month, or on the 1st of the next.
+    const MIN_PER_DAY = 24 * 60;
+    for (let day = 13; day <= 21; day++) {
+      for (let t = 0; t < MIN_PER_DAY; t += 30) {
+        const release = day * MIN_PER_DAY + t;
+        const next = days.map((d) => d * MIN_PER_DAY + at).find((r) => r >= release) ?? (31 + 1) * MIN_PER_DAY + at;
+        expect((next - release) / MIN_PER_DAY, `release on the ${day}th at ${t} min`).toBeLessThanOrEqual(7);
+      }
+    }
+    // Japan's file lands near the end of the month: the 1st reads it.
+    expect(days).toContain(1);
+  });
+});

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "sync:moa": "node scripts/sync-moa-targets.mjs",
     "sync:moa:disclosures": "node scripts/sync-moa-disclosures.mjs",
-    "backfill:kb-trade": "node --env-file-if-exists=.env.local scripts/backfill-kb-trade.mjs"
+    "backfill:kb-trade": "node --env-file-if-exists=.env.local scripts/backfill-kb-trade.mjs",
+    "backfill:kb-imports": "node --env-file-if-exists=.env.local scripts/backfill-kb-imports.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.6.1",

@@ -7,6 +7,7 @@ import { ShelfPanel } from "./ShelfPanel";
 import { ExportsPanel } from "./ExportsPanel";
 import { ExportsLongRun } from "./ExportsLongRun";
 import { ExportsViews } from "./ExportsViews";
+import { ImportSharePanel } from "./ImportSharePanel";
 import { CompaniesPanel } from "./CompaniesPanel";
 import { UnmappedPanel } from "./UnmappedPanel";
 import { ReferenceDrawer } from "./ReferenceDrawer";
@@ -57,7 +58,8 @@ import { todayIso } from "@/lib/kbeauty/localDate";
  *
  * The tab, the Shelf view, the Exports view and the Companies view (with the
  * 10-year card) are the URL (/kbeauty, /kbeauty/shelf/history,
- * /kbeauty/exports/history, /kbeauty/companies/history/lg-hnh …;
+ * /kbeauty/exports/history, /kbeauty/exports/import-share,
+ * /kbeauty/companies/history/lg-hnh …;
  * lib/kbeauty/routeState.ts): derived from usePathname()
  * and moved with router.push (see `go` for why not raw history.pushState), so
  * Back and Forward step between them — after a refresh too — and a deep link
@@ -251,9 +253,15 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             ))}
           </nav>
           {(tab === "exports" || tab === "unmapped") && (
-            <span className="hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint md:inline">
+            <span
+              className={`hidden shrink-0 whitespace-nowrap text-label uppercase tracking-wider text-text-faint ${
+                tab === "exports" && exportsView === "import-share" ? "xl:inline" : "md:inline"
+              }`}
+            >
               {tab === "exports"
-                ? `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
+                ? exportsView === "import-share"
+                  ? "Updated monthly · 12-month and yearly shares · each importer’s trade statistics"
+                  : `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
                 : "Maintainers · brands the map doesn’t know"}
             </span>
           )}
@@ -276,7 +284,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {tab === "shelf" && <ShelfPanel view={shelfView} viewLink={shelfViewLink} onSelect={onSelect} />}
           {tab === "exports" && (
             <ExportsViews view={exportsView} viewLink={exportsViewLink}>
-              {exportsView === "history" ? <ExportsLongRun /> : <ExportsPanel maint={maint === true} />}
+              {exportsView === "history" ? <ExportsLongRun /> : exportsView === "import-share" ? <ImportSharePanel /> : <ExportsPanel maint={maint === true} />}
             </ExportsViews>
           )}
           {tab === "companies" && (

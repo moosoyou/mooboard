@@ -19,8 +19,9 @@ import { monthLabel } from "./tradePeriods";
  *                of time: today's ladder, the move since the prior capture,
  *                the banked window, and a distributor's book (yearly, then
  *                by results deck).
- *  · Exports   — Korea Customs: monthly, and the long run since 2002, as
- *                two views of one tab.
+ *  · Exports   — Korea Customs: monthly, and the long run since 2002; and
+ *                Korea's share of Japan's and the EU-27's own imports — three
+ *                views of one tab.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
  * The Universe tab became the Reference drawer (it is a lookup, not a read of
@@ -103,15 +104,18 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
 /* ── Exports views ───────────────────────────────────────────────────── */
 
 /**
- * The Exports tab reads Korea Customs two ways, as views of ONE tab (the Shelf
- * pattern), never as a new tab:
+ * The Exports tab reads Korea Customs two ways, and the importers' side once,
+ * as views of ONE tab (the Shelf pattern), never as a new tab:
  *
  *  · Monthly — the latest month, quarter and year to date against a year
  *    earlier, by destination and category (Release 1-2);
  *  · the long run — complete calendar years, from LONG_RUN_FROM at the
  *    earliest: World, the categories and the destinations, growth by
  *    five-year period, and home beauty devices. It loads its own data only
- *    when opened, so the Monthly view reads exactly what it read before.
+ *    when opened, so the Monthly view reads exactly what it read before;
+ *  · Share of imports — Korea's share of Japan's and the EU-27's own HS 3304
+ *    imports, from each importer's trade statistics (lib/kbeauty/importShare.ts).
+ *    Its own request too, made only when it is opened.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
  * from the payload's first complete year (tradeLongRun.longRunFirstYear) —
@@ -120,7 +124,7 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  * Monthly view never requests it). Never the declared LONG_RUN_FROM: a label
  * must not claim a span the bank does not hold.
  */
-export type ExportsView = "monthly" | "history";
+export type ExportsView = "monthly" | "history" | "import-share";
 
 export interface ExportsViewDef {
   id: ExportsView;
@@ -141,6 +145,11 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
     firstYear == null
       ? { id: "history", label: "Long run", title: `Complete calendar years, from ${monthLabel(LONG_RUN_FROM)} at the earliest: ${what}` }
       : { id: "history", label: `Since ${firstYear}`, title: `Complete calendar years from ${firstYear}: ${what}` },
+    {
+      id: "import-share",
+      label: "Share of imports",
+      title: "Korea's share of Japan's and the EU-27's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
+    },
   ];
 }
 

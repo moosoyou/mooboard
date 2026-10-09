@@ -37,7 +37,8 @@ import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
-import { SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
+import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
+import { IMPORT_SCOPE_EXCLUDES } from "../importRules";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import type { Company } from "../types";
@@ -351,7 +352,7 @@ describe("the drawer's wiring", () => {
 
 describe("About the data", () => {
   it("has one entry per source, then the readings derived from them, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "imports", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -495,6 +496,70 @@ describe("About the data", () => {
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
+  });
+
+  it("states the import shares' sources, schedule, cache and omissions as the code has them — and no figure for an omitted market", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    expect(imports.feeds).toBe("Exports — Share of imports");
+    const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
+    // 12:00 UTC = 21:00 KST, on the 1st, 8th, 15th and 22nd.
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15,22 * *");
+    expect(imports.cadence).toContain("weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST");
+    // A market with no complete year is text only: the omission is listed once, here.
+    expect(imports.leavesOut.join(" ")).toContain("a market with no complete calendar year has no chart");
+    expect(IMPORTS_CACHE_CONTROL).toContain("s-maxage=21600");
+    expect(IMPORTS_CACHE_CONTROL).toContain("stale-while-revalidate=86400");
+    expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
+    // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
+    expect(imports.measures).toContain(
+      "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
+    );
+    // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
+    // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
+    // filing (Korea files them in 3307, EU data in 3304 — the Method's Code line says so); 3401 holds soap and
+    // surface-active skin washes, while cleansing creams sit in 3304 and are counted.
+    expect(IMPORT_SCOPE_EXCLUDES).toBe(
+      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations, and soap and skin washes such as foam cleansers (3401).",
+    );
+    expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value`);
+    expect(imports.measures).toContain(IMPORT_SCOPE_EXCLUDES);
+    const panel = read("components/kbeauty/ImportSharePanel.tsx");
+    expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
+    expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
+    // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
+    expect(imports.limits).toContain("A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.");
+    expect(panel).toContain("Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member.");
+    expect(panel).not.toMatch(/goods made in Japan or in the EU|Japan’s share leaves out/);
+    // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
+    expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
+    expect(panel).not.toMatch(/per item/);
+    expect(panel).toContain("the EU-27 from Jan 2021 (the first month after the Brexit transition)");
+    expect([panel, imports.measures].join(" ")).not.toMatch(/the UK traded with the EU as a non-member|its goods recorded at customs by country of origin like any other's/);
+    // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
+    expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);
+    expect(panel.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")).not.toMatch(/\bbank/i);
+    // What a reader must not miss is in the dim tone, not the faint one: the EU caveat, the Limit, the third series' name.
+    expect(panel).toContain(`{m.subLine && <p className="mt-0.5 text-label text-text-dim">{m.subLine}</p>}`);
+    expect(panel).toMatch(/<p className="mt-1\.5 max-w-\[110ch\] text-label text-text-dim">\s*<b [^>]*>Limit<\/b>/);
+    expect(panel).toContain(`className={l.tone === "korea" ? "fill-text" : "fill-text-dim"}`);
+    // No Korean export figure on the view, not even as a weight in its Method: the shares stand on the importers' figures alone.
+    expect(panel).not.toMatch(/IMPORT_MATERIALITY|>Weight<|cosmetics exports|\(Korea Customs\)/);
+    for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/boardTabs.ts", "lib/kbeauty/aboutData.ts"]) {
+      expect(read(f), f).not.toMatch(/beauty and skin-care|beauty &amp; skin-care|beauty, make-up/i);
+    }
+    expect(imports.limits.join(" ")).toContain("HS 2028 from Jan 2028");
+    // The threshold says what it means for the share: those goods are on neither side of it.
+    expect(imports.limits).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.");
+    expect(imports.cadence).toContain("a re-statement replaces the stored value.");
+    // Why the board says "1st since 2021" in Japan where the press says 2022 — in words, no published figure.
+    const cited = imports.limits.find((l) => l.startsWith("Widely cited figures for Japan's cosmetics imports"))!;
+    expect(cited).toContain("the Cosmetic Importers Association of Japan's — also count perfume and hair care");
+    expect(cited).toContain("France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.");
+    expect(cited.replace(/\b(2021|2022|3304)\b/g, "")).not.toMatch(/\d|%|¥|\bbn\b/);
+    const omitted = imports.leavesOut.slice(0, 5);
+    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United States", "The United Kingdom", "Hong Kong", "China", "Taiwan and ASEAN"]);
+    // Reasons only: no share, value or rank for a market the view does not draw.
+    for (const l of omitted) expect(l, l).not.toMatch(/\d/);
   });
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {

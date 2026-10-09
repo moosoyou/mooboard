@@ -7,8 +7,8 @@ import { useLongRunFirstYear } from "@/lib/kbeauty/useTradeHistory";
 type LinkProps = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
 
 /**
- * The Exports tab's frame: the view switch — Monthly, or the long run
- * (boardTabs.exportsViews) — above whichever view is open, the pattern the
+ * The Exports tab's frame: the view switch — Monthly, the long run, or Share
+ * of imports (boardTabs.exportsViews) — above whichever view is open, the pattern the
  * Shelf and Companies tabs use. Each view is a link to its own address, so
  * Cmd/Ctrl-click opens it in a new tab and a plain click moves in place. The
  * views themselves own their scrolling and their data: the long run is

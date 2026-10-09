@@ -1,0 +1,481 @@
+import { COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, comextKind, comextName, mofName } from "./importCodes";
+import { IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
+import type { ImportReporter, ImportSourceId } from "./importSource";
+import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
+
+/**
+ * Korea's share of each importer's OWN HS 3304 imports — the Exports tab's
+ * "Share of imports" view. Pure: banked rows in, the view's payload out. Every
+ * figure, rank and sentence on the view is decided here.
+ *
+ * WHY IT IS ITS OWN MEASURE. Korean export figures say how much left Korea;
+ * they cannot say whether Korea is gaining share or only growing with the
+ * market. A share computed inside ONE importer's statistics — one currency,
+ * one classification, one valuation — can. So nothing from Korea's side ever
+ * enters this fold: no Korean export figure, no exchange rate, no
+ * reconciliation. Japan's share is Japan's yen against Japan's yen; the EU's is
+ * euros against euros.
+ *
+ * THE RULES, each applied here and stated once in the view's Method:
+ *  · a share is over a FULL 12 published months (or a calendar year), never a
+ *    partial one;
+ *  · a change in share is shown only across two windows that are like for
+ *    like — both on or after the market's first like-for-like month (Japan
+ *    Jan 2015, the EU-27 Jan 2021) and with no declared break between them
+ *    (HS 2028, declared from Jan 2028 until its lines are checked);
+ *  · ranks are across every ORIGIN — never a special code (Japan's 701-703,
+ *    Comext's Q codes) or an aggregate — at the printed precision, so a
+ *    printed tie reads "joint", not a rank the figures cannot show; the
+ *    origins printed above Korea are named with its rank (`Rank.ahead`), since
+ *    the chart draws only two other origins and they need not be those;
+ *  · shares only: no value is printed, so no currency is converted;
+ *  · a month counts only when it is whole: for the EU-27, its stored origins
+ *    and special codes must add up to its stored EXT_EU27_2020 — the
+ *    parser's check at ingest, applied again to what is stored — so a month
+ *    written in part can never move a share (the writer also sends each
+ *    month in one statement: importRefresh.monthChunks).
+ *
+ * FACT ONLY. A market without a full 12-month window has no block; a change
+ * that is not like for like is left out (not caveated); a year that is not
+ * complete is not drawn. The Reference lists each omission once.
+ */
+
+/** One banked origin-month, in the importer's currency. */
+export interface ImportObs {
+  reporter: ImportReporter;
+  partner: string;
+  period: Period;
+  value: number;
+}
+
+export { IMPORT_BREAKS };
+
+type CodeKind = "origin" | "special" | "total";
+
+export interface MarketDecl {
+  reporter: ImportReporter;
+  source: ImportSourceId;
+  /** The importer, as a possessive in running text. */
+  owner: string;
+  korea: string;
+  /** The first like-for-like month. */
+  from: Period;
+  /**
+   * Japan: the sum of every row is "all origins". EU: the published extra-EU
+   * aggregate, which the month's other rows must add up to within `tolerance`.
+   */
+  denominator: "sum" | { aggregate: string; tolerance: number };
+  kind: (code: string) => CodeKind;
+  name: (code: string) => string;
+  title: string;
+  subLine: string | null;
+  /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
+  figureOf: string;
+  /** "of all origins" — after the rank. */
+  rankScope: string;
+  /** What Korea's imports are measured against in the implication sentence: every other origin in the denominator, combined. */
+  otherImports: string;
+}
+
+export const IMPORT_MARKETS: readonly MarketDecl[] = [
+  {
+    reporter: "JP",
+    source: "estat",
+    owner: "Japan's",
+    korea: MOF_KOREA,
+    from: IMPORT_FIRST_MONTH.JP,
+    denominator: "sum",
+    kind: (c) => (MOF_SPECIAL.has(c) ? "special" : "origin"),
+    name: mofName,
+    title: "Japan · imports by country of origin, all origins",
+    subLine: null,
+    figureOf: "of Japan's make-up and skin-care imports",
+    rankScope: "of all origins",
+    otherImports: "imports from all other origins combined",
+  },
+  {
+    reporter: "EU27",
+    source: "comext",
+    owner: "the EU's",
+    korea: COMEXT_KOREA,
+    from: IMPORT_FIRST_MONTH.EU27,
+    denominator: { aggregate: COMEXT_EXTRA, tolerance: COMEXT_SUM_TOLERANCE },
+    kind: (c) => {
+      const k = comextKind(c);
+      return k === "origin" ? "origin" : k === "aggregate" ? "total" : "special";
+    },
+    name: comextName,
+    title: "EU-27 · imports from outside the EU, by country of origin",
+    subLine: "EU members such as France and Italy are not in this count.",
+    figureOf: "of EU make-up and skin-care imports from outside the EU",
+    rankScope: "of non-EU origins",
+    otherImports: "imports from all other non-EU origins combined",
+  },
+];
+
+export function marketDecl(reporter: ImportReporter): MarketDecl {
+  return IMPORT_MARKETS.find((m) => m.reporter === reporter)!;
+}
+
+/* ── Numbers as printed ─────────────────────────────────────────────── */
+
+/** A share as printed, in percent to one decimal: 0.44553 → 44.6. Ranks and ties are decided on this. */
+export function printedPct(share: number): number {
+  return Math.round(share * 1000) / 10;
+}
+
+/** "44.6%". */
+export function pctText(share: number): string {
+  return `${printedPct(share).toFixed(1)}%`;
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "21st". */
+export function ordinal(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+/** "France" · "France and the US" · "the US, the UK and China". */
+export const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** A name as it reads in running text: "the US", "the Czech Republic", "France". */
+export function inText(name: string): string {
+  return /^(US|UK|UAE|Netherlands|Philippines|Maldives)$|\b(Republic|Islands|Kingdom|States|Emirates)\b/.test(name) && !/^the\b/i.test(name) ? `the ${name}` : name;
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/* ── Months, windows, shares ────────────────────────────────────────── */
+
+interface MonthCell {
+  total: number;
+  /** Every row but the aggregate: origins and special codes. */
+  parts: number;
+  byOrigin: Map<string, number>;
+}
+
+/**
+ * The banked months of one market: the denominator and each ORIGIN's value. A
+ * month with no denominator is not published; nor is an EU month whose parts
+ * do not add up to its aggregate (a month stored in part).
+ */
+function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
+  const out = new Map<Period, MonthCell>();
+  const cell = (p: Period) => {
+    let c = out.get(p);
+    if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map() }));
+    return c;
+  };
+  for (const r of rows) {
+    if (r.reporter !== decl.reporter || !(r.value >= 0)) continue;
+    const kind = decl.kind(r.partner);
+    const c = cell(r.period);
+    if (decl.denominator === "sum") {
+      if (kind !== "total") c.total += r.value;
+    } else if (r.partner === decl.denominator.aggregate) {
+      c.total = r.value;
+    } else {
+      c.parts += r.value;
+    }
+    if (kind === "origin") c.byOrigin.set(r.partner, (c.byOrigin.get(r.partner) ?? 0) + r.value);
+  }
+  const d = decl.denominator;
+  for (const [p, c] of out) {
+    if (!(c.total > 0) || (d !== "sum" && Math.abs(c.parts - c.total) > c.total * d.tolerance)) out.delete(p);
+  }
+  return out;
+}
+
+/** The segment a month falls in: how many declared breaks are on or before it. Two months in one segment are like for like. */
+function segmentOf(p: Period): number {
+  return IMPORT_BREAKS.filter((b) => b <= p).length;
+}
+
+/** The twelve months ending at `end`, oldest first. */
+export function windowMonths(end: Period): Period[] {
+  return Array.from({ length: 12 }, (_, k) => addMonths(end, k - 11));
+}
+
+export interface Rank {
+  n: number;
+  /** The names Korea is level with at the printed precision. */
+  joint: string[];
+  /** The names printed above Korea, largest first — `n - 1` of them, decided on the same printed shares as `n`. */
+  ahead: string[];
+}
+
+interface Shares {
+  /** Every origin's share, largest first. */
+  ordered: { code: string; share: number }[];
+  korea: number;
+  rank: Rank;
+}
+
+/** Shares over `months`, or null unless every month is banked, on or after `from`, and in one segment. */
+function sharesOver(decl: MarketDecl, months: Map<Period, MonthCell>, span: Period[]): Shares | null {
+  if (span[0] < decl.from) return null;
+  if (segmentOf(span[0]) !== segmentOf(span[span.length - 1])) return null;
+  let total = 0;
+  const sum = new Map<string, number>();
+  for (const p of span) {
+    const c = months.get(p);
+    if (!c) return null;
+    total += c.total;
+    for (const [code, v] of c.byOrigin) sum.set(code, (sum.get(code) ?? 0) + v);
+  }
+  if (!(total > 0)) return null;
+  const ordered = [...sum.entries()].map(([code, v]) => ({ code, share: v / total })).sort((a, b) => b.share - a.share || a.code.localeCompare(b.code));
+  const korea = sum.get(decl.korea) != null ? sum.get(decl.korea)! / total : 0;
+  const k = printedPct(korea);
+  const others = ordered.filter((o) => o.code !== decl.korea);
+  const ahead = others.filter((o) => printedPct(o.share) > k);
+  const rank = {
+    n: 1 + ahead.length,
+    joint: others.filter((o) => printedPct(o.share) === k).map((o) => decl.name(o.code)),
+    ahead: ahead.map((o) => decl.name(o.code)),
+  };
+  return { ordered, korea, rank };
+}
+
+/* ── The payload ────────────────────────────────────────────────────── */
+
+export interface ImportPoint {
+  /** "2020", or "12 months to Aug 2026". */
+  label: string;
+  /** The window's last month: Dec of a calendar year. Every point sits at the END of its twelve months on a true time axis. */
+  end: Period;
+  korea: number;
+  /** The fixed others' shares, in `others` order. */
+  others: number[];
+  rank: Rank;
+  /** Like-for-like segment: a line is never drawn between two segments. */
+  segment: number;
+}
+
+export interface ImportMarketView {
+  reporter: ImportReporter;
+  title: string;
+  subLine: string | null;
+  /** The latest full 12 published months. */
+  latest: ImportPoint;
+  /** The same window a year earlier — only when like for like. */
+  prior: ImportPoint | null;
+  /** Korea's change in share, latest less prior, as a fraction (unrounded); null when not like for like. The printed clause is `text.change`, from the printed shares. */
+  change: number | null;
+  /** The two largest other origins in the latest window, fixed for the whole chart. */
+  others: { code: string; name: string }[];
+  /** Calendar years with all twelve months, from the first like-for-like year. */
+  years: ImportPoint[];
+  /** The view's sentences, from templates. */
+  text: {
+    figure: string;
+    rank: string;
+    /** Null when there is no like-for-like change to state. */
+    change: string | null;
+    tone: "up" | "down" | "flat" | null;
+    readsAs: string[];
+  };
+  /** The newest banked month (it can be newer than `latest.end` only if a window is broken). */
+  newest: Period;
+}
+
+export interface ImportPayload {
+  generatedAt: string;
+  source: "banked" | "fixture";
+  /** The tables exist. False before scripts/kbeauty-imports.sql has been run. */
+  provisioned: boolean;
+  /** One per market with a full 12-month window, in the declared order (Japan, then the EU-27). */
+  markets: ImportMarketView[];
+  /** The fixture's banner — set only on the dev fixture, which the view must show unmissably. */
+  banner?: string;
+}
+
+/**
+ * The origins ahead of Korea, for a rank the chart may not show them for:
+ * "behind France and the US"; past four, "behind 6 origins, led by the US".
+ * Empty when Korea is 1st or joint 1st.
+ */
+export function behindText(rank: Rank): string {
+  const a = rank.ahead;
+  if (!a.length) return "";
+  return a.length <= 4 ? `behind ${listJoin(a.map(inText))}` : `behind ${a.length} origins, led by ${inText(a[0])}`;
+}
+
+/** Korea's rank written for the figure line: "1st of all origins" · "joint 1st with France" · "joint 2nd with the US". */
+export function rankText(rank: Rank, scope: string): string {
+  return rank.joint.length ? `joint ${ordinal(rank.n)} with ${listJoin(rank.joint.map(inText))}` : `${ordinal(rank.n)} ${scope}`;
+}
+
+/**
+ * The change clause and its tone: "+1.3 pts of share on the 12 months to Aug
+ * 2025 (43.3%)" · "Unchanged from a year earlier".
+ *
+ * The points are the difference of the two PRINTED shares, so the clause always
+ * agrees with the figures it stands beside: 44.551% and 43.349% print as 44.6%
+ * and 43.3%, so +1.3 (not the +1.2 their unrounded difference rounds to), and
+ * two shares that both print 44.6% are "Unchanged" (never "+0.1").
+ */
+export function changeText(latest: { korea: number }, prior: { end: Period; korea: number }): { text: string; tone: "up" | "down" | "flat" } {
+  const pts = Math.round((printedPct(latest.korea) - printedPct(prior.korea)) * 10) / 10;
+  if (pts === 0) return { text: "Unchanged from a year earlier", tone: "flat" };
+  const sign = pts > 0 ? "+" : "−";
+  return { text: `${sign}${Math.abs(pts).toFixed(1)} pts of share on the 12 months to ${monthLabel(prior.end)} (${pctText(prior.korea)})`, tone: pts > 0 ? "up" : "down" };
+}
+
+/**
+ * The streak sentence, from the calendar-year ranks — only when Korea is 1st
+ * (alone) in the latest window:
+ *  · 1st in every year since the market's first like-for-like year `first`:
+ *    "Largest every year since 2015."
+ *  · 1st from Y to the latest year, Y > the first: "Largest every year since
+ *    2021 (2nd in 2020, behind France)." — "Largest in 2025 and in the latest
+ *    12 months (4th in 2024)." when Y is the latest year itself ("Largest in
+ *    2025 (4th in 2024)." when the latest 12 months ARE that year,
+ *    `latestIsYear`); the leader is named only when Korea was 2nd.
+ *  · not 1st in the latest year: "2nd in 2025, behind France."
+ *
+ * ONLY OVER YEARS THAT ARE DRAWN. A calendar year with a month not banked is
+ * not drawn, so its rank is unknown: a run never steps over it (the walk-back
+ * goes through consecutive calendar years only, and a run that reaches a
+ * missing year has no known start, so there is no sentence). That holds at the
+ * left end too: a run back to the oldest drawn year is "every year since" it
+ * only when that year is `first` — a bank that starts later (a backfill not yet
+ * complete) has missing years before it, so there is no sentence. And when
+ * the newest complete year `through` is not drawn there is no sentence at all.
+ *
+ * `first`: the first calendar year the latest like-for-like segment can hold
+ * whole — the market's first like-for-like year, or the first after a break.
+ */
+export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, bounds: { first: number; through?: number; latestIsYear?: boolean }): string | null {
+  const ys = years.filter((y) => y.segment === years[years.length - 1]?.segment);
+  if (!ys.length) return null;
+  const last = ys[ys.length - 1];
+  if (bounds.through != null && periodYear(last.end) !== bounds.through) return null;
+  const isFirst = (p: ImportPoint) => p.rank.n === 1 && !p.rank.joint.length;
+  const behind = (p: ImportPoint) => (p.rank.n === 2 && !p.rank.joint.length && leaderOf(p) ? `, behind ${leaderOf(p)}` : "");
+  const follows = (a: ImportPoint, b: ImportPoint) => periodYear(b.end) - periodYear(a.end) === 1;
+  if (!isFirst(last)) return `${ordinal(last.rank.n)}${last.rank.joint.length ? " (joint)" : ""} in ${last.label}${behind(last)}.`;
+  let k = ys.length - 1;
+  while (k > 0 && follows(ys[k - 1], ys[k]) && isFirst(ys[k - 1])) k--;
+  if (k === 0) return periodYear(ys[0].end) === bounds.first ? `Largest every year since ${ys[0].label}.` : null;
+  const before = ys[k - 1];
+  if (!follows(before, ys[k])) return null;
+  const head = k < ys.length - 1 ? `Largest every year since ${ys[k].label}` : bounds.latestIsYear ? `Largest in ${ys[k].label}` : `Largest in ${ys[k].label} and in the latest 12 months`;
+  return `${head} (${ordinal(before.rank.n)}${before.rank.joint.length ? " (joint)" : ""} in ${before.label}${behind(before)}).`;
+}
+
+/**
+ * The first calendar year a like-for-like segment holds whole: the segment
+ * starts at the market's first like-for-like month or at a declared break,
+ * whichever is later — that year when it starts in January, else the next.
+ */
+export function firstWholeYear(decl: MarketDecl, segment: number): number {
+  const breaks = [...IMPORT_BREAKS].sort();
+  const start = segment > 0 && breaks[segment - 1] > decl.from ? breaks[segment - 1] : decl.from;
+  return periodMonth(start) === 1 ? periodYear(start) : periodYear(start) + 1;
+}
+
+function point(decl: MarketDecl, s: Shares, others: string[], label: string, end: Period): ImportPoint {
+  const shareOf = (code: string) => s.ordered.find((o) => o.code === code)?.share ?? 0;
+  return { label, end, korea: s.korea, others: others.map(shareOf), rank: s.rank, segment: segmentOf(end) };
+}
+
+/** One market's view, or null when it has no full 12-month window. */
+export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMarketView | null {
+  const months = monthsOf(decl, rows);
+  const banked = [...months.keys()].sort();
+  if (!banked.length) return null;
+  const newest = banked[banked.length - 1];
+  // The latest full window: from the newest month back, the first end whose twelve months are all banked.
+  let latestEnd: Period | null = null;
+  let latest: Shares | null = null;
+  for (let i = banked.length - 1; i >= 0 && !latest; i--) {
+    const s = sharesOver(decl, months, windowMonths(banked[i]));
+    if (s) {
+      latest = s;
+      latestEnd = banked[i];
+    }
+  }
+  if (!latest || !latestEnd) return null;
+  const otherCodes = latest.ordered.filter((o) => o.code !== decl.korea && decl.kind(o.code) === "origin").slice(0, 2).map((o) => o.code);
+  const label = (end: Period) => `12 months to ${monthLabel(end)}`;
+  const latestPt = point(decl, latest, otherCodes, label(latestEnd), latestEnd);
+
+  // Like for like: the 24 months of the two windows all banked, on or after
+  // the market's first like-for-like month, and inside one segment.
+  const priorEnd = addMonths(latestEnd, -12);
+  const span24 = Array.from({ length: 24 }, (_, k) => addMonths(latestEnd!, k - 23));
+  const priorShares = sharesOver(decl, months, span24) ? sharesOver(decl, months, windowMonths(priorEnd)) : null;
+  const priorPt = priorShares ? point(decl, priorShares, otherCodes, label(priorEnd), priorEnd) : null;
+  const change = priorPt ? latestPt.korea - priorPt.korea : null;
+
+  const years: ImportPoint[] = [];
+  for (let y = periodYear(decl.from); y <= periodYear(newest); y++) {
+    const s = sharesOver(decl, months, windowMonths(makePeriod(y, 12)));
+    if (s) years.push(point(decl, s, otherCodes, String(y), makePeriod(y, 12)));
+  }
+
+  const others = otherCodes.map((code) => ({ code, name: decl.name(code) }));
+  const ch = priorPt ? changeText(latestPt, priorPt) : null;
+  const readsAs: string[] = [];
+  const largest = latest.ordered.find((o) => o.code !== decl.korea && decl.kind(o.code) === "origin");
+  if (latest.rank.n === 1 && !latest.rank.joint.length && largest) readsAs.push(`Ahead of ${inText(decl.name(largest.code))} (${pctText(largest.share)}).`);
+  else if (latest.rank.n === 2 && !latest.rank.joint.length && largest) readsAs.push(`Behind ${inText(decl.name(largest.code))} (${pctText(largest.share)}).`);
+  else if (latest.rank.n > 2 && largest) readsAs.push(`${capitalise(inText(decl.name(largest.code)))} is the largest (${pctText(largest.share)}).`);
+  if (latest.rank.n === 1 && !latest.rank.joint.length) {
+    // The newest calendar year the latest window can follow: its own year when it ends in December.
+    const through = periodMonth(latestEnd) === 12 ? periodYear(latestEnd) : periodYear(latestEnd) - 1;
+    const first = years.length ? firstWholeYear(decl, years[years.length - 1].segment) : periodYear(decl.from);
+    // The origin ahead of Korea in a year — named only where Korea was 2nd, so it is the one origin printed above it.
+    const s = streakText(years, (p) => (p.rank.ahead[0] ? inText(p.rank.ahead[0]) : null), { first, through, latestIsYear: periodMonth(latestEnd) === 12 });
+    if (s) readsAs.push(s);
+  }
+  // A share rises when Korea's imports grow faster than the rest's — or fall less: the sentence holds in a shrinking market too.
+  if (ch?.tone === "up") readsAs.push(`A rising share means imports from Korea grew faster, or fell less, than ${decl.otherImports}.`);
+  if (ch?.tone === "down") readsAs.push(`A falling share means imports from Korea grew more slowly, or fell more, than ${decl.otherImports}.`);
+
+  return {
+    reporter: decl.reporter,
+    title: decl.title,
+    subLine: decl.subLine,
+    latest: latestPt,
+    prior: priorPt,
+    change,
+    others,
+    years,
+    text: {
+      figure: `${pctText(latestPt.korea)} ${decl.figureOf} · 12 months to ${monthLabel(latestEnd)}`,
+      rank: rankText(latest.rank, decl.rankScope),
+      change: ch?.text ?? null,
+      tone: ch?.tone ?? null,
+      readsAs,
+    },
+    newest,
+  };
+}
+
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026, not the stored figures";
+
+export function buildImportPayload(input: { rows: ImportObs[]; now: Date; source: "banked" | "fixture"; provisioned: boolean }): ImportPayload {
+  const markets = IMPORT_MARKETS.map((d) => buildMarketView(d, input.rows)).filter((m): m is ImportMarketView => m != null);
+  return {
+    generatedAt: input.now.toISOString(),
+    source: input.source,
+    provisioned: input.provisioned,
+    markets,
+    ...(input.source === "fixture" ? { banner: IMPORT_FIXTURE_BANNER } : {}),
+  };
+}
+
+/* ── Chart helpers (client) ─────────────────────────────────────────── */
+
+/** A month's position on the true time axis: the END of the month, in months since year 0. */
+export function monthPos(p: Period): number {
+  return periodYear(p) * 12 + periodMonth(p);
+}
+
+/** "Aug 26" — the latest window's axis label. */
+export function shortMonthYear(p: Period): string {
+  return `${monthLabel(p).slice(0, 3)} ${String(periodYear(p)).slice(2)}`;
+}

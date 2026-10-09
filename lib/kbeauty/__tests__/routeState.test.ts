@@ -44,6 +44,7 @@ describe("K-beauty addresses", () => {
       "/kbeauty/shelf/distributor",
       "/kbeauty/exports",
       "/kbeauty/exports/history",
+      "/kbeauty/exports/import-share",
       "/kbeauty/companies",
       "/kbeauty/companies/history",
       "/kbeauty/companies/history/lg-hnh",
@@ -65,6 +66,7 @@ describe("K-beauty addresses", () => {
     expect(pathForKBeauty({ tab: "exports" })).toBe("/kbeauty/exports");
     expect(pathForKBeauty({ tab: "exports", exports: "monthly" })).toBe("/kbeauty/exports");
     expect(pathForKBeauty({ tab: "exports", exports: "history" })).toBe("/kbeauty/exports/history");
+    expect(pathForKBeauty({ tab: "exports", exports: "import-share" })).toBe("/kbeauty/exports/import-share");
     // An Exports view means nothing on another tab.
     expect(pathForKBeauty({ tab: "companies", exports: "history" })).toBe("/kbeauty/companies");
   });
@@ -135,8 +137,12 @@ describe("unknown addresses", () => {
     expect(parseKBeautyRoute("/kbeauty/exports/foo")).toEqual({ tab: "exports", exports: DEFAULT_EXPORTS_VIEW });
     expect(parseKBeautyRoute("/kbeauty/exports/monthly")).toEqual({ tab: "exports", exports: "monthly" });
     expect(parseKBeautyRoute("/kbeauty/exports/History/")).toEqual({ tab: "exports", exports: "history" });
+    expect(parseKBeautyRoute("/kbeauty/exports/import-share")).toEqual({ tab: "exports", exports: "import-share" });
+    expect(parseKBeautyRoute("/kbeauty/exports/imports")).toEqual({ tab: "exports", exports: DEFAULT_EXPORTS_VIEW });
     const slugs = kbeautyStaticSlugs().map((x) => x.join("/"));
     expect(slugs).toContain("exports/history");
+    expect(slugs).toContain("exports/import-share");
+    expect(slugs).not.toContain("exports/imports");
     expect(slugs).not.toContain("exports/foo");
     expect(slugs).not.toContain("exports/monthly");
   });
@@ -362,9 +368,12 @@ describe("the board's navigation", () => {
     expect(views).toMatch(/const views = exportsViews\(useLongRunFirstYear\(\)\);/);
     expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
-    expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
-    // The Monthly view makes no new request; the long run's hook is called by its view alone.
-    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
+    expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : exportsView === "import-share" \? <ImportSharePanel \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
+    // The Monthly view makes no new request; the long run's hook is called by its view alone, and so is Share of imports'.
+    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history|useImports/);
+    expect(read("components/kbeauty/ExportsLongRun.tsx")).not.toMatch(/useImports/);
+    expect(read("components/kbeauty/ImportSharePanel.tsx")).toMatch(/const q = useImports\(\);/);
+    expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/useTrade|trade-history/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).toMatch(/const q = useTradeHistory\(\);/);
     // The switch's label only watches the long run's cache: it never fetches.
     expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, enabled: false, select: longRunFirstYear \}\)/);
