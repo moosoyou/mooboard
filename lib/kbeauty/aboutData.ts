@@ -380,7 +380,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
       "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the banked value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
-      "A share of imports, not of the market: goods made in Japan, or in the EU, are not in the denominator.",
+      "A share of imports, not of the market: Japan's share leaves out goods made in Japan, and the EU-27's leaves out goods made in any EU member.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
       "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
       // Checked 2026-10-09 against Japan Customs' own trade statistics search

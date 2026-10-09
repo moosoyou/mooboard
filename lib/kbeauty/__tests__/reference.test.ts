@@ -521,6 +521,10 @@ describe("About the data", () => {
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
     expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
+    // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
+    expect(imports.limits).toContain("A share of imports, not of the market: Japan's share leaves out goods made in Japan, and the EU-27's leaves out goods made in any EU member.");
+    expect(panel).toContain("Japan’s share leaves out goods made in Japan; the EU-27’s leaves out goods made in any EU member.");
+    expect(panel).not.toMatch(/goods made in Japan or in the EU/);
     // No Korean export figure on the view, not even as a weight in its Method: the shares stand on the importers' figures alone.
     expect(panel).not.toMatch(/IMPORT_MATERIALITY|>Weight<|cosmetics exports|\(Korea Customs\)/);
     for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/boardTabs.ts", "lib/kbeauty/aboutData.ts"]) {
