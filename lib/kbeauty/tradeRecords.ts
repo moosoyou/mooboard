@@ -33,25 +33,27 @@ import type { TradeNote } from "./tradeNotes";
  *
  * THE RANKING RULE, stated once in the Reference (RECORDS_RULE). A window is
  * SKIPPED — neither the reading nor a benchmark — when it holds one of the two
- * lettered single-month entries (tradeNotes.ts; World and China only), when it
- * starts before a definition change the series holds (CODE_SPLITS, or a bloc's
- * membership), when it is calendar-shifted (Seollal or Chuseok moved month
- * against a year earlier: tradeCalendar.ts, declared from 2002 — a 12-month
- * window can be only when it ends in January or September, holding that
- * festival twice or not at all), and, for a YoY, when its year-earlier base is
- * under the small-base bar. "Last this high in" names the latest window at
- * least as high (or as low), and only when it is SINCE_MIN_MONTHS or more
- * back. A record on a series whose ranking starts later than the history (a
- * small base early on) says how far back it reaches. Levels before
- * LEVEL_BASIS_FROM are compared only one way (see there). Nothing is
- * adjusted: a skipped window is simply not used.
+ * lettered single-month entries (tradeNotes.ts; World and China only; for a
+ * YoY, in its year-earlier window too), when it starts before a definition
+ * change the series holds (CODE_SPLITS, or a bloc's membership), when it is
+ * calendar-shifted (Seollal or Chuseok moved month against a year earlier:
+ * tradeCalendar.ts, declared from 2002 — a 12-month window can be only when it
+ * ends in January or September, the only twelve months that split a
+ * festival's two months; the Monthly view marks no 12-month total), and, for
+ * a YoY, when its year-earlier base is under the small-base bar. "Last this
+ * high in" names the latest window at least as high (or as low), and only
+ * when it is SINCE_MIN_MONTHS or more back. A record on a series whose
+ * ranking starts later than the history (a small base early on) says how far
+ * back it reaches. Levels before LEVEL_BASIS_FROM are compared only one way
+ * (see there). Nothing is adjusted: a skipped window is simply not used.
  */
 
 /**
  * The level: a 12-month total. Every one holds a year of working days, but not
  * always one of each festival: twelve months ending in January or September
- * can hold Seollal or Chuseok twice or not at all (calendarShift), and such a
- * window is skipped like any calendar-shifted one.
+ * split Seollal's or Chuseok's two months, so against a year earlier they can
+ * hold it twice, once or not at all (calendarShift), and a window that is
+ * shifted is skipped like any calendar-shifted one.
  */
 export const LEVEL_MONTHS = 12;
 
@@ -96,7 +98,7 @@ const SINCE_HEAD = `Since ${periodYear(LONG_RUN_FROM)}`;
 /** The rule, once, for the Reference (aboutData.ts) — every number read from the constants. */
 export const RECORDS_RULE =
   `The record line ("${SINCE_HEAD}, to <month>: …", under the Monthly lede): on the All cosmetics basis, for World and each destination, the ${LEVEL_MONTHS}-month total to the newest month is set against every ${LEVEL_MONTHS}-month window from ${windowLabel(LONG_RUN_FROM, LEVEL_MONTHS)}, and the ${GROWTH_MONTHS}-month YoY against every one from ${windowLabel(addMonths(LONG_RUN_FROM, 12), GROWTH_MONTHS)}; a window is named by its last month. ` +
-  `A window is skipped — neither the reading nor a benchmark — when it holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks it; a ${LEVEL_MONTHS}-month window can be only when it ends in January or September, holding that festival twice or not at all; working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted; where the festival dates, ${CALENDAR_YEARS.from}–${CALENDAR_YEARS.to}, do not reach the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month. ` +
+  `A window is skipped — neither the reading nor a benchmark — when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a ${GROWTH_MONTHS}-month YoY, a quarter to date or a year to date; it does not mark a ${LEVEL_MONTHS}-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months; working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted; where the festival dates, ${CALENDAR_YEARS.from}–${CALENDAR_YEARS.to}, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month. ` +
   `A record — "a record" for a ${LEVEL_MONTHS}-month total, "above (below) every earlier one" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches ("back to <month>"). ` +
   `"Last this high (low) in <month>" names the latest window at least as high (low), only when it is ${SINCE_MIN_MONTHS} months or more back; otherwise a ${LEVEL_MONTHS}-month total gives how far it is below its highest window ("N% below its <month> peak"). ` +
   `Before ${periodYear(LEVEL_BASIS_FROM)} the board's totals run above the most-cited ones, so a ${LEVEL_MONTHS}-month window starting before ${monthLabel(LEVEL_BASIS_FROM)} can keep a reading from being a record but is never named: a record holds on either count, and no "last this high in", "below its peak" or "before that" names such a window. ` +
@@ -471,7 +473,11 @@ export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"])
  * of 11 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above
  * zero for 38 months in a row." Records are one count, never badges, and
  * "record" is said once: the count joins World's own record, or stands as its
- * own clause when World's total is not one. Null when World has nothing to say.
+ * own clause when World's total is not one. (A World record "back to <month>"
+ * would say it twice, but cannot occur: World's first window, Jan–Dec 2002,
+ * holds whole festival pairs, no lettered entry and no definition change, so
+ * its ranking always reaches it — pinned by the tests.) Null when World has
+ * nothing to say.
  */
 export function recordsLine(r: TradeRecords): string | null {
   const parts: string[] = [];

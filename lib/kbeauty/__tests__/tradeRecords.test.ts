@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gridWindow, windowSum, type CellSeries, type DestinationInfo } from "../trade";
 import { calendarShift } from "../tradeCalendar";
+import { headline } from "../tradeView";
 import type { LongRunBasis } from "../tradeLongRun";
 import type { TradeNote } from "../tradeNotes";
 import type { Period } from "../tradePeriods";
@@ -152,6 +153,18 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
     expect(line).not.toMatch(/highest/i);
   });
 
+  it("never has a World record 'back to' a month, so the count always joins it and 'record' is said once", () => {
+    // World's first 12-month window, Jan–Dec 2002, holds whole festival pairs, no lettered entry (Dec 2004, Dec 2010)
+    // and no definition change after its first month: its ranking reaches the history's first window.
+    const w = rankedWindows(withKg(FIXTURE.world), FIXTURE.periods, FIXTURE.periods.length - 1, entryIdx("WORLD"));
+    expect(w.levels[0].period).toBe("2002-12");
+    expect(FIXTURE.world.breaks ?? []).toEqual(["2002-01"]);
+    expect(FIXTURE.notes.map((n) => n.period)).toEqual(["2004-12", "2010-12"]);
+    // Its only break is its first month, so at any newest month the ranking starts at that same window.
+    for (const p of ["2003-12", "2011-12", "2019-12", "2026-08"]) expect(rankedWindows(withKg(FIXTURE.world), FIXTURE.periods, FIXTURE.periods.indexOf(p), entryIdx("WORLD")).levels[0].period, p).toBe("2002-12");
+    expect(records.world.level!.rankedFrom).toBeNull();
+  });
+
   it("states the count as its own clause when World's total is not a record", () => {
     const r: TradeRecords = { ...records, world: { ...records.world, level: { value: 1.3e10, record: false, rankedFrom: null, since: null, peak: { period: "2026-06", value: 1.32e10, below: 0.015 } } } };
     expect(recordsLine(r)).toBe(
@@ -264,8 +277,19 @@ describe("the ranking rule", () => {
     expect(recordsLine(r)).toBe("Since 2002, to Sep 2026: 3-month YoY above zero for 39 months in a row.");
     // Destinations set against each other within one window: the shift moves none past another.
     expect(r.largest).toMatchObject({ key: "US", since: "2025-10" });
-    // A month later both windows hold Chuseok whole or not at all a year apart, and count again.
+    // A month later both windows (Aug–Oct, Nov 2025–Oct 2026) hold both of Chuseok's months, and count again.
+    expect(calendarShift("2026-10", 3)).toBeNull();
     expect(calendarShift("2026-10", 12)).toBeNull();
+  });
+
+  it("matches the Reference on what the Monthly view marks: a month, a 3-month YoY, a quarter to date and a year to date — never its trailing 12 months", () => {
+    // The Reference says a calendar-shifted 12-month total is skipped here though the Monthly view does not mark it.
+    // Should the Trailing 12 months tile ever carry the marker, that sentence changes with it.
+    const h = headline(withKg(FIXTURE.world), FIXTURE.periods, "usd")!;
+    expect(Object.keys(h)).toEqual(expect.arrayContaining(["shift", "shift3"]));
+    expect(h.qtd).toHaveProperty("shift");
+    expect(h.ytd).toHaveProperty("shift");
+    expect(h.t12m).not.toHaveProperty("shift");
   });
 
   it(`compares a 12-month total with windows before ${LEVEL_BASIS_FROM} only where it is above them — no "since" or "peak" names one`, () => {

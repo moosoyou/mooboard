@@ -740,11 +740,14 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       "The record line (\"Since 2002, to <month>: …\", under the Monthly lede): on the All cosmetics basis, for World and each destination,",
       "every 12-month window from Jan–Dec 2002",
       "the 3-month YoY against every one from Jan–Mar 2003; a window is named by its last month.",
-      "when it holds one of the two lettered single-month entries to China (for World and China)",
-      // Calendar-shifted windows are skipped for a 12-month total too — which only one ending in January or September can be.
-      "when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks it; a 12-month window can be only when it ends in January or September, holding that festival twice or not at all;",
+      // For a YoY the year-earlier window is checked too (rankedWindows' touches(base, e - 12)).
+      "when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China)",
+      // Calendar-shifted windows are skipped for a 12-month total too — which only one ending in January or September can be —
+      // and the Monthly view marks a month, a 3-month YoY, a quarter to date and a year to date, never a 12-month total.
+      "when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a 3-month YoY, a quarter to date or a year to date; it does not mark a 12-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months;",
       "working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted;",
-      "where the festival dates, 2002–2027, do not reach the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $1mn a month.",
+      // calendarDeclared: the window's own months and the year-earlier window's.
+      "where the festival dates, 2002–2027, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $1mn a month.",
       "only when it is 24 months or more back",
       "Before 2020 the board's totals run above the most-cited ones",
       "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"last this high in\", \"below its peak\" or \"before that\" names such a window.",
@@ -760,7 +763,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       expect(RECORDS_RULE, s).toContain(s);
     }
     // No cycle words: "peak" only as "below its … peak"; no "ranked from" jargon; "highest" only as the highest window.
-    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover|ranked from/i);
+    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover|ranked from|twice or not at all/i);
     expect(RECORDS_RULE.replace(/below its (<month> )?peak/g, "")).not.toMatch(/peak/i);
     expect(RECORDS_RULE.replace(/its highest window/g, "")).not.toMatch(/highest/i);
     expect(DERIVED_SIGNALS.feeds).toContain(
@@ -770,13 +773,23 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     const leaves = DERIVED_SIGNALS.leavesOut.join(" ");
     for (const s of [
       "The record line: a 12-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before Jan 2020, and the latest window at least as high is under 24 months back or also starts before Jan 2020;",
-      "a 3-month YoY is not ranked when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under 24 months back;",
+      // growthClause prints no figure without a rank: only the run, when there is one.
+      "a 3-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under 24 months back;",
       "a run under 12 months is not named; the count of destinations at a record is left out unless every destination's 12-month total to the newest month counts.",
-      "The line is shown on the All cosmetics basis only, and only when its readings end at the Monthly view's month; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month.",
-      "The largest destination is left out when its run reaches back to the first window read (the one to Dec 2020) or the window just before it is not read: there is then no window it began in.",
+      // useTradeRecords: null data while it loads or when it fails.
+      "The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month.",
+      // largestRun's three nulls, and ExportsLongRun's gate (All cosmetics, the United States or China).
+      "The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to Dec 2020) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.",
     ]) {
       expect(leaves, s).toContain(s);
     }
+    expect(leaves).not.toMatch(/YoY is not ranked/);
+    // The long run's lettered entries: the charts exclude nothing, and the record line's skip is pointed to, not contradicted.
+    const exportsLimits = ABOUT_THE_DATA.flatMap((n) => n.limits).join(" ");
+    expect(exportsLimits).toContain(
+      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+    );
+    expect(exportsLimits).not.toMatch(/nothing is adjusted or excluded/);
     expect(all).not.toMatch(/latest match|In the record since/);
   });
 

@@ -165,13 +165,18 @@ describe("calendar-shift flags", () => {
     expect(calendarShift("2026-09", 9)).toMatchObject({ festival: "Chuseok", workdays: 2, priorWorkdays: 0 });
   });
 
-  it("flags twelve months ending in January or September when they hold the festival twice or not at all — no other twelve months", () => {
+  it("flags only twelve months ending in January or September — the only ones that split a festival's two months", () => {
     // Oct 2025 - Sep 2026 holds Chuseok 2025 (Mon 6 - Wed 8 Oct) and 2026 (Thu 24, Fri 25 Sep); Oct 2024 - Sep 2025 neither.
     expect(calendarShift("2026-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 5, priorWorkdays: 0 });
     expect(calendarShift("2025-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 0, priorWorkdays: 4 });
     // Feb 2024 - Jan 2025 holds Seollal 2024 and 2025; Feb 2025 - Jan 2026 neither.
     expect(calendarShift("2025-01", 12)).toMatchObject({ festival: "Seollal", workdays: 6, priorWorkdays: 0 });
     expect(calendarShift("2026-01", 12)).toMatchObject({ festival: "Seollal", workdays: 0, priorWorkdays: 6 });
+    // Not only twice or not at all: Oct 2021 - Sep 2022 holds Chuseok once (2022's, Fri 9 + substitute Mon 12 Sep)
+    // against twice a year earlier (Thu 1 - Fri 2 Oct 2020, Mon 20 - Wed 22 Sep 2021) — shifted.
+    expect(calendarShift("2022-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 2, priorWorkdays: 5 });
+    // And not at all is not always shifted: Oct 2005 - Sep 2006 holds no Chuseok against one working day (Mon 19 Sep 2005).
+    expect(calendarShift("2006-09", 12)).toBeNull();
     for (const p of periodRange("2003-01", "2027-12")) {
       const m = Number(p.slice(5));
       expect(splitsFestivalPair(null, p, 12), p).toBe(m === 1 || m === 9);

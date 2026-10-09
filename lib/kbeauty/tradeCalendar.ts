@@ -226,8 +226,11 @@ export function calendarShift(end: Period, len = 1): CalendarShift | null {
   // YoY the window already is. So a festival counts only when the window
   // holds exactly one month of one of its pairs. Twelve months ending in
   // January (Seollal) or September (Chuseok) do — one month of each of two
-  // pairs — so they can hold that festival twice or not at all: Oct 2025–Sep
-  // 2026 holds Chuseok 2025 and 2026, Oct 2024–Sep 2025 neither.
+  // pairs — so against a year earlier they can hold that festival twice, once
+  // or not at all: Oct 2025–Sep 2026 holds Chuseok 2025 and 2026 (5 working
+  // days, against none in Oct 2024–Sep 2025); Oct 2021–Sep 2022 holds only
+  // 2022's (2, against 5). Oct 2005–Sep 2006 holds none against one working
+  // day: under MIN_SHIFT_WORKDAYS, not shifted.
   const splitsPair = (festival: Festival) => splitsFestivalPair(festival, end, len);
   const count = (e: Period): Record<Festival, number> | null => {
     const out: Record<Festival, number> = { Seollal: 0, Chuseok: 0 };
