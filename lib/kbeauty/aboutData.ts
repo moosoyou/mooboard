@@ -374,7 +374,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail products), by value, computed inside that importer's statistics: " +
       "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
-      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month the UK traded with the EU as a non-member, its goods recorded at customs by country of origin like any other's).`,
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's).`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +

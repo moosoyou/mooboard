@@ -7,7 +7,13 @@ import type { Period } from "./tradePeriods";
  * bundle. The fold and the Reference both read them from here.
  */
 
-/** Each market's first like-for-like month: Japan's series as the files stand, and the EU-27 after the UK left. */
+/**
+ * Each market's first like-for-like month: Japan's series as the files stand,
+ * and the EU-27 from the first month after the Brexit transition — not the
+ * UK's exit in Feb 2020, after which its trade was still recorded as intra-EU
+ * until the transition ended. From Jan 2021 goods from Great Britain are
+ * extra-EU imports recorded by origin (Northern Ireland's stay intra-EU).
+ */
 export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01" } as const satisfies Record<string, Period>;
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */

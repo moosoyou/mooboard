@@ -227,7 +227,7 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
 
 /* ── EU-27: Comext SDMX ─────────────────────────────────────────────── */
 
-/** The like-for-like start of the EU series (EU27_2020 after the UK left), and of the one call. */
+/** The like-for-like start of the EU series (EU27_2020 from the first month after the Brexit transition), and of the one call. */
 export const COMEXT_FROM: Period = "2021-01";
 
 export function comextUrl(startPeriod: Period = COMEXT_FROM): string {
