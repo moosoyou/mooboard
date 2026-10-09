@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CalendarChinese, CalendarKorean } from "date-chinese";
 import { EXCHANGE_CLOSURES } from "../../../scripts/exchange-closures.mjs";
-import { CALENDAR_YEARS, FESTIVALS, calendarDeclared, calendarShift, festivalDaysOff, festivalWorkdays, festivalWorkdaysOff } from "../tradeCalendar";
+import { CALENDAR_YEARS, FESTIVALS, calendarDeclared, calendarShift, festivalDaysOff, festivalWorkdays, festivalWorkdaysOff, splitsFestivalPair } from "../tradeCalendar";
 import {
   addMonths,
   expectedLatest,
@@ -84,7 +84,7 @@ describe("the declared Seollal / Chuseok table", () => {
   });
 
   it("agrees, all 52 dates 2002-2027, with the Korean lunar calendar recomputed from the sky (date-chinese, KST) — the second source, re-run here", () => {
-    // date-chinese comes with date-holidays (a devDependency). Its Korean calendar is the lunar
+    // date-chinese is a devDependency of its own (date-holidays reads it too). Its Korean calendar is the lunar
     // calendar on Seoul's meridian: month 1 opens at the new moon before the sun's 330° term,
     // month 8 holds the autumn equinox; lunar 1/1 is Seollal and 8/15 Chuseok.
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -149,8 +149,8 @@ describe("calendar-shift flags", () => {
     // Seollal took 4 working days in 2025 (27 temporary - 30 Jan) and 2 in 2024
     // (Fri 9 + substitute Mon 12 Feb). That is weekend arithmetic, not a move:
     // a window holding January AND February compares like with like, so a
-    // year, Q1, a Jan-Aug YTD or a trailing twelve months is not "shifted",
-    // and "read the Jan-Feb combined YoY" would be advice it already follows.
+    // year, Q1, a Jan-Aug YTD or twelve months to Aug is not "shifted", and
+    // "read the Jan-Feb combined YoY" would be advice it already follows.
     expect(festivalWorkdays("2025-01")!.Seollal + festivalWorkdays("2025-02")!.Seollal).toBe(4);
     expect(festivalWorkdays("2024-01")!.Seollal + festivalWorkdays("2024-02")!.Seollal).toBe(2);
     expect(calendarShift("2025-12", 12)).toBeNull(); // 2025
@@ -163,6 +163,23 @@ describe("calendar-shift flags", () => {
     // Jan-Sep 2026 holds Seollal's pair whole (not shifted) and only September
     // of Chuseok's, which moved into it from October 2025.
     expect(calendarShift("2026-09", 9)).toMatchObject({ festival: "Chuseok", workdays: 2, priorWorkdays: 0 });
+  });
+
+  it("flags twelve months ending in January or September when they hold the festival twice or not at all — no other twelve months", () => {
+    // Oct 2025 - Sep 2026 holds Chuseok 2025 (Mon 6 - Wed 8 Oct) and 2026 (Thu 24, Fri 25 Sep); Oct 2024 - Sep 2025 neither.
+    expect(calendarShift("2026-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 5, priorWorkdays: 0 });
+    expect(calendarShift("2025-09", 12)).toMatchObject({ festival: "Chuseok", workdays: 0, priorWorkdays: 4 });
+    // Feb 2024 - Jan 2025 holds Seollal 2024 and 2025; Feb 2025 - Jan 2026 neither.
+    expect(calendarShift("2025-01", 12)).toMatchObject({ festival: "Seollal", workdays: 6, priorWorkdays: 0 });
+    expect(calendarShift("2026-01", 12)).toMatchObject({ festival: "Seollal", workdays: 0, priorWorkdays: 6 });
+    for (const p of periodRange("2003-01", "2027-12")) {
+      const m = Number(p.slice(5));
+      expect(splitsFestivalPair(null, p, 12), p).toBe(m === 1 || m === 9);
+      if (m !== 1 && m !== 9) expect(calendarShift(p, 12), p).toBeNull();
+    }
+    expect(splitsFestivalPair("Seollal", "2026-01", 12)).toBe(true);
+    expect(splitsFestivalPair("Chuseok", "2026-01", 12)).toBe(false);
+    expect(splitsFestivalPair(null, "2026-10", 2)).toBe(false); // Sep + Oct: the pair whole
   });
 
   it("flags a quarter that the move crosses", () => {

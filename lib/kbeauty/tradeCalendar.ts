@@ -26,9 +26,8 @@ import { addMonths, makePeriod, periodMonth, periodYear, type Period } from "./t
  * moon opening the lunar month that holds the sun's 330° term (month 1) or
  * the autumn equinox (month 8; Chuseok is its 15th day), by Meeus' algorithms
  * on VSOP87. The two agree on every date. That second reading is re-run by the
- * test suite with date-chinese's Korean calendar (the same astronomy on KST,
- * shipped with the date-holidays devDependency), so anyone can redo it: all
- * 52 agree. The Chinese calendar (Beijing time) is no check — it places
+ * test suite with date-chinese's Korean calendar (the same astronomy on KST, a
+ * devDependency of its own), so anyone can redo it: all 52 agree. The Chinese calendar (Beijing time) is no check — it places
  * Seollal 2027 on 6 Feb, because that new moon falls at 23:56 in Beijing and
  * 00:56 in Seoul. The 2014-2027 rows were also checked on 2026-09-29 against
  * the festival-date table in Wikipedia's "Public holidays in South Korea"
@@ -215,24 +214,21 @@ function pairFor(festival: Festival, year: number): [Period, Period] {
  * of the pair is never shifted, because the festival moved inside it.
  */
 export function calendarShift(end: Period, len = 1): CalendarShift | null {
-  // WHOLE PAIRS ARE SKIPPED BEFORE ANY COUNTING. A window holding both
-  // January and February (a year, Q1, any YTD past February, every trailing
-  // twelve months) still sees Seollal take a different number of WORKING days
-  // from year to year — 4 in 2025 (a temporary holiday on the 27th) against 2
-  // in 2024 (Fri 9 + substitute Mon 12 Feb) — but that is weekend arithmetic
-  // spread over the whole window, a fraction of a percent of its working
-  // days, not the festival changing month. Counting it flagged every 2025
-  // annual, Q1 and T12M figure "calendar-shifted" with advice to read the
-  // Jan-Feb combined YoY the window already is. So a festival counts only when
-  // the window holds exactly one month of one of its pairs.
-  const months = new Set(Array.from({ length: len }, (_, i) => addMonths(end, -i)));
-  const splitsPair = (festival: Festival): boolean => {
-    for (let y = periodYear(addMonths(end, -(len - 1))); y <= periodYear(end); y++) {
-      const [a, b] = pairFor(festival, y);
-      if (months.has(a) !== months.has(b)) return true;
-    }
-    return false;
-  };
+  // WHOLE PAIRS ARE SKIPPED BEFORE ANY COUNTING (splitsFestivalPair). A
+  // window holding both January and February (a year, Q1, any YTD past
+  // February, twelve months ending in any month but January) still sees
+  // Seollal take a different number of WORKING days from year to year — 4 in
+  // 2025 (a temporary holiday on the 27th) against 2 in 2024 (Fri 9 +
+  // substitute Mon 12 Feb) — but that is weekend arithmetic spread over the
+  // whole window, a fraction of a percent of its working days, not the
+  // festival changing month. Counting it flagged every 2025 annual, Q1 and
+  // T12M figure "calendar-shifted" with advice to read the Jan-Feb combined
+  // YoY the window already is. So a festival counts only when the window
+  // holds exactly one month of one of its pairs. Twelve months ending in
+  // January (Seollal) or September (Chuseok) do — one month of each of two
+  // pairs — so they can hold that festival twice or not at all: Oct 2025–Sep
+  // 2026 holds Chuseok 2025 and 2026, Oct 2024–Sep 2025 neither.
+  const splitsPair = (festival: Festival) => splitsFestivalPair(festival, end, len);
   const count = (e: Period): Record<Festival, number> | null => {
     const out: Record<Festival, number> = { Seollal: 0, Chuseok: 0 };
     for (let i = 0; i < len; i++) {
@@ -265,6 +261,21 @@ export function calendarShift(end: Period, len = 1): CalendarShift | null {
     };
   }
   return best;
+}
+
+/**
+ * Whether a window of `len` months ending at `end` holds exactly one month of
+ * one of `festival`'s pairs (Jan/Feb, Sep/Oct) — the only windows calendarShift
+ * counts that festival in. With no festival given, either.
+ */
+export function splitsFestivalPair(festival: Festival | null, end: Period, len = 1): boolean {
+  if (festival == null) return splitsFestivalPair("Seollal", end, len) || splitsFestivalPair("Chuseok", end, len);
+  const months = new Set(Array.from({ length: len }, (_, i) => addMonths(end, -i)));
+  for (let y = periodYear(addMonths(end, -(len - 1))); y <= periodYear(end); y++) {
+    const [a, b] = pairFor(festival, y);
+    if (months.has(a) !== months.has(b)) return true;
+  }
+  return false;
 }
 
 /**
