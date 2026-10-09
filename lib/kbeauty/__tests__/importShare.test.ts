@@ -67,7 +67,7 @@ describe("the plan's headlines, re-derived from the captured files", () => {
 
   it("prints the view's sentences exactly", () => {
     expect(jp.title).toBe("Japan · imports by country of origin, all origins");
-    expect(jp.text.figure).toBe("44.6% of Japan's beauty and skin-care imports · 12 months to Aug 2026");
+    expect(jp.text.figure).toBe("44.6% of Japan's make-up and skin-care imports · 12 months to Aug 2026");
     expect(jp.text.rank).toBe("1st of all origins");
     expect(jp.text.change).toBe("+1.3 pts of share on the 12 months to Aug 2025 (43.3%)");
     expect(jp.text.tone).toBe("up");
@@ -78,7 +78,7 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     ]);
     expect(eu.title).toBe("EU-27 · imports from outside the EU, by country of origin");
     expect(eu.subLine).toBe("EU members such as France and Italy are not in this count.");
-    expect(eu.text.figure).toBe("25.1% of EU beauty and skin-care imports from outside the EU · 12 months to Jul 2026");
+    expect(eu.text.figure).toBe("25.1% of EU make-up and skin-care imports from outside the EU · 12 months to Jul 2026");
     expect(eu.text.rank).toBe("1st of non-EU origins");
     expect(eu.text.change).toBe("+6.7 pts of share on the 12 months to Jul 2025 (18.4%)");
     expect(eu.text.readsAs).toEqual([
@@ -365,7 +365,7 @@ describe("the chart", () => {
     expect(v.latest.end).toBe("2026-07");
     expect(v.years).toEqual([]);
     // The block keeps its text; the chart is left out.
-    expect(v.text.figure).toMatch(/^25\.0% of EU beauty and skin-care imports from outside the EU · 12 months to Jul 2026$/);
+    expect(v.text.figure).toMatch(/^25\.0% of EU make-up and skin-care imports from outside the EU · 12 months to Jul 2026$/);
     expect(hasImportChart(v)).toBe(false);
     for (const w of [343, 900]) expect(importChartLayout(v, w)).toBeNull();
     // One complete year is enough for a chart.

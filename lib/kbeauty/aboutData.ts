@@ -19,7 +19,7 @@ import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
+import { IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -371,8 +371,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Importers' trade statistics — Japan and the EU-27",
     feeds: "Exports — Share of imports",
     measures:
-      "Korea's share of each importer's own imports of HS 3304 (beauty, make-up and skin-care preparations), by value, computed inside that importer's statistics: " +
+      "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail products), by value, computed inside that importer's statistics: " +
       "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
+      `${IMPORT_SCOPE_EXCLUDES} ` +
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}).`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +

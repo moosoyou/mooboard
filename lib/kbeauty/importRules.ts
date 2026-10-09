@@ -12,3 +12,11 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01" } as const sa
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
+
+/**
+ * What HS 3304 is not — the view's line under its header and the Reference's
+ * measures print this one sentence, so "make-up and skin-care" is never read
+ * as all cosmetics.
+ */
+export const IMPORT_SCOPE_EXCLUDES =
+  "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where many sheet masks are filed), and soap (3401).";

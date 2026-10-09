@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
+import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { IMPORT_MATERIALITY, pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
@@ -52,10 +53,11 @@ function Board({ data }: { data: ImportPayload }) {
     <>
       {data.banner && <FixtureBanner text={data.banner} />}
       <header className="border-b border-border px-4 py-3">
-        <h2 className="text-data font-semibold uppercase tracking-wider text-text">Share of imports · Beauty &amp; skin-care (HS 3304)</h2>
+        <h2 className="text-data font-semibold uppercase tracking-wider text-text">Share of imports · Make-up &amp; skin-care (HS 3304)</h2>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
-          Korea’s share of each importer’s beauty and skin-care imports, computed from that importer’s own trade statistics.
+          Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
+        <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-faint">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not. A share of imports, not of the market:
@@ -66,7 +68,7 @@ function Board({ data }: { data: ImportPayload }) {
         <div className="max-w-[90ch] px-4 py-6">
           <p className="text-sm font-semibold text-text">No import share is banked yet.</p>
           <p className="mt-2 text-data text-text-dim">
-            This view shows Korea’s share of Japan’s and the EU-27’s own beauty and skin-care imports, over the latest full 12 months and by calendar year, from each
+            This view shows Korea’s share of Japan’s and the EU-27’s own make-up and skin-care imports, over the latest full 12 months and by calendar year, from each
             importer’s published trade statistics. Nothing is estimated or filled in.
           </p>
           {SHOW_SETUP && !data.provisioned && <p className="mt-2 text-label text-text-faint">Import tables not provisioned — run scripts/kbeauty-imports.sql, then the backfill.</p>}
@@ -150,7 +152,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
             height={geo.h}
             className="block overflow-visible"
             role="img"
-            aria-label={`Korea's share of ${m.title.split(" · ")[0]} beauty and skin-care imports by calendar year, and the latest 12 months`}
+            aria-label={`Korea's share of ${m.title.split(" · ")[0]} make-up and skin-care imports by calendar year, and the latest 12 months`}
           >
             {geo.ticks.map((t) => (
               <g key={t.text}>

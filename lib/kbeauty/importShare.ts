@@ -59,7 +59,7 @@ export interface MarketDecl {
   name: (code: string) => string;
   title: string;
   subLine: string | null;
-  /** "of Japan's beauty and skin-care imports" — after the share, so the figure names its product even when read alone. */
+  /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
   figureOf: string;
   /** "of all origins" — after the rank. */
   rankScope: string;
@@ -79,7 +79,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: mofName,
     title: "Japan · imports by country of origin, all origins",
     subLine: null,
-    figureOf: "of Japan's beauty and skin-care imports",
+    figureOf: "of Japan's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
   },
@@ -97,7 +97,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: comextName,
     title: "EU-27 · imports from outside the EU, by country of origin",
     subLine: "EU members such as France and Italy are not in this count.",
-    figureOf: "of EU beauty and skin-care imports from outside the EU",
+    figureOf: "of EU make-up and skin-care imports from outside the EU",
     rankScope: "of non-EU origins",
     otherImports: "imports from all other non-EU origins combined",
   },

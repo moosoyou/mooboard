@@ -38,6 +38,7 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
+import { IMPORT_SCOPE_EXCLUDES } from "../importRules";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import type { Company } from "../types";
@@ -510,6 +511,19 @@ describe("About the data", () => {
     expect(IMPORTS_CACHE_CONTROL).toContain("stale-while-revalidate=86400");
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     expect(imports.measures).toContain("Japan from Jan 2015, the EU-27 from Jan 2021");
+    // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
+    // leaves out is ONE sentence, printed under the view's header and in the measures.
+    expect(IMPORT_SCOPE_EXCLUDES).toBe(
+      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where many sheet masks are filed), and soap (3401).",
+    );
+    expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail products), by value`);
+    expect(imports.measures).toContain(IMPORT_SCOPE_EXCLUDES);
+    const panel = read("components/kbeauty/ImportSharePanel.tsx");
+    expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
+    expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
+    for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/boardTabs.ts", "lib/kbeauty/aboutData.ts"]) {
+      expect(read(f), f).not.toMatch(/beauty and skin-care|beauty &amp; skin-care|beauty, make-up/i);
+    }
     expect(imports.limits.join(" ")).toContain("HS 2028 from Jan 2028");
     expect(imports.limits).toContain("Japan leaves out parcels of ¥200,000 or less.");
     const omitted = imports.leavesOut.slice(0, 5);

@@ -148,7 +148,7 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
     {
       id: "import-share",
       label: "Share of imports",
-      title: "Korea's share of Japan's and the EU-27's own beauty and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
+      title: "Korea's share of Japan's and the EU-27's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
     },
   ];
 }
