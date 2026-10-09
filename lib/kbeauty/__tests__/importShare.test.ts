@@ -378,8 +378,8 @@ describe("the chart", () => {
         expect(geo.rankKeyX).toBeLessThanOrEqual(geo.rankLabels[0].x - width(geo.rankLabels[0].text) / 2);
         expect(geo.rankKeyX - 4 * 5.5).toBeGreaterThanOrEqual(0);
         row(geo.yearLabels);
-        // Every year has a rank.
-        expect(geo.rankLabels).toHaveLength(m.years.length);
+        // A rank under every labelled year, and only there: on a phone the trail thins with the years.
+        expect(geo.rankLabels.map((l) => l.x)).toEqual(geo.yearLabels.map((l) => l.x));
         // The latest year is always labelled.
         expect(geo.yearLabels[geo.yearLabels.length - 1].text).toBe(m.years[m.years.length - 1].label);
         // End labels inside the plot, at least a line apart, and inside the card.
@@ -393,6 +393,9 @@ describe("the chart", () => {
           expect(l.swatchX).toBeGreaterThan(geo.plotR + 3.75);
           expect(l.swatchX + l.swatchW).toBeLessThan(l.x);
         }
+        // The first year's label clears the 0% tick's: 5px from the tick's baseline to the year's cap height (~0.75em of 10px).
+        expect(geo.ticks[0].text).toBe("0%");
+        expect(geo.yearRow - 7.5 - (geo.ticks[0].y + 3.5)).toBeGreaterThanOrEqual(5);
         // The hover zones cover the plot and the year row, and stop above the rank row so its tooltips can be reached.
         expect(geo.zoneH).toBeGreaterThan(geo.yearRow + 2);
         expect(geo.zoneH).toBeLessThanOrEqual(geo.rankRow - 8);
@@ -403,14 +406,18 @@ describe("the chart", () => {
     });
   }
 
-  it("writes ordinals where they fit and digits on a phone", () => {
+  it("writes a rank under each labelled year — every year where they fit, the labelled ones on a phone", () => {
     const trail = (m: ImportMarketView, w: number) => {
       const g = importChartLayout(m, w)!;
       return `${g.rankLabels.map((l) => l.text).join(" ")} | ${g.windowRank!.text}`;
     };
     expect(trail(jp, 900)).toBe("3rd 3rd 3rd 2nd 2nd 2nd 1st 1st 1st 1st 1st | 1st");
-    expect(trail(jp, 343)).toBe("3 3 3 2 2 2 1 1 1 1 1 | 1");
+    // 343px: six of Japan's eleven years are labelled (2015, 2017 … 2025), so six ranks, not eleven digits.
+    expect(importChartLayout(jp, 343)!.yearLabels.map((l) => l.text)).toEqual(["2015", "2017", "2019", "2021", "2023", "2025"]);
+    expect(trail(jp, 343)).toBe("3rd 3rd 2nd 1st 1st 1st | 1st");
     expect(trail(eu, 343)).toBe("5th 5th 5th 4th 1st | 1st");
+    // Digits only where even the labelled years' ordinals would touch.
+    expect(trailText(jp.latest, true)).toBe("1");
     expect(importChartLayout(jp, 900)!.windowLabel!.text).toBe("Aug 26");
   });
 

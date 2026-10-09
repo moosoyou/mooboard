@@ -58,7 +58,7 @@ function Board({ data }: { data: ImportPayload }) {
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
-        <p className="mt-1.5 max-w-[110ch] text-label text-text-faint">
+        <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not. A share of imports, not of the market:
           Japan’s share leaves out goods made in Japan; the EU-27’s leaves out goods made in any EU member. Not reconciled with Korea’s export figures.
@@ -105,7 +105,7 @@ function MarketBlock({ m }: { m: ImportMarketView }) {
             <b className="font-semibold uppercase tracking-wider text-text">{market}</b>
             {rest.length ? ` · ${rest.join(" · ")}` : ""}
           </h3>
-          {m.subLine && <p className="mt-0.5 text-label text-text-faint">{m.subLine}</p>}
+          {m.subLine && <p className="mt-0.5 text-label text-text-dim">{m.subLine}</p>}
           <p className="mt-2 leading-snug">
             <span className="num text-2xl font-semibold text-text">{share}</span>
             <span className="text-data text-text-dim">{figureRest}</span>
@@ -215,7 +215,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                 y={l.y + 3.5}
                 fontSize={10}
                 fontWeight={l.tone === "korea" ? 700 : 400}
-                className={l.tone === "korea" ? "fill-text" : l.tone === "a" ? "fill-text-dim" : "fill-text-faint"}
+                className={l.tone === "korea" ? "fill-text" : "fill-text-dim"}
                 fontFamily={mono}
               >
                 {l.text}

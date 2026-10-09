@@ -533,6 +533,10 @@ describe("About the data", () => {
     // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);
     expect(panel.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")).not.toMatch(/\bbank/i);
+    // What a reader must not miss is in the dim tone, not the faint one: the EU caveat, the Limit, the third series' name.
+    expect(panel).toContain(`{m.subLine && <p className="mt-0.5 text-label text-text-dim">{m.subLine}</p>}`);
+    expect(panel).toMatch(/<p className="mt-1\.5 max-w-\[110ch\] text-label text-text-dim">\s*<b [^>]*>Limit<\/b>/);
+    expect(panel).toContain(`className={l.tone === "korea" ? "fill-text" : "fill-text-dim"}`);
     // No Korean export figure on the view, not even as a weight in its Method: the shares stand on the importers' figures alone.
     expect(panel).not.toMatch(/IMPORT_MATERIALITY|>Weight<|cosmetics exports|\(Korea Customs\)/);
     for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/boardTabs.ts", "lib/kbeauty/aboutData.ts"]) {
