@@ -744,20 +744,39 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       "averages under $1mn a month or the window is calendar-shifted",
       "only when it is 24 months or more back",
       "Before 2020 the board's totals run above the most-cited ones",
-      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"highest since\" or \"below its peak\" names such a window.",
-      "is named from 12 months",
-      "Rest of world is never one",
+      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"highest since\", \"below its peak\" or \"the first time since\" names such a window.",
+      // Every clause the line can print is defined here: a record, and one that starts later than the history.
+      "A record is above every earlier window that counts; where a series' first window that counts comes later than the history's first, a record says so (\"ranked from <month>\").",
+      // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is no "since".
+      "\"Highest (lowest) since <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
+      // What ends a run.
+      "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
+      // The largest destination is read from 2020 only, so it never names a pre-2020 window either.
+      "The largest destination is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on, and is named only from the month it passed another among them; Rest of world is never one.",
     ]) {
       expect(RECORDS_RULE, s).toContain(s);
     }
     // No cycle words: "peak" only as "below its … peak".
     expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover/i);
-    expect(RECORDS_RULE.replace(/below its peak/g, "")).not.toMatch(/peak/i);
-    expect(DERIVED_SIGNALS.feeds).toContain("the record line under the Monthly lede (with each destination's in its Total tooltip) and the long run's United States vs China");
-    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
-      "In the record since 2002: a 12-month total that is not a record and whose highest window starts before Jan 2020 has no clause; a 3-month YoY that is calendar-shifted, or whose latest match is under 24 months back, is not ranked; a run under 12 months is not named;",
+    expect(RECORDS_RULE.replace(/below its (<month> )?peak/g, "")).not.toMatch(/peak/i);
+    expect(DERIVED_SIGNALS.feeds).toContain(
+      "the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China",
     );
-    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain("The line is shown on the All cosmetics basis only, and only when the long run ends at the Monthly view's month.");
+    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
+      "In the record since 2002: a 12-month total that is not a record and whose highest window starts before Jan 2020 has no clause; a 3-month YoY that is calendar-shifted, or whose latest window at least as high (or as low) is under 24 months back, is not ranked; a run under 12 months is not named;",
+    );
+    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
+      "The line is shown on the All cosmetics basis only, and only when its readings end at the Monthly view's month; a destination's line sits only under a grid window ending at that month.",
+    );
+    expect(all).not.toMatch(/latest match/);
+  });
+
+  it("says what the entry never does in words that agree with the record line: no composite figure, no estimate, a record only against its own series", () => {
+    // The old "nothing is ranked" could not stand beside a rule that sets readings against 24 years of windows.
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
+    );
+    expect(DERIVED_SIGNALS.limits.join(" ")).not.toMatch(/\branked\b/);
   });
 
   it("is the drawer's last entry, and uses no banned word", () => {

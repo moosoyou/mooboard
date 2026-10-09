@@ -2,7 +2,6 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { longRunFirstYear, type LongRunPayload } from "./tradeLongRun";
-import { recordsOf } from "./tradeRecords";
 import { TradeError } from "./useTrade";
 
 export type { LongRunPayload };
@@ -14,12 +13,11 @@ export type { LongRunPayload };
  * computed client-side from them (lib/kbeauty/tradeLongRun.ts), so the basis
  * toggle never refetches.
  *
- * Its own key. The long-run view reads the whole payload; the Monthly view
- * and the Overview read only the record line folded from it
- * (useTradeRecords) — the same request and cache entry, made beside theirs,
- * never instead of it: /api/kbeauty/trade is unchanged. A failed read keeps
- * the route's kind, so the view can tell "the store is not set up" from "the
- * store is down".
+ * Its own key, and fetched only by the long-run view: the Monthly view's
+ * request is unchanged, and this one is made only when the view is opened —
+ * the record line under the Monthly lede reads its own small route
+ * (useTradeRecords). A failed read keeps the route's kind, so the view can
+ * tell "the store is not set up" from "the store is down".
  */
 const historyQuery = queryOptions({
   queryKey: ["kbeauty", "trade-history"],
@@ -41,20 +39,10 @@ export function useTradeHistory() {
 }
 
 /**
- * "In the record since 2002" (lib/kbeauty/tradeRecords.ts), folded from the
- * long run on the All cosmetics basis — for the line under the Monthly lede,
- * the grid's tooltips and the Overview's Exports tile. Null data while the
- * history loads or when it cannot: the line is simply not there.
- */
-export function useTradeRecords() {
-  return useQuery({ ...historyQuery, select: recordsOf });
-}
-
-/**
  * The long run's first complete year, for the Exports switch's label — read
- * from the payload once it is in the cache (the long-run view or the record
- * line fetched it), and null until then. It never fetches itself
- * (`enabled: false`): it only watches the cache.
+ * from the payload once the long-run view has fetched it, and null until
+ * then. It never fetches (`enabled: false`): it only watches the cache, so
+ * the Monthly view never makes the long run's request.
  */
 export function useLongRunFirstYear(): number | null {
   const q = useQuery({ ...historyQuery, enabled: false, select: longRunFirstYear });

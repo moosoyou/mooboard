@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { SMALL_BASE_RULE, gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
-import { recordsHead, seriesClauses, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { seriesLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
@@ -27,8 +27,9 @@ import { DeltaText, Swatch } from "./ExportsBits";
  * window, so every tint in it carries the same working-day distortion.
  *
  * A destination's Total tooltip also says where it sits in the record since
- * 2002 (lib/kbeauty/tradeRecords.ts), to the newest month, when `records` is
- * given (All cosmetics only) — words in a tooltip, never a badge on the cell.
+ * 2002 (lib/kbeauty/tradeRecords.ts), when `records` is given (All cosmetics
+ * only) and the grid's window ends at its month — words in a tooltip, never a
+ * badge on the cell, and never under a quarter or a year it does not read.
  */
 
 export type Pick = { dest: SeriesKey; bucket: BucketOrTotal };
@@ -60,16 +61,17 @@ export function ExportsGrid({
     return m;
   }, [cube, periods, w, measure]);
   const shifted = useMemo(() => (w ? gridShift(cube.series.WORLD.total!, periods, w, measure) : null), [cube, periods, w, measure]);
-  // "In the record since 2002, to Aug 2026: 12-month total …" per destination, for its Total tooltip.
+  // "In the record since 2002, to Aug 2026: 12-month total …" per destination, for its Total tooltip —
+  // only under a window that ends at the readings' month (the Monthly grid, not Q2 or 2025).
   const recordNote = useMemo(() => {
     const m = new Map<SeriesKey, string>();
-    if (!records) return m;
-    for (const s of [records.world, ...records.destinations]) {
-      const clauses = seriesClauses(s);
-      if (clauses.length) m.set(s.key, `${recordsHead(records)}: ${clauses.join("; ")}.`);
+    if (!records || !w || periods[w.end] !== records.end) return m;
+    for (const d of destinations) {
+      const line = seriesLine(records, d.key);
+      if (line) m.set(d.key, line);
     }
     return m;
-  }, [records]);
+  }, [records, w, periods, destinations]);
 
   if (!w) return null;
 

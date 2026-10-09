@@ -81,7 +81,7 @@ import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
-import { useTradeRecords } from "@/lib/kbeauty/useTradeHistory";
+import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 
 /**
@@ -118,8 +118,9 @@ import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
  * figure whose inputs are incomplete is left out. What the board leaves out,
  * and why, is stated once, in the Reference. The queries are the tabs' own
  * (same keys), so opening a tab after the Overview costs nothing — the
- * Exports tile's record line among them: it is folded from the long run's
- * request (useTradeRecords), and left out while that loads or if it fails.
+ * Exports tile's record line among them (useTradeRecords, the Monthly view's
+ * own small request, never the long run's): it is left out while that loads
+ * or if it fails.
  *
  * HUE, as everywhere on the board: green/red only for movement (through
  * signal.ts, with its flat bands), blue only for a ticker you can buy; the
@@ -521,7 +522,7 @@ function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandR
 
 /**
  * The Exports tab's record line, in the same words (recordsLine) — only when
- * the long run ends at the tile's month, so the line and the stats above it
+ * the readings end at the tile's month, so the line and the stats above it
  * are one month's reading.
  */
 function RecordLine({ records, demand }: { records: TradeRecords | null; demand: NonNullable<ReturnType<typeof demandRead>> }) {

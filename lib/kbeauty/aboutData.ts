@@ -559,7 +559,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
   name: "Derived signals",
   feeds:
-    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
   measures:
     `Readings of the data above, recomputed at every read; nothing new is fetched. ` +
     `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat. ` +
@@ -576,14 +576,14 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
-    "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
+    "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],
   leavesOut: [
     `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,
-    `In the record since 2002: a ${LEVEL_MONTHS}-month total that is not a record and whose highest window starts before ${monthLabel(LEVEL_BASIS_FROM)} has no clause; a ${GROWTH_MONTHS}-month YoY that is calendar-shifted, or whose latest match is under ${SINCE_MIN_MONTHS} months back, is not ranked; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination has a ${LEVEL_MONTHS}-month total. The line is shown on the All cosmetics basis only, and only when the long run ends at the Monthly view's month.`,
+    `In the record since 2002: a ${LEVEL_MONTHS}-month total that is not a record and whose highest window starts before ${monthLabel(LEVEL_BASIS_FROM)} has no clause; a ${GROWTH_MONTHS}-month YoY that is calendar-shifted, or whose latest window at least as high (or as low) is under ${SINCE_MIN_MONTHS} months back, is not ranked; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination has a ${LEVEL_MONTHS}-month total. The line is shown on the All cosmetics basis only, and only when its readings end at the Monthly view's month; a destination's line sits only under a grid window ending at that month.`,
   ],
 };
 

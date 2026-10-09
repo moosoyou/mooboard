@@ -33,7 +33,7 @@ import {
   type YearShare,
 } from "@/lib/kbeauty/tradeLongRun";
 import { monthLabel, periodYear, type Period } from "@/lib/kbeauty/tradePeriods";
-import { largestText, recordsOf, type LargestRun } from "@/lib/kbeauty/tradeRecords";
+import { largestText, recordsOf } from "@/lib/kbeauty/tradeRecords";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { niceTicks } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -65,9 +65,10 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  * toggle never refetches.
  *
  * One clause reads months, not years: on All cosmetics, United States vs
- * China says which of the two leads the ten destinations on 12-month totals,
- * since when, and when it last did (lib/kbeauty/tradeRecords.ts, to the
- * newest month).
+ * China says which of the two is the largest of the ten destinations on
+ * 12-month totals to the newest month, and since when (lib/kbeauty/
+ * tradeRecords.ts, folded here from this view's own payload — the same fold
+ * the record line's route runs).
  */
 
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
@@ -107,7 +108,11 @@ function Board({ data }: { data: LongRunPayload }) {
   const view = useMemo(() => longRunView(data, basisKey), [data, basisKey]);
   const lede = useMemo(() => (view ? longRunLede(view.basis, view.periods, data.destinations) : null), [view, data.destinations]);
   const notes = useMemo(() => (view ? notesOnAxis(data.notes, view.periods) : []), [view, data.notes]);
-  const largest = useMemo(() => recordsOf(data)?.largest ?? null, [data]);
+  // "On 12-month totals to Aug 2026, the United States has been the largest destination since …" — US or China only.
+  const largest = useMemo(() => {
+    const r = recordsOf(data);
+    return r?.largest && (r.largest.key === "US" || r.largest.key === "CN") ? largestText(r.largest, r.end) : null;
+  }, [data]);
 
   if (!view || !lede) {
     return (
@@ -151,7 +156,7 @@ function Board({ data }: { data: LongRunPayload }) {
       <WorldByYear basis={basis} periods={periods} notes={notes} />
       <GrowthBlock basis={basis} periods={periods} data={data} />
       <CategoryMix basis={basis} periods={periods} notes={notes} />
-      <DestinationMix basis={basis} periods={periods} data={data} notes={notes} largest={basisKey === "all" && largest && (largest.key === "US" || largest.key === "CN") ? largest : null} />
+      <DestinationMix basis={basis} periods={periods} data={data} notes={notes} largest={basisKey === "all" ? largest : null} />
       <Devices data={data} from={view.from} />
       <Method data={data} basisKey={basisKey} basis={basis} periods={periods} from={view.from} notes={notes} />
     </>
@@ -448,7 +453,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
   );
 }
 
-function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[]; largest: LargestRun | null }) {
+function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[]; largest: string | null }) {
   const total = basis.world.total!;
   const label = (k: SeriesKey) => data.destinations.find((d) => d.key === k)?.label ?? k;
   const share = useMemo(() => {
@@ -508,7 +513,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
   );
 }
 
-/** `largest`: which of the two leads the ten on 12-month totals, to the newest month (All cosmetics only) — one clause under the title. */
+/** `largest`: which of the two is the largest of the ten on 12-month totals, to the newest month (All cosmetics only) — one clause under the title. */
 function UsVsChina({
   us,
   cn,
@@ -522,7 +527,7 @@ function UsVsChina({
   usLabel: string;
   cnLabel: string;
   marks: LongRunNote[];
-  largest: LargestRun | null;
+  largest: string | null;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHoverAt] = useState<number | null>(null);
@@ -568,7 +573,7 @@ function UsVsChina({
           ) : null}
         </span>
       </div>
-      {largest && <p className="mt-0.5 text-label leading-snug text-text-dim">{largestText(largest)}</p>}
+      {largest && <p className="mt-0.5 text-label leading-snug text-text-dim">{largest}</p>}
       <p className="num mt-1 flex min-h-[1.4em] flex-wrap gap-x-3 text-label" aria-live="polite">
         <b className="font-semibold text-text">{years[at] ?? ""}</b>
         {a[at] != null && (

@@ -369,12 +369,16 @@ describe("the board's navigation", () => {
     expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
     expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : exportsView === "import-share" \? <ImportSharePanel \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
-    // The Monthly view's own request is unchanged. Of the long run it reads only the record line — the long
-    // run's own request and cache, folded (useTradeRecords) — never the payload; the long run's hook is called
-    // by its view alone, and so is Share of imports'.
-    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory\(|trade-history|useImports/);
-    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/useTradeRecords\(\)\.data/);
-    expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, select: recordsOf \}\)/);
+    // The Monthly view never makes the long run's request; the long run's hook is called by its view alone,
+    // and so is Share of imports'. The record line under the Monthly lede (and in the Overview's Exports tile)
+    // reads its own small route, folded on the server from the same read — about 3KB, not the long run's 135KB.
+    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history|useImports/);
+    expect(read("components/kbeauty/OverviewPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/const records = useTradeRecords\(\)\.data \?\? null;/);
+    expect(read("lib/kbeauty/useTradeRecords.ts")).toMatch(/fetch\("\/api\/kbeauty\/trade-records"\)/);
+    expect(read("lib/kbeauty/useTradeHistory.ts")).not.toMatch(/recordsOf|trade-records/);
+    // A destination's record line never sits under a grid window that ends in another month (Q2, 2025).
+    expect(read("components/kbeauty/ExportsGrid.tsx")).toMatch(/if \(!records \|\| !w \|\| periods\[w\.end\] !== records\.end\) return m;/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).not.toMatch(/useImports/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).toMatch(/const q = useImports\(\);/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/useTrade|trade-history/);
