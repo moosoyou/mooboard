@@ -15,6 +15,7 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
+import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
@@ -558,7 +559,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
   name: "Derived signals",
   feeds:
-    "Exports — Breadth and concentration, Volume and unit value; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
   measures:
     `Readings of the data above, recomputed at every read; nothing new is fetched. ` +
     `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat. ` +
@@ -566,7 +567,8 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY). ` +
     `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier. ` +
     `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank). ` +
-    "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
+    "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair. " +
+    RECORDS_RULE,
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
@@ -581,6 +583,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,
+    `In the record since 2002: a ${LEVEL_MONTHS}-month total that is not a record and whose highest window starts before ${monthLabel(LEVEL_BASIS_FROM)} has no clause; a ${GROWTH_MONTHS}-month YoY that is calendar-shifted, or whose latest match is under ${SINCE_MIN_MONTHS} months back, is not ranked; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination has a ${LEVEL_MONTHS}-month total. The line is shown on the All cosmetics basis only, and only when the long run ends at the Monthly view's month.`,
   ],
 };
 

@@ -8,6 +8,8 @@ import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
 import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { exportsLede, formatMeasure, headline, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
+import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { useTradeRecords } from "@/lib/kbeauty/useTradeHistory";
 import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
@@ -47,6 +49,13 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * the grid → kilograms or dollars per kilogram → the seasonal, mix and device
  * views → the method, folded. Breadth and concentration and Volume and unit
  * value (Release 2) read the same cube under their own fixed windows.
+ *
+ * IN THE RECORD SINCE 2002. One line under the lede, and a clause in each
+ * destination's Total tooltip, place the newest month in the whole stored
+ * history (lib/kbeauty/tradeRecords.ts) — folded from the long run's request,
+ * which this view now also makes; its own request is unchanged. On the All
+ * cosmetics basis only, and only when the long run ends at this view's month:
+ * otherwise the line is not there.
  *
  * NOT HERE, deliberately: company link cards (exports → tickers) — the
  * Companies tab compares each company with its own export markets, under a
@@ -162,6 +171,10 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
   const h = useMemo(() => headline(world, periods, measure), [world, periods, measure]);
   const lede = useMemo(() => exportsLede(cube, periods, data.destinations), [cube, periods, data.destinations]);
   const hasGrid = useMemo(() => gridWindow(world, periods, view) != null, [world, periods, view]);
+  // The record readings are All cosmetics, to the long run's newest month: shown
+  // on that basis, and only when that month is this view's.
+  const allRecords = useTradeRecords().data ?? null;
+  const records = basis === "all" && allRecords && allRecords.end === periods[periods.length - 1] ? allRecords : null;
   // A picked cell survives a basis change only if that basis has the bucket.
   const pickedSeries = picked ? cube.series[picked.dest]?.[picked.bucket] : undefined;
   const pickedLabel = picked ? `${data.destinations.find((d) => d.key === picked.dest)?.label ?? picked.dest} · ${bucketLabel(cube, picked.bucket)}` : "";
@@ -187,7 +200,7 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
         <b className="font-semibold text-text-dim">{cube.label}:</b> {cube.note}
       </p>
 
-      {lede && <LedeBar lede={lede} basisLabel={cube.label} />}
+      {lede && <LedeBar lede={lede} basisLabel={cube.label} records={records} />}
 
       <section className="border-b border-border px-4 pb-4 pt-4">
         {h && <HeadlineTiles h={h} measure={measure} />}
@@ -204,7 +217,7 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
       {hasGrid && (
       <section className="border-b border-border px-4 pb-4 pt-4">
         <SectionHeader title="Destination × category" />
-        <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} />
+        <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} records={records} />
         {picked && pickedSeries && (
           <div className="mt-3 rounded-lg border border-border bg-panel p-3">
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
@@ -279,10 +292,12 @@ function StatusStrip({ status, maint }: { status: TradeStatus; maint: boolean })
  * The lede sentence. A calendar-shifted YoY carries its marker inline — the
  * lede is the one line a reader may take away, and a Sep 2026 "−9%" that is
  * two lost Chuseok working days must not travel without it. A change that is
- * not shown takes its label and its marker with it.
+ * not shown takes its label and its marker with it. Under it, when there is
+ * one, the record line (recordsLine) in the lede's secondary text.
  */
-function LedeBar({ lede, basisLabel }: { lede: NonNullable<ReturnType<typeof exportsLede>>; basisLabel: string }) {
+function LedeBar({ lede, basisLabel, records }: { lede: NonNullable<ReturnType<typeof exportsLede>>; basisLabel: string; records: TradeRecords | null }) {
   const h = lede.world;
+  const record = records ? recordsLine(records) : null;
   return (
     <div className="border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
@@ -326,6 +341,7 @@ function LedeBar({ lede, basisLabel }: { lede: NonNullable<ReturnType<typeof exp
           </>
         )}
       </p>
+      {record && <p className="mt-0.5 text-label leading-snug text-text-dim">{record}</p>}
     </div>
   );
 }

@@ -711,6 +711,7 @@ describe("About the data", () => {
 
 import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
+import { RECORDS_RULE } from "../tradeRecords";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
   const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
@@ -730,6 +731,33 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
     expect(all).toContain("Who holds the K-beauty shelf reads calendar windows");
     expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
+  });
+
+  it("states the record line's ranking rule once, every number from its constant, and what it leaves out", () => {
+    expect(DERIVED_SIGNALS.measures).toContain(RECORDS_RULE);
+    expect(everywhere.split(RECORDS_RULE)).toHaveLength(2);
+    for (const s of [
+      "In the record since 2002: on the All cosmetics basis, for World and each destination,",
+      "every 12-month window from Jan–Dec 2002",
+      "the 3-month YoY against every one from Jan–Mar 2003",
+      "when it holds one of the two lettered single-month entries to China (for World and China)",
+      "averages under $1mn a month or the window is calendar-shifted",
+      "only when it is 24 months or more back",
+      "Before 2020 the board's totals run above the most-cited ones",
+      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"highest since\" or \"below its peak\" names such a window.",
+      "is named from 12 months",
+      "Rest of world is never one",
+    ]) {
+      expect(RECORDS_RULE, s).toContain(s);
+    }
+    // No cycle words: "peak" only as "below its … peak".
+    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover/i);
+    expect(RECORDS_RULE.replace(/below its peak/g, "")).not.toMatch(/peak/i);
+    expect(DERIVED_SIGNALS.feeds).toContain("the record line under the Monthly lede (with each destination's in its Total tooltip) and the long run's United States vs China");
+    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain(
+      "In the record since 2002: a 12-month total that is not a record and whose highest window starts before Jan 2020 has no clause; a 3-month YoY that is calendar-shifted, or whose latest match is under 24 months back, is not ranked; a run under 12 months is not named;",
+    );
+    expect(DERIVED_SIGNALS.leavesOut.join(" ")).toContain("The line is shown on the All cosmetics basis only, and only when the long run ends at the Monthly view's month.");
   });
 
   it("is the drawer's last entry, and uses no banned word", () => {

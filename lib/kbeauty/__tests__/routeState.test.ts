@@ -369,8 +369,12 @@ describe("the board's navigation", () => {
     expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
     expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : exportsView === "import-share" \? <ImportSharePanel \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
-    // The Monthly view makes no new request; the long run's hook is called by its view alone, and so is Share of imports'.
-    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history|useImports/);
+    // The Monthly view's own request is unchanged. Of the long run it reads only the record line — the long
+    // run's own request and cache, folded (useTradeRecords) — never the payload; the long run's hook is called
+    // by its view alone, and so is Share of imports'.
+    expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory\(|trade-history|useImports/);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/useTradeRecords\(\)\.data/);
+    expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, select: recordsOf \}\)/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).not.toMatch(/useImports/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).toMatch(/const q = useImports\(\);/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/useTrade|trade-history/);
