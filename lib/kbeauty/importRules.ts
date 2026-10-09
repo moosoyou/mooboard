@@ -25,4 +25,4 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * as all cosmetics.
  */
 export const IMPORT_SCOPE_EXCLUDES =
-  "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where many sheet masks are filed), and soap (3401).";
+  "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where Korea files many sheet masks), and soap and liquid or cream skin cleansers (3401).";

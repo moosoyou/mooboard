@@ -61,7 +61,7 @@ function Board({ data }: { data: ImportPayload }) {
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not. A share of imports, not of the market:
-          Japan’s share leaves out goods made in Japan; the EU-27’s leaves out goods made in any EU member. Not reconciled with Korea’s export figures.
+          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member. Not reconciled with Korea’s export figures.
         </p>
       </header>
       {data.markets.length === 0 ? (

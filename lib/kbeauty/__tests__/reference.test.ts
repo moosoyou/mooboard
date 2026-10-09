@@ -515,19 +515,21 @@ describe("About the data", () => {
       "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
-    // leaves out is ONE sentence, printed under the view's header and in the measures.
+    // leaves out is ONE sentence, printed under the view's header and in the measures. It says who files sheet
+    // masks in 3307 (Korea, as the Code line does) and claims nothing about Japan's or the EU's filing; 3401 holds
+    // liquid and cream skin cleansers as well as soap.
     expect(IMPORT_SCOPE_EXCLUDES).toBe(
-      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where many sheet masks are filed), and soap (3401).",
+      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where Korea files many sheet masks), and soap and liquid or cream skin cleansers (3401).",
     );
-    expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail products), by value`);
+    expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value`);
     expect(imports.measures).toContain(IMPORT_SCOPE_EXCLUDES);
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
     expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
     // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
-    expect(imports.limits).toContain("A share of imports, not of the market: Japan's share leaves out goods made in Japan, and the EU-27's leaves out goods made in any EU member.");
-    expect(panel).toContain("Japan’s share leaves out goods made in Japan; the EU-27’s leaves out goods made in any EU member.");
-    expect(panel).not.toMatch(/goods made in Japan or in the EU/);
+    expect(imports.limits).toContain("A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.");
+    expect(panel).toContain("Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member.");
+    expect(panel).not.toMatch(/goods made in Japan or in the EU|Japan’s share leaves out/);
     // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
     expect(panel).not.toMatch(/per item/);
