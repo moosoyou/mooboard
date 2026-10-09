@@ -391,7 +391,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // 2022 totals are a few lines narrower. On 3304 alone Korea led in 2021
       // (31.2% against France's 28.3%). Words only — no published figure is
       // restated here.
-      "The figures most often cited for Japan's cosmetics imports — the Cosmetic Importers Association of Japan's — also count perfume and hair care: on that wider set France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.",
+      "Widely cited figures for Japan's cosmetics imports — the Cosmetic Importers Association of Japan's — also count perfume and hair care: on that wider set France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.",
       // Japan Customs' basic circular on trade statistics (21-2(1)): small-value
       // goods are those whose value per statistical-code line of the declaration
       // is ¥200,000 or less — per line, not per article (nearly every cosmetic

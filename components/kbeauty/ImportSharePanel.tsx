@@ -273,7 +273,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         <span>{windowKey(m)}</span>
       </p>
       {othersKey(m) && (
-        <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-faint">
+        <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-dim">
           <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
             <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
             {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-faint" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}

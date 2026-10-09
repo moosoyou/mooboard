@@ -515,11 +515,11 @@ describe("About the data", () => {
       "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
-    // leaves out is ONE sentence, printed under the view's header and in the measures. It says who files sheet
-    // masks in 3307 (Korea, as the Code line does) and claims nothing about Japan's or the EU's filing; 3401 holds
-    // liquid and cream skin cleansers as well as soap.
+    // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
+    // filing (Korea files them in 3307, EU data in 3304 — the Method's Code line says so); 3401 holds soap and
+    // surface-active skin washes, while cleansing creams sit in 3304 and are counted.
     expect(IMPORT_SCOPE_EXCLUDES).toBe(
-      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where Korea files many sheet masks), and soap and liquid or cream skin cleansers (3401).",
+      "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations, and soap and skin washes such as foam cleansers (3401).",
     );
     expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value`);
     expect(imports.measures).toContain(IMPORT_SCOPE_EXCLUDES);
@@ -552,7 +552,7 @@ describe("About the data", () => {
     expect(imports.limits).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.");
     expect(imports.cadence).toContain("a re-statement replaces the stored value.");
     // Why the board says "1st since 2021" in Japan where the press says 2022 — in words, no published figure.
-    const cited = imports.limits.find((l) => l.startsWith("The figures most often cited for Japan's cosmetics imports"))!;
+    const cited = imports.limits.find((l) => l.startsWith("Widely cited figures for Japan's cosmetics imports"))!;
     expect(cited).toContain("the Cosmetic Importers Association of Japan's — also count perfume and hair care");
     expect(cited).toContain("France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.");
     expect(cited.replace(/\b(2021|2022|3304)\b/g, "")).not.toMatch(/\d|%|¥|\bbn\b/);

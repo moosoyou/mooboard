@@ -10,8 +10,9 @@ import type { Period } from "./tradePeriods";
 /**
  * Each market's first like-for-like month: Japan's series as the files stand,
  * and the EU-27 from the first month after the Brexit transition — not the
- * UK's exit in Feb 2020, after which its trade was still recorded as intra-EU
- * until the transition ended. From Jan 2021 goods from Great Britain are
+ * UK's exit on 31 Jan 2020: its trade with the EU was still collected through
+ * Intrastat (by consignment, not origin) until the transition ended on 31 Dec
+ * 2020. From Jan 2021 goods from Great Britain are
  * extra-EU imports recorded by origin (Northern Ireland's stay intra-EU).
  */
 export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01" } as const satisfies Record<string, Period>;
@@ -25,4 +26,4 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * as all cosmetics.
  */
 export const IMPORT_SCOPE_EXCLUDES =
-  "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations (where Korea files many sheet masks), and soap and liquid or cream skin cleansers (3401).";
+  "Not counted: perfume (3303), hair care (3305), oral care (3306), bath, shaving, deodorant and other 3307 preparations, and soap and skin washes such as foam cleansers (3401).";
