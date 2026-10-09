@@ -25,10 +25,14 @@ import { addMonths, makePeriod, periodMonth, periodYear, type Period } from "./t
  * month) and recomputed independently from the sky: the KST date of the new
  * moon opening the lunar month that holds the sun's 330° term (month 1) or
  * the autumn equinox (month 8; Chuseok is its 15th day), by Meeus' algorithms
- * on VSOP87 (the astronomia package; the script is kept out of the repo). The
- * two agree on every date. The 2014-2027 rows were also checked on 2026-09-29
- * against the festival-date table in Wikipedia's "Public holidays in South
- * Korea" and agree. The span is the day before,
+ * on VSOP87. The two agree on every date. That second reading is re-run by the
+ * test suite with date-chinese's Korean calendar (the same astronomy on KST,
+ * shipped with the date-holidays devDependency), so anyone can redo it: all
+ * 52 agree. The Chinese calendar (Beijing time) is no check — it places
+ * Seollal 2027 on 6 Feb, because that new moon falls at 23:56 in Beijing and
+ * 00:56 in Seoul. The 2014-2027 rows were also checked on 2026-09-29 against
+ * the festival-date table in Wikipedia's "Public holidays in South Korea"
+ * and agree. The span is the day before,
  * the day and the day after (관공서의 공휴일에 관한 규정 art. 2). Substitute
  * days follow art. 3 (from Chuseok 2014: a span overlapping a Sunday or
  * another public holiday adds the next working day; there were none from 1991
@@ -126,9 +130,17 @@ export const CALENDAR_YEARS = { from: 2002, to: 2027 } as const;
 /**
  * Fixed-date public holidays that can fall inside a festival span. A day that
  * would have been off anyway is not a working day the festival took, so it is
- * not counted (Chuseok eve 2017 was also National Foundation Day).
+ * not counted (Chuseok eve 2017 was also National Foundation Day). Hangul Day
+ * (9 Oct) was not a public holiday from 1991 to 2012, so it counts from 2013
+ * only; no span of 2002-2012 reached it either way.
  */
-const FIXED_HOLIDAYS = new Set(["01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25"]);
+const FIXED_HOLIDAYS = new Set(["01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "12-25"]);
+const HANGUL_DAY_FROM = 2013;
+
+function fixedHoliday(iso: string): boolean {
+  const md = iso.slice(5);
+  return FIXED_HOLIDAYS.has(md) || (md === "10-09" && Number(iso.slice(0, 4)) >= HANGUL_DAY_FROM);
+}
 
 function shiftDay(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -148,7 +160,7 @@ export function festivalDaysOff(f: FestivalYear): string[] {
 
 /** Working days (Mon-Fri, not already a fixed public holiday) the festival takes. */
 export function festivalWorkdaysOff(f: FestivalYear): string[] {
-  return festivalDaysOff(f).filter((d) => isWeekday(d) && !FIXED_HOLIDAYS.has(d.slice(5)));
+  return festivalDaysOff(f).filter((d) => isWeekday(d) && !fixedHoliday(d));
 }
 
 const WORKDAYS_BY_MONTH: Map<Period, Record<Festival, number>> = (() => {

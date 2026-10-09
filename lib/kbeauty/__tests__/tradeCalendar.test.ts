@@ -1,4 +1,6 @@
+/// <reference path="../../../node_modules/date-chinese/types/index.d.ts" />
 import { describe, expect, it } from "vitest";
+import { CalendarChinese, CalendarKorean } from "date-chinese";
 import { EXCHANGE_CLOSURES } from "../../../scripts/exchange-closures.mjs";
 import { CALENDAR_YEARS, FESTIVALS, calendarDeclared, calendarShift, festivalDaysOff, festivalWorkdays, festivalWorkdaysOff } from "../tradeCalendar";
 import {
@@ -79,6 +81,32 @@ describe("the declared Seollal / Chuseok table", () => {
     for (const f of early) expect([f.substitute, f.temporary], f.day).toEqual([undefined, undefined]);
     // Chuseok 2009 fell on National Foundation Day (Sat 3 Oct): Fri 2 Oct was the one working day it took.
     expect(festivalWorkdaysOff(FESTIVALS.find((f) => f.day === "2009-10-03")!)).toEqual(["2009-10-02"]);
+  });
+
+  it("agrees, all 52 dates 2002-2027, with the Korean lunar calendar recomputed from the sky (date-chinese, KST) — the second source, re-run here", () => {
+    // date-chinese comes with date-holidays (a devDependency). Its Korean calendar is the lunar
+    // calendar on Seoul's meridian: month 1 opens at the new moon before the sun's 330° term,
+    // month 8 holds the autumn equinox; lunar 1/1 is Seollal and 8/15 Chuseok.
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const solar = (cal: CalendarChinese, y: number, month: number, day: number) => {
+      const g = cal.set(0, 0, month, 0, day).toGregorian(y);
+      return `${g.year}-${pad(g.month)}-${pad(g.day)}`;
+    };
+    for (const f of FESTIVALS) {
+      const y = Number(f.day.slice(0, 4));
+      expect(solar(new CalendarKorean(), y, f.festival === "Seollal" ? 1 : 8, f.festival === "Seollal" ? 1 : 15), `${f.festival} ${y}`).toBe(f.day);
+    }
+    expect(FESTIVALS).toHaveLength(52);
+    // The Chinese calendar (Beijing time) is no check: Seollal 2027's new moon falls at 23:56 in
+    // Beijing and 00:56 in Seoul, so it says 6 Feb.
+    expect(solar(new CalendarChinese(), 2027, 1, 1)).toBe("2027-02-06");
+  });
+
+  it("counts Hangul Day (9 Oct) as a day off anyway only from 2013 — it was a working day from 1991 to 2012", () => {
+    // No span of 2002-2012 reached 9 Oct; the rule is checked on spans placed there.
+    expect(festivalWorkdaysOff({ festival: "Chuseok", day: "2012-10-09" })).toEqual(["2012-10-08", "2012-10-09", "2012-10-10"]);
+    expect(festivalWorkdaysOff({ festival: "Chuseok", day: "2013-10-09" })).toEqual(["2013-10-08", "2013-10-10"]);
+    expect(FESTIVALS.filter((f) => f.day < "2013").flatMap(festivalDaysOff).some((d) => d.endsWith("-10-09"))).toBe(false);
   });
 
   it("does not count a day that was a holiday anyway (Chuseok eve 2017 was National Foundation Day)", () => {
