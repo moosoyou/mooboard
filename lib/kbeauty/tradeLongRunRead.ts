@@ -4,7 +4,8 @@ import { TRADE_EMPTY_CACHE_CONTROL, TRADE_HISTORY_CACHE_CONTROL } from "./cacheP
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "./fixtures/tradeSynthetic";
 import { tradeServerTiming } from "./serverTiming";
 import { LONG_RUN_FROM } from "./tradeCodes";
-import { buildLongRunPayload, type LongRunPayload } from "./tradeLongRun";
+import type { TradeStatus } from "./trade";
+import type { LongRunInput } from "./tradeLongRun";
 import { expectedLatest, monthsBetween } from "./tradePeriods";
 import { serviceKey } from "./tradeSource";
 import { readTradeCellsPooled, readTradeRuns, type PooledReadStats } from "./tradeStore.supabase";
@@ -13,12 +14,13 @@ import { readTradeCellsPooled, readTradeRuns, type PooledReadStats } from "./tra
 const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not find|schema cache|42P01|42703/i;
 
 /**
- * The long run's read and fold, shared by its two routes:
- * /api/kbeauty/trade-history serves the payload whole (the long-run view),
- * /api/kbeauty/trade-records only the record readings folded from it (the
- * Monthly lede and the Overview's Exports tile — about 3KB where the payload
- * is about 135KB). One read, one set of states, one cache policy; each route
- * is cached at the edge on its own.
+ * The long run's read, shared by its two routes, each with its own fold:
+ * /api/kbeauty/trade-history folds the whole payload (buildLongRunPayload,
+ * the long-run view); /api/kbeauty/trade-records folds the All cosmetics
+ * basis only and the record readings from it (the Monthly lede and the
+ * Overview's Exports tile — about 3KB where the payload is about 135KB). One
+ * read, one set of states, one cache policy; each route is cached at the edge
+ * on its own, so each cache miss reads the store on its own.
  *
  * States, as /api/kbeauty/trade: the dev-only fixture (uncached); an UNCACHED
  * 500 when the store cannot be read; "not connected" (200) for missing tables
@@ -26,17 +28,19 @@ const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not
  * Cached six hours with a day of stale-while-revalidate when current
  * (TRADE_HISTORY_CACHE_CONTROL), fifteen minutes otherwise.
  *
- * Either a payload and the headers to serve anything folded from it with
- * (Cache-Control; Server-Timing — read: ms, packed rows, partner groups;
- * fold: ms), or the error answer itself.
+ * Either the fold's result and the headers to serve it with (Cache-Control;
+ * Server-Timing — read: ms, packed rows, partner groups; fold: ms, the whole
+ * of `fold`), or the error answer itself.
  */
-export async function readLongRun(): Promise<{ payload: LongRunPayload & { storeProvisioned?: false }; headers: Record<string, string> } | { error: NextResponse }> {
+export async function readLongRun<T extends { status: TradeStatus }>(
+  fold: (input: LongRunInput) => T,
+): Promise<{ payload: T & { storeProvisioned?: false }; headers: Record<string, string> } | { error: NextResponse }> {
   const now = new Date();
   const keyConfigured = serviceKey() != null;
 
   if (tradeFixtureEnabled()) {
     const through = expectedLatest(now);
-    const payload = buildLongRunPayload({
+    const payload = fold({
       cells: syntheticTradeCells({ through, months: monthsBetween(LONG_RUN_FROM, through) + 1 }),
       runs: syntheticRuns(through),
       now,
@@ -56,7 +60,7 @@ export async function readLongRun(): Promise<{ payload: LongRunPayload & { store
     const message = e instanceof Error ? e.message : String(e);
     if (NOT_PROVISIONED.test(message)) {
       if (!keyConfigured) {
-        const payload = buildLongRunPayload({ cells: [], runs: [], now, keyConfigured, source: "banked" });
+        const payload = fold({ cells: [], runs: [], now, keyConfigured, source: "banked" });
         return { payload: { ...payload, storeProvisioned: false }, headers: { "Cache-Control": TRADE_EMPTY_CACHE_CONTROL } };
       }
       return { error: NextResponse.json({ error: `trade store not provisioned: ${message}`, kind: "not_provisioned" }, { status: 503 }) };
@@ -64,7 +68,7 @@ export async function readLongRun(): Promise<{ payload: LongRunPayload & { store
     return { error: NextResponse.json({ error: `trade history read failed: ${message}`, kind: "failed" }, { status: 500 }) };
   }
   const t1 = performance.now();
-  const payload = buildLongRunPayload({ cells, runs, now, keyConfigured, source: "banked" });
+  const payload = fold({ cells, runs, now, keyConfigured, source: "banked" });
   const t2 = performance.now();
   return {
     payload,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { LongRunPayload } from "@/lib/kbeauty/tradeLongRun";
+import { buildLongRunPayload, type LongRunPayload } from "@/lib/kbeauty/tradeLongRun";
 import { readLongRun } from "@/lib/kbeauty/tradeLongRunRead";
 
 export const runtime = "nodejs";
@@ -29,7 +29,7 @@ export type { LongRunPayload };
  * States and cache: lib/kbeauty/tradeLongRunRead.ts.
  */
 export async function GET() {
-  const r = await readLongRun();
+  const r = await readLongRun(buildLongRunPayload);
   if ("error" in r) return r.error;
   return NextResponse.json(r.payload, { headers: r.headers });
 }

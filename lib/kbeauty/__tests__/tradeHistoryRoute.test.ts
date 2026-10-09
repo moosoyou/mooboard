@@ -4,6 +4,7 @@ import { SAMPLE_BANNER } from "../trade";
 import { LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells } from "../fixtures/tradeSynthetic";
 import { addMonths, expectedLatest, monthsBetween } from "../tradePeriods";
+import { recordsOf } from "../tradeRecords";
 
 /**
  * /api/kbeauty/trade-history — the Exports tab's long run. The store is
@@ -140,6 +141,9 @@ describe("trade-records route", () => {
     expect(records.from).toBe("2002-01");
     expect(records.end).toBe(expectedLatest(new Date()));
     expect(records.destinations).toHaveLength(11);
+    // It folds the All cosmetics basis alone, and reads exactly what the long-run view reads off the whole payload.
+    const whole = await (await read()).json();
+    expect(records).toEqual(JSON.parse(JSON.stringify(recordsOf(whole))));
   });
 
   it("answers as the long run does when the store cannot be read, or is not set up", async () => {
