@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
+import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
   behindText,
@@ -226,6 +226,17 @@ describe("templates", () => {
   it("rank: 'Nth of …', or 'joint Nth with …'", () => {
     expect(rankText({ n: 1, joint: [], ahead: [] }, "of all origins")).toBe("1st of all origins");
     expect(rankText({ n: 2, joint: ["France", "China"], ahead: ["US"] }, "of all origins")).toBe("joint 2nd with France and China");
+    // A joint name reads as it does in a sentence, as the names ahead do.
+    expect(rankText({ n: 2, joint: ["US"], ahead: ["France"] }, "of all origins")).toBe("joint 2nd with the US");
+  });
+
+  it("a tie with the US reads 'the US' in the figure line, the rank's tooltip and the readout alike", () => {
+    // France 50.0%, the US 25.04% and Korea 24.96% both print 25.0%.
+    const v = buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 2496, "304": 2504, "210": 5000 })))!;
+    expect(v.latest.rank).toEqual({ n: 2, joint: ["US"], ahead: ["France"] });
+    expect(v.text.rank).toBe("joint 2nd with the US");
+    expect(importChartLayout(v, 900)!.rankLabels.map((l) => l.title)).toEqual(["2025: Korea 2nd (joint with the US), behind France"]);
+    expect(readout(v, v.latest)).toBe("12 months to Dec 2025 · Korea 25.0% (joint 2nd, behind France) · France 50.0% · US 25.0%");
   });
 
   it("behind: the origins printed above Korea, named as they read in a sentence", () => {
@@ -500,6 +511,11 @@ describe("the chart", () => {
     expect(titles(jp)[10]).toBe("2025: Korea 1st");
     expect(titles(eu)[3]).toBe("2024: Korea 4th, behind the US, China and the UK");
     expect(importChartLayout(eu, 900)!.windowRank!.title).toBe("12 months to Jul 2026: Korea 1st");
+  });
+
+  it("names each chart by the importer's own imports, as its figure line does", () => {
+    expect(chartLabel(jp)).toBe("Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months");
+    expect(chartLabel(eu)).toBe("Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months");
   });
 
   it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {

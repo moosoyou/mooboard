@@ -1,4 +1,4 @@
-import { behindText, monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { behindText, inText, listJoin, marketDecl, monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
 import { monthLabel } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
@@ -169,7 +169,7 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
 
   // The rank trail: under each labelled year — ordinals where they fit, digits where they would touch.
   const rankTitle = (p: ImportPoint) =>
-    `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${p.rank.joint.join(", ")})` : ""}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
+    `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${listJoin(p.rank.joint.map(inText))})` : ""}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
   const short = crowded(labelled.map((l) => l.x), labelled.map((l) => rankText(l.p, false)));
   const rankLabels = labelled.map(({ p, x }) => ({ x, text: rankText(p, short), title: rankTitle(p) }));
   const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX: wx + END_GAP / 2, text: rankText(view.latest, short), title: rankTitle(view.latest) };
@@ -209,6 +209,11 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     // The rank row's 10px digits rise about 8px above their baseline.
     zoneH: RANK_ROW - 10,
   };
+}
+
+/** The chart's accessible name, with the importer's own words for its imports: "Korea's share of Japan's make-up and skin-care imports by calendar year, …". */
+export function chartLabel(view: ImportMarketView): string {
+  return `Korea's share ${marketDecl(view.reporter).figureOf} by calendar year, and the latest 12 months`;
 }
 
 /** The key to the hollow dots, under the chart: "12 months to Aug 2025 and to Aug 2026, each at its last month". */

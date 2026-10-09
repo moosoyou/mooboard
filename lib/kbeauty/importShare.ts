@@ -136,7 +136,8 @@ export function ordinal(n: number): string {
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
-const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+/** "France" · "France and the US" · "the US, the UK and China". */
+export const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** A name as it reads in running text: "the US", "the Czech Republic", "France". */
 export function inText(name: string): string {
@@ -301,9 +302,9 @@ export function behindText(rank: Rank): string {
   return a.length <= 4 ? `behind ${listJoin(a.map(inText))}` : `behind ${a.length} origins, led by ${inText(a[0])}`;
 }
 
-/** Korea's rank written for the figure line: "1st of all origins" · "joint 1st with France". */
+/** Korea's rank written for the figure line: "1st of all origins" · "joint 1st with France" · "joint 2nd with the US". */
 export function rankText(rank: Rank, scope: string): string {
-  return rank.joint.length ? `joint ${ordinal(rank.n)} with ${listJoin(rank.joint)}` : `${ordinal(rank.n)} ${scope}`;
+  return rank.joint.length ? `joint ${ordinal(rank.n)} with ${listJoin(rank.joint.map(inText))}` : `${ordinal(rank.n)} ${scope}`;
 }
 
 /**

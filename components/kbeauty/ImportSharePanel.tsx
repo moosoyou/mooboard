@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -159,7 +159,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
             height={geo.h}
             className="block overflow-visible"
             role="img"
-            aria-label={`Korea's share of ${m.title.split(" · ")[0]} make-up and skin-care imports by calendar year, and the latest 12 months`}
+            aria-label={chartLabel(m)}
           >
             {geo.ticks.map((t) => (
               <g key={t.text}>
@@ -265,15 +265,16 @@ function ShareChart({ m }: { m: ImportMarketView }) {
           </svg>
         )}
       </div>
-      <p className="mt-1 flex items-center gap-1.5 text-micro text-text-faint">
-        <svg width={10} height={10} aria-hidden className="shrink-0">
+      {/* A key that wraps keeps its swatch on its first line: 0.2em centres the 10px swatch in the micro line (1.35em). */}
+      <p className="mt-1 flex items-start gap-1.5 text-micro text-text-faint">
+        <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
           <circle cx={5} cy={5} r={3.25} className="fill-panel stroke-text" strokeWidth={1.5} />
         </svg>
         <span>{windowKey(m)}</span>
       </p>
       {othersKey(m) && (
-        <p className="mt-0.5 flex items-center gap-1.5 text-micro text-text-faint">
-          <svg width={10} height={10} aria-hidden className="shrink-0">
+        <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-faint">
+          <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
             <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
             {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-faint" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
           </svg>
