@@ -321,7 +321,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
-    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its cross-check",
+    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
@@ -340,7 +340,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
+    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its exports-and-shelf rows",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
@@ -577,7 +577,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
   ],
   leavesOut: [
-    `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
+    `Exports and the Amazon shelf, by market: a row appears only where both facts are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,

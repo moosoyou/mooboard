@@ -584,8 +584,9 @@ describe("About the data", () => {
     const feeds = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!.feeds;
     expect(feeds("revenue")).toBe("Companies; the Overview's Companies tile");
     expect(feeds("yahoo")).toMatch(/^Companies .*USD\/KRW for every company figure.*the Overview's Stocks and Companies tiles/);
-    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its cross-check/);
-    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its cross-check/);
+    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its exports-and-shelf rows/);
+    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its exports-and-shelf rows/);
+    for (const s of ABOUT_THE_DATA) expect(s.feeds, s.id).not.toMatch(/cross-check/);
   });
 
   /** The Companies tab's revenue dataset, restated from companyDrivers.ts: each fact pinned to the records. */
@@ -704,6 +705,23 @@ describe("About the data", () => {
   it("makes no composite score and no forecast", () => {
     const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
+  });
+});
+
+// ─── Exports and the Amazon shelf, by market (round 2, R1) ──────────────────
+
+import * as overviewTextModule from "../overviewText";
+
+describe("About the data — the exports-and-shelf rows carry no verdict", () => {
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
+
+  it("drops the removed agree/diverge verdict everywhere: no rule text, no export", () => {
+    // ("agree" stays in the customs entry, about MFDS's published totals: a statement of fact, not the verdict.)
+    expect(everywhere.join(" ")).not.toMatch(/"agree"|"diverge"|\bdiverge|directions agree|cross-check/i);
+    expect(Object.keys(overviewTextModule)).not.toContain("AGREEMENT_RULE");
+    expect(Object.keys(overviewTextModule)).not.toContain("crossReadText");
+    const sig = ABOUT_THE_DATA.find((s) => s.id === "signals")!.leavesOut.join(" ");
+    expect(sig).toContain("Exports and the Amazon shelf, by market: a row appears only where both facts are complete");
   });
 });
 
