@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
-import { IMPORT_MATERIALITY, pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
+import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
 import { useWidth } from "./ExportsBits";
@@ -294,10 +294,6 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it.
-          </p>
-          <p>
-            <b className="font-medium text-text-dim">Weight</b> Japan and the EU-27 took {pctText(IMPORT_MATERIALITY.JP)} and {pctText(IMPORT_MATERIALITY.EU27)} of
-            Korea’s {IMPORT_MATERIALITY.year} cosmetics exports (Korea Customs).
           </p>
           <p>
             <AboutLink entry="imports">Why only Japan and the EU-27 → Reference</AboutLink>

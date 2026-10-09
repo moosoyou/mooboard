@@ -440,15 +440,3 @@ export function monthPos(p: Period): number {
 export function shortMonthYear(p: Period): string {
   return `${monthLabel(p).slice(0, 3)} ${String(periodYear(p)).slice(2)}`;
 }
-
-/* ── Method facts ───────────────────────────────────────────────────── */
-
-/**
- * The materiality anchor the Method prints, labelled with its source: each
- * market's share of Korea's 2025 cosmetics exports (all 33 lines of the
- * board's basket, Korea Customs, FOB USD). Read from the customs bank on
- * 2026-10-07 — a complete year, so it changes only if Korea Customs restates
- * 2025. It is the ONLY Korean export figure on the view, and it is about
- * weight, not share: no import share is computed from it.
- */
-export const IMPORT_MATERIALITY = { year: 2025, JP: 0.095, EU27: 0.099 } as const;

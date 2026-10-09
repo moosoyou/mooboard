@@ -521,6 +521,8 @@ describe("About the data", () => {
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
     expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
+    // No Korean export figure on the view, not even as a weight in its Method: the shares stand on the importers' figures alone.
+    expect(panel).not.toMatch(/IMPORT_MATERIALITY|>Weight<|cosmetics exports|\(Korea Customs\)/);
     for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/boardTabs.ts", "lib/kbeauty/aboutData.ts"]) {
       expect(read(f), f).not.toMatch(/beauty and skin-care|beauty &amp; skin-care|beauty, make-up/i);
     }
