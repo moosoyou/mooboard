@@ -237,3 +237,14 @@ export function readout(view: ImportMarketView, p: ImportPoint): string {
   const rank = `${p.rank.joint.length ? "joint " : ""}${ordinal(p.rank.n)}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
   return [p.label, `Korea ${pctText(p.korea)} (${rank})`, ...view.others.map((o, k) => `${o.name} ${pctText(p.others[k])}`)].join(" · ");
 }
+
+/**
+ * Every readout the chart can show, one per point, in `points` order. The
+ * component stacks them, invisible, in the live readout's own grid cell, so
+ * the line is as tall as the tallest of them at the current width — measured
+ * by the browser, not guessed in lines — and hovering never moves the chart,
+ * however long a rank clause grows.
+ */
+export function readouts(view: ImportMarketView): string[] {
+  return [...view.years, ...[view.prior, view.latest].filter((p): p is ImportPoint => p != null)].map((p) => readout(view, p));
+}

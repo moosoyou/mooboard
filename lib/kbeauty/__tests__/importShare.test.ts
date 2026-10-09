@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, windowKey } from "../importChart";
+import { hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
   behindText,
@@ -478,6 +480,18 @@ describe("the chart", () => {
     expect(readout(jp, year(jp, 2015))).toBe("2015 · Korea 7.6% (3rd, behind France and the US) · France 33.3% · China 7.2%");
     expect(readout(eu, year(eu, 2021))).toBe("2021 · Korea 6.9% (5th, behind the US, the UK, Switzerland and China) · China 13.6% · US 27.8%");
     expect(readout(eu, eu.latest)).toBe("12 months to Jul 2026 · Korea 25.1% (1st) · China 20.3% · US 16.9%");
+  });
+
+  it("keeps room for the longest readout, so hovering never moves the chart", () => {
+    // The sizers are every readout a hover can show — the EU's 2021 clause names four origins and wraps where the latest window's does not.
+    for (const m of [jp, eu]) expect(readouts(m)).toEqual(importChartLayout(m, 1024)!.points.map((p) => readout(m, p.point)));
+    expect(Math.max(...readouts(eu).map((r) => r.length))).toBeGreaterThan(readout(eu, eu.latest).length + 20);
+    // They sit, invisible, in the live readout's own grid cell: the reserved height is the tallest readout at the current width
+    // (measured by the browser at 320–1440px), never a fixed number of lines.
+    const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ImportSharePanel.tsx"), "utf8");
+    expect(panel).toMatch(/\{readouts\(m\)\.map\(\(r\) => \(\s*<span key=\{r\} aria-hidden className="invisible col-start-1 row-start-1">/);
+    expect(panel).toMatch(/<span className="col-start-1 row-start-1" aria-live="polite">\s*\{at \? readout\(m, at\.point\) : ""\}/);
+    expect(panel).not.toMatch(/min-h-\[[\d.]+em\]/);
   });
 
   it("the rank's tooltip names the origins ahead too", () => {

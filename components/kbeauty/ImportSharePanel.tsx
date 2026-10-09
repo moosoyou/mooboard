@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, othersKey, readout, windowKey } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -141,9 +141,16 @@ function ShareChart({ m }: { m: ImportMarketView }) {
   const mono = "var(--font-mono), monospace";
   return (
     <div className="min-w-0">
-      {/* Two lines reserved on a phone, where a readout wraps, so hovering never moves the chart. */}
-      <p className="num min-h-[2.8em] text-label text-text-dim sm:min-h-[1.4em]" aria-live="polite">
-        {at ? readout(m, at.point) : ""}
+      {/* Every readout stacked, invisible, in the live one's grid cell: the line is as tall as the tallest at this width, so hovering never moves the chart. */}
+      <p className="num grid text-label text-text-dim">
+        {readouts(m).map((r) => (
+          <span key={r} aria-hidden className="invisible col-start-1 row-start-1">
+            {r}
+          </span>
+        ))}
+        <span className="col-start-1 row-start-1" aria-live="polite">
+          {at ? readout(m, at.point) : ""}
+        </span>
       </p>
       <div ref={ref} className="w-full" style={{ height: CHART_H }} onMouseLeave={() => setHoverAt(null)}>
         {geo && (
