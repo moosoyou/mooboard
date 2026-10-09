@@ -328,8 +328,10 @@ export function changeText(latest: { korea: number }, prior: { end: Period; kore
  *  · 1st in every year since the market's first like-for-like year `first`:
  *    "Largest every year since 2015."
  *  · 1st from Y to the latest year, Y > the first: "Largest every year since
- *    2021 (2nd in 2020, behind France)." — "since 2025 (4th in 2024)." when Y
- *    is the latest year itself; the leader is named only when Korea was 2nd.
+ *    2021 (2nd in 2020, behind France)." — "Largest in 2025 and in the latest
+ *    12 months (4th in 2024)." when Y is the latest year itself ("Largest in
+ *    2025 (4th in 2024)." when the latest 12 months ARE that year,
+ *    `latestIsYear`); the leader is named only when Korea was 2nd.
  *  · not 1st in the latest year: "2nd in 2025, behind France."
  *
  * ONLY OVER YEARS THAT ARE DRAWN. A calendar year with a month not banked is
@@ -344,7 +346,7 @@ export function changeText(latest: { korea: number }, prior: { end: Period; kore
  * `first`: the first calendar year the latest like-for-like segment can hold
  * whole — the market's first like-for-like year, or the first after a break.
  */
-export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, bounds: { first: number; through?: number }): string | null {
+export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => string | null, bounds: { first: number; through?: number; latestIsYear?: boolean }): string | null {
   const ys = years.filter((y) => y.segment === years[years.length - 1]?.segment);
   if (!ys.length) return null;
   const last = ys[ys.length - 1];
@@ -358,7 +360,7 @@ export function streakText(years: ImportPoint[], leaderOf: (p: ImportPoint) => s
   if (k === 0) return periodYear(ys[0].end) === bounds.first ? `Largest every year since ${ys[0].label}.` : null;
   const before = ys[k - 1];
   if (!follows(before, ys[k])) return null;
-  const head = k === ys.length - 1 ? `Largest since ${ys[k].label}` : `Largest every year since ${ys[k].label}`;
+  const head = k < ys.length - 1 ? `Largest every year since ${ys[k].label}` : bounds.latestIsYear ? `Largest in ${ys[k].label}` : `Largest in ${ys[k].label} and in the latest 12 months`;
   return `${head} (${ordinal(before.rank.n)}${before.rank.joint.length ? " (joint)" : ""} in ${before.label}${behind(before)}).`;
 }
 
@@ -425,7 +427,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     const through = periodMonth(latestEnd) === 12 ? periodYear(latestEnd) : periodYear(latestEnd) - 1;
     const first = years.length ? firstWholeYear(decl, years[years.length - 1].segment) : periodYear(decl.from);
     // The origin ahead of Korea in a year — named only where Korea was 2nd, so it is the one origin printed above it.
-    const s = streakText(years, (p) => (p.rank.ahead[0] ? inText(p.rank.ahead[0]) : null), { first, through });
+    const s = streakText(years, (p) => (p.rank.ahead[0] ? inText(p.rank.ahead[0]) : null), { first, through, latestIsYear: periodMonth(latestEnd) === 12 });
     if (s) readsAs.push(s);
   }
   // A share rises when Korea's imports grow faster than the rest's — or fall less: the sentence holds in a shrinking market too.
@@ -452,7 +454,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   };
 }
 
-export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026, not the bank";
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026, not the stored figures";
 
 export function buildImportPayload(input: { rows: ImportObs[]; now: Date; source: "banked" | "fixture"; provisioned: boolean }): ImportPayload {
   const markets = IMPORT_MARKETS.map((d) => buildMarketView(d, input.rows)).filter((m): m is ImportMarketView => m != null);

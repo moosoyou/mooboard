@@ -90,9 +90,16 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(eu.text.change).toBe("+6.7 pts of share on the 12 months to Jul 2025 (18.4%)");
     expect(eu.text.readsAs).toEqual([
       "Ahead of China (20.3%).",
-      "Largest since 2025 (4th in 2024).",
+      "Largest in 2025 and in the latest 12 months (4th in 2024).",
       "A rising share means imports from Korea grew faster, or fell less, than imports from all other non-EU origins combined.",
     ]);
+  });
+
+  it("ends a one-year run on the latest 12 months only when they are not that calendar year", () => {
+    // Korea 4th in 2024, 1st in 2025: through Dec 2025 the latest 12 months are 2025 itself.
+    const rows = (to: string) => jpRows("2024-01", to, (p) => (p < "2025-01" ? { "103": 10, "210": 40, "304": 30, "105": 20 } : { "103": 40, "210": 30, "304": 20, "105": 10 }));
+    expect(buildMarketView(JP, rows("2025-12"))!.text.readsAs).toContain("Largest in 2025 (4th in 2024).");
+    expect(buildMarketView(JP, rows("2026-03"))!.text.readsAs).toContain("Largest in 2025 and in the latest 12 months (4th in 2024).");
   });
 
   it("orders the markets as declared — Japan, then the EU-27 — and carries shares only, never a value or a Korean export figure", () => {
@@ -274,7 +281,11 @@ describe("templates", () => {
 
   it("streak: 'since Y (Nth in Y−1)', the leader named only when Korea was 2nd", () => {
     expect(streakText([pt("2015", 3), pt("2016", 2), pt("2017", 1), pt("2018", 1)], leader, { first: 2015 })).toBe("Largest every year since 2017 (2nd in 2016, behind France).");
-    expect(streakText([pt("2021", 5), pt("2024", 4), pt("2025", 1)], leader, { first: 2021 })).toBe("Largest since 2025 (4th in 2024).");
+    // A run of one year names the latest 12 months too — the sentence is only built when Korea leads them.
+    expect(streakText([pt("2021", 5), pt("2024", 4), pt("2025", 1)], leader, { first: 2021 })).toBe("Largest in 2025 and in the latest 12 months (4th in 2024).");
+    // …unless the latest 12 months ARE that year.
+    expect(streakText([pt("2021", 5), pt("2024", 4), pt("2025", 1)], leader, { first: 2021, latestIsYear: true })).toBe("Largest in 2025 (4th in 2024).");
+    expect(streakText([pt("2024", 2), pt("2025", 1), pt("2026", 1)], leader, { first: 2021, latestIsYear: true })).toBe("Largest every year since 2025 (2nd in 2024, behind France).");
     expect(streakText([pt("2015", 1), pt("2016", 1)], leader, { first: 2015 })).toBe("Largest every year since 2015.");
     expect(streakText([pt("2024", 1), pt("2025", 2)], leader, { first: 2015 })).toBe("2nd in 2025, behind France.");
     expect(streakText([], leader, { first: 2015 })).toBeNull();

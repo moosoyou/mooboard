@@ -66,7 +66,7 @@ function Board({ data }: { data: ImportPayload }) {
       </header>
       {data.markets.length === 0 ? (
         <div className="max-w-[90ch] px-4 py-6">
-          <p className="text-sm font-semibold text-text">No import share is banked yet.</p>
+          <p className="text-sm font-semibold text-text">No import share is stored yet.</p>
           <p className="mt-2 text-data text-text-dim">
             This view shows Korea’s share of Japan’s and the EU-27’s own make-up and skin-care imports, over the latest full 12 months and by calendar year, from each
             importer’s published trade statistics. Nothing is estimated or filled in.
@@ -290,7 +290,8 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
-            windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021, and never across a declared code change (HS 2028, from Jan 2028). Shares only — no
+            windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month the UK traded with the EU as a non-member), and never across
+            a declared code change (HS 2028, from Jan 2028). Shares only — no
             value is shown, so no currency is converted. Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
           </p>
@@ -299,7 +300,8 @@ function Method() {
             Korea’s, so this is not the Korean exports HS 3304 basis.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Threshold</b> Japan leaves out parcels of ¥200,000 or less.
+            <b className="font-medium text-text-dim">Threshold</b> Japan leaves out goods of ¥200,000 or less per item, such as most cross-border e-commerce parcels;
+            they are in neither Korea’s figure nor the total.
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it.
