@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, readout, windowKey } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, hasImportChart, importChartLayout, othersKey, readout, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -264,6 +264,15 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         </svg>
         <span>{windowKey(m)}</span>
       </p>
+      {othersKey(m) && (
+        <p className="mt-0.5 flex items-center gap-1.5 text-micro text-text-faint">
+          <svg width={10} height={10} aria-hidden className="shrink-0">
+            <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
+            {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-faint" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
+          </svg>
+          <span>{othersKey(m)}</span>
+        </p>
+      )}
     </div>
   );
 }

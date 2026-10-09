@@ -1,4 +1,4 @@
-import { monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { behindText, monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
 import { monthLabel } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
@@ -16,7 +16,9 @@ import { niceTicks, spreadLabels } from "./tradeView";
  *    latest window in grey, fixed for the whole chart — the first solid, the
  *    second dashed (OTHER_DASH), so two grey lines that cross can still be
  *    told apart without a country colour. A line never crosses a declared
- *    break (`segment`).
+ *    break (`segment`). Korea's rank counts every origin, so in a year where
+ *    an undrawn origin was ahead of it, the readout and the rank's tooltip
+ *    name it, and the key says how the grey lines were chosen (`othersKey`).
  *  · END LABELS at the latest window, nudged apart (spreadLabels), each after
  *    a short sample of its line — the name sits on the line it names, with no
  *    legend.
@@ -166,7 +168,8 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   const windowLabel = latestIsYear ? null : { x: wx + END_GAP, text: shortMonthYear(view.latest.end) };
 
   // The rank trail: every calendar year — ordinals where they fit, digits where they would touch.
-  const rankTitle = (p: ImportPoint) => `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${p.rank.joint.join(", ")})` : ""}`;
+  const rankTitle = (p: ImportPoint) =>
+    `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${p.rank.joint.join(", ")})` : ""}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
   const short = crowded(yearXs, years.map((p) => rankText(p, false)));
   const rankLabels = years.map((p, i) => ({ x: yearXs[i], text: rankText(p, short), title: rankTitle(p) }));
   const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX: wx + END_GAP / 2, text: rankText(view.latest, short), title: rankTitle(view.latest) };
@@ -215,8 +218,22 @@ export function windowKey(view: ImportMarketView): string {
     : `12 months to ${monthLabel(view.latest.end)}, at its last month`;
 }
 
-/** The hover readout: exactly the drawn series and Korea's rank — "2020 · Korea 28.8% (2nd) · France 29.5% · China 6.5%". */
+/**
+ * The key to the grey lines, under the chart: how they were chosen, and that
+ * Korea's rank is not among them alone. Null when no other origin is drawn.
+ */
+export function othersKey(view: ImportMarketView): string | null {
+  if (!view.others.length) return null;
+  const which = view.others.length === 1 ? "Grey line: the largest other origin" : "Grey lines: the two largest other origins";
+  return `${which} in the latest 12 months, the same in every year; Korea's rank counts every origin.`;
+}
+
+/**
+ * The hover readout: the drawn series and Korea's rank, with the origins ahead
+ * of it named — they need not be drawn: "2015 · Korea 7.6% (3rd, behind France
+ * and the US) · France 33.3% · China 7.2%".
+ */
 export function readout(view: ImportMarketView, p: ImportPoint): string {
-  const rank = `${p.rank.joint.length ? "joint " : ""}${ordinal(p.rank.n)}`;
+  const rank = `${p.rank.joint.length ? "joint " : ""}${ordinal(p.rank.n)}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
   return [p.label, `Korea ${pctText(p.korea)} (${rank})`, ...view.others.map((o, k) => `${o.name} ${pctText(p.others[k])}`)].join(" · ");
 }

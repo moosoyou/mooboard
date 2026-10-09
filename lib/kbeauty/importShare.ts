@@ -25,7 +25,9 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    (HS 2028, declared from Jan 2028 until its lines are checked);
  *  · ranks are across every ORIGIN — never a special code (Japan's 701-703,
  *    Comext's Q codes) or an aggregate — at the printed precision, so a
- *    printed tie reads "joint", not a rank the figures cannot show;
+ *    printed tie reads "joint", not a rank the figures cannot show; the
+ *    origins printed above Korea are named with its rank (`Rank.ahead`), since
+ *    the chart draws only two other origins and they need not be those;
  *  · shares only: no value is printed, so no currency is converted.
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
@@ -128,6 +130,13 @@ export function ordinal(n: number): string {
 
 const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
+/** A name as it reads in running text: "the US", "the Czech Republic", "France". */
+export function inText(name: string): string {
+  return /^(US|UK|UAE|Netherlands|Philippines|Maldives)$|\b(Republic|Islands|Kingdom|States|Emirates)\b/.test(name) && !/^the\b/i.test(name) ? `the ${name}` : name;
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /* ── Months, windows, shares ────────────────────────────────────────── */
 
 interface MonthCell {
@@ -172,6 +181,8 @@ export interface Rank {
   n: number;
   /** The names Korea is level with at the printed precision. */
   joint: string[];
+  /** The names printed above Korea, largest first — `n - 1` of them, decided on the same printed shares as `n`. */
+  ahead: string[];
 }
 
 interface Shares {
@@ -198,9 +209,11 @@ function sharesOver(decl: MarketDecl, months: Map<Period, MonthCell>, span: Peri
   const korea = sum.get(decl.korea) != null ? sum.get(decl.korea)! / total : 0;
   const k = printedPct(korea);
   const others = ordered.filter((o) => o.code !== decl.korea);
+  const ahead = others.filter((o) => printedPct(o.share) > k);
   const rank = {
-    n: 1 + others.filter((o) => printedPct(o.share) > k).length,
+    n: 1 + ahead.length,
     joint: others.filter((o) => printedPct(o.share) === k).map((o) => decl.name(o.code)),
+    ahead: ahead.map((o) => decl.name(o.code)),
   };
   return { ordered, korea, rank };
 }
@@ -256,6 +269,17 @@ export interface ImportPayload {
   markets: ImportMarketView[];
   /** The fixture's banner — set only on the dev fixture, which the view must show unmissably. */
   banner?: string;
+}
+
+/**
+ * The origins ahead of Korea, for a rank the chart may not show them for:
+ * "behind France and the US"; past four, "behind 6 origins, led by the US".
+ * Empty when Korea is 1st or joint 1st.
+ */
+export function behindText(rank: Rank): string {
+  const a = rank.ahead;
+  if (!a.length) return "";
+  return a.length <= 4 ? `behind ${listJoin(a.map(inText))}` : `behind ${a.length} origins, led by ${inText(a[0])}`;
 }
 
 /** Korea's rank written for the figure line: "1st of all origins" · "joint 1st with France". */
@@ -370,26 +394,19 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     if (s) years.push(point(decl, s, otherCodes, String(y), makePeriod(y, 12)));
   }
 
-  // The origin ahead of Korea in a year — named only where Korea was 2nd.
-  const leaders = new Map<string, string>();
-  for (let y = periodYear(decl.from); y <= periodYear(newest); y++) {
-    const s = sharesOver(decl, months, windowMonths(makePeriod(y, 12)));
-    const top = s?.ordered.find((o) => o.code !== decl.korea && decl.kind(o.code) === "origin");
-    if (top) leaders.set(String(y), decl.name(top.code));
-  }
-
   const others = otherCodes.map((code) => ({ code, name: decl.name(code) }));
   const ch = priorPt ? changeText(latestPt, priorPt) : null;
   const readsAs: string[] = [];
   const largest = latest.ordered.find((o) => o.code !== decl.korea && decl.kind(o.code) === "origin");
-  if (latest.rank.n === 1 && !latest.rank.joint.length && largest) readsAs.push(`Ahead of ${decl.name(largest.code)} (${pctText(largest.share)}).`);
-  else if (latest.rank.n === 2 && !latest.rank.joint.length && largest) readsAs.push(`Behind ${decl.name(largest.code)} (${pctText(largest.share)}).`);
-  else if (latest.rank.n > 2 && largest) readsAs.push(`${decl.name(largest.code)} is the largest (${pctText(largest.share)}).`);
+  if (latest.rank.n === 1 && !latest.rank.joint.length && largest) readsAs.push(`Ahead of ${inText(decl.name(largest.code))} (${pctText(largest.share)}).`);
+  else if (latest.rank.n === 2 && !latest.rank.joint.length && largest) readsAs.push(`Behind ${inText(decl.name(largest.code))} (${pctText(largest.share)}).`);
+  else if (latest.rank.n > 2 && largest) readsAs.push(`${capitalise(inText(decl.name(largest.code)))} is the largest (${pctText(largest.share)}).`);
   if (latest.rank.n === 1 && !latest.rank.joint.length) {
     // The newest calendar year the latest window can follow: its own year when it ends in December.
     const through = periodMonth(latestEnd) === 12 ? periodYear(latestEnd) : periodYear(latestEnd) - 1;
     const first = years.length ? firstWholeYear(decl, years[years.length - 1].segment) : periodYear(decl.from);
-    const s = streakText(years, (p) => leaders.get(p.label) ?? null, { first, through });
+    // The origin ahead of Korea in a year — named only where Korea was 2nd, so it is the one origin printed above it.
+    const s = streakText(years, (p) => (p.rank.ahead[0] ? inText(p.rank.ahead[0]) : null), { first, through });
     if (s) readsAs.push(s);
   }
   // A share rises when Korea's imports grow faster than the rest's — or fall less: the sentence holds in a shrinking market too.

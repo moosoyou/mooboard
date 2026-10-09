@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { hasImportChart, importChartLayout, rankText as trailText, readout, windowKey } from "../importChart";
+import { hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
+  behindText,
   buildImportPayload,
   buildMarketView,
   changeText,
   firstWholeYear,
+  inText,
   marketDecl,
   monthPos,
   ordinal,
@@ -48,7 +50,9 @@ describe("the plan's headlines, re-derived from the captured files", () => {
   it("Japan's rank trail: 3rd 2015-17, 2nd 2018-20, 1st since 2021 and in the latest window", () => {
     expect(jp.years.map((y) => y.label)).toEqual(Array.from({ length: 11 }, (_, k) => String(2015 + k)));
     expect(jp.years.map((y) => y.rank.n)).toEqual([3, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1]);
-    expect(jp.latest.rank).toEqual({ n: 1, joint: [] });
+    expect(jp.latest.rank).toEqual({ n: 1, joint: [], ahead: [] });
+    // The origins above Korea are named with its rank — the US is never drawn, yet was 2nd in 2015-17.
+    expect(jp.years.map((y) => y.rank.ahead.join("+"))).toEqual(["France+US", "France+US", "France+US", "France", "France", "France", "", "", "", "", ""]);
   });
 
   it("EU-27: 25.1% to Jul 2026, 18.4% a year earlier; China 20.3, US 16.9; 6.9% in 2021; ranks 5th 5th 5th 4th 1st", () => {
@@ -63,6 +67,9 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(eu.years.map((y) => y.rank.n)).toEqual([5, 5, 5, 4, 1]);
     // A year earlier Korea was third, behind the US and China.
     expect(eu.prior!.rank.n).toBe(3);
+    expect(eu.prior!.rank.ahead).toEqual(["US", "China"]);
+    // The UK and Switzerland, never drawn, were ahead of Korea in 2021-2024.
+    expect(eu.years.map((y) => y.rank.ahead.join("+"))).toEqual(["US+UK+Switzerland+China", "US+UK+China+Switzerland", "US+UK+China+Switzerland", "US+China+UK", ""]);
   });
 
   it("prints the view's sentences exactly", () => {
@@ -156,7 +163,7 @@ describe("the rules", () => {
 
   it("reads a printed tie as joint, with no 'Ahead of' and no streak", () => {
     const v = buildMarketView(JP, jpRows("2024-01", "2025-12", () => ({ "103": 1000, "210": 1001, "105": 500 })))!;
-    expect(v.latest.rank).toEqual({ n: 1, joint: ["France"] });
+    expect(v.latest.rank).toEqual({ n: 1, joint: ["France"], ahead: [] });
     expect(v.text.rank).toBe("joint 1st with France");
     expect(v.text.readsAs.join(" ")).not.toMatch(/Ahead of|Largest/);
     expect(trailText(v.latest, false)).toBe("=1st");
@@ -178,7 +185,7 @@ describe("the rules", () => {
 });
 
 describe("templates", () => {
-  const pt = (label: string, n: number, joint: string[] = []): ImportPoint => ({ label, end: `${label}-12`, korea: 0.1, others: [], rank: { n, joint }, segment: 0 });
+  const pt = (label: string, n: number, joint: string[] = []): ImportPoint => ({ label, end: `${label}-12`, korea: 0.1, others: [], rank: { n, joint, ahead: [] }, segment: 0 });
   const leader = () => "France";
 
   it("ordinals", () => {
@@ -186,8 +193,28 @@ describe("templates", () => {
   });
 
   it("rank: 'Nth of …', or 'joint Nth with …'", () => {
-    expect(rankText({ n: 1, joint: [] }, "of all origins")).toBe("1st of all origins");
-    expect(rankText({ n: 2, joint: ["France", "China"] }, "of all origins")).toBe("joint 2nd with France and China");
+    expect(rankText({ n: 1, joint: [], ahead: [] }, "of all origins")).toBe("1st of all origins");
+    expect(rankText({ n: 2, joint: ["France", "China"], ahead: ["US"] }, "of all origins")).toBe("joint 2nd with France and China");
+  });
+
+  it("behind: the origins printed above Korea, named as they read in a sentence", () => {
+    expect(behindText({ n: 1, joint: [], ahead: [] })).toBe("");
+    expect(behindText({ n: 3, joint: [], ahead: ["France", "US"] })).toBe("behind France and the US");
+    expect(behindText({ n: 5, joint: [], ahead: ["US", "UK", "Switzerland", "China"] })).toBe("behind the US, the UK, Switzerland and China");
+    // Past four, a count and the leader.
+    expect(behindText({ n: 7, joint: [], ahead: ["US", "UK", "Switzerland", "China", "France", "Italy"] })).toBe("behind 6 origins, led by the US");
+    expect(["US", "UK", "UAE", "Czech Republic", "The Bahamas", "France", "China"].map(inText)).toEqual(["the US", "the UK", "the UAE", "the Czech Republic", "The Bahamas", "France", "China"]);
+  });
+
+  it("ahead and joint are decided on the same printed shares as the rank", () => {
+    // France 50.0%, China 25.04% and Korea 24.96% both print 25.0%: joint 2nd with China, behind France only.
+    const v = buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 2496, "105": 2504, "210": 5000 })))!;
+    expect(v.latest.rank).toEqual({ n: 2, joint: ["China"], ahead: ["France"] });
+    expect(readout(v, v.latest)).toBe("12 months to Dec 2025 · Korea 25.0% (joint 2nd, behind France) · France 50.0% · China 25.0%");
+    // An origin printed above Korea by 0.1 is ahead, not joint.
+    const w = buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 2490, "105": 2510, "210": 5000 })))!;
+    expect(w.latest.rank).toEqual({ n: 3, joint: [], ahead: ["France", "China"] });
+    expect(w.latest.rank.ahead).toHaveLength(w.latest.rank.n - 1);
   });
 
   it("change: 0.0 is unchanged; signs are printed", () => {
@@ -251,7 +278,7 @@ describe("templates", () => {
     // The view: Korea first in every month banked from Jan 2017 — no 'every year since 2017'.
     const late = buildMarketView(JP, jpRows("2017-01", "2026-08", () => ({ "103": 45, "210": 30, "105": 25 })))!;
     expect(late.years[0].label).toBe("2017");
-    expect(late.latest.rank).toEqual({ n: 1, joint: [] });
+    expect(late.latest.rank).toEqual({ n: 1, joint: [], ahead: [] });
     expect(late.text.readsAs.join(" ")).not.toMatch(/Largest/);
     // The same rows from Jan 2015: the start is the market's first like-for-like year, so it reads as a run.
     const whole = buildMarketView(JP, jpRows("2015-01", "2026-08", () => ({ "103": 45, "210": 30, "105": 25 })))!;
@@ -403,9 +430,26 @@ describe("the chart", () => {
     expect(windowKey(lone)).toBe("12 months to Dec 2028, at its last month");
   });
 
-  it("hover lists exactly the drawn series and Korea's rank", () => {
-    expect(readout(jp, year(jp, 2020))).toBe("2020 · Korea 28.8% (2nd) · France 29.5% · China 6.5%");
+  it("hover lists the drawn series and Korea's rank, naming the origins ahead of it — drawn or not", () => {
+    expect(readout(jp, year(jp, 2020))).toBe("2020 · Korea 28.8% (2nd, behind France) · France 29.5% · China 6.5%");
+    expect(readout(jp, year(jp, 2015))).toBe("2015 · Korea 7.6% (3rd, behind France and the US) · France 33.3% · China 7.2%");
+    expect(readout(eu, year(eu, 2021))).toBe("2021 · Korea 6.9% (5th, behind the US, the UK, Switzerland and China) · China 13.6% · US 27.8%");
     expect(readout(eu, eu.latest)).toBe("12 months to Jul 2026 · Korea 25.1% (1st) · China 20.3% · US 16.9%");
+  });
+
+  it("the rank's tooltip names the origins ahead too", () => {
+    const titles = (m: ImportMarketView) => importChartLayout(m, 900)!.rankLabels.map((l) => l.title);
+    expect(titles(jp)[0]).toBe("2015: Korea 3rd, behind France and the US");
+    expect(titles(jp)[10]).toBe("2025: Korea 1st");
+    expect(titles(eu)[3]).toBe("2024: Korea 4th, behind the US, China and the UK");
+    expect(importChartLayout(eu, 900)!.windowRank!.title).toBe("12 months to Jul 2026: Korea 1st");
+  });
+
+  it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {
+    expect(othersKey(jp)).toBe("Grey lines: the two largest other origins in the latest 12 months, the same in every year; Korea's rank counts every origin.");
+    const one = buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 2, "210": 1 })))!;
+    expect(othersKey(one)).toBe("Grey line: the largest other origin in the latest 12 months, the same in every year; Korea's rank counts every origin.");
+    expect(othersKey(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1 })))!)).toBeNull();
   });
 
   it("declares both markets with their first like-for-like month", () => {
