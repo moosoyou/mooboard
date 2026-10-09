@@ -3,7 +3,7 @@ import "server-only";
 import type { ShelfCapture, ShelfSlot } from "./shelf";
 import { MIN_LADDER_COMPLETENESS, validateCapture } from "./shelf";
 import { MARKETS, type MarketConfig } from "./marketplaces";
-import { NODES, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
+import { NODES, pagesOf, RANKS_PER_PAGE, ROOT_NODE_KEY, type ShelfNode } from "./nodes";
 
 /**
  * Amazon Best Sellers collector.
@@ -87,8 +87,9 @@ export { MARKETS, type MarketConfig };
 /** The root node key — what every pre-existing view reads. */
 export const NODE = ROOT_NODE_KEY;
 export const ROOT_NODE: ShelfNode = NODES[0];
+/** A broad list's depth: two pages of fifty. A category list reads page 1
+ *  only — its depth is its node's `expectedSlots`. */
 export const DEPTH = 100;
-const PAGES = [1, 2];
 /** Attempts per PAGE — the unit that actually fails. */
 export const PAGE_ATTEMPTS = 3;
 /** Waits before the 2nd and 3rd attempt at a page. Short: the failure is a
@@ -326,9 +327,8 @@ interface PageRead {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Ranks a page is expected to carry. A page short of this is retried — see
- *  collectPage for why "non-empty" is the wrong success test. */
-const RANKS_PER_PAGE = DEPTH / PAGES.length;
+/* A page short of RANKS_PER_PAGE (nodes.ts) is retried — see collectPage for
+ * why "non-empty" is the wrong success test. */
 
 /**
  * One page, retried until it yields a FULL page of ranks, or the attempts (or
@@ -420,7 +420,8 @@ async function collectPage(
 
 /**
  * Collect one marketplace for one node: read page 1, then page 2 (each
- * retrying on its own), assemble, validate.
+ * retrying on its own) — page 1 alone for a category list — assemble,
+ * validate against the node's own depth.
  *
  * ONE AFTER THE OTHER, NOT AT ONCE. Both pages used to be requested together,
  * so a page-1 bot check could never stop the page-2 request already in
@@ -445,8 +446,8 @@ export async function collectMarket(
   if (!path)
     return { marketplace: cfg.marketplace, node: node.key, capture: null, error: "not configured for this node", attempts: 0, pages: [] };
 
-  const want = PAGES;
-  const expected = DEPTH;
+  const want = pagesOf(node);
+  const expected = node.expectedSlots;
   const reads: PageRead[] = [];
   let unusable: string | undefined;
   for (const [i, pg] of want.entries()) {

@@ -15,9 +15,12 @@ import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
  * — retro-applicable to the whole history instead of starting from zero.
  *
  * Storage: the private `kb-raw` bucket, `{node}/{marketplace}/{date}/p{n}.html.gz`.
- * A page gzips from ~430 KB to ~60 KB, so a full day — 13 lanes across three
- * nodes and six marketplaces, two pages each — is ~1.6 MB. Failures here must never block banking the ladder —
- * the cron records them in its summary and moves on.
+ * A whole page gzips from ~440 KB to ~117 KB, so the broad lists' day — 13
+ * lanes across three nodes and six marketplaces, two pages each — is ~2.8 MB
+ * (48 MB banked by 2026-10-06). The category lists' pages arrive here already
+ * trimmed to ~9 KB (see rawPage.ts), so their twelve lanes add ~0.1 MB a day;
+ * a failed read's pages are always whole. Failures here must never block
+ * banking the ladder — the cron records them in its summary and moves on.
  */
 export const RAW_BUCKET = "kb-raw";
 

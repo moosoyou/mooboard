@@ -382,6 +382,7 @@ const store = vi.hoisted(() => ({
   putCapture: vi.fn(),
   putRun: vi.fn(),
   refusedMarkets: vi.fn(),
+  laneRunsSince: vi.fn(),
 }));
 const raw = vi.hoisted(() => ({ putRawPages: vi.fn() }));
 vi.mock("@/lib/kbeauty/shelfStore.supabase", () => store);
@@ -398,10 +399,24 @@ describe("cron route — batches and bot checks", () => {
     );
 
   beforeEach(() => {
+    // 2026-10-09 07:20 KST: before the category lists' first day, so the 07:20
+    // run is Japan's Makeup ladder alone, as it is in Phase 0.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-08T22:20:00Z") });
     process.env.CRON_SECRET = "test-secret";
     for (const f of [...Object.values(store), ...Object.values(raw)]) f.mockReset();
     store.putCapture.mockResolvedValue({});
     store.putRun.mockResolvedValue({});
+    // No bot check at 07:00 unless a test says so. (The category lists are in
+    // the 07:20 run even before their first day, so the rows are read.)
+    store.refusedMarkets.mockResolvedValue(new Map());
+    // A clean week of 07:00 Western lane-days: the pause guard lets the run go.
+    store.laneRunsSince.mockResolvedValue(
+      ["beauty", "beauty/face"].flatMap((node) =>
+        ["US", "UK", "DE", "FR", "ES"].flatMap((marketplace) =>
+          ["03", "04", "05", "06", "07", "08", "09"].map((d) => ({ captureDate: `2026-10-${d}`, node, marketplace, status: "ok" })),
+        ),
+      ),
+    );
     raw.putRawPages.mockImplementation(async (_n: string, _m: string, _d: string, pages: unknown[]) => ({ stored: pages.length }));
     calls.length = 0;
     answer = (url) => respond(ladderPage(pageOf(url) === 1 ? 1 : 51));
@@ -413,6 +428,7 @@ describe("cron route — batches and bot checks", () => {
   afterEach(() => {
     process.env = { ...env };
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   const MAKEUP_PAGES = [
@@ -428,17 +444,20 @@ describe("cron route — batches and bot checks", () => {
     expect(body.banked).toBe(1);
   });
 
-  it("…even on a morning Japan was bot-checked at 07:00: a board ladder is not skipped, so the 07:00 rows are not even read", async () => {
-    // Were they read, they would say Japan; and were the read to fail, the
-    // run must still not go dark. Neither question is asked of a run whose
-    // only lane is a board ladder.
+  it("…even on a morning Japan was bot-checked at 07:00: a board ladder is not skipped", async () => {
     store.refusedMarkets.mockResolvedValue(new Map([["JP", "bot check"]]));
     const body = await (await run("?batch=b")).json();
-    expect(store.refusedMarkets).not.toHaveBeenCalled();
     expect(fetched()).toEqual(MAKEUP_PAGES);
     expect(body.lanes.find((l: { node: string; marketplace: string }) => l.node === "beauty/makeup" && l.marketplace === "JP")).toMatchObject({ status: "ok" });
-    expect(body.refusalReadError).toBeUndefined();
     expect(store.putRun).not.toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/^skipped/) }));
+  });
+
+  it("…and when the 07:00 rows cannot be read: that question governs only the lists the 07:20 run adds", async () => {
+    store.refusedMarkets.mockRejectedValue(new Error("kb_run refusal read failed: timeout"));
+    const body = await (await run("?batch=b")).json();
+    expect(fetched()).toEqual(MAKEUP_PAGES);
+    expect(body.refusalReadError).toContain("timeout");
+    expect(body.banked).toBe(1);
   });
 
   it("the 07:00 run never consults the rule, never reads Makeup, and records a bot check as bot_check p1 with the page whole", async () => {
@@ -479,7 +498,10 @@ describe("cron route — batches and bot checks", () => {
   });
 
   it("the 07:00 run asks no page 2 after page 1 came back empty on every attempt", async () => {
-    vi.useFakeTimers();
+    // The date alone is faked in this block; fake the page's backoff waits too
+    // (a second useFakeTimers would not reinstall the clock).
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date("2026-10-08T22:00:00Z") });
     const empty = read(EMPTY_PAGE);
     answer = (url) => (url.includes("amazon.fr") && new URL(url).pathname === "/gp/bestsellers/beauty/" && pageOf(url) === 1 ? respond(empty) : respond(ladderPage(pageOf(url) === 1 ? 1 : 51)));
     const p = run("");
