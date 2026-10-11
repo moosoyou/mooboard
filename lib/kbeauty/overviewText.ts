@@ -2,11 +2,12 @@ import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, WINDOW_OK_DAYS, spansTurnover, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type ShelfHistory } from "./history";
 import { COMPARISON, PAIR, turnoverSentence, turnoverText } from "./historyText";
 import {
   FLAT_SLOTS,
   addDays,
+  brandsTurnovers,
   SHELF_LOOKBACK_DAYS,
   SHELF_WINDOW_DAYS,
   capturesSince,
@@ -31,6 +32,7 @@ import {
   snapBreadth,
   topOwnerAsOf,
 } from "./overview";
+import type { ShelfCapture } from "./shelf";
 import { describeMovement } from "./shelfLede";
 import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { kstStamp, type TradeStatus } from "./trade";
@@ -430,6 +432,21 @@ export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnov
   const label = t ? `; ${t}` : "";
   if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved${label}.` }];
   return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}${label}.` }];
+}
+
+/**
+ * The label of a market's own pair of days in Today and Movement — the Brands
+ * tile's test (`brandsTurnovers`) on that one market: "the pair spans the
+ * market-wide turnover of 8 Oct" for France read 7 → 8 Oct, or null.
+ */
+export function ownPairTurnover(
+  market: string,
+  captures: Record<string, ShelfCapture>,
+  priors: Record<string, ShelfCapture> | undefined,
+  events: readonly MarketEvent[] | null | undefined,
+): string | null {
+  const dates = brandsTurnovers({ latestDate: captures[market]?.date ?? null, priorDate: priors?.[market]?.date ?? null, markets: [market] }, events);
+  return turnoverText([{ who: "", dates }], 1, PAIR);
 }
 
 /** The K-beauty line since the reader last looked, and each index read over the same sessions; nothing when the line has no level to compare. */

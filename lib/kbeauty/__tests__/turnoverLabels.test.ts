@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { companyShelf } from "../companyShelf";
 import { calendarDates, sevenSevenWindows, spansTurnover, type MarketEvent, type ShelfHistory } from "../history";
 import { churnText, ownerRead, PAIR, TURNOVER_RULE, turnoverCards, turnoverSentence, turnoverText } from "../historyText";
 import { brandsTurnovers, crossCheck, largestOwner, shelfMarkets, type BrandsRead, type CrossRow } from "../overview";
-import { brandsChangeLines, brandsText, crossShelfTurnoverSentence, ownerChangeLines, shelfText } from "../overviewText";
+import { brandsChangeLines, brandsText, crossShelfTurnoverSentence, ownerChangeLines, ownPairTurnover, shelfText } from "../overviewText";
+import type { ShelfCapture } from "../shelf";
 import { shelfConcentration } from "../shelfConcentration";
 import { cube } from "./overviewFixtures";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
@@ -347,11 +350,38 @@ describe("the day-over-day pair (the Brands tile, What changed's latest pair, th
     expect(turnoverText([{ who: "", dates: brandsTurnovers(pair("2026-10-07", "2026-10-08", ["FR"]), events) }], 1, PAIR)).toBe("the pair spans the market-wide turnover of 8 Oct");
   });
 
+  it("labels a market's own pair in Today and Movement by the same test (ownPairTurnover)", () => {
+    const cap = (m: string, date: string) => ({ marketplace: m, node: "beauty", date, expectedSlots: 100, slots: [] }) as ShelfCapture;
+    const captures = { FR: cap("FR", "2026-10-08"), US: cap("US", "2026-10-11"), JP: cap("JP", "2026-10-08") };
+    const priors = { FR: cap("FR", "2026-10-07"), US: cap("US", "2026-10-10"), JP: cap("JP", "2026-10-07") };
+    expect(ownPairTurnover("FR", captures, priors, events)).toBe("the pair spans the market-wide turnover of 8 Oct");
+    expect(ownPairTurnover("US", captures, priors, events)).toBeNull();
+    expect(ownPairTurnover("JP", captures, priors, events)).toBeNull();
+    expect(ownPairTurnover("FR", captures, priors, undefined)).toBeNull();
+  });
+
   it("says so in one closing sentence on the tile, and in the same words on What changed's line for the same pair", () => {
     const b: BrandsRead = { lede: null, baseline: false, entrants: [], climb: null, latestDate: "2026-10-08", priorDate: "2026-10-07", markets: ["US"] };
     expect(brandsText(b, ["2026-10-08"])!.text).toBe("No mapped brand moved between 7 Oct and 8 Oct. The pair spans the market-wide turnover of 8 Oct.");
     expect(brandsText(b)!.text).toBe("No mapped brand moved between 7 Oct and 8 Oct.");
     expect(brandsChangeLines(b, "2026-10-02T00:00:00Z", ["2026-10-08"]).map((l) => l.text)).toEqual(["Latest pair (7 Oct → 8 Oct): no mapped brand moved; the pair spans the market-wide turnover of 8 Oct."]);
     expect(brandsChangeLines(b, "2026-10-02T00:00:00Z").map((l) => l.text)).toEqual(["Latest pair (7 Oct → 8 Oct): no mapped brand moved."]);
+  });
+});
+
+describe("Today and Movement read the turnovers alone, not the ledger", () => {
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+
+  it("take the root ladder's events from the events-only view (or the cached ledger), and pass them to the sale-day test", () => {
+    for (const f of ["components/kbeauty/ShelfPanel.tsx", "components/kbeauty/RankArrows.tsx", "components/kbeauty/ShelfGallery.tsx"]) {
+      const src = read(f);
+      expect(src, f).toMatch(/useMarketEvents\(SHELF_NODE\)/);
+      expect(src, f).not.toMatch(/useShelfHistory\(/);
+    }
+    for (const f of ["components/kbeauty/RankArrows.tsx", "components/kbeauty/ShelfGallery.tsx"]) expect(read(f), f).toMatch(/marketWideTurnover\(captures, priors, events\)/);
+    const hook = read("lib/kbeauty/useShelfHistory.ts");
+    expect(hook).toMatch(/getQueryData<HistoryPayload>\(shelfHistoryQuery\(node\)\.queryKey\)/);
+    expect(hook).toMatch(/view=events/);
+    expect(read("app/api/kbeauty/history/route.ts")).toMatch(/searchParams\.get\("view"\) === "events"[\s\S]*marketEvents: ledger\.marketEvents/);
   });
 });

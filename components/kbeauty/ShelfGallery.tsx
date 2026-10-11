@@ -8,7 +8,12 @@ import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, isTradable, ownerEstablished } from "@/lib/kbeauty/signal";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { nodeByKey } from "@/lib/kbeauty/nodes";
+import { SHELF_NODE } from "@/lib/kbeauty/overview";
+import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
+import { poolablePair } from "@/lib/kbeauty/shelfLede";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Charting SKUs — pick a brand, see its products.
@@ -25,7 +30,11 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  *
  * FACTS ONLY: a market whose capture was rejected is left out of the chips and
  * the groups; a brand's view leaves out the markets it does not chart in; a
- * brand whose owner is not established shows no owner, chip or ticker.
+ * brand whose owner is not established shows no owner, chip or ticker. A
+ * market whose newest capture is older than the others' carries its own date
+ * on its chip and its group; when its own pair is a recorded market-wide
+ * turnover, its moves are read as recorded and one line says so (as in
+ * Movement).
  */
 
 /**
@@ -60,13 +69,16 @@ export function ShelfGallery({
 }) {
   const [brand, setBrand] = useState<string | null>(null);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
+  const events = useMarketEvents(SHELF_NODE).data;
+  const pair = useMemo(() => poolablePair(captures, priors), [captures, priors]);
 
   const perMarket = useMemo(
     () => {
-      const saleDay = marketWideTurnover(captures, priors);
+      // A turnover across the Western markets is a sale, not a reshuffle — on a lagging market's own pair too, from the recorded events.
+      const saleDay = marketWideTurnover(captures, priors, events);
       return Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) }).diff]));
     },
-    [captures, priors],
+    [captures, priors, events],
   );
   // A rejected capture is left out of the chips and the groups.
   const markets = useMemo(() => Object.keys(captures).filter((m) => !perMarket[m].rejected), [captures, perMarket]);
@@ -248,6 +260,19 @@ export function ShelfGallery({
               ))}
             </div>
           )}
+
+          {/* A market on its own pair of days whose pair spans a market-wide turnover: one line, as in Movement. */}
+          {(brand ? shown.map((g) => g.market) : [market]).map((m) => {
+            const own = captures[m] && priors?.[m] && !pair.pooled.includes(m) && !perMarket[m].baseline ? ownPairTurnover(m, captures, priors, events) : null;
+            return own ? (
+              <p key={m} className="mt-1 text-label text-text-dim">
+                <span className="num">
+                  {m} {dayMonthLabel(priors![m].date)} → {dayMonthLabel(captures[m].date)}
+                </span>
+                : <TurnoverTerm text={own} />.
+              </p>
+            ) : null;
+          })}
 
           {(() => {
             // Generated from the ladder's own coverage (shelf.floorLine): one market's, or each charted market's.

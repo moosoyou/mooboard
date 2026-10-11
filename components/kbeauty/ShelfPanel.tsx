@@ -7,7 +7,7 @@ import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
-import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
 import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
@@ -121,7 +121,7 @@ export function capturedHeader(latest: Record<string, ShelfCapture>): string {
  * Arithmetic only: counts, directions, magnitudes, and the ticker that carries
  * them. Renders nothing when nothing moved — a quiet day should look quiet,
  * not be dressed up with a manufactured headline. When the pair spans a
- * market-wide turnover (the root ladder's history, `brandsTurnovers` — the
+ * market-wide turnover (the root ladder's events, `brandsTurnovers` — the
  * Overview's Brands tile reads the same pair), one clause says so.
  */
 function ShelfLedeBar({
@@ -133,14 +133,14 @@ function ShelfLedeBar({
   prior?: Record<string, ShelfCapture>;
   state: { isPending: boolean; isError: boolean };
 }) {
-  const history = useShelfHistory(SHELF_NODE);
+  const events = useMarketEvents(SHELF_NODE).data;
   // Loading or failed: no lede (the view below says the ladders could not be loaded).
   if (state.isPending || state.isError) return null;
   if (!latest) return null;
   const pair = poolablePair(latest, prior);
   const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
-  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, history.data?.marketEvents) }], 1, PAIR);
+  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, events) }], 1, PAIR);
   const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);

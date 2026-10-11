@@ -9,9 +9,9 @@ import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
-import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
-import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { SHELF_NODE } from "@/lib/kbeauty/overview";
+import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -38,9 +38,10 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
  * another pair — Japan 2 Oct → 4 Oct with 3 Oct failed — is read only under
  * its own chip, which carries its own interval. A market whose capture was
  * rejected, or that has no prior, is left out (the Reference states the rule).
- * A chip on its own pair that spans a market-wide turnover says so under the
- * chips (`brandsTurnovers`, the root ladder's events); the header pair's is
- * said in the Shelf lede above.
+ * A market whose own pair is a recorded market-wide turnover (the root
+ * ladder's events, `useMarketEvents`) is read as recorded, not as a reshuffle,
+ * and its chip says so under the chips (`ownPairTurnover`); the header pair's
+ * is said in the Shelf lede above.
  */
 
 const DEPTH = 100;
@@ -70,12 +71,13 @@ export function RankArrows({
   const [movedOnly, setMovedOnly] = useState(true);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
   const pair = useMemo(() => poolablePair(captures, priors), [captures, priors]);
+  const events = useMarketEvents(SHELF_NODE).data;
 
   const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
     const read: string[] = [];
-    // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
-    const saleDay = marketWideTurnover(captures, priors);
+    // A turnover across the Western markets is a sale, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
+    const saleDay = marketWideTurnover(captures, priors, events);
     for (const m of Object.keys(captures)) {
       const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });
       // A rejected capture, or no usable prior: no movement was observed, so the market is left out.
@@ -113,7 +115,7 @@ export function RankArrows({
       }
     }
     return { allMoves: out, markets: read };
-  }, [captures, priors]);
+  }, [captures, priors, events]);
   const market = picked === "ALL" || markets.includes(picked) ? picked : "ALL";
   /** "2 Oct → 4 Oct" for a market whose own pair is not the header pair; null when it is. */
   const ownPair = (m: string) => {
@@ -122,11 +124,7 @@ export function RankArrows({
     if (!a || !b || (a === pair.priorDate && b === pair.latestDate)) return null;
     return `${dayMonthLabel(a)} → ${dayMonthLabel(b)}`;
   };
-  const history = useShelfHistory(SHELF_NODE);
-  const ownTurnover =
-    market !== "ALL" && ownPair(market)
-      ? turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: captures[market]?.date ?? null, priorDate: priors?.[market]?.date ?? null, markets: [market] }, history.data?.marketEvents) }], 1, PAIR)
-      : null;
+  const ownTurnover = market !== "ALL" && ownPair(market) ? ownPairTurnover(market, captures, priors, events) : null;
   // ALL pools the header-pair markets only; a chip reads its own market.
   const moves = useMemo(() => allMoves.filter((mv) => (market === "ALL" ? pair.pooled.includes(mv.market) : mv.market === market)), [allMoves, market, pair]);
 
