@@ -137,6 +137,7 @@ export function OwnerRow({
   today,
   stale,
   change,
+  changeSession,
   coverage,
   onSelect,
   onOpen,
@@ -152,6 +153,8 @@ export function OwnerRow({
   stale: boolean;
   /** Day change in percent, when a quote was read. */
   change?: number;
+  /** The session that change belongs to ("8 Oct", reference.quoteSession): the profile prints it, the list names it once above. */
+  changeSession?: string | null;
   /** Silicon2's ranked brands, drawn with a slightly stronger chip. */
   coverage: Set<string>;
   onSelect?: (symbol: string) => void;
@@ -335,10 +338,18 @@ export function OwnerRow({
 
         <div className="shrink-0 text-right">
           {change != null ? (
-            <span className={`num text-data ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-text-dim"}`}>
-              {change > 0 ? "+" : ""}
-              {change.toFixed(2)}%
-            </span>
+            <>
+              <span
+                title={changeSession ? `Day change, ${changeSession} session` : "Day change"}
+                className={`num text-data ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-text-dim"}`}
+              >
+                <span className="sr-only">Day change{changeSession ? `, ${changeSession} session` : ""}: </span>
+                {change > 0 ? "+" : ""}
+                {change.toFixed(2)}%
+              </span>
+              {/* The list says the session once, above it; a profile stands alone, so it says it here. */}
+              {profile && changeSession && <span className="num block text-micro text-text-faint">day · {changeSession}</span>}
+            </>
           ) : (
             <span className="text-data text-text-faint">—</span>
           )}

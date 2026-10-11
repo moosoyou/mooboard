@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuotesAll } from "@/lib/hooks";
-import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { todayIso } from "@/lib/kbeauty/localDate";
@@ -20,11 +20,13 @@ import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, type La
 import {
   byTier,
   companySources,
+  dayChangeHeader,
   focusWrap,
   mapGroups,
   mapTotals,
   ownedCompanies,
   ownerChain,
+  quoteSession,
   REFERENCE_SECTIONS,
   reviewPast,
   searchMap,
@@ -169,8 +171,10 @@ function Dialog({
   // ceiling the day it reached 34 listed issuers.
   const quotesQ = useQuotesAll(tickers);
   const quoteBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, q.changePct])), [quotesQ.data]);
+  // The session each day change belongs to ("8 Oct"), printed with it: a bare % on a Sunday was Thursday's.
+  const sessionBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, quoteSession(q.symbol, q.t)])), [quotesQ.data]);
 
-  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers, historyLink };
+  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy, quotesQ, tickers, historyLink };
 
   return (
     // data-board: the K-beauty board's own text shades (globals.css) reach the drawer, which is portalled out of the board.
@@ -237,6 +241,7 @@ interface SectionCtx {
   stale: Set<string>;
   coverage: Set<string>;
   quoteBy: Map<string, number>;
+  sessionBy: Map<string, string | null>;
   quotesQ: ReturnType<typeof useQuotesAll>;
   tickers: string[];
   historyLink?: (id: HistoryCompanyId) => LinkProps;
@@ -245,7 +250,7 @@ interface SectionCtx {
 /* ── Company profile ──────────────────────────────────────────────── */
 
 function Profile({ ctx }: { ctx: SectionCtx }) {
-  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy } = ctx;
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy } = ctx;
   const headingId = useId();
   // From the map's own list, not the search groups: a brand that opened on
   // the owner true when it charted can land on a company with no CURRENT
@@ -295,6 +300,7 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
         today={today}
         stale={stale.has(c.id)}
         change={c.ticker ? quoteBy.get(c.ticker) : undefined}
+        changeSession={c.ticker ? sessionBy.get(c.ticker) : undefined}
         coverage={coverage}
         onSelect={onSelect}
         profile
@@ -420,8 +426,10 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
 /* ── Search the map ───────────────────────────────────────────────── */
 
 function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTMLInputElement | null> }) {
-  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers } = ctx;
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy, quotesQ, tickers } = ctx;
   const totals = useMemo(() => mapTotals(groups), [groups]);
+  const dayChange = useMemo(() => dayChangeHeader(quotesQ.data ?? []), [quotesQ.data]);
+  const lastChange = UNIVERSE_CHANGES[UNIVERSE_CHANGES.length - 1];
   const hits = useMemo(() => searchMap(groups, state.query, state.filter), [groups, state.query, state.filter]);
   const tiers = useMemo(() => byTier(hits), [hits]);
   const narrowed = state.query.trim() !== "" || state.filter !== "all";
@@ -437,10 +445,14 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
       <div className="border-b border-border px-4 py-3">
         <p
           className="text-label uppercase tracking-wider text-text-faint"
-          title={`${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.`}
+          title={
+            `${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.` +
+            UNIVERSE_CHANGES.map((x) => ` ${x.on}: ${x.what}.`).join("")
+          }
         >
           {totals.companies} companies · {totals.brands} brands · full review {UNIVERSE_REVIEWED_ON} ·{" "}
           {UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}
+          {lastChange && <> · last change {lastChange.on}</>}
         </p>
         <label className="mt-2 block">
           <span className="sr-only">Search companies, brands and tickers</span>
@@ -471,6 +483,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
         <p className="mt-2 text-label text-text-faint">
           Grouped by <b className="text-text-dim">owner</b>, brands nested underneath. A name opens its profile; a ticker opens its price chart.
         </p>
+        {dayChange && <p className="mt-1 text-label text-text-faint">{dayChange}</p>}
         {stale.size > 0 && <p className="mt-1 text-label text-caution">{`${stale.size} mapping${stale.size === 1 ? "" : "s"} past review date — confidence downgraded.`}</p>}
       </div>
 
@@ -497,6 +510,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
               today={today}
               stale={stale.has(h.company.id)}
               change={h.company.ticker ? quoteBy.get(h.company.ticker) : undefined}
+              changeSession={h.company.ticker ? sessionBy.get(h.company.ticker) : undefined}
               coverage={coverage}
               onSelect={onSelect}
               onOpen={(id) => dispatch({ type: "show_company", companyId: id })}

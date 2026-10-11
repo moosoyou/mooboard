@@ -11,7 +11,7 @@ import { MARKETS, MARKET_LABEL } from "./marketplaces";
 import { normalizeAlias } from "./attribution";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
-import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
@@ -433,7 +433,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Yahoo Finance prices",
     feeds: "Companies (each share price against its own index, and USD/KRW for every company figure); the Overview's Stocks and Companies tiles; the day's change on the Reference map",
     measures:
-      "Daily closes of the listed K-beauty names on KRX and of the KOSPI (^KS11) and KOSDAQ (^KQ11) indices, from Yahoo's keyless chart endpoint. The map's day-change figures for Korean tickers are Yahoo quotes. " +
+      "Daily closes of the listed K-beauty names on KRX and of the KOSPI (^KS11) and KOSDAQ (^KQ11) indices, from Yahoo's keyless chart endpoint. The map's day-change figures are Yahoo quotes for Korean tickers, and Finnhub's for its one US ticker (The Estée Lauder Companies, EL; Yahoo's where Finnhub has none). " +
       `USD/KRW (${FX_SYMBOL}): the mean of its daily closes over a filing period's months converts every company revenue figure from KRW to USD.`,
     cadence:
       "A close counts as final from 17:00 KST, and reads are cached until then (at most six hours); an older copy, labelled with its own close date, may show while it refreshes. The provider sometimes posts a day's bar late; the read then stands at the previous close and says so. " +
@@ -459,7 +459,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Who owns each brand and whose results it lands in: ownership eras, stakes and consolidation, parent chains, listings and listing plans, and ODM, distributor and equity-stake links scoped to the brands they were disclosed for. " +
       "Read from DART filings, audit reports and IR materials; each record links its source.",
     cadence:
-      `Curated, not fetched. Full review ${UNIVERSE_REVIEWED_ON}; ${UNIVERSE_REVERIFIED.reread} rows re-read against primary filings and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on ${UNIVERSE_REVERIFIED.on}. ` +
+      `Curated, not fetched. Full review ${UNIVERSE_REVIEWED_ON}; ${UNIVERSE_REVERIFIED.reread} rows re-read against primary filings and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on ${UNIVERSE_REVERIFIED.on}` +
+      `${UNIVERSE_CHANGES.map((x) => `; ${x.what} on ${x.on}`).join("")}. ` +
       "Every company carries a review-by date. A filing describes a period that has already closed, so a change of control can reach the map after it happens.",
     limits: [
       "Curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",

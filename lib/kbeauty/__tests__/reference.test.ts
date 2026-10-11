@@ -750,6 +750,55 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
 
 // ─── The 2026-10-11 production audit ────────────────────────────────────────
 
+import { dayChangeHeader, quoteMarket, quoteSession } from "../reference";
+import { UNIVERSE_CHANGES } from "../universe";
+
+describe("the map's day change carries its session", () => {
+  // 2026-10-08 06:30:15 UTC = 15:30 KST, the KRX close; 2026-10-09 20:00 UTC = 16:00 in New York.
+  const KRX_CLOSE = Date.UTC(2026, 9, 8, 6, 30, 15) / 1000;
+  const NY_CLOSE = Date.UTC(2026, 9, 9, 20, 0, 0) / 1000;
+
+  it("dates each quote in its exchange's own time zone", () => {
+    expect(quoteMarket("090430.KS")).toBe("KRX");
+    expect(quoteMarket("439090.KQ")).toBe("KRX");
+    expect(quoteMarket("EL")).toBe("US");
+    expect(quoteSession("090430.KS", KRX_CLOSE)).toBe("8 Oct");
+    expect(quoteSession("EL", NY_CLOSE)).toBe("9 Oct");
+    // 23:30 UTC on 8 Oct is already 9 Oct in Seoul, still 8 Oct in New York.
+    const late = Date.UTC(2026, 9, 8, 23, 30) / 1000;
+    expect(quoteSession("090430.KS", late)).toBe("9 Oct");
+    expect(quoteSession("EL", late)).toBe("8 Oct");
+    expect(quoteSession("EL", 0)).toBeNull();
+  });
+
+  it("says over the list what the percentages are, one session per market, and nothing with no dated quote", () => {
+    expect(dayChangeHeader([{ symbol: "090430.KS", t: KRX_CLOSE }, { symbol: "278470.KS", t: KRX_CLOSE }, { symbol: "EL", t: NY_CLOSE }, { symbol: "X.KQ", t: 0 }])).toBe(
+      "Day change, latest session against the one before: KRX 8 Oct · US 9 Oct. Quotes may be delayed.",
+    );
+    expect(dayChangeHeader([{ symbol: "EL", t: 0 }])).toBeNull();
+  });
+
+  it("prints it on the map: the line over the list, the session on a profile, and a title on every figure", () => {
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    const rows = read("components/kbeauty/UniverseRows.tsx");
+    expect(drawer).toMatch(/\{dayChange && <p className="mt-1 text-label text-text-faint">\{dayChange\}<\/p>\}/);
+    expect(drawer.match(/changeSession=\{[^}]*sessionBy\.get\([^)]*\)/g)).toHaveLength(2);
+    expect(rows).toMatch(/title=\{changeSession \? `Day change, \$\{changeSession\} session` : "Day change"\}/);
+    expect(rows).toMatch(/\{profile && changeSession && <span className="num block text-micro text-text-faint">day · \{changeSession\}<\/span>\}/);
+  });
+});
+
+describe("the map's dates name every change", () => {
+  it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-11"]);
+    const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
+    for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; ${x.what} on ${x.on}`);
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    expect(drawer).toMatch(/\{lastChange && <> · last change \{lastChange\.on\}<\/>\}/);
+    expect(drawer).toMatch(/UNIVERSE_CHANGES\.map\(\(x\) => ` \$\{x\.on\}: \$\{x\.what\}\.`\)/);
+  });
+});
+
 describe("the Amazon entry's live lines read every ladder", () => {
   const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
 

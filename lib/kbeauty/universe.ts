@@ -48,6 +48,17 @@ export const UNIVERSE_REVIEWED_ON = "2026-09-20";
  */
 export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 4 } as const;
 
+/**
+ * Changes to the map after the October pass that were not row re-reads, oldest
+ * first — the Search header's "last change" is the newest, and the DART entry's
+ * cadence lists each. The header stopped at 2026-09-30 while the 7 Oct rules
+ * (and the Reference sentences built from them) were already on the board.
+ */
+export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
+  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and the names the matcher never matches" },
+  { on: "2026-10-11", what: "channel notes give only the reason for each label, never a shelf fact; Boosters' channel left unassessed" },
+];
+
 export const KBEAUTY_COMPANIES: Company[] = [
   // ═══ LISTED BRAND OWNERS ═════════════════════════════════════════════════
   {
