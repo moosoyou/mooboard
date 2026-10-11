@@ -459,9 +459,11 @@ describe("About the data", () => {
     expect(customs.limits.join(" ")).not.toContain("one unbroken run of complete calendar years");
     expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
-    // A split names every basis' bucket that holds one side of it, each once.
-    expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
-    expect(all).toContain("got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and");
+    // A split names every basis' bucket that holds one side of it, each once. "ex3402.20" is said in words, and
+    // the 2002 split names no breadth gap: the breadth count starts in Nov 2017, so no view could show one.
+    expect(all).toContain("got a customs line of its own in Jan 2002 (from part of 3402.20, a heading outside the basket): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS).");
+    expect(all).toContain("got a customs line of its own in Oct 2019 (from 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Nov 2020.");
+    expect(all).not.toMatch(/\bex3402|no month from Jan 2002/);
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
@@ -796,6 +798,47 @@ describe("the map's dates name every change", () => {
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
     expect(drawer).toMatch(/\{lastChange && <> · last change \{lastChange\.on\}<\/>\}/);
     expect(drawer).toMatch(/UNIVERSE_CHANGES\.map\(\(x\) => ` \$\{x\.on\}: \$\{x\.what\}\.`\)/);
+  });
+});
+
+describe("About the data — the audit's wording", () => {
+  const entry = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!;
+  const text = (id: string) => {
+    const s = entry(id);
+    return [s.feeds, s.measures, s.cadence, ...s.limits, ...s.leavesOut].join(" ");
+  };
+
+  it("names every market Amazon refuses often, not Japan alone", () => {
+    const limit = entry("amazon").limits.find((l) => l.includes("automated-access check"))!;
+    expect(limit).toContain("most often in Japan, often in France and Germany too");
+    expect(limit).not.toMatch(/^Amazon Japan often/);
+  });
+
+  it("says plainly what Who holds compares — not 'as the Overview does', whose change reaches back 30 days", () => {
+    expect(text("signals")).toContain("the 7 days to the newest read day against the 7 days before them");
+    expect(text("signals")).not.toContain("as the Overview does");
+  });
+
+  it("names Finnhub for the map's one US ticker", () => {
+    expect(entry("yahoo").measures).toContain("Finnhub's for its one US ticker (The Estée Lauder Companies, EL; Yahoo's where Finnhub has none)");
+  });
+
+  it("gives the reader a reason for each import market left out, not plumbing", () => {
+    const out = entry("imports").leavesOut;
+    expect(out).toContain("The United States: not collected yet.");
+    expect(out.join(" ")).not.toMatch(/API key|compliant automated/);
+  });
+
+  it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {
+    expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read)");
+    expect(text("amazon")).toContain("(the live list is below)");
+    expect(text("amazon")).toContain("the two windows' mean untitled slots a day differ by less than 2.5");
+  });
+
+  it("says a company with no filed compared line has no quarter not yet filed either", () => {
+    const rev = entry("revenue").leavesOut.join(" ");
+    expect(rev).toContain("shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.");
+    expect(rev).not.toMatch(/LG H&H: the LG Pra\.L acquisition of June 2025 sits inside/);
   });
 });
 

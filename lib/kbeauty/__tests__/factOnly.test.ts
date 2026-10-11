@@ -261,7 +261,7 @@ describe("the Reference states every omission once, from the constants that deci
     expect(c).toContain(`under $${SMALL_BASE_USD / 1e6}mn a month`);
     expect(c).toContain(`fewer than ${MIN_READABLE_SLOTS} destination slots readable`);
     expect(CODE_SPLITS.length).toBeGreaterThan(0);
-    for (const s of CODE_SPLITS) expect(c, s.period).toContain(`in ${monthLabel(s.period)} (out of ${s.from})`);
+    for (const s of CODE_SPLITS) expect(c, s.period).toContain(`in ${monthLabel(s.period)} (from ${s.from.replace(/^ex(\S+) \((.*)\)$/, "part of $1, a heading $2")})`);
     expect(c).toContain(`more than ${Number((UNWEIGHED_MAX * 100).toFixed(2))}% of either window's value`);
     expect(c).toContain(unitValueBasisReason("hs3304"));
     expect(c).toContain("board month");
