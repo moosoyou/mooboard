@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HistoryError, useShelfHistories, type HistoryPayload } from "@/lib/kbeauty/useShelfHistory";
 import { bankedDays, historyNodeOffers, MIN_HISTORY_DAYS, pickNode, type NodeRead } from "@/lib/kbeauty/historyNodes";
 import {
@@ -14,7 +14,7 @@ import {
   type MarketPresence,
   type OwnerHistory,
 } from "@/lib/kbeauty/history";
-import { DURABLE_LABEL, TURNOVER_RULE, churnText, heroBoundEstablished, mainMarket, ownerRead, turnoverCards, turnoverSentence, turnoverText } from "@/lib/kbeauty/historyText";
+import { DURABLE_LABEL, TURNOVER_RULE, churnText, heroBoundEstablished, mainMarket, ownerRead, shownMove, turnoverCards, turnoverSentence, turnoverText } from "@/lib/kbeauty/historyText";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -193,7 +193,7 @@ function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentenc
 const sevenSevenShown = (owners: OwnerHistory[]) =>
   owners
     .map(mainMarket)
-    .filter((m) => compareWindows(m.series, m.breaks)?.comparable)
+    .filter((m) => shownMove(m))
     .map((m) => m.marketplace);
 
 /** The owner cards' one clause, in their section's header: the cards' 7 vs 7 readings (Watch, Best rank) that span a turnover, so no card repeats it. */
@@ -231,6 +231,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
+        <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 read days before the last 7 and over the last 7 read days.</span>
         {turnover && (
           <span className="text-text-dim">
             <TurnoverTerm text={turnover} />
@@ -465,8 +466,8 @@ function RowGroup({ title, children }: { title: string; children: React.ReactNod
 
 /** The 7-vs-7 change where its windows pass the gates; otherwise a blank cell. */
 function MoveCell({ m }: { m: MarketPresence }) {
-  const c = compareWindows(m.series, m.breaks);
-  if (!c || !c.comparable) return null;
+  const c = shownMove(m);
+  if (!c) return null;
   return (
     <>
       <b className="num font-semibold text-text">{c.slotsPrior} → {c.slotsLast}</b> slots
@@ -500,7 +501,7 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
         <BrandList brands={o.brands} asOf={data.window.last} className="block text-label text-text-faint" />
       </td>
       <td className="px-2 py-2">
-        <div className="grid min-w-[300px] grid-cols-5 gap-1.5">
+        <div className="grid min-w-[300px] gap-1.5" style={{ gridTemplateColumns: `repeat(${data.markets.length}, minmax(0, 1fr))` }}>
           {data.markets.map((m) => {
             const x = o.markets[m];
             const cal = data.calendar[m];
@@ -519,7 +520,11 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
               <div key={m} className="text-micro text-text-dim" title={`${label(m)}: present ${x.presenceDays} of ${x.observed} days read · latest day ${x.bareLatest ? "≥" : ""}${x.latestSlots} slots${x.latestBest ? `, best #${x.latestBest}` : ""} · best in window #${x.best}`}>
                 <span className="font-semibold tracking-wider text-text">{m}</span>
                 <span className="mt-0.5 block h-1 overflow-hidden rounded bg-panel-2"><i className={`block h-full rounded ${markTone(o.expression).bg}`} style={{ width: `${Math.round((100 * x.presenceDays) / x.observed)}%` }} /></span>
-                <span className="num">{x.presenceDays}/{x.observed} · {x.bareLatest ? "≥" : ""}{x.latestSlots}</span>
+                {/* A floor of 0 says nothing: the latest day's count is printed when it is a fact (above 0, or 0 with no slot untitled). */}
+                <span className="num">
+                  {x.presenceDays}/{x.observed}
+                  {x.latestSlots > 0 || !x.bareLatest ? ` · ${x.bareLatest ? "≥" : ""}${x.latestSlots}` : ""}
+                </span>
               </div>
             );
           })}
@@ -627,7 +632,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
         )}
       </div>
 
-      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} tone={tone} />
+      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} since={since} tone={tone} />
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-micro text-text-faint">
         {[["rank 1–10", BAND_OPACITY(1)], ["11–30", BAND_OPACITY(11)], ["31–50", BAND_OPACITY(31)], ["51–100", BAND_OPACITY(51)]].map(([l, op]) => (
@@ -662,35 +667,67 @@ function Stat({ label: l, value, sub }: { label: string; value: React.ReactNode;
   );
 }
 
+/** A layout effect in the browser, a plain effect on the server (where it never runs). */
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 /**
  * The tenure ribbon keeps its calendar axis, but its track is drawn only on
  * the days read — so a blank cell ON the track still means "read, and the
  * listing was absent", and a day not read has no track at all (a plain gap).
+ *
+ * It starts on the day its market joined the ladder (`since`), as the strips
+ * do, and opens on the NEWEST day: only the track scrolls, the titles stay in
+ * view, and the scroller is set to its right edge on mount and whenever the
+ * market or its days change, and keeps its place from that edge on a resize. It opened on the oldest day, so at 1440 the last
+ * month — today's state — was off-screen, and a Japan-only card (collected
+ * from 20 Sep) showed titles beside an empty track.
  */
-function Ribbon({ rows, mk, cal, dates, tone }: { rows: ListingTenure[]; mk: MarketPresence; cal: MarketCalendar; dates: string[]; tone: ReturnType<typeof markTone> }) {
+function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: ListingTenure[]; mk: MarketPresence; cal: MarketCalendar; dates: string[]; since?: string; tone: ReturnType<typeof markTone> }) {
+  const dates = useMemo(() => (since ? allDates.filter((d) => d >= since) : allDates), [allDates, since]);
   const obsIdx = useMemo(() => new Map(cal.observed.map((d, i) => [d, i])), [cal]);
   const breakBy = useMemo(() => new Map(cal.breaks.map((b) => [b.date, b])), [cal]);
+  const track = useRef<HTMLDivElement>(null);
   const CW = 9, CH = 12, GAP = 1, AX = 14;
   const W = dates.length * (CW + GAP);
   const H = rows.length * (CH + GAP) + AX;
   const m = mk.marketplace;
+  useIsoLayoutEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    // Anchored to the right: a resize (a phone turned, a window narrowed) keeps the reader's distance from the newest day.
+    let fromEnd = 0;
+    const place = () => {
+      el.scrollLeft = el.scrollWidth - el.clientWidth - fromEnd;
+    };
+    const onScroll = () => {
+      fromEnd = Math.max(0, el.scrollWidth - el.clientWidth - el.scrollLeft);
+    };
+    place();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro?.disconnect();
+    };
+  }, [m, dates.length, rows.length]);
   return (
-    <div className="overflow-x-auto">
-      <div className="grid min-w-[560px] grid-cols-[200px_1fr] items-start gap-x-2">
-        <div className="flex flex-col">
-          {rows.map((li) => {
-            const url = productUrl(m, li.asin);
-            const text = `${li.censored ? "≥" : ""}${li.days} · ${shortTitle(li).slice(0, 34)}`;
-            const tip = `${li.brand} ${(li.title ?? "").slice(0, 80)}\npresent ${li.days} of ${mk.observed} observed days · longest run ${li.longest} observed days · peak #${li.peak}${li.censored ? " · on chart since ≤ first read day" : ` · first seen ${nice(li.first)}`}`;
-            return url ? (
-              <a key={li.asin} href={url} target="_blank" rel="noopener noreferrer" title={tip} className="mb-px block h-3 truncate text-micro leading-3 text-text-dim hover:text-text hover:underline">
-                <span className="num">{text}</span>
-              </a>
-            ) : (
-              <span key={li.asin} title={tip} className="num mb-px block h-3 truncate text-micro leading-3 text-text-dim">{text}</span>
-            );
-          })}
-        </div>
+    <div className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col">
+        {rows.map((li) => {
+          const url = productUrl(m, li.asin);
+          const text = `${li.censored ? "≥" : ""}${li.days} · ${shortTitle(li).slice(0, 34)}`;
+          const tip = `${li.brand} ${(li.title ?? "").slice(0, 80)}\npresent ${li.days} of ${mk.observed} observed days · longest run ${li.longest} observed days · peak #${li.peak}${li.censored ? " · on chart since ≤ first read day" : ` · first seen ${nice(li.first)}`}`;
+          return url ? (
+            <a key={li.asin} href={url} target="_blank" rel="noopener noreferrer" title={tip} className="mb-px block h-3 truncate text-micro leading-3 text-text-dim hover:text-text hover:underline">
+              <span className="num">{text}</span>
+            </a>
+          ) : (
+            <span key={li.asin} title={tip} className="num mb-px block h-3 truncate text-micro leading-3 text-text-dim">{text}</span>
+          );
+        })}
+      </div>
+      <div ref={track} className="min-w-0 overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block overflow-visible" aria-label={`tenure ribbon ${label(m)}`}>
           {dates.map((d, i) => {
             const x = i * (CW + GAP);

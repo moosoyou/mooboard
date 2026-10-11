@@ -13,7 +13,7 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { ownerRead, turnoverCards } from "../historyText";
+import { moveLine, ownerRead, shownMove, turnoverCards } from "../historyText";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -476,6 +476,31 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
       "Beauty · Top 100",
     );
     expect(r.cannot).toContain("001040.KS via CJ Corp");
+  });
+
+  it("names the scope of the transient count: every market's listings, as in Shows — never the main market's sentence alone", () => {
+    // France holds 7 listings (4 transient), Spain 9 (8): 12 of 16 across the two, more than France's own 7.
+    const fr = { ...market, marketplace: "FR", listingCount: 7, transient: 4, slotDays: 30 };
+    const es = { ...market, marketplace: "ES", listingCount: 9, transient: 8, slotDays: 10 };
+    const two = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
+    expect(two.watch).toContain("Across 2 markets, 12 of 16 titled listings at ≤ 25% residency.");
+    const one = ownerRead(owner({ expression: "direct", markets: { FR: fr } }), "Beauty · Top 100");
+    expect(one.watch).toContain("In Amazon France, 4 of 7 titled listings at ≤ 25% residency.");
+  });
+});
+
+describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
+  const day = (i: number, slots: number) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, slots, best: slots ? 40 : null, bare: 0 });
+  const m = (slots: (i: number) => number) => ({ marketplace: "US", series: Array.from({ length: 14 }, (_, i) => day(i, slots(i))), breaks: [] }) as unknown as Parameters<typeof shownMove>[0];
+
+  it("leaves out 0 → 0: an owner with no slot in either window did not move", () => {
+    expect(shownMove(m(() => 0))).toBeNull();
+    expect(moveLine(m(() => 0))).toBeNull();
+  });
+
+  it("keeps a move into or out of the ladder", () => {
+    expect(shownMove(m((i) => (i < 7 ? 0 : 2)))).toMatchObject({ slotsPrior: 0, slotsLast: 2 });
+    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: 2 → 0 slots/);
   });
 });
 

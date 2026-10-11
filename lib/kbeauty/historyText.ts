@@ -1,5 +1,5 @@
 import { andList } from "./companiesView";
-import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
+import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type WindowComparison } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME } from "./overview";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -50,10 +50,21 @@ export function heroLine(m: MarketPresence): string | null {
   return null;
 }
 
-/** The 7-vs-7 clause — only where the windows pass the gates (no break, steady untitled slots); null otherwise. */
-export function moveLine(m: MarketPresence): string | null {
+/**
+ * The 7-vs-7 comparison a market shows — the scorecard's "Did it move", the
+ * Watch line, the cards' clause: only where the windows pass the gates (no
+ * break, steady untitled slots) and the owner held a slot in either (0 → 0 is
+ * no reading); null otherwise.
+ */
+export function shownMove(m: MarketPresence): WindowComparison | null {
   const c = compareWindows(m.series, m.breaks);
-  if (!c || !c.comparable) return null;
+  return c && c.comparable && ((c.slotsPrior ?? 0) > 0 || (c.slotsLast ?? 0) > 0) ? c : null;
+}
+
+/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. */
+export function moveLine(m: MarketPresence): string | null {
+  const c = shownMove(m);
+  if (!c) return null;
   const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
   return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}`;
 }
@@ -97,7 +108,8 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
             : ` Parent not established — this brand is unattributed to any company.`;
 
   const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
-  if (transient) clauses.push(`${plural(transient, "listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
+  // Every market's listings, as in Shows — so its scope is named: the clauses before it read the main market alone.
+  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transient} of ${plural(listings, "titled listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };

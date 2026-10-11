@@ -61,7 +61,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   <th scope="col" className="py-1.5 pr-3 text-right font-semibold">Owners</th>
                   <th scope="col" className="py-1.5 pr-3 font-semibold">
                     You can buy
-                    <small className="block font-normal normal-case tracking-normal">owners, median · tickers</small>
+                    <small className="block font-normal normal-case tracking-normal">owners, median a day · tickers seen in the 7 days</small>
                   </th>
                   <th scope="col" className="py-1.5 pr-3 font-semibold">
                     Top owner
@@ -122,7 +122,10 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                 <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label">
                   {l.change.delta != null && (
                     <>
-                      <dt className="text-micro uppercase tracking-wider text-text-faint">Change</dt>
+                      {/* The period, as the table's header gives it: the Overview's top-owner change is against 30 days earlier. */}
+                      <dt className="text-micro uppercase tracking-wider text-text-faint">
+                        Change<small className="block font-normal normal-case tracking-normal">vs the 7 days before</small>
+                      </dt>
                       <dd>
                         <Change l={l} />
                       </dd>
@@ -134,7 +137,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   </dd>
                   <dt className="text-micro uppercase tracking-wider text-text-faint">You can buy</dt>
                   <dd>
-                    <Buyable l={l} onSelect={onSelect} />
+                    <Buyable l={l} onSelect={onSelect} card />
                   </dd>
                   {l.incumbency.state === "ok" && (
                     <>
@@ -167,10 +170,12 @@ function count(n: number | null, floor: boolean): string {
   return `${floor ? "≥" : ""}${median1(n)}`;
 }
 
-function Buyable({ l, onSelect }: { l: LaneConcentration; onSelect?: (symbol: string) => void }) {
+/** The owners you can buy: a median a day, beside every ticker seen in the 7 days — two counts, so each is named (the table's header names them; a card says so itself). */
+function Buyable({ l, onSelect, card = false }: { l: LaneConcentration; onSelect?: (symbol: string) => void; card?: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
       <span className="num text-text">{count(l.counts.tradable, l.counts.floor)}</span>
+      {card && <span className="text-micro text-text-faint">median a day{l.tradableOwners.some((o) => o.ticker) ? " · seen in the 7 days:" : ""}</span>}
       {l.tradableOwners.map((o) =>
         o.ticker ? (
           <button
