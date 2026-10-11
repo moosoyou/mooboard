@@ -2,7 +2,7 @@ import { SMALL_BASE_USD, compare, windowSum, type CellSeries, type DestinationIn
 import { CALENDAR_YEARS, calendarDeclared, calendarShift, splitsFestivalPair } from "./tradeCalendar";
 import { LONG_RUN_FROM } from "./tradeCodes";
 import { formatPct, formatUsd } from "./tradeFormat";
-import { noteLands, type LongRunBasis } from "./tradeLongRun";
+import { noteLands, yearSpan, type LongRunBasis } from "./tradeLongRun";
 import { addMonths, monthLabel, monthsBetween, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, theName, type RegionKey, type SeriesKey } from "./tradeRegions";
 import { entriesOn, markText, windowLetters, type EntryMark, type TradeNote } from "./tradeNotes";
@@ -311,6 +311,14 @@ export interface LargestRun {
 export interface TradeRecords {
   /** The first month the windows reach back to (LONG_RUN_FROM once the history is stored). */
   from: Period;
+  /**
+   * The first year of World's unbroken run of complete years on this basis
+   * (tradeLongRun.yearSpan) — the long run's first year, since every other
+   * basis holds a subset of All cosmetics' lines (longRunFirstYear takes the
+   * latest of the bases'): the Exports switch names it ("Since 2002") before
+   * the long run itself is read. Null with no complete year.
+   */
+  firstYear: number | null;
   /** The newest month: every reading is to it. */
   end: Period;
   world: SeriesRecords;
@@ -393,6 +401,7 @@ export function tradeRecords(basis: LongRunBasis, periods: Period[], notes: read
   const all = dests.length === destinations.length - 1 && dests.every((d) => d.level);
   return {
     from: periods[0],
+    firstYear: yearSpan(world, periods)?.first ?? null,
     end: periods[end],
     world: worldRecords,
     destinations: dests,

@@ -445,8 +445,8 @@ describe("About the data", () => {
     expect(LONG_RUN_FROM).toBe("2002-01");
     // The view is named by what it is, never by a year the board may not store: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
-    // True before the view's data is read (boardTabs.exportsViews: "Long run") and after it.
-    expect(customs.measures).toContain("in US dollars only; once its data is read, its switch names the first year it draws.");
+    // True before the year is read (boardTabs.exportsViews: "Long run") and after it — from the record line's small read on any Exports view.
+    expect(customs.measures).toContain("in US dollars only; its switch names the first year it draws once the board has read it, on any Exports view.");
     expect(exportsViews(null).find((v) => v.id === "history")!.label).toBe("Long run");
     // KCII is spelled out where the Reference first names it.
     expect(customs.measures).toContain("the export basket of the Korea Cosmetic Industry Institute (KCII)");

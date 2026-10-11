@@ -56,6 +56,7 @@ import {
   type LongRunNote,
 } from "../tradeLongRun";
 import { TRADE_NOTES, windowLetters } from "../tradeNotes";
+import { recordsOf } from "../tradeRecords";
 import { chartPoints } from "../tradeView";
 import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS } from "../tradeRegions";
@@ -647,6 +648,8 @@ describe("the span the switch and the header claim — from the payload, never t
   it("reads 'Since 2002' once the history is loaded", () => {
     expect(longRunFirstYear(loaded)).toBe(2002);
     expect(label(longRunFirstYear(loaded)).label).toBe("Since 2002");
+    // The record line's small read carries the same year, so the switch names it before the long run is opened.
+    expect(recordsOf(loaded)!.firstYear).toBe(2002);
     expect(label(longRunFirstYear(loaded)).title).toMatch(/^Complete calendar years from 2002: /);
     const v = longRunView(loaded, "all")!;
     expect(v.from).toBe(2002);
@@ -663,6 +666,7 @@ describe("the span the switch and the header claim — from the payload, never t
     // A bank from Sep 2016: nothing before it at all.
     const recent = build(all.filter((c) => c.period >= "2016-09"));
     expect(longRunFirstYear(recent)).toBe(2017);
+    expect(recordsOf(recent)!.firstYear).toBe(2017);
     expect(beforeStartText(recent.bases.all.world.total!, recent.periods, 2017)).toBe("2002–2016 not drawn — not complete among the months the board stores.");
   });
 

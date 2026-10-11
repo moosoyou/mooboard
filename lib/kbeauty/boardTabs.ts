@@ -118,10 +118,11 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *    Its own request too, made only when it is opened.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
- * from the payload's first complete year (tradeLongRun.longRunFirstYear) —
- * "Since 2017" on a bank from Sep 2016, "Since 2002" once the history is
- * loaded — and "Long run", with no year, until the payload has been read (the
- * Monthly view never requests it). Never the declared LONG_RUN_FROM: a label
+ * from the first complete year the bank holds (tradeLongRun.longRunFirstYear,
+ * or the record line's small read before the long run is opened —
+ * useTradeHistory.useLongRunFirstYear) — "Since 2017" on a bank from Sep 2016,
+ * "Since 2002" once the history is loaded — and "Long run", with no year,
+ * only while neither has been read. Never the declared LONG_RUN_FROM: a label
  * must not claim a span the bank does not hold.
  */
 export type ExportsView = "monthly" | "history" | "import-share";

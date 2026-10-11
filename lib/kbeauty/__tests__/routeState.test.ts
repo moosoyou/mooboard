@@ -391,6 +391,8 @@ describe("the board's navigation", () => {
     expect(read("components/kbeauty/ExportsLongRun.tsx")).toMatch(/const q = useTradeHistory\(\);/);
     // The switch's label only watches the long run's cache: it never fetches.
     expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/useQuery\(\{ \.\.\.historyQuery, enabled: false, select: longRunFirstYear \}\)/);
+    // Before the long run is opened, the year comes from the record line's small read, so the switch reads "Since 2002" on every view.
+    expect(read("lib/kbeauty/useTradeHistory.ts")).toMatch(/return q\.data \?\? records\.data\?\.firstYear \?\? null;/);
   });
 
   it("renders the tabs and the Shelf views as links to their addresses, the current one marked", () => {
