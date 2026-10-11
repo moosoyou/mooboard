@@ -2296,7 +2296,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (about 27.97%). Makeup is 98% of parent revenue.",
+        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (H1 2025: about 28.0%). Makeup is 98% of parent revenue.",
       },
       {
         id: "shanghai",

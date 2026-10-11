@@ -182,7 +182,7 @@ const ODM_SERIES: (HistorySeries & { comparator: WorldOnlyComparator })[] = [
     comparator: { link: "proxy", mapping: "proxy", regions: ["WORLD"] },
     buckets: ALL,
     compared: true,
-    note: "The parent's cosmetics revenue: the total of its customer-location lines (Korea + outside Korea) as printed; it includes rental income and, from 4Q19, toothpaste (HS 3306, outside the cosmetics basket, size not disclosed).",
+    note: "The parent's cosmetics revenue: the total of its geographic lines (Korea + outside Korea) as printed; it includes rental income and, from 4Q19, toothpaste (HS 3306, outside the cosmetics basket, size not disclosed).",
     throughQuarter: "2026-Q2",
     points: PARENT_REVENUE,
     anchors: PARENT_REVENUE_ANCHORS,
@@ -327,7 +327,7 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       kind: "future",
       effect: "withhold",
       withholds: { from: "2026-Q4", to: "2027-Q4" },
-      label: "Toothpaste leaves the parent on 2026-11-02",
+      label: "Planned: toothpaste leaves the parent on 2026-11-02",
       text: "The toothpaste business transfers to the affiliate Kolmar Orals on 2026-11-02 (board approval 2026-03-11): the reverse of the 2020 change.",
       size: "Transfer value ₩14,135mn; the business's revenue is not disclosed",
       source: DART("20261001000180") + " (특수관계인에대한영업양도, 2026-10-01)",
@@ -339,12 +339,12 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
   ],
   notes: [
     "The old 'Other' column was mostly France from about 2H23 (60% of FY2024, 74% of H1 2025); it is never spread across Asian destinations.",
-    "The business section's broad export column (2016Q1–2023Q3) is about twice the customer-location total and another definition: never spliced.",
+    "The business section's broad export column (2016Q1–2023Q3) is about twice the geographic note's total and another definition: never spliced.",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
   reviewed: "2026-10-03",
   sources: [
-    { what: "Parent geographic note (customer location), 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
+    { what: "Parent geographic note, 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
     { what: "Toothpaste restatement", url: DART("20201116002013"), where: "9M 2020 report, II footnote 주3" },
     { what: "Toothpaste transfer to Kolmar Orals", url: DART("20261001000180"), where: "특수관계인에대한영업양도, 2026-10-01" },
   ],
