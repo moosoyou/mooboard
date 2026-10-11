@@ -266,7 +266,7 @@ export function ShelfGallery({
                   <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
                     {group.market}
                   </span>
-                  <span className="num text-label text-text-faint">
+                  <span className="num text-label text-text-dim">
                     {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
                   </span>
                 </h3>
@@ -331,7 +331,7 @@ export function ShelfGallery({
                             className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 sm:h-14 sm:w-14"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint sm:h-14 sm:w-14">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-dim sm:h-14 sm:w-14">
                             no image
                           </span>
                         )}

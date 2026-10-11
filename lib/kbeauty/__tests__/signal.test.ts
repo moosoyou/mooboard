@@ -425,6 +425,36 @@ describe("the K-beauty board's text shades", () => {
     expect(ratio(tok(kbLight, "text-faint"), tok(light, "panel"))).toBeLessThan(ratio(tok(light, "text-dim"), tok(light, "panel")));
   });
 
+  /** `over` composited onto `under` at alpha `a`, as `bg-panel-2/20` paints on the panel. */
+  const blend = (over: string, under: string, a: number) =>
+    "#" + [1, 3, 5].map((i) => Math.round(parseInt(over.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+
+  it("faint and the light up/down text also clear 4.5:1 on --bg and on the panel-2 tints under text (an open driver card, a lede strip)", () => {
+    for (const [theme, kbBlock] of [[light, kbLight], [dark, kb]] as const) {
+      const surfaces = { bg: tok(theme, "bg"), "panel-2/20": blend(tok(theme, "panel-2"), tok(theme, "panel"), 0.2), "panel-2/40": blend(tok(theme, "panel-2"), tok(theme, "panel"), 0.4) };
+      const names = theme === light ? ["text-faint", "up", "down"] : ["text-faint"];
+      for (const name of names) for (const [s, hex] of Object.entries(surfaces)) expect(ratio(tok(kbBlock, name), hex), `${name} on ${s}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // The tints, as the components lay them under text.
+    expect(fs.readFileSync(path.join(COMPONENTS, "CompaniesPanel.tsx"), "utf8")).toContain('<tr className="border-b border-border bg-panel-2/20 ');
+    expect(fs.readFileSync(path.join(COMPONENTS, "ShelfPanel.tsx"), "utf8")).toContain("border-b border-border bg-panel-2/40 px-4 py-2");
+  });
+
+  it("writes text on a full panel-2 in dim, never faint (3.84:1 there in light mode)", () => {
+    for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx"))) {
+      const src = fs.readFileSync(path.join(COMPONENTS, f), "utf8");
+      // One class string at a time: a full panel-2 (not a /40 tint, not hover:) with faint text on the same element.
+      // A template's static text counts as one string; the quoted branches inside its ${…} are strings of their own.
+      const quoted = src.match(/"[^"\n]*"/g) ?? [];
+      const templates = (src.match(/`[^`\n]*`/g) ?? []).map((t) => t.replace(/\$\{[^}]*\}/g, " "));
+      for (const cls of [...quoted, ...templates]) {
+        if (/(^|[\s"`])bg-panel-2(?=[\s"`])/.test(cls)) expect(cls, f).not.toMatch(/(^|[\s"`])text-text-faint(?=[\s"`])/);
+      }
+    }
+    const billboard = fs.readFileSync(path.join(COMPONENTS, "Silicon2Billboard.tsx"), "utf8");
+    expect(billboard).toMatch(/<thead className="sticky top-0 z-\[1\] bg-panel-2">[\s\S]{0,200}<tr className="[^"]*text-text-dim">/);
+  });
+
   it("leaves every other board's tokens as they were", () => {
     expect(tok(dark, "text-faint")).toBe("#5c5c5c");
     expect(tok(light, "text-faint")).toBe("#a58e84");

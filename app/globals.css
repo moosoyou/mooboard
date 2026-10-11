@@ -90,13 +90,16 @@
  * axis labels and sub-headers, 2.98:1 light and 2.93:1 dark. Here up and down
  * get darker TEXT shades in light mode, as tradable and caution already have;
  * their marks (bars, dots, arrows, strips) keep the shades above through
- * `-mark`. Faint is lifted in both themes and stays a step below --text-dim.
+ * `-mark`. Faint is lifted in both themes and stays a step below --text-dim;
+ * in light mode it also clears 4.5:1 on --bg and on the panel-2 tints the
+ * board lays under text (an open driver card at 20%, a lede strip at 40%).
+ * On a full --panel-2 (a selected row, a sticky header) text reads in dim.
  *
- *                     on --panel   on --panel-2
- *   light up   #08704c   5.91        4.92
- *   light down #b5321f   5.89        4.91
- *   light faint #846e65  4.61        3.84   (a selected row uses --text-dim)
- *   dark faint  #808080  4.95        4.58
+ *                     --panel  --panel-2  --bg   panel-2/20  panel-2/40
+ *   light up    #08704c  5.91    4.92     5.48      5.70        5.50
+ *   light down  #b5321f  5.89    4.91     5.47      5.69        5.49
+ *   light faint #806a62  4.88    4.07     4.53      4.71        4.54
+ *   dark faint  #808080  4.95    4.58     5.32      4.89        4.82
  *
  * Pinned by lib/kbeauty/__tests__/signal.test.ts. */
 [data-board="kbeauty"] {
@@ -106,7 +109,7 @@
 [data-theme="light"] [data-board="kbeauty"] {
   --up: #08704c;
   --down: #b5321f;
-  --text-faint: #846e65;
+  --text-faint: #806a62;
 }
 
 @theme inline {

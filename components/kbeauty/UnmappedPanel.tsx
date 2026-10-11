@@ -242,7 +242,7 @@ function CandidateRow({ c }: { c: Candidate }) {
           className="h-12 w-12 shrink-0 rounded bg-white object-contain p-0.5"
         />
       ) : (
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-dim">
           no image
         </span>
       )}

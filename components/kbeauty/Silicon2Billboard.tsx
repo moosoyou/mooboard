@@ -188,7 +188,8 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         {lens === "brand" ? (
           <table className="w-full border-collapse text-data">
             <thead className="sticky top-0 z-[1] bg-panel-2">
-              <tr className="border-b border-border text-meta uppercase tracking-wider text-text-faint">
+              {/* Dim, not faint: faint falls under 4.5:1 on a full panel-2 (globals.css). */}
+              <tr className="border-b border-border text-meta uppercase tracking-wider text-text-dim">
                 <th className="w-8 px-2 py-1.5 text-right">#</th>
                 {SILICON2_PERIODS.map((p) => (
                   <th key={p} className="px-2 py-1.5 text-left">
