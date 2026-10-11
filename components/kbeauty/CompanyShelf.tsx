@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { CompanyEntry } from "@/lib/kbeauty/companyFold";
 import { COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
+import { turnoverText } from "@/lib/kbeauty/historyText";
 import { productUrl } from "@/lib/kbeauty/marketplaces";
 import { ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { slots } from "@/lib/kbeauty/overviewText";
@@ -75,11 +76,18 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   // Only the lanes with enough days read; with none (and no complete sentence), no fold at all.
   const lanes = read?.lanes.filter((l) => l.state === "shown") ?? [];
   if (!t.text && !lanes.length) return null;
+  // One clause for every change shown whose windows span a market-wide turnover, the date named once.
+  const turnover = turnoverText(lanes.filter((l) => !l.change.why && l.change.delta != null).map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, dates: l.turnovers ?? [] })));
   return (
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
+        {turnover && (
+          <p className="max-w-[110ch] text-label leading-snug text-text-faint">
+            Change vs the {COMPANY_SHELF_WINDOW_DAYS} days before: {turnover}.
+          </p>
+        )}
         <Notes notes={t.notes} />
         <p className="max-w-[110ch] text-label leading-snug text-text-faint">
           <span className="font-semibold text-text-dim">Limit.</span> {t.limit} <AboutLink entry="signals" />

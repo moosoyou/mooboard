@@ -13,7 +13,7 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { marketEventsLine, SALE_LADDER_KEYS, ownerRead } from "../historyText";
+import { ownerRead, turnoverCards } from "../historyText";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -733,9 +733,8 @@ describe("market events — a sale day across the Western markets is not a reshu
     );
     expect(h.marketEvents).toEqual([{ kind: "market_event", date: SALE, from: "2026-10-06", markets: ["US", "UK", "DE"], churn: { US: 0.4, UK: 0.4, DE: 0.4 } }]);
     for (const m of ["US", "UK", "DE", "FR"]) expect(h.calendar[m].breaks, m).toEqual([]);
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }])).toBe(
-      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty (from 6 Oct): US 40%, UK 40%, DE 40%.",
-    );
+    // The card counts each market's K-brand slots on the shared read before (6 Oct), not the day before.
+    expect(turnoverCards(h).map((c) => [c.title, c.from, c.rows.map((r) => r.market)])).toEqual([["Market-wide turnover · 8 Oct 2026", "2026-10-06", ["US", "UK", "DE"]]]);
   });
 
   it("keeps two markets read the day before and one that missed it as three breaks — they are not on the same pair of reads", () => {
@@ -812,19 +811,21 @@ describe("market events — a sale day across the Western markets is not a reshu
     for (const m of ["UK", "DE", "FR", "ES"]) expect(h.calendar[m].breaks).toEqual([]);
   });
 
-  it("is read per ladder: a Makeup ladder read in Japan alone can hold no event", () => {
-    expect(SALE_LADDER_KEYS).toEqual(["beauty", "beauty/face"]);
+  it("is read per ladder: a ladder read in Japan alone (Makeup) can hold no event, and has no card", () => {
+    const jp = buildHistory(input({ JP: lane("JP", FROM, SALE, { [SALE]: 60 }) }));
+    expect(jp.marketEvents).toEqual([]);
+    expect(turnoverCards(jp)).toEqual([]);
   });
 
-  it("is named once, by the Reference line, per day and ladder", () => {
+  it("is dated once, on its History card: each market that turned over, by how much, and its K-brand slots on the two reads", () => {
     const h = westernSale(BEAUTY);
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: [] }])).toBe(
-      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38%.",
-    );
-    const face = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 });
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: face.marketEvents }])).toMatch(
-      /: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38% · Facial skin care: US 35%, UK 33%, DE 26%, ES 29%\.$/,
-    );
-    expect(marketEventsLine([{ label: "Beauty", events: [] }])).toBeNull();
+    expect(turnoverCards(h)).toEqual([
+      {
+        date: SALE,
+        from: EVE,
+        title: "Market-wide turnover · 8 Oct 2026",
+        rows: (["US", "UK", "DE", "FR", "ES"] as const).map((m) => ({ market: m, churn: BEAUTY[m] / 100, before: { k: 2, floor: false }, on: { k: 2, floor: false } })),
+      },
+    ]);
   });
 });

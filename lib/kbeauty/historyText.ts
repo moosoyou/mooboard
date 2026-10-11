@@ -1,7 +1,17 @@
-import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
+import { andList } from "./companiesView";
+import {
+  compareWindows,
+  DURABLE_RESIDENCY,
+  sevenSevenWindows,
+  spansTurnover,
+  TRANSIENT_RESIDENCY,
+  type BackdropDay,
+  type MarketEvent,
+  type MarketPresence,
+  type OwnerHistory,
+} from "./history";
 import { MARKET_LABEL } from "./marketplaces";
-import { NODES } from "./nodes";
-import { SALE_QUORUM, SALE_QUORUM_MARKETS } from "./shelf";
+import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
@@ -49,17 +59,19 @@ export function heroLine(m: MarketPresence): string | null {
   return null;
 }
 
-/** The 7-vs-7 clause — only where the windows pass the gates (no break, steady untitled slots); null otherwise. */
-export function moveLine(m: MarketPresence): string | null {
+/** The 7-vs-7 clause — only where the windows pass the gates (no break, steady untitled slots); null otherwise. Labelled when its windows span a market-wide turnover (`events`, the ledger's). */
+export function moveLine(m: MarketPresence, events?: readonly MarketEvent[] | null): string | null {
   const c = compareWindows(m.series, m.breaks);
   if (!c || !c.comparable) return null;
   const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
-  return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}`;
+  const turnover = turnoverText([{ who: "", dates: spansTurnover(sevenSevenWindows(m.series.map((s) => s.date)), events, m.marketplace) }]);
+  return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}${turnover ? `; ${turnover}` : ""}`;
 }
 
 /** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
- *  Japan's Makeup ladder is read at 07:20 KST, the others at 07:00. */
-export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 KST"): OwnerRead {
+ *  Japan's Makeup ladder is read at 07:20 KST, the others at 07:00. `events`
+ *  are the ledger's market-wide turnovers, for the 7-vs-7 clause's label. */
+export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 KST", events?: readonly MarketEvent[] | null): OwnerRead {
   const ms = Object.values(o.markets);
   const presence = ms.reduce((a, m) => a + m.presenceDays, 0);
   const observed = ms.reduce((a, m) => a + m.observed, 0);
@@ -95,42 +107,71 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
             ? ` Private owner — no tradable expression; an ODM or distributor link is a read-through, never ownership.`
             : ` Parent not established — this brand is unattributed to any company.`;
 
-  const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
+  const clauses = [heroLine(main), moveLine(main, events)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
   if (transient) clauses.push(`${plural(transient, "listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
 }
 
-/** The ladders a market-wide sale day can be read on: those collected in at
- *  least SALE_QUORUM of the Western markets (Beauty and Facial skin care;
- *  Japan's Makeup ladder never can be). */
-export const SALE_LADDER_KEYS: readonly string[] = NODES.filter(
-  (n) => SALE_QUORUM_MARKETS.filter((m) => m in n.paths).length >= SALE_QUORUM,
-).map((n) => n.key);
+/**
+ * THE LABEL, worded once (whether a reading spans a turnover is
+ * `spansTurnover`'s call): "the windows span the market-wide turnover of
+ * 8 Oct". Several readings shown together get ONE clause naming each date
+ * once — with no names when every reading shown (`shown`, default all passed)
+ * spans the same turnovers, otherwise "in US and UK the windows span …",
+ * grouped by date. Null when none spans one. `subject` names what spans it:
+ * "the windows" (plural) by default, "the pair" for a day-over-day pair.
+ */
+export function turnoverText(spans: readonly { who: string; dates: readonly string[] }[], shown = spans.length, subject = "the windows"): string | null {
+  const hit = spans.filter((s) => s.dates.length);
+  if (!hit.length) return null;
+  const groups = new Map<string, { who: string[]; dates: string[] }>();
+  for (const s of hit) {
+    const dates = [...new Set(s.dates)].sort();
+    const g = groups.get(dates.join()) ?? { who: [], dates };
+    g.who.push(s.who);
+    groups.set(dates.join(), g);
+  }
+  const verb = subject.endsWith("s") ? "span" : "spans";
+  const clause = (ds: string[]) => `${subject} ${verb} the market-wide ${ds.length === 1 ? "turnover" : "turnovers"} of ${andList(ds.map(dayMonthLabel))}`;
+  const gs = [...groups.values()];
+  if (gs.length === 1 && hit.length === shown) return clause(gs[0].dates);
+  return gs.map((g) => `in ${andList(g.who)} ${clause(g.dates)}`).join("; ");
+}
 
-const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+/** The History card's one clause on the rule (history.ts rule 2). */
+export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets had more than ${
+  TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)
+} of their ladder change since the previous read, as during a store-wide sale.`;
+
+export interface TurnoverCard {
+  /** The read the turnover landed on, and the read before it. */
+  date: string;
+  from: string;
+  /** "Market-wide turnover · 8 Oct 2026" */
+  title: string;
+  /** One row per market that turned over: its turnover (0–1) and its attributed K-brand slots on the read before and on the day — floors while a slot was bare. */
+  rows: { market: string; churn: number; before: { k: number; floor: boolean } | null; on: { k: number; floor: boolean } | null }[];
+}
 
 /**
- * The Reference's one naming of the market-wide sale days (history.ts rule 2):
- * per day, each ladder with the markets that turned over past the threshold
- * and by how much — against the read before, named when it was not the day
- * before (every one of those markets missed a day). Null when no ladder given
- * holds one.
+ * One dated card per market-wide turnover on a ladder, newest first: the
+ * markets that turned over, by how much, and their K-brand slot counts on the
+ * two reads — counts only, never a ratio. None when the payload carries no
+ * events (an older cached one included).
  */
-export function marketEventsLine(ladders: readonly { label: string; events: readonly MarketEvent[] }[]): string | null {
-  const byDate = new Map<string, string[]>();
-  for (const l of ladders) {
-    for (const e of l.events) {
-      const since = e.from === dayBefore(e.date) ? "" : ` (from ${dayMonthLabel(e.from)})`;
-      const part = `${l.label}${since}: ${e.markets.map((m) => `${m} ${pct(e.churn[m])}`).join(", ")}`;
-      byDate.set(e.date, [...(byDate.get(e.date) ?? []), part]);
-    }
-  }
-  if (!byDate.size) return null;
-  const days = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([d, parts]) => `${dayMonthLabel(d)} — ${parts.join(" · ")}`);
-  return (
-    `Market-wide sale ${days.length === 1 ? "day" : "days"} in the window, read as one event rather than a reshuffle — ` +
-    `the share of each top 100 that turned over from the day before: ${days.join("; ")}.`
-  );
+export function turnoverCards(h: { marketEvents?: readonly MarketEvent[] | null; backdrop: Record<string, readonly BackdropDay[]> }): TurnoverCard[] {
+  const count = (m: string, d: string) => {
+    const b = h.backdrop[m]?.find((x) => x.date === d);
+    return b ? { k: b.k, floor: b.bare > 0 } : null;
+  };
+  return [...(h.marketEvents ?? [])]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((e) => ({
+      date: e.date,
+      from: e.from,
+      title: `Market-wide turnover · ${dayMonthLabel(e.date)} ${e.date.slice(0, 4)}`,
+      rows: e.markets.map((m) => ({ market: m, churn: e.churn[m], before: count(m, e.from), on: count(m, e.date) })),
+    }));
 }

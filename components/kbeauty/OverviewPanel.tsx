@@ -12,6 +12,7 @@ import {
   SHELF_NODE,
   SHELF_WINDOW_DAYS,
   brandsRead,
+  brandsTurnovers,
   companiesRead,
   crossCheck,
   demandRead,
@@ -55,6 +56,7 @@ import {
   type ChangeSource,
   type ReadsAs,
 } from "@/lib/kbeauty/overviewText";
+import { turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement } from "@/lib/kbeauty/shelfLede";
 import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished } from "@/lib/kbeauty/signal";
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
@@ -152,7 +154,7 @@ export function OverviewPanel({
   const companiesRa = companies ? companiesText(companies) : null;
   const demandRa = demand ? demandText(demand) : null;
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
-  const brandsRa = brands ? brandsText(brands) : null;
+  const brandsRa = brands ? brandsText(brands, brandsTurnovers(brands, history.data?.marketEvents)) : null;
   const stocksRa = stocks ? stocksText(stocks) : null;
   const rows = useMemo(
     () => crossCheck(tradeData && demand ? { cube: tradeData.bases.all, periods: tradeData.periods, end: demand.lede.world.index } : null, markets),
@@ -597,9 +599,11 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const n = r.now;
   const c = r.change;
   // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
+  // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; the tooltip repeats it.
+  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }]);
   const change =
     c.delta != null ? (
-      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier`}>
+      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier${turnover ? `; ${turnover}` : ""}`}>
         {slots(c.delta)}
       </span>
     ) : c.why === "owner_changed" ? (
@@ -627,13 +631,14 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   );
 }
 
-/** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. */
-function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change"> }) {
+/** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. A turnover its windows span is said in the Reads-as line, and in the tooltip. */
+function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | "turnovers"> }) {
   const c = m.change;
   if (c.delta == null) return null;
   const dir = shelfDirection(c.delta)!;
+  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }]);
   return (
-    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}`}>
+    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
     </span>
   );
@@ -950,6 +955,7 @@ function ShelfFacts({ r }: { r: CrossRow }) {
               <span className={`num font-semibold ${MOVEMENT_TONE[v.direction].text}`}>{v.value}</span>
             </span>
           ))}
+          {f.note && <span className="text-text-faint"> ({f.note})</span>}
         </p>
       ))}
     </>

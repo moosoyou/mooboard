@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import type { ShelfHistory } from "@/lib/kbeauty/history";
+import { turnoverText } from "@/lib/kbeauty/historyText";
 import { slots } from "@/lib/kbeauty/overviewText";
 import { INCUMBENCY_DAYS, shelfConcentration, type LaneConcentration } from "@/lib/kbeauty/shelfConcentration";
 import { SHELF_CONCENTRATION_LIMIT, concentrationChangeTone, laneConcentrationText, ownerTone } from "@/lib/kbeauty/signalsText";
@@ -32,6 +33,8 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
   const shown = lanes.filter((l) => l.state === "shown");
   // "Charted ≥30 days" only where some market has been collected long enough.
   const incumbency = shown.some((l) => l.incumbency.state === "ok");
+  // One clause for every change shown whose windows span a market-wide turnover, the date named once.
+  const turnover = turnoverText(shown.filter((l) => !l.change.why && l.change.delta != null).map((l) => ({ who: l.marketLabel, dates: l.turnovers ?? [] })));
   if (!shown.length) return null;
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
@@ -145,6 +148,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
             ))}
           </ul>
         </>
+      {turnover && <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">Its change, vs the 7 days before: {turnover}.</p>}
       <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">Limit.</span> {SHELF_CONCENTRATION_LIMIT} <AboutLink entry="signals" />
       </p>

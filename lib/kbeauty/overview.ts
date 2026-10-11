@@ -2,7 +2,7 @@ import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type OwnerHistory, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, spansTurnover, type BackdropDay, type MarketCalendar, type MarketEvent, type OwnerHistory, type ShelfHistory } from "./history";
 import { MARKETS } from "./marketplaces";
 import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
 import { READ_COVERAGE_WARN, isTradable } from "./signal";
@@ -99,6 +99,8 @@ export interface ShelfMarketRead {
   /** Calendar days the market's newest read day trails the node's newest day. */
   lagDays: number;
   change: ShelfChange;
+  /** Market-wide turnover dates inside either window of the change (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  turnovers: string[];
   /** Mapped brands holding at least one slot on the latest read day — a floor too. */
   brands: string[];
 }
@@ -292,6 +294,8 @@ export interface TopOwnerRead {
   tiedWith: { id: string; name: string }[];
   /** The owner with the most over the 7 days ending 30 days earlier. */
   then: OwnerShare | null;
+  /** Market-wide turnover dates inside either window — the 30-day change's own windows, so its own label. */
+  turnovers: string[];
   change: {
     /** The top owner's mean slots a read day, now minus 30 days earlier. Null when withheld or the owner changed. */
     delta: number | null;
@@ -330,11 +334,12 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
     const { now, then } = pair;
     const tiedWith = pair.tiedWith.map((o) => ({ id: o.id, name: o.name }));
     const label = MARKET_NAME[m] ?? m;
+    const turnovers = spansTurnover([w.now, w.then], h.marketEvents, m);
     if (!now || w.why) {
       const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
-      return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
+      return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
     }
-    if (!then) return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    if (!then) return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
     // Read across a tie (topPair): different ids here mean no owner topped both windows.
     if (then.id !== now.id) {
       const earlier = [then, ...pair.thenTiedWith];
@@ -344,6 +349,7 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
         now,
         tiedWith,
         then,
+        turnovers,
         change: {
           delta: null,
           direction: null,
@@ -355,7 +361,7 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
       };
     }
     const delta = now.meanSlots - then.meanSlots;
-    return { market: m, label, now, tiedWith, then, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
+    return { market: m, label, now, tiedWith, then, turnovers, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
   });
 }
 
@@ -405,13 +411,15 @@ export function shelfMarkets(h: ShelfHistory): ShelfMarketRead[] {
     const lastDay = days[days.length - 1];
     const brands = new Set<string>();
     for (const o of h.owners) for (const l of o.markets[m]?.listings ?? []) if (l.onLatest) brands.add(l.brand);
+    const change = cal ? shelfChange(days, cal, since) : shelfChange([], { days: [], breaks: [] }, since);
     return {
       market: m,
       label,
       latest: lastDay ? { date: lastDay.date, k: lastDay.k, kt: lastDay.kt, bare: lastDay.bare } : null,
       coverage: { read, span, ...(since ? { since } : {}), low: span > 0 && read / span < READ_COVERAGE_WARN },
       lagDays: lastDay && windowLast ? daysBetween(lastDay.date, windowLast) : 0,
-      change: cal ? shelfChange(days, cal, since) : shelfChange([], { days: [], breaks: [] }, since),
+      change,
+      turnovers: spansTurnover([change.now, change.then], h.marketEvents, m),
       brands: [...brands].sort((a, b) => a.localeCompare(b)),
     };
   });
@@ -537,6 +545,8 @@ export interface CrossShelf {
   direction: Direction;
   /** The market's newest read day — the end of the 7 days the change reads. */
   date: string;
+  /** The change's own label (ShelfMarketRead.turnovers). */
+  turnovers: string[];
 }
 
 /**
@@ -574,7 +584,7 @@ export function crossCheck(
       const delta = r?.change.delta ?? null;
       const direction = shelfDirection(delta);
       if (!r?.latest || delta == null || !direction) break;
-      cells.push({ market: m, label: MARKET_NAME[m] ?? m, delta, direction, date: r.latest.date });
+      cells.push({ market: m, label: MARKET_NAME[m] ?? m, delta, direction, date: r.latest.date, turnovers: r.turnovers ?? [] });
     }
     if (cells.length !== def.amazon.length) continue;
     out.push({ def, exports: { ...ex, pct: ex.pct, direction: exDir }, shelf: cells });
@@ -596,6 +606,8 @@ export interface BrandsRead {
   /** The header pair: the newest capture date and its prior — only markets with exactly this pair are pooled. */
   latestDate: string | null;
   priorDate: string | null;
+  /** The markets pooled on the header pair. */
+  markets: string[];
 }
 
 /**
@@ -629,7 +641,21 @@ export function brandsRead(allLatest: Record<string, ShelfCapture>, allPrior?: R
     climb: best && best.bestClimb > 0 ? { brand: best.brand, ranks: best.bestClimb } : null,
     latestDate: pair.latestDate,
     priorDate: pair.priorDate,
+    markets: pair.pooled,
   };
+}
+
+/**
+ * The market-wide turnovers (the root ladder's `marketEvents`) the Brands
+ * tile's pair spans: dated after its prior read and by its newest, in any of
+ * the markets it pools — so the tile's moves include that turnover. A pair
+ * that starts on a turnover read does not span it. Labelled only, never
+ * adjusted; none without a prior or without events.
+ */
+export function brandsTurnovers(b: Pick<BrandsRead, "latestDate" | "priorDate" | "markets">, events: readonly MarketEvent[] | null | undefined): string[] {
+  if (!b.latestDate || !b.priorDate) return [];
+  const span = { from: addDays(b.priorDate, 1), to: b.latestDate };
+  return [...new Set((b.markets ?? []).flatMap((m) => spansTurnover([span], events, m)))].sort();
 }
 
 // ─── Stocks: the equity index's All-members line ────────────────────────────

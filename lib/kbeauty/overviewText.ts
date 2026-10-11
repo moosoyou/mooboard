@@ -2,9 +2,11 @@ import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, WINDOW_OK_DAYS, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, WINDOW_OK_DAYS, spansTurnover, type ShelfHistory } from "./history";
+import { turnoverText } from "./historyText";
 import {
   FLAT_SLOTS,
+  addDays,
   SHELF_LOOKBACK_DAYS,
   SHELF_WINDOW_DAYS,
   capturesSince,
@@ -59,6 +61,9 @@ import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortM
  *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
  *    flat bands, the 0.0pp split), read from the constants that decide them,
  *    so a reader can check the sentence against the numbers beside it.
+ *  · A shelf reading whose windows (or pair of days) cover a market-wide
+ *    turnover says so in one clause (historyText.turnoverText), the date named
+ *    once; the number itself is unchanged.
  */
 
 export interface ReadsAs {
@@ -200,7 +205,9 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   if (rose.length) parts.push(`rose in ${names(rose)}`);
   if (fell.length) parts.push(`fell in ${names(fell)}`);
   if (flat.length) parts.push(`moved less than ${FLAT_SLOTS} slot in ${names(flat)}`);
-  if (parts.length) text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}.`;
+  // One clause for every change stated, in the markets' order, the date named once (historyText.turnoverText).
+  const turnover = turnoverText(read.filter((m) => d(m) != null).map((m) => ({ who: m.label, dates: m.turnovers ?? [] })));
+  if (parts.length) text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}${turnover ? `; ${turnover}` : ""}.`;
   return { text, limit };
 }
 
@@ -212,8 +219,14 @@ export function pairText(b: Pick<BrandsRead, "latestDate" | "priorDate">): strin
   return b.priorDate ? `${dayMonthLabel(b.priorDate)} → ${dayMonthLabel(b.latestDate)}` : dayMonthLabel(b.latestDate);
 }
 
-/** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). */
-export function brandsText(b: BrandsRead): ReadsAs | null {
+/** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). `turnovers`: the market-wide turnovers the pair spans (`brandsTurnovers`), said in one closing sentence. */
+export function brandsText(b: BrandsRead, turnovers: readonly string[] = []): ReadsAs | null {
+  const r = brandsTextCore(b);
+  const t = turnoverText([{ who: "", dates: turnovers }], 1, "the pair");
+  return r && t ? { text: `${r.text} ${t.charAt(0).toUpperCase()}${t.slice(1)}.`, limit: r.limit } : r;
+}
+
+function brandsTextCore(b: BrandsRead): ReadsAs | null {
   if (b.baseline) return null;
   const limit = `Day over day on one Amazon node, the markets captured on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
   const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two captures";
@@ -322,6 +335,8 @@ export interface CrossShelfFact {
   label: string;
   /** Each market's change; `name` only on a row of several markets. */
   values: { market: string; name: string | null; value: string; direction: Direction }[];
+  /** "the windows span the market-wide turnover of 8 Oct" when they do; printed after the values. */
+  note: string | null;
 }
 
 /**
@@ -339,6 +354,7 @@ export function crossShelfFacts(row: CrossRow): CrossShelfFact[] {
     return {
       label: `${who} K-brand slots, ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(cs[0].date)} vs ${SHELF_LOOKBACK_DAYS} days earlier`,
       values: cs.map((c) => ({ market: c.market, name: one ? null : c.label, value: slots(c.delta), direction: c.direction })),
+      note: turnoverText(cs.map((c) => ({ who: c.label, dates: c.turnovers ?? [] }))),
     };
   });
 }
@@ -538,7 +554,11 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
     const before = topOwnerAsOf(h, m, seen);
     const now = topOwnerAsOf(h, m, latest);
     if (before && now && before.id !== now.id) {
-      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}`) });
+      // topOwnerAsOf's two windows: the 7 days to the newest read on or before `seen`, and to `latest`.
+      const was = (h.backdrop[m] ?? []).filter((d) => d.date <= seen).at(-1)!.date;
+      const spans = spansTurnover([was, latest].map((to) => ({ from: addDays(to, -(SHELF_WINDOW_DAYS - 1)), to })), h.marketEvents, m);
+      const turnover = turnoverText([{ who: labelOf(m), dates: spans }]);
+      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}${turnover ? ` (${turnover})` : ""}`) });
     }
   }
   return out;
