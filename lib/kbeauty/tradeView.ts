@@ -135,6 +135,8 @@ export interface ChartPoint {
   /** Monthly view only: YoY of the 3-month window. */
   yoy3mma: Delta | null;
   shift: CalendarShift | null;
+  /** Shifted, in US dollars: the festival's two months combined, YoY — the figure the shift's note says to read (pairDelta). */
+  pair: Delta | null;
   /** The R mark: monthly view, US dollars only — never in $ per kg, whose
    *  revision is not what the mark measures. */
   revised: Revision | null;
@@ -186,6 +188,7 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
       pop: view === "annual" ? null : vp.complete ? deltaOf(s, periods, vp.end, vp.len, vp.len, measure) : { pct: null, why: "incomplete" },
       yoy3mma: monthly && vp.complete ? deltaOf(s, periods, vp.end, 3, 12, measure) : null,
       shift: vp.shift,
+      pair: vp.shift && measure === "usd" ? pairDelta(s, periods, vp.shift) : null,
       revised: measure === "usd" ? vp.revised : null,
       missing: vp.missing,
       note: firstNote(s, start, vp.end),

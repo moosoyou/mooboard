@@ -890,11 +890,12 @@ export function notesOnAxis(notes: LongRunNote[], periods: Period[]): LongRunNot
  * The Monthly view keeps R: there the newest months are set against the first
  * print a reader saw. C stays everywhere — it says a drawn YoY compares unlike
  * calendars (Seollal or Chuseok moved month), a complete figure the reader
- * WOULD misread without it; on a calendar year, which holds both months of
- * each festival pair, it never arises.
+ * WOULD misread without it — so only where a YoY is drawn; on a calendar
+ * year, which holds both months of each festival pair, it never arises.
  */
-export function chartFlags(p: { shift: unknown; revised: unknown }, completeOnly: boolean): { shift: boolean; revised: boolean } {
-  return { shift: !!p.shift, revised: !completeOnly && !!p.revised };
+export function chartFlags(p: { shift: unknown; revised: unknown; yoy?: { pct: number | null } }, completeOnly: boolean): { shift: boolean; revised: boolean } {
+  // C qualifies a YoY: a point that draws none (a year-earlier period not read, say) has nothing for it to qualify.
+  return { shift: !!p.shift && (p.yoy == null || p.yoy.pct != null), revised: !completeOnly && !!p.revised };
 }
 
 // ─── Method ─────────────────────────────────────────────────────────────────

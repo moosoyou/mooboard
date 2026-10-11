@@ -406,7 +406,18 @@ function Readout({
           {volume && sideText && <span className="text-text-faint">{sideText}</span>}
         </>
       )}
-      {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
+      {p.shift && chartFlags(p, completeOnly).shift && (
+        <span className="text-caution">
+          calendar-shifted · {p.shift.note}
+          {/* The figure the note points to, where both months are out. */}
+          {p.pair?.pct != null && (
+            <>
+              {" "}
+              {shortMonth(p.shift.pair[0])}–{shortMonth(p.shift.pair[1])} combined <DeltaText d={p.pair} />.
+            </>
+          )}
+        </span>
+      )}
       {/* Its own line: the clause is long, and at phone width it must not split the figures above it. */}
       {p.revised && chartFlags(p, completeOnly).revised && <span className="basis-full text-caution">{revisionText(p.revised)}</span>}
     </p>
@@ -453,7 +464,6 @@ function Legend({
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
-      {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {lettered.length > 0 &&
         (completeOnly ? (
           <span>
@@ -462,6 +472,7 @@ function Legend({
         ) : (
           <span>a letter after a figure: a single-month entry it holds, {entriesWhere}</span>
         ))}
+      {any((p) => chartFlags(p, completeOnly).shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}
     </p>
   );

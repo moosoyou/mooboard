@@ -709,7 +709,8 @@ describe("the R flag on the long run", () => {
   it("is decided in one place: the chart's lane, readout and legend all ask chartFlags, and the Method marks no revision", () => {
     const ROOT = path.resolve(__dirname, "../../..");
     const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsSeriesChart.tsx"), "utf8");
-    expect(chart.match(/chartFlags\(p, completeOnly\)/g)).toHaveLength(3);
+    // The lane, the legend's C and R, and the readout's C and R.
+    expect(chart.match(/chartFlags\(p, completeOnly\)/g)).toHaveLength(5);
     expect(chart).not.toMatch(/p\.revised \? "R"/);
     expect(chart).not.toMatch(/any\(\(p\) => !!p\.revised\)/);
     const view = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsLongRun.tsx"), "utf8");
