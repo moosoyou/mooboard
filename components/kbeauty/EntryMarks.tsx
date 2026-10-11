@@ -1,0 +1,62 @@
+import { MARK_SPLIT } from "@/lib/kbeauty/tradeNotes";
+
+/**
+ * A lettered single-month entry where a figure holds it — the long run's a and
+ * b (tradeNotes.TRADE_NOTES), the Monthly view's c (RESIDUAL_ENTRIES). Shown
+ * as published: the letter is a pointer to the entry's words, listed once per
+ * view, never a caution — so it is set in neutral ink, the long run's lane
+ * letters' own, never amber.
+ */
+
+type Worded = { letter: string; text: string | null };
+
+/** The words behind a set of letters, for a mark's tooltip. */
+function titleOf(letters: readonly string[], entries: readonly Worded[] | undefined): string | undefined {
+  const words = letters.flatMap((l) => {
+    const t = entries?.find((e) => e.letter === l)?.text;
+    return t ? [`${l}: ${t}`] : [];
+  });
+  return words.length ? words.join("\n") : undefined;
+}
+
+/** The letters beside a figure, as a superscript; nothing when there are none. */
+export function Mark({ letters, entries }: { letters: readonly string[] | null | undefined; entries?: readonly Worded[] }) {
+  if (!letters?.length) return null;
+  return (
+    <sup className="ml-px font-semibold text-text-dim" title={titleOf(letters, entries)}>
+      {letters.join(",")}
+    </sup>
+  );
+}
+
+/** A sentence with markText's "[c]" marks drawn as superscripts. */
+export function Marked({ text, entries }: { text: string; entries?: readonly Worded[] }) {
+  const parts = text.split(new RegExp(MARK_SPLIT.source, "g"));
+  if (parts.length === 1) return <>{text}</>;
+  return (
+    <>
+      {parts.map((p, i) => (i % 2 ? <Mark key={i} letters={p.split(",")} entries={entries} /> : p))}
+    </>
+  );
+}
+
+/** A sentence's text as a tooltip or an accessible name reads it: "+43.3% (c)". */
+export function plainMarks(text: string): string {
+  return text.replace(new RegExp(MARK_SPLIT.source, "g"), " ($1)");
+}
+
+/** The entries a view letters, listed once: "c Aug 2026: … Shown as published." */
+export function EntryList({ entries, className = "" }: { entries: readonly Worded[]; className?: string }) {
+  const shown = entries.filter((e) => e.text);
+  if (!shown.length) return null;
+  return (
+    <ul className={`max-w-[120ch] space-y-0.5 text-label text-text-dim ${className}`}>
+      {shown.map((e) => (
+        <li key={e.letter}>
+          <b className="num mr-1 font-semibold text-text">{e.letter}</b>
+          {e.text} <span className="text-text-faint">Shown as published.</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

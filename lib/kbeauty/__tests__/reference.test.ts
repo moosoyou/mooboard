@@ -496,6 +496,14 @@ describe("About the data", () => {
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     // HS 3304 holds no shampoo line, so entry a is not shown there.
     expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");
+    // The entry inside Rest of world: lettered, never adjusted, and only while the stored month carries it.
+    expect(all).toContain(
+      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and lettered c, with Rest of world's own figures under those lines, wherever a value or a change on World or Rest of world holds that month — in both Exports views and on the Overview.",
+    );
+    expect(all).toContain(
+      "The letter stays only while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so a month Korea Customs restates loses it by itself.",
+    );
+    expect(all).toContain("A count of destinations, a direction or a share is not lettered; each mix view says once which shares are of a World total that holds it.");
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
@@ -759,7 +767,8 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is none.
       "\"Last this high (low) in <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
       // What ends a run.
-      "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
+      "a month with no YoY, or touching one of the two entries to China, ends it — is named from 12 months",
+      "An entry inside Rest of world (lettered in Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter.",
       // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
       "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {

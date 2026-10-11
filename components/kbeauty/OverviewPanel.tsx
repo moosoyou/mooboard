@@ -82,7 +82,9 @@ import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
-import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { recordMarks, recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { EntryList, Mark, Marked, plainMarks } from "./EntryMarks";
 
 /**
  * Overview — the board's default tab: one screen across every source the
@@ -148,7 +150,7 @@ export function OverviewPanel({
   // Fixture numbers are not facts: a tile that would sit under a sample banner is left out.
   const tradeData = trade.data && trade.data.periods.length && !trade.data.banner ? trade.data : null;
   const laddersData = ladders.data && ladders.data.source !== "fixture" ? ladders.data : null;
-  const demand = useMemo(() => (tradeData ? demandRead(tradeData.bases.all, tradeData.periods, tradeData.destinations) : null), [tradeData]);
+  const demand = useMemo(() => (tradeData ? demandRead(tradeData.bases.all, tradeData.periods, tradeData.destinations, tradeData.entries) : null), [tradeData]);
   const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
   const owners = useMemo(() => (history.data ? largestOwner(history.data) : null), [history.data]);
   const brands = useMemo(() => (laddersData?.latest && Object.keys(laddersData.latest).length ? brandsRead(laddersData.latest, laddersData.prior) : null), [laddersData]);
@@ -251,12 +253,22 @@ export function OverviewPanel({
             <Unavailable slot={slot.exports} />
           ) : demand && demandRa && tradeData ? (
             <>
-              <Big value={formatUsd(demand.lede.world.usd)} sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`} />
+              <Big
+                value={
+                  <>
+                    {formatUsd(demand.lede.world.usd)}
+                    <Mark letters={demand.marks?.world.value} entries={demand.marks?.entries} />
+                  </>
+                }
+                sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`}
+              />
               <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
               <RecordLine records={records.data ?? null} demand={demand} />
-              <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />
-              <ReadsAsBlock r={demandRa} />
+              <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} entries={demand.marks?.entries ?? []} />
+              <ReadsAsBlock r={demandRa} entries={demand.marks?.entries} />
+              {/* The tile's lettered entries, listed once (demandRead's marks.entries). */}
+              <EntryList entries={demand.marks?.entries ?? []} className="mt-1" />
             </>
           ) : null}
         </Tile>
@@ -431,12 +443,13 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ReadsAsBlock({ r }: { r: ReadsAs }) {
+/** A tile's sentence and its limit; `entries` draws a lettered entry's marks in the sentence (Marked). */
+function ReadsAsBlock({ r, entries }: { r: ReadsAs; entries?: readonly EntryMark[] }) {
   return (
     <div className="mt-auto pt-2">
       <p className="border-t border-border pt-2 text-xs leading-snug text-text">
         <span className="mr-1.5 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</span>
-        {r.text}
+        <Marked text={r.text} entries={entries} />
       </p>
       <p className="mt-1 text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">Limit.</span> {r.limit}
@@ -458,7 +471,7 @@ const newest = (ms: ShelfMarketRead[]) => {
  * height is a level, not a movement — the latest month in the text colour,
  * the rest faint. A month not shown is a gap, never a zero.
  */
-function DemandBars({ months }: { months: { period: string; value: number | null }[] }) {
+function DemandBars({ months, entries }: { months: { period: string; value: number | null }[]; entries: readonly EntryMark[] }) {
   const W = 240;
   const H = 40;
   const max = Math.max(1, ...months.map((m) => m.value ?? 0));
@@ -470,7 +483,7 @@ function DemandBars({ months }: { months: { period: string; value: number | null
         {months.map((m, i) =>
           m.value == null ? null : (
             <rect key={m.period} x={i * bw + bw * 0.15} width={bw * 0.7} y={H - (m.value / max) * H} height={(m.value / max) * H} className={i === months.length - 1 ? "fill-text" : "fill-text-faint/50"}>
-              <title>{`${monthLabel(m.period)}: ${formatUsd(m.value)}`}</title>
+              <title>{`${monthLabel(m.period)}: ${formatUsd(m.value)}${plainMarks(markText(windowLetters(entries, m.period, 1)))}`}</title>
             </rect>
           ),
         )}
@@ -487,23 +500,27 @@ function DemandBars({ months }: { months: { period: string; value: number | null
 /** The Exports tile's stats: only the rates that exist; the highest destination only over the complete set. */
 function ExportStats({ demand }: { demand: NonNullable<ReturnType<typeof demandRead>> }) {
   const h = demand.lede.world;
+  const m = demand.marks;
   const stats: ReactNode[] = [];
   if (h.yoy.delta.pct != null)
     stats.push(
       <Stat key="yoy" label="YoY">
         <DeltaText className="num" d={h.yoy.delta} />
+        <Mark letters={m?.world.yoy} entries={m?.entries} />
       </Stat>,
     );
   if (h.yoy3mma.pct != null)
     stats.push(
       <Stat key="yoy3" label="3-month YoY">
         <DeltaText className="num" d={h.yoy3mma} />
+        <Mark letters={m?.world.yoy3} entries={m?.entries} />
       </Stat>,
     );
   if (demand.lede.fastest)
     stats.push(
       <Stat key="hi" label="Highest 3-month YoY">
         <span className="text-text-dim">{demand.lede.fastest.label}</span> <DeltaText className="num" d={{ pct: demand.lede.fastest.pct, why: null }} />
+        <Mark letters={m?.fastest} entries={m?.entries} />
       </Stat>,
     );
   if (!stats.length) return null;
@@ -517,7 +534,11 @@ function ExportStats({ demand }: { demand: NonNullable<ReturnType<typeof demandR
 function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandRead>> }) {
   const b = breadthLine(demand);
   if (!b) return null;
-  return <p className="mt-2 text-label leading-snug text-text-dim">{b}</p>;
+  return (
+    <p className="mt-2 text-label leading-snug text-text-dim">
+      <Marked text={b} entries={demand.marks?.entries} />
+    </p>
+  );
 }
 
 /**
@@ -526,9 +547,13 @@ function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandR
  * are one month's reading.
  */
 function RecordLine({ records, demand }: { records: TradeRecords | null; demand: NonNullable<ReturnType<typeof demandRead>> }) {
-  const line = records && records.end === demand.lede.period ? recordsLine(records) : null;
+  const line = records && records.end === demand.lede.period ? recordsLine(records, recordMarks(records, demand.marks?.entries, "WORLD")) : null;
   if (!line) return null;
-  return <p className="mt-2 text-label leading-snug text-text-dim">{line}</p>;
+  return (
+    <p className="mt-2 text-label leading-snug text-text-dim">
+      <Marked text={line} entries={demand.marks?.entries} />
+    </p>
+  );
 }
 
 /* ── shelf ──────────────────────────────────────────────────────────── */
@@ -885,7 +910,9 @@ function ChangesTile({
               >
                 {s.label}
               </button>
-              <span className="text-text-dim">{l.text}</span>
+              <span className="text-text-dim">
+                <Marked text={l.text} />
+              </span>
             </li>
           );
         })}

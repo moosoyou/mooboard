@@ -9,8 +9,9 @@ import { READ_COVERAGE_WARN, isTradable } from "./signal";
 import { brandMovements, poolablePair, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
 import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
-import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
-import { breadthAt, contributions, hasBreadthReading, type BreadthMonth, type Contributions } from "./tradeBreadth";
+import { deltaOf, exportsLede, headlineMarks, type HeadlineMarks, type Lede, type Why } from "./tradeView";
+import { breadthAt, contributionMarks, contributions, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions } from "./tradeBreadth";
+import { entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
 import { dayMonthLabel, type Period } from "./tradePeriods";
 import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
@@ -444,18 +445,50 @@ export interface DemandRead {
    */
   breadth?: BreadthMonth | null;
   contributions?: Contributions | null;
+  /**
+   * The letters of the entries the tile's figures hold (tradeNotes.EntryMark,
+   * from the payload's `entries`), worked out as the Exports tab works them
+   * out — absent when there is none, so every sentence reads as before.
+   */
+  marks?: DemandMarks;
+}
+
+export interface DemandMarks {
+  /** World's figures: the month, its YoY, the 3-month YoY. */
+  world: HeadlineMarks;
+  /** The fastest and slowest destination's 3-month YoY. */
+  fastest: string[];
+  weakest: string[];
+  contributions: ContributionMarks | null;
+  /** The entries the tile's figures can hold — in the fifteen months to its month — for its one list. */
+  entries: EntryMark[];
 }
 
 /** The Exports tab's own lede, on the all-cosmetics basis — the Overview adds no export arithmetic of its own. */
-export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): DemandRead | null {
+export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[], entries?: readonly EntryMark[] | null): DemandRead | null {
   const lede = exportsLede(cube, periods, destinations);
   if (!lede) return null;
   const i = lede.world.index;
-  return {
+  const c = contributions(cube, periods, i, 3);
+  const out: DemandRead = {
     lede,
     destinations: destinations.filter((d) => d.key !== "WORLD").length,
     breadth: breadthAt(cube, periods, i),
-    contributions: contributions(cube, periods, i, 3),
+    contributions: c,
+  };
+  const world = entriesOn(entries, cube.key, "total", "WORLD");
+  if (!world.length) return out;
+  const yoy3 = (key: SeriesKey | undefined) => (key ? windowLetters(entriesOn(entries, cube.key, "total", key), lede.period, 3, 12) : []);
+  return {
+    ...out,
+    marks: {
+      world: headlineMarks(lede.world, world),
+      fastest: yoy3(lede.fastest?.key),
+      weakest: yoy3(lede.weakest?.key),
+      contributions: contributionMarks(c, entries, cube.key, "total"),
+      // The tile's figures reach back fifteen months at most: a 3-month YoY's year-earlier window.
+      entries: world.filter((e) => windowLetters([e], lede.period, 15).length > 0),
+    },
   };
 }
 

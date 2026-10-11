@@ -4,8 +4,8 @@ import { LONG_RUN_FROM } from "./tradeCodes";
 import { formatPct, formatUsd } from "./tradeFormat";
 import { noteLands, type LongRunBasis } from "./tradeLongRun";
 import { addMonths, monthLabel, monthsBetween, periodYear, shortMonth, type Period } from "./tradePeriods";
-import { REGIONS, type RegionKey, type SeriesKey } from "./tradeRegions";
-import type { TradeNote } from "./tradeNotes";
+import { REGIONS, theName, type RegionKey, type SeriesKey } from "./tradeRegions";
+import { entriesOn, markText, windowLetters, type EntryMark, type TradeNote } from "./tradeNotes";
 
 /**
  * The record line — where the newest export reading sits in the whole stored
@@ -98,11 +98,11 @@ const SINCE_HEAD = `Since ${periodYear(LONG_RUN_FROM)}`;
 /** The rule, once, for the Reference (aboutData.ts) — every number read from the constants. */
 export const RECORDS_RULE =
   `The record line ("${SINCE_HEAD}, to <month>: …", under the Monthly lede): on the All cosmetics basis, for World and each destination, the ${LEVEL_MONTHS}-month total to the newest month is set against every ${LEVEL_MONTHS}-month window from ${windowLabel(LONG_RUN_FROM, LEVEL_MONTHS)}, and the ${GROWTH_MONTHS}-month YoY against every one from ${windowLabel(addMonths(LONG_RUN_FROM, 12), GROWTH_MONTHS)}; a window is named by its last month. ` +
-  `A window is skipped — neither the reading nor a benchmark — when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a ${GROWTH_MONTHS}-month YoY, a quarter to date or a year to date; it does not mark a ${LEVEL_MONTHS}-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months; working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted; where the festival dates, ${CALENDAR_YEARS.from}–${CALENDAR_YEARS.to}, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month. ` +
+  `A window is skipped — neither the reading nor a benchmark — when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China), when it starts before a definition change, when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a ${GROWTH_MONTHS}-month YoY, a quarter to date or a year to date; it does not mark a ${LEVEL_MONTHS}-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months; working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted; where the festival dates, ${CALENDAR_YEARS.from}–${CALENDAR_YEARS.to}, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $${SMALL_BASE_USD / 1e6}mn a month. An entry inside Rest of world (lettered in Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter. ` +
   `A record — "a record" for a ${LEVEL_MONTHS}-month total, "above (below) every earlier one" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches ("back to <month>"). ` +
   `"Last this high (low) in <month>" names the latest window at least as high (low), only when it is ${SINCE_MIN_MONTHS} months or more back; otherwise a ${LEVEL_MONTHS}-month total gives how far it is below its highest window ("N% below its <month> peak"). ` +
   `Before ${periodYear(LEVEL_BASIS_FROM)} the board's totals run above the most-cited ones, so a ${LEVEL_MONTHS}-month window starting before ${monthLabel(LEVEL_BASIS_FROM)} can keep a reading from being a record but is never named: a record holds on either count, and no "last this high in", "below its peak" or "before that" names such a window. ` +
-  `A run — the months in a row whose ${GROWTH_MONTHS}-month YoY, as printed, is above zero; a month with no YoY, or touching a lettered entry, ends it — is named from ${RUN_MIN_MONTHS} months. ` +
+  `A run — the months in a row whose ${GROWTH_MONTHS}-month YoY, as printed, is above zero; a month with no YoY, or touching one of the two entries to China, ends it — is named from ${RUN_MIN_MONTHS} months. ` +
   `The largest destination (the long run's United States vs China) is the largest of the ten named on ${LEVEL_MONTHS}-month totals, in windows from ${windowLabel(LEVEL_BASIS_FROM, LEVEL_MONTHS)} on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.`;
 
 // ─── Windows ────────────────────────────────────────────────────────────────
@@ -412,8 +412,25 @@ export function recordsOf(p: { bases: { all?: LongRunBasis }; periods: Period[];
  * Monthly grid, or a quarter or a year that closes that month. Never under Q2
  * or 2025 when the readings are to Aug 2026.
  */
-export function windowLine(r: TradeRecords | null, windowEnd: Period | null | undefined, key: SeriesKey): string | null {
-  return r && windowEnd === r.end ? seriesLine(r, key) : null;
+export function windowLine(r: TradeRecords | null, windowEnd: Period | null | undefined, key: SeriesKey, entries?: readonly EntryMark[] | null): string | null {
+  return r && windowEnd === r.end ? seriesLine(r, key, recordMarks(r, entries, key)) : null;
+}
+
+/**
+ * The letters a series' readings carry — the Monthly view's entries inside
+ * Rest of world (tradeNotes.RESIDUAL_ENTRIES), on the All cosmetics basis:
+ * the 12-month total's window, and the 3-month YoY's two windows. The record
+ * line letters such an entry and skips no window for it; only the two China
+ * entries (TRADE_NOTES) are skipped.
+ */
+export interface RecordMarks {
+  level: string[];
+  growth: string[];
+}
+
+export function recordMarks(r: Pick<TradeRecords, "end">, entries: readonly EntryMark[] | null | undefined, key: SeriesKey): RecordMarks {
+  const on = entriesOn(entries, "all", "total", key);
+  return { level: windowLetters(on, r.end, LEVEL_MONTHS), growth: windowLetters(on, r.end, GROWTH_MONTHS, 12) };
 }
 
 // ─── Words ──────────────────────────────────────────────────────────────────
@@ -438,8 +455,8 @@ const backTo = (p: Period | null) => (p ? ` back to ${monthLabel(p)}` : "");
  * total has no place to state (its highest window starts before
  * LEVEL_BASIS_FROM): a bare total is not a reading of the record.
  */
-export function levelClause(l: LevelReading): string | null {
-  const head = `${LEVEL_MONTHS}-month total ${formatUsd(l.value)}`;
+export function levelClause(l: LevelReading, marks?: readonly string[]): string | null {
+  const head = `${LEVEL_MONTHS}-month total ${formatUsd(l.value)}${markText(marks)}`;
   if (l.record) return `${head}, a record${backTo(l.rankedFrom)}`;
   if (l.since) return `${head}, last this high in ${monthLabel(l.since)}`;
   if (l.peak) return `${head}, ${belowText(l.peak.below)} below its ${monthLabel(l.peak.period)} peak`;
@@ -456,7 +473,7 @@ export function levelClause(l: LevelReading): string | null {
  * travel without it. The run alone otherwise ("3-month YoY above zero for 39
  * months in a row"); null when there is neither.
  */
-export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"]): string | null {
+export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"], marks?: readonly string[]): string | null {
   const parts: string[] = [];
   if (g?.rank) {
     const { kind, since, rankedFrom } = g.rank;
@@ -464,7 +481,8 @@ export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"])
   }
   if (run && run.months >= RUN_MIN_MONTHS) parts.push(`above zero for ${run.months} months in a row`);
   if (!parts.length) return null;
-  return g?.rank ? `${GROWTH_MONTHS}-month YoY ${formatPct(g.pct)}, ${parts.join(", ")}` : `${GROWTH_MONTHS}-month YoY ${parts.join(", ")}`;
+  // The letter after the figure, or — a run alone — after the words for the YoY whose newest month holds the entry.
+  return g?.rank ? `${GROWTH_MONTHS}-month YoY ${formatPct(g.pct)}${markText(marks)}, ${parts.join(", ")}` : `${GROWTH_MONTHS}-month YoY${markText(marks)} ${parts.join(", ")}`;
 }
 
 /**
@@ -479,21 +497,21 @@ export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"])
  * its ranking always reaches it — pinned by the tests.) Null when World has
  * nothing to say.
  */
-export function recordsLine(r: TradeRecords): string | null {
+export function recordsLine(r: TradeRecords, marks?: RecordMarks | null): string | null {
   const parts: string[] = [];
-  const level = r.world.level ? levelClause(r.world.level) : null;
+  const level = r.world.level ? levelClause(r.world.level, marks?.level) : null;
   const n = r.atRecord;
   const joined = n != null && level != null && r.world.level!.record && !r.world.level!.rankedFrom;
   if (level) parts.push(`World ${level}${joined ? `, as for ${n.count ? n.count : "none"} of ${n.count ? "" : "the "}${n.of} destinations` : ""}`);
-  const g = growthClause(r.world.growth, r.world.run);
+  const g = growthClause(r.world.growth, r.world.run, marks?.growth);
   if (g) parts.push(g);
   if (n && !joined) parts.push(`${n.count} of ${n.of} destinations at a record ${LEVEL_MONTHS}-month total`);
   return parts.length ? `${recordsHead(r)}: ${parts.join("; ")}.` : null;
 }
 
 /** A destination's clauses: "12-month total $1.99bn, 59% below its Nov 2021 peak; 3-month YoY …". Empty when there are none. */
-export function seriesClauses(s: SeriesRecords): string[] {
-  return [s.level ? levelClause(s.level) : null, growthClause(s.growth, s.run)].filter((x): x is string => x != null);
+export function seriesClauses(s: SeriesRecords, marks?: RecordMarks | null): string[] {
+  return [s.level ? levelClause(s.level, marks?.level) : null, growthClause(s.growth, s.run, marks?.growth)].filter((x): x is string => x != null);
 }
 
 /**
@@ -502,9 +520,9 @@ export function seriesClauses(s: SeriesRecords): string[] {
  * below its Nov 2021 peak; 3-month YoY +17.8%, last this high in Nov 2021."
  * Null when it has no clause.
  */
-export function seriesLine(r: TradeRecords, key: SeriesKey): string | null {
+export function seriesLine(r: TradeRecords, key: SeriesKey, marks?: RecordMarks | null): string | null {
   const s = key === "WORLD" ? r.world : r.destinations.find((d) => d.key === key);
-  const clauses = s ? seriesClauses(s) : [];
+  const clauses = s ? seriesClauses(s, marks) : [];
   return clauses.length ? `${recordsHead(r)}: ${clauses.join("; ")}.` : null;
 }
 
@@ -526,7 +544,3 @@ export function largestText(l: LargestRun, end: Period, shown: readonly SeriesKe
 
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
-/** "the United States", "the EU-27", but "China", "ASEAN-10" — a destination's name inside a sentence. */
-function theName(label: string): string {
-  return /^(United |EU-|Middle )/.test(label) ? `the ${label}` : label;
-}

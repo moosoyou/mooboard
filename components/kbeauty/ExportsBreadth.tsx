@@ -11,6 +11,7 @@ import {
   RESIDUAL,
   breadthChartMonths,
   breadthSeries,
+  contributionMarks,
   contributionTickLabel,
   contributionTicks,
   contributions,
@@ -18,15 +19,18 @@ import {
   hasBreadthReading,
   latestBreadth,
   type BreadthMonth,
+  type ContributionMarks,
   type ContributionSlot,
   type Contributions,
 } from "@/lib/kbeauty/tradeBreadth";
+import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { breadthLimit, breadthText, contributionTone, contributionsFooter, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
 import { TONE_FILL } from "./SignalBits";
+import { Mark, Marked } from "./EntryMarks";
 
 /**
  * Breadth and concentration (Release 2, R2.2) — is the export upswing broad,
@@ -51,11 +55,16 @@ import { TONE_FILL } from "./SignalBits";
  * Reads USD over 3-month windows (contributions over 3 or 12), so the tab's
  * View and Value toggles do not apply here; the Basis toggle does, and the
  * category chips are that basis's buckets. No map, no country heat, no score.
+ *
+ * A figure of the contributions that holds a lettered entry (`entries`,
+ * contributionMarks: World's change, Rest of world's pp, the named
+ * destination's) carries its letter in the sentence, the footer and on Rest
+ * of world's bar; a count of destinations is not lettered.
  */
 
 const MONO = "var(--font-mono), monospace";
 
-export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Period[] }) {
+export function ExportsBreadth({ cube, periods, entries }: { cube: BasisCube; periods: Period[]; entries: readonly EntryMark[] }) {
   const [picked, setPicked] = useState<BucketOrTotal>("total");
   const [pickedLen, setLen] = useState<3 | 12>(3);
   // Only the categories with a complete reading are offered; a pick survives a
@@ -75,7 +84,8 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
   const c = len === 3 ? c3 : c12;
   const drawn = contributionsDrawn(c);
   // The count is the 3-month YoY; the contributor clause follows the toggle, like the bars.
-  const text = shown ? breadthText(shown, drawn ? c : null) : null;
+  const marks = useMemo(() => (c && drawn ? contributionMarks(c, entries, cube.key, bucket) : null), [c, drawn, entries, cube.key, bucket]);
+  const text = shown ? breadthText(shown, drawn ? c : null, marks) : null;
   const bucketName = bucket === "total" ? cube.label : (cube.buckets.find((b) => b.key === bucket)?.label ?? bucket);
 
   // No complete reading on this basis: the section is left out.
@@ -84,7 +94,7 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
       <SectionHeader title="Breadth and concentration">
-        Destination blocs, USD, {BREADTH_WINDOW}-month windows against the same months a year earlier (contributions over 3 or 12) — so the View toggle above does not apply
+        Destinations, USD, {BREADTH_WINDOW}-month windows against the same months a year earlier (contributions over 3 or 12) — so the View toggle above does not apply
         here. The Basis does.
       </SectionHeader>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -107,7 +117,11 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
       </div>
 
       <>
-          {text && <p className="max-w-[120ch] text-data leading-snug text-text">{text.text}</p>}
+          {text && (
+            <p className="max-w-[120ch] text-data leading-snug text-text">
+              <Marked text={text.text} entries={entries} />
+            </p>
+          )}
           <div className={`mt-3 grid gap-3 md:grid-cols-2 ${drawn ? "xl:grid-cols-3" : ""}`}>
             <Card title="How many destinations rose" sub={`3-month YoY · ${bucketName} · since ${monthLabel(months[0].period)}`}>
               <CountChart series={months} />
@@ -117,7 +131,7 @@ export function ExportsBreadth({ cube, periods }: { cube: BasisCube; periods: Pe
             </Card>
             {drawn && (
               <Card title="Who added it" sub={`pp of World's year-earlier window · ${len} months to ${monthLabel(shown.period)}`} className="md:col-span-2 xl:col-span-1">
-                <ContributionBars c={c} />
+                <ContributionBars c={c} marks={marks} entries={entries} />
               </Card>
             )}
           </div>
@@ -248,7 +262,7 @@ function CountPlot({
       height={H + AX}
       className="block overflow-visible outline-none focus-visible:ring-1 focus-visible:ring-accent-2/60"
       role="img"
-      aria-label={`Destination blocs whose 3-month YoY rose, each month from ${monthLabel(first.period)} to ${monthLabel(series[n - 1].period)}${latest && hasBreadthReading(latest) ? `; ${latest.up} of ${latest.of} compared in ${monthLabel(latest.period)}` : ""}. Use the arrow keys to read each month.`}
+      aria-label={`Destinations whose 3-month YoY rose, each month from ${monthLabel(first.period)} to ${monthLabel(series[n - 1].period)}${latest && hasBreadthReading(latest) ? `; ${latest.up} of ${latest.of} compared in ${monthLabel(latest.period)}` : ""}. Use the arrow keys to read each month.`}
       tabIndex={0}
       onKeyDown={onKey}
       onPointerMove={onMove}
@@ -396,7 +410,7 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
 
 const LABEL_PX = 46;
 
-function ContributionBars({ c }: { c: Contributions }) {
+function ContributionBars({ c, marks, entries }: { c: Contributions; marks: ContributionMarks | null; entries: readonly EntryMark[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [table, setTable] = useState(false);
   const vals = c.slots.flatMap((s) => [s.pp, c.ghost[s.key] ?? null]).filter((v): v is number => v != null && Number.isFinite(v));
@@ -410,7 +424,7 @@ function ContributionBars({ c }: { c: Contributions }) {
   // Spaced by each label's width in pixels, not by count: labels never touch, and 0 is never alone where a step fits.
   // On a 320px phone "0" can give way to the scale ("−5pp  +5pp"); every row still draws the zero rule.
   const ticks = contributionTicks(lo, hi, k);
-  const footer = contributionsFooter(c);
+  const footer = contributionsFooter(c, marks?.world);
   return (
     <div className="min-w-0">
       <div className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
@@ -427,12 +441,16 @@ function ContributionBars({ c }: { c: Contributions }) {
           <Fragment key={s.key}>
             {/* One rule across both columns: the residual is a different kind of row, not a bloc. */}
             {s.key === RESIDUAL && <div aria-hidden className="col-span-2 mt-0.5 border-t border-border-strong" />}
-            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} />
+            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} letters={s.key === RESIDUAL ? marks?.residual : s.key === c.largest?.key ? marks?.largest : undefined} entries={entries} />
           </Fragment>
         ))}
       </div>
       <p className="mt-1.5 text-micro text-text-faint">
-        {footer && <span className="num text-text-dim">{footer}</span>}
+        {footer && (
+          <span className="num text-text-dim">
+            <Marked text={footer} entries={entries} />
+          </span>
+        )}
         {footer && " · "}
         <i aria-hidden className="mx-0.5 inline-block h-2.5 w-0.5 bg-text-dim align-middle" /> the same months a year earlier ·{" "}
         <span className={MOVEMENT_TONE.up.text}>green</span> / <span className={MOVEMENT_TONE.down.text}>red</span> added or took away, grey within ±{FLAT_PP}pp
@@ -470,7 +488,23 @@ function ContributionBars({ c }: { c: Contributions }) {
   );
 }
 
-function BarRow({ s, ghost, x, tw, ticks }: { s: ContributionSlot; ghost: number | null; x: (v: number) => number; tw: number; ticks: number[] }) {
+function BarRow({
+  s,
+  ghost,
+  x,
+  tw,
+  ticks,
+  letters,
+  entries,
+}: {
+  s: ContributionSlot;
+  ghost: number | null;
+  x: (v: number) => number;
+  tw: number;
+  ticks: number[];
+  letters?: string[];
+  entries: readonly EntryMark[];
+}) {
   const tone = contributionTone(s.movement);
   const H = 22;
   // Every slot is drawn: the card is shown only when every bloc can be (contributionsDrawn).
@@ -481,6 +515,7 @@ function BarRow({ s, ghost, x, tw, ticks }: { s: ContributionSlot; ghost: number
     <>
       <span title={title} className="min-w-0 py-1 text-micro leading-tight text-text-dim">
         {s.label}
+        <Mark letters={letters} entries={entries} />
       </span>
       <div className="min-w-0" title={title}>
         {tw > 0 && (

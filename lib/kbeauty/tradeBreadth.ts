@@ -1,4 +1,5 @@
 import { BASES, type BasisKey } from "./tradeCodes";
+import { entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
 import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type BucketOrTotal, type CellSeries, type Movement } from "./trade";
 import { deltaOf, ppMovement, type Why } from "./tradeView";
 import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
@@ -305,6 +306,23 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
     residualShare: W! > 0 ? r / W! : null,
     largest,
   };
+}
+
+/** The letters on the contribution sentence's figures: World's change, Rest of world's pp and the named destination's (tradeNotes.windowLetters). */
+export interface ContributionMarks {
+  world: string[];
+  residual: string[];
+  largest: string[];
+}
+
+/**
+ * Which entries each figure of a contribution reading holds — over its window
+ * and the year-earlier one, on the series it is read from. The residual is
+ * computed from World less the blocs, so it holds what Rest of world holds.
+ */
+export function contributionMarks(c: Pick<Contributions, "period" | "len" | "largest">, entries: readonly EntryMark[] | null | undefined, basis: BasisKey, bucket: BucketOrTotal): ContributionMarks {
+  const on = (dest: SeriesKey) => windowLetters(entriesOn(entries, basis, bucket, dest), c.period, c.len, 12);
+  return { world: on("WORLD"), residual: on("ROW"), largest: c.largest && c.largest.key !== RESIDUAL ? on(c.largest.key) : [] };
 }
 
 /**

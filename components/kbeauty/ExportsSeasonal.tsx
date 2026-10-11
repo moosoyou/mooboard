@@ -3,8 +3,10 @@
 import { useMemo, useState } from "react";
 import type { CellSeries } from "@/lib/kbeauty/trade";
 import type { Period } from "@/lib/kbeauty/tradePeriods";
+import { windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { formatMeasure, formatTick, niceTicks, seasonLines, spreadLabels, type Measure, type SeasonLine } from "@/lib/kbeauty/tradeView";
 import { SectionHeader, Swatch, useWidth } from "./ExportsBits";
+import { Mark } from "./EntryMarks";
 
 /**
  * The seasonal overlay: one Jan-Dec line per year, so a month is read against
@@ -19,6 +21,9 @@ import { SectionHeader, Swatch, useWidth } from "./ExportsBits";
  * movement, blue tradable, amber caution) and would make 2021 as loud as
  * 2026. Every line is labelled with its year at its end; labels that would
  * collide are spread apart with a leader back to their line.
+ *
+ * A month that holds a lettered entry (`entries`, those on this series)
+ * carries its letter after its value in the readout.
  */
 
 const H = 220;
@@ -38,7 +43,21 @@ function lastAt(values: (number | null)[]): number {
   return -1;
 }
 
-export function ExportsSeasonal({ series, periods, measure, label, title }: { series: CellSeries; periods: Period[]; measure: Measure; label: string; title: string }) {
+export function ExportsSeasonal({
+  series,
+  periods,
+  measure,
+  label,
+  title,
+  entries = [],
+}: {
+  series: CellSeries;
+  periods: Period[];
+  measure: Measure;
+  label: string;
+  title: string;
+  entries?: readonly EntryMark[];
+}) {
   const lines = useMemo(() => seasonLines(series, periods, measure, 6), [series, periods, measure]);
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -63,6 +82,7 @@ export function ExportsSeasonal({ series, periods, measure, label, title }: { se
           .map((l) => (
             <span key={l.year} className={l.current ? "font-semibold text-text" : "text-text-dim"}>
               <span className="text-text-faint">{l.year}</span> {formatMeasure(l.values[month], measure)}
+              <Mark letters={windowLetters(entries, `${l.year}-${String(month + 1).padStart(2, "0")}`, 1)} entries={entries} />
             </span>
           ))}
       </p>

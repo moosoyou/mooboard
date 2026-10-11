@@ -380,10 +380,10 @@ describe("the board's navigation", () => {
     // A destination's record line never sits under a grid window that ends in another month (Q2, 2025) —
     // in its Total tooltip or in the panel a picked Total opens: both go through windowLine with the grid's own window
     // (tradeRecords.test.ts pins windowLine on the Monthly, Quarterly and Annual windows).
-    expect(read("components/kbeauty/ExportsGrid.tsx")).toMatch(/const line = windowLine\(records, w \? periods\[w\.end\] : null, d\.key\);/);
+    expect(read("components/kbeauty/ExportsGrid.tsx")).toMatch(/const line = windowLine\(records, w \? periods\[w\.end\] : null, d\.key, entries\);/);
     const panel = read("components/kbeauty/ExportsPanel.tsx");
     expect(panel).toMatch(/const gw = useMemo\(\(\) => gridWindow\(world, periods, view\), \[world, periods, view\]\);/);
-    expect(panel).toMatch(/const pickedRecord = picked\?\.bucket === "total" \? windowLine\(records, gw \? periods\[gw\.end\] : null, picked\.dest\) : null;/);
+    expect(panel).toMatch(/const pickedRecord = picked\?\.bucket === "total" \? windowLine\(records, gw \? periods\[gw\.end\] : null, picked\.dest, entries\) : null;/);
     expect(panel).not.toMatch(/seriesLine/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).not.toMatch(/useImports/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).toMatch(/const q = useImports\(\);/);

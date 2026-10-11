@@ -50,6 +50,11 @@ export interface Region {
 
 export const WORLD = "WORLD";
 
+/** "the United States", "the EU-27", but "China", "ASEAN-10" — a destination's name inside a sentence. */
+export function theName(label: string): string {
+  return /^(United |EU-|Middle )/.test(label) ? `the ${label}` : label;
+}
+
 export const REGIONS: Region[] = [
   { key: "US", label: "United States", members: [{ iso2: "US", name: "United States" }] },
   { key: "CN", label: "China", members: [{ iso2: "CN", name: "China" }] },

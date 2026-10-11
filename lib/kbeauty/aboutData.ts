@@ -17,6 +17,7 @@ import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf, set
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
+import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, RESIDUAL_ENTRIES } from "./tradeNotes";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
@@ -74,6 +75,19 @@ export interface DataSourceNote {
 const MASK_SETTLED = CODE_SPLITS.find((x) => x.to === "3307904000")?.settledYear;
 
 const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * A single-month entry inside Rest of world (tradeNotes.RESIDUAL_ENTRIES), in
+ * the Reference's words: what is lettered, on what the letter depends, and
+ * what is not lettered — every number from the declaration and its constants.
+ */
+function residualEntrySentence(e: (typeof RESIDUAL_ENTRIES)[number]): string {
+  return (
+    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and lettered ${e.letter}, with Rest of world's own figures under those lines, ` +
+    `wherever a value or a change on World or Rest of world holds that month — in both Exports views and on the Overview. The letter stays only while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so a month Korea Customs restates loses it by itself. ` +
+    "A count of destinations, a direction or a share is not lettered; each mix view says once which shares are of a World total that holds it."
+  );
+}
 
 /** "Beauty and Facial skin care in US, UK, DE, FR, ES and JP; Makeup in JP only" — from NODES. */
 function ladderSentence(): string {
@@ -364,6 +378,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // published figure is restated here.
       "Before 2020 the yearly cosmetics export totals most often cited — the Korea Cosmetic Association's, the same figures MFDS published for 2017–2019 — count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals. From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).",
       "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+      ...RESIDUAL_ENTRIES.map(residualEntrySentence),
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
       `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
@@ -575,7 +590,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
-    `The largest contributing bloc is named only when World rose more than ${pctOf(FLAT_YOY)} and every bloc was drawn; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named bloc's, the sentence gives its pp beside it.`,
+    `The largest contributing destination is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.`,
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",

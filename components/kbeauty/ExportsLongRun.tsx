@@ -36,12 +36,14 @@ import { monthLabel, periodYear, type Period } from "@/lib/kbeauty/tradePeriods"
 import { largestText, recordsOf } from "@/lib/kbeauty/tradeRecords";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { niceTicks } from "@/lib/kbeauty/tradeView";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { movementText } from "@/lib/kbeauty/signal";
 import { TradeError } from "@/lib/kbeauty/useTrade";
 import { useTradeHistory, type LongRunPayload } from "@/lib/kbeauty/useTradeHistory";
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { SHARE_LINES_H, ShareLines } from "./ShareLines";
+import { EntryList, Marked } from "./EntryMarks";
 
 /**
  * Exports · the long run ("Since {year}") — Korean cosmetics exports from
@@ -70,6 +72,13 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  * tradeRecords.ts, folded here from this view's own payload — the same fold
  * the record line's route runs). Whom it passed is left to the header when
  * it is the chart's other line.
+ *
+ * LETTERED ENTRIES. The China entries a and b (tradeNotes.TRADE_NOTES) sit
+ * over their years in the World chart and on the series holding their line,
+ * and on the next year's YoY in the readout, whose base holds them; each mix
+ * section says once which years' shares are of a World that holds one. An
+ * entry inside Rest of world (payload `entries`, c) falls in the year in
+ * progress, so it is lettered in the lede and listed under it.
  */
 
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
@@ -131,6 +140,10 @@ function Board({ data }: { data: LongRunPayload }) {
   }
 
   const { basis, periods } = view;
+  // The entries inside Rest of world on this basis' World total, in the year in progress: lettered after its figure in the lede, and listed under it.
+  const ytd = lede.ytd;
+  const inYtd = ytd ? windowLetters(entriesOn(data.entries ?? [], basisKey, "total", "WORLD"), periods[periods.length - 1], ytd.months) : [];
+  const ytdEntries = (data.entries ?? []).filter((e) => inYtd.includes(e.letter));
   return (
     <>
       {data.banner && <SampleBanner text={data.banner} />}
@@ -148,11 +161,12 @@ function Board({ data }: { data: LongRunPayload }) {
         <b className="font-semibold text-text-dim">{basis.label}:</b> {basis.note}
       </p>
       <div className="border-b border-border bg-panel-2/40 px-4 py-2">
-        {ledeLines(lede).map((l, i) => (
+        {ledeLines(lede, inYtd).map((l, i) => (
           <p key={i} className={i === 0 ? "text-xs leading-snug text-text" : "mt-0.5 text-label leading-snug text-text-dim"}>
-            {l}
+            <Marked text={l} entries={ytdEntries} />
           </p>
         ))}
+        <EntryList entries={ytdEntries} className="mt-0.5" />
       </div>
 
       <WorldByYear basis={basis} periods={periods} notes={notes} />
@@ -160,7 +174,7 @@ function Board({ data }: { data: LongRunPayload }) {
       <CategoryMix basis={basis} periods={periods} notes={notes} />
       <DestinationMix basis={basis} periods={periods} data={data} notes={notes} largest={basisKey === "all" ? largest : null} />
       <Devices data={data} from={view.from} />
-      <Method data={data} basisKey={basisKey} basis={basis} periods={periods} from={view.from} notes={notes} />
+      <Method data={data} basisKey={basisKey} basis={basis} periods={periods} from={view.from} notes={notes} ytdEntries={ytdEntries} />
     </>
   );
 }
@@ -185,7 +199,7 @@ function WorldByYear({ basis, periods, notes }: { basis: LongRunBasis; periods: 
     <section className="border-b border-border px-4 pb-4 pt-4">
       <SectionHeader title={`World exports by year · ${basis.label}`}>Each year is the sum of its twelve months; the year in progress is in the line above, not drawn short.</SectionHeader>
       <div className="max-w-[1100px]">
-        <ExportsSeriesChart series={basis.world.total!} periods={periods} view="annual" measure="usd" label={`World, ${basis.label}, by year`} barsHeight={170} completeOnly events={noteEvents(landed)} volume={false} />
+        <ExportsSeriesChart series={basis.world.total!} periods={periods} view="annual" measure="usd" label={`World, ${basis.label}, by year`} barsHeight={170} completeOnly entries={landed} volume={false} />
       </div>
       <NoteList notes={landed} />
     </section>
@@ -659,6 +673,7 @@ function Method({
   periods,
   from,
   notes,
+  ytdEntries,
 }: {
   data: LongRunPayload;
   basisKey: BasisKey;
@@ -666,6 +681,8 @@ function Method({
   periods: Period[];
   from: number;
   notes: LongRunNote[];
+  /** The entries inside Rest of world the lede letters (the year in progress). */
+  ytdEntries: EntryMark[];
 }) {
   const gaps = useMemo(() => {
     const total = data.bases[basisKey].world.total;
@@ -675,7 +692,8 @@ function Method({
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
   // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's.
-  const entries = notesFor(notes, basisKey, "total", "WORLD");
+  const entries = [...notesFor(notes, basisKey, "total", "WORLD"), ...ytdEntries];
+  const dev = devicesView(data, from);
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>

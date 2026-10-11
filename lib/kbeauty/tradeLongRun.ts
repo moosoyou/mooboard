@@ -8,6 +8,7 @@ import {
   LONG_RUN_FROM,
   basisCodes,
   lineExists,
+  lineName,
   lineOf,
   type BasisKey,
   type BucketKey,
@@ -21,6 +22,7 @@ import {
   destinationSeries,
   indexCells,
   releaseLabel,
+  residualEntries,
   restOfWorldSeries,
   tradeStatus,
   windowSum,
@@ -34,7 +36,7 @@ import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { addMonths, monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
-import { TRADE_NOTES, type TradeNote } from "./tradeNotes";
+import { TRADE_NOTES, markText, type EntryMark, type TradeNote } from "./tradeNotes";
 import { crossover } from "./tradeView";
 import type { TradeCell, TradeRunRow } from "./tradeTypes";
 
@@ -105,6 +107,12 @@ export interface LongRunPayload {
   devices: { hs10: string; label: string; tooltip: string; excluded: string; notAProxy: string; world: CellSeries };
   destinations: DestinationInfo[];
   notes: LongRunNote[];
+  /**
+   * The declared entries inside Rest of world the stored month still carries
+   * (trade.ts residualEntries) — lettered where the view shows a figure that
+   * holds one: the year in progress, in the lede.
+   */
+  entries: EntryMark[];
   /** Method facts computed from the cells (never typed into the repo). */
   facts: {
     /** Sheet masks' share of 3307904000 + 3307909000 (World), in the months the split settled. */
@@ -174,16 +182,7 @@ export function destinationInfo(): DestinationInfo[] {
   ];
 }
 
-/**
- * A line's name in a note: its All cosmetics bucket's label when the line is
- * that bucket on its own ("Functional & sun care"), otherwise its English
- * customs title without the parenthesis ("Shampoo").
- */
-export function lineName(hs10: string): string {
-  const alone = BASES.all.buckets.find((b) => b.codes.length === 1 && b.codes[0] === hs10);
-  if (alone) return alone.label;
-  return (lineOf(hs10)?.titleEn ?? hs10).replace(/\s*\(.*$/, "");
-}
+export { lineName };
 
 /**
  * "Dec 2004: Shampoo (3305100000) to China $45.5mn at $1839.8/kg; the rest of
@@ -283,6 +282,7 @@ export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
     devices: { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, world: lean(destinationSeries(idx, periods, [DEVICE_LINE.hs10], () => [WORLD])) },
     destinations: destinationInfo(),
     notes: TRADE_NOTES.map((n) => ({ ...n, text: noteText(idx, n) })),
+    entries: residualEntries(idx),
     facts: { maskShare, skinWashFirst },
   };
 }
@@ -787,14 +787,16 @@ const years = (r: { from: number; to: number }) => (r.from === r.to ? String(r.f
  *  "All cosmetics: $155mn in 2002 and $11.42bn in 2025, +20.6% a year on
  *   average. Jan–Aug 2026: $9.63bn, +31.2% on the same months of 2025."
  *  "Largest destination: China 2002–2004; Japan 2005; …"
+ * `ytdMarks`: the entries the year in progress holds (EntryMark letters),
+ * after its figure in markText's form — the complete years hold none.
  */
-export function ledeLines(l: LongRunLede): string[] {
+export function ledeLines(l: LongRunLede, ytdMarks?: readonly string[]): string[] {
   let one =
     l.first.year === l.latest.year
       ? `${l.basisLabel}: ${formatUsd(l.latest.value)} in ${l.latest.year}.`
       : `${l.basisLabel}: ${formatUsd(l.first.value)} in ${l.first.year} and ${formatUsd(l.latest.value)} in ${l.latest.year}${l.cagr != null ? `, ${formatPct(l.cagr)} a year on average` : ""}.`;
   if (l.ytd) {
-    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}`;
+    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}${markText(ytdMarks)}`;
     if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)} on the same months of ${l.ytd.year - 1}`;
     if (l.ytd.shift) one += ` (calendar-shifted: ${l.ytd.shift.festival})`;
     one += ".";

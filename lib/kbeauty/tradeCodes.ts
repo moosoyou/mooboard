@@ -357,6 +357,17 @@ export const BASES: Record<BasisKey, Basis> = {
 
 export const BASIS_KEYS: BasisKey[] = ["all", "hs3304", "mfds"];
 
+/**
+ * A line's name in a note: its All cosmetics bucket's label when the line is
+ * that bucket on its own ("Functional & sun care"), otherwise its English
+ * customs title without the parenthesis ("Shampoo").
+ */
+export function lineName(hs10: string): string {
+  const alone = BASES.all.buckets.find((b) => b.codes.length === 1 && b.codes[0] === hs10);
+  if (alone) return alone.label;
+  return (lineOf(hs10)?.titleEn ?? hs10).replace(/\s*\(.*$/, "");
+}
+
 /** Every code a basis counts, across its buckets. */
 export function basisCodes(basis: BasisKey): string[] {
   return BASES[basis].buckets.flatMap((b) => b.codes);

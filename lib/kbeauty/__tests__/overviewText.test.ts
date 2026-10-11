@@ -203,7 +203,7 @@ describe("the Exports tile's sentence", () => {
     expect(r.text).toBe(
       "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 11 destinations, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
-    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are blocs; Rest of world is a residual.");
+    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are countries or blocs of countries; Rest of world is a residual.");
   });
 
   it("leaves out a YoY it cannot compute — never a reason or a dash in its place", () => {
@@ -635,17 +635,17 @@ const ALL_UP = { US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27
 
 describe("Release 2: the Exports tile's breadth line", () => {
   it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the largest contributor", () => {
-    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 11 destinations compared \(3-month YoY\); largest contributing bloc EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 11 destinations compared \(3-month YoY\); largest contribution from the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
   });
 
   it("adds the largest contributor only when World rose more than 1% and every bloc is drawn", () => {
-    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contribution from the United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
     expect(breadthLine(realDemand({ US: 0.5 }))).toBe("Rose in 0 of 11 destinations compared (3-month YoY).");
   });
 
   it("gives Rest of world's pp in brackets when its bar is at least as long as the named bloc's — still naming the bloc", () => {
     expect(breadthLine(realDemand({ US: 1.2, ROW: 3.0 }))).toMatch(
-      /^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
+      /^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contribution from the United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
     );
   });
 

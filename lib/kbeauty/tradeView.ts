@@ -26,6 +26,7 @@ import {
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
+import { lettersBeyond, windowLetters } from "./tradeNotes";
 import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
@@ -332,6 +333,72 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     t12m: figure(s, periods, i, 12, measure),
     shift,
     pair: measure === "usd" ? pair : null,
+  };
+}
+
+// ─── Entry letters ──────────────────────────────────────────────────────────
+
+/** A lettered entry as a figure reads it: its letter and its month. */
+type Lettered = { letter: string; period: Period };
+
+/**
+ * The letters on the headline's figures (tradeNotes.windowLetters): each
+ * carries the entries in its window and, for a change, in its earlier window.
+ * `entries` are those on the series (tradeNotes.entriesOn). Where a change of
+ * the value's own window — its MoM, its YoY — is printed beside the value, the
+ * caller drops a letter the value already carries (lettersBeyond); a change
+ * over another window (the 3-month YoY, the year to date) keeps its own.
+ */
+export interface HeadlineMarks {
+  /** The month's value (and its tonnes). */
+  value: string[];
+  mom: string[];
+  yoy: string[];
+  yoy3: string[];
+  qtd: string[];
+  /** The year to date's and the trailing 12 months' values, and their YoYs. */
+  ytdValue: string[];
+  ytd: string[];
+  t12mValue: string[];
+  t12m: string[];
+}
+
+export function headlineMarks(h: Headline, entries: readonly Lettered[]): HeadlineMarks {
+  const w = (len: number, lag = 0) => windowLetters(entries, h.period, len, lag);
+  return {
+    value: w(1),
+    mom: w(1, 1),
+    yoy: w(1, 12),
+    yoy3: w(3, 12),
+    qtd: w(h.qtd.months, 12),
+    ytdValue: w(h.ytd.months),
+    ytd: w(h.ytd.months, 12),
+    t12mValue: w(12),
+    t12m: w(12, 12),
+  };
+}
+
+/**
+ * The letters on a chart point's figures, in its readout: the value (its own
+ * window); its period-on-period change and YoY by what the value does not
+ * already carry — the year after an entry's carries it on its YoY alone; the
+ * 3-month YoY, a window of its own, by every entry it holds.
+ */
+export interface PointMarks {
+  value: string[];
+  pop: string[];
+  yoy: string[];
+  yoy3: string[];
+}
+
+export function pointMarks(p: Pick<ChartPoint, "end" | "len">, periods: Period[], entries: readonly Lettered[]): PointMarks {
+  const end = periods[p.end];
+  const value = windowLetters(entries, end, p.len);
+  return {
+    value,
+    pop: lettersBeyond(windowLetters(entries, end, p.len, p.len), value),
+    yoy: lettersBeyond(windowLetters(entries, end, p.len, 12), value),
+    yoy3: windowLetters(entries, end, 3, 12),
   };
 }
 

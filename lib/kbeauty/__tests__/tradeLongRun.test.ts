@@ -55,7 +55,7 @@ import {
   type LongRunBasis,
   type LongRunNote,
 } from "../tradeLongRun";
-import { TRADE_NOTES } from "../tradeNotes";
+import { TRADE_NOTES, windowLetters } from "../tradeNotes";
 import { chartPoints } from "../tradeView";
 import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS } from "../tradeRegions";
@@ -447,6 +447,13 @@ describe("single-month entries", () => {
       { key: "2004", letter: "a", title: "x" },
       { key: "2010", letter: "b", title: "x" },
     ]);
+    // The chart letters each over the year holding it, and on the next year's YoY (tradeView.pointMarks).
+    const cn = notesFor(notes, "all", "total", "CN");
+    expect(windowLetters(cn, "2004-12", 12)).toEqual(["a"]);
+    expect(windowLetters(cn, "2005-12", 12)).toEqual([]);
+    expect(windowLetters(cn, "2005-12", 12, 12)).toEqual(["a"]);
+    expect(windowLetters(cn, "2010-12", 12)).toEqual(["b"]);
+    expect(windowLetters(cn, "2011-12", 12, 12)).toEqual(["b"]);
   });
 
   it("are worded from the cells: the month, its dollars per kilogram, and the rest of the year's range", () => {
@@ -726,7 +733,7 @@ describe("the long-run view's face", () => {
   it("tells the code changes and single-month entries of the open basis only, and leaves the published totals to the Reference", () => {
     expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
     // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
-    expect(code).toMatch(/const entries = notesFor\(notes, basisKey, "total", "WORLD"\);/);
+    expect(code).toMatch(/const entries = \[\.\.\.notesFor\(notes, basisKey, "total", "WORLD"\), \.\.\.ytdEntries\];/);
     expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
     // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
     expect(code).not.toMatch(/most often cited|AboutLink/);

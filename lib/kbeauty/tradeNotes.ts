@@ -1,4 +1,6 @@
-import type { Period } from "./tradePeriods";
+import { BASES, basisCodes, type BasisKey, type BucketKey } from "./tradeCodes";
+import { addMonths, type Period } from "./tradePeriods";
+import { membersAt, namedPartnersAt, regionByKey, type SeriesKey } from "./tradeRegions";
 
 /**
  * Single-month entries in the Korea Customs record that the long-run view
@@ -53,3 +55,135 @@ export const TRADE_NOTES: readonly TradeNote[] = [
     source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, 15101609 item × World); found in a research read of 5 Oct 2026, figures as the board stores them",
   },
 ];
+
+// ─── An entry inside Rest of world ──────────────────────────────────────────
+
+/**
+ * A single-month entry filed to a partner the board does not read on its own,
+ * so it sits inside Rest of world (World minus every named destination) and
+ * inside World. Declared as TRADE_NOTES are — the month, the partner, the
+ * lines, a letter and where it was found, never a number — and SHOWN AS
+ * PUBLISHED: never adjusted, never left out of a sum, never called an error.
+ *
+ * ITS WORDS ARE THE BOARD'S OWN CELLS. The board stores no figure for the
+ * partner, so the note prints Rest of world's: its value and dollars per
+ * kilogram under each line that month, against the range of the same line's
+ * dollars per kilogram over the ENTRY_PRIOR_MONTHS before
+ * (trade.ts `residualEntries`). Only where it was filed comes from the read
+ * that found it.
+ *
+ * DATA-CONDITIONAL. It is lettered only while the stored month still carries
+ * what was found: Rest of world's dollars per kilogram under one of its lines
+ * that month at least ENTRY_SIGNATURE times that line's median over the
+ * ENTRY_PRIOR_MONTHS before. If Korea Customs restates the month, the letter
+ * and the note go by themselves; nothing here needs deleting.
+ *
+ * Aug 2026 (c): the read of 11 Oct 2026 (data.go.kr 15100475, partner CA)
+ * found Canada's 3304991000 at $239/kg and its 3304999000 at $142/kg, against
+ * $29–36/kg and $14–36/kg in the eleven months before (a comment only: the
+ * board stores no Canada figure and prints none). On the
+ * stored cells (2026-10-11) Rest of world's 3304991000 stood at 2.25 times its
+ * median — no other month since 2003 passes 1.6 — and its 3304999000 at 1.45
+ * (a line whose Rest of world has passed 2 before, in 2003–2008): the
+ * signature is read on either line, and the note words both.
+ *
+ * WHERE IT IS LETTERED (tradeNotes.windowLetters, read by each view): every
+ * value or change whose window — or, for a change, whose earlier window —
+ * holds the month, on a series that holds the entry (entriesOn): World and
+ * Rest of world, in a bucket or total holding one of its lines. A count of
+ * destinations, a share card or a direction dot is not lettered; a mix view
+ * says once that its shares are of a World that holds it.
+ */
+export interface ResidualEntry {
+  id: string;
+  /** Neutral letter, after TRADE_NOTES' in date order. */
+  letter: string;
+  period: Period;
+  /** ISO-2 of the partner it was filed under — in no named destination. */
+  partner: string;
+  /** The partner's name: the board's regions do not name it. */
+  partnerName: string;
+  /** The customs lines it was filed under, each read on its own. */
+  lines: readonly string[];
+  /** Where it was found, as TradeNote.source. */
+  source: string;
+}
+
+export const RESIDUAL_ENTRIES: readonly ResidualEntry[] = [
+  {
+    id: "ca-2026-08-3304991000-3304999000",
+    letter: "c",
+    period: "2026-08",
+    partner: "CA",
+    partnerName: "Canada",
+    lines: ["3304991000", "3304999000"],
+    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, partner CA; 15101609 item × World); found in a read-only read of 11 Oct 2026, figures as the board stores them",
+  },
+];
+
+/** The months before the entry that its words and its signature read: the year to it. */
+export const ENTRY_PRIOR_MONTHS = 11;
+
+/** The signature: Rest of world's $/kg under one of the entry's lines, that month, at least this many times its median over the ENTRY_PRIOR_MONTHS before. */
+export const ENTRY_SIGNATURE = 2;
+
+/** An entry as a view reads it — computed on the server, only while it carries its signature. */
+export interface EntryMark {
+  id: string;
+  letter: string;
+  period: Period;
+  partner: string;
+  lines: string[];
+  /** Its words, from the cells: "Aug 2026: Rest of world under … ." */
+  text: string;
+  /** Where it was found (ResidualEntry.source), for a view's Method. */
+  source: string;
+}
+
+/**
+ * Whether an entry sits in a series: its lines include one of the entry's, and
+ * its destination holds the partner that month — World holds every partner,
+ * Rest of world every partner no named destination counts.
+ */
+export function entryLands(e: { partner: string; lines: readonly string[]; period: Period }, basis: BasisKey, bucket: BucketKey | "total", dest: SeriesKey): boolean {
+  const codes = bucket === "total" ? basisCodes(basis) : (BASES[basis].buckets.find((b) => b.key === bucket)?.codes ?? []);
+  if (!e.lines.some((l) => codes.includes(l))) return false;
+  if (dest === "WORLD") return true;
+  if (dest === "ROW") return !namedPartnersAt(e.period).includes(e.partner);
+  return membersAt(regionByKey(dest), e.period).includes(e.partner);
+}
+
+/** The entries in a series. */
+export function entriesOn<T extends { partner: string; lines: readonly string[]; period: Period }>(entries: readonly T[] | null | undefined, basis: BasisKey, bucket: BucketKey | "total", dest: SeriesKey): T[] {
+  return (entries ?? []).filter((e) => entryLands(e, basis, bucket, dest));
+}
+
+/**
+ * The letters of the entries a figure holds: those in the `len` months to
+ * `end` — and, for a change on `lag` months earlier, those in its earlier
+ * window too, which moves the change as much. Sorted, each once.
+ */
+export function windowLetters(entries: readonly { letter: string; period: Period }[], end: Period, len: number, lag = 0): string[] {
+  const inside = (to: Period) => {
+    const from = addMonths(to, -(len - 1));
+    return entries.filter((e) => e.period >= from && e.period <= to).map((e) => e.letter);
+  };
+  return [...new Set([...inside(end), ...(lag ? inside(addMonths(end, -lag)) : [])])].sort();
+}
+
+/** The letters in `xs` that `shown` does not already carry — a change printed beside its own value. */
+export function lettersBeyond(xs: readonly string[], shown: readonly string[]): string[] {
+  return xs.filter((x) => !shown.includes(x));
+}
+
+/**
+ * A letter in running text — "+43.3%[c]" — which the components draw as a
+ * superscript (EntryMarks.tsx `Marked`) and a tooltip reads as it is. Empty
+ * when there is none, so a sentence without an entry is unchanged.
+ */
+export function markText(letters: readonly string[] | null | undefined): string {
+  return letters?.length ? `[${letters.join(",")}]` : "";
+}
+
+/** markText's marks, captured: splitting a sentence on it leaves the letters at the odd indices. */
+export const MARK_SPLIT = /\[([a-z](?:,[a-z])*)\]/;
