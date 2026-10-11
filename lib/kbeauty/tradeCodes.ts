@@ -363,6 +363,22 @@ export function basisCodes(basis: BasisKey): string[] {
 }
 
 /**
+ * The first month a comparison's earlier window may start in, for a series
+ * that changes definition at `at`: January of the split's settledYear where
+ * exporters took years to move — "2022-01" for the Oct 2019 sheet-mask line —
+ * otherwise `at` itself (a membership change, the 2002 skin-wash line). The
+ * Monthly fold (trade.ts `compare`) withholds a change whose earlier window
+ * starts before it and whose window reaches `at`, the rule the long run reads
+ * by the year (tradeLongRun.settledYearOf): a reclassification exporters were
+ * still moving to is never read as a change in the market.
+ */
+export function settledFrom(at: Period): Period {
+  const year = CODE_SPLITS.find((x) => x.period === at)?.settledYear;
+  const from = year != null ? `${year}-01` : at;
+  return from > at ? from : at;
+}
+
+/**
  * Periods at which `codes` changes definition: a split where the set holds
  * exactly one side. A comparison that spans one of these is not like-for-like.
  */

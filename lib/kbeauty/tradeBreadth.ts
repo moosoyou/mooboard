@@ -187,8 +187,9 @@ export function latestBreadth(series: BreadthMonth[]): BreadthMonth | null {
 
 /**
  * The count chart's months: from the first month with a reading (Sheet masks'
- * first comparable month is Dec 2020, after the Oct 2019 code split), so a
- * category never opens on a run of gaps.
+ * first comparable month is Mar 2023, the first whose year-earlier window
+ * starts on the settled line after the Oct 2019 code split), so a category
+ * never opens on a run of gaps.
  */
 export function breadthChartMonths(series: BreadthMonth[]): BreadthMonth[] {
   const first = series.findIndex(hasBreadthReading);

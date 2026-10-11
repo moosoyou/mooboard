@@ -135,7 +135,7 @@ describe("complete years only", () => {
     expect(yearValue(t, PERIODS, 2002).why).toBeNull();
   });
 
-  it("omits Other cosmetics' 2019 — the definition changes inside it — and its YoY for 2019 and 2020, keeping 2018 and 2020", () => {
+  it("omits Other cosmetics' 2019 — the definition changes inside it — and its YoY until the base year is on the settled line (2022), keeping 2018 and 2020", () => {
     const o = basisAll().world.other!;
     expect(yearValue(o, PERIODS, 2019)).toEqual({ year: 2019, value: null, why: "break", at: "2019-10" });
     expect(yearValue(o, PERIODS, 2018).value).not.toBeNull();
@@ -143,8 +143,11 @@ describe("complete years only", () => {
     const yoy = (y: number) => compare(o, PERIODS, PERIODS.indexOf(`${y}-12`), 12, 12);
     expect(yoy(2019).broken).toBe(true);
     expect(yoy(2020).broken).toBe(true);
-    expect(yoy(2021).broken).toBe(false);
-    expect(yoy(2021).pct).toBeCloseTo(0.1, 12);
+    // 2021 on 2020 and 2022 on 2021: both years on the new line, but exporters were still moving to it (the growth table's "settling").
+    expect(yoy(2021).broken).toBe(true);
+    expect(yoy(2022).broken).toBe(true);
+    expect(yoy(2023).broken).toBe(false);
+    expect(yoy(2023).pct).toBeCloseTo(0.1, 12);
   });
 
   it("starts Sheet masks in 2020, its first complete year", () => {

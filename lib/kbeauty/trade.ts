@@ -7,6 +7,7 @@ import {
   definitionBreaks,
   lineExists,
   lineOf,
+  settledFrom,
   type BasisKey,
   type BucketKey,
 } from "./tradeCodes";
@@ -251,7 +252,7 @@ export interface CellSeries {
   settled?: Record<number, number | null>;
   notes?: Record<number, string>;
   undefinedBefore?: Period;
-  /** Months at which the series' definition changes; a comparison across one is withheld. */
+  /** Months at which the series' definition changes; a comparison across one — or whose earlier window starts before it settled (tradeCodes.settledFrom) — is withheld. */
   breaks?: Period[];
   /**
    * Sparse: dollars inside `value[i]` shipped with NO weight reported — member
@@ -840,8 +841,19 @@ export interface Comparison {
   pct: number | null;
   /** The prior base averages under SMALL_BASE_USD a month — value shown, % withheld. */
   smallBase: boolean;
-  /** The two windows straddle a definition change — % withheld. */
+  /** The two windows straddle a definition change, or the earlier one starts before it settled — % withheld. */
   broken: boolean;
+}
+
+/**
+ * Whether a change whose earlier window starts at `from` and whose window ends
+ * at `to` crosses one of the series' definition changes before it settled:
+ * the earlier window starts before the change's settled month (settledFrom —
+ * Jan 2022 for a series holding one side of the Oct 2019 sheet-mask split,
+ * the change itself otherwise) and the window reaches the change.
+ */
+function unsettled(s: CellSeries, from: Period, to: Period): boolean {
+  return !!s.breaks?.some((b) => from < settledFrom(b) && b <= to);
 }
 
 /** The window of `len` months ending at `end` against the same window `lag` months earlier. */
@@ -850,7 +862,7 @@ export function compare(s: CellSeries, periods: Period[], end: number, len: numb
   const prior = windowSum(s, end - lag, len);
   const out: Comparison = { value: cur.value, prior: prior.value, pct: null, smallBase: false, broken: false };
   const priorStart = end - lag - len + 1;
-  if (priorStart >= 0 && s.breaks?.some((b) => periods[priorStart] < b && b <= periods[end])) {
+  if (priorStart >= 0 && unsettled(s, periods[priorStart], periods[end])) {
     out.broken = true;
     return out;
   }
@@ -908,7 +920,7 @@ function partRead(s: CellSeries, i: number): boolean {
 /** A one-month YoY of `cur` on `prior`, under compare's guards (definition break, small base). */
 function yoyOf(s: CellSeries, periods: Period[], i: number, cur: number | null, prior: number | null): number | null {
   if (cur == null || prior == null || i - 12 < 0) return null;
-  if (s.breaks?.some((b) => periods[i - 12] < b && b <= periods[i])) return null;
+  if (unsettled(s, periods[i - 12], periods[i])) return null;
   if (prior < SMALL_BASE_USD) return null;
   return cur / prior - 1;
 }

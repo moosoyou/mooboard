@@ -60,7 +60,7 @@ export type Why = "small_base" | "break" | "no_prior" | "unread" | "no_weight" |
  */
 export const WHY_TEXT: Record<Why, string> = {
   small_base: "small base — the prior period averages under $1mn a month, so no % is shown",
-  break: "not comparable — the series' definition changes between the two periods",
+  break: "not comparable — the series' definition changes between the two periods, or had not settled by the earlier one",
   no_prior: "no prior-year figure on the axis",
   unread: "not every member was read for one of the two periods",
   no_weight: "no weight reported, so no unit value",

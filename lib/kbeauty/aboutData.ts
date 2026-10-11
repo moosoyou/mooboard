@@ -13,7 +13,7 @@ import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
+import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf, settledFrom } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
@@ -140,9 +140,12 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     const buckets = [
       ...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label))),
     ];
-    const first = addMonths(split.period, BREADTH_WINDOW - 1 + 12);
+    // A split exporters took years to move to is compared only once the earlier window starts on the settled line (settledFrom).
+    const settled = settledFrom(split.period);
+    const first = addMonths(settled, BREADTH_WINDOW - 1 + 12);
+    const change = settled > split.period ? `a change spanning it, or one whose earlier window starts before ${monthLabel(settled)}, while exporters were still moving to the new line,` : "a change spanning it";
     out.push(
-      `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): a change spanning it is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
+      `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): ${change} is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
     );
   }
   out.push(

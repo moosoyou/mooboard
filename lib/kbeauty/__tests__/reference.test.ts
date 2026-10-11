@@ -461,7 +461,10 @@ describe("About the data", () => {
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
     // A split names every basis' bucket that holds one side of it, each once.
     expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
-    expect(all).toContain("got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and");
+    // The Monthly view compares a series holding one side of the sheet-mask split only once the move had settled, as the long run does.
+    expect(all).toContain(
+      "got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it, or one whose earlier window starts before Jan 2022, while exporters were still moving to the new line, is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Feb 2023.",
+    );
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");

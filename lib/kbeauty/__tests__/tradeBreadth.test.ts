@@ -168,7 +168,7 @@ describe("the count over time", () => {
     expect(periodRange("2016-09", "2026-08")[14]).toBe("2017-11");
   });
 
-  it("starts the chart at the first month with a reading (Sheet masks: Dec 2020, after the Oct 2019 split)", () => {
+  it("starts the chart at the first month with a reading (Sheet masks: Mar 2023, once the Oct 2019 split had settled)", () => {
     // A definition change in Mar 2025: the windows to Mar and Apr 2026 reach back across it, so the first reading is May 2026.
     const s = breadthSeries(handCube({}, { WORLD: (x) => ({ ...x, breaks: ["2025-03"] }) }), PERIODS);
     expect(s[0].period).toBe("2026-03");
@@ -365,18 +365,23 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
     expect(us.missing).toEqual([0, 1]);
   });
 
-  it("withholds sheet masks across the 2019-10 code split, and reads them once both windows are on the new line", () => {
-    const cells = syntheticCells("2018-01", "2021-09", { month: {} });
-    const p = buildTradePayload({ cells, runs: [], now: new Date("2021-10-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2018-01" });
+  it("withholds sheet masks across the 2019-10 code split until both windows start on the settled line (Jan 2022), and reads them from then", () => {
+    const cells = syntheticCells("2018-01", "2023-12", { month: {} });
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2024-01-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2018-01" });
     const at = (x: Period) => p.periods.indexOf(x);
-    const before = unitValueSplit(p.bases.all, p.periods, at("2021-08"), 12, "sheet_masks").rows[0];
-    expect(before.why).toBe("break");
-    const after = unitValueSplit(p.bases.all, p.periods, at("2021-09"), 12, "sheet_masks").rows[0];
+    // Both 12-month windows on the new line, but the earlier one starts before exporters had finished moving to it.
+    expect(unitValueSplit(p.bases.all, p.periods, at("2021-09"), 12, "sheet_masks").rows[0].why).toBe("break");
+    expect(unitValueSplit(p.bases.all, p.periods, at("2023-11"), 12, "sheet_masks").rows[0].why).toBe("break");
+    const after = unitValueSplit(p.bases.all, p.periods, at("2023-12"), 12, "sheet_masks").rows[0];
     expect(after.why).toBeNull();
     expect(identityHolds(after)).toBe(true);
-    // The 3-month window reads from 2020-12 (Oct–Dec 2020 against Oct–Dec 2019).
-    expect(unitValueSplit(p.bases.all, p.periods, at("2020-11"), 3, "sheet_masks").rows[0].why).toBe("break");
-    expect(unitValueSplit(p.bases.all, p.periods, at("2020-12"), 3, "sheet_masks").rows[0].why).toBeNull();
+    // The 3-month window reads from 2023-03 (Jan–Mar 2023 against Jan–Mar 2022).
+    expect(unitValueSplit(p.bases.all, p.periods, at("2020-12"), 3, "sheet_masks").rows[0].why).toBe("break");
+    expect(unitValueSplit(p.bases.all, p.periods, at("2023-02"), 3, "sheet_masks").rows[0].why).toBe("break");
+    expect(unitValueSplit(p.bases.all, p.periods, at("2023-03"), 3, "sheet_masks").rows[0].why).toBeNull();
+    // The breadth count for Sheet masks starts there too; the total (both sides of the split) is unaffected.
+    expect(breadthChartMonths(breadthSeries(p.bases.all, p.periods, "sheet_masks"))[0].period).toBe("2023-03");
+    expect(breadthChartMonths(breadthSeries(p.bases.all, p.periods, "total"))[0].period).toBe("2019-03");
   });
 
   it("reads unit value only in buckets of at most two customs lines (the tab-wide $ per kg mode is gone)", () => {
