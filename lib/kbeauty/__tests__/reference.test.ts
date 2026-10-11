@@ -799,6 +799,8 @@ describe("the map's dates name every change", () => {
     expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-11"]);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; ${x.what} on ${x.on}`);
+    // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
+    for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
     expect(drawer).toMatch(/\{lastChange && <> · last change \{lastChange\.on\}<\/>\}/);
     expect(drawer).toMatch(/UNIVERSE_CHANGES\.map\(\(x\) => ` \$\{x\.on\}: \$\{x\.what\}\.`\)/);

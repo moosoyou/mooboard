@@ -56,7 +56,7 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and the names the matcher never matches" },
-  { on: "2026-10-11", what: "channel notes give only the reason for each label, never a shelf fact; Boosters' channel left unassessed" },
+  { on: "2026-10-11", what: "each channel note cut to the reason for its label, and Boosters' channel left unassessed" },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
