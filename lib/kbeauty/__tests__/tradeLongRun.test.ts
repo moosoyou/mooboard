@@ -32,6 +32,8 @@ import {
   largestByYear,
   lastFlipYear,
   ledeLines,
+  smallBaseText,
+  smallBaseYears,
   lineName,
   longRunEnd,
   longRunHeader,
@@ -696,6 +698,15 @@ describe("the span the switch and the header claim — from the payload, never t
     expect(devicesView(today, 2017)!.periods[0]).toBe("2017-01");
     expect(devicesView(loaded, 2002)!.first).toBe(2007);
     expect(devicesView(loaded, 2002)!.series.value).toHaveLength(devicesView(loaded, 2002)!.periods.length);
+  });
+
+  it("lists a YoY left empty for a small base once, in the Method's words — the device line's 2008 and 2009", () => {
+    // $0.8mn a month in 2007 and 2008, $1.2mn from 2009: the 2008 and 2009 YoYs stand on a base under $12mn a year.
+    const P = periodRange("2007-01", "2025-12");
+    const dev = series((p) => (yr(p) <= 2008 ? 0.8e6 : 1.2e6), { undefinedBefore: "2007-01" }, P);
+    expect(smallBaseYears(dev, P)).toEqual([2008, 2009]);
+    expect(smallBaseText("Home beauty devices", dev, P)).toBe("YoY 2008–2009, Home beauty devices: left empty — the year before is under $12mn, too small a base for a rate.");
+    expect(smallBaseText("World", series((p) => M(yr(p)), {}, P), P)).toBeNull();
   });
 });
 

@@ -872,6 +872,16 @@ export function smallBaseYears(s: CellSeries, periods: Period[]): number[] {
 }
 
 /**
+ * smallBaseYears in the Method's "Not drawn" list, worded as omissions()
+ * words a growth cell: "YoY 2008–2009, Home beauty devices: left empty — the
+ * year before is under $12mn, too small a base for a rate." Null when none.
+ */
+export function smallBaseText(label: string, s: CellSeries, periods: Period[]): string | null {
+  const ys = smallBaseYears(s, periods);
+  return ys.length ? `YoY ${yearRunsText(ys)}, ${label}: left empty — the year before is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate.` : null;
+}
+
+/**
  * The entries whose year the view draws — on a bank whose run starts in 2017,
  * the Dec 2004 and Dec 2010 entries are not listed under charts that do not
  * reach them.
