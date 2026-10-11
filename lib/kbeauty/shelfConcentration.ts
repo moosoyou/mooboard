@@ -96,7 +96,7 @@ export interface LaneConcentration {
     /** Who held the most over the prior window, when that was a different owner. */
     previousTop?: { id: string; name: string };
   };
-  /** Market-wide turnover dates inside either window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  /** Market-wide turnover dates the two windows span (history.ts `spansTurnover`): the change is labelled, never adjusted. */
   turnovers: string[];
   incumbency: {
     /** `too_new` until the lane has INCUMBENCY_MIN_SPAN days since collection began. */

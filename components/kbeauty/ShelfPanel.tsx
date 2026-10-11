@@ -7,6 +7,9 @@ import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
+import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
+import { turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
@@ -117,7 +120,9 @@ export function capturedHeader(latest: Record<string, ShelfCapture>): string {
  *
  * Arithmetic only: counts, directions, magnitudes, and the ticker that carries
  * them. Renders nothing when nothing moved — a quiet day should look quiet,
- * not be dressed up with a manufactured headline.
+ * not be dressed up with a manufactured headline. When the pair spans a
+ * market-wide turnover (the root ladder's history, `brandsTurnovers` — the
+ * Overview's Brands tile reads the same pair), one clause says so.
  */
 function ShelfLedeBar({
   latest,
@@ -128,12 +133,14 @@ function ShelfLedeBar({
   prior?: Record<string, ShelfCapture>;
   state: { isPending: boolean; isError: boolean };
 }) {
+  const history = useShelfHistory(SHELF_NODE);
   // Loading or failed: no lede (the view below says the ladders could not be loaded).
   if (state.isPending || state.isError) return null;
   if (!latest) return null;
   const pair = poolablePair(latest, prior);
   const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
+  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, history.data?.marketEvents) }], 1, "the pair");
   const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
@@ -183,6 +190,7 @@ function ShelfLedeBar({
             · biggest single climb <b className="num text-up">▲{lede.top.bestClimb}</b>
           </span>
         )}
+        {turnover && <span className="text-text-faint"> · {turnover}</span>}
       </p>
       {lede.runnersUp.length > 0 && (
         <p className="mt-0.5 text-label text-text-faint">

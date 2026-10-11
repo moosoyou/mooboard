@@ -379,14 +379,16 @@ describe("About the data", () => {
     expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
   });
 
-  it("states the market-wide turnover rule once: what one is, that readings spanning one are labelled, and that nothing is left out or adjusted", () => {
+  it("states the market-wide turnover rule once: what one is, which readings are labelled, the limit of a label by date, and that nothing is left out or adjusted", () => {
     const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
     expect(everywhere.filter((t) => t === MARKET_WIDE_TURNOVER_RULE)).toHaveLength(1);
     expect(ABOUT_THE_DATA.find((s) => s.id === "amazon")!.leavesOut).toContain(MARKET_WIDE_TURNOVER_RULE);
     expect(MARKET_WIDE_TURNOVER_RULE).toBe(
-      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) had more than 25% of a ladder's listings change since the same previous read, as during a store-wide sale. " +
+      "A market-wide turnover is a read on which, in at least 3 of the 5 Western markets (US, UK, DE, FR and ES), more than 25% of the listings on the same previous read of a ladder had left its top 100, as during a store-wide sale. " +
         "Nothing is left out or adjusted for it: the moves are shown as recorded, no run is cut and no change is withheld. " +
-        "Each is dated on its own card in Shelf · History. Every reading that compares windows of reads — and the Brands tile's pair of days — says so when a window covers that date, in any Western market, whether or not that market was read that day; " +
+        "Each is dated on its own card in Shelf · History. " +
+        "A reading says so when that date falls within the days it compares — from the first day of its earlier window to the last day of its later one, or, for a pair of days (the Shelf lede, the Brands tile), after the first day and by the second — in any Western market, whether or not that market was read that day. " +
+        "How long a sale lasts is not inferred: a reading whose days all fall after a turnover is not labelled, even while the ladders have not changed back; a change back is labelled only when it is itself a market-wide turnover. " +
         "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by it, and is read by its own turnover.",
     );
     // The rule is the only place it is stated: no second wording, and no sale named by its brand.

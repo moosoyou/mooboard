@@ -102,7 +102,7 @@ export interface LaneRead {
   meanSlots: number | null;
   prior: { from: string; to: string; days: number; share: number | null; meanSlots: number | null } | null;
   change: LaneChange;
-  /** Market-wide turnover dates inside the window or the 30 days before (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  /** Market-wide turnover dates from the start of the 30 days before to the end of the window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
   turnovers: string[];
   listings: number;
   durable: number;

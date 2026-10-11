@@ -34,8 +34,8 @@ import type { Expression } from "./types";
  *     of every Western Beauty top 100 overnight (the normal day is 5–12%, and
  *     no Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
  *     Such a day cuts no run and withholds no comparison; it is recorded once
- *     in `marketEvents` instead, and every reading whose windows cover its
- *     date says so (`spansTurnover`) — labelled, never left out or adjusted.
+ *     in `marketEvents` instead, and every reading that spans its date says
+ *     so (`spansTurnover`) — labelled, never left out or adjusted.
  *     This is the fold's only cross-market step
  *     (`separateMarketEvents`), and it reads "the same day" exactly as the
  *     Shelf does (`marketWideGroups`): each market's calendar and turnover
@@ -120,23 +120,33 @@ export interface DateSpan {
 }
 
 /**
- * The market-wide turnover dates (rule 2) that fall inside a reading's
- * windows, for one market — the one test behind every label on the board
- * that says a reading spans one. Nothing is left out or adjusted: the label
- * is all there is.
+ * The market-wide turnover dates (rule 2) a reading spans, for one market —
+ * the one test behind every label on the board that says so. Nothing is left
+ * out or adjusted: the label is all there is.
  *
- * BY DATE ONLY. A turnover is dated by the read it lands on, and a window that
- * covers that date is labelled for any Western market of the ladder
+ * A reading spans a turnover when its date falls anywhere from the first day
+ * of its earliest window to the last day of its latest — inside a window, or
+ * in the gap between two (the 30-day change compares 7 days before a sale
+ * with 7 days after it, with the sale between them). This is how a reshuffle
+ * between two windows withholds a change (`shelfWindows`), read as a label.
+ *
+ * BY DATE ONLY. A turnover is dated by the read it lands on, and a reading
+ * that spans that date is labelled for any Western market of the ladder
  * (SALE_QUORUM_MARKETS) — whether or not that market turned over with the
  * others, or was read that day at all. How long a sale lasted is never
- * inferred: a turnover when the ladders change back, if detected, is simply
- * another date. Japan, outside the quorum, is never labelled. `events` may be
- * missing (a payload cached before it existed): then nothing is labelled.
+ * inferred: a reading whose days all fall after a turnover is not labelled,
+ * whether or not the ladders have changed back, and a turnover when they do
+ * change back, if detected, is simply another date. Japan, outside the
+ * quorum, is never labelled. `events` may be missing (a payload cached
+ * before it existed): then nothing is labelled.
  */
 export function spansTurnover(windows: readonly DateSpan[], events: readonly MarketEvent[] | null | undefined, market: string): string[] {
   if (!events?.length || !(SALE_QUORUM_MARKETS as readonly string[]).includes(market)) return [];
-  const hit = events.map((e) => e.date).filter((d) => windows.some((w) => !!w.from && w.from <= d && d <= w.to));
-  return [...new Set(hit)].sort();
+  const ws = windows.filter((w) => !!w.from && !!w.to);
+  if (!ws.length) return [];
+  const from = ws.map((w) => w.from).sort()[0];
+  const to = ws.map((w) => w.to).sort().at(-1)!;
+  return [...new Set(events.map((e) => e.date).filter((d) => from <= d && d <= to))].sort();
 }
 
 /** The two windows a 7-vs-7 reading compares (`compareWindows`, the History strips): the 7 observed days before the last 7, and the last 7. None under 14. */
@@ -289,7 +299,7 @@ export interface ShelfHistory {
   markets: string[];
   calendar: Record<string, MarketCalendar>;
   /** Market-wide sale days on this ladder, ascending by date — see rule 2.
-   *  Readings whose windows cover one are labelled (`spansTurnover`). */
+   *  Readings that span one are labelled (`spansTurnover`). */
   marketEvents: MarketEvent[];
   backdrop: Record<string, BackdropDay[]>;
   owners: OwnerHistory[];

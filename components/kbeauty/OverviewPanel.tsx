@@ -42,6 +42,7 @@ import {
   companiesText,
   crossExportsFact,
   crossShelfFacts,
+  crossShelfTurnoverSentence,
   demandText,
   exportsChangeLines,
   ownerChangeLines,
@@ -97,7 +98,7 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  *    template (lib/kbeauty/overviewText.ts — never generated text), always
  *    with its limit. Each links to the tab or view it summarises.
  *  · EXPORTS AND THE AMAZON SHELF, BY MARKET: two facts per market, only
- *    where both are complete, each with its own months and colour — exports'
+ *    where both are complete, each with its own dates and colour — exports'
  *    3-month YoY and the 30-day change in Amazon K-brand slots. No verdict
  *    joins them: a monthly series with a fortnight's lag and a daily ladder do
  *    not describe the same weeks. (Self-contained: the section and its one
@@ -154,7 +155,9 @@ export function OverviewPanel({
   const companiesRa = companies ? companiesText(companies) : null;
   const demandRa = demand ? demandText(demand) : null;
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
-  const brandsRa = brands ? brandsText(brands, brandsTurnovers(brands, history.data?.marketEvents)) : null;
+  // The Brands tile's pair, and What changed's line for the same pair, carry one label when it spans a market-wide turnover.
+  const brandsSpans = brands ? brandsTurnovers(brands, history.data?.marketEvents) : [];
+  const brandsRa = brands ? brandsText(brands, brandsSpans) : null;
   const stocksRa = stocks ? stocksText(stocks) : null;
   const rows = useMemo(
     () => crossCheck(tradeData && demand ? { cube: tradeData.bases.all, periods: tradeData.periods, end: demand.lede.world.index } : null, markets),
@@ -329,7 +332,7 @@ export function OverviewPanel({
                   ...breadthChangeLines(demand, visit.window.prevSnap),
                   ...shelfChangeLines(history.data ?? null, visit.window.since),
                   ...ownerChangeLines(history.data ?? null, visit.window.since),
-                  ...brandsChangeLines(brands, visit.window.since),
+                  ...brandsChangeLines(brands, visit.window.since, brandsSpans),
                   ...stocksChangeLines(eq.data ?? null, visit.window.since),
                   ...companiesChangeLines(compData, visit.window.prevSnap),
                 ]
@@ -599,15 +602,16 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const n = r.now;
   const c = r.change;
   // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
-  // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; the tooltip repeats it.
-  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }]);
+  // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; each tooltip repeats it.
+  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }], 1, "this change");
+  const also = turnover ? `; ${turnover}` : "";
   const change =
     c.delta != null ? (
-      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier${turnover ? `; ${turnover}` : ""}`}>
+      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier${also}`}>
         {slots(c.delta)}
       </span>
     ) : c.why === "owner_changed" ? (
-      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
+      <span className="text-micro text-text-faint" title={c.detail ? `${c.detail}${also}` : turnover ?? undefined}>
         was {c.previous?.name}
       </span>
     ) : null;
@@ -636,7 +640,7 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const c = m.change;
   if (c.delta == null) return null;
   const dir = shelfDirection(c.delta)!;
-  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }]);
+  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }], 1, "this change");
   return (
     <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
@@ -882,7 +886,7 @@ function ChangesTile({
 /**
  * Rows only where both facts are complete (overview.crossCheck); while either
  * feed is still loading, the rows are not drawn. With no complete row the
- * section is left out (the caller). Each fact carries its own months and its
+ * section is left out (the caller). Each fact carries its own dates and its
  * own up/down/flat colour; nothing joins the two.
  */
 function ExportsAndShelf({
@@ -895,6 +899,8 @@ function ExportsAndShelf({
   /** The lines of the feeds that did not load: the rows need both. */
   failed: string[];
 }) {
+  // One clause under the rows for every Amazon change that spans a market-wide turnover, the date named once.
+  const turnover = crossShelfTurnoverSentence(rows);
   return (
     <section className="border-t border-border px-4 pb-5 pt-4">
       <header className="mb-2">
@@ -913,17 +919,20 @@ function ExportsAndShelf({
           ))}
         </div>
       ) : (
-        <dl className="divide-y divide-border/60 border-y border-border/60">
-          {rows.map((r) => (
-            <div key={r.def.key} className="grid gap-x-4 gap-y-0.5 py-1.5 text-data md:grid-cols-[10rem_1fr]">
-              <dt className="font-semibold text-text">{r.def.label}</dt>
-              <dd className="space-y-0.5">
-                <ExportsFact r={r} />
-                <ShelfFacts r={r} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <dl className="divide-y divide-border/60 border-y border-border/60">
+            {rows.map((r) => (
+              <div key={r.def.key} className="grid gap-x-4 gap-y-0.5 py-1.5 text-data md:grid-cols-[10rem_1fr]">
+                <dt className="font-semibold text-text">{r.def.label}</dt>
+                <dd className="space-y-0.5">
+                  <ExportsFact r={r} />
+                  <ShelfFacts r={r} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {turnover && <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">{turnover}</p>}
+        </>
       )}
 
       <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
@@ -955,7 +964,6 @@ function ShelfFacts({ r }: { r: CrossRow }) {
               <span className={`num font-semibold ${MOVEMENT_TONE[v.direction].text}`}>{v.value}</span>
             </span>
           ))}
-          {f.note && <span className="text-text-faint"> ({f.note})</span>}
         </p>
       ))}
     </>

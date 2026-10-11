@@ -413,7 +413,7 @@ describe("the exports-and-shelf rows' words", () => {
   });
 
   it("states an Amazon fact with its own 7 days", () => {
-    expect(crossShelfFacts(row({}))).toEqual([{ label: "Amazon US K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "US", name: null, value: "−1.3", direction: "down" }], note: null }]);
+    expect(crossShelfFacts(row({}))).toEqual([{ label: "Amazon US K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "US", name: null, value: "−1.3", direction: "down" }] }]);
   });
 
   it("names each market of a several-market row, and splits it where the markets' days differ", () => {
@@ -428,9 +428,8 @@ describe("the exports-and-shelf rows' words", () => {
           { market: "DE", name: "Germany", value: "+1.1", direction: "up" },
           { market: "FR", name: "France", value: "+0.7", direction: "flat" },
         ],
-        note: null,
       },
-      { label: "Amazon K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "ES", name: "Spain", value: "+0.5", direction: "flat" }], note: null },
+      { label: "Amazon K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "ES", name: "Spain", value: "+0.5", direction: "flat" }] },
     ]);
   });
 

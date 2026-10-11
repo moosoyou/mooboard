@@ -3,7 +3,7 @@ import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, spansTurnover, type ShelfHistory } from "./history";
-import { turnoverText } from "./historyText";
+import { turnoverSentence, turnoverText } from "./historyText";
 import {
   FLAT_SLOTS,
   addDays,
@@ -61,9 +61,10 @@ import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortM
  *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
  *    flat bands, the 0.0pp split), read from the constants that decide them,
  *    so a reader can check the sentence against the numbers beside it.
- *  · A shelf reading whose windows (or pair of days) cover a market-wide
- *    turnover says so in one clause (historyText.turnoverText), the date named
- *    once; the number itself is unchanged.
+ *  · A shelf reading that spans a market-wide turnover (history.ts
+ *    `spansTurnover`) says so in one clause per section
+ *    (historyText.turnoverText), the date named once; the number itself is
+ *    unchanged.
  */
 
 export interface ReadsAs {
@@ -177,7 +178,20 @@ export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): 
   const r = shelfTextCore(markets);
   if (!r) return null;
   const clause = owners ? topOwnerClause(owners) : null;
-  return clause ? { text: `${r.text} ${clause}.`, limit: r.limit } : r;
+  return { text: [r.text, clause && `${clause}.`, shelfTurnoverSentence(markets, owners)].filter(Boolean).join(" "), limit: r.limit };
+}
+
+/**
+ * The Shelf tile's one turnover sentence, closing its Reads-as line: over
+ * every market whose 30-day change is shown — the count's (the 30-day column)
+ * or the top owner's (its change, or "was …") — which read the same two
+ * windows, so one clause covers both, the date named once
+ * (historyText.turnoverText).
+ */
+export function shelfTurnoverSentence(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): string | null {
+  const ownerShown = new Set((owners ?? []).filter((r) => r.now && (r.change.delta != null || r.change.why === "owner_changed")).map((r) => r.market));
+  const shown = markets.filter((m) => (m.latest && m.change.delta != null) || ownerShown.has(m.market));
+  return turnoverSentence(shown.map((m) => ({ who: m.label, dates: m.turnovers ?? [] })), shown.length, "the 30-day changes");
 }
 
 function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
@@ -205,9 +219,7 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   if (rose.length) parts.push(`rose in ${names(rose)}`);
   if (fell.length) parts.push(`fell in ${names(fell)}`);
   if (flat.length) parts.push(`moved less than ${FLAT_SLOTS} slot in ${names(flat)}`);
-  // One clause for every change stated, in the markets' order, the date named once (historyText.turnoverText).
-  const turnover = turnoverText(read.filter((m) => d(m) != null).map((m) => ({ who: m.label, dates: m.turnovers ?? [] })));
-  if (parts.length) text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}${turnover ? `; ${turnover}` : ""}.`;
+  if (parts.length) text += ` Over ${SHELF_LOOKBACK_DAYS} days (${SHELF_WINDOW_DAYS}-day means) the count ${andList(parts)}.`;
   return { text, limit };
 }
 
@@ -222,8 +234,8 @@ export function pairText(b: Pick<BrandsRead, "latestDate" | "priorDate">): strin
 /** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). `turnovers`: the market-wide turnovers the pair spans (`brandsTurnovers`), said in one closing sentence. */
 export function brandsText(b: BrandsRead, turnovers: readonly string[] = []): ReadsAs | null {
   const r = brandsTextCore(b);
-  const t = turnoverText([{ who: "", dates: turnovers }], 1, "the pair");
-  return r && t ? { text: `${r.text} ${t.charAt(0).toUpperCase()}${t.slice(1)}.`, limit: r.limit } : r;
+  const t = turnoverSentence([{ who: "", dates: turnovers }], 1, "the pair");
+  return r && t ? { text: `${r.text} ${t}`, limit: r.limit } : r;
 }
 
 function brandsTextCore(b: BrandsRead): ReadsAs | null {
@@ -317,7 +329,7 @@ function odmClause(cmp: CompanyGroupEntry[]): string {
 
 /** The section's one line: what the two facts are, and that neither is read against the other. */
 export const EXPORTS_SHELF_LEDE =
-  "Two facts per market, each with its own months: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and mapped Korean brands' slots in its Amazon Beauty top 100 (read daily). The two windows differ in length and timing, and neither is read against the other.";
+  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and mapped Korean brands' slots in its Amazon Beauty top 100 (read daily). The two windows differ in length and timing, and neither is read against the other.";
 
 /** "Jun–Aug 2026", "Nov 2025–Jan 2026" — three months to `end`. */
 function threeMonths(end: Period): string {
@@ -335,8 +347,6 @@ export interface CrossShelfFact {
   label: string;
   /** Each market's change; `name` only on a row of several markets. */
   values: { market: string; name: string | null; value: string; direction: Direction }[];
-  /** "the windows span the market-wide turnover of 8 Oct" when they do; printed after the values. */
-  note: string | null;
 }
 
 /**
@@ -354,9 +364,14 @@ export function crossShelfFacts(row: CrossRow): CrossShelfFact[] {
     return {
       label: `${who} K-brand slots, ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(cs[0].date)} vs ${SHELF_LOOKBACK_DAYS} days earlier`,
       values: cs.map((c) => ({ market: c.market, name: one ? null : c.label, value: slots(c.delta), direction: c.direction })),
-      note: turnoverText(cs.map((c) => ({ who: c.label, dates: c.turnovers ?? [] }))),
     };
   });
+}
+
+/** The section's one turnover sentence, under its rows: every Amazon change shown, the date named once (historyText.turnoverText). */
+export function crossShelfTurnoverSentence(rows: CrossRow[]): string | null {
+  const cells = rows.flatMap((r) => r.shelf);
+  return turnoverSentence(cells.map((c) => ({ who: c.label, dates: c.turnovers ?? [] })), cells.length, "the Amazon changes");
 }
 
 // ─── What changed since you last looked ─────────────────────────────────────
@@ -407,11 +422,14 @@ export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): Chan
   return [{ source: "shelf", text: `Amazon: ${upTo}${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}.` }];
 }
 
-export function brandsChangeLines(b: BrandsRead | null, sinceIso: string): ChangeLine[] {
+/** The Brands tile's pair, as one line; `turnovers` as for `brandsText` (the same pair, so the same clause). */
+export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnovers: readonly string[] = []): ChangeLine[] {
   if (!b || b.baseline || !b.latestDate || b.latestDate <= shelfSeenThrough(sinceIso)) return [];
   const pair = pairText(b)!;
-  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved.` }];
-  return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}.` }];
+  const t = turnoverText([{ who: "", dates: turnovers }], 1, "the pair");
+  const label = t ? `; ${t}` : "";
+  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved${label}.` }];
+  return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}${label}.` }];
 }
 
 /** The K-beauty line since the reader last looked, and each index read over the same sessions; nothing when the line has no level to compare. */
@@ -557,7 +575,7 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
       // topOwnerAsOf's two windows: the 7 days to the newest read on or before `seen`, and to `latest`.
       const was = (h.backdrop[m] ?? []).filter((d) => d.date <= seen).at(-1)!.date;
       const spans = spansTurnover([was, latest].map((to) => ({ from: addDays(to, -(SHELF_WINDOW_DAYS - 1)), to })), h.marketEvents, m);
-      const turnover = turnoverText([{ who: labelOf(m), dates: spans }]);
+      const turnover = turnoverText([{ who: labelOf(m), dates: spans }], 1, "the comparison");
       out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}${turnover ? ` (${turnover})` : ""}`) });
     }
   }

@@ -99,7 +99,7 @@ export interface ShelfMarketRead {
   /** Calendar days the market's newest read day trails the node's newest day. */
   lagDays: number;
   change: ShelfChange;
-  /** Market-wide turnover dates inside either window of the change (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  /** Market-wide turnover dates the change spans, from its earlier window to its later one (history.ts `spansTurnover`): the change is labelled, never adjusted. */
   turnovers: string[];
   /** Mapped brands holding at least one slot on the latest read day — a floor too. */
   brands: string[];
@@ -294,7 +294,7 @@ export interface TopOwnerRead {
   tiedWith: { id: string; name: string }[];
   /** The owner with the most over the 7 days ending 30 days earlier. */
   then: OwnerShare | null;
-  /** Market-wide turnover dates inside either window — the 30-day change's own windows, so its own label. */
+  /** Market-wide turnover dates the change spans — the 30-day change's own windows, so its own label. */
   turnovers: string[];
   change: {
     /** The top owner's mean slots a read day, now minus 30 days earlier. Null when withheld or the owner changed. */
@@ -550,7 +550,7 @@ export interface CrossShelf {
 }
 
 /**
- * One market's two facts, each with its own months and its own colour: the
+ * One market's two facts, each with its own dates and its own colour: the
  * export region's 3-month YoY and each of its Amazon markets' 30-day change.
  * No verdict joins them — the two windows differ in length and timing.
  */
@@ -646,9 +646,10 @@ export function brandsRead(allLatest: Record<string, ShelfCapture>, allPrior?: R
 }
 
 /**
- * The market-wide turnovers (the root ladder's `marketEvents`) the Brands
- * tile's pair spans: dated after its prior read and by its newest, in any of
- * the markets it pools — so the tile's moves include that turnover. A pair
+ * The market-wide turnovers (the root ladder's `marketEvents`) a day-over-day
+ * pair spans — the Brands tile's, What changed's latest pair and the Shelf
+ * lede, all the same pair: dated after its prior read and by its newest, in
+ * any of the markets it pools — so its moves include that turnover. A pair
  * that starts on a turnover read does not span it. Labelled only, never
  * adjusted; none without a prior or without events.
  */

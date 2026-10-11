@@ -14,7 +14,7 @@ import {
   type MarketPresence,
   type OwnerHistory,
 } from "@/lib/kbeauty/history";
-import { DURABLE_LABEL, TURNOVER_RULE, heroBoundEstablished, mainMarket, ownerRead, turnoverCards, turnoverText } from "@/lib/kbeauty/historyText";
+import { DURABLE_LABEL, TURNOVER_RULE, churnText, heroBoundEstablished, mainMarket, ownerRead, turnoverCards, turnoverSentence, turnoverText } from "@/lib/kbeauty/historyText";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -45,10 +45,10 @@ import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * coverage stats are stated in the Reference.
  *
  * A MARKET-WIDE TURNOVER (history.ts rule 2) is drawn as recorded and dated
- * on a card of its own; every 7-vs-7 reading here whose windows cover its
- * date — under the strips, in the scorecard, on the owner cards, in Who holds
- * — says so in one clause (`spansTurnover`, `turnoverText`). Nothing is left
- * out or adjusted.
+ * on a card of its own; the 7-vs-7 readings that span its date say so in ONE
+ * clause per section — under the strips, in the scorecard's header, above the
+ * owner cards, under Who holds (`spansTurnover`, `turnoverText`) — not once
+ * per card. Nothing is left out or adjusted.
  */
 
 /** Lanes by how the brand reaches a ticker. Owners whose parent is not established have no lane (and no row, no card). */
@@ -160,6 +160,7 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
               <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Longevity by listing</h3>
               <p className="text-label text-text-faint">
                 One row per listing (the top {RIBBON_ROWS} by rank-weighted slot-days), one cell per day read; fill is the rank band held, an empty cell on the track is read and absent. Titles link to the listing on the marketplace it was read from.
+                <CardsTurnover data={data} />
               </p>
             </header>
             <div className="grid gap-3 lg:grid-cols-2">
@@ -182,12 +183,33 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
 /** The market-wide turnovers a market's 7-vs-7 windows span (the strips', the scorecard's and the owner cards' — the same days). */
 const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(sevenSevenWindows(data.calendar[m]?.observed ?? []), data.marketEvents, m);
 
+/** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the 7 vs 7 comparisons in US and UK span …", or null. */
+function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
+  const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, dates: sevenSevenTurnovers(data, m) }));
+  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, spans.length > 1 ? "the 7 vs 7 comparisons" : "the 7 vs 7 comparison");
+}
+
+/** The owners' main markets whose 7 vs 7 is shown — the scorecard's "Did it move", each card's Watch line and Best rank. */
+const sevenSevenShown = (owners: OwnerHistory[]) =>
+  owners
+    .map(mainMarket)
+    .filter((m) => compareWindows(m.series, m.breaks)?.comparable)
+    .map((m) => m.marketplace);
+
+/** The owner cards' one clause, in their section's header: the cards' 7 vs 7 readings (Watch, Best rank) that span a turnover, so no card repeats it. */
+function CardsTurnover({ data }: { data: HistoryPayload }) {
+  const t = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => o.expression !== "unresolved"))), [data]);
+  return t ? <> On the cards, {t}.</> : null;
+}
+
 function Backdrop({ data }: { data: HistoryPayload }) {
   const dates = data.window.dates;
   const maxY = Math.max(10, ...data.markets.flatMap((m) => data.backdrop[m].map((b) => b.k + b.bare)));
   // One clause for the strip pairs shown, the date named once.
-  const turnover = turnoverText(
-    data.markets.filter((m) => stripPair(data.backdrop[m], data.calendar[m]).comparable).map((m) => ({ who: MARKET_NAME[m] ?? m, dates: sevenSevenTurnovers(data, m) })),
+  const turnover = sevenSevenText(
+    data,
+    data.markets.filter((m) => stripPair(data.backdrop[m], data.calendar[m]).comparable),
+    true,
   );
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
@@ -205,7 +227,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
-        {turnover && <span>Prior 7 · last 7: {turnover}.</span>}
+        {turnover && <span>{turnover}</span>}
       </p>
     </section>
   );
@@ -330,13 +352,13 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
               {TURNOVER_RULE} <AboutLink entry="amazon" />
             </p>
             <table className="mt-2 w-full border-collapse text-left text-data">
-              <caption className="sr-only">Each market that turned over: the share of its top 100 that changed, and its attributed K-brand slots on the read before and on the day</caption>
+              <caption className="sr-only">Each market that turned over: the share of the listings on its previous read gone from the top 100, and its attributed K-brand slots on the read before and on the day</caption>
               <thead>
                 <tr className="border-b border-border align-bottom text-micro uppercase tracking-wider text-text-faint">
                   <th scope="col" className="py-1 pr-3 font-semibold">Market</th>
                   <th scope="col" className="py-1 pr-3 text-right font-semibold">
                     Turned over
-                    <small className="block font-normal normal-case tracking-normal">of its top 100</small>
+                    <small className="block font-normal normal-case tracking-normal">of the previous top 100</small>
                   </th>
                   <th scope="col" className="py-1 text-right font-semibold">
                     K-brand slots
@@ -350,7 +372,7 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
                 {c.rows.map((r) => (
                   <tr key={r.market} className="border-b border-border/50 last:border-0">
                     <th scope="row" className="py-1 pr-3 font-normal text-text-dim">{MARKET_NAME[r.market] ?? r.market}</th>
-                    <td className="num py-1 pr-3 text-right text-text">{Math.round(r.churn * 100)}%</td>
+                    <td className="num py-1 pr-3 text-right text-text">{churnText(r.churn)}</td>
                     <td className="num py-1 text-right text-text">
                       {floorCount(r.before)} → {floorCount(r.on)}
                     </td>
@@ -369,16 +391,7 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
 
 function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string; onSelect?: (symbol: string) => void }) {
   // One clause for the "Did it move" cells shown (each owner's main market), the date named once.
-  const turnover = useMemo(() => {
-    const shown = new Set(
-      data.owners
-        .filter((o) => LANES.some((l) => l.key === o.expression))
-        .map(mainMarket)
-        .filter((m) => compareWindows(m.series, m.breaks)?.comparable)
-        .map((m) => m.marketplace),
-    );
-    return turnoverText(orderMarkets([...shown]).map((m) => ({ who: MARKET_NAME[m] ?? m, dates: sevenSevenTurnovers(data, m) })));
-  }, [data]);
+  const turnover = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => LANES.some((l) => l.key === o.expression)))), [data]);
   const s2 = useMemo(() => {
     const latest = SILICON2_PERIODS[SILICON2_PERIODS.length - 1];
     return new Map(SILICON2_TOP10[latest].map((b, i) => [b, i + 1]));
@@ -542,7 +555,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const mk = (picked && o.markets[picked]) || mainMarket(o);
   const cal = data.calendar[mk.marketplace];
   const main = mainMarket(o);
-  const read = ownerRead(o, nodeLabel, readTimeOf(data.node), data.marketEvents);
+  const read = ownerRead(o, nodeLabel, readTimeOf(data.node));
   const chip = EXPRESSION_CHIP[o.expression];
   const tone = markTone(o.expression);
   const since = collectedSince(data.node, mk.marketplace);
@@ -550,8 +563,8 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const rows = mk.listings.slice(0, RIBBON_ROWS);
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
-  // The watch line labels the main market's 7-vs-7; a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", dates: sevenSevenTurnovers(data, mk.marketplace) }]) : null;
+  // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", dates: sevenSevenTurnovers(data, mk.marketplace) }], 1, "") : null;
 
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
