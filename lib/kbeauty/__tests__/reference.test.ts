@@ -544,9 +544,8 @@ describe("About the data", () => {
     // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
     expect(panel).not.toMatch(/per item/);
-    expect(panel).toContain("the EU-27 from Jan 2021 (the first month after the Brexit transition)");
-    // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's.
-    expect(panel).toContain("Japan from Jan 2015, where the stored series starts, the EU-27 from Jan 2021");
+    // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's: one clause each, by semicolons.
+    expect(panel).toContain("Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; and never across");
     // The United Kingdom's monthly product statistics are by country of dispatch; origin comes only in an annual release.
     expect(imports.leavesOut).toContain(
       "The United Kingdom: its monthly statistics by product record imports by the country they were dispatched from, not where they were made; origin figures come only in an annual release.",

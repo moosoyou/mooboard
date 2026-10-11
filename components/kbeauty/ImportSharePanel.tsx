@@ -299,7 +299,7 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
-            windows are like for like: Japan from Jan 2015, where the stored series starts, the EU-27 from Jan 2021 (the first month after the Brexit transition), and never across
+            windows are like for like: Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; and never across
             a declared code change (HS 2028, from Jan 2028). Shares only — no
             value is shown, so no currency is converted. Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
