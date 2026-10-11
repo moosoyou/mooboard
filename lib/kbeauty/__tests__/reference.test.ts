@@ -640,6 +640,10 @@ describe("About the data", () => {
     expect(rev.cadence).toContain("filed on DART on 11–14 August 2026, about six weeks after the half ended");
     expect(COMPANY_DRIVERS.filter((d) => d.confidence === "likely").map((d) => d.companyId)).toEqual(["vt"]);
     expect(rev.limits.join(" ")).toContain("from rounded shares for VT");
+    // Three figures each rounded to 0.1 can be off by at most 0.15, so by 0.1 as printed (Silicon2: +53.4% = +56.3% − 3.0pp).
+    expect(rev.limits).toContain(
+      "Each of the identity's three figures (compared revenue growth, market growth, outgrowth) is rounded on its own, so as printed they add up only to within 0.1.",
+    );
     expect(COMPANY_DRIVERS.filter((d) => d.regionalSplit === "not_disclosed").map((d) => d.companyId)).toEqual(["ifamily-sc"]);
     expect(rev.limits.join(" ")).toContain("iFamily SC discloses no regional split");
     // The one ODM line not compared with the World is the one the text names.

@@ -436,6 +436,7 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
       "One customer, V사, at the ratio the note prints (0.1160 against 0.1920); the derived checks on the filing's own revenue are 11.57% and 19.24%, so the printed ratios are shown as stated.",
       "The H1 2025 report also listed a second customer, Q사, at 10.5% of H1 2025 revenue; the H1 2026 comparative omits it, and whether it fell below 10% in H1 2026 is not stated.",
       "Parent basis (separate note 4): V사 14.3% against 22.0%, as printed.",
+      "V사's amounts match, to the ₩10mn, the parent's sales to VT JAPAN (separate note 27: ₩28.45bn and ₩40.79bn) — a 20.3% associate through 3Q25 and a 100% subsidiary since, so consolidated figures now eliminate those sales; the filing does not say whether V사 is VT JAPAN.",
     ],
     sources: [
       { what: "V사 ₩28,449,937k, ratio 0.1160 (H1 2026) and ₩40,785,876k, ratio 0.1920 (H1 2025)", url: dart("20260813001156"), where: "H1 2026 half-year report: consolidated note 4 (부문정보, 주요 고객); separate note 4" },
