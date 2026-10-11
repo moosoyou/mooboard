@@ -5,7 +5,7 @@ import { SMALL_BASE_RULE, gridWindow, type BasisCube, type BucketOrTotal, type D
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
 import { windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
-import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
@@ -99,7 +99,8 @@ export function ExportsGrid({
   return (
     <>
       <p className="mb-2 text-label text-text-faint">
-        <b className="font-semibold text-text-dim">{windowLabel}</b> {measure === "usd" ? "value, FOB USD," : "unit value, $ per kg,"} and YoY against {w.len === 1 ? "the same month" : w.len === 3 ? "the same quarter" : "the year"} a year earlier. Click a cell for its series.
+        <b className="font-semibold text-text-dim">{windowLabel}</b> {measure === "usd" ? "value, FOB USD," : "unit value, $ per kg,"} and YoY against{" "}
+        {w.len === 12 ? String(periodYear(periods[w.end]) - 1) : `the same ${w.len === 1 ? "month" : "quarter"} a year earlier`}. Click a cell for its series.
       </p>
       {shifted && (
         <p className="-mt-1 mb-2 max-w-[120ch] text-label text-caution">

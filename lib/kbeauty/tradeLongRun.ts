@@ -858,6 +858,18 @@ export function mixEntriesLine(notes: readonly Pick<LongRunNote, "letter" | "per
 }
 
 /**
+ * Years of a series drawn by the year whose YoY is left empty for a small
+ * base — the year before under 12 × SMALL_BASE_USD (the device line's 2008
+ * and 2009) — for the view's Method, so an empty slot never reads as 0%.
+ */
+export function smallBaseYears(s: CellSeries, periods: Period[]): number[] {
+  return axisYears(periods).filter((y) => {
+    const end = periods.indexOf(`${y}-12`);
+    return end >= 12 && yearValue(s, periods, y).value != null && yearValue(s, periods, y - 1).value != null && compare(s, periods, end, 12, 12).smallBase;
+  });
+}
+
+/**
  * The entries whose year the view draws — on a bank whose run starts in 2017,
  * the Dec 2004 and Dec 2010 entries are not listed under charts that do not
  * reach them.

@@ -13,7 +13,7 @@ import { recordMarks, recordsLine, windowLine, type TradeRecords } from "@/lib/k
 import { entriesOn, lettersBeyond, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { gridWindow } from "@/lib/kbeauty/trade";
-import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
@@ -425,7 +425,7 @@ function LedeBar({
 function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure: Measure; marks: HeadlineMarks; entries: EntryMark[] }) {
   const month = monthLabel(h.period);
   const priorYear = monthLabel(addMonths(h.period, -12));
-  const qtd = monthsSoFarLabel(h.period);
+  const qtd = monthsSoFarLabel(h.period, quarterLabel(h.period));
   const range = (from: Period, to: Period) => (from === to ? shortMonth(to) : `${shortMonth(from)}–${shortMonth(to)}`);
   const mk = (letters: string[]) => <Mark letters={letters} entries={entries} />;
   const tiles: React.ReactNode[] = [
@@ -442,13 +442,8 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
       {h.mom.pct != null && (
         <p>
           <DeltaText d={h.mom} label="MoM" />
-          {h.momBand && (
-            <span className="num">
-              {" "}
-              · {shortMonth(h.period)}’s MoM over the prior {h.momBand.n} years: {pctRange(h.momBand.min, h.momBand.max)}
-            </span>
-          )}
           {mk(lettersBeyond(m.mom, m.value))}
+          <MomBand band={h.momBand} period={h.period} />
         </p>
       )}
     </Tile>,
@@ -574,8 +569,6 @@ function storedLine(inserted: number, by: StoredByKind | null): string {
   return `${head}: ${parts.join(", ")}`;
 }
 
-const pctSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
-const pctRange = (a: number, b: number) => `${pctSigned(a)} to ${pctSigned(b)}`;
 
 /* ── footer ───────────────────────────────────────────────────────── */
 
@@ -595,7 +588,7 @@ function Footer({ data, maint, listed }: { data: TradePayload; maint: boolean; l
         <p className="mt-3 max-w-[120ch]">
           <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
           dollars and net kilograms. {RELEASE_CADENCE} {EARLIEST_HELD_NOTE} Cosmetics = the 33 HSK10 lines (the list of codes only) of the export basket of the Korea Cosmetic
-          Industry Institute (KCII); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code
+          Industry Institute (KCII); in 2025 they summed to within about $1mn of the trade ministry’s (MOTIE) cosmetics export item (MTI 2273), our inference from the totals rather than a checked code
           list; home beauty devices (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them.
           No seasonal adjustment.
         </p>

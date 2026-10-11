@@ -6,7 +6,7 @@ import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, headline, type Measure } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
-import { DeltaText, SectionHeader, Tile } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, Tile } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 
 /**
@@ -50,6 +50,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
               {h.mom.pct != null && (
                 <p>
                   <DeltaText d={h.mom} label="MoM" />
+                  <MomBand band={h.momBand} period={h.period} />
                 </p>
               )}
             </Tile>

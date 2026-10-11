@@ -25,17 +25,20 @@ import {
   notesOnAxis,
   omissions,
   shareMarks,
+  smallBaseYears,
   spanLabel,
   type CardShares,
   type GrowthRow,
   type LongRunBasis,
   type LongRunNote,
   type YearShare,
+  yearRunsText,
 } from "@/lib/kbeauty/tradeLongRun";
 import { monthLabel, periodYear, type Period } from "@/lib/kbeauty/tradePeriods";
 import { largestText, recordsOf } from "@/lib/kbeauty/tradeRecords";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { niceTicks } from "@/lib/kbeauty/tradeView";
+import { SMALL_BASE_USD } from "@/lib/kbeauty/trade";
 import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { movementText } from "@/lib/kbeauty/signal";
 import { TradeError } from "@/lib/kbeauty/useTrade";
@@ -702,7 +705,9 @@ function Method({
   const devFrom = data.devices.world.undefinedBefore;
   // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's.
   const entries = [...notesFor(notes, basisKey, "total", "WORLD"), ...ytdEntries];
+  // The device chart's years with no YoY for a small base (2008 and 2009): an empty slot must not read as 0%.
   const dev = devicesView(data, from);
+  const devSmall = dev ? smallBaseYears(dev.series, dev.periods) : [];
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>
@@ -724,10 +729,14 @@ function Method({
             back to Jan 1995; HS 3304 alone could start there, but every basis starts together, on one span.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Code changes</b> {maskSplitText(basisKey, masks)} 3307902000 (scented sachets), never in the basket, was deleted in Jan
-            2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it. In
-            Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
+            <b className="font-medium text-text-dim">Code changes</b> {maskSplitText(basisKey, masks)}
+            {/* Only on the bases holding 3307909000: HS 3304 holds no 3307 line. */}
+            {basisKey !== "hs3304" &&
+              " 3307902000 (scented sachets), never in the basket, was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then (Korea Customs does not name the destination), and no break is declared for it."}{" "}
+            In Jul–Dec 2016 Korea Customs also filed a few small rows under six-digit codes only; they are in no ten-digit line and are not counted.
             {devFrom ? ` Home beauty devices start in ${monthLabel(devFrom)}, when 8543702020 was created; its predecessor code (8543891020, same title) is not chained to it.` : ""}
+            {devSmall.length > 0 &&
+              ` Home beauty devices, YoY ${yearRunsText(devSmall)}: left empty — the year before is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate.`}
           </p>
           <p>
             <b className="font-medium text-text-dim">Growth by period</b> Average growth a year, (end ÷ start)^(1 ÷ years) − 1, between every fifth year from the first complete

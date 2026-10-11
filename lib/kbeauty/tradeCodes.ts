@@ -295,7 +295,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "all",
     label: "All cosmetics",
     note:
-      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
+      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of the cosmetics export item of Korea's trade ministry, MOTIE (MTI 2273, the ministry's own product code). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
     inferred: false,
     buckets: [
       SKINCARE,
@@ -321,7 +321,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "hs3304",
     label: "HS 3304",
     note:
-      "The basket's HS heading 3304 lines only: beauty, make-up and skin-care preparations, including sunscreens and nail products (baby powder, 3304912000, is not in the basket). Perfume, hair, sheet masks and other 3307 lines, and soap are left out.",
+      "The basket's HS heading 3304 lines only: beauty, make-up and skin-care preparations, including sunscreens and nail products (baby powder, 3304912000, is not in the basket). Perfume, hair, sheet masks and other 3307 lines, and soap and skin washes such as foam cleansers (3401) are left out.",
     inferred: false,
     buckets: [SKINCARE, FUNCTIONAL, MAKEUP_BUCKET],
   },

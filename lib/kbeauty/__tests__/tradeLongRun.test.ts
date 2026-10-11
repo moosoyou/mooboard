@@ -741,6 +741,8 @@ describe("the long-run view's face", () => {
     expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
     // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
     expect(code).toMatch(/const entries = \[\.\.\.notesFor\(notes, basisKey, "total", "WORLD"\), \.\.\.ytdEntries\];/);
+    // The scented-sachets sentence only on the bases that hold 3307909000.
+    expect(code).toMatch(/\{basisKey !== "hs3304" &&\s+" 3307902000 \(scented sachets\)/);
     expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
     // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
     expect(code).not.toMatch(/most often cited|AboutLink/);
