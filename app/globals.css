@@ -31,8 +31,10 @@
   --text-dim: #a3a3a3;
   --text-faint: #5c5c5c;
   --up: #3fce8f;
+  --up-mark: #3fce8f;
   --up-bg: rgba(63, 206, 143, 0.14);
   --down: #f0555f;
+  --down-mark: #f0555f;
   --down-bg: rgba(240, 85, 95, 0.14);
   --accent: #c9c9c9;
   --accent-2: #d4d4d4;
@@ -58,8 +60,10 @@
   --text-dim: #705b54;
   --text-faint: #a58e84;
   --up: #0f9d6b;
+  --up-mark: #0f9d6b;
   --up-bg: rgba(15, 157, 107, 0.12);
   --down: #d6402f;
+  --down-mark: #d6402f;
   --down-bg: rgba(214, 64, 47, 0.12);
   --accent: #b76b59;
   --accent-2: #c58a4e;
@@ -77,6 +81,34 @@
   --caution-tint: rgba(192, 132, 0, 0.12);
 }
 
+/* THE K-BEAUTY BOARD'S TEXT SHADES — scoped to its root and its Reference
+ * drawer (`data-board="kbeauty"`, both), so no other board changes.
+ *
+ * Measured on the board's own panels (WCAG 2.x): light-mode --up #0f9d6b read
+ * 3.35:1 on #fffaf7 and --down #d6402f 4.37:1 — under the 4.5:1 the header
+ * above promises a text shade — and --text-faint, which carries Limit lines,
+ * axis labels and sub-headers, 2.98:1 light and 2.93:1 dark. Here up and down
+ * get darker TEXT shades in light mode, as tradable and caution already have;
+ * their marks (bars, dots, arrows, strips) keep the shades above through
+ * `-mark`. Faint is lifted in both themes and stays a step below --text-dim.
+ *
+ *                     on --panel   on --panel-2
+ *   light up   #08704c   5.91        4.92
+ *   light down #b5321f   5.89        4.91
+ *   light faint #846e65  4.61        3.84   (a selected row uses --text-dim)
+ *   dark faint  #808080  4.95        4.58
+ *
+ * Pinned by lib/kbeauty/__tests__/signal.test.ts. */
+[data-board="kbeauty"] {
+  --text-faint: #808080;
+}
+
+[data-theme="light"] [data-board="kbeauty"] {
+  --up: #08704c;
+  --down: #b5321f;
+  --text-faint: #846e65;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-panel: var(--panel);
@@ -87,7 +119,9 @@
   --color-text-dim: var(--text-dim);
   --color-text-faint: var(--text-faint);
   --color-up: var(--up);
+  --color-up-mark: var(--up-mark);
   --color-down: var(--down);
+  --color-down-mark: var(--down-mark);
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
   --color-accent-3: var(--accent-3);

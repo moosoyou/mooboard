@@ -25,8 +25,8 @@ export const TONE_TEXT: Record<Tone, string> = {
 export const TONE_FILL: Record<Tone, string> = {
   tradable: "fill-tradable-mark",
   caution: "fill-caution-mark",
-  up: "fill-up",
-  down: "fill-down",
+  up: "fill-up-mark",
+  down: "fill-down-mark",
   flat: "fill-text-faint",
   neutral: "fill-text-faint",
 };

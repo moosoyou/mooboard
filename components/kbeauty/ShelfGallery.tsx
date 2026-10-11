@@ -142,7 +142,8 @@ export function ShelfGallery({
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            <span className="num text-data text-text-faint">{all.length}</span>
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
+            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>{all.length}</span>
           </button>
           {roster.map((r) => {
             const { ticker } = exposureOf(r.res);

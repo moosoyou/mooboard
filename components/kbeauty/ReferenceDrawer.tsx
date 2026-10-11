@@ -169,7 +169,8 @@ function Dialog({
   const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers, historyLink };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    // data-board: the K-beauty board's own text shades (globals.css) reach the drawer, which is portalled out of the board.
+    <div data-board="kbeauty" className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/60" onClick={close} aria-hidden />
       <aside
         ref={panelRef}
@@ -480,7 +481,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
         <section key={tier} className="mt-1">
           <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-label font-semibold uppercase tracking-wider text-text-dim">
             {TIER_LABEL[tier]}
-            <span className="num ml-2 font-normal text-text-faint">{list.length}</span>
+            <span className="num ml-2 font-normal">{list.length}</span>
           </h3>
           {list.map((h) => (
             <OwnerRow

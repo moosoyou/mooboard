@@ -230,7 +230,8 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
       <Suspense fallback={null}>
         <MaintFlag onRead={setMaint} />
       </Suspense>
-      <div className="flex h-full flex-col overflow-hidden">
+      {/* data-board: the board's own text shades (globals.css), scoped so no other board changes. */}
+      <div data-board="kbeauty" className="flex h-full flex-col overflow-hidden">
         <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 sm:px-4">
           {/* The tabs scroll on a narrow screen; the Reference button sits
               outside the scroller so it is always reachable at 375px. Four

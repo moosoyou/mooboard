@@ -372,3 +372,79 @@ describe("signal colours meet contrast in both themes", () => {
     }
   });
 });
+
+/**
+ * The K-beauty board's own text shades (globals.css, `[data-board="kbeauty"]`):
+ * light-mode up and down read 3.35:1 and 4.37:1 as text on the porcelain
+ * panel, and faint 2.98:1 light and 2.93:1 dark. Scoped to the board — the
+ * global tokens other boards read are unchanged — with the marks kept on their
+ * own `-mark` shades.
+ */
+describe("the K-beauty board's text shades", () => {
+  const blockOf = (sel: RegExp) => {
+    const m = CSS.match(sel);
+    if (!m) throw new Error(`block not found: ${sel}`);
+    return m[1];
+  };
+  const tok = (b: string, name: string) => {
+    const m = b.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
+    if (!m) throw new Error(`--${name} missing`);
+    return m[1];
+  };
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => {
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const dark = blockOf(/:root\s*\{([\s\S]*?)\n\}/);
+  const light = blockOf(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
+  const kb = blockOf(/\n\[data-board="kbeauty"\]\s*\{([\s\S]*?)\n\}/);
+  const kbLight = blockOf(/\[data-theme="light"\] \[data-board="kbeauty"\]\s*\{([\s\S]*?)\n\}/);
+
+  it("light: up and down text clear 4.5:1 on both panels; their marks keep the global shades, ≥ 3:1", () => {
+    for (const name of ["up", "down"]) {
+      for (const surface of ["panel", "panel-2"]) expect(ratio(tok(kbLight, name), tok(light, surface)), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      expect(tok(light, `${name}-mark`), name).toBe(tok(light, name));
+      expect(ratio(tok(light, `${name}-mark`), tok(light, "panel")), `${name}-mark`).toBeGreaterThanOrEqual(3);
+      expect(tok(dark, `${name}-mark`), name).toBe(tok(dark, name));
+      expect(CSS).toContain(`--color-${name}-mark: var(--${name}-mark);`);
+    }
+    // Dark-mode up and down already clear 4.5:1: the board keeps them.
+    expect(kb).not.toMatch(/--(up|down):/);
+  });
+
+  it("faint clears 4.5:1 on the panel in both themes, and stays a step below dim", () => {
+    expect(ratio(tok(kb, "text-faint"), tok(dark, "panel"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(tok(kb, "text-faint"), tok(dark, "panel-2"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(tok(kbLight, "text-faint"), tok(light, "panel"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(tok(kb, "text-faint"), tok(dark, "panel"))).toBeLessThan(ratio(tok(dark, "text-dim"), tok(dark, "panel")));
+    expect(ratio(tok(kbLight, "text-faint"), tok(light, "panel"))).toBeLessThan(ratio(tok(light, "text-dim"), tok(light, "panel")));
+  });
+
+  it("leaves every other board's tokens as they were", () => {
+    expect(tok(dark, "text-faint")).toBe("#5c5c5c");
+    expect(tok(light, "text-faint")).toBe("#a58e84");
+    expect(tok(light, "up")).toBe("#0f9d6b");
+    expect(tok(light, "down")).toBe("#d6402f");
+  });
+
+  it("reaches the board and its portalled Reference drawer, and only they carry it", () => {
+    const board = fs.readFileSync(path.join(COMPONENTS, "KBeautyBoard.tsx"), "utf8");
+    const drawer = fs.readFileSync(path.join(COMPONENTS, "ReferenceDrawer.tsx"), "utf8");
+    expect(board).toMatch(/<div data-board="kbeauty" className="flex h-full flex-col overflow-hidden">/);
+    expect(drawer).toMatch(/<div data-board="kbeauty" className="fixed inset-0 z-50 flex justify-end">/);
+    const others = fs.readdirSync(path.join(ROOT, "components")).filter((f) => f.endsWith(".tsx"));
+    for (const f of others) expect(fs.readFileSync(path.join(ROOT, "components", f), "utf8"), f).not.toContain('data-board="kbeauty"');
+  });
+
+  it("draws movement marks in the mark shades, and writes movement in the text shades", () => {
+    expect(MOVEMENT_TONE.up).toMatchObject({ text: "text-up", fill: "fill-up-mark", swatch: "bg-up-mark", tint: "bg-up-mark/[0.14]" });
+    expect(MOVEMENT_TONE.down).toMatchObject({ text: "text-down", fill: "fill-down-mark", swatch: "bg-down-mark", tint: "bg-down-mark/[0.14]" });
+    const arrows = fs.readFileSync(path.join(COMPONENTS, "RankArrows.tsx"), "utf8");
+    expect(arrows).not.toMatch(/"var\(--(up|down)\)"/);
+  });
+});

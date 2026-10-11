@@ -134,8 +134,8 @@ describe("Release 2 sections — hues", () => {
       ["neutral", "text-text-faint"],
       ["tradable", "fill-tradable-mark"],
       ["caution", "fill-caution-mark"],
-      ["up", "fill-up"],
-      ["down", "fill-down"],
+      ["up", "fill-up-mark"],
+      ["down", "fill-down-mark"],
       ["flat", "fill-text-faint"],
       ["neutral", "fill-text-faint"],
     ]) {

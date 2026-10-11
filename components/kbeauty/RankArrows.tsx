@@ -188,7 +188,8 @@ export function RankArrows({
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            <span className="num text-data text-text-faint">
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
+            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
               {moves.filter((m) => m.kind !== "flat").length}
             </span>
           </button>
@@ -401,11 +402,11 @@ function ArrowTrack({ move }: { move: Move }) {
   const pct = (r: number) => ((r - 0.5) / DEPTH) * 100;
   const color =
     move.kind === "up"
-      ? "var(--up)"
+      ? "var(--up-mark)"
       : move.kind === "down" || move.kind === "exit"
-        ? "var(--down)"
+        ? "var(--down-mark)"
         : move.kind === "new"
-          ? "var(--up)"
+          ? "var(--up-mark)"
           : "var(--text-faint)";
 
   const label =
