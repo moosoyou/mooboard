@@ -1,4 +1,4 @@
-import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView";
+import { WORLD_ONLY, andList, mixCell, nowcastCellOf, stop } from "./companiesView";
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
@@ -461,7 +461,7 @@ export function quarterMethodLine(c: CompaniesPayload): string {
   if (board && quarterKey(board) === q) {
     for (const e of c.companies) {
       if (e.nowcast?.quarter !== q) continue;
-      const now = nowcastCell(e.nowcast);
+      const now = nowcastCellOf(e);
       if (!now) continue;
       // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
       when ??= now.period;

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA } from "../aboutData";
-import { nowcastCell, rowModel } from "../companiesView";
+import { nowcastCell, nowcastCellOf, rowModel } from "../companiesView";
 import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
 import { COMPANY_DRIVERS_ARCHIVE, recordOnBoard } from "../companyDriversArchive";
 import { COMPANIES_METHOD, buildCompaniesPayload, marketContext, quarterAfter, spanKey, type CompaniesPayload, type CompanyEntry } from "../companyFold";
@@ -126,7 +126,8 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(
       `${METHOD_LEAD} — ` +
         "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.4%, " +
-        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
+        // LG H&H's +12.3% is not on the board — its filed comparison compares no line — so it is never "now shown".
+        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%.",
     );
     const before = { ...snapshotOf({ companies: LIVE_PAYLOAD }).companies! };
     delete before.method;
@@ -173,8 +174,8 @@ describe("the one-time method line once the cards and the board month move on", 
     expect(line.startsWith(`${METHOD_LEAD} — 3Q26 · Jul–Sep 2026 (all 3 months): `), line).toBe(true);
     expect(line).not.toContain("APR");
     expect(line).toMatch(/d'Alba Global [+−]\d+\.\d% → [+−]\d+\.\d%/);
-    // LG H&H had no reading under the old rule for 3Q26: the one name newly shown.
-    expect(line).toMatch(/; now shown: LG H&H [+−]\d+\.\d%\.$/);
+    // LG H&H had no reading under the old rule for 3Q26, and has none on the board now: never "now shown".
+    expect(line).not.toMatch(/now shown|LG H&H/);
   });
 
   it("with no customs read: the method alone, still once", () => {
@@ -201,7 +202,15 @@ describe("which lines and weights", () => {
     expect(n).toBe(12);
   });
 
-  it("gives LG H&H a cell — China and Other Asia, the 10-year view's compared lines — and iFamily SC none", () => {
+  /**
+   * The fold still reads LG H&H's quarter on China and Other Asia (the 10-year
+   * view's compared lines, kept for the record and its archive), but the board
+   * leaves the cell blank: its filed comparison compares no line, and a
+   * reading on two other lines — a small share of revenue — beside that blank
+   * comparison, under a header naming its weighting, is the weak comparison
+   * the fact-only rule drops rather than caveats.
+   */
+  it("reads LG H&H's quarter on China and Other Asia but shows no cell beside its blank filed comparison — and iFamily SC none", () => {
     const lg = by(LIVE_PAYLOAD, "lg-hnh");
     expect(lg.fold.mix!.comparedLines).toBe(0);
     expect(lg.nowcast!.lines.map((l) => [l.id, Number(l.weight.toFixed(4))])).toEqual([
@@ -211,14 +220,19 @@ describe("which lines and weights", () => {
     const c = nowcastCell(lg.nowcast)!;
     expect(c.weights).toBe("weights H1 2025");
     expect(c.linesDiffer).toBe(true);
-    expect(c.title).toMatch(/^Lines covered, by H1 2025 revenue shares: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
+    // A weight is a share of these lines' base revenue, never "68% of H1 2025" beside the line table's share of total revenue.
+    expect(c.title).toMatch(/^Lines covered, each weighted by its share of these lines' H1 2025 revenue: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
     // A phone has no tooltip: the card names the lines instead of a bare glyph.
     expect(c.covers).toBe("China and Other Asia lines");
     expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +12.3% · weights H1 2025 · China and Other Asia lines");
     // Its filed comparison compares no line, so the note claims only the shared base period, not the same weighting.
     expect(lg.nowcast!.note).toContain("weighted by H1 2025 revenue shares, the filed comparison's base period.");
     expect(lg.nowcast!.note).not.toContain("as the filed comparison beside it is");
+    // On the board: no cell, no card line, no tooltip.
+    expect(nowcastCellOf(lg)).toBeNull();
+    expect(rowModel(lg).nowcast).toBeNull();
     expect(nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast)!.covers).toBeNull();
+    expect(nowcastCellOf(by(LIVE_PAYLOAD, "apr"))).toEqual(nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast));
     expect(nowcastCell(by(LIVE_PAYLOAD, "ifamily-sc").nowcast)).toBeNull();
     expect(by(LIVE_PAYLOAD, "ifamily-sc").nowcast!.state).toBe("not_disclosed");
   });

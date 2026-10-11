@@ -348,7 +348,9 @@ describe("the ODM path", () => {
     expect(f.mix!.coverage.prior).toBeCloseTo(783_233.6 / 1_212_134.8, 12);
     expect(f.mix!.company.usd.growth).toBeCloseTo(941_655.4 / 783_233.6 - 1, 12);
     // No destination match is claimed: an ODM's comparator is total cosmetics exports to the World.
-    expect(f.readsAs!.text).toMatch(/^Cosmax's Korea-entity revenue rose 20\.2% in USD \(H1 2026 against H1 2025\); Korea's total cosmetics exports to the World, at its H1 2025 mix, /);
+    // One line against the World has no mix to name: the table's "World cosmetics exports", not "at its H1 2025 mix".
+    expect(f.readsAs!.text).toMatch(/^Cosmax's Korea-entity revenue rose 20\.2% in USD \(H1 2026 against H1 2025\); Korea's total cosmetics exports to the World (rose|fell) /);
+    expect(f.readsAs!.text).not.toMatch(/mix/);
     expect(f.readsAs!.text).not.toMatch(/same destinations/);
   });
 

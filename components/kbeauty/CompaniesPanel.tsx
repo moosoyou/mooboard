@@ -26,7 +26,9 @@ import {
   rowModel,
   tabHasCaution,
   concentrationRows,
-  nowcastCell,
+  nowcastCellOf,
+  mixCell,
+  WORLD_ONLY,
   sparkGeometry,
   usdMn,
   type MarketCell,
@@ -593,7 +595,7 @@ function CompanyCard(p: RowProps) {
         {row.mix.state === "ok" && (
           <>
             <div>
-              <span className="block text-micro text-text-faint">Market at its mix</span>
+              <span className="block text-micro text-text-faint">{row.mix.weights === WORLD_ONLY ? "Market" : "Market at its mix"}</span>
               <MixValue row={row} />
             </div>
             <div>
@@ -704,7 +706,7 @@ function DriverCard({
   const odm = r.kind === "odm";
   const fxLines = [fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].filter((t): t is { text: string } => t != null);
   const conc = concentrationRows(r, f);
-  const nowcastShown = nowcastCell(e.nowcast) != null;
+  const nowcastShown = nowcastCellOf(e) != null;
   const stockShown = stockDetailShown(e);
   const secondaryShown = f.secondary?.mix?.marketGrowth != null && f.secondary.mix.outgrowthPp != null;
   return (
@@ -842,6 +844,7 @@ function Identity({ e }: { e: CompanyEntry }) {
   const m = f.mix;
   const t = f.total;
   const complete = !!m && m.comparedLines > 0 && m.company.usd.growth != null && m.marketGrowth != null && m.outgrowthPp != null;
+  const world = mixCell(e).weights === WORLD_ONLY;
   const usd = t.usd.prior != null && t.usd.current != null && t.usd.growth != null;
   return (
     <div className="rounded border border-border bg-panel px-3 py-2">
@@ -853,7 +856,8 @@ function Identity({ e }: { e: CompanyEntry }) {
           </span>
           <span className="text-text-faint">=</span>
           <span>
-            <span className="text-text-faint">market growth at its {f.prior.label} mix </span>
+            {/* One line against the World has no mix to name: the table's own words (WORLD_ONLY). */}
+            <span className="text-text-faint">{world ? `${WORLD_ONLY} ` : `market growth at its ${f.prior.label} mix `}</span>
             <span className="num font-semibold text-text">{pct(m!.marketGrowth)}</span>
           </span>
           <span className="text-text-faint">+</span>
@@ -866,7 +870,8 @@ function Identity({ e }: { e: CompanyEntry }) {
       <p className={`${complete ? "mt-1 " : ""}text-label text-text-faint`}>
         {complete && (
           <>
-            Over the {m!.comparedLines} compared line{m!.comparedLines === 1 ? "" : "s"}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue, weighted by {m!.weightsLabel}.{" "}
+            Over the {m!.comparedLines} compared line{m!.comparedLines === 1 ? "" : "s"}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue
+            {m!.comparedLines > 1 && <>, weighted by {m!.weightsLabel}</>}.{" "}
           </>
         )}
         {usd ? (
@@ -1065,17 +1070,20 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   );
 }
 
-/** The quarter not yet filed, for the months published — shown only when complete (`nowcastCell`): the figure, the fold's note, each line's weight and market. */
+/** The quarter not yet filed, for the months published — shown only when complete and beside a filed comparison (`nowcastCellOf`): the figure, the fold's note, each line's weight and market. */
 function NowcastDetail({ e }: { e: CompanyEntry }) {
   const n = e.nowcast;
-  const cell = nowcastCell(n);
+  const cell = nowcastCellOf(e);
   if (!n || !cell) return null;
+  // A weight is a share of these lines' base revenue, not of total revenue (the line table's share): said once, above the list.
+  const weighted = n.lines.length > 1;
   return (
     <div className="text-label leading-snug">
       <p className="text-text">
         {cell.period}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
       </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
+      {weighted && <p className="mt-1 text-micro text-text-faint">Weight: each line&rsquo;s share of these lines&rsquo; {n.base} revenue.</p>}
       {n.lines.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {n.lines.map((l) => {
@@ -1083,7 +1091,8 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
             return (
               <li key={l.id} className="flex justify-between gap-2 text-micro">
                 <span className="min-w-0 text-text-dim">
-                  {l.label} <span className="text-text-faint">· {Math.round(l.weight * 100)}% of {n.base}</span>
+                  {l.label}
+                  {weighted && <span className="text-text-faint"> · weight {Math.round(l.weight * 100)}%</span>}
                 </span>
                 <MarketText c={c} />
               </li>

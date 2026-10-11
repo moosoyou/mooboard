@@ -630,9 +630,12 @@ function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["reads
   // name the set the number is about. The limit says how much it covers.
   const who = odm ? `${driver.name}'s Korea-entity revenue` : `${driver.name}'s compared revenue (the lines with an export comparator)`;
   const where = odm ? odmComparator(driver) : "Korea's exports to those lines' regions in its categories";
+  // One line against the World has no mix to name (companiesView.WORLD_ONLY): the comparator alone says what it is.
+  const cmp = driver.lines.filter(isCompared);
+  const worldOnly = cmp.length === 1 && cmp[0].regions.length === 1 && cmp[0].regions[0] === WORLD;
   const text =
     `${who} ${moved(mix.company.usd.growth)} in USD (${driver.current.label} against ${driver.prior.label}); ` +
-    `${where}, at its ${driver.prior.label} mix, ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
+    `${where}${worldOnly ? "" : `, at its ${driver.prior.label} mix,`} ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
   const composite = mix.compositeShare > 0 ? ` ${Math.round(mix.compositeShare * 100)}% of it maps to several export regions summed in undisclosed proportions.` : "";
   // APR's devices sit inside every regional line but have no export
   // comparator: say how much of the business the categories cover.

@@ -369,7 +369,11 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
   const head = `${n.label} · ${so.range}`;
   const period = `${head} (${so.of})`;
   const weights = worldOnly(n.lines) ? WORLD_ONLY : `weights ${n.base}`;
-  const covered = n.lines.map((l) => `${shortLineLabel(l.label)} ${Math.round(l.weight * 100)}% (${formatPct(l.market.growth)})`).join(" · ");
+  // A weight is a share of THESE lines' base revenue, never of total revenue: "China 68% of H1 2025" sat on the
+  // card beside the line table's "China 10%" (of total revenue) for the same line. One line needs no weight.
+  const one = n.lines.length === 1;
+  const covered = n.lines.map((l) => `${shortLineLabel(l.label)}${one ? "" : ` ${Math.round(l.weight * 100)}%`} (${formatPct(l.market.growth)})`).join(" · ");
+  const coveredHead = one ? "Line covered" : `Lines covered, each weighted by its share of these lines' ${n.base} revenue`;
   const differ = n.linesDiffer
     ? " These are not the filed comparison's lines: a declared acquisition, disposal or exit touches one comparison's window and not the other (the 10-year register)."
     : "";
@@ -385,7 +389,7 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
     covers,
     lead,
     line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}${covers ? ` · ${covers}` : ""}`,
-    title: `Lines covered, by ${n.weightsLabel}: ${covered}.${differ}\n${n.note}`,
+    title: `${coveredHead}: ${covered}.${differ}\n${n.note}`,
   };
 }
 
@@ -416,8 +420,20 @@ export function tabHasCaution(companies: CompanyEntry[]): boolean {
   return companies.some((e) => rowCautions(e).length > 0 || e.fold.lines.some((l) => l.mapping === "composite") || !!e.stock.spark?.startNote?.caution);
 }
 
+/**
+ * The quarter not yet filed as a company's row and card show it: only beside
+ * a filed comparison that compares a line. LG H&H's compares none while LG
+ * Pra.L sits in its window, and its quarter — read on two other lines, a small
+ * share of revenue — stood beside that blank comparison under a header naming
+ * the filed comparison's weighting: a weak comparison, left out rather than
+ * caveated (the Reference says so). iFamily SC has none for want of a split.
+ */
+export function nowcastCellOf(e: CompanyEntry): NowcastCell | null {
+  return (e.fold.mix?.comparedLines ?? 0) > 0 ? nowcastCell(e.nowcast) : null;
+}
+
 export function rowModel(e: CompanyEntry): RowModel {
-  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCell(e.nowcast), cautions: rowCautions(e) };
+  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCellOf(e), cautions: rowCautions(e) };
 }
 
 /** The excess for one period id, or null. */

@@ -261,14 +261,22 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(c.value).toBe(n.marketGrowth);
     expect(c.lead).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)");
     expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets ${pct(n.marketGrowth)} · weights 2Q25`);
-    // The tooltip names every line it covers, with its base weight and market, then the fold's note.
-    expect(c.title).toMatch(/^Lines covered, by 2Q25 revenue shares: North America \d+% \([+−]\d+\.\d%\) · /);
+    // The tooltip names every line it covers, with its weight — a share of THESE lines' base revenue, which
+    // live read 41% for North America beside the line table's 31% of total revenue — and market, then the fold's note.
+    expect(c.title).toMatch(/^Lines covered, each weighted by its share of these lines' 2Q25 revenue: North America \d+% \([+−]\d+\.\d%\) · /);
+    expect(c.title).not.toMatch(/\d+% of 2Q25/);
     expect(c.title).toMatch(/A market reading, not a revenue estimate\.$/);
     expect(nowcastCell(by(FULL, "dalba-global").nowcast)!.weights).toBe("weights H1 2025");
   });
 
   it("reads 'World cosmetics exports' for a one-line ODM — no mix to name — and keeps Cosmecca's", () => {
-    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(nowcastCell(by(FULL, id).nowcast)!.weights, id).toBe("World cosmetics exports");
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
+      const c = nowcastCell(by(FULL, id).nowcast)!;
+      expect(c.weights, id).toBe("World cosmetics exports");
+      // One line: no weight to print — a "100%" says nothing.
+      expect(c.title, id).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
+      expect(c.title, id).not.toMatch(/100%/);
+    }
     expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
   });
 
