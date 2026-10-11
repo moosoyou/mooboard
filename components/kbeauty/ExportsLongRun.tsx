@@ -143,10 +143,13 @@ function Board({ data }: { data: LongRunPayload }) {
   }
 
   const { basis, periods } = view;
-  // The entries inside Rest of world on this basis' World total, in the year in progress: lettered after its figure in the lede, and listed under it.
+  // The entries inside Rest of world on this basis' World total that the year in progress holds — its months, or for its
+  // change the same months a year earlier: lettered after each figure in the lede, and listed under it.
   const ytd = lede.ytd;
-  const inYtd = ytd ? windowLetters(entriesOn(data.entries ?? [], basisKey, "total", "WORLD"), periods[periods.length - 1], ytd.months) : [];
-  const ytdEntries = (data.entries ?? []).filter((e) => inYtd.includes(e.letter));
+  const inWorld = entriesOn(data.entries ?? [], basisKey, "total", "WORLD");
+  const end = periods[periods.length - 1];
+  const ytdMarks = ytd ? { value: windowLetters(inWorld, end, ytd.months), change: ytd.pct != null ? windowLetters(inWorld, end, ytd.months, 12) : [] } : {};
+  const ytdEntries = inWorld.filter((e) => ytdMarks.value?.includes(e.letter) || ytdMarks.change?.includes(e.letter));
   return (
     <>
       {data.banner && <SampleBanner text={data.banner} />}
@@ -164,7 +167,7 @@ function Board({ data }: { data: LongRunPayload }) {
         <b className="font-semibold text-text-dim">{basis.label}:</b> {basis.note}
       </p>
       <div className="border-b border-border bg-panel-2/40 px-4 py-2">
-        {ledeLines(lede, inYtd).map((l, i) => (
+        {ledeLines(lede, ytdMarks).map((l, i) => (
           <p key={i} className={i === 0 ? "text-xs leading-snug text-text" : "mt-0.5 text-label leading-snug text-text-dim"}>
             <Marked text={l} entries={ytdEntries} />
           </p>

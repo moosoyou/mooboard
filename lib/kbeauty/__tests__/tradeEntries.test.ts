@@ -115,12 +115,15 @@ describe("where the letter goes", () => {
     expect(headlineMarks(h, entriesOn(p.entries, "all", "total", "US")).value).toEqual([]);
   });
 
-  it("in a chart readout: the month's value and its 3-month YoY; a year on, the YoYs whose earlier window holds it", () => {
+  it("in a chart readout: the month's value and every change of it; a year on, the YoYs whose earlier window holds it", () => {
     const pts = chartPoints(cube.series.WORLD.total!, periods, "monthly", "usd");
     const aug = pts.find((x) => x.key === "2026-08")!;
     const jul = pts.find((x) => x.key === "2026-07")!;
-    expect(pointMarks(aug, periods, world)).toEqual({ value: ["c"], pop: [], yoy: [], yoy3: ["c"] });
+    // Its MoM and YoY too: a change moved by the entry never reads as clean beside a lettered value.
+    expect(pointMarks(aug, periods, world)).toEqual({ value: ["c"], pop: ["c"], yoy: ["c"], yoy3: ["c"] });
     expect(pointMarks(jul, periods, world)).toEqual({ value: [], pop: [], yoy: [], yoy3: [] });
+    // The month after: its MoM's earlier month holds it.
+    expect(pointMarks({ end: periods.length, len: 1 }, [...periods, "2026-09"], world)).toEqual({ value: [], pop: ["c"], yoy: [], yoy3: ["c"] });
     // As the long run's a and b: the month a year after the entry's carries it on its YoY alone.
     const p27 = [...periods, ...["2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07", "2027-08"]];
     expect(pointMarks({ end: p27.length - 1, len: 1 }, p27, world)).toEqual({ value: [], pop: [], yoy: ["c"], yoy3: ["c"] });
@@ -157,11 +160,11 @@ describe("where the letter goes", () => {
     expect(bare.marks).toBeUndefined();
     expect(d.marks!.entries.map((e) => e.letter)).toEqual(["c"]);
     const text = demandText(d).text;
-    expect(text).toMatch(/^Korean cosmetics exports were \$[\d.]+(bn|mn)\[c\] in Aug 2026, [+−][\d.]+% YoY; Jun–Aug [+−][\d.]+%\[c\] on a year earlier\./);
+    expect(text).toMatch(/^Korean cosmetics exports were \$[\d.]+(bn|mn)\[c\] in Aug 2026, [+−][\d.]+%\[c\] YoY; Jun–Aug [+−][\d.]+%\[c\] on a year earlier\./);
     expect(strip(text)).toBe(demandText(bare).text);
     expect(strip(breadthLine(d))).toBe(breadthLine(bare));
     const lines = exportsChangeLines(d, null, null, "2026-09-01T00:00:00Z");
-    expect(lines[0].text).toMatch(/\[c\]/);
+    expect(lines[0].text).toMatch(/^Korea Customs: Aug 2026 is in — \$[\d.]+(bn|mn)\[c\], [+−][\d.]+%\[c\] YoY, [+−][\d.]+%\[c\] on the 3-month measure\.$/);
     expect(lines.map((l) => strip(l.text))).toEqual(exportsChangeLines(bare, null, null, "2026-09-01T00:00:00Z").map((l) => l.text));
     // Restated: no marks at all.
     expect(demandRead(plain.bases.all, plain.periods, plain.destinations, plain.entries)!.marks).toBeUndefined();

@@ -26,7 +26,7 @@ import {
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
-import { lettersBeyond, windowLetters } from "./tradeNotes";
+import { windowLetters } from "./tradeNotes";
 import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
@@ -347,10 +347,9 @@ type Lettered = { letter: string; period: Period };
 /**
  * The letters on the headline's figures (tradeNotes.windowLetters): each
  * carries the entries in its window and, for a change, in its earlier window.
- * `entries` are those on the series (tradeNotes.entriesOn). Where a change of
- * the value's own window — its MoM, its YoY — is printed beside the value, the
- * caller drops a letter the value already carries (lettersBeyond); a change
- * over another window (the 3-month YoY, the year to date) keeps its own.
+ * `entries` are those on the series (tradeNotes.entriesOn). Every figure
+ * carries its own, a change beside its value too: a YoY moved by the entry
+ * never reads as clean beside a lettered 3-month YoY.
  */
 export interface HeadlineMarks {
   /** The month's value (and its tonnes). */
@@ -382,10 +381,10 @@ export function headlineMarks(h: Headline, entries: readonly Lettered[]): Headli
 }
 
 /**
- * The letters on a chart point's figures, in its readout: the value (its own
- * window); its period-on-period change and YoY by what the value does not
- * already carry — the year after an entry's carries it on its YoY alone; the
- * 3-month YoY, a window of its own, by every entry it holds.
+ * The letters on a chart point's figures, in its readout: the value by its
+ * own window; its period-on-period change, its YoY and its 3-month YoY by
+ * their windows and earlier windows — so the year after an entry's carries it
+ * on its YoY alone, whose base holds it.
  */
 export interface PointMarks {
   value: string[];
@@ -396,11 +395,10 @@ export interface PointMarks {
 
 export function pointMarks(p: Pick<ChartPoint, "end" | "len">, periods: Period[], entries: readonly Lettered[]): PointMarks {
   const end = periods[p.end];
-  const value = windowLetters(entries, end, p.len);
   return {
-    value,
-    pop: lettersBeyond(windowLetters(entries, end, p.len, p.len), value),
-    yoy: lettersBeyond(windowLetters(entries, end, p.len, 12), value),
+    value: windowLetters(entries, end, p.len),
+    pop: windowLetters(entries, end, p.len, p.len),
+    yoy: windowLetters(entries, end, p.len, 12),
     yoy3: windowLetters(entries, end, 3, 12),
   };
 }

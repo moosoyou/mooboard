@@ -403,7 +403,13 @@ function Readout({
               <Mark letters={mk?.yoy3} entries={entries} />
             </span>
           )}
-          {volume && sideText && <span className="text-text-faint">{sideText}</span>}
+          {volume && sideText && (
+            <span className="text-text-faint">
+              {sideText}
+              {/* The period's tonnes and $ per kg hold what its value holds. */}
+              <Mark letters={mk?.value} entries={entries} />
+            </span>
+          )}
         </>
       )}
       {p.shift && chartFlags(p, completeOnly).shift && (

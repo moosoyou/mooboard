@@ -6,7 +6,7 @@ import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
 import { windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, lettersBeyond, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { DeltaText, Swatch } from "./ExportsBits";
@@ -36,8 +36,10 @@ import { Mark, plainMarks } from "./EntryMarks";
  *
  * A cell whose window, or whose year-earlier window, holds a lettered entry
  * (tradeNotes, payload `entries` — Rest of world and World, in a bucket
- * holding its lines) carries the letter after its value; the tooltip gives
- * the entry's words. The words are listed once, under the lede.
+ * holding its lines) carries the letter once: after its value when the value
+ * holds it (its YoY beneath then holds it too), after its YoY when only the
+ * YoY's year-earlier window does. The tooltip gives the entry's words; they
+ * are listed once, under the lede.
  */
 
 export type Pick = { dest: SeriesKey; bucket: BucketOrTotal };
@@ -86,6 +88,8 @@ export function ExportsGrid({
   }, [records, w, periods, destinations, entries]);
   // A cell's letters: the entries its window or its year-earlier window holds, on its own series.
   const lettersAt = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len, 12) : []);
+  // Those its value's own window holds: the rest sit after its YoY.
+  const valueLetters = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len) : []);
   const anyLettered = w != null && destinations.some((d) => ["total" as BucketOrTotal, ...cube.buckets.map((b) => b.key)].some((b) => lettersAt(d.key, b).length > 0));
 
   if (!w) return null;
@@ -154,7 +158,7 @@ export function ExportsGrid({
                             title={[cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure, c.key === "total" ? (recordNote.get(d.key) ?? null) : null), ...words].join("\n\n")}
                             className={`block w-full px-2 py-1 text-right ${sel ? "outline outline-2 -outline-offset-2 outline-accent-2" : "hover:bg-panel-2/70"}`}
                           >
-                            <CellBody cell={cell} measure={measure} letters={letters} />
+                            <CellBody cell={cell} measure={measure} letters={letters} valueLetters={valueLetters(d.key, c.key)} />
                           </button>
                         ) : null}
                       </td>
@@ -183,22 +187,27 @@ export function ExportsGrid({
           <b className="font-bold text-text-dim">bold</b> = |YoY| ≥ 25%
         </span>
         <span>{SMALL_BASE_RULE}</span>
-        {anyLettered && <span>a letter after a value: a single-month entry its window holds, listed under the lede</span>}
+        {anyLettered && <span>a letter in a cell: a single-month entry its value or YoY holds, listed under the lede</span>}
       </p>
     </>
   );
 }
 
-function CellBody({ cell, measure, letters }: { cell: GridViewCell; measure: Measure; letters: string[] }) {
+function CellBody({ cell, measure, letters, valueLetters }: { cell: GridViewCell; measure: Measure; letters: string[]; valueLetters: string[] }) {
   if (cell.notDefined || cell.value == null) return null;
   const d = cell.delta;
   return (
     <>
       <span className="num block text-text">
         {formatMeasure(cell.value, measure)}
-        <Mark letters={letters} />
+        <Mark letters={valueLetters} />
       </span>
-      {d.pct != null && <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>{formatPct(d.pct)}</span>}
+      {d.pct != null && (
+        <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>
+          {formatPct(d.pct)}
+          <Mark letters={lettersBeyond(letters, valueLetters)} />
+        </span>
+      )}
     </>
   );
 }

@@ -503,7 +503,7 @@ describe("About the data", () => {
     expect(all).toContain(
       "The letter stays only while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so a month Korea Customs restates loses it by itself.",
     );
-    expect(all).toContain("A count of destinations, a direction or a share is not lettered; each mix view says once which shares are of a World total that holds it.");
+    expect(all).toContain("A count of destinations or a direction is not lettered, and a share only where its own destination holds the entry (Rest of world); each mix view says once which shares are of a World total that holds it.");
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);

@@ -400,6 +400,15 @@ describe("the lede and the header", () => {
     ]);
   });
 
+  it("letters the year in progress after its value and after its change, each by what its windows hold — the numbers as without", () => {
+    const l = longRunLede(basisAll(), PERIODS, DESTS)!;
+    const [one] = ledeLines(l, { value: ["c"], change: ["c"] });
+    expect(one).toBe("All cosmetics: $1.20bn in 2002 and $10.75bn in 2025, +10.0% a year on average. Jan–Aug 2026: $7.88bn[c], +10.0%[c] on the same months of 2025.");
+    // A year on, only the change's earlier window holds it.
+    expect(ledeLines(l, { value: [], change: ["c"] })[0]).toMatch(/Jan–Aug 2026: \$7\.88bn, \+10\.0%\[c\] on the same months/);
+    expect(one.replace(/\[c\]/g, "")).toBe(ledeLines(l)[0]);
+  });
+
   it("prints the span the data holds, never the declared start", () => {
     expect(longRunHeader(basisAll(), PERIODS)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Aug 2026");
     const late = basisAll();

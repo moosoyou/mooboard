@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { mixShift, shareAt, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { entriesOn, lettersBeyond, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { crossover, lastIndex, ppMovement } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -165,9 +165,9 @@ function Multiple({ dest, share, cube, periods, entries }: { dest: DestinationIn
   const s = cube.series[dest.key]?.total;
   const world = cube.series.WORLD.total;
   const pp = li >= 0 && s && world ? shareAt(s, world, li, T12M).pp : null;
-  // Letters only where the destination itself holds an entry: its share's window, then its change's year-earlier one.
+  // Letters only where the destination itself holds an entry: its share's window; its change's, and the year-earlier one.
   const shareLetters = li >= 0 ? windowLetters(entries, periods[li], T12M) : [];
-  const ppLetters = li >= 0 ? lettersBeyond(windowLetters(entries, periods[li], T12M, 12), shareLetters) : [];
+  const ppLetters = li >= 0 ? windowLetters(entries, periods[li], T12M, 12) : [];
   const first = share.findIndex((v) => v != null);
   const max = Math.max(0, ...share.map((v) => v ?? 0));
   const top = max > 0 ? max * 1.1 : 1;

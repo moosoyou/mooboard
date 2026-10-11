@@ -33,7 +33,7 @@ import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { FLAT_YOY, kstStamp, type TradeStatus } from "./trade";
 import { contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
-import { lettersBeyond, markText } from "./tradeNotes";
+import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
 import { theName } from "./tradeRegions";
 
@@ -102,7 +102,7 @@ export function demandText(d: DemandRead): ReadsAs {
   const mon = shortMonth(lede.period);
   const from = shortMonth(addMonths(lede.period, -2));
   let text = `Korean cosmetics exports were ${formatUsd(h.usd)}${markText(m?.world.value)} in ${monthLabel(lede.period)}`;
-  if (h.yoy.delta.pct != null) text += `, ${formatPct(h.yoy.delta.pct)}${markText(lettersBeyond(m?.world.yoy ?? [], m?.world.value ?? []))} YoY`;
+  if (h.yoy.delta.pct != null) text += `, ${formatPct(h.yoy.delta.pct)}${markText(m?.world.yoy)} YoY`;
   if (h.yoy3mma.pct != null) text += `; ${from}–${mon} ${formatPct(h.yoy3mma.pct)}${markText(m?.world.yoy3)} on a year earlier`;
   text += ".";
   const shift = h.yoy.delta.pct != null ? (h.shift ?? (h.yoy3mma.pct != null ? h.shift3 : null)) : h.yoy3mma.pct != null ? h.shift3 : null;
@@ -369,7 +369,7 @@ export function exportsChangeLines(d: DemandRead | null, status: TradeStatus | n
   if (isNew) {
     const m = d.marks?.world;
     const rates = [
-      h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)}${markText(lettersBeyond(m?.yoy ?? [], m?.value ?? []))} YoY` : null,
+      h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)}${markText(m?.yoy)} YoY` : null,
       h.yoy3mma.pct != null ? `${formatPct(h.yoy3mma.pct)}${markText(m?.yoy3)} on the 3-month measure` : null,
     ].filter(Boolean);
     return [{ source: "exports", text: `Korea Customs: ${monthLabel(p)} is in — ${formatUsd(h.usd)}${markText(m?.value)}${rates.length ? `, ${rates.join(", ")}` : ""}.` }];

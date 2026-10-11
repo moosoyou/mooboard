@@ -171,7 +171,7 @@ export function windowLetters(entries: readonly { letter: string; period: Period
   return [...new Set([...inside(end), ...(lag ? inside(addMonths(end, -lag)) : [])])].sort();
 }
 
-/** The letters in `xs` that `shown` does not already carry — a change printed beside its own value. */
+/** The letters in `xs` that `shown` does not already carry — a grid cell's YoY, beneath its value, which carries the cell's letter once (ExportsGrid). */
 export function lettersBeyond(xs: readonly string[], shown: readonly string[]): string[] {
   return xs.filter((x) => !shown.includes(x));
 }

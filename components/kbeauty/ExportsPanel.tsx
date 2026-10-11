@@ -10,7 +10,7 @@ import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { exportsLede, formatMeasure, headline, headlineMarks, quarterLabel, type Headline, type HeadlineMarks, type Measure } from "@/lib/kbeauty/tradeView";
 import { recordMarks, recordsLine, windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
-import { entriesOn, lettersBeyond, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, MomBand, SectionHeader, Tile, Toggle } from "./ExportsBits";
@@ -335,8 +335,7 @@ function StatusStrip({ status, maint }: { status: TradeStatus; maint: boolean })
  * not shown takes its label and its marker with it. Under it, when there is
  * one, the record line (recordsLine) in the lede's secondary text, and the
  * view's lettered entries, listed once (`listed`): each figure above that
- * holds one carries its letter — the month's YoY only where the month's value
- * does not already.
+ * holds one carries its letter, the month's YoY as well as its value.
  */
 function LedeBar({
   lede,
@@ -366,7 +365,7 @@ function LedeBar({
           <>
             {" "}
             <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" />
-            <Mark letters={lettersBeyond(m.yoy, m.value)} entries={entries} />
+            <Mark letters={m.yoy} entries={entries} />
             {h.shift && (
               <span className="text-caution" title={h.shift.note}>
                 {" "}
@@ -419,8 +418,8 @@ function LedeBar({
  * The headline tiles. A tile whose main figure is a change that is not shown
  * is left out (the grid closes up); the quarter to date names its months
  * first, as a fact for the months published. Each figure that holds a
- * lettered entry carries its letter (`marks`, headlineMarks); the month's MoM,
- * printed under its value, only where the value does not already.
+ * lettered entry carries its letter (`marks`, headlineMarks), a change
+ * printed under its value as well as the value.
  */
 function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure: Measure; marks: HeadlineMarks; entries: EntryMark[] }) {
   const month = monthLabel(h.period);
@@ -442,7 +441,7 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
       {h.mom.pct != null && (
         <p>
           <DeltaText d={h.mom} label="MoM" />
-          {mk(lettersBeyond(m.mom, m.value))}
+          {mk(m.mom)}
           <MomBand band={h.momBand} period={h.period} />
         </p>
       )}
@@ -528,7 +527,7 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
               <>
                 {" "}
                 · <DeltaText d={h.ytd.delta} label="YoY" />
-                {mk(lettersBeyond(m.ytd, m.ytdValue))}
+                {mk(m.ytd)}
                 {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
               </>
             )}
@@ -542,7 +541,7 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
               <>
                 {" "}
                 · <DeltaText d={h.t12m.delta} label="YoY" />
-                {mk(lettersBeyond(m.t12m, m.t12mValue))}
+                {mk(m.t12m)}
               </>
             )}
           </span>

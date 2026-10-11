@@ -788,16 +788,18 @@ const years = (r: { from: number; to: number }) => (r.from === r.to ? String(r.f
  *   average. Jan–Aug 2026: $9.63bn, +31.2% on the same months of 2025."
  *  "Largest destination: China 2002–2004; Japan 2005; …"
  * `ytdMarks`: the entries the year in progress holds (EntryMark letters),
- * after its figure in markText's form — the complete years hold none.
+ * in markText's form after its value (`value`) and after its change on the
+ * same months a year earlier (`change`, which also holds those of the earlier
+ * window) — the complete years hold none.
  */
-export function ledeLines(l: LongRunLede, ytdMarks?: readonly string[]): string[] {
+export function ledeLines(l: LongRunLede, ytdMarks?: { value?: readonly string[]; change?: readonly string[] }): string[] {
   let one =
     l.first.year === l.latest.year
       ? `${l.basisLabel}: ${formatUsd(l.latest.value)} in ${l.latest.year}.`
       : `${l.basisLabel}: ${formatUsd(l.first.value)} in ${l.first.year} and ${formatUsd(l.latest.value)} in ${l.latest.year}${l.cagr != null ? `, ${formatPct(l.cagr)} a year on average` : ""}.`;
   if (l.ytd) {
-    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}${markText(ytdMarks)}`;
-    if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)} on the same months of ${l.ytd.year - 1}`;
+    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}${markText(ytdMarks?.value)}`;
+    if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)}${markText(ytdMarks?.change)} on the same months of ${l.ytd.year - 1}`;
     if (l.ytd.shift) one += ` (calendar-shifted: ${l.ytd.shift.festival})`;
     one += ".";
   }
