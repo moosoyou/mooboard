@@ -841,9 +841,20 @@ export function notesFor(notes: LongRunNote[], basis: BasisKey, bucket: BucketOr
   return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest));
 }
 
-/** Chart letters for those entries, keyed by year. */
-export function noteEvents(notes: LongRunNote[]): { key: string; letter: string; title: string }[] {
-  return notes.map((n) => ({ key: String(periodYear(n.period)), letter: n.letter, title: n.text ?? "" }));
+/**
+ * The one line under a mix section's header (Category mix, Destination mix):
+ * every card is a share of World, so World's lettered entries move every
+ * card's share in their years, not only the card holding the entry's line —
+ * "Shares in 2004 (a) and 2010 (b) are of a World total that holds a
+ * single-month entry, listed under World exports by year." Said once, never a
+ * letter on every card. `notes` are those landing on the basis' World total,
+ * on the axis (notesFor, notesOnAxis). Null when there are none: then no
+ * card's share holds one.
+ */
+export function mixEntriesLine(notes: readonly Pick<LongRunNote, "letter" | "period">[]): string | null {
+  if (!notes.length) return null;
+  const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  return `Shares in ${and(notes.map((n) => `${periodYear(n.period)} (${n.letter})`))} are of a World total that holds a single-month entry, listed under World exports by year.`;
 }
 
 /**

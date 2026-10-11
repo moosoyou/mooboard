@@ -495,7 +495,7 @@ describe("About the data", () => {
     expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     // HS 3304 holds no shampoo line, so entry a is not shown there.
-    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");
+    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them;");
     // The entry inside Rest of world: lettered, never adjusted, and only while the stored month carries it.
     expect(all).toContain(
       "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and lettered c, with Rest of world's own figures under those lines, wherever a value or a change on World or Rest of world holds that month — in both Exports views and on the Overview.",
@@ -799,7 +799,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     // The long run's lettered entries: the charts exclude nothing, and the record line's skip is pointed to, not contradicted.
     const exportsLimits = ABOUT_THE_DATA.flatMap((n) => n.limits).join(" ");
     expect(exportsLimits).toContain(
-      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them; each mix view says once which years' shares are of a World total that holds one. Nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
     );
     expect(exportsLimits).not.toMatch(/nothing is adjusted or excluded/);
     expect(all).not.toMatch(/latest match|In the record since/);

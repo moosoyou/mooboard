@@ -20,7 +20,7 @@ import {
   longRunView,
   maskShareText,
   maskSplitText,
-  noteEvents,
+  mixEntriesLine,
   notesFor,
   notesOnAxis,
   omissions,
@@ -204,6 +204,13 @@ function WorldByYear({ basis, periods, notes }: { basis: LongRunBasis; periods: 
       <NoteList notes={landed} />
     </section>
   );
+}
+
+/** One line under a mix header: which years' shares are of a World total that holds a lettered entry (mixEntriesLine). */
+function MixEntriesLine({ notes }: { notes: LongRunNote[] }) {
+  const line = mixEntriesLine(notes);
+  if (!line) return null;
+  return <p className="-mt-2 mb-3 max-w-[120ch] text-label text-text-faint">{line}</p>;
 }
 
 function NoteList({ notes }: { notes: LongRunNote[] }) {
@@ -440,6 +447,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
       <SectionHeader title={`Category mix · share of World · ${basis.label}`}>
         Each category’s share of World by year, all on one scale from 0 to {Math.round(top * 100)}% — they are parts of one whole.
       </SectionHeader>
+      <MixEntriesLine notes={notesFor(notes, basis.key, "total", "WORLD")} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {rows.map(({ b, card, m }) => {
           const marks = notesFor(notes, basis.key, b.key, "WORLD").map((n) => ({ year: periodYear(n.period), letter: n.letter, title: n.text ?? "" }));
@@ -491,6 +499,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
       <SectionHeader title={`Destination mix · share of World · ${basis.label}`}>
         Each destination’s share of World exports by value, by year. The small multiples each start at zero on their own scale.
       </SectionHeader>
+      <MixEntriesLine notes={notesFor(notes, basis.key, "total", "WORLD")} />
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
         <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} largest={largest} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

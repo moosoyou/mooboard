@@ -38,7 +38,7 @@ import {
   longRunLede,
   maskShareText,
   maskSplitText,
-  noteEvents,
+  mixEntriesLine,
   noteLands,
   notesFor,
   noteText,
@@ -443,10 +443,6 @@ describe("single-month entries", () => {
     expect(noteLands(functional, "all", "other", "WORLD")).toBe(false);
     const notes: LongRunNote[] = TRADE_NOTES.map((n) => ({ ...n, text: "x" }));
     expect(notesFor(notes, "hs3304", "total", "WORLD").map((n) => n.letter)).toEqual(["b"]);
-    expect(noteEvents(notesFor(notes, "all", "total", "CN"))).toEqual([
-      { key: "2004", letter: "a", title: "x" },
-      { key: "2010", letter: "b", title: "x" },
-    ]);
     // The chart letters each over the year holding it, and on the next year's YoY (tradeView.pointMarks).
     const cn = notesFor(notes, "all", "total", "CN");
     expect(windowLetters(cn, "2004-12", 12)).toEqual(["a"]);
@@ -454,6 +450,16 @@ describe("single-month entries", () => {
     expect(windowLetters(cn, "2005-12", 12, 12)).toEqual(["a"]);
     expect(windowLetters(cn, "2010-12", 12)).toEqual(["b"]);
     expect(windowLetters(cn, "2011-12", 12, 12)).toEqual(["b"]);
+  });
+
+  it("are said once under each mix header: every card is a share of a World total that holds them", () => {
+    const notes: LongRunNote[] = TRADE_NOTES.map((n) => ({ ...n, text: "x" }));
+    expect(mixEntriesLine(notesFor(notes, "all", "total", "WORLD"))).toBe(
+      "Shares in 2004 (a) and 2010 (b) are of a World total that holds a single-month entry, listed under World exports by year.",
+    );
+    // HS 3304 holds the functional line only.
+    expect(mixEntriesLine(notesFor(notes, "hs3304", "total", "WORLD"))).toBe("Shares in 2010 (b) are of a World total that holds a single-month entry, listed under World exports by year.");
+    expect(mixEntriesLine([])).toBeNull();
   });
 
   it("are worded from the cells: the month, its dollars per kilogram, and the rest of the year's range", () => {
