@@ -1,6 +1,7 @@
 import { andList } from "./companiesView";
-import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, type BackdropDay, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
+import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
+import { MARKET_NAME } from "./overview";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { dayMonthLabel } from "./tradePeriods";
 
@@ -109,42 +110,59 @@ export type TurnoverSubject = readonly [one: string, many: string];
 export const COMPARISON: TurnoverSubject = ["the comparison", "the comparisons"];
 export const PAIR: TurnoverSubject = ["the pair", "the pairs"];
 
+/** One reading, for the label: its name, and what `spansTurnover` found for it (a pair passes its dates alone). */
+export interface TurnoverReading {
+  who: string;
+  dates: readonly string[];
+  after?: string | null;
+}
+
+/** "5 weeks", from the horizon the label is decided by. */
+const HORIZON_WORDS = TURNOVER_HORIZON_DAYS % 7 === 0 ? `${TURNOVER_HORIZON_DAYS / 7} weeks` : `${TURNOVER_HORIZON_DAYS} days`;
+
 /**
- * THE LABEL, worded once (whether a reading spans a turnover is
- * `spansTurnover`'s call): "the comparison spans the market-wide turnover of
- * 8 Oct". `subject` names the reading, and its number — and the verb's — is
- * that of the readings the clause is about ("" leaves only "spans …", after a
- * figure). Several readings shown together get ONE clause, each date named
- * once: no names when every reading shown (`shown`, default all passed) spans
- * it, otherwise "the comparisons in US and UK span …". When the dates' readings
- * differ, the names stay with the READINGS, never with a date — a reading
- * spans a date by its own days, whether or not its market turned over then:
- * "the comparisons span the market-wide turnover of 8 Oct; those in US and
- * Spain also span that of 10 Oct". Null when none spans one.
+ * THE LABEL, worded once (whether a reading is labelled is `spansTurnover`'s
+ * call): "the comparison spans the market-wide turnover of 8 Oct", or, for a
+ * reading whose days all fall after it, "the comparison reads days within 5
+ * weeks after the market-wide turnover of 8 Oct". `subject` names the
+ * reading, and its number — and the verb's — is that of the readings the
+ * clause is about ("" leaves only "spans …", after a figure). Several readings
+ * shown together get ONE clause, each date named once: no names when every
+ * reading shown (`shown`, default all passed) is labelled alike, otherwise
+ * "the comparisons in US and UK span …". When the readings differ, the names
+ * stay with the READINGS, never with a date — a reading spans a date by its
+ * own days, whether or not its market turned over then: "the comparisons span
+ * the market-wide turnover of 8 Oct; those in US and Spain also span that of
+ * 10 Oct". Null when none is labelled.
  */
-export function turnoverText(spans: readonly { who: string; dates: readonly string[] }[], shown = spans.length, subject: TurnoverSubject = COMPARISON): string | null {
-  const byDate = new Map<string, string[]>();
-  for (const s of spans) for (const d of new Set(s.dates)) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
-  if (!byDate.size) return null;
-  // The dates by the readings that span them (null: every reading shown), that group first, then by date.
-  const groups = new Map<string, { who: string[] | null; dates: string[] }>();
-  for (const d of [...byDate.keys()].sort()) {
-    const who = byDate.get(d)!.length >= shown ? null : byDate.get(d)!;
-    const key = who?.join("\n") ?? "";
-    groups.set(key, { who, dates: [...(groups.get(key)?.dates ?? []), d] });
+export function turnoverText(spans: readonly TurnoverReading[], shown = spans.length, subject: TurnoverSubject = COMPARISON): string | null {
+  type Kind = "span" | "after";
+  // The dates by the readings they label (null: every reading shown), per kind: spans first, then "after"; within each, that group first, then by date.
+  const groups = new Map<string, { kind: Kind; who: string[] | null; dates: string[] }>();
+  for (const kind of ["span", "after"] as const) {
+    const byDate = new Map<string, string[]>();
+    for (const s of spans) for (const d of kind === "span" ? new Set(s.dates) : s.after ? [s.after] : []) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
+    for (const d of [...byDate.keys()].sort()) {
+      const who = byDate.get(d)!.length >= shown ? null : byDate.get(d)!;
+      const key = `${kind}\n${who?.join("\n") ?? ""}`;
+      groups.set(key, { kind, who, dates: [...(groups.get(key)?.dates ?? []), d] });
+    }
   }
+  if (!groups.size) return null;
   const [first, ...rest] = [...groups.values()].sort((a, b) => Number(!!a.who) - Number(!!b.who));
   const many = (who: string[] | null) => (who?.length ?? shown) > 1;
-  const verb = (who: string[] | null) => (many(who) ? "span" : "spans");
+  const verb = (g: { kind: Kind; who: string[] | null }) => (g.kind === "span" ? (many(g.who) ? "span" : "spans") : many(g.who) ? "read days within" : "reads days within");
+  const rel = (kind: Kind) => (kind === "span" ? "" : `${HORIZON_WORDS} after `);
   const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
   const named = new Set(first.who ?? spans.map((s) => s.who));
-  const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first.who)].filter(Boolean).join(" ");
-  const clauses = [`${lead} the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}`];
+  const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first)].filter(Boolean).join(" ");
+  const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}`];
   for (const g of rest) {
     const who = g.who!;
-    const also = who.every((w) => named.has(w)) ? " also" : "";
+    // A reading named already spans another date too ("also"); a reading after a turnover spans none, so is never named twice.
+    const also = g.kind === "span" && who.every((w) => named.has(w)) ? " also" : "";
     for (const w of who) named.add(w);
-    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(who)} ${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}`);
+    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}`);
   }
   return clauses.join("; ");
 }
@@ -155,10 +173,10 @@ export function turnoverSentence(...args: Parameters<typeof turnoverText>): stri
   return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }
 
-/** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read. */
-export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets had more than ${
+/** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read — the same read for every market counted. */
+export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map((m) => MARKET_NAME[m] ?? m))}) each had more than ${
   TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)
-} of the listings on their previous read leave the top 100, as during a store-wide sale.`;
+} of the listings on the same previous read leave the top 100, as during a store-wide sale.`;
 
 /** A turnover on the card, rounded down so it never reads as under the rule: "47%", or ">25%" when the whole percent would not clear it. */
 export function churnText(churn: number): string {
@@ -174,25 +192,55 @@ export interface TurnoverCard {
   title: string;
   /** One row per market that turned over: its turnover (0–1) and its attributed K-brand slots on the read before and on the day — floors while a slot was bare. */
   rows: { market: string; churn: number; before: { k: number; floor: boolean } | null; on: { k: number; floor: boolean } | null }[];
+  /**
+   * The ladder's other Western markets, so a market missing from the rows is
+   * never read as one that held still: "Not read on 8 Oct: France." — or, read
+   * on both days, "Turned over a quarter or less: Germany." Null when every
+   * Western market on the ladder is a row.
+   */
+  note: string | null;
 }
 
 /**
  * One dated card per market-wide turnover on a ladder, newest first: the
  * markets that turned over, by how much, and their K-brand slot counts on the
- * two reads — counts only, never a ratio. None when the payload carries no
+ * two reads — counts only, never a ratio — and which of the ladder's other
+ * Western markets were not read on the pair. None when the payload carries no
  * events (an older cached one included).
  */
-export function turnoverCards(h: { marketEvents?: readonly MarketEvent[] | null; backdrop: Record<string, readonly BackdropDay[]> }): TurnoverCard[] {
+export function turnoverCards(h: {
+  marketEvents?: readonly MarketEvent[] | null;
+  backdrop: Record<string, readonly BackdropDay[]>;
+  calendar?: Record<string, Pick<MarketCalendar, "observed">>;
+  markets?: readonly string[];
+}): TurnoverCard[] {
   const count = (m: string, d: string) => {
     const b = h.backdrop[m]?.find((x) => x.date === d);
     return b ? { k: b.k, floor: b.bare > 0 } : null;
   };
+  const name = (m: string) => MARKET_NAME[m] ?? m;
+  const west = SALE_QUORUM_MARKETS.filter((m) => (h.markets ?? Object.keys(h.backdrop)).includes(m));
   return [...(h.marketEvents ?? [])]
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map((e) => ({
-      date: e.date,
-      from: e.from,
-      title: `Market-wide turnover · ${dayMonthLabel(e.date)} ${e.date.slice(0, 4)}`,
-      rows: e.markets.map((m) => ({ market: m, churn: e.churn[m], before: count(m, e.from), on: count(m, e.date) })),
-    }));
+    .map((e) => {
+      const others = west.filter((m) => !e.markets.includes(m));
+      const obs = (m: string) => h.calendar?.[m]?.observed ?? [];
+      const prev = (m: string) => obs(m)[obs(m).indexOf(e.date) - 1];
+      const onDay = others.filter((m) => obs(m).includes(e.date));
+      // Each other Western market by its own pair: not read on the day; read, but not on the read before; on the same pair, under the rule.
+      const line = (ms: string[], what: string) => (ms.length ? `${what}: ${andList(ms.map(name))}.` : null);
+      const note = [
+        line(others.filter((m) => !obs(m).includes(e.date)), `Not read on ${dayMonthLabel(e.date)}`),
+        line(onDay.filter((m) => !obs(m).includes(e.from)), `Not read on ${dayMonthLabel(e.from)}`),
+        line(onDay.filter((m) => obs(m).includes(e.from) && prev(m) !== e.from), "Read on another pair of days"),
+        line(onDay.filter((m) => prev(m) === e.from), `Turned over ${TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)} or less`),
+      ].filter(Boolean);
+      return {
+        date: e.date,
+        from: e.from,
+        title: `Market-wide turnover · ${dayMonthLabel(e.date)} ${e.date.slice(0, 4)}`,
+        rows: e.markets.map((m) => ({ market: m, churn: e.churn[m], before: count(m, e.from), on: count(m, e.date) })),
+        note: h.calendar && note.length ? note.join(" ") : null,
+      };
+    });
 }

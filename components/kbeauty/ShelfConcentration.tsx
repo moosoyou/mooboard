@@ -35,7 +35,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
   const incumbency = shown.some((l) => l.incumbency.state === "ok");
   // One sentence for every change shown that spans a market-wide turnover, the date named once.
   const changed = shown.filter((l) => !l.change.why && l.change.delta != null);
-  const turnover = turnoverSentence(changed.map((l) => ({ who: l.marketLabel, dates: l.turnovers ?? [] })), changed.length, ["the top owner's change", "the top owners' changes"]);
+  const turnover = turnoverSentence(changed.map((l) => ({ who: l.marketLabel, ...l.turnovers })), changed.length, ["the top owner's change", "the top owners' changes"]);
   if (!shown.length) return null;
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
@@ -150,7 +150,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
           </ul>
         </>
       {turnover && (
-        <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
+        <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-dim">
           <TurnoverTerm text={turnover} />
         </p>
       )}

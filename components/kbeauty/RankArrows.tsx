@@ -322,7 +322,7 @@ export function RankArrows({
 
           </div>
           {ownTurnover && (
-            <p className="mt-1 text-label text-text-faint">
+            <p className="mt-1 text-label text-text-dim">
               <span className="num">
                 {market} {ownPair(market)}
               </span>

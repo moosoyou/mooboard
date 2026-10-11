@@ -2,7 +2,7 @@ import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from ".
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
-import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
+import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
 import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
@@ -300,19 +300,18 @@ export function deniedNamesSentence(): string {
 /**
  * The market-wide turnover rule (history.ts rule 2, `spansTurnover`), stated
  * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
- * under the leaves-out heading): what one is, that it is adjusted for nowhere
- * and withholds nothing by itself while the gates below still apply, that it
- * is dated on a History card, which readings are labelled, and the limit of a
- * label by date (no sale length inferred).
+ * under the leaves-out heading): what one is and where it is dated, that it
+ * is adjusted for nowhere and withholds nothing by itself while the gates
+ * below still apply, which readings are labelled — spanning it, or reading
+ * days within TURNOVER_HORIZON_DAYS after it — and that no sale length is
+ * inferred; then Japan.
  */
 export const MARKET_WIDE_TURNOVER_RULE =
-  `A market-wide turnover is a read on which, in at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}), more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder had left its top 100, as during a store-wide sale. ` +
-  "Nothing is adjusted for it, and it withholds nothing by itself: the moves are shown as recorded and no run is cut. " +
-  `The gates below still apply: a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by ${BARE_TOLERANCE} or more is blank. ` +
-  "Each is dated on its own card in Shelf · History. " +
-  "A reading says so when that date falls within the days it compares — from the first day of its earlier window to the last day of its later one, or, for a pair of days (the Shelf lede, a market's own pair in Movement, the Brands tile), after the first day and by the second — in any Western market, whether or not that market was read that day. " +
-  "How long a sale lasts is not inferred: a reading whose days all fall after a turnover is not labelled, even while the ladders have not changed back; a change back is labelled only when it is itself a market-wide turnover. " +
-  "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by it, and is read by its own turnover.";
+  `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. ` +
+  `Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by ${BARE_TOLERANCE} or more is blank). ` +
+  "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  `A reading of windows wholly after the latest turnover says so while a window reads a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, changed back or not; no sale length is inferred. ` +
+  `JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [

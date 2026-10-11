@@ -191,7 +191,7 @@ function ShelfLedeBar({
           </span>
         )}
         {turnover && (
-          <span className="text-text-faint">
+          <span className="text-text-dim">
             {" "}
             · <TurnoverTerm text={turnover} />
           </span>

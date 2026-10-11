@@ -606,7 +606,7 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const c = r.change;
   // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
   // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; each tooltip repeats it.
-  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }], 1, THIS_CHANGE);
+  const turnover = turnoverText([{ who: r.label, ...r.turnovers }], 1, THIS_CHANGE);
   const also = turnover ? `; ${turnover}` : "";
   const change =
     c.delta != null ? (
@@ -643,7 +643,7 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const c = m.change;
   if (c.delta == null) return null;
   const dir = shelfDirection(c.delta)!;
-  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }], 1, THIS_CHANGE);
+  const turnover = turnoverText([{ who: m.label, ...m.turnovers }], 1, THIS_CHANGE);
   return (
     <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
@@ -937,7 +937,7 @@ function ExportsAndShelf({
             ))}
           </dl>
           {turnover && (
-            <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
+            <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-dim">
               <TurnoverTerm text={turnover} />
             </p>
           )}

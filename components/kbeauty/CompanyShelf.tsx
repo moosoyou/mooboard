@@ -79,7 +79,7 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   // One sentence for every change shown that spans a market-wide turnover, the date named once.
   const changed = lanes.filter((l) => !l.change.why && l.change.delta != null);
   const turnover = turnoverSentence(
-    changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, dates: l.turnovers ?? [] })),
+    changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.turnovers })),
     changed.length,
     [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
   );
@@ -89,7 +89,7 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
         {turnover && (
-          <p className="max-w-[110ch] text-label leading-snug text-text-faint">
+          <p className="max-w-[110ch] text-label leading-snug text-text-dim">
             <TurnoverTerm text={turnover} />
           </p>
         )}

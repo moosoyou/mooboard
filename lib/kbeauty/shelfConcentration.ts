@@ -1,4 +1,4 @@
-import { coverageSpan, spansTurnover, type ShelfHistory } from "./history";
+import { coverageSpan, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { nodeByKey } from "./nodes";
@@ -96,8 +96,8 @@ export interface LaneConcentration {
     /** Who held the most over the prior window, when that was a different owner. */
     previousTop?: { id: string; name: string };
   };
-  /** Market-wide turnover dates the two windows span (history.ts `spansTurnover`): the change is labelled, never adjusted. */
-  turnovers: string[];
+  /** The market-wide turnovers the change's label names (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  turnovers: TurnoverLabel;
   incumbency: {
     /** `too_new` until the lane has INCUMBENCY_MIN_SPAN days since collection began. */
     state: "ok" | "too_new";

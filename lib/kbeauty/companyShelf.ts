@@ -1,4 +1,4 @@
-import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { NODES, nodeByKey } from "./nodes";
@@ -102,8 +102,8 @@ export interface LaneRead {
   meanSlots: number | null;
   prior: { from: string; to: string; days: number; share: number | null; meanSlots: number | null } | null;
   change: LaneChange;
-  /** Market-wide turnover dates from the start of the 30 days before to the end of the window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
-  turnovers: string[];
+  /** The market-wide turnovers the change's label names, from the start of the 30 days before to the end of the window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  turnovers: TurnoverLabel;
   listings: number;
   durable: number;
   transient: number;

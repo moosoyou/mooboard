@@ -41,6 +41,7 @@ import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } f
 import { IMPORT_SCOPE_EXCLUDES } from "../importRules";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
+import { TURNOVER_HORIZON_DAYS } from "../history";
 import type { Company } from "../types";
 
 const TODAY = "2026-10-02";
@@ -398,14 +399,15 @@ describe("About the data", () => {
     expect(amazon.leavesOut).not.toContain(MARKET_WIDE_TURNOVER_RULE);
     expect(amazon.leavesOut[0]).toMatch(/the untitled-slot means differ by less than 2\.5; otherwise the cell is blank/);
     expect(MARKET_WIDE_TURNOVER_RULE).toBe(
-      "A market-wide turnover is a read on which, in at least 3 of the 5 Western markets (US, UK, DE, FR and ES), more than 25% of the listings on the same previous read of a ladder had left its top 100, as during a store-wide sale. " +
-        "Nothing is adjusted for it, and it withholds nothing by itself: the moves are shown as recorded and no run is cut. " +
-        "The gates below still apply: a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by 2.5 or more is blank. " +
-        "Each is dated on its own card in Shelf · History. " +
-        "A reading says so when that date falls within the days it compares — from the first day of its earlier window to the last day of its later one, or, for a pair of days (the Shelf lede, a market's own pair in Movement, the Brands tile), after the first day and by the second — in any Western market, whether or not that market was read that day. " +
-        "How long a sale lasts is not inferred: a reading whose days all fall after a turnover is not labelled, even while the ladders have not changed back; a change back is labelled only when it is itself a market-wide turnover. " +
-        "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by it, and is read by its own turnover.",
+      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. " +
+        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by 2.5 or more is blank). " +
+        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        "A reading of windows wholly after the latest turnover says so while a window reads a day within 35 days (5 weeks) of it, changed back or not; no sale length is inferred. " +
+        "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
     );
+    // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
+    expect(TURNOVER_HORIZON_DAYS).toBe(35);
+    expect(amazon.leavesOut.join(" ")).toMatch(/in one or two markets alone \(a reshuffled node, or days not read in between\), the ladder is shown but its movement \(up, down, new, dropped\) is not compared/);
     // The rule is the only place it is stated: no second wording, and no sale named by its brand.
     const all = everywhere.join(" ");
     expect(all.split("market-wide").length - 1).toBe(MARKET_WIDE_TURNOVER_RULE.split("market-wide").length - 1);

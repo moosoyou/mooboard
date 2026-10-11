@@ -180,12 +180,12 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
 
 /* ── backdrop ─────────────────────────────────────────────────────── */
 
-/** The market-wide turnovers a market's 7-vs-7 windows span (the strips', the scorecard's and the owner cards' — the same days). */
+/** The market-wide turnovers a market's 7-vs-7 label names (the strips', the scorecard's and the owner cards' — the same days). */
 const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(sevenSevenWindows(data.calendar[m]?.observed ?? []), data.marketEvents, m);
 
 /** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the 7 vs 7 comparisons in US and UK span …", or null. */
 function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
-  const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, dates: sevenSevenTurnovers(data, m) }));
+  const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, ...sevenSevenTurnovers(data, m) }));
   return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"]);
 }
 
@@ -200,9 +200,9 @@ const sevenSevenShown = (owners: OwnerHistory[]) =>
 function CardsTurnover({ data }: { data: HistoryPayload }) {
   const t = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => o.expression !== "unresolved"))), [data]);
   return t ? (
-    <>
+    <span className="text-text-dim">
       {" "}On the cards, <TurnoverTerm text={t} />.
-    </>
+    </span>
   ) : null;
 }
 
@@ -232,7 +232,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
         {turnover && (
-          <span>
+          <span className="text-text-dim">
             <TurnoverTerm text={turnover} />
           </span>
         )}
@@ -356,7 +356,7 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
         {cards.map((c) => (
           <article key={c.date} className="min-w-0 rounded-lg border border-border bg-panel p-3">
             <h3 className="text-data font-semibold text-text">{c.title}</h3>
-            <p className="mt-0.5 max-w-[80ch] text-label leading-snug text-text-faint">
+            <p className="mt-0.5 max-w-[80ch] text-label leading-snug text-text-dim">
               {TURNOVER_RULE} <AboutLink entry="amazon" />
             </p>
             <table className="mt-2 w-full border-collapse text-left text-data">
@@ -388,6 +388,8 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
                 ))}
               </tbody>
             </table>
+            {/* The ladder's other Western markets, so one missing from the rows is never read as one that held still. */}
+            {c.note && <p className="mt-1.5 text-label leading-snug text-text-dim">{c.note}</p>}
           </article>
         ))}
       </div>
@@ -412,9 +414,9 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
         <p className="text-label text-text-faint">
           One row per owner with at least one attributed slot-day. Grouped by how the brand reaches a ticker. No composite score, no cross-market pooling of ranks.
           {turnover && (
-            <>
+            <span className="text-text-dim">
               {" "}Did it move: <TurnoverTerm text={turnover} />.
-            </>
+            </span>
           )}
         </p>
       </header>
@@ -576,7 +578,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
   // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", dates: sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7", "the 7 vs 7 comparisons"]) : null;
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7", "the 7 vs 7 comparisons"]) : null;
 
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
@@ -618,7 +620,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
             sub={
               <>
                 slots {c.slotsPrior} → {c.slotsLast}
-                {turnover && <>; <TurnoverTerm text={turnover} /></>}
+                {turnover && <span className="text-text-dim">; <TurnoverTerm text={turnover} /></span>}
               </>
             }
           />
