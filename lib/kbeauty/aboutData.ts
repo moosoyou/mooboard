@@ -299,15 +299,18 @@ export function deniedNamesSentence(): string {
 
 /**
  * The market-wide turnover rule (history.ts rule 2, `spansTurnover`), stated
- * once: what one is, that it is dated on a History card, which readings are
- * labelled, the limit of a label by date (no sale length inferred), and that
- * nothing is left out or adjusted.
+ * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
+ * under the leaves-out heading): what one is, that it is adjusted for nowhere
+ * and withholds nothing by itself while the gates below still apply, that it
+ * is dated on a History card, which readings are labelled, and the limit of a
+ * label by date (no sale length inferred).
  */
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which, in at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}), more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder had left its top 100, as during a store-wide sale. ` +
-  "Nothing is left out or adjusted for it: the moves are shown as recorded, no run is cut and no change is withheld. " +
+  "Nothing is adjusted for it, and it withholds nothing by itself: the moves are shown as recorded and no run is cut. " +
+  `The gates below still apply: a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by ${BARE_TOLERANCE} or more is blank. ` +
   "Each is dated on its own card in Shelf · History. " +
-  "A reading says so when that date falls within the days it compares — from the first day of its earlier window to the last day of its later one, or, for a pair of days (the Shelf lede, the Brands tile), after the first day and by the second — in any Western market, whether or not that market was read that day. " +
+  "A reading says so when that date falls within the days it compares — from the first day of its earlier window to the last day of its later one, or, for a pair of days (the Shelf lede, a market's own pair in Movement, the Brands tile), after the first day and by the second — in any Western market, whether or not that market was read that day. " +
   "How long a sale lasts is not inferred: a reading whose days all fall after a turnover is not labelled, even while the ladders have not changed back; a change back is labelled only when it is itself a market-wide turnover. " +
   "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by it, and is read by its own turnover.";
 
@@ -319,7 +322,6 @@ const AMAZON_LEAVES_OUT: string[] = [
   `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
     `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
     `A rank move under ${MOVE_THRESHOLD} places is flat.`,
-  MARKET_WIDE_TURNOVER_RULE,
   `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
@@ -348,6 +350,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       `Amazon Japan often answers the collector with its automated-access check. Those days are gaps, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
+      MARKET_WIDE_TURNOVER_RULE,
     ],
     leavesOut: AMAZON_LEAVES_OUT,
   },
