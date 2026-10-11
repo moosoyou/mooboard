@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companyShelf, largestLane, nodeShortLabel } from "../companyShelf";
+import { COMPANY_SHELF_NODES, companyShelf, largestLane, nodeShortLabel, onAmazonLeftOut } from "../companyShelf";
 import { DURABLE_RESIDENCY } from "../history";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
@@ -136,6 +136,24 @@ describe("held, coverage and staleness", () => {
     const l = companyShelf({ beauty: fr }, APR).lanes[0];
     expect(l.state).toBe("held");
     expect(l.days).toBe(10);
+  });
+
+  /**
+   * Slots only on held lanes: the card's On Amazon block is left out, and the
+   * Reference names the company, so "unread" is never read as "absent" (VT Co.
+   * and iFamily SC, whose only lanes were Japan's, in October 2026). A company
+   * with no slot at all is not left out: its card says so in one sentence.
+   */
+  it("knows a company whose only lanes are held — not one with no slot, nor one with a shown lane", () => {
+    const fr = ledgerOf(FROM, TO, { FR: (d) => (d >= "2026-09-20" ? usDay(d) : null) });
+    expect(onAmazonLeftOut(companyShelf({ beauty: fr }, APR))).toBe(true);
+    expect(onAmazonLeftOut(companyShelf({ beauty: US }, APR))).toBe(false);
+    expect(onAmazonLeftOut(companyShelf({ beauty: US }, { companyId: "lg-hnh", ticker: "051900.KS" }))).toBe(false);
+  });
+
+  it("reads Beauty and Facial skin care only — never Japan's Makeup ladder", () => {
+    expect([...COMPANY_SHELF_NODES]).toEqual(["beauty", "beauty/face"]);
+    expect(COMPANY_SHELF_NODES.map(nodeShortLabel)).toEqual(["Beauty", "Facial skin care"]);
   });
 
   it("flags coverage under 0.8 in amber: 'N of M days read'", () => {

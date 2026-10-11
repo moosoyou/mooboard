@@ -531,8 +531,9 @@ describe("the board does not read the category lists", () => {
     // History's selector and the History route offer NODES only.
     expect(src("components/kbeauty/ShelfHistoryPanel.tsx")).toMatch(/NODES\.map\(\(n\) => n\.key\)/);
     expect(src("app/api/kbeauty/history/route.ts")).toMatch(/!NODES\.some\(\(n\) => n\.key === node\)/);
-    // On Amazon reads Beauty and Facial skin care, by name.
-    expect(src("components/kbeauty/CompanyShelf.tsx")).toMatch(/COMPANY_SHELF_NODES = \[ROOT_NODE_KEY, "beauty\/face"\]/);
+    // On Amazon reads Beauty and Facial skin care, by name — one constant, which the card and the Reference both read.
+    expect(src("lib/kbeauty/companyShelf.ts")).toMatch(/COMPANY_SHELF_NODES = \[ROOT_NODE_KEY, "beauty\/face"\] as const/);
+    expect(src("components/kbeauty/CompanyShelf.tsx")).toMatch(/import \{ COMPANY_SHELF_NODES, [^}]*\} from "@\/lib\/kbeauty\/companyShelf"/);
     // Nothing outside the collector, the cron route and the store reaches the
     // category lists or the full collected set.
     const offenders: string[] = [];

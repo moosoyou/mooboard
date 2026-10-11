@@ -1,6 +1,6 @@
 import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
-import { largestLane, type CompanyShelfRead, type LaneRead } from "./companyShelf";
+import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
@@ -65,7 +65,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 // ─── R2.1 On Amazon · last 30 days ──────────────────────────────────────────
 
-export const COMPANY_SHELF_LIMIT = `Amazon Best Sellers top-100 ranks on two ladders in ${MARKETS.length} markets — a rank, not sales; untitled slots make every count a floor.`;
+/** "Beauty" and "Facial skin care": the ladders On Amazon reads, named — never "the Amazon ladders", as if Japan's Makeup ladder were among them. */
+const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
+
+export const COMPANY_SHELF_LIMIT = `Amazon Best Sellers top-100 ranks on the ${andList(SHELF_LADDERS)} ladders in ${MARKETS.length} markets — a rank, not sales; untitled slots make every count a floor.`;
 
 export const NO_OWN_BRANDS = "No brands of its own; the ladder credits brand owners, not their manufacturers or distributors.";
 
@@ -127,7 +130,7 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   const limit = COMPANY_SHELF_LIMIT;
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
   if (!read) return { text: null, limit, notes };
-  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the Amazon ladders read in the last 30 days.`, limit, notes };
+  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the ${SHELF_LADDERS.join(" or ")} ladders in the last 30 days.`, limit, notes };
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =

@@ -955,6 +955,23 @@ describe("channel materiality is declared, never inferred", () => {
     }
   });
 
+  /**
+   * A note gives the REASON for the label and never a shelf fact: who
+   * charted, where, on how many days, at what rank. Written by hand, those go
+   * stale within weeks — "only COSRX has ever charted, and only in Germany"
+   * stood beside four Amorepacific brands in six markets, and "not one of its
+   * fifteen brands has charted" beside LG H&H's VDL on Japan's Makeup ladder.
+   * The profile reads those facts live from the banked ladders
+   * (shelfPresence.ts); this keeps them out of the prose.
+   */
+  it("a note never states a shelf fact that can go stale", () => {
+    const SHELF_FACT =
+      /\bchart(?:s|ed|ing)?\b|\bladders?\b|\bobserved\b|\bbest rank\b|#\d|\b\d+ of \d+\b|\blistings?\b|\bdebut|\bbanked\b|\bprobe\b|\b(?:two|three|four|five|six|both|all|every) (?:markets|marketplaces)\b/i;
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SHELF_FACT);
+    }
+  });
+
   it("no ODM or packaging company claims the shelf reads its revenue", () => {
     for (const c of KBEAUTY_COMPANIES) {
       if (c.tier === "odm_oem" || c.tier === "packaging") {

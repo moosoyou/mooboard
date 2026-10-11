@@ -747,3 +747,28 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     expect(reopened).toEqual(s);
   });
 });
+
+// ─── The 2026-10-11 production audit ────────────────────────────────────────
+
+describe("the Amazon entry's live lines read every ladder", () => {
+  const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+
+  it("builds the absent owners, the held ladders and each profile's shelf line from all of NODES, once all are read", () => {
+    expect(drawer).toMatch(/const LADDER_KEYS = NODES\.map\(\(n\) => n\.key\);/);
+    expect(drawer).toMatch(/queries\.every\(\(q\) => q\.data\) \? LADDER_KEYS\.map/);
+    expect(drawer).toMatch(/absentListedOwners\(KBEAUTY_COMPANIES, ladders\)/);
+    expect(drawer).toMatch(/heldLaddersLine\(ladders\)/);
+    expect(drawer).toMatch(/presenceLine\(companyId, ladders\)/);
+    // "all markets" from the Beauty ladder alone named owners holding slots on the other two.
+    expect(drawer).not.toMatch(/on any observed day, all markets/);
+    expect(drawer).not.toMatch(/useShelfHistory\(SHELF_NODE\)/);
+  });
+
+  it("puts the live line under a profile's channel note, for a company with brands", () => {
+    expect(drawer).toMatch(/\{c\.brands\.length > 0 && <ShelfPresence companyId=\{c\.id\} \/>\}/);
+  });
+
+  it("names the companies whose On Amazon block is left out, from the card's own ladders and rule", () => {
+    expect(drawer).toMatch(/onAmazonLeftOut\(companyShelf\(\{ \[COMPANY_SHELF_NODES\[0\]\]: root, \[COMPANY_SHELF_NODES\[1\]\]: face \}/);
+  });
+});

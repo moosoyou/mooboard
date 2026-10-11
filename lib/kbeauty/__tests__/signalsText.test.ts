@@ -106,7 +106,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(companyShelfText("Cosmax", "odm", null).text).toBe(NO_OWN_BRANDS);
     expect(companyShelfText("Silicon2", "distributor", null).text).toBe(NO_OWN_BRANDS);
     const none = companyShelf({ beauty: ROOT }, { companyId: "lg-hnh", ticker: "051900.KS" });
-    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe("LG H&H held no K-brand slot on the Amazon ladders read in the last 30 days.");
+    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe("LG H&H held no K-brand slot on the Beauty or Facial skin care ladders in the last 30 days.");
     // "No slot" is a fact only when every ladder was read.
     expect(companyShelfText("LG H&H", "conglomerate", none, { allRead: false }).text).toBeNull();
   });
