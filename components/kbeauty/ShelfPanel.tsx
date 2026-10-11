@@ -153,7 +153,8 @@ function ShelfLedeBar({
             {dayMonthLabel(pair.priorDate)} → {dayMonthLabel(pair.latestDate)} ·{" "}
           </span>
         )}
-        <BrandName brand={lede.top.brand} asOf={anyDate} className="font-semibold" />{" "}
+        {/* A colon after the brand: "Centellian 24 3 climbing" read as one number. */}
+        <BrandName brand={lede.top.brand} asOf={anyDate} className="font-semibold" />:{" "}
         <span className="text-text-dim">{describeMovement(lede.top)}</span>
         {res && ownerEstablished(res) && (
           <>
@@ -202,7 +203,7 @@ function ShelfLedeBar({
           {lede.runnersUp.map((r, i) => (
             <span key={r.brand}>
               {i > 0 && " · "}
-              <BrandName brand={r.brand} asOf={anyDate} /> {describeMovement(r)}
+              <BrandName brand={r.brand} asOf={anyDate} />: {describeMovement(r)}
             </span>
           ))}
         </p>

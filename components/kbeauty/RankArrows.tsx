@@ -151,7 +151,8 @@ export function RankArrows({
       }
       acc.set(mv.brand, e);
     }
-    return [...acc.values()].sort((a, b) => b.momentum - a.momentum || b.skus - a.skus);
+    // "Brands moving": a brand whose SKUs all held their ranks is not one.
+    return [...acc.values()].filter((e) => e.up + e.down + e.entries + e.exits > 0).sort((a, b) => b.momentum - a.momentum || b.skus - a.skus);
   }, [moves, idx, captures]);
 
   const shown = useMemo(() => {
@@ -345,9 +346,10 @@ export function RankArrows({
                 const { ticker } = exposureOf(res, m.market);
                 const href = productUrl(m.market, m.asin);
                 return (
+                  // Below sm the track takes a row of its own under the title and the move, so neither is cut at 390 or 320.
                   <li
                     key={`${m.market}-${m.asin}`}
-                    className={`grid grid-cols-[150px_minmax(0,1fr)_96px] items-center gap-2 px-4 py-1.5 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:grid-cols-[150px_minmax(0,1fr)_96px] sm:gap-2 sm:px-4 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
                     onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                   >
                     <div className="min-w-0">
@@ -381,9 +383,9 @@ export function RankArrows({
                       )}
                     </div>
 
-                    <ArrowTrack move={m} />
+                    <ArrowTrack move={m} className="order-last col-span-2 sm:order-none sm:col-span-1" />
 
-                    <div className="text-right">
+                    <div className="whitespace-nowrap text-right">
                       {m.kind === "new" ? (
                         <span className="num text-data font-semibold text-up">NEW #{m.to}</span>
                       ) : m.kind === "exit" ? (
@@ -414,7 +416,7 @@ export function RankArrows({
 }
 
 /** The 1→100 track with the move drawn on it. */
-function ArrowTrack({ move }: { move: Move }) {
+function ArrowTrack({ move, className = "" }: { move: Move; className?: string }) {
   const pct = (r: number) => ((r - 0.5) / DEPTH) * 100;
   const color =
     move.kind === "up"
@@ -433,7 +435,7 @@ function ArrowTrack({ move }: { move: Move }) {
         : `moved from rank ${move.from} to ${move.to} of 100`;
 
   return (
-    <div className="relative h-5 rounded-sm bg-panel-2/60" role="img" aria-label={`${move.brand}: ${label}`}>
+    <div className={`relative h-5 rounded-sm bg-panel-2/60 ${className}`} role="img" aria-label={`${move.brand}: ${label}`}>
       {[25, 50, 75].map((q) => (
         <span key={q} aria-hidden className="absolute top-0 h-full w-px bg-border/50" style={{ left: `${q}%` }} />
       ))}

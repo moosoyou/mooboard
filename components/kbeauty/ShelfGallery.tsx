@@ -37,6 +37,9 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
  * Movement).
  */
 
+/** The ladder the ladders route reads (the root node), by its board name. */
+const LADDER_LABEL = nodeByKey(SHELF_NODE)?.label ?? "Beauty · Top 100";
+
 /**
  * Rank band as a NEUTRAL ramp — prominent = high rank.
  *
@@ -80,6 +83,8 @@ export function ShelfGallery({
     },
     [captures, priors, events],
   );
+  /** A market's own date, when its newest capture is older than the newest. */
+  const lagDate = (m: string) => (captures[m] && pair.latestDate && captures[m].date !== pair.latestDate ? dayMonthLabel(captures[m].date) : null);
   // A rejected capture is left out of the chips and the groups.
   const markets = useMemo(() => Object.keys(captures).filter((m) => !perMarket[m].rejected), [captures, perMarket]);
   const [picked, setMarket] = useState<string>(markets[0]);
@@ -208,7 +213,8 @@ export function ShelfGallery({
               {brand ? `${brand} · charting SKUs` : "K-beauty SKUs in the Amazon Top 100"}
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
-              Beauty &amp; Personal Care{!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
+              {LADDER_LABEL}
+              {!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
             </span>
           </div>
 
@@ -255,7 +261,8 @@ export function ShelfGallery({
                       : "border-border text-text-faint hover:text-text-dim"
                   }`}
                 >
-                  {m} · {perMarket[m].rows.filter((r) => r.brand).length}
+                  {m}
+                  {lagDate(m) && <span className="num normal-case tracking-normal"> {lagDate(m)}</span>} · {perMarket[m].rows.filter((r) => r.brand).length}
                 </button>
               ))}
             </div>
@@ -289,6 +296,7 @@ export function ShelfGallery({
                 <h3 className="sticky top-0 z-[1] flex items-baseline gap-2 border-y border-border bg-panel-2 px-4 py-1">
                   <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
                     {group.market}
+                    {lagDate(group.market) && <span className="num font-normal normal-case tracking-normal"> · {lagDate(group.market)}</span>}
                   </span>
                   <span className="num text-label text-text-faint">
                     {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
@@ -352,10 +360,10 @@ export function ShelfGallery({
                             src={row.image}
                             alt=""
                             loading="lazy"
-                            className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 sm:h-14 sm:w-14"
+                            className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 max-[359px]:hidden sm:h-14 sm:w-14"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint sm:h-14 sm:w-14">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint max-[359px]:hidden sm:h-14 sm:w-14">
                             no image
                           </span>
                         )}
