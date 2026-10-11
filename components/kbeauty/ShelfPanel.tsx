@@ -5,11 +5,11 @@ import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
-import { turnoverText } from "@/lib/kbeauty/historyText";
+import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
@@ -140,7 +140,7 @@ function ShelfLedeBar({
   const pair = poolablePair(latest, prior);
   const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
-  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, history.data?.marketEvents) }], 1, "the pair");
+  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, history.data?.marketEvents) }], 1, PAIR);
   const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
@@ -190,7 +190,12 @@ function ShelfLedeBar({
             · biggest single climb <b className="num text-up">▲{lede.top.bestClimb}</b>
           </span>
         )}
-        {turnover && <span className="text-text-faint"> · {turnover}</span>}
+        {turnover && (
+          <span className="text-text-faint">
+            {" "}
+            · <TurnoverTerm text={turnover} />
+          </span>
+        )}
       </p>
       {lede.runnersUp.length > 0 && (
         <p className="mt-0.5 text-label text-text-faint">

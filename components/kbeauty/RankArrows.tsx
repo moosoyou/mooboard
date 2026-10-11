@@ -9,7 +9,10 @@ import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
+import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
+import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Rank movement — one row per SKU, the move drawn on a 1→100 track.
@@ -35,6 +38,9 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  * another pair — Japan 2 Oct → 4 Oct with 3 Oct failed — is read only under
  * its own chip, which carries its own interval. A market whose capture was
  * rejected, or that has no prior, is left out (the Reference states the rule).
+ * A chip on its own pair that spans a market-wide turnover says so under the
+ * chips (`brandsTurnovers`, the root ladder's events); the header pair's is
+ * said in the Shelf lede above.
  */
 
 const DEPTH = 100;
@@ -116,6 +122,11 @@ export function RankArrows({
     if (!a || !b || (a === pair.priorDate && b === pair.latestDate)) return null;
     return `${dayMonthLabel(a)} → ${dayMonthLabel(b)}`;
   };
+  const history = useShelfHistory(SHELF_NODE);
+  const ownTurnover =
+    market !== "ALL" && ownPair(market)
+      ? turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: captures[market]?.date ?? null, priorDate: priors?.[market]?.date ?? null, markets: [market] }, history.data?.marketEvents) }], 1, PAIR)
+      : null;
   // ALL pools the header-pair markets only; a chip reads its own market.
   const moves = useMemo(() => allMoves.filter((mv) => (market === "ALL" ? pair.pooled.includes(mv.market) : mv.market === market)), [allMoves, market, pair]);
 
@@ -312,6 +323,14 @@ export function RankArrows({
             </button>
 
           </div>
+          {ownTurnover && (
+            <p className="mt-1 text-label text-text-faint">
+              <span className="num">
+                {market} {ownPair(market)}
+              </span>
+              : <TurnoverTerm text={ownTurnover} />.
+            </p>
+          )}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">

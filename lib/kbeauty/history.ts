@@ -33,9 +33,10 @@ import type { Expression } from "./types";
  *     reshuffle: on 8 Oct 2026 Amazon's October Prime event turned over 28–47%
  *     of every Western Beauty top 100 overnight (the normal day is 5–12%, and
  *     no Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
- *     Such a day cuts no run and withholds no comparison; it is recorded once
- *     in `marketEvents` instead, and every reading that spans its date says
- *     so (`spansTurnover`) — labelled, never left out or adjusted.
+ *     Such a day cuts no run and by itself withholds no comparison (the other
+ *     gates still apply); it is recorded once in `marketEvents` instead, and
+ *     every reading that spans its date says so (`spansTurnover`) — labelled,
+ *     never adjusted.
  *     This is the fold's only cross-market step
  *     (`separateMarketEvents`), and it reads "the same day" exactly as the
  *     Shelf does (`marketWideGroups`): each market's calendar and turnover
@@ -95,10 +96,12 @@ export interface MarketCalendar {
  * A market-wide sale day on one ladder: the day at least SALE_QUORUM of the
  * SALE_QUORUM_MARKETS (shelf.ts — the Western markets; Japan runs its own sale
  * calendar and is never one) all turned over past TAXONOMY_BREAK_CHURN between
- * the same two reads. Neutral — not a break, so it cuts no run and withholds no
- * comparison. The Shelf reads the day's movement as recorded (diffShelf's
- * `marketEvent`, from `marketWideTurnover`, the same rule); it is named once,
- * in the Reference.
+ * the same two reads. Neutral — not a break, so it cuts no run and by itself
+ * withholds no comparison. The Shelf reads the day's movement as recorded
+ * (diffShelf's `marketEvent`, from `marketWideTurnover`, the same rule). Each
+ * is dated on its own History card (historyText.turnoverCards) and labelled on
+ * every reading that spans it (`spansTurnover`); the rule is stated once, in
+ * the Reference.
  */
 export interface MarketEvent {
   kind: "market_event";
@@ -121,8 +124,8 @@ export interface DateSpan {
 
 /**
  * The market-wide turnover dates (rule 2) a reading spans, for one market —
- * the one test behind every label on the board that says so. Nothing is left
- * out or adjusted: the label is all there is.
+ * the one test behind every label on the board that says so. Nothing is
+ * adjusted and nothing withheld for it: the label is all it adds.
  *
  * A reading spans a turnover when its date falls anywhere from the first day
  * of its earliest window to the last day of its latest — inside a window, or

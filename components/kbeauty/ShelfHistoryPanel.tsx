@@ -21,7 +21,7 @@ import { MARKET_NAME } from "@/lib/kbeauty/overview";
 import { SILICON2_PERIODS, SILICON2_TOP10 } from "@/lib/kbeauty/silicon2Ranking";
 import type { Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, markTone } from "@/lib/kbeauty/signal";
-import { AboutLink, BrandList, CompanyName } from "./ReferenceLinks";
+import { AboutLink, BrandList, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { ShelfConcentration } from "./ShelfConcentration";
 import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
@@ -48,7 +48,7 @@ import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * on a card of its own; the 7-vs-7 readings that span its date say so in ONE
  * clause per section — under the strips, in the scorecard's header, above the
  * owner cards, under Who holds (`spansTurnover`, `turnoverText`) — not once
- * per card. Nothing is left out or adjusted.
+ * per card. Nothing is adjusted for it.
  */
 
 /** Lanes by how the brand reaches a ticker. Owners whose parent is not established have no lane (and no row, no card). */
@@ -186,7 +186,7 @@ const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(s
 /** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the 7 vs 7 comparisons in US and UK span …", or null. */
 function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
   const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, dates: sevenSevenTurnovers(data, m) }));
-  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, spans.length > 1 ? "the 7 vs 7 comparisons" : "the 7 vs 7 comparison");
+  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"]);
 }
 
 /** The owners' main markets whose 7 vs 7 is shown — the scorecard's "Did it move", each card's Watch line and Best rank. */
@@ -199,7 +199,11 @@ const sevenSevenShown = (owners: OwnerHistory[]) =>
 /** The owner cards' one clause, in their section's header: the cards' 7 vs 7 readings (Watch, Best rank) that span a turnover, so no card repeats it. */
 function CardsTurnover({ data }: { data: HistoryPayload }) {
   const t = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => o.expression !== "unresolved"))), [data]);
-  return t ? <> On the cards, {t}.</> : null;
+  return t ? (
+    <>
+      {" "}On the cards, <TurnoverTerm text={t} />.
+    </>
+  ) : null;
 }
 
 function Backdrop({ data }: { data: HistoryPayload }) {
@@ -227,7 +231,11 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
         <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
         <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
-        {turnover && <span>{turnover}</span>}
+        {turnover && (
+          <span>
+            <TurnoverTerm text={turnover} />
+          </span>
+        )}
       </p>
     </section>
   );
@@ -403,7 +411,11 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Owner scorecard</h3>
         <p className="text-label text-text-faint">
           One row per owner with at least one attributed slot-day. Grouped by how the brand reaches a ticker. No composite score, no cross-market pooling of ranks.
-          {turnover && ` Did it move: ${turnover}.`}
+          {turnover && (
+            <>
+              {" "}Did it move: <TurnoverTerm text={turnover} />.
+            </>
+          )}
         </p>
       </header>
       <div className="overflow-x-auto">
@@ -564,7 +576,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
   // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", dates: sevenSevenTurnovers(data, mk.marketplace) }], 1, "") : null;
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", dates: sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7", "the 7 vs 7 comparisons"]) : null;
 
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
@@ -600,7 +612,16 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
           bound && <Stat label="Hero share" value={<>≤{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub="of rank-weighted slot-days" />
         )}
         {c && c.comparable && c.bestPrior != null && c.bestLast != null && (
-          <Stat label="Best rank, 7 vs 7" value={<>#{c.bestPrior} → #{c.bestLast}</>} sub={`slots ${c.slotsPrior} → ${c.slotsLast}${turnover ? `; ${turnover}` : ""}`} />
+          <Stat
+            label="Best rank, 7 vs 7"
+            value={<>#{c.bestPrior} → #{c.bestLast}</>}
+            sub={
+              <>
+                slots {c.slotsPrior} → {c.slotsLast}
+                {turnover && <>; <TurnoverTerm text={turnover} /></>}
+              </>
+            }
+          />
         )}
       </div>
 
@@ -629,7 +650,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   );
 }
 
-function Stat({ label: l, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
+function Stat({ label: l, value, sub }: { label: string; value: React.ReactNode; sub: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded border border-border px-2 py-1.5">
       <span className="block text-micro uppercase tracking-wider text-text-faint">{l}</span>

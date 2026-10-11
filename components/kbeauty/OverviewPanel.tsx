@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, type ReactNode } from "react";
 import { DeltaText } from "./ExportsBits";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { HISTORY_COMPANIES, type BoardTab, type HistoryCompanyId, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { LinkProps } from "./links";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
@@ -57,7 +57,7 @@ import {
   type ChangeSource,
   type ReadsAs,
 } from "@/lib/kbeauty/overviewText";
-import { turnoverText } from "@/lib/kbeauty/historyText";
+import { turnoverText, type TurnoverSubject } from "@/lib/kbeauty/historyText";
 import { describeMovement } from "@/lib/kbeauty/shelfLede";
 import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished } from "@/lib/kbeauty/signal";
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
@@ -428,7 +428,7 @@ function ReadsAsBlock({ r }: { r: ReadsAs }) {
     <div className="mt-auto pt-2">
       <p className="border-t border-border pt-2 text-xs leading-snug text-text">
         <span className="mr-1.5 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</span>
-        {r.text}
+        <TurnoverTerm text={r.text} />
       </p>
       <p className="mt-1 text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">Limit.</span> {r.limit}
@@ -590,6 +590,9 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
   );
 }
 
+/** A cell's tooltip names its own change. */
+const THIS_CHANGE: TurnoverSubject = ["this change", "these changes"];
+
 /**
  * The owner holding the most K-brand slots on the root ladder: its name (a
  * blue ticker chip only when it can be bought today), its slots against all
@@ -603,7 +606,7 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const c = r.change;
   // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
   // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; each tooltip repeats it.
-  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }], 1, "this change");
+  const turnover = turnoverText([{ who: r.label, dates: r.turnovers ?? [] }], 1, THIS_CHANGE);
   const also = turnover ? `; ${turnover}` : "";
   const change =
     c.delta != null ? (
@@ -640,7 +643,7 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const c = m.change;
   if (c.delta == null) return null;
   const dir = shelfDirection(c.delta)!;
-  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }], 1, "this change");
+  const turnover = turnoverText([{ who: m.label, dates: m.turnovers ?? [] }], 1, THIS_CHANGE);
   return (
     <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
@@ -870,7 +873,9 @@ function ChangesTile({
               >
                 {s.label}
               </button>
-              <span className="text-text-dim">{l.text}</span>
+              <span className="text-text-dim">
+                <TurnoverTerm text={l.text} />
+              </span>
             </li>
           );
         })}
@@ -931,7 +936,11 @@ function ExportsAndShelf({
               </div>
             ))}
           </dl>
-          {turnover && <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">{turnover}</p>}
+          {turnover && (
+            <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
+              <TurnoverTerm text={turnover} />
+            </p>
+          )}
         </>
       )}
 

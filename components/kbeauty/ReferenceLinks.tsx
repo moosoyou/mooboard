@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import type { DataSourceId } from "@/lib/kbeauty/aboutData";
 import type { ProfileAnchor } from "@/lib/kbeauty/reference";
 
@@ -136,5 +136,39 @@ export function AboutLink({ entry, className = "", children = "How this is count
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * A label (historyText.turnoverText) whose words "market-wide turnover(s)"
+ * open the Amazon entry of About the data, where the rule is stated once: the
+ * term is defined where it is read, with no words added. Outside a provider,
+ * or with no such words, the text as it is.
+ */
+export function TurnoverTerm({ text }: { text: string }) {
+  const api = useReferenceApi();
+  const parts = text.split(/(market-wide turnovers?)/);
+  if (!api || parts.length < 2) return <>{text}</>;
+  return (
+    <>
+      {parts.map((p, i) =>
+        i % 2 ? (
+          <button
+            type="button"
+            key={i}
+            className="rounded-sm underline decoration-dotted underline-offset-2 transition-colors hover:text-accent-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+            title="What a market-wide turnover is, and which readings say so — Reference › About the data"
+            onClick={(e) => {
+              e.stopPropagation();
+              api.openAbout("amazon");
+            }}
+          >
+            {p}
+          </button>
+        ) : (
+          <Fragment key={i}>{p}</Fragment>
+        ),
+      )}
+    </>
   );
 }

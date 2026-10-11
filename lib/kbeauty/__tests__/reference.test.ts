@@ -321,9 +321,19 @@ describe("the drawer's wiring", () => {
     expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
   });
 
-  it("opens from a name — or a section's \"How this is counted\" link — with a real button that does not also fire the row's click", () => {
-    expect(links.match(/<button\s+type="button"/g)).toHaveLength(3);
-    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(3);
+  it("opens from a name — or a section's \"How this is counted\" link, or the words \"market-wide turnover\" — with a real button that does not also fire the row's click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(4);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(4);
+    expect(links).toMatch(/text\.split\(\/\(market-wide turnovers\?\)\/\)[\s\S]*api\.openAbout\("amazon"\)/);
+  });
+
+  it("prints every turnover label through TurnoverTerm, so its words open the rule wherever they are read", () => {
+    for (const f of ["OverviewPanel.tsx", "CompanyShelf.tsx", "ShelfConcentration.tsx", "ShelfHistoryPanel.tsx", "ShelfPanel.tsx", "RankArrows.tsx"]) {
+      const src = read(`components/kbeauty/${f}`);
+      expect(src, f).toMatch(/<TurnoverTerm text=\{/);
+      // Printed bare as a child (not a prop, not inside a tooltip's template): none.
+      expect(src, f).not.toMatch(/(?<![$=])\{(turnover|ownTurnover|t)\}/);
+    }
   });
 
   it("links every Release 2 section to its definitions in About the data", () => {

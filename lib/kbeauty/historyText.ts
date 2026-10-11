@@ -102,31 +102,51 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   return { shows, cannot: channel + ownership, watch };
 }
 
+/** A reading's name in the label, for one reading and for several: ["the comparison", "the comparisons"]. */
+export type TurnoverSubject = readonly [one: string, many: string];
+
+/** The default subject, and the day-over-day pair's (the Shelf lede, Movement, the Brands tile). */
+export const COMPARISON: TurnoverSubject = ["the comparison", "the comparisons"];
+export const PAIR: TurnoverSubject = ["the pair", "the pairs"];
+
 /**
  * THE LABEL, worded once (whether a reading spans a turnover is
  * `spansTurnover`'s call): "the comparison spans the market-wide turnover of
- * 8 Oct". `subject` names the reading — "the comparison" by default, "the
- * pair" for a day-over-day pair, "the 30-day changes" — and the verb agrees
- * with it (`plural`, read from a final "s" unless given; "" leaves only
- * "spans …", after a figure). Several readings shown
- * together get ONE clause, each date named once: no names when every reading
- * shown (`shown`, default all passed) spans it, otherwise "the comparison in
- * US and UK spans …", or, when the dates' markets differ, "… the market-wide
- * turnovers of 8 Oct (in US and UK) and 10 Oct (in UK)". Null when none spans
- * one.
+ * 8 Oct". `subject` names the reading, and its number — and the verb's — is
+ * that of the readings the clause is about ("" leaves only "spans …", after a
+ * figure). Several readings shown together get ONE clause, each date named
+ * once: no names when every reading shown (`shown`, default all passed) spans
+ * it, otherwise "the comparisons in US and UK span …". When the dates' readings
+ * differ, the names stay with the READINGS, never with a date — a reading
+ * spans a date by its own days, whether or not its market turned over then:
+ * "the comparisons span the market-wide turnover of 8 Oct; those in US and
+ * Spain also span that of 10 Oct". Null when none spans one.
  */
-export function turnoverText(spans: readonly { who: string; dates: readonly string[] }[], shown = spans.length, subject = "the comparison", plural = /s$/.test(subject)): string | null {
+export function turnoverText(spans: readonly { who: string; dates: readonly string[] }[], shown = spans.length, subject: TurnoverSubject = COMPARISON): string | null {
   const byDate = new Map<string, string[]>();
   for (const s of spans) for (const d of new Set(s.dates)) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
   if (!byDate.size) return null;
-  const dates = [...byDate.keys()].sort();
-  const who = (d: string) => (byDate.get(d)!.length >= shown ? null : andList(byDate.get(d)!));
-  const verb = plural ? "span" : "spans";
-  const lead = (names: string | null) => [subject, names && `in ${names}`, verb].filter(Boolean).join(" ");
-  const noun = `the market-wide ${dates.length === 1 ? "turnover" : "turnovers"} of`;
-  const one = new Set(dates.map(who));
-  if (one.size === 1) return `${lead(who(dates[0]))} ${noun} ${andList(dates.map(dayMonthLabel))}`;
-  return `${lead(null)} ${noun} ${andList(dates.map((d) => (who(d) ? `${dayMonthLabel(d)} (in ${who(d)})` : dayMonthLabel(d))))}`;
+  // The dates by the readings that span them (null: every reading shown), that group first, then by date.
+  const groups = new Map<string, { who: string[] | null; dates: string[] }>();
+  for (const d of [...byDate.keys()].sort()) {
+    const who = byDate.get(d)!.length >= shown ? null : byDate.get(d)!;
+    const key = who?.join("\n") ?? "";
+    groups.set(key, { who, dates: [...(groups.get(key)?.dates ?? []), d] });
+  }
+  const [first, ...rest] = [...groups.values()].sort((a, b) => Number(!!a.who) - Number(!!b.who));
+  const many = (who: string[] | null) => (who?.length ?? shown) > 1;
+  const verb = (who: string[] | null) => (many(who) ? "span" : "spans");
+  const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
+  const named = new Set(first.who ?? spans.map((s) => s.who));
+  const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first.who)].filter(Boolean).join(" ");
+  const clauses = [`${lead} the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}`];
+  for (const g of rest) {
+    const who = g.who!;
+    const also = who.every((w) => named.has(w)) ? " also" : "";
+    for (const w of who) named.add(w);
+    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(who)} ${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}`);
+  }
+  return clauses.join("; ");
 }
 
 /** `turnoverText` as a sentence of its own — capitalised, with its full stop; null when none spans one. */

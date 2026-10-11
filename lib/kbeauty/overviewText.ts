@@ -3,7 +3,7 @@ import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS, spansTurnover, type ShelfHistory } from "./history";
-import { turnoverSentence, turnoverText } from "./historyText";
+import { COMPARISON, PAIR, turnoverSentence, turnoverText } from "./historyText";
 import {
   FLAT_SLOTS,
   addDays,
@@ -191,7 +191,7 @@ export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): 
 export function shelfTurnoverSentence(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): string | null {
   const ownerShown = new Set((owners ?? []).filter((r) => r.now && (r.change.delta != null || r.change.why === "owner_changed")).map((r) => r.market));
   const shown = markets.filter((m) => (m.latest && m.change.delta != null) || ownerShown.has(m.market));
-  return turnoverSentence(shown.map((m) => ({ who: m.label, dates: m.turnovers ?? [] })), shown.length, "the 30-day changes");
+  return turnoverSentence(shown.map((m) => ({ who: m.label, dates: m.turnovers ?? [] })), shown.length, ["the 30-day change", "the 30-day changes"]);
 }
 
 function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
@@ -234,7 +234,7 @@ export function pairText(b: Pick<BrandsRead, "latestDate" | "priorDate">): strin
 /** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). `turnovers`: the market-wide turnovers the pair spans (`brandsTurnovers`), said in one closing sentence. */
 export function brandsText(b: BrandsRead, turnovers: readonly string[] = []): ReadsAs | null {
   const r = brandsTextCore(b);
-  const t = turnoverSentence([{ who: "", dates: turnovers }], 1, "the pair");
+  const t = turnoverSentence([{ who: "", dates: turnovers }], 1, PAIR);
   return r && t ? { text: `${r.text} ${t}`, limit: r.limit } : r;
 }
 
@@ -371,7 +371,7 @@ export function crossShelfFacts(row: CrossRow): CrossShelfFact[] {
 /** The section's one turnover sentence, under its rows: every Amazon change shown, the date named once (historyText.turnoverText). */
 export function crossShelfTurnoverSentence(rows: CrossRow[]): string | null {
   const cells = rows.flatMap((r) => r.shelf);
-  return turnoverSentence(cells.map((c) => ({ who: c.label, dates: c.turnovers ?? [] })), cells.length, "the Amazon changes");
+  return turnoverSentence(cells.map((c) => ({ who: c.label, dates: c.turnovers ?? [] })), cells.length, ["the Amazon change", "the Amazon changes"]);
 }
 
 // ─── What changed since you last looked ─────────────────────────────────────
@@ -426,7 +426,7 @@ export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): Chan
 export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnovers: readonly string[] = []): ChangeLine[] {
   if (!b || b.baseline || !b.latestDate || b.latestDate <= shelfSeenThrough(sinceIso)) return [];
   const pair = pairText(b)!;
-  const t = turnoverText([{ who: "", dates: turnovers }], 1, "the pair");
+  const t = turnoverText([{ who: "", dates: turnovers }], 1, PAIR);
   const label = t ? `; ${t}` : "";
   if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved${label}.` }];
   return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}${label}.` }];
@@ -575,7 +575,7 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
       // topOwnerAsOf's two windows: the 7 days to the newest read on or before `seen`, and to `latest`.
       const was = (h.backdrop[m] ?? []).filter((d) => d.date <= seen).at(-1)!.date;
       const spans = spansTurnover([was, latest].map((to) => ({ from: addDays(to, -(SHELF_WINDOW_DAYS - 1)), to })), h.marketEvents, m);
-      const turnover = turnoverText([{ who: labelOf(m), dates: spans }], 1, "the comparison");
+      const turnover = turnoverText([{ who: labelOf(m), dates: spans }], 1, COMPARISON);
       out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}${turnover ? ` (${turnover})` : ""}`) });
     }
   }

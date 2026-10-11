@@ -11,7 +11,7 @@ import { companyShelfText, laneChangeTone, laneSpanText } from "@/lib/kbeauty/si
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
-import { AboutLink } from "./ReferenceLinks";
+import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
 
 /**
@@ -81,15 +81,18 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   const turnover = turnoverSentence(
     changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, dates: l.turnovers ?? [] })),
     changed.length,
-    `the ${changed.length > 1 ? "changes" : "change"} vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`,
-    changed.length > 1,
+    [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
   );
   return (
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
-        {turnover && <p className="max-w-[110ch] text-label leading-snug text-text-faint">{turnover}</p>}
+        {turnover && (
+          <p className="max-w-[110ch] text-label leading-snug text-text-faint">
+            <TurnoverTerm text={turnover} />
+          </p>
+        )}
         <Notes notes={t.notes} />
         <p className="max-w-[110ch] text-label leading-snug text-text-faint">
           <span className="font-semibold text-text-dim">Limit.</span> {t.limit} <AboutLink entry="signals" />
