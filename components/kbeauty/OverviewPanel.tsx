@@ -6,8 +6,10 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { HISTORY_COMPANIES, type BoardTab, type HistoryCompanyId, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { LinkProps } from "./links";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
+import { andList } from "@/lib/kbeauty/companiesView";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
 import {
+  MARKET_NAME,
   SHELF_LOOKBACK_DAYS,
   SHELF_NODE,
   SHELF_WINDOW_DAYS,
@@ -289,7 +291,7 @@ export function OverviewPanel({
           kicker="Brands"
           source="latest pair of captures"
           asOf={brands ? (pairText(brands) ?? undefined) : undefined}
-          asOfTitle="The markets captured on both days of the pair"
+          asOfTitle={brands?.markets.length ? `The markets captured on both days of the pair: ${andList(Object.keys(MARKET_NAME).filter((m) => brands.markets.includes(m)).map((m) => MARKET_NAME[m]))}` : "The markets captured on both days of the pair"}
           open={go("shelf", "movement")}
           openLabel="Shelf · Movement"
         >
@@ -306,9 +308,9 @@ export function OverviewPanel({
         </Tile>
         )}
 
-        {/* ── Stocks ── */}
+        {/* ── Stocks ── The equal-weight line is drawn only here; the link opens each company's own share price against its index. */}
         {slot.stocks.state !== "omitted" && (
-        <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
+        <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies · each share price">
           {slot.stocks.state === "pending" ? (
             <Pending what="daily closes" />
           ) : slot.stocks.state === "failed" ? (
@@ -596,8 +598,10 @@ const THIS_CHANGE: TurnoverSubject = ["this change", "these changes"];
 /**
  * The owner holding the most K-brand slots on the root ladder: its name (a
  * blue ticker chip only when it can be bought today), its slots against all
- * attributed K-brand slots a day, and the change over 30 days — or, when a
- * different owner held the most then, that owner's name instead of a change.
+ * attributed K-brand slots a day — a 7-day mean, so said beside the figure,
+ * which sits next to the latest day's count — and the change against 30 days
+ * earlier, named as such; or, when a different owner held the most then, that
+ * owner's name instead of a change. Each piece keeps its words on its line.
  */
 function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; onSelect?: (symbol: string) => void; sub?: boolean }) {
   // No owner named (too few days read in the window): the cell is blank.
@@ -610,12 +614,12 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const also = turnover ? `; ${turnover}` : "";
   const change =
     c.delta != null ? (
-      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier${also}`}>
-        {slots(c.delta)}
+      <span className="whitespace-nowrap" title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} ${SHELF_LOOKBACK_DAYS} days earlier${also}`}>
+        <span className={`num ${MOVEMENT_TONE[c.direction!].text}`}>{slots(c.delta)}</span> <span className="text-micro text-text-faint">vs {SHELF_LOOKBACK_DAYS} days earlier</span>
       </span>
     ) : c.why === "owner_changed" ? (
       <span className="text-micro text-text-faint" title={c.detail ? `${c.detail}${also}` : turnover ?? undefined}>
-        was {c.previous?.name}
+        {SHELF_LOOKBACK_DAYS} days earlier: {c.previous?.name}
       </span>
     ) : null;
   return (
@@ -631,12 +635,16 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
         </button>
       )}
       <span className="num whitespace-nowrap text-micro text-text-faint">
-        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K slots
+        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K-brand slots a day ({SHELF_WINDOW_DAYS}-day mean)
       </span>
       {change}
     </span>
   );
 }
+
+/** "5–11 Oct", "29 Sep – 5 Oct": a window in the board's date style. */
+const daySpan = (w: { from: string; to: string }) =>
+  w.from.slice(0, 7) === w.to.slice(0, 7) ? `${Number(w.from.slice(8, 10))}–${dayMonthLabel(w.to)}` : `${dayMonthLabel(w.from)} – ${dayMonthLabel(w.to)}`;
 
 /** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. A turnover its windows span is said in the Reads-as line, and in the tooltip. */
 function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | "turnovers"> }) {
@@ -645,7 +653,7 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const dir = shelfDirection(c.delta)!;
   const turnover = turnoverText([{ who: m.label, ...m.turnovers }], 1, THIS_CHANGE);
   return (
-    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}${turnover ? `; ${turnover}` : ""}`}>
+    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${daySpan(c.now)}, against ${c.then.k!.toFixed(1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
     </span>
   );
