@@ -308,8 +308,9 @@ export function rankText(rank: Rank, scope: string): string {
 }
 
 /**
- * The change clause and its tone: "+1.3 pts of share on the 12 months to Aug
- * 2025 (43.3%)" · "Unchanged from a year earlier".
+ * The change clause and its tone: "+1.3pp of share on the 12 months to Aug
+ * 2025 (43.3%)" · "Unchanged from a year earlier" — percentage points as "pp",
+ * the unit the rest of the board writes a difference of shares in.
  *
  * The points are the difference of the two PRINTED shares, so the clause always
  * agrees with the figures it stands beside: 44.551% and 43.349% print as 44.6%
@@ -320,7 +321,7 @@ export function changeText(latest: { korea: number }, prior: { end: Period; kore
   const pts = Math.round((printedPct(latest.korea) - printedPct(prior.korea)) * 10) / 10;
   if (pts === 0) return { text: "Unchanged from a year earlier", tone: "flat" };
   const sign = pts > 0 ? "+" : "−";
-  return { text: `${sign}${Math.abs(pts).toFixed(1)} pts of share on the 12 months to ${monthLabel(prior.end)} (${pctText(prior.korea)})`, tone: pts > 0 ? "up" : "down" };
+  return { text: `${sign}${Math.abs(pts).toFixed(1)}pp of share on the 12 months to ${monthLabel(prior.end)} (${pctText(prior.korea)})`, tone: pts > 0 ? "up" : "down" };
 }
 
 /**

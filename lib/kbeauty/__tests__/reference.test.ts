@@ -523,7 +523,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
+      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -545,6 +545,12 @@ describe("About the data", () => {
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
     expect(panel).not.toMatch(/per item/);
     expect(panel).toContain("the EU-27 from Jan 2021 (the first month after the Brexit transition)");
+    // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's.
+    expect(panel).toContain("Japan from Jan 2015, where the stored series starts, the EU-27 from Jan 2021");
+    // The United Kingdom's monthly product statistics are by country of dispatch; origin comes only in an annual release.
+    expect(imports.leavesOut).toContain(
+      "The United Kingdom: its monthly statistics by product record imports by the country they were dispatched from, not where they were made; origin figures come only in an annual release.",
+    );
     expect([panel, imports.measures].join(" ")).not.toMatch(/the UK traded with the EU as a non-member|its goods recorded at customs by country of origin like any other's/);
     // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);

@@ -21,7 +21,8 @@ import { AboutLink } from "./ReferenceLinks";
  * and no ranking across markets. Hue only for movement — the change in share
  * in green or red, grey when it prints 0.0 — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
- * country colour. No blue (nothing here is
+ * country colour — both in the dim grey, which holds 3:1 on the panel in
+ * either theme (the faint grey, under it, is for labels, never a series). No blue (nothing here is
  * a ticker), no amber (nothing here is a caution about a complete fact). A
  * market without a full 12 published months has no block; what the view
  * leaves out is listed once, in Reference.
@@ -175,7 +176,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                 key={k}
                 d={d}
                 fill="none"
-                className={k === 0 ? "stroke-text-dim" : "stroke-text-faint"}
+                className="stroke-text-dim"
                 strokeWidth={1.5}
                 strokeDasharray={k === 0 ? undefined : OTHER_DASH}
                 strokeLinejoin="round"
@@ -188,7 +189,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               .map((p) => (
                 <g key={p.point.label}>
                   {p.point.others.map((v, k) => (
-                    <circle key={k} cx={p.x} cy={geo.y(v)} r={1.75} className={k === 0 ? "fill-text-dim" : "fill-text-faint"} />
+                    <circle key={k} cx={p.x} cy={geo.y(v)} r={1.75} className="fill-text-dim" />
                   ))}
                   <circle cx={p.x} cy={geo.y(p.point.korea)} r={2.25} className="fill-text" />
                 </g>
@@ -199,7 +200,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               .map((p) => (
                 <g key={p.point.label}>
                   {p.point === m.latest &&
-                    p.point.others.map((v, k) => <circle key={k} cx={p.x} cy={geo.y(v)} r={2.75} className={`fill-panel ${k === 0 ? "stroke-text-dim" : "stroke-text-faint"}`} strokeWidth={1.25} />)}
+                    p.point.others.map((v, k) => <circle key={k} cx={p.x} cy={geo.y(v)} r={2.75} className="fill-panel stroke-text-dim" strokeWidth={1.25} />)}
                   <circle cx={p.x} cy={geo.y(p.point.korea)} r={3.75} className="fill-panel stroke-text" strokeWidth={1.75} />
                 </g>
               ))}
@@ -210,7 +211,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                 x2={l.swatchX + l.swatchW}
                 y1={l.y}
                 y2={l.y}
-                className={l.tone === "korea" ? "stroke-text" : l.tone === "a" ? "stroke-text-dim" : "stroke-text-faint"}
+                className={l.tone === "korea" ? "stroke-text" : "stroke-text-dim"}
                 strokeWidth={l.tone === "korea" ? 2 : 1.5}
                 strokeDasharray={l.tone === "b" ? OTHER_DASH : undefined}
               />
@@ -276,7 +277,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-dim">
           <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
             <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
-            {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-faint" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
+            {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-dim" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
           </svg>
           <span>{othersKey(m)}</span>
         </p>
@@ -298,7 +299,7 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
-            windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month after the Brexit transition), and never across
+            windows are like for like: Japan from Jan 2015, where the stored series starts, the EU-27 from Jan 2021 (the first month after the Brexit transition), and never across
             a declared code change (HS 2028, from Jan 2028). Shares only — no
             value is shown, so no currency is converted. Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
