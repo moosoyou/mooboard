@@ -586,6 +586,12 @@ describe("About the data", () => {
     const threshold = "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.";
     expect(imports.limits).toContain(threshold);
     expect(panel.replace(/\s+/g, " ")).toContain(threshold.replace(/'/g, "’"));
+    // De minimis: the 12 months to Aug 2025 sit wholly before the cutoff and those to Aug 2026 wholly after, so the
+    // view and the Reference name it, and what the series shows at each date (importRules.IMPORT_FIRST_MONTH has the checks).
+    const deMinimis =
+      "The US did not record duty-free parcels of $800 or less at all before 29 Aug 2025 (2 May 2025 for China and Hong Kong). Since then it does; the rise shows in the Census Bureau's low-value estimate, outside every product, and HS 3304 shows no step at either date.";
+    expect(imports.limits[imports.limits.indexOf(threshold) + 1]).toBe(deMinimis);
+    expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimis}`.replace(/'/g, "’"));
     expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
     expect(panel).toContain("the US from Jan 2010, and never across");
     expect(panel).toContain("Why only Japan, the EU-27 and the US → Reference");

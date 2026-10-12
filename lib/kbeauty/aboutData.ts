@@ -400,12 +400,18 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // article is under ¥200,000, and the data plainly counts them).
       "Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.",
       // The Census Bureau's Guide to Foreign Trade Statistics (sec2, read
-      // 2026-10-12): imports are fully compiled on shipments over $2,000 (and
-      // any formal entry); smaller ones are rolled up into the product detail
-      // where they can be, and the rest are estimated per country under
-      // 9999.95.0000, in no product. The end of the de minimis exemption on
-      // 29 Aug 2025 shows no step in HS 3304 (importRules.IMPORT_FIRST_MONTH).
+      // 2026-10-12): imports are fully compiled on shipments over $2,000 ($250
+      // for certain quota items); smaller ones are rolled up into the product
+      // detail where they can be — those are in HS 3304 — and the rest are
+      // estimated per country under 9999.95.0000, in no product. Korea's
+      // 9999.95 line, the dates and the HS 3304 checks: importRules.IMPORT_FIRST_MONTH.
       "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.",
+      // De minimis (Section 321) parcels were not in Census trade data before
+      // the exemption ended (NBER w32607); the low-value estimate rose after
+      // each date (China's from $413–443mn a month in Jan–Apr 2025 to
+      // $657–910mn in May–Aug 2025), while HS 3304 did not step up — so the
+      // change across the cutoff is stated, and the cutoff is named here.
+      "The US did not record duty-free parcels of $800 or less at all before 29 Aug 2025 (2 May 2025 for China and Hong Kong). Since then it does; the rise shows in the Census Bureau's low-value estimate, outside every product, and HS 3304 shows no step at either date.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
     ],
     leavesOut: [
