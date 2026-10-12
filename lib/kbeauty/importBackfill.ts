@@ -19,8 +19,12 @@ export interface ImportBackfillRun {
   force: boolean;
   jpYears: number[];
   eu: boolean;
+  /** The US calendar years (one Census call each); absent or empty: no US. */
+  usYears?: number[];
   maxCalls: number;
 }
+
+const SOURCE_LABEL = { estat: "Japan", comext: "EU-27", census: "US" } as const;
 
 export interface ImportBackfillResult {
   summary: ImportRefreshSummary;
@@ -58,6 +62,8 @@ export async function runImportBackfill(o: {
   ready: boolean;
   store: ImportStore;
   readAll: () => Promise<ImportObs[]>;
+  /** The Census API key (CENSUS_API_KEY); without it the US is `not_configured` and not called. */
+  censusKey?: string;
   fetchText?: FetchText;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -68,6 +74,8 @@ export async function runImportBackfill(o: {
     store: run.dry ? readOnlyImportStore(o.ready ? o.store : null) : o.store,
     jpYears: run.jpYears,
     eu: run.eu,
+    usYears: run.usYears ?? [],
+    censusKey: o.censusKey,
     dry: run.dry,
     force: run.force,
     maxCalls: run.maxCalls,
@@ -77,10 +85,12 @@ export async function runImportBackfill(o: {
     log: o.log,
   });
   const n = (x: number) => x.toLocaleString("en-US");
-  const bySource = summary.sources.map((s) => `${s.source === "estat" ? "Japan" : "EU-27"} ${n(s.toWrite)}`).join(", ");
+  const bySource = summary.sources.map((s) => `${SOURCE_LABEL[s.source]} ${n(s.toWrite)}`).join(", ");
+  // A source that is not set up says why, after the counts: no key, or the US SQL not run.
+  const unset = summary.sources.filter((s) => s.status === "not_configured").map((s) => ` ${SOURCE_LABEL[s.source]} not set up: ${s.note}.`).join("");
   const closing = run.dry
-    ? `DRY RUN — nothing was written. ${n(summary.toWrite)} rows differ from the bank and would be written${bySource ? ` (${bySource})` : ""}${o.ready ? "" : "; the tables do not exist yet, so every row was compared with an empty bank"}.`
-    : `${n(summary.upserted)} rows written${bySource ? ` (${bySource})` : ""}; ${summary.runsRecorded} run row${summary.runsRecorded === 1 ? "" : "s"} recorded.`;
+    ? `DRY RUN — nothing was written. ${n(summary.toWrite)} rows differ from the bank and would be written${bySource ? ` (${bySource})` : ""}${o.ready ? "" : "; the tables do not exist yet, so every row was compared with an empty bank"}.${unset}`
+    : `${n(summary.upserted)} rows written${bySource ? ` (${bySource})` : ""}; ${summary.runsRecorded} run row${summary.runsRecorded === 1 ? "" : "s"} recorded.${unset}`;
   return {
     summary,
     bankAfter: run.dry ? async () => overlayImportRows(o.ready ? await o.readAll() : [], planned) : o.readAll,

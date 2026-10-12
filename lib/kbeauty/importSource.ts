@@ -1,10 +1,11 @@
-import { COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, comextBanked } from "./importCodes";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, censusKind, comextBanked } from "./importCodes";
 import { makePeriod, type Period } from "./tradePeriods";
 
 /**
- * The two KEYLESS sources of the import-share view, and their parsers. No key,
- * no account, no scraping of an interactive page: each is a public file or a
- * public API answer.
+ * The three sources of the import-share view, and their parsers. No scraping
+ * of an interactive page: each is a public file or a public API answer. Japan
+ * and the EU-27 are keyless; the US needs a free Census API key
+ * (CENSUS_API_KEY), sent on every query and never written anywhere else.
  *
  *  · JAPAN — Ministry of Finance trade statistics, published on e-Stat as
  *    monthly CSV files: "Commodity by Country (Import …) Section VI
@@ -16,10 +17,14 @@ import { makePeriod, type Period } from "./tradePeriods";
  *  · EU-27 — Eurostat Comext, dataset DS-045409 (EU trade since 2002 by HS2-4-6
  *    and CN8), one SDMX call: reporter EU27_2020, product 3304, flow 1
  *    (imports), indicator VALUE_IN_EUROS, every partner, monthly.
+ *  · US — the Census Bureau's international trade API, dataset
+ *    timeseries/intltrade/imports/hs, one call per calendar year: HS4 3304,
+ *    general imports at CIF value (GEN_CIF_MO), every country of origin and
+ *    the total (SUMMARY_LVL=DET), monthly from Jan 2010.
  *
  * WHAT A PARSER RETURNS. The 3304 value per origin and month, for the months
- * the file says are PUBLISHED, in the importer's own currency (yen; euros).
- * Nothing else is kept: no quantities, no other heading.
+ * the file says are PUBLISHED, in the importer's own currency (yen; euros;
+ * dollars). Nothing else is kept: no quantities, no other heading.
  *
  * LAYOUT CHANGES ARE LOUD. A parser that does not find exactly the columns it
  * was written against, a value that is not a number, or (Comext) a month whose
@@ -38,14 +43,14 @@ import { makePeriod, type Period } from "./tradePeriods";
 
 /* ── Shared ─────────────────────────────────────────────────────────── */
 
-/** A descriptive user agent for both sources. No contact address: none is needed and none is sent. */
+/** A descriptive user agent for every source. No contact address: none is needed and none is sent. */
 export const IMPORT_USER_AGENT = "Mooboard/1.0 (+https://mooboard.xyz; monthly import-share refresh)";
 
 /** At least this long between two calls to the same host. */
 export const IMPORT_CALL_GAP_MS = 2_000;
 
-export type ImportReporter = "JP" | "EU27";
-export type ImportSourceId = "estat" | "comext";
+export type ImportReporter = "JP" | "EU27" | "US";
+export type ImportSourceId = "estat" | "comext" | "census";
 
 /** One origin's HS 3304 imports in one month, in the importer's currency. */
 export interface ImportCell {
@@ -283,3 +288,113 @@ export function parseComextCsv(csvText: string): ParseResult & { lastUpdate?: st
   const kept = new Set(published);
   return { ok: true, cells: out.filter((c) => kept.has(c.period)), published, lastUpdate };
 }
+
+/* ── US: Census Bureau API ──────────────────────────────────────────── */
+
+/** The first month the dataset carries: the US series' like-for-like start, and the backfill's. */
+export const CENSUS_FROM: Period = "2010-01";
+
+const CENSUS_API = "https://api.census.gov/data/timeseries/intltrade/imports/hs";
+
+/**
+ * The columns of an answer: the three asked for, then each predicate echoed
+ * back by the API, in this order (verified on the 2026-10-12 answers).
+ */
+export const CENSUS_HEADER = ["CTY_CODE", "CTY_NAME", "GEN_CIF_MO", "I_COMMODITY", "COMM_LVL", "SUMMARY_LVL", "time"] as const;
+
+/**
+ * One calendar year's call: HS4 3304, general imports at CIF value, every
+ * country of origin and the total (SUMMARY_LVL=DET — the API's country
+ * groupings are CGP and are never asked for), every published month of
+ * `year`. A year with no month published yet answers HTTP 204, no body.
+ *
+ * The key is the last parameter, so `redactKey` can always cut it out of
+ * anything that is logged. Commas and the spaces of the time range are
+ * written as the 2026-10-12 calls wrote them.
+ */
+export function censusUrl(year: number, key: string): string {
+  return `${CENSUS_API}?get=CTY_CODE,CTY_NAME,GEN_CIF_MO&I_COMMODITY=3304&COMM_LVL=HS4&SUMMARY_LVL=DET&time=from+${year}-01+to+${year}-12&key=${encodeURIComponent(key)}`;
+}
+
+/**
+ * Any text with the key cut out: a `key=` parameter's value, and the key
+ * itself wherever else it appears (an error message that quotes the URL).
+ * Every note, log line and run row about the US passes through this.
+ */
+export function redactKey(text: string, key?: string): string {
+  let out = text.replace(/([?&]key=)[^&\s"'<>]*/g, "$1REDACTED");
+  if (key) out = out.split(key).join("REDACTED");
+  const encoded = key ? encodeURIComponent(key) : "";
+  if (encoded && encoded !== key) out = out.split(encoded).join("REDACTED");
+  return out;
+}
+
+/** The API's answer to a key it does not know: an HTML page titled "Invalid Key", with HTTP 200 (verified 2026-10-12). */
+export function censusKeyRefused(text: string): boolean {
+  return /^\s*</.test(text) && /<title>\s*Invalid Key\s*<\/title>/i.test(text);
+}
+
+/**
+ * Parse one year's answer (JSON, an array of rows, the first the header).
+ *
+ *  · The header must be CENSUS_HEADER exactly, and every row seven strings:
+ *    I_COMMODITY 3304, COMM_LVL HS4, SUMMARY_LVL DET, a month of `year`.
+ *  · Every code is the total ("-") or a country (four digits). A grouping
+ *    in the detail rows means the API no longer keeps them apart as
+ *    documented: layout_changed, never a guess.
+ *  · Korea's code must still be "KOREA, SOUTH" — a code that moved would
+ *    rank the wrong country.
+ *  · A month is PUBLISHED when its total is positive; the published months
+ *    must be a run from January, and for each the countries must add up to
+ *    the total within CENSUS_SUM_TOLERANCE.
+ *  · The answer lists, for a month, every country with imports earlier in the
+ *    year, zeros included; only positive values are returned, the total
+ *    among them.
+ */
+export function parseCensusJson(jsonText: string, year: number): ParseResult {
+  const bad = (reason: string): ParseResult => ({ ok: false, status: "layout_changed", reason });
+  let rows: unknown;
+  try {
+    rows = JSON.parse(jsonText);
+  } catch {
+    return bad("the answer is not JSON");
+  }
+  if (!Array.isArray(rows) || !rows.length || !Array.isArray(rows[0])) return bad("the answer is not an array of rows");
+  const head = rows[0] as unknown[];
+  if (head.join(",") !== CENSUS_HEADER.join(",")) return bad(`unexpected header: ${head.join(",")}`);
+  const totals = new Map<Period, number>();
+  const parts = new Map<Period, number>();
+  const seen = new Set<string>();
+  const cells: ImportCell[] = [];
+  for (let n = 1; n < rows.length; n++) {
+    const r = rows[n] as unknown[];
+    if (!Array.isArray(r) || r.length !== CENSUS_HEADER.length || r.some((x) => typeof x !== "string")) return bad(`row ${n + 1} is not ${CENSUS_HEADER.length} strings`);
+    const [code, name, raw, hs, level, summary, time] = r as string[];
+    if (hs !== "3304" || level !== "HS4" || summary !== "DET") return bad(`row ${n + 1} is not HS4 3304 detail: ${hs},${level},${summary}`);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(time) || !time.startsWith(`${year}-`)) return bad(`row ${n + 1}: month "${time}" is not in ${year}`);
+    const kind = censusKind(code);
+    if (kind === "grouping") return bad(`row ${n + 1}: "${code}" (${name}) is neither a country nor the total`);
+    if (code === CENSUS_KOREA && name !== "KOREA, SOUTH") return bad(`code ${CENSUS_KOREA} is "${name}", not KOREA, SOUTH`);
+    if (!/^\d+$/.test(raw)) return bad(`row ${n + 1}: value "${raw}" is not a non-negative whole number`);
+    const k = `${code}|${time}`;
+    if (seen.has(k)) return bad(`row ${n + 1}: ${code} appears twice for ${time}`);
+    seen.add(k);
+    const v = Number(raw);
+    if (kind === "total") totals.set(time, v);
+    else parts.set(time, (parts.get(time) ?? 0) + v);
+    if (v > 0) cells.push({ partner: code, period: time, value: v });
+  }
+  const published = [...totals.entries()].filter(([, v]) => v > 0).map(([p]) => p).sort();
+  if (!published.length) return bad(`no month of ${year} with a total`);
+  for (let k = 0; k < published.length; k++) {
+    if (published[k] !== makePeriod(year, k + 1)) return bad(`published months are not a run from January: ${published.join(", ")}`);
+  }
+  for (const p of published) {
+    const t = totals.get(p)!;
+    const s = parts.get(p) ?? 0;
+    if (Math.abs(s - t) > t * CENSUS_SUM_TOLERANCE) return bad(`${p}: the countries add up to ${s} USD, the total is ${t}`);
+  }
+  const kept = new Set(published);
+  return { ok: true, cells: cells.filter((c) => kept.has(c.period)), published };
+}
+

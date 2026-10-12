@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { COMEXT_FIXTURE, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, censusFixtureName, readImportFixture } from "../fixtures/importFixture";
 import { overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
 import type { FetchAnswer, ImportObsRow, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
-import { comextUrl } from "../importSource";
+import { censusUrl, comextUrl } from "../importSource";
 
 /**
  * The backfill's run (scripts/backfill-kb-imports.mjs is a shell around it):
@@ -101,11 +101,33 @@ describe("runImportBackfill", () => {
     ]);
   });
 
+  it("--only us --dry: reads the Census API year by year, writes nothing, and says what the US would add", async () => {
+    const KEY = "0123456789abcdef0123456789abcdef01234567";
+    const store = spyStore();
+    const fetchText = async (url: string): Promise<FetchAnswer> =>
+      url === censusUrl(2025, KEY) ? { status: 200, text: readImportFixture(censusFixtureName(2025)) } : url === censusUrl(2026, KEY) ? { status: 200, text: readImportFixture(censusFixtureName(2026)) } : { status: 404, text: "" };
+    const r = await runImportBackfill({ run: { dry: true, force: false, jpYears: [], eu: false, usYears: [2025, 2026], maxCalls: 60 }, ready: true, store, readAll: async () => [], censusKey: KEY, fetchText, sleep: async () => {} });
+    expect(r.summary.sources.map((x) => [x.source, x.status, x.toWrite])).toEqual([["census", "ok", 1529]]);
+    expect(r.closing).toBe("DRY RUN — nothing was written. 1,529 rows differ from the bank and would be written (US 1,529).");
+    expect(store.upsertObs).not.toHaveBeenCalled();
+    expect(store.putRun).not.toHaveBeenCalled();
+    expect((await r.bankAfter()).filter((x) => x.reporter === "US")).toHaveLength(1529);
+    // Without the key the US is not set up, and the closing line says why.
+    const nokey = await runImportBackfill({ run: { dry: true, force: false, jpYears: [], eu: false, usYears: [2025], maxCalls: 60 }, ready: true, store, readAll: async () => [], fetchText, sleep: async () => {} });
+    expect(nokey.closing).toBe("DRY RUN — nothing was written. 0 rows differ from the bank and would be written (US 0). US not set up: CENSUS_API_KEY is not set — no call made.");
+  });
+
   it("the script runs through this module, so --dry reaches the refresh", () => {
     const script = fs.readFileSync(path.resolve(__dirname, "../../../scripts/backfill-kb-imports.mjs"), "utf8");
     expect(script).toContain('load("lib/kbeauty/importBackfill.ts")');
     expect(script).toMatch(/runImportBackfill\(\{\s*run: \{\s*dry: args\.dry,/);
     // No second way in: the script never calls the refresh itself.
     expect(script).not.toMatch(/runImportRefresh\(/);
+    // One command loads the US once its SQL has run, documented in the header; the key goes to the run, never to the console.
+    expect(script).toContain("npm run backfill:kb-imports -- --only us      the US, 2010 → this year");
+    expect(script).toContain("scripts/kbeauty-imports-us.sql");
+    expect(script).toMatch(/censusKey,\n\s*log: \(line\) => console\.log\(`\[\$\{new Date\(\)\.toISOString\(\)\.slice\(11, 19\)\}\] \$\{m\.source\.redactKey\(line, censusKey\)\}`\)/);
+    expect(script).toContain("console.log(m.source.redactKey(JSON.stringify(summary, null, 2), censusKey));");
+    expect(script).not.toMatch(/console\.(log|error)\([^)]*CENSUS_API_KEY\)/);
   });
 });

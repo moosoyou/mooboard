@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "@/lib/kbeauty/importChart";
-import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
+import { CENSUS_NOTICE, IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
@@ -11,14 +11,14 @@ import { AboutLink } from "./ReferenceLinks";
 
 /**
  * Exports · Share of imports — Korea's share of each importer's OWN HS 3304
- * imports, Japan and the EU-27, computed inside that importer's statistics
+ * imports, Japan, the EU-27 and the US, computed inside that importer's statistics
  * (lib/kbeauty/importShare.ts decides every figure, rank and sentence; this
  * component only lays them out). Its own request, made only when the view is
  * opened; the Monthly view's Basis and View filters and its Korea Customs
  * status strip are not on this view, because none of them applies.
  *
- * One block per market, in a fixed order (Japan, then the EU-27): no total
- * and no ranking across markets. Hue only for movement — the change in share
+ * One block per market, in a fixed order (Japan, the EU-27, then the US): no
+ * total and no ranking across markets. Hue only for movement — the change in share
  * in green or red, grey when it prints 0.0 — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
  * country colour. No blue (nothing here is
@@ -51,7 +51,7 @@ export function ImportSharePanel() {
 function Board({ data }: { data: ImportPayload }) {
   return (
     <>
-      {data.banner && <FixtureBanner text={data.banner} />}
+      {data.banner && <FixtureBanner text={data.banner} note={data.bannerNote} />}
       <header className="border-b border-border px-4 py-3">
         <h2 className="text-data font-semibold uppercase tracking-wider text-text">Share of imports · Make-up &amp; skin-care (HS 3304)</h2>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
@@ -61,15 +61,16 @@ function Board({ data }: { data: ImportPayload }) {
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not. A share of imports, not of the market:
-          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member. Not reconciled with Korea’s export figures.
+          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US. Not reconciled
+          with Korea’s export figures.
         </p>
       </header>
       {data.markets.length === 0 ? (
         <div className="max-w-[90ch] px-4 py-6">
           <p className="text-sm font-semibold text-text">No import share is stored yet.</p>
           <p className="mt-2 text-data text-text-dim">
-            This view shows Korea’s share of Japan’s and the EU-27’s own make-up and skin-care imports, over the latest full 12 months and by calendar year, from each
-            importer’s published trade statistics. Nothing is estimated or filled in.
+            This view shows Korea’s share of Japan’s, the EU-27’s and the US’s own make-up and skin-care imports, over the latest full 12 months and by calendar year,
+            from each importer’s published trade statistics. Nothing is estimated or filled in.
           </p>
           {SHOW_SETUP && !data.provisioned && <p className="mt-2 text-label text-text-faint">Import tables not provisioned — run scripts/kbeauty-imports.sql, then the backfill.</p>}
         </div>
@@ -81,13 +82,13 @@ function Board({ data }: { data: ImportPayload }) {
   );
 }
 
-/** The dev fixture's banner — sticky, so no screenshot can be taken without it. */
-function FixtureBanner({ text }: { text: string }) {
+/** A dev fixture's banner — sticky, so no screenshot can be taken without it. */
+function FixtureBanner({ text, note }: { text: string; note?: string }) {
   return (
     <div role="note" className="sticky top-0 z-20 border-b-2 border-caution-mark bg-panel">
       <div className="bg-caution-tint px-4 py-1.5">
         <p className="text-sm font-bold uppercase tracking-wider text-caution">{text}</p>
-        <p className="hidden text-label text-caution sm:block">Local development only: real e-Stat and Comext files under the test fixtures, read through the real parsers.</p>
+        {note && <p className="hidden text-label text-caution sm:block">{note}</p>}
       </div>
     </div>
   );
@@ -125,6 +126,8 @@ function MarketBlock({ m }: { m: ImportMarketView }) {
               {m.text.readsAs.join(" ")}
             </p>
           )}
+          {/* The source's own required notice (the US: the Census Bureau's), in the dim tone, with the figures it covers. */}
+          {m.notice && <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">{m.notice}</p>}
         </div>
         {hasImportChart(m) && <ShareChart m={m} />}
       </div>
@@ -293,12 +296,13 @@ function Method() {
         <div className="mt-2 max-w-[120ch] space-y-2">
           <p>
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
-            v2.0; processed by Mooboard), and from Eurostat Comext DS-045409 (© European Union; processed by Mooboard). Each share is one importer’s own figures against
-            themselves: yen against yen, euros against euros.
+            v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), and from the US Census Bureau’s international trade
+            data, general imports at CIF value (processed by Mooboard). {CENSUS_NOTICE} Each share is one importer’s own figures against themselves: yen against yen,
+            euros against euros, dollars against dollars.
           </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
-            windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month after the Brexit transition), and never across
+            windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month after the Brexit transition), the US from Jan 2010, and never across
             a declared code change (HS 2028, from Jan 2028). Shares only — no
             value is shown, so no currency is converted. Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
@@ -309,13 +313,15 @@ function Method() {
           </p>
           <p>
             <b className="font-medium text-text-dim">Threshold</b> Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code),
-            such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total.
+            such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total. The US records goods by product for shipments over $2,000
+            and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it.
+            <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
+            US revises its months once a year: each June the Census Bureau recompiles the three years before.
           </p>
           <p>
-            <AboutLink entry="imports">Why only Japan and the EU-27 → Reference</AboutLink>
+            <AboutLink entry="imports">Why only Japan, the EU-27 and the US → Reference</AboutLink>
           </p>
         </div>
       </details>

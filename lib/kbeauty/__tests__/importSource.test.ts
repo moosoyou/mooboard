@@ -1,22 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { COMEXT_FIXTURE, estatFixtureName, IMPORT_FIXTURE_YEARS, importsFixtureEnabled, readImportFixture } from "../fixtures/importFixture";
-import { COMEXT_EXTRA, EU27_MEMBERS, MOF_COUNTRIES, MOF_KOREA, MOF_SPECIAL, comextBanked, comextKind, comextName, mofName } from "../importCodes";
+import { CENSUS_FIXTURE_YEARS, COMEXT_FIXTURE, censusFixtureName, estatFixtureName, IMPORT_FIXTURE_YEARS, importsFixtureEnabled, importsUsFixtureEnabled, readImportFixture } from "../fixtures/importFixture";
+import { CENSUS_COUNTRIES, CENSUS_KOREA, CENSUS_TOTAL, COMEXT_EXTRA, EU27_MEMBERS, MOF_COUNTRIES, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextBanked, comextKind, comextName, mofName } from "../importCodes";
 import {
+  CENSUS_HEADER,
   ESTAT_TITLE,
+  censusKeyRefused,
+  censusUrl,
   comextUrl,
   estatFileUrl,
   estatListingUrl,
+  parseCensusJson,
   parseComextCsv,
   parseEstatCsv,
   parseEstatListing,
   pickEstatFile,
+  redactKey,
 } from "../importSource";
 
 /**
  * The import-share sources against the REAL public files captured under
  * lib/kbeauty/__tests__/fixtures/imports (lib/kbeauty/fixtures/importFixture.ts
  * says what each is): the e-Stat layouts of 2015, 2016 and 2026, the listing
- * pages, and one whole Comext SDMX answer.
+ * pages, one whole Comext SDMX answer, and the Census API's answers for every
+ * year 2010-2026.
  */
 
 const estat = (y: number) => readImportFixture(estatFixtureName(y));
@@ -223,11 +229,132 @@ describe("Comext (EU-27, DS-045409)", () => {
   });
 });
 
+describe("Census Bureau API (US, timeseries/intltrade/imports/hs)", () => {
+  const answer = (y: number) => readImportFixture(censusFixtureName(y));
+  type Row = string[];
+  const rowsOf = (y: number) => JSON.parse(answer(y)) as Row[];
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+
+  it("asks for one calendar year: HS4 3304, general imports at CIF value, countries and the total (DET), the key last", () => {
+    expect(censusUrl(2025, KEY)).toBe(
+      `https://api.census.gov/data/timeseries/intltrade/imports/hs?get=CTY_CODE,CTY_NAME,GEN_CIF_MO&I_COMMODITY=3304&COMM_LVL=HS4&SUMMARY_LVL=DET&time=from+2025-01+to+2025-12&key=${KEY}`,
+    );
+    // The answer's header: the three asked for, then the predicates echoed back.
+    for (const y of CENSUS_FIXTURE_YEARS) expect(rowsOf(y)[0], String(y)).toEqual([...CENSUS_HEADER]);
+  });
+
+  it("never lets the key through: a key= parameter and the key itself are cut out of any text", () => {
+    expect(redactKey(censusUrl(2025, KEY))).toBe(censusUrl(2025, "REDACTED"));
+    expect(redactKey(`TypeError: Failed to parse URL from ${censusUrl(2025, KEY)}`, KEY)).not.toContain(KEY);
+    expect(redactKey(`the key ${KEY} appears bare`, KEY)).toBe("the key REDACTED appears bare");
+    // No captured answer carries a key= parameter (the key itself was checked absent byte for byte when they were captured).
+    for (const y of CENSUS_FIXTURE_YEARS) expect(answer(y)).not.toMatch(/key=/i);
+  });
+
+  it("parses every captured year: Jan 2010–Aug 2026, every month published in full, the countries adding up to the total to the dollar", () => {
+    const months: string[] = [];
+    for (const y of CENSUS_FIXTURE_YEARS) {
+      const p = parseCensusJson(answer(y), y);
+      expect(p.ok, String(y)).toBe(true);
+      if (!p.ok) continue;
+      months.push(...p.published);
+      // An independent sum, plain array work: the countries against the total, month by month.
+      for (const m of p.published) {
+        const rows = rowsOf(y).slice(1).filter((r) => r[6] === m);
+        const total = Number(rows.find((r) => r[0] === "-")![2]);
+        const parts = rows.filter((r) => r[0] !== "-").reduce((a, r) => a + Number(r[2]), 0);
+        expect(parts, m).toBe(total);
+      }
+    }
+    expect(months[0]).toBe("2010-01");
+    expect(months[months.length - 1]).toBe("2026-08");
+    expect(months).toHaveLength(200);
+    const p26 = parseCensusJson(answer(2026), 2026);
+    if (!p26.ok) throw new Error(p26.reason);
+    expect(p26.published).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08"]);
+  });
+
+  it("reads CIF value: Korea's Dec 2025 is $147,688,372 — the customs value $142,563,797 (the brief's test call) plus $5,124,575 of import charges", () => {
+    // GEN_VAL_MO and GEN_CHA_MO were read for Dec 2025 in the same session (2026-10-12) and add up to GEN_CIF_MO, as the Census Bureau defines it.
+    const p = parseCensusJson(answer(2025), 2025);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.cells.find((c) => c.partner === CENSUS_KOREA && c.period === "2025-12")!.value).toBe(147_688_372);
+    expect(142_563_797 + 5_124_575).toBe(147_688_372);
+    expect(p.cells.find((c) => c.partner === CENSUS_TOTAL && c.period === "2025-12")!.value).toBe(587_271_143);
+  });
+
+  it("keeps the total and every country with a value; drops the zeros the answer lists for countries with imports earlier in the year", () => {
+    const p = parseCensusJson(answer(2025), 2025);
+    if (!p.ok) throw new Error(p.reason);
+    const zeros = rowsOf(2025).slice(1).filter((r) => r[2] === "0");
+    expect(zeros.length).toBeGreaterThan(0);
+    expect(p.cells.every((c) => c.value > 0)).toBe(true);
+    expect(p.cells.filter((c) => c.partner === CENSUS_TOTAL)).toHaveLength(12);
+    expect(p.cells.length).toBe(rowsOf(2025).length - 1 - zeros.length);
+  });
+
+  it("names every code in the answers with the Census Bureau's own list, short where long", () => {
+    const codes = new Set<string>();
+    for (const y of CENSUS_FIXTURE_YEARS) for (const r of rowsOf(y).slice(1)) if (r[0] !== "-") codes.add(r[0]);
+    expect(codes.size).toBe(178);
+    for (const c of codes) {
+      expect(CENSUS_COUNTRIES[c], c).toBeDefined();
+      expect(censusKind(c), c).toBe("origin");
+      expect(censusName(c), c).not.toMatch(/^country code/);
+    }
+    expect(Object.keys(CENSUS_COUNTRIES)).toHaveLength(242);
+    expect(["5800", "5700", "4120", "4280", "4279", "1220", "5520", "5200", "5820"].map(censusName)).toEqual(["Korea", "China", "UK", "Germany", "France", "Canada", "Viet Nam", "UAE", "Hong Kong"]);
+    expect(censusName("9999")).toBe("country code 9999");
+    // The groupings — what SUMMARY_LVL=DET keeps out — are never countries.
+    for (const g of ["0003", "0014", "0022", "0026", "1XXX", "4XXX", "7XXX"]) expect(censusKind(g), g).toBe("grouping");
+    expect(censusKind("-")).toBe("total");
+  });
+
+  it("answers layout_changed — never a guess — when the answer is not the one it was written for", () => {
+    const rows = rowsOf(2025);
+    const json = (rs: Row[]) => JSON.stringify(rs);
+    const bad = (rs: Row[]) => parseCensusJson(json(rs), 2025);
+    const lc = { ok: false, status: "layout_changed" };
+    expect(parseCensusJson("<html><title>Invalid Key</title></html>", 2025)).toMatchObject(lc);
+    expect(parseCensusJson("[]", 2025)).toMatchObject(lc);
+    expect(bad([rows[0].map((h) => (h === "GEN_CIF_MO" ? "GEN_VAL_MO" : h)), ...rows.slice(1)])).toMatchObject(lc);
+    // A grouping among the detail rows: the API no longer keeps them apart as documented.
+    expect(bad([...rows, ["0003", "EUROPEAN UNION", "194379035", "3304", "HS4", "DET", "2025-12"]])).toMatchObject({ ...lc, reason: expect.stringContaining('"0003" (EUROPEAN UNION)') });
+    // Korea's code given to another name.
+    expect(bad(rows.map((r) => (r[0] === "5800" ? [r[0], "KOREA, NORTH", ...r.slice(2)] : r)))).toMatchObject(lc);
+    // Another heading, level or summary; a month of another year; a value that is not a whole number; a duplicate row.
+    expect(bad(rows.map((r, i) => (i === 1 ? [...r.slice(0, 3), "3305", ...r.slice(4)] : r)))).toMatchObject(lc);
+    expect(bad(rows.map((r, i) => (i === 1 ? [...r.slice(0, 5), "CGP", r[6]] : r)))).toMatchObject(lc);
+    expect(parseCensusJson(answer(2025), 2024)).toMatchObject(lc);
+    expect(bad(rows.map((r, i) => (i === 2 ? [r[0], r[1], "12.5", ...r.slice(3)] : r)))).toMatchObject(lc);
+    expect(bad([...rows, rows[2]])).toMatchObject(lc);
+    // A country dropped from a month: the rest no longer add up to the total.
+    expect(bad(rows.filter((r) => !(r[0] === "5800" && r[6] === "2025-06")))).toMatchObject({ ...lc, reason: expect.stringMatching(/^2025-06: the countries add up to/) });
+    // A month missing inside the year.
+    expect(bad(rows.filter((r) => r[6] !== "2025-03"))).toMatchObject({ ...lc, reason: expect.stringMatching(/not a run from January/) });
+  });
+
+  it("knows the API's answer to a key it does not know: an HTML page titled Invalid Key, with HTTP 200", () => {
+    expect(censusKeyRefused('<html style="font-size: 14px;">\n\n<head>\n    <title>Invalid Key</title>')).toBe(true);
+    expect(censusKeyRefused(answer(2025))).toBe(false);
+  });
+});
+
 describe("the fixture gate", () => {
   it("serves the fixture only with KB_IMPORTS_FIXTURE=1 outside production", () => {
     expect(importsFixtureEnabled({ KB_IMPORTS_FIXTURE: "1", NODE_ENV: "development" })).toBe(true);
     expect(importsFixtureEnabled({ KB_IMPORTS_FIXTURE: "1", NODE_ENV: "production" })).toBe(false);
     expect(importsFixtureEnabled({ KB_IMPORTS_FIXTURE: "1", NODE_ENV: "development", VERCEL_ENV: "production" })).toBe(false);
     expect(importsFixtureEnabled({ NODE_ENV: "development" })).toBe(false);
+  });
+
+  it("allows the US preview with KB_IMPORTS_US_FIXTURE=1 in a local build, and never on Vercel", () => {
+    expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "production" })).toBe(true);
+    expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "development" })).toBe(true);
+    for (const v of [{ VERCEL: "1" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production" }, { VERCEL: "1", VERCEL_ENV: "development" }]) {
+      expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "production", ...v }), JSON.stringify(v)).toBe(false);
+    }
+    expect(importsUsFixtureEnabled({ NODE_ENV: "production" })).toBe(false);
+    expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "true" })).toBe(false);
   });
 });

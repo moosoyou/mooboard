@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { importFixtureRows } from "../fixtures/importFixture";
+import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
+import { CENSUS_NOTICE } from "../importRules";
 import {
+  IMPORT_FIXTURE_BANNER,
   IMPORT_MARKETS,
+  IMPORT_US_FIXTURE_BANNER,
   behindText,
   buildImportPayload,
   buildMarketView,
@@ -32,6 +35,7 @@ import { addMonths, periodRange } from "../tradePeriods";
 const payload = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
 const jp = payload.markets.find((m) => m.reporter === "JP")!;
 const eu = payload.markets.find((m) => m.reporter === "EU27")!;
+const us = payload.markets.find((m) => m.reporter === "US")!;
 const pct = (x: number) => Math.round(x * 1000) / 10;
 const year = (m: ImportMarketView, y: number) => m.years.find((p) => p.label === String(y))!;
 
@@ -104,16 +108,113 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(buildMarketView(JP, rows("2026-03"))!.text.readsAs).toContain("Largest in 2025 and in the latest 12 months (4th in 2024).");
   });
 
-  it("orders the markets as declared — Japan, then the EU-27 — and carries shares only, never a value or a Korean export figure", () => {
-    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+  it("orders the markets as declared — Japan, the EU-27, then the US — and carries shares only, never a value or a Korean export figure", () => {
+    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(payload.banner).toBe(IMPORT_FIXTURE_BANNER);
     expect(payload.banner).toMatch(/^Fixture/);
     const json = JSON.stringify(payload);
     expect(json).not.toMatch(/"value"|USD|\$|kcs|customs/i);
     for (const m of payload.markets) for (const p of [...m.years, m.latest]) expect(p.korea).toBeLessThan(1);
   });
 
-  it("stays well under the 20,000-row budget the SQL plans for", () => {
-    expect(importFixtureRows().length).toBeLessThan(20_000);
+  it("stays within the row budgets the SQL files plan for: Japan and the EU-27 under 20,000, the US about 14,300", () => {
+    const rows = importFixtureRows();
+    expect(rows.filter((r) => r.reporter !== "US").length).toBeLessThan(20_000);
+    expect(rows.filter((r) => r.reporter === "US")).toHaveLength(14_282);
+  });
+});
+
+describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () => {
+  it("27.1% to Aug 2026, 24.2% a year earlier; Canada 14.9, France 12.3; 24.8% and 1st in 2025; 5.5% and 6th in 2015", () => {
+    expect(us.latest.end).toBe("2026-08");
+    expect(pct(us.latest.korea)).toBe(27.1);
+    expect(us.prior!.end).toBe("2025-08");
+    expect(pct(us.prior!.korea)).toBe(24.2);
+    expect(us.others.map((o) => o.name)).toEqual(["Canada", "France"]);
+    expect(us.latest.others.map(pct)).toEqual([14.9, 12.3]);
+    // The plan's pre-check through Comtrade's copy of the US data: 24.8% and 1st in 2025, 5.5% and 6th in 2015.
+    expect([pct(year(us, 2025).korea), year(us, 2025).rank.n]).toEqual([24.8, 1]);
+    expect([pct(year(us, 2015).korea), year(us, 2015).rank.n]).toEqual([5.5, 6]);
+    expect(pct(year(us, 2010).korea)).toBe(1.9);
+  });
+
+  it("the US rank trail: 10th in 2010, 1st since 2024 and in the latest window — the origins ahead named, drawn or not", () => {
+    expect(us.years.map((y) => y.label)).toEqual(Array.from({ length: 16 }, (_, k) => String(2010 + k)));
+    expect(us.years.map((y) => y.rank.n)).toEqual([10, 9, 11, 11, 8, 6, 5, 5, 5, 5, 3, 3, 3, 2, 1, 1]);
+    expect(us.latest.rank).toEqual({ n: 1, joint: [], ahead: [] });
+    expect(year(us, 2014).rank.joint).toEqual(["Mexico"]);
+    expect(year(us, 2023).rank.ahead).toEqual(["France"]);
+    expect(year(us, 2020).rank.ahead).toEqual(["France", "Canada"]);
+    expect(year(us, 2016).rank.ahead).toEqual(["China", "France", "Canada", "Italy"]);
+  });
+
+  it("prints the US block's sentences exactly, with the Census Bureau's notice as its source line", () => {
+    expect(us.title).toBe("US · imports by country of origin, all origins");
+    expect(us.subLine).toBeNull();
+    expect(us.text.figure).toBe("27.1% of US make-up and skin-care imports · 12 months to Aug 2026");
+    expect(us.text.rank).toBe("1st of all origins");
+    expect(us.text.change).toBe("+2.9 pts of share on the 12 months to Aug 2025 (24.2%)");
+    expect(us.text.tone).toBe("up");
+    expect(us.text.readsAs).toEqual([
+      "Ahead of Canada (14.9%).",
+      "Largest every year since 2024 (2nd in 2023, behind France).",
+      "A rising share means imports from Korea grew faster, or fell less, than imports from all other origins combined.",
+    ]);
+    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value. ${CENSUS_NOTICE}`);
+    expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
+  });
+
+  it("counts a US month only when its stored countries add up to its stored total — a month written in part never moves a share", () => {
+    const US = marketDecl("US");
+    const partial = censusFixtureRows().filter((r) => !(r.partner === "5800" && r.period === "2026-08"));
+    const v = buildMarketView(US, partial)!;
+    expect(v.newest).toBe("2026-07");
+    expect(v.latest.end).toBe("2026-07");
+    // The total alone, or countries without it, is no month either.
+    const noTotal = censusFixtureRows().filter((r) => !(r.partner === "-" && r.period === "2026-08"));
+    expect(buildMarketView(US, noTotal)!.latest.end).toBe("2026-07");
+  });
+
+  it("puts the US block after Japan's and the EU-27's, and only when its rows are there", () => {
+    const withoutUs = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "banked", provisioned: true });
+    expect(withoutUs.markets.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(withoutUs.banner).toBeUndefined();
+    const preview = buildImportPayload({ rows: importFixtureRows(), now: new Date(), source: "banked", provisioned: true, usFixture: true });
+    expect(preview.banner).toBe(IMPORT_US_FIXTURE_BANNER);
+    expect(preview.bannerNote).toMatch(/Japan and the EU-27 are the stored figures/);
+  });
+});
+
+describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
+  // Every field of both views, as main 6188b5c built them from the same captured files (written before the US was added).
+  const before = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
+
+  it("builds the same Japan and EU-27 views, field for field, as before the US was added", () => {
+    expect(before.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(JSON.parse(JSON.stringify(jp))).toEqual(before[0]);
+    expect(JSON.parse(JSON.stringify(eu))).toEqual(before[1]);
+    // No source line on either: only a source whose terms ask for one carries it.
+    expect("notice" in jp || "notice" in eu).toBe(false);
+  });
+
+  it("with or without the US rows beside them", () => {
+    const alone = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "fixture", provisioned: false });
+    expect(JSON.parse(JSON.stringify(alone.markets))).toEqual(before);
+  });
+
+  it("draws the same Japan and EU-27 charts, to the pixel, at every width checked — the US's wider first rank widens only its own margin", () => {
+    // main 6188b5c's importChartLayout on the same views (written before the US was added), without the y() function.
+    const charts = JSON.parse(readImportFixture("chart-jp-eu-6188b5c.json")) as Record<string, unknown>;
+    expect(Object.keys(charts)).toHaveLength(10);
+    for (const m of [jp, eu]) {
+      for (const w of [320, 343, 375, 900, 1024]) {
+        const { y: _y, ...geo } = importChartLayout(m, w)!;
+        expect(JSON.parse(JSON.stringify(geo)), `${m.reporter} at ${w}px`).toEqual(charts[`${m.reporter}@${w}`]);
+      }
+    }
+    // The US's first rank is "10th": its margin grows so the row's "rank" key still starts inside the card.
+    expect(importChartLayout(jp, 343)!.padL).toBe(36);
+    expect(importChartLayout(us, 343)!.padL).toBeGreaterThan(36);
   });
 });
 
@@ -372,7 +473,7 @@ describe("the chart", () => {
 
   for (const w of [343, 320, 900]) {
     it(`lays out at ${w}px with no label touching another`, () => {
-      for (const m of [jp, eu]) {
+      for (const m of [jp, eu, us]) {
         const geo = importChartLayout(m, w)!;
         const width = (s: string) => s.length * 6.1;
         const row = (ls: { x: number; text: string }[]) => {
@@ -429,6 +530,10 @@ describe("the chart", () => {
     expect(importChartLayout(jp, 343)!.yearLabels.map((l) => l.text)).toEqual(["2015", "2017", "2019", "2021", "2023", "2025"]);
     expect(trail(jp, 343)).toBe("3rd 3rd 2nd 1st 1st 1st | 1st");
     expect(trail(eu, 343)).toBe("5th 5th 5th 4th 1st | 1st");
+    // The US's sixteen years: every one at 900px (a printed tie in 2014 marked "="), every third on a phone.
+    expect(trail(us, 900)).toBe("10th 9th 11th 11th =8th 6th 5th 5th 5th 5th 3rd 3rd 3rd 2nd 1st 1st | 1st");
+    expect(importChartLayout(us, 343)!.yearLabels.map((l) => l.text)).toEqual(["2010", "2013", "2016", "2019", "2022", "2025"]);
+    expect(trail(us, 343)).toBe("10th 11th 5th 5th 3rd 1st | 1st");
     // Digits only where even the labelled years' ordinals would touch.
     expect(trailText(jp.latest, true)).toBe("1");
     expect(importChartLayout(jp, 900)!.windowLabel!.text).toBe("Aug 26");
@@ -491,11 +596,13 @@ describe("the chart", () => {
     expect(readout(jp, year(jp, 2015))).toBe("2015 · Korea 7.6% (3rd, behind France and the US) · France 33.3% · China 7.2%");
     expect(readout(eu, year(eu, 2021))).toBe("2021 · Korea 6.9% (5th, behind the US, the UK, Switzerland and China) · China 13.6% · US 27.8%");
     expect(readout(eu, eu.latest)).toBe("12 months to Jul 2026 · Korea 25.1% (1st) · China 20.3% · US 16.9%");
+    expect(readout(us, year(us, 2010))).toBe("2010 · Korea 1.9% (10th, behind 9 origins, led by Canada) · Canada 20.8% · France 18.0%");
+    expect(readout(us, us.latest)).toBe("12 months to Aug 2026 · Korea 27.1% (1st) · Canada 14.9% · France 12.3%");
   });
 
   it("keeps room for the longest readout, so hovering never moves the chart", () => {
     // The sizers are every readout a hover can show — the EU's 2021 clause names four origins and wraps where the latest window's does not.
-    for (const m of [jp, eu]) expect(readouts(m)).toEqual(importChartLayout(m, 1024)!.points.map((p) => readout(m, p.point)));
+    for (const m of [jp, eu, us]) expect(readouts(m)).toEqual(importChartLayout(m, 1024)!.points.map((p) => readout(m, p.point)));
     expect(Math.max(...readouts(eu).map((r) => r.length))).toBeGreaterThan(readout(eu, eu.latest).length + 20);
     // They sit, invisible, in the live readout's own grid cell: the reserved height is the tallest readout at the current width
     // (measured by the browser at 320–1440px), never a fixed number of lines.
@@ -516,6 +623,7 @@ describe("the chart", () => {
   it("names each chart by the importer's own imports, as its figure line does", () => {
     expect(chartLabel(jp)).toBe("Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months");
     expect(chartLabel(eu)).toBe("Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months");
+    expect(chartLabel(us)).toBe("Korea's share of US make-up and skin-care imports by calendar year, and the latest 12 months");
   });
 
   it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {
@@ -525,11 +633,13 @@ describe("the chart", () => {
     expect(othersKey(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1 })))!)).toBeNull();
   });
 
-  it("declares both markets with their first like-for-like month", () => {
+  it("declares the three markets with their first like-for-like month", () => {
     expect(IMPORT_MARKETS.map((m) => [m.reporter, m.from])).toEqual([
       ["JP", "2015-01"],
       ["EU27", "2021-01"],
+      ["US", "2010-01"],
     ]);
+    expect(firstWholeYear(marketDecl("US"), 0)).toBe(2010);
     expect(addMonths("2021-01", -1)).toBe("2020-12");
   });
 });

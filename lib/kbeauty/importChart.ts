@@ -39,6 +39,8 @@ import { niceTicks, spreadLabels } from "./tradeView";
 export const CHART_PLOT_H = 132;
 const TOP = 10;
 const PADL = 36;
+/** The rank row's "rank" key: four letters of the 9px monospace. */
+const RANK_KEY_W = 4 * 5.5;
 /** The end labels' line samples start this far right of the latest window. */
 const END_GAP = 8;
 /** An end label's line sample, and the gap before its text. */
@@ -123,14 +125,17 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     ...view.others.map((o, k) => ({ tone: (k === 0 ? "a" : "b") as "a" | "b", name: o.name, v: view.latest.others[k] })),
   ].map((s) => ({ ...s, text: `${s.name} ${printedPct(s.v).toFixed(1)}` }));
   const padR = END_GAP + SWATCH_W + SWATCH_GAP + Math.max(...series.map((s) => labelW(s.text))) + 2;
-  const plotR = Math.max(PADL + 40, w - padR);
+  // The left margin holds the "rank" key before the first year's rank: wider only when that rank is ("10th", "=11th") —
+  // a first rank of three characters ("3rd") fits the usual 36px, so such a chart is laid out exactly as before.
+  const padL = view.years.length ? Math.max(PADL, RANK_KEY_W + LABEL_GAP + labelW(rankText(view.years[0], false)) / 2) : PADL;
+  const plotR = Math.max(padL + 40, w - padR);
   const years = view.years;
   const windows = [view.prior, view.latest].filter((p): p is ImportPoint => p != null);
   // From the oldest point drawn — a year-earlier window can be older than the first complete year.
   const t0 = Math.min(...[...years, ...windows].map((p) => monthPos(p.end)));
   const t1 = monthPos(view.latest.end);
   const span = Math.max(1, t1 - t0);
-  const x = (pos: number) => PADL + ((pos - t0) / span) * (plotR - PADL);
+  const x = (pos: number) => padL + ((pos - t0) / span) * (plotR - padL);
 
   const values = [...years, ...windows].flatMap((p) => [p.korea, ...p.others]);
   const tickVals = niceTicks(Math.max(0.05, ...values));
@@ -181,14 +186,14 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   const order = points.map((p, i) => ({ x: p.x, i })).sort((a, b) => a.x - b.x || a.i - b.i);
   const zones = order.map((o, k) => ({
     i: o.i,
-    from: k === 0 ? PADL - 8 : (order[k - 1].x + o.x) / 2,
+    from: k === 0 ? padL - 8 : (order[k - 1].x + o.x) / 2,
     to: k === order.length - 1 ? Math.min(w, wx + END_GAP) : (o.x + order[k + 1].x) / 2,
   }));
 
   return {
     w,
     h: CHART_H,
-    padL: PADL,
+    padL,
     plotR,
     top: TOP,
     bottom,
@@ -201,7 +206,7 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     windowLabel,
     rankLabels,
     windowRank,
-    rankKeyX: (rankLabels[0]?.x ?? PADL) - labelW(rankLabels[0]?.text ?? "") / 2 - LABEL_GAP,
+    rankKeyX: (rankLabels[0]?.x ?? padL) - labelW(rankLabels[0]?.text ?? "") / 2 - LABEL_GAP,
     rankRow: RANK_ROW,
     yearRow: YEAR_ROW,
     endLabels,

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runImportRefresh, scheduledJpYears } from "@/lib/kbeauty/importRefresh";
+import { runImportRefresh, scheduledJpYears, scheduledUsYears } from "@/lib/kbeauty/importRefresh";
 import { importTablesReady, supabaseImportStore } from "@/lib/kbeauty/importStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Japan's listing and file (~1.3 MB) and the Comext answer (~1 MB, ~15 s) at 2 s apart; 300 s is margin. */
+/** Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~15 s) and two to four Census answers (~70 kB each), 2 s apart per host; 300 s is margin. */
 export const maxDuration = 300;
 
 /**
- * Import-share refresh — Japan (e-Stat) and the EU-27 (Comext), keyless.
+ * Import-share refresh — Japan (e-Stat) and the EU-27 (Comext), keyless, and
+ * the US (the Census Bureau's API, with CENSUS_API_KEY).
  *
  * Runs at 12:00 UTC (21:00 KST) on the 1st, 8th, 15th and 22nd (vercel.json):
  * weekly. Japan's file for a month appears on e-Stat near the end of the next
@@ -19,7 +20,17 @@ export const maxDuration = 300;
  * reads Japan's listing for this year (and last year in January–March and
  * November, when its final and revised files appear), downloads a file only
  * when the listing names one not yet banked, and makes one Comext call: about
- * 2 calls a run, about 10 a month.
+ * 2 calls a run, about 10 a month. The US: one Census call for last year and
+ * one for this year (the Census Bureau publishes a month on its monthly trade
+ * release day, about five weeks after the month), and in June and July two
+ * more, for the three years its annual revision recompiles
+ * (scheduledUsYears): 2 calls a run, 4 in June and July.
+ *
+ * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
+ * reported `not_configured` and not called; before
+ * scripts/kbeauty-imports-us.sql its first refused write stops it the same
+ * way. Neither writes a US run row, turns the cron red, or touches Japan or
+ * the EU-27 (importRefresh.ts).
  *
  * NOT CONFIGURED IS AN HONEST STATE, NOT AN ERROR: until
  * scripts/kbeauty-imports.sql has been run the tables do not exist, and the run
@@ -29,13 +40,14 @@ export const maxDuration = 300;
  *
  * A SOURCE THAT CANNOT BE REACHED IS RECORDED, NOT THROWN: DNS, a reset, a
  * refused connection or the timeout is that source's `error` in its own run
- * row, with the reason, and the other source still runs (importRefresh.ts).
+ * row, with the reason, and the other sources still run (importRefresh.ts).
  * The answer is always this JSON, never a bare 500.
  *
  * Status codes: 200 for a run that did its job (up to date and partial
- * included, and one source unreachable while the other was read — the run row
- * names what failed); 502 when neither source could be read (nothing new could
- * be recorded; each run row says why), or when a source's file no longer has
+ * included, and a source unreachable while another was read — the run row
+ * names what failed); 502 when no source that was tried could be read (a
+ * source that is not set up — the US without its key or SQL — is not tried;
+ * nothing new could be recorded; each run row says why), or when a source's file no longer has
  * the layout its parser knows (`layout_changed`: the last bank is kept, and
  * the cron goes red so a maintainer looks); 500 when the store could not bank
  * or log.
@@ -65,6 +77,8 @@ export async function GET(req: NextRequest) {
       store: supabaseImportStore,
       jpYears: scheduledJpYears(new Date()),
       eu: true,
+      usYears: scheduledUsYears(new Date()),
+      censusKey: process.env.CENSUS_API_KEY || undefined,
       dry,
       log: (line) => console.log(`[kbeauty-imports] ${line}`),
     });
@@ -73,7 +87,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, dry, status: "error", note: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
 
-  const unread = summary.sources.length > 0 && summary.sources.every((s) => s.status === "error" || s.status === "throttled");
+  // A source that is not set up (the US without its key or SQL) was never read: it neither counts as read nor as failed.
+  const tried = summary.sources.filter((s) => s.status !== "not_configured");
+  const unread = tried.length > 0 && tried.every((s) => s.status === "error" || s.status === "throttled");
   const changed = summary.sources.some((s) => s.status === "layout_changed");
   const status = summary.storeError ? 500 : unread || changed ? 502 : 200;
   return NextResponse.json({ ok: status === 200, ...summary }, { status });

@@ -1,5 +1,5 @@
-import { COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, comextKind, comextName, mofName } from "./importCodes";
-import { IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextKind, comextName, mofName } from "./importCodes";
+import { CENSUS_NOTICE, IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
 import type { ImportReporter, ImportSourceId } from "./importSource";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
 
@@ -14,15 +14,16 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * one classification, one valuation — can. So nothing from Korea's side ever
  * enters this fold: no Korean export figure, no exchange rate, no
  * reconciliation. Japan's share is Japan's yen against Japan's yen; the EU's is
- * euros against euros.
+ * euros against euros; the US's is dollars against dollars.
  *
  * THE RULES, each applied here and stated once in the view's Method:
  *  · a share is over a FULL 12 published months (or a calendar year), never a
  *    partial one;
  *  · a change in share is shown only across two windows that are like for
  *    like — both on or after the market's first like-for-like month (Japan
- *    Jan 2015, the EU-27 Jan 2021) and with no declared break between them
- *    (HS 2028, declared from Jan 2028 until its lines are checked);
+ *    Jan 2015, the EU-27 Jan 2021, the US Jan 2010) and with no declared
+ *    break between them (HS 2028, declared from Jan 2028 until its lines are
+ *    checked);
  *  · ranks are across every ORIGIN — never a special code (Japan's 701-703,
  *    Comext's Q codes) or an aggregate — at the printed precision, so a
  *    printed tie reads "joint", not a rank the figures cannot show; the
@@ -30,10 +31,11 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    the chart draws only two other origins and they need not be those;
  *  · shares only: no value is printed, so no currency is converted;
  *  · a month counts only when it is whole: for the EU-27, its stored origins
- *    and special codes must add up to its stored EXT_EU27_2020 — the
- *    parser's check at ingest, applied again to what is stored — so a month
- *    written in part can never move a share (the writer also sends each
- *    month in one statement: importRefresh.monthChunks).
+ *    and special codes must add up to its stored EXT_EU27_2020, and for the
+ *    US its stored countries to its stored total — the parser's check at
+ *    ingest, applied again to what is stored — so a month written in part
+ *    can never move a share (the writer also sends each month in one
+ *    statement: importRefresh.monthChunks).
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -62,7 +64,8 @@ export interface MarketDecl {
   from: Period;
   /**
    * Japan: the sum of every row is "all origins". EU: the published extra-EU
-   * aggregate, which the month's other rows must add up to within `tolerance`.
+   * aggregate; US: the published total for all countries — which the month's
+   * other rows must add up to within `tolerance`.
    */
   denominator: "sum" | { aggregate: string; tolerance: number };
   kind: (code: string) => CodeKind;
@@ -75,6 +78,12 @@ export interface MarketDecl {
   rankScope: string;
   /** What Korea's imports are measured against in the implication sentence: every other origin in the denominator, combined. */
   otherImports: string;
+  /**
+   * The block's source line, where the source's terms ask for one to be shown
+   * with its figures (the US: the Census Bureau's required notice). Absent for
+   * Japan and the EU-27, whose blocks carry none.
+   */
+  notice?: string;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [
@@ -110,6 +119,25 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     figureOf: "of EU make-up and skin-care imports from outside the EU",
     rankScope: "of non-EU origins",
     otherImports: "imports from all other non-EU origins combined",
+  },
+  {
+    reporter: "US",
+    source: "census",
+    owner: "the US's",
+    korea: CENSUS_KOREA,
+    from: IMPORT_FIRST_MONTH.US,
+    denominator: { aggregate: CENSUS_TOTAL, tolerance: CENSUS_SUM_TOLERANCE },
+    kind: (c) => {
+      const k = censusKind(c);
+      return k === "origin" ? "origin" : k === "total" ? "total" : "special";
+    },
+    name: censusName,
+    title: "US · imports by country of origin, all origins",
+    subLine: null,
+    figureOf: "of US make-up and skin-care imports",
+    rankScope: "of all origins",
+    otherImports: "imports from all other origins combined",
+    notice: `Source: US Census Bureau, general imports at CIF value. ${CENSUS_NOTICE}`,
   },
 ];
 
@@ -257,6 +285,8 @@ export interface ImportMarketView {
   reporter: ImportReporter;
   title: string;
   subLine: string | null;
+  /** The source line the source's terms ask for (the US only); absent otherwise, so Japan's and the EU-27's blocks are as they were. */
+  notice?: string;
   /** The latest full 12 published months. */
   latest: ImportPoint;
   /** The same window a year earlier — only when like for like. */
@@ -285,10 +315,12 @@ export interface ImportPayload {
   source: "banked" | "fixture";
   /** The tables exist. False before scripts/kbeauty-imports.sql has been run. */
   provisioned: boolean;
-  /** One per market with a full 12-month window, in the declared order (Japan, then the EU-27). */
+  /** One per market with a full 12-month window, in the declared order (Japan, the EU-27, then the US). */
   markets: ImportMarketView[];
-  /** The fixture's banner — set only on the dev fixture, which the view must show unmissably. */
+  /** The fixture's banner — set only on a dev fixture, which the view must show unmissably. */
   banner?: string;
+  /** The banner's second line: which figures are captured files, and which (if any) are stored. */
+  bannerNote?: string;
 }
 
 /**
@@ -439,6 +471,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     reporter: decl.reporter,
     title: decl.title,
     subLine: decl.subLine,
+    ...(decl.notice ? { notice: decl.notice } : {}),
     latest: latestPt,
     prior: priorPt,
     change,
@@ -455,16 +488,33 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   };
 }
 
-export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026, not the stored figures";
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026 (Japan, EU-27) and 12 Oct 2026 (US), not the stored figures";
+export const IMPORT_FIXTURE_NOTE = "Local development only: real e-Stat and Comext files and Census API answers under the test fixtures, read through the real parsers.";
+/** The US-only preview (importsUsFixtureEnabled): stored Japan and EU-27 blocks, the US block from the captured answers. */
+export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 Oct 2026, not stored figures";
+export const IMPORT_US_FIXTURE_NOTE = "Local preview only, until the US is stored: Japan and the EU-27 are the stored figures; the US block reads the captured answers through the real parser.";
 
-export function buildImportPayload(input: { rows: ImportObs[]; now: Date; source: "banked" | "fixture"; provisioned: boolean }): ImportPayload {
+export function buildImportPayload(input: {
+  rows: ImportObs[];
+  now: Date;
+  source: "banked" | "fixture";
+  provisioned: boolean;
+  /** The US block is the captured answers, the rest stored (the US-only preview). */
+  usFixture?: boolean;
+}): ImportPayload {
   const markets = IMPORT_MARKETS.map((d) => buildMarketView(d, input.rows)).filter((m): m is ImportMarketView => m != null);
+  const banner =
+    input.source === "fixture"
+      ? { banner: IMPORT_FIXTURE_BANNER, bannerNote: IMPORT_FIXTURE_NOTE }
+      : input.usFixture
+        ? { banner: IMPORT_US_FIXTURE_BANNER, bannerNote: IMPORT_US_FIXTURE_NOTE }
+        : {};
   return {
     generatedAt: input.now.toISOString(),
     source: input.source,
     provisioned: input.provisioned,
     markets,
-    ...(input.source === "fixture" ? { banner: IMPORT_FIXTURE_BANNER } : {}),
+    ...banner,
   };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { COMEXT_FIXTURE, estatFixtureName, readImportFixture } from "../fixtures/importFixture";
-import { OBS_WRITE_ROWS, failureReason, monthChunks, planImportWrites, runImportRefresh, scheduledJpYears, yearsStatus, type FetchAnswer, type ImportObsRow, type ImportRunRow, type ImportStore } from "../importRefresh";
-import { IMPORT_CALL_GAP_MS, IMPORT_USER_AGENT, comextUrl, estatFileUrl, estatListingUrl } from "../importSource";
+import { COMEXT_FIXTURE, censusFixtureName, estatFixtureName, readImportFixture } from "../fixtures/importFixture";
+import { OBS_WRITE_ROWS, censusYearFinal, failureReason, monthChunks, planImportWrites, runImportRefresh, scheduledJpYears, scheduledUsYears, storeRefusesUs, yearsStatus, type FetchAnswer, type ImportObsRow, type ImportRunRow, type ImportStore } from "../importRefresh";
+import { IMPORT_CALL_GAP_MS, IMPORT_USER_AGENT, censusUrl, comextUrl, estatFileUrl, estatListingUrl } from "../importSource";
 
 /**
  * The refresh the cron and the backfill share, against the captured files
@@ -366,5 +366,158 @@ describe("scheduledJpYears", () => {
     expect(scheduledJpYears(new Date("2027-04-01T12:00:00Z"))).toEqual([2027]);
     // 31 Dec 16:00 UTC is already 1 Jan in Seoul.
     expect(scheduledJpYears(new Date("2026-12-31T16:00:00Z"))).toEqual([2026, 2027]);
+  });
+});
+
+describe("the US (Census API)", () => {
+  const ok = (text: string): FetchAnswer => ({ status: 200, text });
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+  const census = (y: number) => ok(readImportFixture(censusFixtureName(y)));
+  /** What the store answers before scripts/kbeauty-imports-us.sql: PostgREST's check violation, as importStore.supabase words it. */
+  const REFUSED = 'kb_import_obs upsert failed: new row for relation "kb_import_obs" violates check constraint "kb_import_obs_currency_check"';
+  const NOW = new Date("2026-10-12T00:00:00Z");
+
+  it("reads one call per year with the key, stores every month whole, names each year, and writes nothing on an unchanged re-read", async () => {
+    const store = memoryStore();
+    const web = fakeWeb({ [censusUrl(2025, KEY)]: census(2025), [censusUrl(2026, KEY)]: census(2026) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusUrl(2026, KEY)]);
+    // Two calls to one host, at least the gap apart.
+    expect(web.calls[1].at - web.calls[0].at).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS - 100);
+    expect(r.sources.map((x) => [x.source, x.status, x.newestPeriod])).toEqual([["census", "ok", "2026-08"]]);
+    expect(r.sources[0].files).toEqual(["census:2025@2025-12", "census:2026@2026-08"]);
+    expect(r.sources[0].note).toBe("2025: 12 months, 920 to write, 0 unchanged; 2026: 8 months, 609 to write, 0 unchanged");
+    const rows = [...store.obs.values()];
+    expect(rows.every((o) => o.source === "census" && o.reporter === "US" && o.currency === "USD" && o.hs === "3304")).toBe(true);
+    expect(rows.find((o) => o.partner === "5800" && o.period === "2025-12")!.value).toBe(147_688_372);
+    expect(rows.filter((o) => o.partner === "-")).toHaveLength(20);
+    expect(store.runs.map((x) => [x.source, x.status])).toEqual([["census", "ok"]]);
+    const again = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(again.sources[0].status).toBe("ok");
+    expect(again.upserted).toBe(0);
+    expect(again.sources[0].note).toBe("2025: 12 months, 0 to write, 920 unchanged; 2026: 8 months, 0 to write, 609 unchanged");
+  });
+
+  it("without the key: not_configured, no call, no run row — and Japan and the EU-27 run as before", async () => {
+    const store = memoryStore();
+    const web = fakeWeb({ [comextUrl()]: ok(readImportFixture(COMEXT_FIXTURE)) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: true, usYears: [2025, 2026], fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls.map((c) => c.url)).toEqual([comextUrl()]);
+    expect(r.sources.map((x) => [x.source, x.status, x.note])).toEqual([
+      ["comext", "ok", expect.any(String)],
+      ["census", "not_configured", "CENSUS_API_KEY is not set — no call made"],
+    ]);
+    expect(store.runs.map((x) => x.source)).toEqual(["comext"]);
+    expect(r.runsRecorded).toBe(1);
+    expect(r.storeError).toBeUndefined();
+  });
+
+  it("before scripts/kbeauty-imports-us.sql: the first refused write stops the US as not_configured — no store error, no US run row, Japan and the EU-27 recorded", async () => {
+    const store = memoryStore();
+    const upsert = store.upsertObs;
+    store.upsertObs = async (rows) => {
+      if (rows.some((x) => x.reporter === "US")) throw new Error(REFUSED);
+      return upsert(rows);
+    };
+    const put = store.putRun;
+    store.putRun = async (run) => {
+      if (run.source === "census") throw new Error('kb_import_runs insert failed: new row for relation "kb_import_runs" violates check constraint "kb_import_runs_source_check"');
+      return put(run);
+    };
+    const web = fakeWeb({ [comextUrl()]: ok(readImportFixture(COMEXT_FIXTURE)), [censusUrl(2010, KEY)]: census(2010), [censusUrl(2011, KEY)]: census(2011) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: true, usYears: [2010, 2011], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    // One Census call, then stopped: the second year is never asked for.
+    expect(web.calls.map((c) => c.url)).toEqual([comextUrl(), censusUrl(2010, KEY)]);
+    expect(r.sources.map((x) => [x.source, x.status])).toEqual([
+      ["comext", "ok"],
+      ["census", "not_configured"],
+    ]);
+    expect(r.sources[1].note).toBe("2010: the store refuses US rows — run scripts/kbeauty-imports-us.sql");
+    expect(r.storeError).toBeUndefined();
+    expect(store.runs.map((x) => x.source)).toEqual(["comext"]);
+    expect([...store.obs.values()].every((o) => o.source === "comext")).toBe(true);
+    expect(storeRefusesUs(REFUSED)).toBe(true);
+    expect(storeRefusesUs("kb_import_obs upsert failed: permission denied for table kb_import_obs")).toBe(false);
+    // A run row the checks refuse once the obs were allowed (the SQL run in part) is not a store failure either.
+    const half = memoryStore();
+    half.putRun = store.putRun;
+    const h = await runImportRefresh({ store: half, jpYears: [], eu: false, usYears: [2010], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(h.sources[0].status).toBe("ok");
+    expect(h.sources[0].note).toMatch(/run row refused — run scripts\/kbeauty-imports-us\.sql$/);
+    expect(h.storeError).toBeUndefined();
+  });
+
+  it("a year with no month out yet (HTTP 204) is not published; a throttling answer stops the US at once", async () => {
+    const store = memoryStore();
+    const web = fakeWeb({ [censusUrl(2026, KEY)]: census(2026), [censusUrl(2027, KEY)]: { status: 204, text: "" } });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2026, 2027], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(r.sources[0].status).toBe("ok");
+    expect(r.sources[0].note).toMatch(/2027: no month published yet$/);
+    const t = fakeWeb({ [censusUrl(2024, KEY)]: { status: 429, text: "" }, [censusUrl(2025, KEY)]: census(2025) });
+    const r2 = await runImportRefresh({ store: memoryStore(), jpYears: [], eu: false, usYears: [2024, 2025], censusKey: KEY, now: NOW, fetchText: t.fetchText, sleep: t.sleep });
+    expect(t.calls.map((c) => c.url)).toEqual([censusUrl(2024, KEY)]);
+    expect(r2.sources[0].status).toBe("throttled");
+  });
+
+  it("a refused key (the Invalid Key page, HTTP 200) or any other refusal stops the US — and no note, log or run row carries the key", async () => {
+    const invalid = { status: 200, text: '<html style="font-size: 14px;">\n\n<head>\n    <title>Invalid Key</title>\n</head></html>' };
+    const lines: string[] = [];
+    const store = memoryStore();
+    const web = fakeWeb({ [censusUrl(2025, KEY)]: invalid, [censusUrl(2026, KEY)]: census(2026) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, log: (l) => void lines.push(l) });
+    expect(web.calls).toHaveLength(1);
+    expect(r.sources[0].status).toBe("error");
+    expect(r.sources[0].note).toBe("2025: the Census API refused the key (Invalid Key) — stopped");
+    const bad = fakeWeb({ [censusUrl(2025, KEY)]: { status: 400, text: "error: unknown variable 'GEN_CIF_MOX'" } });
+    const r2 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: bad.fetchText, sleep: bad.sleep });
+    expect(bad.calls).toHaveLength(1);
+    expect(r2.sources[0].note).toBe("2025: Census API answered HTTP 400 — stopped");
+    // An error that quotes the URL or the key is cut before it is noted or logged.
+    const quoting = fakeWeb({ [censusUrl(2025, KEY)]: new TypeError(`Failed to parse URL from ${censusUrl(2025, KEY)}`) });
+    const r3 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: NOW, fetchText: quoting.fetchText, sleep: quoting.sleep, log: (l) => void lines.push(l) });
+    expect(r3.sources[0].status).toBe("error");
+    expect(r3.sources[0].note).toMatch(/^2025: Census API not reached \(Failed to parse URL from https:\/\/api\.census\.gov\//);
+    const bare = fakeWeb({ [censusUrl(2025, KEY)]: new TypeError(`socket closed for ${KEY}`) });
+    const r4 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: NOW, fetchText: bare.fetchText, sleep: bare.sleep, log: (l) => void lines.push(l) });
+    expect(r4.sources[0].note).toBe("2025: Census API not reached (socket closed for REDACTED) — stopped");
+    for (const text of [JSON.stringify([r, r2, r3, r4]), JSON.stringify(store.runs), ...lines]) expect(text).not.toContain(KEY);
+  });
+
+  it("a layout it does not know keeps the last bank and stops the US", async () => {
+    const store = memoryStore();
+    const web = fakeWeb({ [censusUrl(2025, KEY)]: ok(readImportFixture(censusFixtureName(2025)).replace('"GEN_CIF_MO"', '"GEN_VAL_MO"')), [censusUrl(2026, KEY)]: census(2026) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls).toHaveLength(1);
+    expect(r.sources[0].status).toBe("layout_changed");
+    expect(store.obs.size).toBe(0);
+  });
+
+  it("skips a year no revision can reach once its December is stored, unless forced — so a backfill resumes", async () => {
+    const store = memoryStore();
+    store.runs.push({ source: "census", status: "partial", newestPeriod: "2015-12", calls: 6, files: ["census:2010@2010-12", "census:2015@2015-12", "census:2023@2023-12"], upserted: 10, note: null });
+    const web = fakeWeb({ [censusUrl(2011, KEY)]: census(2011), [censusUrl(2023, KEY)]: census(2023), [censusUrl(2010, KEY)]: census(2010) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2010, 2011, 2023], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    // 2010 is final and stored; 2011 is final but not stored; 2023 is stored but the June revision still reaches it (2026: 2023–2025).
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2011, KEY), censusUrl(2023, KEY)]);
+    expect(r.sources[0].note).toMatch(/^2010: final, already stored; 2011: 12 months/);
+    expect([censusYearFinal(2022, NOW), censusYearFinal(2023, NOW)]).toEqual([true, false]);
+    const forced = await runImportRefresh({ store: memoryStore(), jpYears: [], eu: false, usYears: [2010], censusKey: KEY, force: true, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(forced.sources[0].status).toBe("ok");
+  });
+
+  it("scheduled: last year and this year, and in June and July the three years the annual revision recompiles — KST", () => {
+    expect(scheduledUsYears(new Date("2026-10-15T12:00:00Z"))).toEqual([2025, 2026]);
+    expect(scheduledUsYears(new Date("2027-01-08T12:00:00Z"))).toEqual([2026, 2027]);
+    expect(scheduledUsYears(new Date("2027-06-08T12:00:00Z"))).toEqual([2024, 2025, 2026, 2027]);
+    expect(scheduledUsYears(new Date("2027-07-22T12:00:00Z"))).toEqual([2024, 2025, 2026, 2027]);
+    expect(scheduledUsYears(new Date("2027-08-01T12:00:00Z"))).toEqual([2026, 2027]);
+    // 31 May 16:00 UTC is already 1 Jun in Seoul.
+    expect(scheduledUsYears(new Date("2027-05-31T16:00:00Z"))).toEqual([2024, 2025, 2026, 2027]);
+  });
+
+  it("a US month travels in one write, like the others", () => {
+    const month = Array.from({ length: 121 }, (_, k): ImportObsRow => ({ source: "census", reporter: "US", partner: k === 0 ? "-" : String(1000 + k), hs: "3304", period: "2025-12", value: 1, currency: "USD" }));
+    const chunks = monthChunks([...month, ...month.map((r) => ({ ...r, period: "2026-01" }))], 200);
+    expect(chunks.map((c) => c.length)).toEqual([121, 121]);
   });
 });
