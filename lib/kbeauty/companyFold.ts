@@ -925,6 +925,10 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: Nowcast
   }));
   const bad = lines.filter((l) => l.market.withheld);
   const gaps = bad.map((l) => `${l.label}: ${l.market.withheld!.text}${(l.market.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
+  // One line against the World (an ODM's Korea entity) has no regions or weights to name: the card's identity
+  // and the table already say "World cosmetics exports", and "weighted by H1 2025 revenue shares" beside them
+  // claimed a mix that does not exist.
+  const worldOnly = !linesDiffer && picked.length === 1 && picked[0].line.regions.length === 1 && picked[0].line.regions[0] === WORLD;
   return {
     ...base,
     linesDiffer,
@@ -934,10 +938,11 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: Nowcast
     lines,
     state: bad.length ? "partial" : "ok",
     gaps,
-    note:
-      `${label}, ${soFar.range} (${soFar.of}): exports to the compared lines' regions against ${soFar.priorRange}, ` +
-      // On other lines than the filed comparison's (linesDiffer), only the base period is shared, not the weighting itself.
-      `weighted by ${driver.prior.label} revenue shares, ${linesDiffer ? "the filed comparison's base period" : "as the filed comparison beside it is"}. A market reading, not a revenue estimate.`,
+    note: worldOnly
+      ? `${label}, ${soFar.range} (${soFar.of}): Korea's total cosmetics exports to the World against ${soFar.priorRange}, the filed comparison's own comparator. A market reading, not a revenue estimate.`
+      : `${label}, ${soFar.range} (${soFar.of}): exports to the compared lines' regions against ${soFar.priorRange}, ` +
+        // On other lines than the filed comparison's (linesDiffer), only the base period is shared, not the weighting itself.
+        `weighted by ${driver.prior.label} revenue shares, ${linesDiffer ? "the filed comparison's base period" : "as the filed comparison beside it is"}. A market reading, not a revenue estimate.`,
   };
 }
 

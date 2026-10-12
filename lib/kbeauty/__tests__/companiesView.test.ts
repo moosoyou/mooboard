@@ -276,7 +276,13 @@ describe("the quarter-not-yet-filed cell", () => {
       // One line: no weight to print — a "100%" says nothing.
       expect(c.title, id).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
       expect(c.title, id).not.toMatch(/100%/);
+      // Nor does the card's note under it name regions or a weighting: the World is the comparator, as in the identity.
+      expect(by(FULL, id).nowcast!.note, id).toBe(
+        "3Q26, Jul–Aug 2026 (2 of 3 months): Korea's total cosmetics exports to the World against Jul–Aug 2025, the filed comparison's own comparator. A market reading, not a revenue estimate.",
+      );
     }
+    // Cosmecca compares two lines: its note keeps the weighting.
+    expect(by(FULL, "cosmecca").nowcast!.note).toContain("weighted by H1 2025 revenue shares, as the filed comparison beside it is.");
     expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
   });
 
