@@ -22,7 +22,9 @@ const KNOWN = new Set([KBEAUTY_BASE, ...kbeautyStaticSlugs().map((s) => `${KBEAU
  *
  * The address is read in the browser: the 404 page is served the same for
  * every unmatched address, so the server cannot tell which board it was.
- * Until it is read, Next's own page.
+ * Until it is read, Next's own page. The tab keeps the app's title: a <title>
+ * rendered here never reached the tab, and one set from an effect would
+ * overwrite the root layout's and outlive the page.
  */
 export function NotFoundBody() {
   const path = useSyncExternalStore(noSubscription, readPath, () => null);
@@ -31,7 +33,6 @@ export function NotFoundBody() {
   const fixed = lower !== path && KNOWN.has(lower) ? lower : null;
   return (
     <main className="flex flex-1 items-center justify-center bg-bg px-4 py-16 text-text">
-      <title>404 · K-Beauty · Mooboard</title>
       <div className="max-w-md">
         <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">K-Beauty · 404</p>
         <h1 className="mt-1 text-lg font-semibold">This page is not on the board.</h1>
