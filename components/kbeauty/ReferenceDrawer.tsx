@@ -541,7 +541,16 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
             <dl className="mt-2 space-y-2 text-data">
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Measures</dt>
-                <dd className="mt-0.5 text-text-dim">{s.measures}</dd>
+                <dd className="mt-0.5 text-text-dim">
+                  {s.measures}
+                  {s.readings && (
+                    <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                      {s.readings.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Cadence and lag</dt>

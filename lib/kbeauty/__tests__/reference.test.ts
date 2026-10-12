@@ -428,7 +428,7 @@ describe("About the data", () => {
 
   it("never calls the stored customs figures a 'bank' anywhere in the Reference", () => {
     for (const src of ABOUT_THE_DATA) {
-      const text = [src.name, src.feeds, src.measures, src.cadence, ...src.limits, ...src.leavesOut].join(" ");
+      const text = [src.name, src.feeds, src.measures, ...(src.readings ?? []), src.cadence, ...src.limits, ...src.leavesOut].join(" ");
       // The Bank of Korea is a bank.
       expect(text, src.id).not.toMatch(/\bbank\b(?! of Korea)/i);
     }
@@ -566,7 +566,7 @@ describe("About the data", () => {
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
     for (const s of ABOUT_THE_DATA) {
-      for (const text of [s.name, s.feeds, s.measures, s.cadence, ...s.limits, ...(s.leavesOut ?? [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
+      for (const text of [s.name, s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...(s.leavesOut ?? [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
     }
   });
 
@@ -708,7 +708,7 @@ describe("About the data", () => {
   });
 
   it("makes no composite score and no forecast", () => {
-    const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
+    const all = ABOUT_THE_DATA.map((s) => [s.measures, ...(s.readings ?? []), s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
   });
 });
@@ -719,8 +719,8 @@ import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
-  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
-  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.measures, x.cadence, x.feeds, ...x.limits, ...(x.leavesOut ?? [])]).join(" ");
+  const all = [DERIVED_SIGNALS.measures, ...(DERIVED_SIGNALS.readings ?? []), DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.measures, ...(x.readings ?? []), x.cadence, x.feeds, ...x.limits, ...(x.leavesOut ?? [])]).join(" ");
 
   it("reads every threshold from the constant that decides it — the gates in the leaves-out list of the source they gate", () => {
     expect(DERIVED_SIGNALS.id).toBe("signals");
@@ -736,6 +736,13 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
     expect(all).toContain("Who holds the K-beauty shelf reads calendar windows");
     expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
+  });
+
+  it("lists its readings one bullet each under one measures sentence, in the order of the sections they feed", () => {
+    expect(DERIVED_SIGNALS.measures).toBe("Readings of the data above, recomputed at every read; nothing new is fetched.");
+    expect(DERIVED_SIGNALS.readings!.map((r) => r.split(":")[0])).toEqual(["Breadth", "Contributions", "Volume and unit value", "Who holds the K-beauty shelf", "On Amazon · last 30 days", "Concentration"]);
+    // The drawer prints them as a list under Measures.
+    expect(read("components/kbeauty/ReferenceDrawer.tsx")).toMatch(/\{s\.readings && \(\s*<ul className="mt-0\.5 list-disc space-y-0\.5 pl-4">/);
   });
 
   it("is the drawer's last entry, and uses no banned word", () => {
@@ -811,7 +818,7 @@ describe("About the data — the audit's wording", () => {
   const entry = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!;
   const text = (id: string) => {
     const s = entry(id);
-    return [s.feeds, s.measures, s.cadence, ...s.limits, ...s.leavesOut].join(" ");
+    return [s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...s.leavesOut].join(" ");
   };
 
   it("names every market Amazon refuses often, not Japan alone", () => {

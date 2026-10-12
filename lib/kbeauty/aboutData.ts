@@ -62,6 +62,8 @@ export interface DataSourceNote {
   /** Where on the board it is read. */
   feeds: string;
   measures: string;
+  /** An entry that measures several readings lists them, one bullet each, under its measures sentence. */
+  readings?: readonly string[];
   /** Cadence and lag. */
   cadence: string;
   limits: string[];
@@ -568,14 +570,16 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   name: "Derived signals",
   feeds:
     "Exports — Breadth and concentration, Volume and unit value; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
-  measures:
-    `Readings of the data above, recomputed at every read; nothing new is fetched. ` +
-    `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat. ` +
-    "Contributions: each bloc's change over the window in percentage points of World's year-earlier window, plus one residual slot (World minus every bloc drawn), so the bars add up to World's growth exactly. " +
-    `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY). ` +
-    `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier. ` +
-    `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank). ` +
+  measures: "Readings of the data above, recomputed at every read; nothing new is fetched.",
+  // One bullet a reading: as one paragraph the six ran to about 250 words, hard to scan on a phone.
+  readings: [
+    `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat.`,
+    "Contributions: each bloc's change over the window in percentage points of World's year-earlier window, plus one residual slot (World minus every bloc drawn), so the bars add up to World's growth exactly.",
+    `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY).`,
+    `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`,
+    `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
     "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
+  ],
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
