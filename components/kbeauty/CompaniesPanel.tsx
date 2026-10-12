@@ -892,6 +892,7 @@ function Identity({ e }: { e: CompanyEntry }) {
 
 function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof contributionTotals> }) {
   const f = e.fold;
+  const oneLine = f.mix?.comparedLines === 1;
   return (
     <div className="mt-2">
       {/* md and up: a table. */}
@@ -923,7 +924,8 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
           {totals && (
             <tr className="border-t-2 border-border-strong align-top font-semibold">
               <td className="py-1 pr-2 text-text" colSpan={3}>
-                Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span>
+                {/* One compared line (an ODM's Korea entity) has no weights to name, as its identity and sentence say. */}
+                {oneLine ? "The compared line" : <>Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span></>}
               </td>
               <td className="num py-1 pr-2 text-right text-text">{pct(totals.companyPp! / 100)}</td>
               <td className="num py-1 pr-2 text-right">{pct(totals.marketPp! / 100)}</td>
@@ -945,7 +947,7 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
         ))}
         {totals && (
           <li className="rounded border border-border-strong p-2 text-label">
-            <p className="font-semibold text-text">Compared lines together</p>
+            <p className="font-semibold text-text">{oneLine ? "The compared line" : "Compared lines together"}</p>
             <p className="num mt-0.5 text-text-dim">
               company {pct(totals.companyPp! / 100)} · market {pct(totals.marketPp! / 100)} · outgrowth <PpText v={totals.outgrowthPp} />
             </p>

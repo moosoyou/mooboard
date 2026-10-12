@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
@@ -283,6 +285,11 @@ describe("the quarter-not-yet-filed cell", () => {
     }
     // Cosmecca compares two lines: its note keeps the weighting.
     expect(by(FULL, "cosmecca").nowcast!.note).toContain("weighted by H1 2025 revenue shares, as the filed comparison beside it is.");
+    // The card's line table names one compared line as such, with no "(H1 2025 weights)" — desktop and phone alike.
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(by(FULL, id).fold.mix!.comparedLines, id).toBe(1);
+    const panel = readFileSync(join(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
+    expect(panel).toContain("const oneLine = f.mix?.comparedLines === 1;");
+    expect(panel.match(/oneLine \? "The compared line" : /g)).toHaveLength(2);
     expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
   });
 
