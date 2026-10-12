@@ -56,7 +56,7 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and the names the matcher never matches" },
-  { on: "2026-10-11", what: "each channel note cut to the reason for its label, and Boosters' channel left unassessed" },
+  { on: "2026-10-12", what: "each channel note cut to the reason for its label, and Boosters' channel left unassessed" },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -261,9 +261,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "its top line. A view of 002790 that omits this chain silently drops every brand below it.",
     },
     channelMateriality: "minor",
+    // "Volume runs through China" had gone stale too: H1 2026 Greater China is
+    // a tenth of revenue, below the Americas, while Korea (domestic 39%,
+    // duty-free and cross-border 13% — the revenue note) is about half.
     channelNote:
-      "The group's volume runs through China, duty-free and Olive Young, which this shelf cannot see: its " +
-      "Amazon slots are a small slice of the business, not a verdict on it.",
+      "About half of the group's revenue is sold in Korea, duty-free included, through channels this shelf " +
+      "cannot see: its Amazon slots read one part of the business, not the whole of it.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -868,9 +871,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // First judged on a one-day probe of Japan's Makeup ladder (2026-09-20).
     // Where rom&nd holds slots is the profile's live line now (shelfPresence.ts),
     // not prose here: the note says only why the label was given.
+    // It does split exports from domestic sales (exports 62.7% of H1 2026), so
+    // "no regional split" read as if it split nothing: what it withholds is where.
     channelNote:
-      "Cosmetics is nearly all of its sales, and rom&nd is sold on Amazon; it discloses no regional split, " +
-      "so how large a part of the business that is cannot be measured.",
+      "Cosmetics is nearly all of its sales, most of them exported, and rom&nd is sold on Amazon; it does " +
+      "not disclose where its exports go, so how large a part of the business Amazon is cannot be measured.",
     brands: [
       {
         brand: "rom&nd", brandJa: "ロムアンド", brandKo: "롬앤", aliases: ["romand"], confidence: "verified",

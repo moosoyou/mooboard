@@ -796,7 +796,7 @@ describe("the map's day change carries its session", () => {
 
 describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-11"]);
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-12"]);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; ${x.what} on ${x.on}`);
     // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
