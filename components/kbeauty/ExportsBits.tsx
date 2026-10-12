@@ -58,6 +58,21 @@ export function DeltaText({ d, label, className = "" }: { d: Delta; label?: stri
   );
 }
 
+/**
+ * A calendar-shift note with the figure it points to folded in, once both
+ * months of the festival's pair are out: "… read the Jan–Feb combined YoY:
+ * +18.2%." — one clause, never the note and then the figure again. The note
+ * alone until then.
+ */
+export function ShiftNote({ note, pair }: { note: string; pair?: Delta | null }) {
+  if (pair?.pct == null) return <>{note}</>;
+  return (
+    <>
+      {note.replace(/\.$/, "")}: <DeltaText d={pair} />.
+    </>
+  );
+}
+
 export interface ToggleOption<T extends string> {
   key: T;
   label: string;

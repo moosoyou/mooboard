@@ -13,7 +13,7 @@ import { recordMarks, recordsLine, windowLine, type TradeRecords } from "@/lib/k
 import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { gridWindow } from "@/lib/kbeauty/trade";
-import { DeltaText, MomBand, SectionHeader, Tile, Toggle } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, ShiftNote, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
@@ -464,13 +464,7 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
         </p>
         {h.shift && (
           <p className="text-caution">
-            Calendar-shifted: {h.shift.note}
-            {h.pair?.pct != null && (
-              <>
-                {" "}
-                Combined: <DeltaText d={h.pair} />
-              </>
-            )}
+            Calendar-shifted: <ShiftNote note={h.shift.note} pair={h.pair} />
           </p>
         )}
       </Tile>,

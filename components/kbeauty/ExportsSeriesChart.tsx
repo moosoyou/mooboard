@@ -9,7 +9,7 @@ import { windowLetters } from "@/lib/kbeauty/tradeNotes";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
 import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
-import { DeltaText, Swatch, useWidth } from "./ExportsBits";
+import { DeltaText, ShiftNote, Swatch, useWidth } from "./ExportsBits";
 import { Mark } from "./EntryMarks";
 
 /**
@@ -414,14 +414,8 @@ function Readout({
       )}
       {p.shift && chartFlags(p, completeOnly).shift && (
         <span className="text-caution">
-          calendar-shifted · {p.shift.note}
-          {/* The figure the note points to, where both months are out. */}
-          {p.pair?.pct != null && (
-            <>
-              {" "}
-              {shortMonth(p.shift.pair[0])}–{shortMonth(p.shift.pair[1])} combined <DeltaText d={p.pair} />.
-            </>
-          )}
+          {/* The figure the note points to, folded into it once both months are out. */}
+          calendar-shifted · <ShiftNote note={p.shift.note} pair={p.pair} />
         </span>
       )}
       {/* Its own line: the clause is long, and at phone width it must not split the figures above it. */}

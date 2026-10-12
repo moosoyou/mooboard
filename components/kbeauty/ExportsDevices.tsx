@@ -6,7 +6,7 @@ import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, headline, type Measure } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
-import { DeltaText, MomBand, SectionHeader, Tile } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, ShiftNote, Tile } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 
 /**
@@ -59,13 +59,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
                 <p>against {formatMeasure(h.yoy.prior, measure)} a year earlier</p>
                 {h.shift && (
                   <p className="text-caution">
-                    Calendar-shifted: {h.shift.note}
-                    {h.pair?.pct != null && (
-                      <>
-                        {" "}
-                        Combined: <DeltaText d={h.pair} />
-                      </>
-                    )}
+                    Calendar-shifted: <ShiftNote note={h.shift.note} pair={h.pair} />
                   </p>
                 )}
               </Tile>
