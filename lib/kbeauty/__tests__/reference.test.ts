@@ -839,7 +839,9 @@ describe("About the data — the audit's wording", () => {
   it("gives the reader a reason for each import market left out, not plumbing", () => {
     const out = entry("imports").leavesOut;
     expect(out).toContain("The United States: not collected yet.");
-    expect(out.join(" ")).not.toMatch(/API key|compliant automated/);
+    expect(out).toContain("Taiwan and ASEAN: not collected yet.");
+    // Whether a source needs a key is the project's choice, not a reason a reader can use.
+    expect(out.join(" ")).not.toMatch(/API key|compliant automated|keyless/);
   });
 
   it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {

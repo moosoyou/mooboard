@@ -413,7 +413,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
       "Hong Kong: a re-export hub.",
       "China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.",
-      "Taiwan and ASEAN: no keyless source by product and country.",
+      "Taiwan and ASEAN: not collected yet.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
     ],
