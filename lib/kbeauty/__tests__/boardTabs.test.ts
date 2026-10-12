@@ -15,6 +15,7 @@ import {
   DEFAULT_TAB,
   LATEST_PAIR_VIEWS,
   MAINT_PARAM,
+  navFade,
   parseMaintFlag,
   resolveTab,
   SHELF_VIEWS,
@@ -185,6 +186,17 @@ describe("the maintainers flag", () => {
 
   it("is documented for maintainers in the README's K-Beauty section", () => {
     expect(read("README.md")).toMatch(/\/kbeauty\?maint=1/);
+  });
+});
+
+describe("the tab strip's scroll cue", () => {
+  it("fades the end with more tabs past it, and nothing when every tab fits", () => {
+    expect(navFade({ left: false, right: false })).toBeUndefined();
+    expect(navFade({ left: false, right: true })!.maskImage).toBe("linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%)");
+    expect(navFade({ left: true, right: false })!.maskImage).toBe("linear-gradient(to right, transparent 0, #000 20px, #000 100%)");
+    expect(navFade({ left: true, right: true })!.WebkitMaskImage).toBe("linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 28px), transparent 100%)");
+    const src = read("components/kbeauty/KBeautyBoard.tsx");
+    expect(src).toMatch(/<nav ref=\{navRef\} aria-label="K-Beauty tabs" className="[^"]*overflow-x-auto" style=\{navFade\(navEdges\)\}>/);
   });
 });
 

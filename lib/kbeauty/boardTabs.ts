@@ -232,3 +232,15 @@ export function parseMaintFlag(search: string): boolean {
     return false;
   }
 }
+
+/**
+ * The tab strip's scroll cue (KBeautyBoard): an end with more tabs past it
+ * fades out over a tab's first letters — at 390px "Companies" sat clipped to
+ * "COMP" beside the Reference button with nothing to say there was more.
+ * None when every tab fits.
+ */
+export function navFade(edges: { left: boolean; right: boolean }): { maskImage: string; WebkitMaskImage: string } | undefined {
+  if (!edges.left && !edges.right) return undefined;
+  const g = `linear-gradient(to right, ${edges.left ? "transparent 0, #000 20px" : "#000 0"}, ${edges.right ? "#000 calc(100% - 28px), transparent 100%" : "#000 100%"})`;
+  return { maskImage: g, WebkitMaskImage: g };
+}

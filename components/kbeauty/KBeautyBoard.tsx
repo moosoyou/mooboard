@@ -18,6 +18,7 @@ import {
   DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
+  navFade,
   parseMaintFlag,
   visibleTabs,
   type BoardTab,
@@ -209,6 +210,28 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     else if (b.right > n.right) nav.scrollLeft += b.right - n.right;
   }, [tab]);
 
+  // Which ends of the strip have more tabs past them, for the fade that says
+  // it scrolls (navFade): at 390px "Companies" sat clipped to "COMP" beside
+  // the Reference button with nothing to say there was more.
+  const [navEdges, setNavEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const read = () => {
+      const left = nav.scrollLeft > 1;
+      const right = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1;
+      setNavEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+    };
+    read();
+    nav.addEventListener("scroll", read, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    ro?.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", read);
+      ro?.disconnect();
+    };
+  }, [tabs.length]);
+
   const api = useMemo<ReferenceApi>(() => {
     const idx = universeIndex(KBEAUTY_COMPANIES);
     // Today first — the drawer is the CURRENT map — then the date the name
@@ -235,9 +258,9 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {/* The tabs scroll on a narrow screen; the Reference button sits
               outside the scroller so it is always reachable at 375px. Four
               tabs and the button need ~480px at desktop spacing, so a phone
-              gets tighter spacing — enough for the last tab to show its first
-              letters as the cue that the strip scrolls. */}
-          <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              gets tighter spacing, and an end with more tabs past it fades
+              out (navFade) as the cue that the strip scrolls. */}
+          <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" style={navFade(navEdges)}>
             {tabs.map((t) => (
               <a
                 key={t.id}
