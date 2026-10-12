@@ -735,6 +735,8 @@ describe("About the data", () => {
     const s2 = ABOUT_THE_DATA.find((s) => s.id === "silicon2")!;
     expect(s2.limits.join(" ")).toMatch(/not an Amazon rank and not market share/);
     expect(s2.measures).toMatch(/21 brands, 2022 to 2Q2026/);
+    // The step from the last full year to the first quarter is a move like any other, and said to be one.
+    expect(s2.limits.join(" ")).toContain("The columns are full years to 2025, then quarters, so a move into 1Q2026 sets a quarter's rank against 2025's.");
   });
 
   it("makes no composite score and no forecast", () => {

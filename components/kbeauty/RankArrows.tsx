@@ -40,9 +40,10 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
  * picked (its rows name the market alone). A market whose capture was
  * rejected, or that has no prior, is left out (the Reference states the rule).
  * A market whose own pair is a recorded market-wide turnover (the root
- * ladder's events, `useMarketEvents`) is read as recorded, not as a reshuffle,
- * and its chip says so under the chips (`ownPairTurnover`); the header pair's
- * is said in the Shelf lede above.
+ * ladder's events, `useMarketEvents`) is read as recorded, not as a reshuffle.
+ * When its pair spans one, or includes days within 5 weeks after one, its
+ * chip says so under the chips (`ownPairTurnover`); the header pair's is said
+ * in the Shelf lede above.
  */
 
 const DEPTH = 100;
@@ -181,8 +182,9 @@ export function RankArrows({
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail — same navigation as Charting SKUs ───────────────── */}
       {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
-          and clipping them by 61px. Narrower rail on small screens. */}
-      <aside className="flex w-36 shrink-0 flex-col border-r border-border sm:w-56">
+          and clipping them by 61px. Narrower rail on small screens, and
+          narrower again under 360px, where a row's brand was cut to two letters. */}
+      <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
         <div className="shrink-0 border-b border-border px-3 py-2">
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands moving

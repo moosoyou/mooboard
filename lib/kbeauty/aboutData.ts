@@ -172,6 +172,17 @@ function undisclosedReadThroughs(): string {
   return names.length ? `on ${listJoin(names)}` : "none at present";
 }
 
+/**
+ * The Silicon2 table's step from its last full year to its first quarter, from
+ * the periods (as silicon2Ranking's SILICON2_FIRST_QUARTER and
+ * SILICON2_LAST_YEAR, which the table's header reads).
+ */
+function silicon2Step(): string {
+  const quarter = SILICON2_PERIODS.find((p) => p.includes("Q"))!;
+  const year = SILICON2_PERIODS[SILICON2_PERIODS.indexOf(quarter) - 1];
+  return `The columns are full years to ${year}, then quarters, so a move into ${quarter} sets a quarter's rank against ${year}'s.`;
+}
+
 /** "JP on Beauty from 2026-09-20" — each market that joined a ladder late. */
 function lateMarkets(): string {
   const parts = NODES.flatMap((n) => Object.entries(n.since ?? {}).map(([m, d]) => `${m} on ${n.label.split("·")[0].trim()} from ${d}`));
@@ -437,7 +448,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon ladder, and the other way round.",
       "Ranks only, no values: a move of one place says nothing about how large the change was.",
-      "Movement is derived from consecutive ranks, never copied from the slide's arrows.",
+      `Movement is derived from consecutive ranks, never copied from the slide's arrows. ${silicon2Step()}`,
     ],
     leavesOut: [
       "A brand whose parent is not established keeps its rank but has no owner, ticker or rail, and no company row.",

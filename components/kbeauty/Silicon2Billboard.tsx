@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  SILICON2_FIRST_QUARTER,
+  SILICON2_LAST_YEAR,
   SILICON2_PERIODS,
   SILICON2_SOURCE,
   allPeriods,
@@ -166,8 +168,10 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         </div>
         <p className="mt-0.5 text-data leading-snug text-text-dim">
           Ranked by <b className="text-text">Silicon2 distribution scale</b> — not an Amazon rank and
-          not market share. 21 brands · 2022→2Q2026. Movement is derived from the ranks themselves,
-          so an arrow can never disagree with the table it describes.
+          not market share. {silicon2Universe().length} brands · full years {SILICON2_PERIODS[0]}–{SILICON2_LAST_YEAR}, then quarters
+          to {SILICON2_PERIODS[SILICON2_PERIODS.length - 1]}; an arrow into {SILICON2_FIRST_QUARTER} sets a quarter’s rank against{" "}
+          {SILICON2_LAST_YEAR}’s. Movement is derived from the ranks themselves, so an arrow can never disagree with the table it
+          describes.
         </p>
 
         <div className="mt-2 flex items-center gap-1">

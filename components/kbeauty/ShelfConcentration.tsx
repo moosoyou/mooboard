@@ -227,7 +227,7 @@ function Change({ l }: { l: LaneConcentration }) {
   return (
     <span className="text-label">
       <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slots(c.delta)}</span>
-      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of K slots</span>}
+      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of K-brand slots</span>}
       {c.previousTop && <span className="block text-micro text-text-faint">top over the 7 days before: {c.previousTop.name}</span>}
     </span>
   );
