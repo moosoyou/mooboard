@@ -274,6 +274,8 @@ describe("runImportRefresh", () => {
     expect(yearsStatus(["skipped", "not_published"])).toBe("up_to_date");
     expect(yearsStatus(["ok", "error"])).toBe("partial");
     expect(yearsStatus(["ok", "throttled"])).toBe("throttled");
+    expect(yearsStatus(["ok", "refused"])).toBe("refused");
+    expect(yearsStatus(["refused"])).toBe("refused");
   });
 
   it("sends a descriptive user agent and no contact address", () => {
@@ -459,19 +461,39 @@ describe("the US (Census API)", () => {
     expect(r2.sources[0].status).toBe("throttled");
   });
 
-  it("a refused key (the Invalid Key page, HTTP 200) or any other refusal stops the US — and no note, log or run row carries the key", async () => {
+  it("a refused key (the Invalid Key page, HTTP 200) or query (HTTP 400 \"error: …\") stops the US as refused, any other HTTP error as error — and no note, log or run row carries the key", async () => {
     const invalid = { status: 200, text: '<html style="font-size: 14px;">\n\n<head>\n    <title>Invalid Key</title>\n</head></html>' };
     const lines: string[] = [];
     const store = memoryStore();
     const web = fakeWeb({ [censusUrl(2025, KEY)]: invalid, [censusUrl(2026, KEY)]: census(2026) });
     const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, log: (l) => void lines.push(l) });
     expect(web.calls).toHaveLength(1);
-    expect(r.sources[0].status).toBe("error");
+    // Lasting: the same answer would come next week, so the run row says refused and the cron goes red (importRoutes.test.ts).
+    expect(r.sources[0].status).toBe("refused");
     expect(r.sources[0].note).toBe("2025: the Census API refused the key (Invalid Key) — stopped");
+    expect(store.runs.map((x) => [x.source, x.status])).toEqual([["census", "refused"]]);
     const bad = fakeWeb({ [censusUrl(2025, KEY)]: { status: 400, text: "error: unknown variable 'GEN_CIF_MOX'" } });
     const r2 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: bad.fetchText, sleep: bad.sleep });
     expect(bad.calls).toHaveLength(1);
-    expect(r2.sources[0].note).toBe("2025: Census API answered HTTP 400 — stopped");
+    expect(r2.sources[0].status).toBe("refused");
+    expect(r2.sources[0].note).toBe(`2025: the Census API refused the query (HTTP 400, "error: unknown variable 'GEN_CIF_MOX'") — stopped`);
+    // A refusal after a stored year still says refused, never partial.
+    const late = fakeWeb({ [censusUrl(2025, KEY)]: census(2025), [censusUrl(2026, KEY)]: invalid });
+    const rl = await runImportRefresh({ store: memoryStore(), jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: late.fetchText, sleep: late.sleep });
+    expect(rl.sources[0].status).toBe("refused");
+    expect(rl.sources[0].files).toEqual(["census:2025@2025-12"]);
+    // Any other HTTP error is passing: error, as before (the cron stays green while Japan or the EU-27 was read).
+    for (const answer of [{ status: 400, text: "<html>Bad Request</html>" }, { status: 500, text: "error: internal" }, { status: 502, text: "" }]) {
+      const other = fakeWeb({ [censusUrl(2025, KEY)]: answer });
+      const ro = await runImportRefresh({ store: memoryStore(), jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: other.fetchText, sleep: other.sleep });
+      expect(other.calls).toHaveLength(1);
+      expect(ro.sources[0].status, String(answer.status)).toBe("error");
+      expect(ro.sources[0].note).toBe(`2025: Census API answered HTTP ${answer.status} — stopped`);
+    }
+    // The quoted answer is cut of the key too.
+    const echo = fakeWeb({ [censusUrl(2025, KEY)]: { status: 400, text: `error: unknown predicate 'key=${KEY}'` } });
+    const re = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: NOW, fetchText: echo.fetchText, sleep: echo.sleep, log: (l) => void lines.push(l) });
+    expect(re.sources[0].note).toBe(`2025: the Census API refused the query (HTTP 400, "error: unknown predicate 'key=REDACTED'") — stopped`);
     // An error that quotes the URL or the key is cut before it is noted or logged.
     const quoting = fakeWeb({ [censusUrl(2025, KEY)]: new TypeError(`Failed to parse URL from ${censusUrl(2025, KEY)}`) });
     const r3 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: NOW, fetchText: quoting.fetchText, sleep: quoting.sleep, log: (l) => void lines.push(l) });
@@ -480,7 +502,7 @@ describe("the US (Census API)", () => {
     const bare = fakeWeb({ [censusUrl(2025, KEY)]: new TypeError(`socket closed for ${KEY}`) });
     const r4 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: NOW, fetchText: bare.fetchText, sleep: bare.sleep, log: (l) => void lines.push(l) });
     expect(r4.sources[0].note).toBe("2025: Census API not reached (socket closed for REDACTED) — stopped");
-    for (const text of [JSON.stringify([r, r2, r3, r4]), JSON.stringify(store.runs), ...lines]) expect(text).not.toContain(KEY);
+    for (const text of [JSON.stringify([r, r2, r3, r4, re]), JSON.stringify(store.runs), ...lines]) expect(text).not.toContain(KEY);
   });
 
   it("a layout it does not know keeps the last bank and stops the US", async () => {

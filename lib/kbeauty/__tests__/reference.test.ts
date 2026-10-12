@@ -558,24 +558,39 @@ describe("About the data", () => {
     expect(cited).toContain("the Cosmetic Importers Association of Japan's — also count perfume and hair care");
     expect(cited).toContain("France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.");
     expect(cited.replace(/\b(2021|2022|3304)\b/g, "")).not.toMatch(/\d|%|¥|\bbn\b/);
-    const omitted = imports.leavesOut.slice(0, 4);
-    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United Kingdom", "Hong Kong", "China", "Taiwan and ASEAN"]);
+    const omitted = imports.leavesOut.slice(0, 5);
+    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United Kingdom", "Hong Kong", "China", "Taiwan", "ASEAN"]);
     // Reasons only: no share, value or rank for a market the view does not draw.
     for (const l of omitted) expect(l, l).not.toMatch(/\d/);
     expect(imports.leavesOut.join(" ")).not.toMatch(/United States|Census API key/);
+    // A reason is a test the board still applies — "keyless" stopped being one when the US came in on a key.
+    // Every source is a public file or API answer, never an interactive page (importSource.ts says so).
+    expect(imports.leavesOut.join(" ")).not.toMatch(/keyless/i);
+    expect(omitted[3]).toBe("Taiwan: its imports by product and country of origin are published only through an interactive web query, and the board reads public files and APIs, never a query page.");
+    expect(read("lib/kbeauty/importSource.ts").replace(/\s*\n\s*\*\s*/g, " ")).toContain("No scraping of an interactive page: each is a public file or a public API answer.");
+    // No member count: Timor-Leste joined in Oct 2025, and a count would date.
+    expect(omitted[4]).toBe("ASEAN: its members each publish their own trade statistics; none is read yet.");
   });
 
   it("states the US source as the Census Bureau's terms ask — its notice word for word, in the Reference, the Method and the US block", () => {
     const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
     expect(imports.name).toBe("Importers' trade statistics — Japan, the EU-27 and the US");
     expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
-    expect(imports.measures).toContain(` (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, all origins, at CIF value, in dollars; read through the Census Bureau Data API). ${CENSUS_NOTICE} `);
+    // Where the origin cannot be determined the Census Bureau credits the country of shipment (Guide, sec2); Japan books such goods to "Unknown".
+    expect(imports.measures).toContain(
+      " (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). ",
+    );
+    // The notice has a line of its own, at the end of the entry and of the Method's Sources — never mid-paragraph.
+    expect(imports.notice).toBe(CENSUS_NOTICE);
+    expect(imports.measures).not.toContain(CENSUS_NOTICE);
+    expect(read("components/kbeauty/ReferenceDrawer.tsx")).toContain(`{s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}`);
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
-    expect(panel).toContain("data, general imports at CIF value (processed by Mooboard). {CENSUS_NOTICE} Each share is one importer’s own figures against themselves");
+    expect(panel).toContain("data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves");
+    expect(panel).toMatch(/dollars against dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p>\{CENSUS_NOTICE\}<\/p>/);
     // The block's source line is printed whenever a market carries one (the US), in the dim tone, never the faint one.
     expect(panel).toContain(`{m.notice && <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">{m.notice}</p>}`);
     // Never a word that reads as endorsement, outside the notice that disclaims it.
-    for (const text of [panel, imports.measures, imports.cadence, ...imports.limits]) {
+    for (const text of [panel, imports.measures, imports.cadence, ...imports.limits, imports.notice!]) {
       expect(text.split(CENSUS_NOTICE).join("")).not.toMatch(/endorsed|certified|official Census|in partnership|courtesy of/i);
     }
     // Cadence and revisions, as the cron reads them (importRefresh.scheduledUsYears).
@@ -599,7 +614,7 @@ describe("About the data", () => {
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
     for (const s of ABOUT_THE_DATA) {
-      for (const text of [s.name, s.feeds, s.measures, s.cadence, ...s.limits, ...(s.leavesOut ?? [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
+      for (const text of [s.name, s.feeds, s.measures, s.cadence, ...s.limits, ...(s.leavesOut ?? []), ...(s.notice ? [s.notice] : [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
     }
   });
 

@@ -3,6 +3,7 @@ import {
   IMPORT_CALL_GAP_MS,
   IMPORT_USER_AGENT,
   censusKeyRefused,
+  censusQueryRefused,
   censusUrl,
   comextUrl,
   estatFileUrl,
@@ -31,6 +32,12 @@ import type { Period } from "./tradePeriods";
  * source at once — nothing is retried around it; so does any other refusal
  * from the Census API (an unknown key, an HTTP error).
  *
+ * A LASTING REFUSAL IS `refused`. The Census API's Invalid Key page and its
+ * HTTP 400 "error: unknown variable …" answer will be the same next week:
+ * the US run row says `refused` and why, and the cron goes red (502), as for
+ * a layout change, so a maintainer sees it instead of a quietly stale US
+ * block. A passing failure (the network, a 5xx) stays `error`.
+ *
  * THE US NEEDS A KEY, AND ITS OWN SQL. Without `censusKey` the US is
  * `not_configured`: no call is made and no run row is written. Until
  * scripts/kbeauty-imports-us.sql has been run, the store's checks refuse a
@@ -58,7 +65,9 @@ import type { Period } from "./tradePeriods";
  *
  * RESUMABLE. Each banked Japanese file is named in its run row as
  * "year:statInfId@update-date"; a later run that finds the same file in the
- * listing skips the download. A run stopped part-way (throttled, a call cap)
+ * listing skips the download. Each banked US year is named
+ * "census:year@newest-month"; a later run skips a year whose December is
+ * banked once no revision can reach it (`censusYearFinal`). A run stopped part-way (throttled, a call cap)
  * has already banked and named the years it finished, so the next run picks up
  * after them. `force` re-reads every file.
  *
@@ -66,14 +75,14 @@ import type { Period } from "./tradePeriods";
  * writes nothing; the run row says `layout_changed` and why.
  */
 
-export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "throttled" | "error" | "not_configured" | "not_published";
+export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
 
 export interface ImportRunRow {
   source: ImportSourceId;
   status: ImportRunStatus;
   newestPeriod: Period | null;
   calls: number;
-  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan), "comext@15/09/26 11:00:00" (EU). */
+  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan), "comext@15/09/26 11:00:00" (EU), "census:2025@2025-12" (US: year@newest month). */
   files: string[];
   upserted: number;
   note: string | null;
@@ -287,17 +296,20 @@ export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportO
   return chunks;
 }
 
-type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "error" | "throttled" | "capped";
+type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refused" | "error" | "throttled" | "capped";
 
 /**
- * Japan's run status from its years: throttled stops everything and says so;
- * a mix of banked and failed years is partial; otherwise the failure, then ok,
- * then up to date (a year whose first month is not out is up to date too).
+ * A run's status from its years (Japan's and the US's): throttled stops
+ * everything and says so; a lasting refusal (the US only) says so too, even
+ * after a banked year; a mix of banked and failed years is partial; otherwise
+ * the failure, then ok, then up to date (a year whose first month is not out
+ * is up to date too).
  */
 export function yearsStatus(outcomes: YearOutcome[]): ImportRunStatus {
   const has = (o: YearOutcome) => outcomes.includes(o);
   const failed = has("layout_changed") || has("error") || has("capped");
   if (has("throttled")) return "throttled";
+  if (has("refused")) return "refused";
   if (has("ok") && failed) return "partial";
   if (has("layout_changed")) return "layout_changed";
   if (has("error")) return "error";
@@ -516,7 +528,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     const notes: string[] = [];
     const outcomes: YearOutcome[] = [];
     const start = calls;
-    let refused = false;
+    let storeRefused = false;
     if (!key) {
       run.status = "not_configured";
       run.note = "CENSUS_API_KEY is not set — no call made";
@@ -550,13 +562,18 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
             notes.push(`${year}: no month published yet`);
             continue;
           }
+          if (censusQueryRefused(answer.status, answer.text)) {
+            outcomes.push("refused");
+            notes.push(clean(`${year}: the Census API refused the query (HTTP 400, "${answer.text.trim().slice(0, 120)}") — stopped`));
+            break;
+          }
           if (answer.status !== 200) {
             outcomes.push("error");
             notes.push(`${year}: Census API answered HTTP ${answer.status} — stopped`);
             break;
           }
           if (censusKeyRefused(answer.text)) {
-            outcomes.push("error");
+            outcomes.push("refused");
             notes.push(`${year}: the Census API refused the key (Invalid Key) — stopped`);
             break;
           }
@@ -581,7 +598,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           } catch (e) {
             const message = clean(e instanceof Error ? e.message : String(e));
             if (storeRefusesUs(message)) {
-              refused = true;
+              storeRefused = true;
               notes.push(`${year}: the store refuses US rows — run scripts/kbeauty-imports-us.sql`);
               log("census: the store refuses US rows — run scripts/kbeauty-imports-us.sql");
             } else {
@@ -596,7 +613,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
         outcomes.push("error");
         notes.push(clean(`stopped — ${failureReason(e)}`));
       }
-      run.status = refused ? "not_configured" : yearsStatus(outcomes);
+      run.status = storeRefused ? "not_configured" : yearsStatus(outcomes);
       run.note = notes.join("; ") || null;
     }
     run.calls = calls - start;

@@ -335,6 +335,16 @@ export function censusKeyRefused(text: string): boolean {
 }
 
 /**
+ * The API's answer to a query it does not know — a variable or predicate it
+ * no longer has ("error: unknown variable 'GEN_CIF_MOX'"): HTTP 400 with a
+ * plain-text body starting "error:". Lasting, like an unknown key: asking
+ * again next week gets the same answer, so it is never retried around.
+ */
+export function censusQueryRefused(status: number, text: string): boolean {
+  return status === 400 && /^\s*error:/i.test(text);
+}
+
+/**
  * Parse one year's answer (JSON, an array of rows, the first the header).
  *
  *  · The header must be CENSUS_HEADER exactly, and every row seven strings:

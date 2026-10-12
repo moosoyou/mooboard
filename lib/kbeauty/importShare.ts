@@ -137,7 +137,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     figureOf: "of US make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
-    notice: `Source: US Census Bureau, general imports at CIF value. ${CENSUS_NOTICE}`,
+    notice: `Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`,
   },
 ];
 

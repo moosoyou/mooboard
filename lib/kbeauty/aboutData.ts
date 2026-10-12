@@ -67,6 +67,12 @@ export interface DataSourceNote {
   limits: string[];
   /** What the board leaves out of this section's face, and why — generated from the deciding constants. */
   leavesOut: string[];
+  /**
+   * A line a source's terms require wherever its figures are shown, printed
+   * on its own at the end of the entry, word for word (the imports entry: the
+   * Census Bureau's notice).
+   */
+  notice?: string;
 }
 
 /** The first complete year after exporters had moved to the Oct 2019 sheet-mask line (tradeCodes.CODE_SPLITS). */
@@ -373,8 +379,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     measures:
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
       "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen), Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count) " +
-      "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
-      `${CENSUS_NOTICE} ` +
+      "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries).`,
     cadence:
@@ -418,10 +423,18 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
       "Hong Kong: a re-export hub.",
       "China: no compliant automated source.",
-      "Taiwan and ASEAN: no keyless source by product and country.",
+      // The test the board applies to every source (importSource.ts): a public
+      // file or API answer, never an interactive page. Checked 2026-10-12:
+      // Taiwan's open data (data.gov.tw) has imports by country or by product
+      // section, not both; the detail is only in the Customs Administration's
+      // web query (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each
+      // publish their own (Indonesia's BPS through a keyed API, for one).
+      "Taiwan: its imports by product and country of origin are published only through an interactive web query, and the board reads public files and APIs, never a query page.",
+      "ASEAN: its members each publish their own trade statistics; none is read yet.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
     ],
+    notice: CENSUS_NOTICE,
   },
   {
     id: "silicon2",

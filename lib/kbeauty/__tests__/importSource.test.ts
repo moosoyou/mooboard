@@ -5,6 +5,7 @@ import {
   CENSUS_HEADER,
   ESTAT_TITLE,
   censusKeyRefused,
+  censusQueryRefused,
   censusUrl,
   comextUrl,
   estatFileUrl,
@@ -332,6 +333,13 @@ describe("Census Bureau API (US, timeseries/intltrade/imports/hs)", () => {
     expect(bad(rows.filter((r) => !(r[0] === "5800" && r[6] === "2025-06")))).toMatchObject({ ...lc, reason: expect.stringMatching(/^2025-06: the countries add up to/) });
     // A month missing inside the year.
     expect(bad(rows.filter((r) => r[6] !== "2025-03"))).toMatchObject({ ...lc, reason: expect.stringMatching(/not a run from January/) });
+  });
+
+  it("knows the API's answer to a query it does not know: HTTP 400 with a body starting \"error:\"", () => {
+    expect(censusQueryRefused(400, "error: unknown variable 'GEN_CIF_MOX'")).toBe(true);
+    expect(censusQueryRefused(400, "<html>Bad Request</html>")).toBe(false);
+    expect(censusQueryRefused(500, "error: internal")).toBe(false);
+    expect(censusQueryRefused(200, answer(2025))).toBe(false);
   });
 
   it("knows the API's answer to a key it does not know: an HTML page titled Invalid Key, with HTTP 200", () => {

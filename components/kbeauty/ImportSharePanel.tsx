@@ -297,9 +297,11 @@ function Method() {
           <p>
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
             v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), and from the US Census Bureau’s international trade
-            data, general imports at CIF value (processed by Mooboard). {CENSUS_NOTICE} Each share is one importer’s own figures against themselves: yen against yen,
-            euros against euros, dollars against dollars.
+            data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves: yen against yen, euros against
+            euros, dollars against dollars.
           </p>
+          {/* The Census Bureau's required notice, on a line of its own, word for word. */}
+          <p>{CENSUS_NOTICE}</p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
             windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month after the Brexit transition), the US from Jan 2010, and never across

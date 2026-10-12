@@ -42,8 +42,10 @@
  *
  * THE KEY IS NEVER PRINTED. It is read from CENSUS_API_KEY, sent only in the
  * Census API's query string, and cut out of every note and log line
- * (importSource.redactKey); no URL is printed.
- * --verify      no calls: read kb_import_obs and print each market's figures,
+ * (importSource.redactKey); no URL is printed. A key the API does not know
+ * (its Invalid Key page) or a query it does not know (HTTP 400 "error: …")
+ * stops the US as `refused`, with the reason, and the run exits 1.
+ * --verify     no calls: read kb_import_obs and print each market's figures,
  *               ranks and sentences, as the view will show them.
  * --fixture     no calls and no store: print the same from the public files
  *               captured under lib/kbeauty/__tests__/fixtures/imports. After the
@@ -216,7 +218,7 @@ async function main() {
     console.log(`(headlines skipped: ${e.message})`);
   }
   // A source asked for but not set up (the US before its SQL) is a failed backfill too: nothing of it was stored.
-  const failed = summary.storeError || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || (s.status === "not_configured" && !args.dry));
+  const failed = summary.storeError || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || (s.status === "not_configured" && !args.dry));
   process.exit(failed ? 1 : 0);
 }
 

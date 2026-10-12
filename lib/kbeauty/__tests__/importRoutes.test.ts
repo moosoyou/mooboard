@@ -184,6 +184,14 @@ describe("cron", () => {
     refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "layout_changed" }, { source: "comext", status: "ok" }], calls: 3, upserted: 4, dry: false });
     res = await cron();
     expect(res.status).toBe(502);
+    // A key or query the Census API refuses is lasting: red too, though Japan and the EU-27 were read — never a quietly stale US block.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }, { source: "census", status: "refused" }], calls: 3, upserted: 4, dry: false });
+    res = await cron();
+    expect(res.status).toBe(502);
+    // A passing US failure beside a good Japan and EU-27 stays green; its run row names it.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }, { source: "census", status: "error" }], calls: 3, upserted: 4, dry: false });
+    res = await cron();
+    expect(res.status).toBe(200);
     refresh.runImportRefresh.mockResolvedValue({ sources: [], calls: 0, upserted: 0, dry: false, storeError: "kb_import_runs read failed" });
     res = await cron();
     expect(res.status).toBe(500);

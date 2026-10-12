@@ -160,7 +160,8 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
       "Largest every year since 2024 (2nd in 2023, behind France).",
       "A rising share means imports from Korea grew faster, or fell less, than imports from all other origins combined.",
     ]);
-    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value. ${CENSUS_NOTICE}`);
+    // Census figures, unaltered; the shares are Mooboard's arithmetic on them — the line says which is which.
+    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`);
     expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
   });
 

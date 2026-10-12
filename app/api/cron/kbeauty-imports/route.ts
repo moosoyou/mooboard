@@ -34,7 +34,7 @@ export const maxDuration = 300;
  *
  * NOT CONFIGURED IS AN HONEST STATE, NOT AN ERROR: until
  * scripts/kbeauty-imports.sql has been run the tables do not exist, and the run
- * answers 200 'not_configured' WITHOUT calling either source — a merge that
+ * answers 200 'not_configured' WITHOUT calling any source — a merge that
  * lands before the SQL must not turn the cron red, nor fetch what it cannot
  * bank. Any other store failure is a 500.
  *
@@ -49,8 +49,11 @@ export const maxDuration = 300;
  * source that is not set up — the US without its key or SQL — is not tried;
  * nothing new could be recorded; each run row says why), or when a source's file no longer has
  * the layout its parser knows (`layout_changed`: the last bank is kept, and
- * the cron goes red so a maintainer looks); 500 when the store could not bank
- * or log.
+ * the cron goes red so a maintainer looks), or when the Census API refuses
+ * the key or the query (`refused`: the Invalid Key page, an HTTP 400
+ * "error: unknown variable" — the same answer would come next week, so the
+ * cron goes red rather than leave the US block quietly stale); 500 when the
+ * store could not bank or log.
  *
  * ?dry=1 reads and compares but writes nothing, not even a run row.
  */
@@ -90,7 +93,8 @@ export async function GET(req: NextRequest) {
   // A source that is not set up (the US without its key or SQL) was never read: it neither counts as read nor as failed.
   const tried = summary.sources.filter((s) => s.status !== "not_configured");
   const unread = tried.length > 0 && tried.every((s) => s.status === "error" || s.status === "throttled");
-  const changed = summary.sources.some((s) => s.status === "layout_changed");
+  // A lasting failure a maintainer must fix: a layout the parser does not know, or a key or query the Census API refuses.
+  const changed = summary.sources.some((s) => s.status === "layout_changed" || s.status === "refused");
   const status = summary.storeError ? 500 : unread || changed ? 502 : 200;
   return NextResponse.json({ ok: status === 200, ...summary }, { status });
 }
