@@ -721,8 +721,11 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine | null
  * (`fold.mix.coverage.prior`, of reported revenue): on the bar's gross basis it
  * read "H1 2025 55%" beside Cosmax's "Covers 65% of H1 2025 revenue" — two
  * H1 2025 compared shares on one card. Where the line's own shares are before
- * eliminations, the bracket says its basis in the identity's own words
- * ("65% of H1 2025 revenue"), so the two bases are never read as one.
+ * eliminations, the bracket gives BOTH periods on the identity's basis, in its
+ * own words ("64% of H1 2026 revenue, 65% of H1 2025"): Cosmax's "compared 56%
+ * (65% of H1 2025 revenue)" set a before-eliminations share beside an
+ * after-eliminations one, so coverage seemed to fall 9pp when it fell 1pp —
+ * and Kolmar Korea's line table read 44% → 49% beside it.
  */
 export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine | null {
   if (d.regionalSplit === "not_disclosed") return null;
@@ -742,7 +745,8 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   // Only with a line compared: "compared 0%" beside a company with none this period says nothing the card does not.
   const mix = fold?.mix && fold.mix.comparedLines > 0 ? fold.mix : null;
   const compared = mix ? (elim.length ? mixBar(fold!, "current").comparedShare : mix.coverage.current) : null;
-  // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads.
+  // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads —
+  // and, beside a before-eliminations share, the current period's on that basis too, so both periods compare.
   const comparedPrior = mix ? mix.coverage.prior : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
   const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
@@ -755,7 +759,11 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
     ...(compared != null
       ? [
           `compared ${pct0(compared)}${
-            comparedPrior == null ? "" : elim.length ? ` (${pct0(comparedPrior)} of ${d.prior.label} revenue)` : ` (${d.prior.label} ${pct0(comparedPrior)})`
+            comparedPrior == null
+              ? ""
+              : elim.length
+                ? ` (${pct0(mix!.coverage.current)} of ${d.current.label} revenue, ${pct0(comparedPrior)} of ${d.prior.label})`
+                : ` (${d.prior.label} ${pct0(comparedPrior)})`
           }`,
         ]
       : []),
@@ -777,7 +785,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
       ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),
     elim.length
-      ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.prior.label} revenue after eliminations, the period and basis the comparison weights by (the identity's "Covers").`
+      ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis the comparison weights by (the identity's "Covers" is the ${d.prior.label} share).`
       : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
   ];
   return {
