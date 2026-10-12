@@ -157,8 +157,8 @@ export function OverviewPanel({
   const companiesRa = companies ? companiesText(companies) : null;
   const demandRa = demand ? demandText(demand) : null;
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
-  // The Brands tile's pair, and What changed's line for the same pair, carry one label when it spans a market-wide turnover.
-  const brandsSpans = brands ? brandsTurnovers(brands, history.data?.marketEvents) : [];
+  // The Brands tile's pair, and What changed's line for the same pair, carry one label when it spans a market-wide turnover or includes days within 5 weeks after one.
+  const brandsSpans = brands ? brandsTurnovers(brands, history.data?.marketEvents) : undefined;
   const brandsRa = brands ? brandsText(brands, brandsSpans) : null;
   const stocksRa = stocks ? stocksText(stocks) : null;
   const rows = useMemo(

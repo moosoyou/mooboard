@@ -302,15 +302,15 @@ export function deniedNamesSentence(): string {
  * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
  * under the leaves-out heading): what one is and where it is dated, that it
  * is adjusted for nowhere and withholds nothing by itself while the gates
- * below still apply, which readings are labelled — spanning it, or reading
- * days within TURNOVER_HORIZON_DAYS after it — and that no sale length is
- * inferred; then Japan.
+ * below still apply, which readings are labelled — spanning it, or including
+ * days within TURNOVER_HORIZON_DAYS after it, pairs of days too — and that no
+ * sale length is inferred; then Japan.
  */
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. ` +
   `Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by ${BARE_TOLERANCE} or more is blank). ` +
   "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
-  `A reading of windows wholly after the latest turnover says so while a window reads a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, changed back or not; no sale length is inferred. ` +
+  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. ` +
   `JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
@@ -319,7 +319,7 @@ const AMAZON_LEAVES_OUT: string[] = [
   `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
   `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone, or in JP (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
     `A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",

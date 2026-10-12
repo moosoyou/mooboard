@@ -646,19 +646,25 @@ export function brandsRead(allLatest: Record<string, ShelfCapture>, allPrior?: R
 }
 
 /**
- * The market-wide turnovers (the root ladder's `marketEvents`) a day-over-day
- * pair spans — the Brands tile's, What changed's latest pair and the Shelf
- * lede, all the same pair, and a market's own pair in Today and Movement:
- * dated after its prior read and by its newest, in any of the markets it
- * pools — so its moves include that turnover. A pair that starts on a
- * turnover read does not span it, and a pair after one is not labelled (two
- * adjacent reads, not windows: `spansTurnover`'s horizon is for windows).
- * Labelled only, never adjusted; none without a prior or without events.
+ * The label of a day-over-day pair — the Brands tile's, What changed's latest
+ * pair and the Shelf lede, all the same pair, and a market's own pair in Today
+ * and Movement — by `spansTurnover`, the one test every reading takes, over
+ * the pair's days after its prior read and by its newest, in any of the
+ * markets it pools. It spans a turnover dated in those days, so its moves
+ * include that turnover; spanning none, it is labelled while those days
+ * include one within the horizon after the latest turnover — a pair that
+ * starts on the turnover read too, as France's 8 Oct → 12 Oct did, or 11 →
+ * 12 Oct with the ladders still raised. Labelled only, never adjusted; none
+ * without a prior or without events.
  */
-export function brandsTurnovers(b: Pick<BrandsRead, "latestDate" | "priorDate" | "markets">, events: readonly MarketEvent[] | null | undefined): string[] {
-  if (!b.latestDate || !b.priorDate) return [];
+export function brandsTurnovers(b: Pick<BrandsRead, "latestDate" | "priorDate" | "markets">, events: readonly MarketEvent[] | null | undefined): TurnoverLabel {
+  if (!b.latestDate || !b.priorDate) return NO_TURNOVER;
   const span = { from: addDays(b.priorDate, 1), to: b.latestDate };
-  return [...new Set((b.markets ?? []).flatMap((m) => spansTurnover([span], events, m).dates))].sort();
+  const labels = (b.markets ?? []).map((m) => spansTurnover([span], events, m));
+  const dates = [...new Set(labels.flatMap((l) => l.dates))].sort();
+  // Every pooled market reads the same days against the same dates, so their "after" is one date; a pair that spans one names that alone.
+  const after = dates.length ? null : (labels.map((l) => l.after).filter((d): d is string => !!d).sort().at(-1) ?? null);
+  return { dates, after };
 }
 
 // ─── Stocks: the equity index's All-members line ────────────────────────────

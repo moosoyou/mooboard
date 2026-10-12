@@ -35,8 +35,8 @@ import type { Expression } from "./types";
  *     no Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
  *     Such a day cuts no run and by itself withholds no comparison (the other
  *     gates still apply); it is recorded once in `marketEvents` instead, and
- *     every reading that spans its date, or reads days within 5 weeks after
- *     it, says so (`spansTurnover`) — labelled, never adjusted.
+ *     every reading that spans its date, or includes days within 5 weeks
+ *     after it, says so (`spansTurnover`) — labelled, never adjusted.
  *     This is the fold's only cross-market step
  *     (`separateMarketEvents`), and it reads "the same day" exactly as the
  *     Shelf does (`marketWideGroups`): each market's calendar and turnover
@@ -100,7 +100,7 @@ export interface MarketCalendar {
  * withholds no comparison. The Shelf reads the day's movement as recorded
  * (diffShelf's `marketEvent`, from `marketWideTurnover`, the same rule). Each
  * is dated on its own History card (historyText.turnoverCards) and labelled on
- * every reading that spans it, or reads days within 5 weeks after it
+ * every reading that spans it, or includes days within 5 weeks after it
  * (`spansTurnover`); the rule is stated once, in the Reference.
  */
 export interface MarketEvent {
@@ -123,13 +123,13 @@ export interface DateSpan {
 }
 
 /**
- * How long after a market-wide turnover a reading of windows whose days all
- * fall after it is still labelled: while one of its windows reads a day
- * within this many calendar days (5 weeks) of it. A date, not a sale length.
+ * How long after a market-wide turnover a reading whose days all fall after
+ * it is still labelled: while it includes a day within this many calendar
+ * days (5 weeks) of it. A date, not a sale length.
  */
 export const TURNOVER_HORIZON_DAYS = 35;
 
-/** What a reading's label says (`spansTurnover`): the turnover dates it spans, or, spanning none, the turnover it reads days within TURNOVER_HORIZON_DAYS after. */
+/** What a reading's label says (`spansTurnover`): the turnover dates it spans, or, spanning none, the turnover it includes days within TURNOVER_HORIZON_DAYS after. */
 export interface TurnoverLabel {
   /** The turnover dates from the first day of its earliest window to the last day of its latest. */
   dates: string[];
@@ -155,12 +155,13 @@ const isoPlus = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00
  * earlier window's first day: the label errs toward saying so.
  *
  * AFTER. A reading whose days all fall after the latest turnover before it is
- * still labelled while a window reads a day within TURNOVER_HORIZON_DAYS of
- * that date (`after`), because a sale's ladders can stay raised for weeks and
- * drift back by no turnover the rule can detect: on 11 Oct 2026, three reads
- * after 8 Oct, US, UK and Spain still held about twice their K-brand slots of
- * the week before. A day-over-day pair (`brandsTurnovers`) reads two adjacent
- * reads, not windows, and is labelled only when it spans one.
+ * still labelled while it includes a calendar day within
+ * TURNOVER_HORIZON_DAYS of that date (`after`), because a sale's ladders can
+ * stay raised for weeks and drift back by no turnover the rule can detect: on
+ * 11 Oct 2026, three reads after 8 Oct, US, UK and Spain still held about
+ * twice their K-brand slots of the week before. Every reading takes the same
+ * horizon, a day-over-day pair (`brandsTurnovers`) too: its moves may be that
+ * drift back.
  *
  * BY DATE ONLY. A turnover is dated by the read it lands on, and a reading
  * near that date is labelled for any Western market of the ladder
@@ -334,7 +335,7 @@ export interface ShelfHistory {
   markets: string[];
   calendar: Record<string, MarketCalendar>;
   /** Market-wide sale days on this ladder, ascending by date — see rule 2.
-   *  Readings that span one, or read days within 5 weeks after one, are labelled (`spansTurnover`). */
+   *  Readings that span one, or include days within 5 weeks after one, are labelled (`spansTurnover`). */
   marketEvents: MarketEvent[];
   backdrop: Record<string, BackdropDay[]>;
   owners: OwnerHistory[];

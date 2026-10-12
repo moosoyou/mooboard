@@ -122,7 +122,7 @@ export type TurnoverSubject = readonly [one: string, many: string];
 export const COMPARISON: TurnoverSubject = ["the comparison", "the comparisons"];
 export const PAIR: TurnoverSubject = ["the pair", "the pairs"];
 
-/** One reading, for the label: its name, and what `spansTurnover` found for it (a pair passes its dates alone). */
+/** One reading, for the label: its name, and what `spansTurnover` found for it. */
 export interface TurnoverReading {
   who: string;
   dates: readonly string[];
@@ -135,8 +135,9 @@ const HORIZON_WORDS = TURNOVER_HORIZON_DAYS % 7 === 0 ? `${TURNOVER_HORIZON_DAYS
 /**
  * THE LABEL, worded once (whether a reading is labelled is `spansTurnover`'s
  * call): "the comparison spans the market-wide turnover of 8 Oct", or, for a
- * reading whose days all fall after it, "the comparison reads days within 5
- * weeks after the market-wide turnover of 8 Oct". `subject` names the
+ * reading whose days all fall after it, "the comparison includes days within
+ * 5 weeks after the market-wide turnover of 8 Oct" — calendar days, as the
+ * test counts them, not days read. `subject` names the
  * reading, and its number — and the verb's — is that of the readings the
  * clause is about ("" leaves only "spans …", after a figure). Several readings
  * shown together get ONE clause, each date named once: no names when every
@@ -163,7 +164,7 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
   if (!groups.size) return null;
   const [first, ...rest] = [...groups.values()].sort((a, b) => Number(!!a.who) - Number(!!b.who));
   const many = (who: string[] | null) => (who?.length ?? shown) > 1;
-  const verb = (g: { kind: Kind; who: string[] | null }) => (g.kind === "span" ? (many(g.who) ? "span" : "spans") : many(g.who) ? "read days within" : "reads days within");
+  const verb = (g: { kind: Kind; who: string[] | null }) => (g.kind === "span" ? (many(g.who) ? "span" : "spans") : many(g.who) ? "include days within" : "includes days within");
   const rel = (kind: Kind) => (kind === "span" ? "" : `${HORIZON_WORDS} after `);
   const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
   const named = new Set(first.who ?? spans.map((s) => s.who));

@@ -2,7 +2,7 @@ import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type ShelfHistory, type TurnoverLabel } from "./history";
 import { COMPARISON, PAIR, turnoverSentence, turnoverText } from "./historyText";
 import {
   FLAT_SLOTS,
@@ -63,7 +63,7 @@ import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortM
  *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
  *    flat bands, the 0.0pp split), read from the constants that decide them,
  *    so a reader can check the sentence against the numbers beside it.
- *  · A shelf reading that spans a market-wide turnover, or reads days
+ *  · A shelf reading that spans a market-wide turnover, or includes days
  *    within 5 weeks after one (history.ts `spansTurnover`), says so in one
  *    clause per section (historyText.turnoverText), the date named once; the
  *    number itself is unchanged.
@@ -233,10 +233,10 @@ export function pairText(b: Pick<BrandsRead, "latestDate" | "priorDate">): strin
   return b.priorDate ? `${dayMonthLabel(b.priorDate)} → ${dayMonthLabel(b.latestDate)}` : dayMonthLabel(b.latestDate);
 }
 
-/** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). `turnovers`: the market-wide turnovers the pair spans (`brandsTurnovers`), said in one closing sentence. */
-export function brandsText(b: BrandsRead, turnovers: readonly string[] = []): ReadsAs | null {
+/** The Brands tile's sentence, over the markets read on the header pair; null with no pair to read (the tile is left out). `turnovers`: the pair's label (`brandsTurnovers`), said in one closing sentence. */
+export function brandsText(b: BrandsRead, turnovers: TurnoverLabel = NO_TURNOVER): ReadsAs | null {
   const r = brandsTextCore(b);
-  const t = turnoverSentence([{ who: "", dates: turnovers }], 1, PAIR);
+  const t = turnoverSentence([{ who: "", ...turnovers }], 1, PAIR);
   return r && t ? { text: `${r.text} ${t}`, limit: r.limit } : r;
 }
 
@@ -425,10 +425,10 @@ export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): Chan
 }
 
 /** The Brands tile's pair, as one line; `turnovers` as for `brandsText` (the same pair, so the same clause). */
-export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnovers: readonly string[] = []): ChangeLine[] {
+export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnovers: TurnoverLabel = NO_TURNOVER): ChangeLine[] {
   if (!b || b.baseline || !b.latestDate || b.latestDate <= shelfSeenThrough(sinceIso)) return [];
   const pair = pairText(b)!;
-  const t = turnoverText([{ who: "", dates: turnovers }], 1, PAIR);
+  const t = turnoverText([{ who: "", ...turnovers }], 1, PAIR);
   const label = t ? `; ${t}` : "";
   if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved${label}.` }];
   return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}${label}.` }];
@@ -437,7 +437,8 @@ export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnov
 /**
  * The label of a market's own pair of days in Today and Movement — the Brands
  * tile's test (`brandsTurnovers`) on that one market: "the pair spans the
- * market-wide turnover of 8 Oct" for France read 7 → 8 Oct, or null.
+ * market-wide turnover of 8 Oct" for France read 7 → 8 Oct, "the pair
+ * includes days within 5 weeks after …" for France read 8 → 12 Oct, or null.
  */
 export function ownPairTurnover(
   market: string,
@@ -445,8 +446,8 @@ export function ownPairTurnover(
   priors: Record<string, ShelfCapture> | undefined,
   events: readonly MarketEvent[] | null | undefined,
 ): string | null {
-  const dates = brandsTurnovers({ latestDate: captures[market]?.date ?? null, priorDate: priors?.[market]?.date ?? null, markets: [market] }, events);
-  return turnoverText([{ who: "", dates }], 1, PAIR);
+  const label = brandsTurnovers({ latestDate: captures[market]?.date ?? null, priorDate: priors?.[market]?.date ?? null, markets: [market] }, events);
+  return turnoverText([{ who: "", ...label }], 1, PAIR);
 }
 
 /** The K-beauty line since the reader last looked, and each index read over the same sessions; nothing when the line has no level to compare. */

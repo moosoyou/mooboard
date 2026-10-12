@@ -121,8 +121,9 @@ export function capturedHeader(latest: Record<string, ShelfCapture>): string {
  * Arithmetic only: counts, directions, magnitudes, and the ticker that carries
  * them. Renders nothing when nothing moved — a quiet day should look quiet,
  * not be dressed up with a manufactured headline. When the pair spans a
- * market-wide turnover (the root ladder's events, `brandsTurnovers` — the
- * Overview's Brands tile reads the same pair), one clause says so.
+ * market-wide turnover, or includes days within 5 weeks after one (the root
+ * ladder's events, `brandsTurnovers` — the Overview's Brands tile reads the
+ * same pair), one clause says so.
  */
 function ShelfLedeBar({
   latest,
@@ -140,7 +141,7 @@ function ShelfLedeBar({
   const pair = poolablePair(latest, prior);
   const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
-  const turnover = turnoverText([{ who: "", dates: brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, events) }], 1, PAIR);
+  const turnover = turnoverText([{ who: "", ...brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, events) }], 1, PAIR);
   const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
