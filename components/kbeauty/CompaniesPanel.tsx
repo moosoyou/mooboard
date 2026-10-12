@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, createContext, useContext, useId, useMemo, useState } from "react";
 import { useCompanies, type CompaniesPayload } from "@/lib/kbeauty/useCompanies";
 import type { CompanyEntry, LineFold } from "@/lib/kbeauty/companyFold";
 import { SMALL_LINE_LABEL } from "@/lib/kbeauty/companyRules";
@@ -46,6 +46,9 @@ import { CompanyHistoryView } from "./CompanyHistoryView";
 import { Fold } from "./SignalBits";
 import type { LinkProps } from "./links";
 import { COMPANIES_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
+import { companiesEntries, nowcastMarks } from "@/lib/kbeauty/companyEntries";
+import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { EntryList, Mark } from "./EntryMarks";
 
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
@@ -82,6 +85,13 @@ import { COMPANIES_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * NO SCORE AND NO RANKING. Rows stay in the declared order (brand owners,
  * the distributor, the conglomerates, the ODMs) rather than sorted by
  * outgrowth: a sort is a league table, and a league table is a verdict.
+ *
+ * LETTERED ENTRIES. A quarter not yet filed whose months hold a declared
+ * single-month entry inside Rest of world (payload `entries`; the Aug 2026
+ * entry to Canada, c) carries its letter after its figure and after each
+ * line's market that reads World or Rest of world (lib/kbeauty/
+ * companyEntries.ts), as the Exports tab letters the same months; the words
+ * are listed once, under the legend. Shown as published, never adjusted.
  *
  * TWO VIEWS, one tab (the Shelf pattern, boardTabs.COMPANIES_VIEWS): Latest
  * period (this file) and the 10-year view (CompanyHistoryView.tsx), each a
@@ -177,9 +187,12 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
   // banner is left out (the fixture never reaches a deployed build).
   if (data.exports.banner) return <p className="px-4 py-6 text-data text-text-dim">{COMPANIES_UNAVAILABLE}</p>;
   return (
-    <>
+    // A payload cached before `entries` existed has none: nothing is lettered or listed.
+    <EntriesContext.Provider value={data.entries ?? []}>
       <StatusStrip data={data} />
       <Legend data={data} />
+      {/* A lettered entry a quarter not yet filed holds (companyEntries.ts), listed once. */}
+      <EntryList entries={companiesEntries(data.companies, data.entries)} className="px-4 pb-2" />
 
       {/* lg and up: the table. */}
       <div className="hidden px-4 pb-4 lg:block">
@@ -243,7 +256,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
       </div>
 
       <Method data={data} />
-    </>
+    </EntriesContext.Provider>
   );
 }
 
@@ -414,7 +427,7 @@ function TableRows(p: RowProps) {
           <OutgrowthValue row={row} />
         </td>
         <td className="w-[12rem] py-2">
-          <NowcastValue row={row} />
+          <NowcastValue row={row} e={e} />
         </td>
       </tr>
       {open && (
@@ -464,8 +477,18 @@ function OutgrowthValue({ row }: { row: RowModel }) {
   return <PpText v={m.outgrowthPp} className="text-data font-semibold" />;
 }
 
-/** The quarter not yet filed, for the months published: its period, the figure, its weights — or a blank cell. */
-function NowcastValue({ row }: { row: RowModel }) {
+/** The payload's lettered entries (companyEntries.ts), for the quarter's marks wherever a row, card or driver card prints it. */
+const EntriesContext = createContext<readonly EntryMark[]>([]);
+
+/** A quarter not yet filed's letters — after its figure, or after one line's market (`line`); nothing when it holds none. */
+function NowcastMark({ e, line }: { e: CompanyEntry; line?: string }) {
+  const entries = useContext(EntriesContext);
+  const m = nowcastMarks(e, entries);
+  return <Mark letters={line ? m?.lines[line] : m?.value} entries={entries} />;
+}
+
+/** The quarter not yet filed, for the months published: its period, the figure (lettered where it holds an entry), its weights — or a blank cell. */
+function NowcastValue({ row, e }: { row: RowModel; e: CompanyEntry }) {
   const n = row.nowcast;
   if (!n) return null;
   return (
@@ -475,6 +498,7 @@ function NowcastValue({ row }: { row: RowModel }) {
         <span className="whitespace-nowrap">{n.head}</span> <span className="whitespace-nowrap text-text-faint">({n.count})</span>
       </span>
       <span className="num text-data font-semibold text-text">{pct(n.value)}</span>
+      <NowcastMark e={e} />
       <span className="block text-micro leading-tight text-text-faint">
         {n.weights}
         {n.linesDiffer && (
@@ -605,7 +629,8 @@ function CompanyCard(p: RowProps) {
       </div>
       {row.nowcast && (
         <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
-          {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span> · {row.nowcast.weights}
+          {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span>
+          <NowcastMark e={e} /> · {row.nowcast.weights}
           {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
           {row.nowcast.covers && <> · {row.nowcast.covers}</>}
         </p>
@@ -1074,6 +1099,7 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
     <div className="text-label leading-snug">
       <p className="text-text">
         {cell.period}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
+        <NowcastMark e={e} />
       </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
       {n.lines.length > 0 && (
@@ -1085,7 +1111,10 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
                 <span className="min-w-0 text-text-dim">
                   {l.label} <span className="text-text-faint">· {Math.round(l.weight * 100)}% of {n.base}</span>
                 </span>
-                <MarketText c={c} />
+                <span>
+                  <MarketText c={c} />
+                  <NowcastMark e={e} line={l.id} />
+                </span>
               </li>
             );
           })}

@@ -20,11 +20,12 @@ import {
   SMALL_LINE_LABEL,
   WEAK_LINK_RULE,
 } from "./companyRules";
-import { SMALL_BASE_USD, boardMonth, destinationSeries, indexCells, restOfWorldSeries, type CellSeries, type Index } from "./trade";
+import { SMALL_BASE_USD, boardMonth, destinationSeries, indexCells, residualEntries, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
 import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, quarterKey, quarterShort, type Period } from "./tradePeriods";
 import { REGIONS, WORLD, compositionChanges, membersAt, seriesLabel, type SeriesKey } from "./tradeRegions";
 import type { TradeCell, TradeVintage } from "./tradeTypes";
+import type { EntryMark } from "./tradeNotes";
 import type { HistoryEvent } from "./companyHistory/types";
 
 /**
@@ -1247,6 +1248,13 @@ export interface CompaniesPayload {
     spark: { from: string; to: string; dates: string[] } | null;
   };
   companies: CompanyEntry[];
+  /**
+   * The declared entries inside Rest of world the stored month still carries
+   * (trade.residualEntries, on the market context's own cells): a market
+   * reading that holds one is lettered (companyEntries.ts). Empty without a
+   * customs read, or when none does.
+   */
+  entries: EntryMark[];
 }
 
 export interface CompaniesParts {
@@ -1339,5 +1347,6 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
       })(),
     },
     companies,
+    entries: ex.ctx ? residualEntries(ex.ctx.idx) : [],
   };
 }

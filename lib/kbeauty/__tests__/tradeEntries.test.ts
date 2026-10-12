@@ -43,7 +43,7 @@ const strip = (s: string | null) => (s == null ? s : s.replace(new RegExp(MARK_S
 describe("the entry inside Rest of world is declared, never a number", () => {
   it("names the month, the partner, the lines and a letter after a and b", () => {
     expect(C).toMatchObject({ letter: "c", period: "2026-08", partner: "CA", partnerName: "Canada", lines: ["3304991000", "3304999000"] });
-    expect(C.source).toMatch(/found in a read-only read of 11 Oct 2026/);
+    expect(C.source).toMatch(/found in a check of 11 Oct 2026, figures as the board stores them$/);
     expect(ENTRY_SIGNATURE).toBe(2);
     expect(ENTRY_PRIOR_MONTHS).toBe(11);
   });

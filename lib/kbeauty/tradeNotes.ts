@@ -83,16 +83,20 @@ export const TRADE_NOTES: readonly TradeNote[] = [
  * $29–36/kg and $14–36/kg in the eleven months before (a comment only: the
  * board stores no Canada figure and prints none). On the
  * stored cells (2026-10-11) Rest of world's 3304991000 stood at 2.25 times its
- * median — no other month since 2003 passes 1.6 — and its 3304999000 at 1.45
+ * median — no other month since 2003 passes 1.6 — and its 3304999000 at 1.47
  * (a line whose Rest of world has passed 2 before, in 2003–2008): the
  * signature is read on either line, and the note words both.
  *
  * WHERE IT IS LETTERED (tradeNotes.windowLetters, read by each view): every
  * value or change whose window — or, for a change, whose earlier window —
  * holds the month, on a series that holds the entry (entriesOn): World and
- * Rest of world, in a bucket or total holding one of its lines. A count of
- * destinations, a share card or a direction dot is not lettered; a mix view
- * says once that its shares are of a World that holds it.
+ * Rest of world, in a bucket or total holding one of its lines — in the
+ * Monthly view, the long run (the year in progress in its lede; once the year
+ * is complete, as a and b are: tradeLongRun.entryNotes), the Overview, and
+ * Companies' quarter not yet filed (companyEntries.ts). A count of
+ * destinations or a direction dot is not lettered, and a share only on the
+ * card of a series that holds it; a mix view says once that its shares are of
+ * a World that holds it.
  */
 export interface ResidualEntry {
   id: string;
@@ -117,7 +121,7 @@ export const RESIDUAL_ENTRIES: readonly ResidualEntry[] = [
     partner: "CA",
     partnerName: "Canada",
     lines: ["3304991000", "3304999000"],
-    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, partner CA; 15101609 item × World); found in a read-only read of 11 Oct 2026, figures as the board stores them",
+    source: "Korea Customs trade statistics via data.go.kr (15100475 item × country, partner CA; 15101609 item × World); found in a check of 11 Oct 2026, figures as the board stores them",
   },
 ];
 

@@ -36,6 +36,7 @@ import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
 import { theName } from "./tradeRegions";
+import { nowcastMarks, quarterBeforeLetters } from "./companyEntries";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -478,8 +479,11 @@ export function quarterMethodLine(c: CompaniesPayload): string {
       // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
       when ??= now.period;
       const was = e.quarterBefore?.quarter === q ? e.quarterBefore.marketGrowth : null;
-      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}`);
-      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)} → ${formatPct(now.value)}`);
+      // A figure that holds a lettered entry carries its letter, as on the Companies tab (companyEntries.ts).
+      const nowMark = markText(nowcastMarks(e, c.entries)?.value);
+      const wasMark = was == null ? "" : markText(quarterBeforeLetters(e.record, q, board, c.entries));
+      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}${nowMark}`);
+      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)}${wasMark} → ${formatPct(now.value)}${nowMark}`);
     }
   }
   const list = [moved.length ? andList(moved) : "", shown.length ? `now shown: ${andList(shown)}` : ""].filter(Boolean).join("; ");

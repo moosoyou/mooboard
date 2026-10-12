@@ -83,8 +83,9 @@ const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0
  */
 function residualEntrySentence(e: (typeof RESIDUAL_ENTRIES)[number]): string {
   return (
-    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and lettered ${e.letter}, with Rest of world's own figures under those lines, ` +
-    `wherever a value or a change on World or Rest of world holds that month — in both Exports views and on the Overview. The letter stays only while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so a month Korea Customs restates loses it by itself. ` +
+    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and, while the stored month carries it, lettered ${e.letter}, with Rest of world's own figures under those lines, ` +
+    `wherever a value or a change on World or Rest of world holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed, on a line reading World or Rest of world. ` +
+    `The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so if Korea Customs restates the month below that, the letter goes by itself. ` +
     "A count of destinations or a direction is not lettered, and a share only where its own destination holds the entry (Rest of world); each mix view says once which shares are of a World total that holds it."
   );
 }
