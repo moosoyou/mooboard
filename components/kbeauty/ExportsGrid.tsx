@@ -90,7 +90,7 @@ export function ExportsGrid({
   const lettersAt = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len, 12) : []);
   // Those its value's own window holds: the rest sit after its YoY.
   const valueLetters = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len) : []);
-  const anyLettered = w != null && destinations.some((d) => ["total" as BucketOrTotal, ...cube.buckets.map((b) => b.key)].some((b) => lettersAt(d.key, b).length > 0));
+  const gridLetters = [...new Set(destinations.flatMap((d) => ["total" as BucketOrTotal, ...cube.buckets.map((b) => b.key)].flatMap((b) => lettersAt(d.key, b))))].sort();
 
   if (!w) return null;
 
@@ -187,7 +187,8 @@ export function ExportsGrid({
           <b className="font-bold text-text-dim">bold</b> = |YoY| ≥ 25%
         </span>
         <span>{SMALL_BASE_RULE}</span>
-        {anyLettered && <span>a letter in a cell: a single-month entry its value or YoY holds, listed under the lede</span>}
+        {/* "lower case": the view's charts flag a calendar shift with an amber capital C. */}
+        {gridLetters.length > 0 && <span>{gridLetters.join(", ")} (lower case) in a cell: a single-month entry its value or YoY holds, listed under the lede</span>}
       </p>
     </>
   );

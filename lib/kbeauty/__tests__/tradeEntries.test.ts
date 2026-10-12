@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { buildTradePayload, indexCells, residualEntries } from "../trade";
 import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, MARK_SPLIT, RESIDUAL_ENTRIES, entriesOn, entryLands, lettersBeyond, markText, windowLetters } from "../tradeNotes";
 import { chartPoints, headline, headlineMarks, pointMarks } from "../tradeView";
@@ -300,5 +302,21 @@ describe("in the long run: the lede while its year is in progress, then where a 
     expect(restated.notes).toEqual([]);
     const y = (x: typeof entered) => yearValue(x.view.basis.world.total!, x.view.periods, 2026).value!;
     expect(y(entered) - y(restated)).toBe(19_000_000);
+  });
+});
+
+describe("what a letter says it is", () => {
+  const read = (f: string) => fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty", f), "utf8");
+
+  it("the list names the kind before the words; a screen reader hears the letter as an entry", () => {
+    const marks = read("EntryMarks.tsx");
+    expect(marks).toMatch(/<span className="text-text-faint">Single-month entry\.<\/span> \{e\.text\}/);
+    expect(marks).toMatch(/<span aria-hidden>\{letters\.join\(","\)\}<\/span>/);
+    expect(marks).toMatch(/<span className="sr-only">\{` \(single-month entr\$\{letters\.length === 1 \? "y" : "ies"\} \$\{letters\.join\(", "\)\}\)`\}<\/span>/);
+  });
+
+  it("the Monthly legends say the letter is lower case — the view's charts flag a calendar shift with an amber capital C", () => {
+    expect(read("ExportsSeriesChart.tsx")).toMatch(/\{lettered\.join\(", "\)\} \(lower case\) after a figure: a single-month entr/);
+    expect(read("ExportsGrid.tsx")).toMatch(/\{gridLetters\.join\(", "\)\} \(lower case\) in a cell: a single-month entry its value or YoY holds, listed under the lede/);
   });
 });

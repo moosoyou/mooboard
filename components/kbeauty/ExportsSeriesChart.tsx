@@ -476,7 +476,10 @@ function Legend({
             {lettered.join(", ")}: single-month entr{lettered.length === 1 ? "y" : "ies"}, {entriesWhere}
           </span>
         ) : (
-          <span>a letter after a figure: a single-month entry it holds, {entriesWhere}</span>
+          // "lower case": this view's lane flags a calendar shift with an amber capital C.
+          <span>
+            {lettered.join(", ")} (lower case) after a figure: a single-month entr{lettered.length === 1 ? "y" : "ies"} it holds, {entriesWhere}
+          </span>
         ))}
       {any((p) => chartFlags(p, completeOnly).shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}

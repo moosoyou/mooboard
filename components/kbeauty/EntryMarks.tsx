@@ -19,12 +19,17 @@ function titleOf(letters: readonly string[], entries: readonly Worded[] | undefi
   return words.length ? words.join("\n") : undefined;
 }
 
-/** The letters beside a figure, as a superscript; nothing when there are none. */
+/**
+ * The letters beside a figure, as a superscript; nothing when there are none.
+ * A screen reader hears what the letter is ("single-month entry c"), not a
+ * bare "c" run into the figure.
+ */
 export function Mark({ letters, entries }: { letters: readonly string[] | null | undefined; entries?: readonly Worded[] }) {
   if (!letters?.length) return null;
   return (
     <sup className="ml-px font-semibold text-text-dim" title={titleOf(letters, entries)}>
-      {letters.join(",")}
+      <span aria-hidden>{letters.join(",")}</span>
+      <span className="sr-only">{` (single-month entr${letters.length === 1 ? "y" : "ies"} ${letters.join(", ")})`}</span>
     </sup>
   );
 }
@@ -45,7 +50,10 @@ export function plainMarks(text: string): string {
   return text.replace(new RegExp(MARK_SPLIT.source, "g"), " ($1)");
 }
 
-/** The entries a view letters, listed once: "c Aug 2026: … Shown as published." */
+/**
+ * The entries a view letters, listed once, each saying what its letter is:
+ * "c Single-month entry. Aug 2026: … Shown as published."
+ */
 export function EntryList({ entries, className = "" }: { entries: readonly Worded[]; className?: string }) {
   const shown = entries.filter((e) => e.text);
   if (!shown.length) return null;
@@ -54,7 +62,7 @@ export function EntryList({ entries, className = "" }: { entries: readonly Worde
       {shown.map((e) => (
         <li key={e.letter}>
           <b className="num mr-1 font-semibold text-text">{e.letter}</b>
-          {e.text} <span className="text-text-faint">Shown as published.</span>
+          <span className="text-text-faint">Single-month entry.</span> {e.text} <span className="text-text-faint">Shown as published.</span>
         </li>
       ))}
     </ul>
