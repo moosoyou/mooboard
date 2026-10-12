@@ -783,11 +783,14 @@ function Method({
   const gaps = useMemo(() => {
     const total = data.bases[basisKey].world.total;
     const before = total ? beforeStartText(total, data.periods, from) : null;
-    // The device chart's years with no YoY for a small base (2008 and 2009): an empty slot must not read as 0%.
-    const dev = devicesView(data, from);
-    const devSmall = dev ? smallBaseText(data.devices.label, dev.series, dev.periods) : null;
-    return [...(before ? [before] : []), ...omissions(basis, periods, data.destinations), ...(devSmall ? [devSmall] : [])];
+    return [...(before ? [before] : []), ...omissions(basis, periods, data.destinations)];
   }, [data, basisKey, basis, periods, from]);
+  // The device chart's years with no YoY for a small base (2008 and 2009): an empty slot must not read as 0%. The
+  // device line is in no basis, so it is listed on its own, not under the open basis' gaps.
+  const devSmall = useMemo(() => {
+    const dev = devicesView(data, from);
+    return dev ? smallBaseText(data.devices.label, dev.series, dev.periods) : null;
+  }, [data, from]);
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
   // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's. Each once.
@@ -864,6 +867,11 @@ function Method({
                 ))}
               </ul>
             </div>
+          )}
+          {devSmall && (
+            <p>
+              <b className="font-medium text-text-dim">Not drawn on any basis</b> {devSmall}
+            </p>
           )}
         </div>
       </details>

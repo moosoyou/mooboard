@@ -773,6 +773,11 @@ describe("the long-run view's face", () => {
     expect(code).not.toMatch(/most often cited|AboutLink/);
   });
 
+  it("lists the device line's small-base YoYs on their own, never under the open basis' gaps — the device line is in no basis", () => {
+    expect(code).toMatch(/<b className="font-medium text-text-dim">Not drawn on any basis<\/b> \{devSmall\}/);
+    expect(code).toMatch(/return \[\.\.\.\(before \? \[before\] : \[\]\), \.\.\.omissions\(basis, periods, data\.destinations\)\];/);
+  });
+
   it("claims no more than is true of the start and of revisions", () => {
     expect(src).toMatch(/the earliest every basis can start on one definition/);
     expect(src).not.toMatch(/the earliest it can start|serves it now/);
