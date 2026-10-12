@@ -203,11 +203,12 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
   });
 
   it("draws the same Japan and EU-27 charts, to the pixel, at every width checked — the US's wider first rank widens only its own margin", () => {
-    // main 6188b5c's importChartLayout on the same views (written before the US was added), without the y() function.
+    // main 6188b5c's importChartLayout on the same views (written before the US was added), without the y() function —
+    // at the chart widths of 320, 360, 375, 390 and 414px phones (288, 328, 343, 358, 382) and of wider cards.
     const charts = JSON.parse(readImportFixture("chart-jp-eu-6188b5c.json")) as Record<string, unknown>;
-    expect(Object.keys(charts)).toHaveLength(10);
+    expect(Object.keys(charts)).toHaveLength(18);
     for (const m of [jp, eu]) {
-      for (const w of [320, 343, 375, 900, 1024]) {
+      for (const w of [288, 320, 328, 343, 358, 375, 382, 900, 1024]) {
         const { y: _y, ...geo } = importChartLayout(m, w)!;
         expect(JSON.parse(JSON.stringify(geo)), `${m.reporter} at ${w}px`).toEqual(charts[`${m.reporter}@${w}`]);
       }
@@ -215,6 +216,33 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
     // The US's first rank is "10th": its margin grows so the row's "rank" key still starts inside the card.
     expect(importChartLayout(jp, 343)!.padL).toBe(36);
     expect(importChartLayout(us, 343)!.padL).toBeGreaterThan(36);
+  });
+
+  it("keeps the last year's rank clear of the bar before the latest window's rank, at every width — digits when ordinals would touch it", () => {
+    // The bar is a thin stroke at barX, centred in a 6.1px box; a label ends at x + half its width.
+    const CHAR_W = 6.1;
+    const end = (l: { x: number; text: string }) => l.x + (l.text.length * CHAR_W) / 2;
+    for (const m of [jp, eu, us]) {
+      for (let w = 240; w <= 1200; w++) {
+        const geo = importChartLayout(m, w)!;
+        const last = geo.rankLabels[geo.rankLabels.length - 1];
+        // The same 4px as between two ranks, to the stroke.
+        expect(geo.windowRank!.barX - end(last), `${m.reporter} at ${w}px`).toBeGreaterThanOrEqual(4);
+        // One form for the whole row, the window's rank included.
+        const short = !/[a-z]/.test(last.text);
+        for (const l of [...geo.rankLabels, geo.windowRank!]) expect(/[a-z]/.test(l.text), `${m.reporter} at ${w}px: ${l.text}`).toBe(!short);
+      }
+    }
+    // A 320px phone (a 288px chart): the US's ~200 months squeeze Dec 2025 to Aug 2026 into a few pixels, and "1st|1st"
+    // touched; the row is digits, at least 2px clear of the bar's box. Japan's, a 4px stroke gap on ordinals, is unchanged.
+    const us288 = importChartLayout(us, 288)!;
+    expect(us288.rankLabels.map((l) => l.text)).toEqual(["11", "5", "3", "1"]);
+    expect(us288.windowRank!.text).toBe("1");
+    expect(us288.windowRank!.barX - CHAR_W / 2 - end(us288.rankLabels[us288.rankLabels.length - 1])).toBeGreaterThanOrEqual(2);
+    expect(importChartLayout(jp, 288)!.rankLabels.map((l) => l.text)).toEqual(["3rd", "2nd", "1st", "1st"]);
+    // From a 390px phone (358px chart) up, the US's ordinals fit beside the bar.
+    expect(importChartLayout(us, 343)!.windowRank!.text).toBe("1");
+    expect(importChartLayout(us, 358)!.rankLabels.map((l) => l.text)).toEqual(["10th", "11th", "5th", "5th", "3rd", "1st"]);
   });
 });
 
@@ -533,8 +561,10 @@ describe("the chart", () => {
     // The US's sixteen years: every one at 900px (a printed tie in 2014 marked "="), every third on a phone.
     expect(trail(us, 900)).toBe("10th 9th 11th 11th =8th 6th 5th 5th 5th 5th 3rd 3rd 3rd 2nd 1st 1st | 1st");
     expect(importChartLayout(us, 343)!.yearLabels.map((l) => l.text)).toEqual(["2010", "2013", "2016", "2019", "2022", "2025"]);
-    expect(trail(us, 343)).toBe("10th 11th 5th 5th 3rd 1st | 1st");
-    // Digits only where even the labelled years' ordinals would touch.
+    // At 343px the eight months after Dec 2025 are 9px wide: "1st" would end within 4px of the bar, so the row is digits; at 358px it fits.
+    expect(trail(us, 343)).toBe("10 11 5 5 3 1 | 1");
+    expect(trail(us, 358)).toBe("10th 11th 5th 5th 3rd 1st | 1st");
+    // Digits only where even the labelled years' ordinals would touch — each other, or the bar.
     expect(trailText(jp.latest, true)).toBe("1");
     expect(importChartLayout(jp, 900)!.windowLabel!.text).toBe("Aug 26");
   });

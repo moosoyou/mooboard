@@ -26,7 +26,8 @@ import { niceTicks, spreadLabels } from "./tradeView";
  *    (every year where they all fit; on a phone, the years the axis labels),
  *    then the latest window's after a bar, beside its dot in the right margin
  *    with the end labels — ordinals ("3rd") where they fit, digits where they
- *    would touch. The hover readout gives every year's rank.
+ *    would touch each other or the bar. The hover readout gives every year's
+ *    rank.
  *  · NO CHART WITHOUT A COMPLETE YEAR (fact only). The chart is the calendar
  *    years with the windows placed among them; a market whose bank holds no
  *    whole calendar year yet (a backfill not complete) has only its latest
@@ -167,17 +168,23 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   const yearLabels = labelled.map(({ p, x }) => ({ x, text: p.label }));
   // The latest window sits at the right edge of the plot; its month and its
   // rank go in the right margin beside it, left-aligned, where the end labels
-  // are — so they never crowd the last year's labels.
+  // are — clear of the last year's labels; the rank's bar sits halfway, and
+  // the rank trail below keeps the last year's rank clear of it.
   const wx = x(t1);
   const latestIsYear = years.some((p) => p.end === view.latest.end);
   const windowLabel = latestIsYear ? null : { x: wx + END_GAP, text: shortMonthYear(view.latest.end) };
 
-  // The rank trail: under each labelled year — ordinals where they fit, digits where they would touch.
+  // The rank trail: under each labelled year — ordinals where they fit, digits where they would touch: each other, or
+  // the bar before the window's rank. The bar is a thin stroke at barX, so the last year's rank must end LABEL_GAP
+  // before it — over a long run (the US's ~200 months) the months after the last December squeeze to a few pixels.
   const rankTitle = (p: ImportPoint) =>
     `${p.label}: Korea ${ordinal(p.rank.n)}${p.rank.joint.length ? ` (joint with ${listJoin(p.rank.joint.map(inText))})` : ""}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
-  const short = crowded(labelled.map((l) => l.x), labelled.map((l) => rankText(l.p, false)));
+  const barX = wx + END_GAP / 2;
+  const last = labelled[labelled.length - 1];
+  const touchesBar = !latestIsYear && last != null && last.x + labelW(rankText(last.p, false)) / 2 + LABEL_GAP > barX;
+  const short = touchesBar || crowded(labelled.map((l) => l.x), labelled.map((l) => rankText(l.p, false)));
   const rankLabels = labelled.map(({ p, x }) => ({ x, text: rankText(p, short), title: rankTitle(p) }));
-  const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX: wx + END_GAP / 2, text: rankText(view.latest, short), title: rankTitle(view.latest) };
+  const windowRank = latestIsYear ? null : { x: wx + END_GAP, barX, text: rankText(view.latest, short), title: rankTitle(view.latest) };
 
   const ly = spreadLabels(series.map((s) => y(s.v)), 12, TOP + 4, bottom);
   const endLabels = series.map((s, k) => ({ x: wx + END_GAP + SWATCH_W + SWATCH_GAP, swatchX: wx + END_GAP, swatchW: SWATCH_W, y: ly[k], text: s.text, tone: s.tone }));
