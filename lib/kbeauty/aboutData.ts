@@ -429,7 +429,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // section, not both; the detail is only in the Customs Administration's
       // web query (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each
       // publish their own (Indonesia's BPS through a keyed API, for one).
-      "Taiwan: its imports by product and country of origin are published only through an interactive web query, and the board reads public files and APIs, never a query page.",
+      "Taiwan: its imports by product and country of origin are published only through an interactive web query, and this view reads public files and APIs, never a query page.",
       "ASEAN: its members each publish their own trade statistics; none is read yet.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",

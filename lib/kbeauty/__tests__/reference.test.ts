@@ -566,7 +566,7 @@ describe("About the data", () => {
     // A reason is a test the board still applies — "keyless" stopped being one when the US came in on a key.
     // Every source is a public file or API answer, never an interactive page (importSource.ts says so).
     expect(imports.leavesOut.join(" ")).not.toMatch(/keyless/i);
-    expect(omitted[3]).toBe("Taiwan: its imports by product and country of origin are published only through an interactive web query, and the board reads public files and APIs, never a query page.");
+    expect(omitted[3]).toBe("Taiwan: its imports by product and country of origin are published only through an interactive web query, and this view reads public files and APIs, never a query page.");
     expect(read("lib/kbeauty/importSource.ts").replace(/\s*\n\s*\*\s*/g, " ")).toContain("No scraping of an interactive page: each is a public file or a public API answer.");
     // No member count: Timor-Leste joined in Oct 2025, and a count would date.
     expect(omitted[4]).toBe("ASEAN: its members each publish their own trade statistics; none is read yet.");
