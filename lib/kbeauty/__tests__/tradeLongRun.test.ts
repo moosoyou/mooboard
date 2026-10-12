@@ -763,8 +763,9 @@ describe("the long-run view's face", () => {
 
   it("tells the code changes and single-month entries of the open basis only, and leaves the published totals to the Reference", () => {
     expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
-    // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
-    expect(code).toMatch(/const entries = \[\.\.\.notesFor\(notes, basisKey, "total", "WORLD"\), \.\.\.ytdEntries\];/);
+    // The Method lists the entries World by year letters on this basis — on HS 3304, b but not a (shampoo) — and the
+    // lede's that it does not, each once.
+    expect(code).toMatch(/const landed = notesFor\(notes, basisKey, "total", "WORLD"\);\s+const entries = \[\.\.\.landed, \.\.\.ledeEntries\(ytdEntries, landed\)\];/);
     // The scented-sachets sentence only on the bases that hold 3307909000.
     expect(code).toMatch(/\{basisKey !== "hs3304" &&\s+" 3307902000 \(scented sachets\)/);
     expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
@@ -787,7 +788,8 @@ describe("the long-run view's face", () => {
 
   it("starts from the payload's run and lists entries on its axis only", () => {
     expect(code).toMatch(/const view = useMemo\(\(\) => longRunView\(data, basisKey\), \[data, basisKey\]\);/);
-    expect(code).toMatch(/notesOnAxis\(data\.notes, view\.periods\)/);
+    // a and b, and an entry inside Rest of world once its year is drawn (tradeLongRun.longRunNotes: notesOnAxis over both).
+    expect(code).toMatch(/longRunNotes\(data, view\.periods\)/);
     expect(code).not.toMatch(/data\.notes\.(?:some|filter)|notesFor\(data\.notes/);
     expect(code).not.toMatch(/Why \{LONG_RUN_FROM/);
   });

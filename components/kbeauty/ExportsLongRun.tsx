@@ -14,19 +14,21 @@ import {
   devicesView,
   growthTable,
   lastFlipYear,
+  ledeEntries,
   ledeLines,
   longRunHeader,
   longRunLede,
+  longRunNotes,
   longRunView,
   maskShareText,
   maskSplitText,
   mixEntriesLine,
   notesFor,
-  notesOnAxis,
   omissions,
   shareMarks,
   smallBaseText,
   spanLabel,
+  yearLetters,
   type CardShares,
   type GrowthRow,
   type LongRunBasis,
@@ -44,7 +46,7 @@ import { useTradeHistory, type LongRunPayload } from "@/lib/kbeauty/useTradeHist
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { SHARE_LINES_H, ShareLines } from "./ShareLines";
-import { EntryList, Marked } from "./EntryMarks";
+import { EntryList, Mark, Marked } from "./EntryMarks";
 
 /**
  * Exports · the long run ("Since {year}") — Korean cosmetics exports from
@@ -74,12 +76,17 @@ import { EntryList, Marked } from "./EntryMarks";
  * the record line's route runs). Whom it passed is left to the header when
  * it is the chart's other line.
  *
- * LETTERED ENTRIES. The China entries a and b (tradeNotes.TRADE_NOTES) sit
- * over their years in the World chart and on the series holding their line,
- * and on the next year's YoY in the readout, whose base holds them; each mix
- * section says once which years' shares are of a World that holds one. An
- * entry inside Rest of world (payload `entries`, c) falls in the year in
- * progress, so it is lettered in the lede and listed under it.
+ * LETTERED ENTRIES. The China entries a and b (tradeNotes.TRADE_NOTES) and,
+ * once its year is complete, an entry inside Rest of world (payload
+ * `entries`, c; tradeLongRun.entryNotes) sit over their years in the World
+ * chart and on the series holding their line — a category card, China's line,
+ * Rest of world's card — on the next year's YoY in the readout, whose base
+ * holds them, and on a growth cell or a latest-year value that holds their
+ * year; each mix section and the growth table say once which years' shares
+ * are of a World that holds one. Each is listed once, under World exports by
+ * year. An entry in the year in progress — its months, or for its change the
+ * same months a year earlier — is lettered in the lede, and listed under it
+ * unless World exports by year already lists it.
  */
 
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
@@ -118,7 +125,8 @@ function Board({ data }: { data: LongRunPayload }) {
   // across a gap that is still loading.
   const view = useMemo(() => longRunView(data, basisKey), [data, basisKey]);
   const lede = useMemo(() => (view ? longRunLede(view.basis, view.periods, data.destinations) : null), [view, data.destinations]);
-  const notes = useMemo(() => (view ? notesOnAxis(data.notes, view.periods) : []), [view, data.notes]);
+  // a and b, and an entry inside Rest of world once its year is drawn.
+  const notes = useMemo(() => (view ? longRunNotes(data, view.periods) : []), [view, data]);
   // "The United States has been the largest destination in every 12-month total from the one to Oct 2025
   // to the one to Aug 2026." — US or China only; "when it passed China" is the header's, on calendar years.
   const largest = useMemo(() => {
@@ -148,6 +156,8 @@ function Board({ data }: { data: LongRunPayload }) {
   const end = periods[periods.length - 1];
   const ytdMarks = ytd ? { value: windowLetters(inWorld, end, ytd.months), change: ytd.pct != null ? windowLetters(inWorld, end, ytd.months, 12) : [] } : {};
   const ytdEntries = inWorld.filter((e) => ytdMarks.value?.includes(e.letter) || ytdMarks.change?.includes(e.letter));
+  // Listed under the lede only when World exports by year does not list it already.
+  const ledeListed = ledeEntries(ytdEntries, notesFor(notes, basisKey, "total", "WORLD"));
   return (
     <>
       {data.banner && <SampleBanner text={data.banner} />}
@@ -170,11 +180,11 @@ function Board({ data }: { data: LongRunPayload }) {
             <Marked text={l} entries={ytdEntries} />
           </p>
         ))}
-        <EntryList entries={ytdEntries} className="mt-0.5" />
+        <EntryList entries={ledeListed} className="mt-0.5" />
       </div>
 
       <WorldByYear basis={basis} periods={periods} notes={notes} />
-      <GrowthBlock basis={basis} periods={periods} data={data} />
+      <GrowthBlock basis={basis} periods={periods} data={data} notes={notes} />
       <CategoryMix basis={basis} periods={periods} notes={notes} />
       <DestinationMix basis={basis} periods={periods} data={data} notes={notes} largest={basisKey === "all" ? largest : null} />
       <Devices data={data} from={view.from} />
@@ -238,9 +248,17 @@ function growthText(pct: number): string {
   return Math.abs(pct) >= 1 ? formatPct(pct, 0) : formatPct(pct, 1);
 }
 
-function GrowthBlock({ basis, periods, data }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload }) {
+/**
+ * A growth cell is (end ÷ start), so it holds a lettered entry only when one
+ * of its two years does; the latest year's value and share when that year
+ * does (yearLetters, on the row's own series). Every share is of World, so a
+ * World entry in the latest year is said once under the header, as the mix
+ * sections say it.
+ */
+function GrowthBlock({ basis, periods, data, notes }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[] }) {
   const t = useMemo(() => growthTable(basis, periods, data.destinations), [basis, periods, data.destinations]);
   if (!t || !t.spans.length) return null;
+  const latestNotes = notesFor(notes, basis.key, "total", "WORLD").filter((n) => periodYear(n.period) === t.latest);
   const cols = t.spans.length;
   const yy = (y: number) => String(y).slice(2);
   // Phone: an 88px label column holding the value and share (80px where a
@@ -253,6 +271,7 @@ function GrowthBlock({ basis, periods, data }: { basis: LongRunBasis; periods: P
       <SectionHeader title={`Growth by five-year period · ${basis.label}`}>
         Average growth a year between every fifth year from {t.first}; the last period runs to {t.latest}. Rows in a fixed order, never sorted. Value and share of World are for {t.latest}.
       </SectionHeader>
+      <MixEntriesLine notes={latestNotes} />
       <div className="max-w-[1100px] overflow-x-auto">
         <div role="table" aria-label={`Growth by five-year period, ${basis.label}`} className="num min-w-0 text-micro sm:text-label">
           <div role="row" className="grid items-end gap-x-0 border-b border-border pb-1 text-text-faint max-sm:[grid-template-columns:var(--cols-n)] sm:[grid-template-columns:var(--cols-w)]" style={{ ["--cols-n" as string]: narrowCols, ["--cols-w" as string]: wideCols }}>
@@ -276,7 +295,15 @@ function GrowthBlock({ basis, periods, data }: { basis: LongRunBasis; periods: P
             ))}
           </div>
           {t.rows.map((r, k) => (
-            <GrowthRowView key={r.key} r={r} first={k === 0 || (r.group === "destinations" && t.rows[k - 1].group === "world")} narrowCols={narrowCols} wideCols={wideCols} />
+            <GrowthRowView
+              key={r.key}
+              r={r}
+              first={k === 0 || (r.group === "destinations" && t.rows[k - 1].group === "world")}
+              narrowCols={narrowCols}
+              wideCols={wideCols}
+              notes={notesFor(notes, basis.key, r.bucket, r.dest)}
+              latestYear={t.latest}
+            />
           ))}
         </div>
       </div>
@@ -290,10 +317,27 @@ function GrowthBlock({ basis, periods, data }: { basis: LongRunBasis; periods: P
   );
 }
 
-function GrowthRowView({ r, first, narrowCols, wideCols }: { r: GrowthRow; first: boolean; narrowCols: string; wideCols: string }) {
+function GrowthRowView({
+  r,
+  first,
+  narrowCols,
+  wideCols,
+  notes,
+  latestYear,
+}: {
+  r: GrowthRow;
+  first: boolean;
+  narrowCols: string;
+  wideCols: string;
+  /** The lettered entries on this row's own series. */
+  notes: LongRunNote[];
+  latestYear: number;
+}) {
   const indent = r.group === "world" && r.bucket !== "total";
   const label = r.group === "destinations" ? (SHORT_DEST[r.dest as SeriesKey] ?? r.label) : r.label;
   const share = r.share == null ? "" : `${(r.share * 100).toFixed(1)}%`;
+  const latestMarks = yearLetters(notes, [latestYear]);
+  const mark = (letters: string[]) => <Mark letters={letters} entries={notes} />;
   return (
     <div
       role="row"
@@ -302,14 +346,30 @@ function GrowthRowView({ r, first, narrowCols, wideCols }: { r: GrowthRow; first
     >
       <span role="rowheader" className={`min-w-0 pr-1 font-sans ${indent ? "pl-2 text-text-dim" : "font-semibold text-text"}`} title={r.label}>
         <span className="block [overflow-wrap:anywhere] sm:truncate">{label}</span>
-        <span className="num block font-normal text-text-faint sm:hidden">{r.latest != null ? formatUsd(r.latest) : ""}</span>
-        <span className="num block font-normal text-text-faint sm:hidden">{share}</span>
+        <span className="num block font-normal text-text-faint sm:hidden">
+          {r.latest != null && (
+            <>
+              {formatUsd(r.latest)}
+              {mark(latestMarks)}
+            </>
+          )}
+        </span>
+        <span className="num block font-normal text-text-faint sm:hidden">
+          {share}
+          {share && mark(latestMarks)}
+        </span>
       </span>
       <span role="cell" className="hidden pr-2 text-right text-text sm:block">
-        {r.latest != null ? formatUsd(r.latest) : ""}
+        {r.latest != null && (
+          <>
+            {formatUsd(r.latest)}
+            {mark(latestMarks)}
+          </>
+        )}
       </span>
       <span role="cell" className="hidden pr-2 text-right text-text-dim sm:block">
         {share}
+        {share && mark(latestMarks)}
       </span>
       {r.cells.map((c, i) => (
         <span
@@ -323,6 +383,7 @@ function GrowthRowView({ r, first, narrowCols, wideCols }: { r: GrowthRow; first
               {/* A phone drops the % sign (the legend says the unit), so five columns read apart at 320px. */}
               <span className="sm:hidden">{growthText(c.pct).replace("%", "")}</span>
               <span className="hidden sm:inline">{growthText(c.pct)}</span>
+              {mark(yearLetters(notes, [c.from, c.to]))}
             </>
           )}
         </span>
@@ -345,8 +406,21 @@ const pct1 = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).to
  * reason is stated once, in the Method, never on the card. Its title wraps,
  * never cut to "Functional & sun …" (a phone has no hover to read the rest):
  * the card takes three rows of its grid (subgrid), so a two-line title lowers
- * every chart in that row alike and the cards stay aligned.
+ * every chart in that row alike and the cards stay aligned. A lettered entry
+ * on the card's own series (`marks`) sits over its year, and after that
+ * year's share in the readout and the foot (markAt).
  */
+type SparkMark = { year: number; letter: string; title: string };
+
+/** A card's letters for one year, after its share in the readout or the foot. */
+function MarkAt({ marks, year }: { marks: SparkMark[]; year: number | undefined }) {
+  const at = marks.filter((m) => m.year === year);
+  return <Mark letters={at.map((m) => m.letter)} entries={at.map((m) => ({ letter: m.letter, text: m.title }))} />;
+}
+
+/** A series' entries as a card's marks, by year. */
+const sparkMarks = (notes: LongRunNote[]): SparkMark[] => notes.map((n) => ({ year: periodYear(n.period), letter: n.letter, title: n.text ?? "" }));
+
 function YearSpark({
   label,
   title,
@@ -359,7 +433,7 @@ function YearSpark({
   title?: string;
   shares: YearShare[];
   top: number;
-  marks: { year: number; letter: string; title: string }[];
+  marks: SparkMark[];
   foot: React.ReactNode;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
@@ -396,6 +470,7 @@ function YearSpark({
           {at >= 0 && shares[at]?.share != null ? (
             <>
               {pct1(shares[at].share)}
+              <MarkAt marks={marks} year={shares[at].year} />
               {/* The latest year is in the foot; a hovered one is named here. */}
               {hover != null && <span className="text-micro font-normal text-text-faint"> {shares[at].year}</span>}
             </>
@@ -454,7 +529,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
       <MixEntriesLine notes={notesFor(notes, basis.key, "total", "WORLD")} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {rows.map(({ b, card, m }) => {
-          const marks = notesFor(notes, basis.key, b.key, "WORLD").map((n) => ({ year: periodYear(n.period), letter: n.letter, title: n.text ?? "" }));
+          const marks = sparkMarks(notesFor(notes, basis.key, b.key, "WORLD"));
           return (
             <YearSpark
               key={b.key}
@@ -467,9 +542,11 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
                 <>
                   <span>
                     {m.first.year} {pct1(m.first.share)}
+                    <MarkAt marks={marks} year={m.first.year} />
                   </span>
                   <span>
                     {m.latest.year} {pct1(m.latest.share)}
+                    <MarkAt marks={marks} year={m.latest.year} />
                   </span>
                 </>
               }
@@ -512,6 +589,8 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
             const m = shareMarks(xs)!;
             const top = m.high.share! * 1.15;
             const tip = [d.note, d.members.length > 1 ? `${d.members.length} countries: ${d.members.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
+            // An entry filed to a partner inside this card's series: Rest of world's, for an entry to a country no destination names.
+            const marks = sparkMarks(notesFor(notes, basis.key, "total", d.key));
             return (
               <YearSpark
                 key={d.key}
@@ -519,17 +598,20 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
                 title={tip || undefined}
                 shares={xs}
                 top={top}
-                marks={[]}
+                marks={marks}
                 foot={
                   <>
                     <span>
                       {m.first.year} {pct1(m.first.share)}
+                      <MarkAt marks={marks} year={m.first.year} />
                     </span>
                     <span>
-                      high {pct1(m.high.share)} ({m.high.year})
+                      high {pct1(m.high.share)}
+                      <MarkAt marks={marks} year={m.high.year} /> ({m.high.year})
                     </span>
                     <span>
                       {m.latest.year} {pct1(m.latest.share)}
+                      <MarkAt marks={marks} year={m.latest.year} />
                     </span>
                   </>
                 }
@@ -613,6 +695,7 @@ function UsVsChina({
         {b[at] != null && (
           <span className="text-text-dim">
             <span className="text-text-faint">{cnLabel}</span> {pct1(b[at])}
+            <Mark letters={yearLetters(marks, [years[at]])} entries={marks} />
           </span>
         )}
       </p>
@@ -707,8 +790,9 @@ function Method({
   }, [data, basisKey, basis, periods, from]);
   const masks = maskShareText(data.facts.maskShare);
   const devFrom = data.devices.world.undefinedBefore;
-  // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's.
-  const entries = [...notesFor(notes, basisKey, "total", "WORLD"), ...ytdEntries];
+  // Only the entries this basis' World total holds: on HS 3304, not the shampoo line's. Each once.
+  const landed = notesFor(notes, basisKey, "total", "WORLD");
+  const entries = [...landed, ...ledeEntries(ytdEntries, landed)];
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details>

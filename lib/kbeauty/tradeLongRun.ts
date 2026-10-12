@@ -110,7 +110,8 @@ export interface LongRunPayload {
   /**
    * The declared entries inside Rest of world the stored month still carries
    * (trade.ts residualEntries) — lettered where the view shows a figure that
-   * holds one: the year in progress, in the lede.
+   * holds one: the year in progress, in the lede; once its year is complete,
+   * as a and b are (entryNotes).
    */
   entries: EntryMark[];
   /** Method facts computed from the cells (never typed into the repo). */
@@ -838,9 +839,49 @@ export function noteLands(n: Pick<TradeNote, "partner" | "hs10" | "period">, bas
   return membersAt(regionByKey(dest), n.period).includes(n.partner);
 }
 
-/** The entries that land on a series, with their words. */
+/**
+ * The entries that land on a series, with their words — each letter once: an
+ * entry filed under two lines (entryNotes) lands on a total through both.
+ */
 export function notesFor(notes: LongRunNote[], basis: BasisKey, bucket: BucketOrTotal, dest: SeriesKey): LongRunNote[] {
-  return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest));
+  const seen = new Set<string>();
+  return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest) && !seen.has(n.letter) && !!seen.add(n.letter));
+}
+
+/**
+ * The entries inside Rest of world (payload `entries`, c) as the long run's
+ * notes: one per customs line, each with the entry's letter, words and
+ * source. Once its year is complete and drawn (notesOnAxis), the entry is
+ * lettered where a and b are — over its year in the World chart and on the
+ * next year's YoY, on the cards holding its lines, on Rest of world's card
+ * (the series holding its partner), in the growth table and in each mix
+ * line — and listed once, under World exports by year. While its year is in
+ * progress the axis does not reach it, and the lede letters it (ledeEntries).
+ */
+export function entryNotes(entries: readonly EntryMark[] | null | undefined): LongRunNote[] {
+  return (entries ?? []).flatMap((e) =>
+    e.lines.map((hs10) => ({ id: `${e.id}:${hs10}`, letter: e.letter, period: e.period, partner: e.partner, hs10, source: e.source, text: e.text })),
+  );
+}
+
+/** The view's lettered entries on its axis: the declared a and b, and every entry inside Rest of world whose year it draws. */
+export function longRunNotes(data: Pick<LongRunPayload, "notes" | "entries">, periods: Period[]): LongRunNote[] {
+  return notesOnAxis([...data.notes, ...entryNotes(data.entries)], periods);
+}
+
+/**
+ * The entries the lede letters that no chart lists — listed under the lede.
+ * One already listed under World exports by year (its year is drawn; the
+ * year in progress holds it only in its change's earlier months) is not
+ * listed twice: the view lists each entry once.
+ */
+export function ledeEntries<T extends { letter: string }>(ytd: readonly T[], landed: readonly { letter: string }[]): T[] {
+  return ytd.filter((e) => !landed.some((n) => n.letter === e.letter));
+}
+
+/** The letters of the entries in `years` — a figure on calendar years holds an entry when one of its years does. Sorted, each once. */
+export function yearLetters(notes: readonly Pick<LongRunNote, "letter" | "period">[], years: readonly number[]): string[] {
+  return [...new Set(notes.filter((n) => years.includes(periodYear(n.period))).map((n) => n.letter))].sort();
 }
 
 /**

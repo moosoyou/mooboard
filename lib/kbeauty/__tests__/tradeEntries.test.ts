@@ -10,6 +10,8 @@ import { breadthLine, demandText, exportsChangeLines } from "../overviewText";
 import { growthClause, levelClause, recordMarks } from "../tradeRecords";
 import { WORLD } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
+import type { Period } from "../tradePeriods";
+import { buildLongRunPayload, growthTable, ledeEntries, longRunNotes, longRunView, mixEntriesLine, notesFor, yearLetters, yearValue } from "../tradeLongRun";
 import { ROW_BASE, syntheticCells } from "./companyFixtures";
 
 /**
@@ -23,8 +25,8 @@ const C = RESIDUAL_ENTRIES[0];
 const NOW = new Date("2026-09-20T00:00:00Z");
 
 /** The fixture with `extra` dollars at `kg` kilograms added to World's 3304991000 in Aug 2026 — inside Rest of world, as an entry to an unnamed partner is. */
-function cellsWith(extra: number, kg: number): TradeCell[] {
-  return syntheticCells("2024-01", "2026-08", { region: { US: 3.0 } as never }).map((c) =>
+function cellsWith(extra: number, kg: number, to: Period = "2026-08"): TradeCell[] {
+  return syntheticCells("2024-01", to, { region: { US: 3.0 } as never }).map((c) =>
     c.partner === WORLD && c.period === C.period && c.hs10 === "3304991000" ? { ...c, value: c.value + extra, qty: c.qty + kg, first: c.first + extra } : c,
   );
 }
@@ -190,5 +192,83 @@ describe("where the letter goes", () => {
     expect(cube.series.ROW.skincare!.value[i]! - restated).toBe(19_000_000);
     expect(cube.series.WORLD.total!.value[i]! - plain.bases.all.series.WORLD.total!.value[i]!).toBe(19_000_000);
     expect(ROW_BASE).toBe(5_000_000);
+  });
+});
+
+describe("in the long run: the lede while its year is in progress, then where a and b are", () => {
+  const longRun = (cells: TradeCell[]) => buildLongRunPayload({ cells, runs: [], now: new Date("2027-10-05T00:00:00Z"), keyConfigured: true, source: "banked" });
+  const at = (to: Period, restated = false) => {
+    const lr = longRun(restated ? cellsWith(1_000_000, 100_000, to) : cellsWith(20_000_000, 50_000, to));
+    const view = longRunView(lr, "all")!;
+    return { lr, view, notes: longRunNotes(lr, view.periods) };
+  };
+
+  it("while 2026 is in progress, no chart reaches it: the lede letters it (ExportsLongRun ytdMarks), no note is on the axis", () => {
+    const { lr, view, notes } = at("2026-08");
+    expect(lr.entries.map((e) => e.letter)).toEqual(["c"]);
+    expect(view.periods.at(-1)).toBe("2026-08");
+    expect(notes).toEqual([]);
+    expect(windowLetters(entriesOn(lr.entries, "all", "total", "WORLD"), "2026-08", 8)).toEqual(["c"]);
+  });
+
+  it("once 2026 is complete: over 2026 and on its YoY in the World chart, once on each series holding it — never on a named destination", () => {
+    const { view, notes } = at("2026-12");
+    expect(view.periods.at(-1)).toBe("2026-12");
+    // One note per line, each letter once on a series: the World total holds both lines.
+    expect(notes.map((n) => n.hs10)).toEqual(["3304991000", "3304999000"]);
+    expect(notesFor(notes, "all", "total", "WORLD").map((n) => n.letter)).toEqual(["c"]);
+    expect(notesFor(notes, "all", "skincare", "WORLD").map((n) => n.letter)).toEqual(["c"]);
+    expect(notesFor(notes, "all", "functional", "WORLD").map((n) => n.letter)).toEqual(["c"]);
+    expect(notesFor(notes, "all", "makeup", "WORLD")).toEqual([]);
+    expect(notesFor(notes, "all", "total", "ROW").map((n) => n.letter)).toEqual(["c"]);
+    expect(notesFor(notes, "all", "total", "US")).toEqual([]);
+    expect(notesFor(notes, "hs3304", "total", "WORLD").map((n) => n.letter)).toEqual(["c"]);
+    // Its words are the Monthly view's: Rest of world's own figures, naming Canada.
+    expect(notesFor(notes, "all", "total", "WORLD")[0].text).toMatch(/^Aug 2026: Skin-care preparations \(3304991000\) and Functional & sun care \(3304999000\) to Canada, inside Rest of world\./);
+    const landed = notesFor(notes, "all", "total", "WORLD");
+    const pts = chartPoints(view.basis.world.total!, view.periods, "annual", "usd");
+    expect(pts.map((x) => x.key)).toEqual(["2024", "2025", "2026"]);
+    expect(pointMarks(pts[2], view.periods, landed)).toMatchObject({ value: ["c"], yoy: ["c"] });
+    expect(pointMarks(pts[1], view.periods, landed)).toMatchObject({ value: [], yoy: [] });
+    // Every card is a share of a World that holds it: said once under each mix header.
+    expect(mixEntriesLine(landed)).toBe("Shares in 2026 (c) are of a World total that holds a single-month entry, listed under World exports by year.");
+  });
+
+  it("in the growth table: a cell whose start or end year holds it, and the latest year's value and share", () => {
+    const { view, notes, lr } = at("2026-12");
+    const t = growthTable(view.basis, view.periods, lr.destinations)!;
+    expect(t.latest).toBe(2026);
+    expect(t.spans).toEqual([[2024, 2026]]);
+    for (const r of t.rows) {
+      const on = notesFor(notes, "all", r.bucket, r.dest);
+      const holds = (r.dest === "WORLD" && ["total", "skincare", "functional"].includes(r.bucket)) || r.dest === "ROW";
+      expect(yearLetters(on, [2024, 2026])).toEqual(holds ? ["c"] : []);
+      expect(yearLetters(on, [t.latest])).toEqual(holds ? ["c"] : []);
+    }
+    // A span between two other years holds nothing.
+    expect(yearLetters(notesFor(notes, "all", "total", "WORLD"), [2024, 2025])).toEqual([]);
+  });
+
+  it("a year on, World exports by year lists it and the lede's change carries it without listing it twice", () => {
+    const { view, notes, lr } = at("2027-08");
+    const landed = notesFor(notes, "all", "total", "WORLD");
+    expect(landed.map((n) => n.letter)).toEqual(["c"]);
+    const inWorld = entriesOn(lr.entries, "all", "total", "WORLD");
+    // Jan–Aug 2027 against Jan–Aug 2026: the change's earlier months hold it.
+    expect(windowLetters(inWorld, "2027-08", 8)).toEqual([]);
+    expect(windowLetters(inWorld, "2027-08", 8, 12)).toEqual(["c"]);
+    expect(ledeEntries(inWorld, landed)).toEqual([]);
+    expect(ledeEntries(inWorld, [])).toHaveLength(1);
+    const pts = chartPoints(view.basis.world.total!, view.periods, "annual", "usd");
+    expect(pts.at(-1)!.key).toBe("2026");
+  });
+
+  it("restated, it goes from the long run too; and the stored figures stay in every year", () => {
+    const entered = at("2026-12");
+    const restated = at("2026-12", true);
+    expect(restated.lr.entries).toEqual([]);
+    expect(restated.notes).toEqual([]);
+    const y = (x: typeof entered) => yearValue(x.view.basis.world.total!, x.view.periods, 2026).value!;
+    expect(y(entered) - y(restated)).toBe(19_000_000);
   });
 });
