@@ -201,7 +201,7 @@ describe("the Exports tile's sentence", () => {
   it("states the month, both YoYs and the two ends over every destination", () => {
     const r = demandText(demand());
     expect(r.text).toBe(
-      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 11 destinations, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
+      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 11 destinations, the United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
     expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are countries or blocs of countries; Rest of world is a residual.");
   });
@@ -230,7 +230,7 @@ describe("the Exports tile's sentence", () => {
     expect(demandText(demandRead(c.cube, c.periods, c.destinations)!).text).toBe("Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier.");
     const all = cube({ WORLD: 1.3, US: 1.2, JP: 0.9 });
     expect(demandText(demandRead(all.cube, all.periods, all.destinations)!).text).toBe(
-      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 11 destinations, United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
+      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 11 destinations, the United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
     );
     const oct = cube({ WORLD: 1.3 }, { to: "2026-10" });
     expect(demandText(demandRead(oct.cube, oct.periods, oct.destinations)!).text).toContain("Calendar-shifted by Chuseok; Sep–Oct combined +30.0%.");

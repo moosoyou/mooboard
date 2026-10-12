@@ -112,7 +112,8 @@ export function demandText(d: DemandRead): ReadsAs {
   }
   // Named only when EVERY destination has a 3-month YoY (exportsLede): a ranking over an incomplete set is not a fact.
   if (lede.fastest && lede.weakest) {
-    text += ` Of the ${lede.of} destinations, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}${markText(m?.fastest)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}${markText(m?.weakest)}).`;
+    // "the United Kingdom", as the breadth line names a single country.
+    text += ` Of the ${lede.of} destinations, ${theName(lede.fastest.label)} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}${markText(m?.fastest)}), ${theName(lede.weakest.label)} the lowest (${formatPct(lede.weakest.pct)}${markText(m?.weakest)}).`;
   }
   return { text, limit: `${EXPORTS_LIMIT}. ${BLOCS_LIMIT}` };
 }
