@@ -36,7 +36,8 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
  * ONE PAIR OF DAYS PER READ. "ALL" pools only the markets whose (prior,
  * latest) captures are the header pair (shelfLede.poolablePair); a market on
  * another pair — Japan 2 Oct → 4 Oct with 3 Oct failed — is read only under
- * its own chip, which carries its own interval. A market whose capture was
+ * its own chip, which carries its own interval, as does the header while it is
+ * picked (its rows name the market alone). A market whose capture was
  * rejected, or that has no prior, is left out (the Reference states the rule).
  * A market whose own pair is a recorded market-wide turnover (the root
  * ladder's events, `useMarketEvents`) is read as recorded, not as a reshuffle,
@@ -353,11 +354,11 @@ export function RankArrows({
                     onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                   >
                     <div className="min-w-0">
+                      {/* The market only: a row on a market's own pair is only ever listed under that
+                          market's chip, whose pair the chip and the header already print — repeated on
+                          every row it squeezed the brand to "medic…" at 1440 and wrapped on phones. */}
                       <div className="flex items-baseline gap-1">
-                        <span className="text-meta font-semibold uppercase text-text-faint">
-                          {m.market}
-                          {ownPair(m.market) && <span className="num normal-case"> {ownPair(m.market)}</span>}
-                        </span>
+                        <span className="text-meta font-semibold uppercase text-text-faint">{m.market}</span>
                         {!brand && (
                           <BrandName brand={m.brand} asOf={captures[m.market]?.date} className="truncate text-data font-semibold text-text" />
                         )}
