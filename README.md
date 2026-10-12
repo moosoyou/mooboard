@@ -355,7 +355,9 @@ The import-shares cron answers 200 `not_configured` — calling no source —
 until `scripts/kbeauty-imports.sql` has been run, with or without Supabase; it
 leaves the US `not_configured` (no call, no run row) without `CENSUS_API_KEY`,
 and stops it the same way at its first refused write until
-`scripts/kbeauty-imports-us.sql` has been run.
+`scripts/kbeauty-imports-us.sql` has been run. A key the Census API does not
+know (its Invalid Key page) or a query it refuses (HTTP 400 "error: …") is
+recorded as `refused` and answers 502, so a wrong key in Production shows red.
 Without Supabase the exports cron returns 500 like the others.
 
 | Variable | Required? | What uses it |
