@@ -23,14 +23,14 @@ import {
   type ContributionSlot,
   type Contributions,
 } from "@/lib/kbeauty/tradeBreadth";
-import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { breadthLimit, breadthText, contributionTone, contributionsFooter, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { SHORT_DEST, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
 import { TONE_FILL } from "./SignalBits";
-import { Mark, Marked } from "./EntryMarks";
+import { Mark, Marked, plainMarks } from "./EntryMarks";
 
 /**
  * Breadth and concentration (Release 2, R2.2) — is the export upswing broad,
@@ -58,8 +58,10 @@ import { Mark, Marked } from "./EntryMarks";
  *
  * A figure of the contributions that holds a lettered entry (`entries`,
  * contributionMarks: World's change, Rest of world's pp, the named
- * destination's) carries its letter in the sentence, the footer and on Rest
- * of world's bar; a count of destinations is not lettered.
+ * destination's) carries its letter in the sentence, the footer, on Rest of
+ * world's bar and its table row; a matrix dot whose windows hold one, after
+ * the destination's name in its readout and tooltip. A count of destinations
+ * is not lettered.
  */
 
 const MONO = "var(--font-mono), monospace";
@@ -127,7 +129,7 @@ export function ExportsBreadth({ cube, periods, entries }: { cube: BasisCube; pe
               <CountChart series={months} />
             </Card>
             <Card title="Which ones" sub="3-month YoY by destination, latest months">
-              <Matrix series={months} />
+              <Matrix series={months} lettersOf={(key, period) => windowLetters(entriesOn(entries, cube.key, bucket, key), period, BREADTH_WINDOW, 12)} entries={entries} />
             </Card>
             {drawn && (
               <Card title="Who added it" sub={`pp of World's year-earlier window · ${len} months to ${monthLabel(shown.period)}`} className="md:col-span-2 xl:col-span-1">
@@ -310,7 +312,8 @@ function CountPlot({
 
 /* ── B · the matrix ────────────────────────────────────────────────── */
 
-function Matrix({ series }: { series: BreadthMonth[] }) {
+/** `lettersOf`: the entries a destination's 3-month YoY in a month holds — either window. */
+function Matrix({ series, lettersOf, entries }: { series: BreadthMonth[]; lettersOf: (key: SeriesKey, period: Period) => string[]; entries: readonly EntryMark[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [cursor, setCursor] = useState<{ r: number; c: number } | null>(null);
   const labelW = w != null && w < 400 ? 72 : 96;
@@ -321,7 +324,7 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
   const AX = 16;
   const H = BLOCK_SLOTS.length * ROW + AX;
   const at = cursor && months[cursor.c] ? months[cursor.c] : null;
-  const readout = at && cursor ? slotTooltip(at.slots[cursor.r], at.period) : null;
+  const readout = at && cursor ? slotTooltip(at.slots[cursor.r], at.period, lettersOf(at.slots[cursor.r].key, at.period)) : null;
 
   const onKey = (e: React.KeyboardEvent) => {
     const moves: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
@@ -336,7 +339,7 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
   return (
     <div className="min-w-0">
       <p className={`num min-h-[2.8em] text-micro leading-snug ${readout ? "text-text-dim" : "text-text-faint"}`} aria-live="polite">
-        {readout ?? "Each dot is one destination’s 3-month YoY in one month. Hover, tap or use the arrow keys to read it."}
+        {readout ? <Marked text={readout} entries={entries} /> : "Each dot is one destination’s 3-month YoY in one month. Hover, tap or use the arrow keys to read it."}
       </p>
       <div ref={ref} className="mt-1 w-full" style={{ height: H }}>
         {w != null && w > 0 && months.length > 0 && (
@@ -366,12 +369,12 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
                     const cy = r * ROW + ROW / 2;
                     const on = cursor?.r === r && cursor.c === c;
                     // Only a direction is drawn: a slot with no comparison is a blank cell.
-                    const tip = slotTooltip(s, m.period);
+                    const tip = slotTooltip(s, m.period, lettersOf(s.key, m.period));
                     return (
                       <g key={s.key} onPointerEnter={() => setCursor({ r, c })} onClick={() => setCursor({ r, c })}>
                         <rect x={cx - cell / 2} y={cy - ROW / 2} width={cell} height={ROW} fill="transparent" />
                         {tip && <circle cx={cx} cy={cy} r={on ? 5 : 4} className={TONE_FILL[slotTone(s.cls)]} />}
-                        {tip && <title>{tip}</title>}
+                        {tip && <title>{plainMarks(tip)}</title>}
                       </g>
                     );
                   })}
@@ -410,6 +413,11 @@ function Matrix({ series }: { series: BreadthMonth[] }) {
 
 const LABEL_PX = 46;
 
+/** A slot's letters, on its bar and its table row alike: Rest of world's, and the named largest's. */
+function slotLetters(c: Contributions, marks: ContributionMarks | null, key: ContributionSlot["key"]): string[] | undefined {
+  return key === RESIDUAL ? marks?.residual : key === c.largest?.key ? marks?.largest : undefined;
+}
+
 function ContributionBars({ c, marks, entries }: { c: Contributions; marks: ContributionMarks | null; entries: readonly EntryMark[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [table, setTable] = useState(false);
@@ -441,7 +449,7 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
           <Fragment key={s.key}>
             {/* One rule across both columns: the residual is a different kind of row, not a bloc. */}
             {s.key === RESIDUAL && <div aria-hidden className="col-span-2 mt-0.5 border-t border-border-strong" />}
-            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} letters={s.key === RESIDUAL ? marks?.residual : s.key === c.largest?.key ? marks?.largest : undefined} entries={entries} />
+            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} letters={slotLetters(c, marks, s.key)} entries={entries} />
           </Fragment>
         ))}
       </div>
@@ -473,7 +481,10 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
             {c.slots.map((s) => {
               return (
                 <tr key={s.key} className="border-b border-border/50 align-top">
-                  <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">{s.label}</th>
+                  <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">
+                    {s.label}
+                    <Mark letters={slotLetters(c, marks, s.key)} entries={entries} />
+                  </th>
                   <td className="num py-0.5 pr-2 text-right text-text">{formatPp(s.pp, 2)}</td>
                   <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.value)}</td>
                   <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.prior)}</td>
@@ -510,7 +521,8 @@ function BarRow({
   // Every slot is drawn: the card is shown only when every bloc can be (contributionsDrawn).
   if (s.pp == null) return null;
   const pp = s.pp;
-  const title = `${s.label}: ${formatPp(pp, 2)} of World's year-earlier window (${formatUsd(s.value)} against ${formatUsd(s.prior)})${ghost != null ? `; the same months a year earlier ${formatPp(ghost, 2)}` : ""}`;
+  // Its letters read as words in a tooltip: "Rest of world (c): …".
+  const title = `${s.label}${plainMarks(markText(letters))}: ${formatPp(pp, 2)} of World's year-earlier window (${formatUsd(s.value)} against ${formatUsd(s.prior)})${ghost != null ? `; the same months a year earlier ${formatPp(ghost, 2)}` : ""}`;
   return (
     <>
       <span title={title} className="min-w-0 py-1 text-micro leading-tight text-text-dim">

@@ -460,7 +460,11 @@ export interface DemandMarks {
   fastest: string[];
   weakest: string[];
   contributions: ContributionMarks | null;
-  /** The entries the tile's figures can hold — in the fifteen months to its month — for its one list. */
+  /**
+   * The entries the tile's figures can hold, for its one list and its bars'
+   * tooltips — in the DEMAND_MONTHS to its month: the bars it draws, and the
+   * record line's 12-month YoY with its year-earlier window.
+   */
   entries: EntryMark[];
 }
 
@@ -486,18 +490,21 @@ export function demandRead(cube: BasisCube, periods: Period[], destinations: Des
       fastest: yoy3(lede.fastest?.key),
       weakest: yoy3(lede.weakest?.key),
       contributions: contributionMarks(c, entries, cube.key, "total"),
-      // The tile's figures reach back fifteen months at most: a 3-month YoY's year-earlier window.
-      entries: world.filter((e) => windowLetters([e], lede.period, 15).length > 0),
+      // The tile's figures reach back DEMAND_MONTHS: the bars, and a 12-month YoY's year-earlier window.
+      entries: world.filter((e) => windowLetters([e], lede.period, DEMAND_MONTHS).length > 0),
     },
   };
 }
+
+/** The months the Exports tile reaches back: its bars, and the record line's 12-month YoY with its year-earlier window. */
+export const DEMAND_MONTHS = 24;
 
 /**
  * The newest `n` months of a series ending at `end`, for the Exports tile's
  * small bar strip. A month that is not shown stays null — drawn as a gap,
  * never as a zero bar.
  */
-export function recentMonths(cube: BasisCube, periods: Period[], end: number, n = 24): { period: Period; value: number | null }[] {
+export function recentMonths(cube: BasisCube, periods: Period[], end: number, n = DEMAND_MONTHS): { period: Period; value: number | null }[] {
   const s = cube.series.WORLD.total;
   const out: { period: Period; value: number | null }[] = [];
   for (let i = Math.max(0, end - n + 1); i <= end; i++) out.push({ period: periods[i], value: s?.value[i] ?? null });

@@ -364,7 +364,7 @@ describe("no Release 2 sentence uses a banned word", () => {
         const u = unitValueSplit(p.bases.all, p.periods, end, 12, bucket);
         const ut = unitValueText(u, bucket);
         if (ut) texts.push(ut.text);
-        texts.push(...u.rows.map(unitIdentityText));
+        texts.push(...u.rows.map((r) => unitIdentityText(r)));
       }
     }
     expect(texts.length).toBeGreaterThan(100);

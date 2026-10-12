@@ -3,9 +3,9 @@ import { buildTradePayload, indexCells, residualEntries } from "../trade";
 import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, MARK_SPLIT, RESIDUAL_ENTRIES, entriesOn, entryLands, lettersBeyond, markText, windowLetters } from "../tradeNotes";
 import { chartPoints, headline, headlineMarks, pointMarks } from "../tradeView";
 import { breadthAt, contributionMarks, contributions } from "../tradeBreadth";
-import { breadthText, contributionsFooter, unitValueText } from "../signalsText";
+import { breadthText, contributionsFooter, slotTooltip, unitIdentityText, unitValueText } from "../signalsText";
 import { unitValueSplit } from "../tradeBreadth";
-import { demandRead } from "../overview";
+import { DEMAND_MONTHS, demandRead, recentMonths } from "../overview";
 import { breadthLine, demandText, exportsChangeLines } from "../overviewText";
 import { growthClause, levelClause, recordMarks } from "../tradeRecords";
 import { WORLD } from "../tradeRegions";
@@ -147,6 +147,24 @@ describe("where the letter goes", () => {
     expect(contributionMarks(contributions(cube, periods, end, 3, "makeup"), p.entries, "all", "makeup").world).toEqual([]);
   });
 
+  it("in the matrix and the tooltips: after Rest of world's name, the numbers as without", () => {
+    const b = breadthAt(cube, periods, end);
+    const row = b.slots.find((s) => s.key === "ROW")!;
+    const us = b.slots.find((s) => s.key === "US")!;
+    const lettersOf = (key: typeof row.key) => windowLetters(entriesOn(p.entries, "all", "total", key), b.period, 3, 12);
+    expect(lettersOf("ROW")).toEqual(["c"]);
+    expect(lettersOf("US")).toEqual([]);
+    const tip = slotTooltip(row, b.period, lettersOf("ROW"))!;
+    expect(tip).toMatch(/^Rest of world\[c\] Aug 2026: 3-month YoY \+\d+\.\d% \(\$[\d.]+(mn|bn) vs \$[\d.]+(mn|bn)\)$/);
+    expect(strip(tip)).toBe(slotTooltip(row, b.period));
+    expect(slotTooltip(us, b.period, lettersOf("US"))).toBe(slotTooltip(us, b.period));
+    const u = unitValueSplit(cube, periods, end, 12, "skincare");
+    const r = u.rows.find((x) => x.key === "ROW")!;
+    const id = unitIdentityText(r, ["c"]);
+    expect(id).toMatch(/^Rest of world\[c\]: [+−]\d+\.\d% = kg /);
+    expect(strip(id)).toBe(unitIdentityText(r));
+  });
+
   it("in Volume and unit value: World's sentence and Rest of world's row, in the bucket holding the line", () => {
     const u = unitValueSplit(cube, periods, end, 12, "skincare");
     const lw = windowLetters(entriesOn(p.entries, "all", "skincare", "WORLD"), u.period, 12, 12);
@@ -170,6 +188,18 @@ describe("where the letter goes", () => {
     expect(lines.map((l) => strip(l.text))).toEqual(exportsChangeLines(bare, null, null, "2026-09-01T00:00:00Z").map((l) => l.text));
     // Restated: no marks at all.
     expect(demandRead(plain.bases.all, plain.periods, plain.destinations, plain.entries)!.marks).toBeUndefined();
+  });
+
+  it("on the Overview's tile: an entry its 24 bars or the record line's 12-month YoY reach is listed, and its bar's tooltip lettered", () => {
+    expect(DEMAND_MONTHS).toBe(24);
+    // The same entry 23 months before the tile's month: past a 3-month YoY's year-earlier window, inside the bars.
+    const older = p.entries.map((e) => ({ ...e, period: "2024-09" }));
+    const d = demandRead(cube, periods, p.destinations, older)!;
+    expect(d.marks!.entries.map((e) => e.letter)).toEqual(["c"]);
+    expect(recentMonths(cube, periods, end).map((m) => m.period)).toContain("2024-09");
+    expect(d.marks!.world.yoy3).toEqual([]);
+    // 24 months back is past the bars: nothing to list.
+    expect(demandRead(cube, periods, p.destinations, p.entries.map((e) => ({ ...e, period: "2024-08" })))!.marks!.entries).toEqual([]);
   });
 
   it("on the record line: the World 12-month total and 3-month YoY that hold it — no window skipped for it", () => {

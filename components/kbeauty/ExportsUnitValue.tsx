@@ -10,7 +10,7 @@ import { UNIT_VALUE_LEGEND, UNIT_VALUE_LIMIT, unitIdentityText, unitTone, unitVa
 import { SHORT_DEST, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
 import { TONE_TEXT } from "./SignalBits";
-import { Mark, Marked } from "./EntryMarks";
+import { Mark, Marked, plainMarks } from "./EntryMarks";
 import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 
@@ -168,7 +168,8 @@ function Row({
   entries: readonly EntryMark[];
 }) {
   const tone = unitTone(r);
-  const title = unitIdentityText(r);
+  // Its letters read as words in a tooltip: "Rest of world (c): …".
+  const title = plainMarks(unitIdentityText(r, letters));
   const border = first ? "border-b border-border-strong" : "";
   return (
     <>

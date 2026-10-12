@@ -221,11 +221,16 @@ export function contributionsFooter(c: Contributions, world?: readonly string[])
   return `World ${formatPct(c.world.pct)}${markText(world)} = the sum of the bars`;
 }
 
-/** A matrix dot's tooltip: "United States Aug 2026: 3-month YoY +20.0% ($1.21bn vs $1.01bn)" — directions only. */
-export function slotTooltip(s: BreadthMonth["slots"][number], period: string): string | null {
+/**
+ * A matrix dot's tooltip and readout: "United States Aug 2026: 3-month YoY
+ * +20.0% ($1.21bn vs $1.01bn)" — directions only. `letters`: the entries its
+ * windows hold, after the destination's name as on its contribution bar
+ * ("Rest of world[c] Aug 2026: …").
+ */
+export function slotTooltip(s: BreadthMonth["slots"][number], period: string, letters?: readonly string[]): string | null {
   if (s.pct == null || (s.cls !== "up" && s.cls !== "down" && s.cls !== "flat")) return null;
   const sums = s.value != null && s.prior != null ? ` (${formatUsd(s.value)} vs ${formatUsd(s.prior)})` : "";
-  return `${s.label} ${monthLabel(period)}: 3-month YoY ${formatPct(s.pct)}${sums}`;
+  return `${s.label}${markText(letters)} ${monthLabel(period)}: 3-month YoY ${formatPct(s.pct)}${sums}`;
 }
 
 // ─── R2.3 Who holds the K-beauty shelf ──────────────────────────────────────
@@ -275,10 +280,11 @@ export function unitTone(r: UnitValueRow): { value: Tone } {
   return { value };
 }
 
-/** The identity in words, for a row's tooltip: "+40.0% = kg +28.0% × $/kg +9.4%". */
-export function unitIdentityText(r: UnitValueRow): string {
-  if (r.v == null || r.k == null || r.p == null) return r.label;
-  return `${r.label}: ${formatPct(r.v)} = kg ${formatPct(r.k)} × $/kg ${formatPct(r.p)} (${formatTonnes(r.kg.cur)} against ${formatTonnes(r.kg.prior)})`;
+/** The identity in words, for a row's tooltip: "+40.0% = kg +28.0% × $/kg +9.4%"; `letters` after the name, as on the row. */
+export function unitIdentityText(r: UnitValueRow, letters?: readonly string[]): string {
+  const name = `${r.label}${markText(letters)}`;
+  if (r.v == null || r.k == null || r.p == null) return name;
+  return `${name}: ${formatPct(r.v)} = kg ${formatPct(r.k)} × $/kg ${formatPct(r.p)} (${formatTonnes(r.kg.cur)} against ${formatTonnes(r.kg.prior)})`;
 }
 
 /**
