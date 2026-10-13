@@ -395,9 +395,21 @@ describe("the US (Census API)", () => {
     expect(rows.filter((o) => o.partner === "-")).toHaveLength(20);
     expect(store.runs.map((x) => [x.source, x.status])).toEqual([["census", "ok"]]);
     const again = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
-    expect(again.sources[0].status).toBe("ok");
+    // Nothing new: up to date, as the EU-27's unchanged answer is — and each year still named, so a final year is skipped later.
+    expect(again.sources[0].status).toBe("up_to_date");
     expect(again.upserted).toBe(0);
     expect(again.sources[0].note).toBe("2025: 12 months, 0 to write, 920 unchanged; 2026: 8 months, 0 to write, 609 unchanged");
+    expect(again.sources[0].files).toEqual(["census:2025@2025-12", "census:2026@2026-08"]);
+    // Newest first.
+    expect(store.runs.map((x) => [x.source, x.status])).toEqual([
+      ["census", "up_to_date"],
+      ["census", "ok"],
+    ]);
+    // One year with something new is ok: a revision to 2025 alone.
+    const revised = { ...census(2025), text: census(2025).text.replace("147688372", "147688373") };
+    const rev = fakeWeb({ [censusUrl(2025, KEY)]: revised, [censusUrl(2026, KEY)]: census(2026) });
+    const r3 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: rev.fetchText, sleep: rev.sleep });
+    expect([r3.sources[0].status, r3.upserted]).toEqual(["ok", 1]);
   });
 
   it("without the key: not_configured, no call, no run row — and Japan and the EU-27 run as before", async () => {

@@ -303,7 +303,9 @@ type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refu
  * everything and says so; a lasting refusal (the US only) says so too, even
  * after a banked year; a mix of banked and failed years is partial; otherwise
  * the failure, then ok, then up to date (a year whose first month is not out
- * is up to date too).
+ * is up to date too). A US year read with nothing to write is `skipped`, like
+ * a Japanese file already banked, so a weekly run that finds nothing new says
+ * up_to_date, as the EU-27's does.
  */
 export function yearsStatus(outcomes: YearOutcome[]): ImportRunStatus {
   const has = (o: YearOutcome) => outcomes.includes(o);
@@ -591,7 +593,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
             run.unchanged += plan.unchanged;
             const newest = parsed.published[parsed.published.length - 1];
             run.files.push(`census:${year}@${newest}`);
-            outcomes.push("ok");
+            // A year read and found as stored is up to date, as the EU-27's unchanged answer is: "ok" only when something is written.
+            outcomes.push(plan.rows.length ? "ok" : "skipped");
             if (!run.newestPeriod || newest > run.newestPeriod) run.newestPeriod = newest;
             notes.push(`${year}: ${parsed.published.length} months, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
             log(`census ${year}: ${parsed.published.length} months to ${newest}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
