@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { importFixtureRows } from "../fixtures/importFixture";
-import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
+import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, stepPoint, windowKey } from "../importChart";
 import {
   IMPORT_MARKETS,
   behindText,
@@ -513,9 +513,34 @@ describe("the chart", () => {
     expect(importChartLayout(eu, 900)!.windowRank!.title).toBe("12 months to Jul 2026: Korea 1st");
   });
 
-  it("names each chart by the importer's own imports, as its figure line does", () => {
-    expect(chartLabel(jp)).toBe("Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months");
-    expect(chartLabel(eu)).toBe("Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months");
+  it("names each chart by the importer's own imports, as its figure line does, and says how to read it from the keyboard", () => {
+    expect(chartLabel(jp)).toBe(
+      "Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.",
+    );
+    expect(chartLabel(eu)).toBe(
+      "Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.",
+    );
+    // The chart takes focus and steps with the arrow keys, as the Exports charts do; the live readout reads each point.
+    const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ImportSharePanel.tsx"), "utf8");
+    expect(panel).toMatch(/aria-label=\{chartLabel\(m\)\}\s*tabIndex=\{0\}\s*onKeyDown=\{onKey\}/);
+  });
+
+  it("steps the arrow keys along the axis: each window where it sits among the years, stopping at either end", () => {
+    for (const w of [320, 390, 900]) {
+      const geo = importChartLayout(jp, w)!;
+      const latest = geo.points.length - 1;
+      const seen = [latest];
+      for (let k = 0; k < geo.points.length; k++) seen.push(stepPoint(geo, seen[seen.length - 1], -1));
+      const left = [...new Set(seen)];
+      // Every point once, right to left on the axis, then held at the first year.
+      expect(left).toHaveLength(geo.points.length);
+      for (let k = 1; k < left.length; k++) expect(geo.points[left[k]].x).toBeLessThan(geo.points[left[k - 1]].x);
+      expect(seen[seen.length - 1]).toBe(0);
+      expect(stepPoint(geo, latest, 1)).toBe(latest);
+      // From the latest window, one step left is the last calendar year — 2025, before the window to Aug 2025.
+      expect(geo.points[stepPoint(geo, latest, -1)].point.label).toBe("2025");
+      expect(geo.points[stepPoint(geo, stepPoint(geo, latest, -1), -1)].point).toBe(jp.prior);
+    }
   });
 
   it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {

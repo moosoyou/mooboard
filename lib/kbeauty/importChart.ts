@@ -211,9 +211,24 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
   };
 }
 
-/** The chart's accessible name, with the importer's own words for its imports: "Korea's share of Japan's make-up and skin-care imports by calendar year, …". */
+/**
+ * The chart's accessible name, with the importer's own words for its imports —
+ * "Korea's share of Japan's make-up and skin-care imports by calendar year, …"
+ * — and how to read it from the keyboard, as the board's other charts say.
+ */
 export function chartLabel(view: ImportMarketView): string {
-  return `Korea's share ${marketDecl(view.reporter).figureOf} by calendar year, and the latest 12 months`;
+  return `Korea's share ${marketDecl(view.reporter).figureOf} by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.`;
+}
+
+/**
+ * The point an arrow key moves to from point `at`: its neighbour to the left
+ * or right ON THE AXIS — the zones' order, so a window comes where it sits
+ * among the years — stopping at either end, as the board's other charts do.
+ * The live readout then reads it, rank and the origins ahead included.
+ */
+export function stepPoint(geo: ChartLayout, at: number, dir: -1 | 1): number {
+  const k = geo.zones.findIndex((z) => z.i === at);
+  return geo.zones[Math.min(geo.zones.length - 1, Math.max(0, k + dir))].i;
 }
 
 /** The key to the hollow dots, under the chart: "12 months to Aug 2025 and to Aug 2026, each at its last month". */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "@/lib/kbeauty/importChart";
+import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
 import { IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -139,6 +139,11 @@ function ShareChart({ m }: { m: ImportMarketView }) {
   const [hover, setHoverAt] = useState<number | null>(null);
   const latestIdx = geo ? geo.points.length - 1 : -1;
   const at = geo ? geo.points[hover ?? latestIdx] : null;
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!geo || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    setHoverAt(stepPoint(geo, hover ?? latestIdx, e.key === "ArrowLeft" ? -1 : 1));
+  };
   const mono = "var(--font-mono), monospace";
   return (
     <div className="min-w-0">
@@ -158,9 +163,12 @@ function ShareChart({ m }: { m: ImportMarketView }) {
           <svg
             width={geo.w}
             height={geo.h}
-            className="block overflow-visible"
+            className="block overflow-visible outline-none focus-visible:ring-1 focus-visible:ring-accent-2/60"
             role="img"
             aria-label={chartLabel(m)}
+            tabIndex={0}
+            onKeyDown={onKey}
+            onBlur={() => setHoverAt(null)}
           >
             {geo.ticks.map((t) => (
               <g key={t.text}>
