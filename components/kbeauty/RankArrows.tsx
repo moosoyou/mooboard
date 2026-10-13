@@ -350,9 +350,10 @@ export function RankArrows({
                 const href = productUrl(m.market, m.asin);
                 return (
                   // Below sm the track takes a row of its own under the title and the move, so neither is cut at 390 or 320.
+                  // From sm the move's column is 112px: the move stays on one line, and "OUT from #100" (109px) ran 13px past 96.
                   <li
                     key={`${m.market}-${m.asin}`}
-                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:grid-cols-[150px_minmax(0,1fr)_96px] sm:gap-2 sm:px-4 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:grid-cols-[150px_minmax(0,1fr)_112px] sm:gap-2 sm:px-4 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
                     onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                   >
                     <div className="min-w-0">
