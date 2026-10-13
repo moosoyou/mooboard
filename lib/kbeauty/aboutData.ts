@@ -82,11 +82,13 @@ const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0
  * what is not lettered — every number from the declaration and its constants.
  */
 function residualEntrySentence(e: (typeof RESIDUAL_ENTRIES)[number]): string {
+  // The categories holding one of its lines (All cosmetics): the long run's category cards, whose own series hold it.
+  const cats = BASES.all.buckets.filter((b) => b.codes.some((c) => e.lines.includes(c))).map((b) => `${b.label}'s`);
   return (
-    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and, while the stored month carries it, lettered ${e.letter}, with Rest of world's own figures under those lines, ` +
-    `wherever a value or a change on World or Rest of world holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world. ` +
+    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and, while the stored month carries it, lettered ${e.letter} ` +
+    `wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world; its words give Rest of world's own figures under those lines. ` +
     `The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so if Korea Customs restates the month below that, the letter goes by itself. ` +
-    "A count of destinations or a direction is not lettered, and a share only where its own destination holds the entry (Rest of world); each mix view says once which shares are of a World total that holds it."
+    `A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's; in the long run also ${listJoin(cats)}); each mix view says once which shares are of a World total that holds it.`
   );
 }
 

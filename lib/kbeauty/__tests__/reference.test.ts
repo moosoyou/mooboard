@@ -498,15 +498,19 @@ describe("About the data", () => {
     expect(all).toContain("wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them;");
     // The entry inside Rest of world: lettered, never adjusted, and only while the stored month carries it — in every
     // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
-    // filed, in both views).
+    // filed, in both views), on World or Rest of world only in a total or category holding one of its lines.
     expect(all).toContain(
-      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and, while the stored month carries it, lettered c, with Rest of world's own figures under those lines, wherever a value or a change on World or Rest of world holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world.",
+      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and, while the stored month carries it, lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world; its words give Rest of world's own figures under those lines.",
     );
     expect(all).toContain(
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
     );
     expect(all).not.toMatch(/both Exports views|read-only read/);
-    expect(all).toContain("A count of destinations or a direction is not lettered, and a share only where its own destination holds the entry (Rest of world); each mix view says once which shares are of a World total that holds it.");
+    // A share is lettered on the card whose own series holds the entry: Rest of world's, and the long run's category
+    // cards holding its lines (tradeLongRun.entryNotes) — never every card of a World that holds it.
+    expect(all).toContain(
+      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's; in the long run also Skincare's and Functional & sun care's); each mix view says once which shares are of a World total that holds it.",
+    );
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
