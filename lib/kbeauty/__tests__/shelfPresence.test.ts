@@ -42,6 +42,12 @@ describe("a profile's shelf line, read live from every ladder", () => {
     // APR held no Japanese slot: its Beauty clause carries the ladder's first day alone.
     expect(presenceLine("apr", LADDERS)).toContain("Beauty (from 26 Jul): US;");
     expect(laddersFrom(LADDERS)).toBe("Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20 Sep");
+    // Only a late market: its own day alone (live, Innisfree: "Beauty (JP from 20 Sep): JP").
+    const jpOnly = ledgerOf("2026-07-26", TO, {
+      US: () => ({ place: {} as Record<number, Place> }),
+      JP: (d) => (d < "2026-09-20" ? null : { place: { 7: L("IN2", "Innisfree serum") } as Record<number, Place> }),
+    });
+    expect(presenceLine("amorepacific-holdings", [{ label: "Beauty", history: jpOnly }])).toBe("Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP from 20 Sep): JP.");
   });
 
   it("says a parent's line counts its own brands only, naming the subsidiaries mapped as rows of their own", () => {

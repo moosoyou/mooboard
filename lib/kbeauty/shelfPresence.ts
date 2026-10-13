@@ -56,10 +56,16 @@ function lateMarkets(l: LadderHistory): [string, string][] {
     .sort(([a], [b]) => byMarket(a, b));
 }
 
-/** "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each late market's own (of `only`, when given). */
+/**
+ * "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each late
+ * market's own; of `only`, when given, and then the ladder's first day only
+ * while one of them was read from it ("JP from 20 Sep" alone for Innisfree).
+ */
 function fromText(l: LadderHistory, only?: readonly string[]): string {
-  const late = lateMarkets(l).filter(([m]) => !only || only.includes(m));
-  return [`from ${dayMonthLabel(l.history.window.first)}`, ...late.map(([m, d]) => `${m} from ${dayMonthLabel(d)}`)].join(", ");
+  const lateAll = lateMarkets(l);
+  const late = lateAll.filter(([m]) => !only || only.includes(m));
+  const fromFirst = !only || only.some((m) => !lateAll.some(([x]) => x === m));
+  return [...(fromFirst ? [`from ${dayMonthLabel(l.history.window.first)}`] : []), ...late.map(([m, d]) => `${m} from ${dayMonthLabel(d)}`)].join(", ");
 }
 
 /**
