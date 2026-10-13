@@ -868,7 +868,9 @@ describe("the Amazon entry's live lines read every ladder", () => {
     expect(drawer).toMatch(/queries\.every\(\(q\) => q\.data\) \? LADDER_KEYS\.map/);
     expect(drawer).toMatch(/absentListedOwners\(KBEAUTY_COMPANIES, ladders\)/);
     expect(drawer).toMatch(/heldLaddersLine\(ladders\)/);
-    expect(drawer).toMatch(/presenceLine\(companyId, ladders\)/);
+    expect(drawer).toMatch(/presenceLine\(companyId, ladders, children\)/);
+    // A subsidiary mapped as a row of its own (Amorepacific Corp under Holdings) is named as left out of the line.
+    expect(drawer).toContain("KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn)");
     // "all markets" from the Beauty ladder alone named owners holding slots on the other two.
     expect(drawer).not.toMatch(/on any observed day, all markets/);
     expect(drawer).not.toMatch(/useShelfHistory\(SHELF_NODE\)/);

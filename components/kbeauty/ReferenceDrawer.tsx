@@ -632,10 +632,15 @@ function useLadders(): { ladders: LadderHistory[] | null; queries: ReturnType<ty
   return { ladders, queries };
 }
 
-/** A profile's live shelf line (shelfPresence.presenceLine), across every ladder; nothing until all are read. */
+/**
+ * A profile's live shelf line (shelfPresence.presenceLine), across every
+ * ladder; nothing until all are read. A subsidiary that is a row of its own
+ * holds its slots under its own id, so the line names it as left out.
+ */
 function ShelfPresence({ companyId }: { companyId: string }) {
   const { ladders } = useLadders();
-  const line = ladders ? presenceLine(companyId, ladders) : null;
+  const children = useMemo(() => KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn), [companyId]);
+  const line = ladders ? presenceLine(companyId, ladders, children) : null;
   if (!line) return null;
   return <span className="mt-0.5 block text-label text-text-dim">{line}</span>;
 }

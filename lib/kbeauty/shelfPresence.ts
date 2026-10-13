@@ -1,6 +1,7 @@
 import type { ShelfHistory } from "./history";
 import { bankedDays, MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
+import { NODES } from "./nodes";
 import { dayMonthLabel } from "./tradePeriods";
 import type { Company } from "./types";
 
@@ -41,14 +42,51 @@ function lastDay(ladders: readonly LadderHistory[]): string {
   return ladders.reduce((d, l) => (l.history.window.last > d ? l.history.window.last : d), "");
 }
 
-/** "Beauty from 26 Jul; Facial skin care and Makeup from 20 Sep" — ladders that share a first day named together. */
+/**
+ * A ladder's markets that joined after it began, each with its first day —
+ * the node's DECLARED `since` (nodes.ts), the date the History view starts
+ * that market's coverage from — in board order. Japan joined the Beauty
+ * ladder on 20 Sep, eight weeks after the others: "Beauty (from 26 Jul): US,
+ * UK, DE, ES, JP" read as if Japan had been read since July.
+ */
+function lateMarkets(l: LadderHistory): [string, string][] {
+  const since = NODES.find((n) => n.key === l.history.node)?.since ?? {};
+  return Object.entries(since)
+    .filter(([m, d]) => d > l.history.window.first && l.history.markets.includes(m))
+    .sort(([a], [b]) => byMarket(a, b));
+}
+
+/** "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each late market's own (of `only`, when given). */
+function fromText(l: LadderHistory, only?: readonly string[]): string {
+  const late = lateMarkets(l).filter(([m]) => !only || only.includes(m));
+  return [`from ${dayMonthLabel(l.history.window.first)}`, ...late.map(([m, d]) => `${m} from ${dayMonthLabel(d)}`)].join(", ");
+}
+
+/**
+ * "Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20
+ * Sep" — ladders read over the same days named together.
+ */
 export function laddersFrom(ladders: readonly LadderHistory[]): string {
-  const from = new Map<string, string[]>();
-  for (const l of readLadders(ladders)) from.set(l.history.window.first, [...(from.get(l.history.window.first) ?? []), l.label]);
+  const from = new Map<string, { first: string; names: string[] }>();
+  for (const l of readLadders(ladders)) {
+    const key = fromText(l);
+    from.set(key, { first: l.history.window.first, names: [...(from.get(key)?.names ?? []), l.label] });
+  }
   return [...from.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([d, names]) => `${listJoin(names)} from ${dayMonthLabel(d)}`)
+    .sort(([ka, a], [kb, b]) => a.first.localeCompare(b.first) || ka.localeCompare(kb))
+    .map(([key, { names }]) => `${listJoin(names)} ${key}`)
     .join("; ");
+}
+
+/**
+ * "Its own brands only: those of Amorepacific Corp are on that company's
+ * profile." — for a parent whose consolidated subsidiaries are rows of their
+ * own: the ledger credits a slot to the row that owns the brand, so a
+ * holdco's line counts its own brands and not its opco's.
+ */
+function ownBrandsOnly(children: readonly string[]): string {
+  if (!children.length) return "";
+  return ` Its own brands only: those of ${listJoin([...children])} are on ${children.length === 1 ? "that company's profile" : "their own profiles"}.`;
 }
 
 /**
@@ -56,14 +94,16 @@ export function laddersFrom(ladders: readonly LadderHistory[]): string {
  * History view credits them — across every ladder given:
  *
  *   "Read to 11 Oct: AESTURA, COSRX, Illiyoon and Laneige held an attributed
- *    slot on some day — Beauty (from 26 Jul): US, UK, DE, ES, JP; Facial skin
- *    care (from 20 Sep): US, UK, DE, FR, ES, JP."
+ *    slot on some day — Beauty (from 26 Jul, JP from 20 Sep): US, UK, DE, ES,
+ *    JP; Facial skin care (from 20 Sep): US, UK, DE, FR, ES, JP."
  *
- * or, with none, the ladders it was read on and "a floor, not proof of
- * absence" (an untitled slot or an unmatched title may hold its listings).
- * Null with no ladder read.
+ * A market that joined a ladder late carries its own first day. Or, with
+ * none, the ladders it was read on and "a floor, not proof of absence" (an
+ * untitled slot or an unmatched title may hold its listings). `children` are
+ * the company's subsidiaries mapped as rows of their own, whose slots are not
+ * in this line (`ownBrandsOnly`). Null with no ladder read.
  */
-export function presenceLine(companyId: string, ladders: readonly LadderHistory[]): string | null {
+export function presenceLine(companyId: string, ladders: readonly LadderHistory[], children: readonly string[] = []): string | null {
   const read = readLadders(ladders);
   if (!read.length) return null;
   const to = dayMonthLabel(lastDay(read));
@@ -75,11 +115,12 @@ export function presenceLine(companyId: string, ladders: readonly LadderHistory[
     if (!o || !markets.length) continue;
     for (const b of o.brands) brands.add(b);
     // One ladder to a clause, its markets comma-joined: an "and" inside a market list would blur where the next ladder starts.
-    parts.push(`${l.label} (from ${dayMonthLabel(l.history.window.first)}): ${markets.join(", ")}`);
+    parts.push(`${l.label} (${fromText(l, markets)}): ${markets.join(", ")}`);
   }
-  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any ladder — a floor, not proof of absence.`;
+  const own = ownBrandsOnly(children);
+  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any ladder — a floor, not proof of absence.${own}`;
   const names = [...brands].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
-  return `Read to ${to}: ${listJoin(names)} held an attributed slot on some day — ${parts.join("; ")}.`;
+  return `Read to ${to}: ${listJoin(names)} held an attributed slot on some day — ${parts.join("; ")}.${own}`;
 }
 
 /** Every owner with an attributed slot on any of the ladders given, any market, any day of its window. */
@@ -93,10 +134,12 @@ export function ownersWithSlots(ladders: readonly LadderHistory[]): Set<string> 
  * every ladder the board reads, never one: from Beauty alone it named Able
  * C&C (MISSHA, on the US Facial skin care ladder every day), LG H&H (VDL)
  * and Manyo Factory (both on Japan's Makeup ladder) under "all markets".
+ * Only an owner with a brand in the map can hold a slot: Cosmax BTI, Kolmar
+ * Holdings and CJ Corp own none of their own, so naming them said nothing.
  */
 export function absentListedOwners(companies: readonly Company[], ladders: readonly LadderHistory[]): Company[] {
   const present = ownersWithSlots(ladders);
-  return companies.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && !present.has(c.id));
+  return companies.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && c.brands.length > 0 && !present.has(c.id));
 }
 
 /**
