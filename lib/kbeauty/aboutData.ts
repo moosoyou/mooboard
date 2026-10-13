@@ -426,12 +426,19 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Hong Kong: a re-export hub.",
       "China: no compliant automated source.",
       // The test the board applies to every source (importSource.ts): a public
-      // file or API answer, never an interactive page. Checked 2026-10-12:
-      // Taiwan's open data (data.gov.tw) has imports by country or by product
-      // section, not both; the detail is only in the Customs Administration's
-      // web query (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each
-      // publish their own (Indonesia's BPS through a keyed API, for one).
-      "Taiwan: its imports by product and country of origin are published only through an interactive web query, and this view reads public files and APIs, never a query page.",
+      // file or API answer, never an interactive page. Checked 2026-10-12/13:
+      // Taiwan's open data (data.gov.tw) has no set by HS line and country of
+      // origin together — the Ministry of Finance's are one partner's imports
+      // by main commodity groups (28543, 28544, 28558), the Customs
+      // Administration's on opendata.customs.gov.tw monthly totals (6053) and
+      // yearly values by section; data.customs.gov.tw, named in an old
+      // catalogue entry, does not resolve (NXDOMAIN), and the Ministry's
+      // OpenAPI (openapi.mof.gov.tw) could not be read (its TLS certificate
+      // had expired) — so the line says "has been found", not "only". The
+      // detail is in the Customs Administration's web query
+      // (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each publish
+      // their own (Indonesia's BPS through a keyed API, for one).
+      "Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.",
       "ASEAN: its members each publish their own trade statistics; none is read yet.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
