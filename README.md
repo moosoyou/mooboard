@@ -409,7 +409,11 @@ runner, and only some have their DDL in the repo:
   (source `census`, reporter `US`, currency `USD`); then
   `npm run backfill:kb-imports -- --only us` fills the US from 2010 (17 Census
   API calls with `CENSUS_API_KEY`, about 14,300 rows; `--only us --dry` works
-  before the SQL)
+  before the SQL). Order: this SQL, then the backfill (`--verify` after), then
+  the merge that ships the US block, with `CENSUS_API_KEY` set in Production —
+  main reads only Japan and the EU-27, so US rows stored first stay unseen
+  until the merge, while a merge first would name the US in the view's Method
+  with no US block (and the weekly cron reads only the last two years)
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial
