@@ -52,7 +52,8 @@ export function plainMarks(text: string): string {
 
 /**
  * The entries a view letters, listed once, each saying what its letter is:
- * "c Single-month entry. Aug 2026: … Shown as published."
+ * "c Single-month entry. Aug 2026: … Shown as published." — every word in the
+ * dim ink, above 4.5:1 on the panel in both themes (the faint ink is under it).
  */
 export function EntryList({ entries, className = "" }: { entries: readonly Worded[]; className?: string }) {
   const shown = entries.filter((e) => e.text);
@@ -62,7 +63,7 @@ export function EntryList({ entries, className = "" }: { entries: readonly Worde
       {shown.map((e) => (
         <li key={e.letter}>
           <b className="num mr-1 font-semibold text-text">{e.letter}</b>
-          <span className="text-text-faint">Single-month entry.</span> {e.text} <span className="text-text-faint">Shown as published.</span>
+          Single-month entry. {e.text} Shown as published.
         </li>
       ))}
     </ul>

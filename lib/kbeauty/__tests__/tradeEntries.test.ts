@@ -335,7 +335,9 @@ describe("what a letter says it is", () => {
 
   it("the list names the kind before the words; a screen reader hears the letter as an entry", () => {
     const marks = read("EntryMarks.tsx");
-    expect(marks).toMatch(/<span className="text-text-faint">Single-month entry\.<\/span> \{e\.text\}/);
+    // In the dim ink throughout: the faint ink is under 4.5:1 on the panel.
+    expect(marks).toMatch(/<\/b>\n\s+Single-month entry\. \{e\.text\} Shown as published\.\n/);
+    expect(marks.slice(marks.indexOf("export function EntryList"))).not.toMatch(/text-text-faint/);
     expect(marks).toMatch(/<span aria-hidden>\{letters\.join\(","\)\}<\/span>/);
     expect(marks).toMatch(/<span className="sr-only">\{` \(single-month entr\$\{letters\.length === 1 \? "y" : "ies"\} \$\{letters\.join\(", "\)\}\)`\}<\/span>/);
   });
