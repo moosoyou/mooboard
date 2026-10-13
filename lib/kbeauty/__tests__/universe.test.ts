@@ -963,13 +963,26 @@ describe("channel materiality is declared, never inferred", () => {
    * fifteen brands has charted" beside LG H&H's VDL on Japan's Makeup ladder.
    * The profile reads those facts live from the banked ladders
    * (shelfPresence.ts); this keeps them out of the prose.
+   *
+   * A brand's note counts too: it is the chip's tooltip on every profile and
+   * in Search. "Charting 27 of 30 observed days in ES/FR at best rank #13"
+   * sat on Erborian while it held a Spanish Beauty slot on all 76 days read,
+   * and "found charting live at US #77 … during QA" on Dr.Melaxin, last in a
+   * US slot on 1 Aug and in Germany since.
    */
   it("a note never states a shelf fact that can go stale", () => {
     const SHELF_FACT =
-      /\bchart(?:s|ed|ing)?\b|\bladders?\b|\bobserved\b|\bbest rank\b|#\d|\b\d+ of \d+\b|\blistings?\b|\bdebut|\bbanked\b|\bprobe\b|\b(?:two|three|four|five|six|both|all|every) (?:markets|marketplaces)\b/i;
+      /\bchart(?:s|ed|ing)?\b|\bladders?\b|\bobserved\b|\bbest rank\b|#\d|\b\d+ of \d+\b|\blistings?\b|\bdebut|\bbanked\b|\bprobe\b|\b(?:two|three|four|five|six|both|all|every) (?:markets|marketplaces)\b|\bin the (?:\w+ )?top[ -]?\d+\b|\btop[ -]?\d+\b[^.]*\bslots?\b|\bduring QA\b/i;
+    let brandNotes = 0;
     for (const c of KBEAUTY_COMPANIES) {
       if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SHELF_FACT);
+      for (const b of c.brands) {
+        if (!b.note) continue;
+        expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SHELF_FACT);
+        brandNotes++;
+      }
     }
+    expect(brandNotes).toBeGreaterThan(20);
   });
 
   it("no ODM or packaging company claims the shelf reads its revenue", () => {

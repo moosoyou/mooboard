@@ -55,8 +55,8 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
  * (and the Reference sentences built from them) were already on the board.
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
-  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and the names the matcher never matches" },
-  { on: "2026-10-12", what: "each channel note cut to the reason for its label, and Boosters' channel left unassessed" },
+  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and brand names the board never matches, by rule" },
+  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' channel left unassessed" },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -199,7 +199,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         note:
           "Launched 2024-09. The filings use the name two ways: the home-beauty-device brand (Allthera " +
           "Double Shot; device sales 0.8% of H1 2026 revenue) AND a higher-priced d'Alba line whose " +
-          "skincare SKUs carry a 'Signature' ingredient set — so it can title skincare listings as well as " +
+          "skincare SKUs carry a 'Signature' ingredient set — so it can name skincare products as well as " +
           "devices. KIPRIS class 03 'd'Alba Signature' in Korean (달바 시그니처), reg. 40-2460293, is held by " +
           "d'Alba Global (주식회사 달바글로벌).",
       },
@@ -429,9 +429,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // Covers the Viva Wave option window (~Oct–Nov 2026) and the Q3 report.
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
+    // "Its cosmetics volume runs through China, duty-free and Olive Young" was the
+    // claim baca908 struck from Amorepacific's note, and it is as stale here: its
+    // own driver card puts North America (12% of H1 2026 revenue) above China
+    // (10%). What the filings show instead: Beauty 49.1% of H1 2026 revenue (the
+    // revenue note), Korea 65.9% (the geographic table, duty-free included).
     channelNote:
-      "Its cosmetics volume runs through China, duty-free and Olive Young, and cosmetics is only part of its " +
-      "P&L; the Amazon shelf is the wrong lens for this ticker.",
+      "Cosmetics (Beauty) is about half of its revenue, beside household goods and beverages, and about " +
+      "two-thirds of its revenue is sold in Korea, duty-free included: its Amazon slots read a small part " +
+      "of the business, and the shelf is the wrong lens for this ticker.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -1164,7 +1170,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         confidence: "likely",
         note:
           "The cosmetics line only. The PDRN/PN injectable sold under the same name is a prescription " +
-          "device that does not appear on a consumer beauty ladder, so a shelf hit here is cosmetics.",
+          "device, outside consumer beauty, so a shelf hit here is cosmetics.",
       },
     ],
   },
@@ -1515,7 +1521,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         brand: "Erborian",
         confidence: "verified",
         from: "2012-07-01",
-        note: "Korean-inspired French house; charting 27 of 30 observed days in ES/FR at best rank #13.",
+        note: "Korean-inspired French house.",
       },
     ],
   },
@@ -1529,7 +1535,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so a shelf move is a large share of it.",
+    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so the shelf weighs more for it than for a large group.",
     source: "https://mizon.pfdbrand.com/about-us",
     revenueNote:
       "Small: whole-company revenue ₩27.3bn with ₩2.99bn OP. UNIT TRAP — several English summaries render " +
@@ -3375,14 +3381,13 @@ export const KBEAUTY_COMPANIES: Company[] = [
       { brand: "LAKA", brandKo: "라카", confidence: "unresolved", note: "Sold out of Goodai, completed Aug 2025; new owner not established" },
       {
         brand: "Dr.Melaxin", brandKo: "닥터멜락신", confidence: "unresolved",
-        note: "Found charting live at US #77 (Collagen Multi Balm Stick) during QA — parent not yet established",
+        note: "Parent not yet established.",
       },
       {
         brand: "MEDITHERAPY", brandKo: "메디테라피", confidence: "unresolved",
         note:
-          "Charts in the US top 100 (Retinal Skin Booster). Note: its name contains the substring " +
-          "'thera', which is exactly what produced a false 'Hera' match before word-boundary " +
-          "attribution — it is a REAL and distinct brand, not a parsing artefact.",
+          "Its name contains the substring 'thera', which is exactly what produced a false 'Hera' match " +
+          "before word-boundary attribution — it is a real and distinct brand, not a parsing artefact.",
       },
     ],
   },
