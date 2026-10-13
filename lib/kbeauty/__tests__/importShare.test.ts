@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { importFixtureRows } from "../fixtures/importFixture";
+import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
+import { CENSUS_NOTICE } from "../importRules";
 import {
+  IMPORT_FIXTURE_BANNER,
   IMPORT_MARKETS,
+  IMPORT_US_FIXTURE_BANNER,
   behindText,
   buildImportPayload,
   buildMarketView,
@@ -32,8 +36,27 @@ import { addMonths, periodRange } from "../tradePeriods";
 const payload = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
 const jp = payload.markets.find((m) => m.reporter === "JP")!;
 const eu = payload.markets.find((m) => m.reporter === "EU27")!;
+const us = payload.markets.find((m) => m.reporter === "US")!;
 const pct = (x: number) => Math.round(x * 1000) / 10;
 const year = (m: ImportMarketView, y: number) => m.years.find((p) => p.label === String(y))!;
+/** JSON with sorted keys, so a digest does not depend on the order fields were set in. */
+const canon = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(canon).join(",")}]`
+    : v && typeof v === "object"
+      ? `{${Object.keys(v)
+          .sort()
+          .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+          .join(",")}}`
+      : JSON.stringify(v);
+/** The first 10 hex digits of the SHA-256. */
+const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 10);
+type PlainGeo = Omit<NonNullable<ReturnType<typeof importChartLayout>>, "y">;
+/** A chart's geometry as JSON would carry it: without y(). */
+const plainGeo = (m: ImportMarketView, w: number): PlainGeo => {
+  const { y: _y, ...geo } = importChartLayout(m, w)!;
+  return JSON.parse(JSON.stringify(geo)) as PlainGeo;
+};
 
 describe("the plan's headlines, re-derived from the captured files", () => {
   it("Japan: 44.6% to Aug 2026, 43.3% a year earlier; France 23.1, China 8.0; 7.6% in 2015; 2020 France 29.5 vs Korea 28.8", () => {
@@ -104,16 +127,278 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(buildMarketView(JP, rows("2026-03"))!.text.readsAs).toContain("Largest in 2025 and in the latest 12 months (4th in 2024).");
   });
 
-  it("orders the markets as declared — Japan, then the EU-27 — and carries shares only, never a value or a Korean export figure", () => {
-    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+  it("orders the markets as declared — Japan, the EU-27, then the US — and carries shares only, never a value or a Korean export figure", () => {
+    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(payload.banner).toBe(IMPORT_FIXTURE_BANNER);
     expect(payload.banner).toMatch(/^Fixture/);
     const json = JSON.stringify(payload);
     expect(json).not.toMatch(/"value"|USD|\$|kcs|customs/i);
     for (const m of payload.markets) for (const p of [...m.years, m.latest]) expect(p.korea).toBeLessThan(1);
   });
 
-  it("stays well under the 20,000-row budget the SQL plans for", () => {
-    expect(importFixtureRows().length).toBeLessThan(20_000);
+  it("stays within the row budgets the SQL files plan for: Japan and the EU-27 under 20,000, the US about 14,300", () => {
+    const rows = importFixtureRows();
+    expect(rows.filter((r) => r.reporter !== "US").length).toBeLessThan(20_000);
+    expect(rows.filter((r) => r.reporter === "US")).toHaveLength(14_282);
+  });
+});
+
+describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () => {
+  it("27.1% to Aug 2026, 24.2% a year earlier; Canada 14.9, France 12.3; 24.8% and 1st in 2025; 5.5% and 6th in 2015", () => {
+    expect(us.latest.end).toBe("2026-08");
+    expect(pct(us.latest.korea)).toBe(27.1);
+    expect(us.prior!.end).toBe("2025-08");
+    expect(pct(us.prior!.korea)).toBe(24.2);
+    expect(us.others.map((o) => o.name)).toEqual(["Canada", "France"]);
+    expect(us.latest.others.map(pct)).toEqual([14.9, 12.3]);
+    // The plan's pre-check through Comtrade's copy of the US data: 24.8% and 1st in 2025, 5.5% and 6th in 2015.
+    expect([pct(year(us, 2025).korea), year(us, 2025).rank.n]).toEqual([24.8, 1]);
+    expect([pct(year(us, 2015).korea), year(us, 2015).rank.n]).toEqual([5.5, 6]);
+    expect(pct(year(us, 2010).korea)).toBe(1.9);
+  });
+
+  it("the US rank trail: 10th in 2010, 1st since 2024 and in the latest window — the origins ahead named, drawn or not", () => {
+    expect(us.years.map((y) => y.label)).toEqual(Array.from({ length: 16 }, (_, k) => String(2010 + k)));
+    expect(us.years.map((y) => y.rank.n)).toEqual([10, 9, 11, 11, 8, 6, 5, 5, 5, 5, 3, 3, 3, 2, 1, 1]);
+    expect(us.latest.rank).toEqual({ n: 1, joint: [], ahead: [] });
+    expect(year(us, 2014).rank.joint).toEqual(["Mexico"]);
+    expect(year(us, 2023).rank.ahead).toEqual(["France"]);
+    expect(year(us, 2020).rank.ahead).toEqual(["France", "Canada"]);
+    expect(year(us, 2016).rank.ahead).toEqual(["China", "France", "Canada", "Italy"]);
+  });
+
+  it("prints the US block's sentences exactly, with the Census Bureau's notice as its source line", () => {
+    expect(us.title).toBe("US · imports by country of origin, all origins");
+    expect(us.subLine).toBeNull();
+    expect(us.text.figure).toBe("27.1% of US make-up and skin-care imports · 12 months to Aug 2026");
+    expect(us.text.rank).toBe("1st of all origins");
+    expect(us.text.change).toBe("+2.9 pts of share on the 12 months to Aug 2025 (24.2%)");
+    expect(us.text.tone).toBe("up");
+    expect(us.text.readsAs).toEqual([
+      "Ahead of Canada (14.9%).",
+      "Largest every year since 2024 (2nd in 2023, behind France).",
+      "A rising share means imports from Korea grew faster, or fell less, than imports from all other origins combined.",
+    ]);
+    // Census figures, unaltered; the shares are Mooboard's arithmetic on them — the line says which is which.
+    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`);
+    expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
+  });
+
+  it("counts a US month only when its stored countries add up to its stored total — a month written in part never moves a share", () => {
+    const US = marketDecl("US");
+    const partial = censusFixtureRows().filter((r) => !(r.partner === "5800" && r.period === "2026-08"));
+    const v = buildMarketView(US, partial)!;
+    expect(v.newest).toBe("2026-07");
+    expect(v.latest.end).toBe("2026-07");
+    // The total alone, or countries without it, is no month either.
+    const noTotal = censusFixtureRows().filter((r) => !(r.partner === "-" && r.period === "2026-08"));
+    expect(buildMarketView(US, noTotal)!.latest.end).toBe("2026-07");
+  });
+
+  it("puts the US block after Japan's and the EU-27's, and only when its rows are there", () => {
+    const withoutUs = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "banked", provisioned: true });
+    expect(withoutUs.markets.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(withoutUs.banner).toBeUndefined();
+    const preview = buildImportPayload({ rows: importFixtureRows(), now: new Date(), source: "banked", provisioned: true, usFixture: true });
+    expect(preview.banner).toBe(IMPORT_US_FIXTURE_BANNER);
+    expect(preview.bannerNote).toMatch(/Japan and the EU-27 are the stored figures/);
+  });
+});
+
+describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
+  // Every field of both views, as main 6188b5c built them from the same captured files (written before the US was added).
+  const before = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
+
+  it("builds the same Japan and EU-27 views, field for field, as before the US was added", () => {
+    expect(before.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(JSON.parse(JSON.stringify(jp))).toEqual(before[0]);
+    expect(JSON.parse(JSON.stringify(eu))).toEqual(before[1]);
+    // No source line on either: only a source whose terms ask for one carries it.
+    expect("notice" in jp || "notice" in eu).toBe(false);
+  });
+
+  it("with or without the US rows beside them", () => {
+    const alone = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "fixture", provisioned: false });
+    expect(JSON.parse(JSON.stringify(alone.markets))).toEqual(before);
+  });
+
+  it("draws the same Japan and EU-27 charts, to the pixel, at every width checked — the US's wider first rank widens only its own margin", () => {
+    // main 6188b5c's importChartLayout on the same views (written before the US was added), without the y() function —
+    // at the chart widths of 320, 360, 375, 390 and 414px phones (288, 328, 343, 358, 382) and of wider cards.
+    const charts = JSON.parse(readImportFixture("chart-jp-eu-6188b5c.json")) as Record<string, unknown>;
+    expect(Object.keys(charts)).toHaveLength(18);
+    for (const m of [jp, eu]) {
+      for (const w of [288, 320, 328, 343, 358, 375, 382, 900, 1024]) {
+        const { y: _y, ...geo } = importChartLayout(m, w)!;
+        expect(JSON.parse(JSON.stringify(geo)), `${m.reporter} at ${w}px`).toEqual(charts[`${m.reporter}@${w}`]);
+      }
+    }
+    // The US's first rank is "10th": its margin grows so the row's "rank" key still starts inside the card.
+    expect(importChartLayout(jp, 343)!.padL).toBe(36);
+    expect(importChartLayout(us, 343)!.padL).toBeGreaterThan(36);
+  });
+
+  it("draws them as main 6188b5c did at every width from a 320px phone (a 288px chart) to 1440px — one digest per width", () => {
+    // main 6188b5c's importChartLayout on the same views, at every chart width from 288 to 1440px, without y(): the
+    // first 10 hex digits of the SHA-256 of its JSON with sorted keys, one per width.
+    const digests = JSON.parse(readImportFixture("chart-jp-eu-6188b5c-widths.json")) as { from: number; to: number } & Record<"JP" | "EU27", string>;
+    expect([digests.from, digests.to]).toEqual([288, 1440]);
+    for (const m of [jp, eu]) {
+      const want = digests[m.reporter as "JP" | "EU27"].split(" ");
+      expect(want).toHaveLength(digests.to - digests.from + 1);
+      for (let w = digests.from; w <= digests.to; w++) {
+        expect(digest(canon(plainGeo(m, w))), `${m.reporter} at ${w}px`).toBe(want[w - digests.from]);
+      }
+    }
+    // Narrower, on a phone under ~305px (a chart of 272px or less), Japan's rank row is digits where main printed
+    // ordinals — the 4px-to-the-bar rule below; and under ~290px (a chart of 257px or less) "Aug 26" is left out, where it
+    // would come within 4px of "2025"; the positions are main's. The EU-27's never changes.
+    expect(importChartLayout(jp, 272)!.rankLabels.map((l) => l.text)).toEqual(["3", "2", "1", "1"]);
+    expect(importChartLayout(jp, 273)!.rankLabels.map((l) => l.text)).toEqual(["3rd", "2nd", "1st", "1st"]);
+    expect(importChartLayout(jp, 258)!.windowLabel!.text).toBe("Aug 26");
+    expect(importChartLayout(jp, 257)!.windowLabel).toBeNull();
+    for (let w = 200; w <= 1440; w++) expect(importChartLayout(eu, w)!.windowLabel!.text, `EU-27 at ${w}px`).toBe("Jul 26");
+  });
+
+  it("on a bank cut back to any earlier month, builds main 6188b5c's views and draws its charts — except where main's labels touched, as named here", () => {
+    // Written from main 6188b5c's own buildMarketView and importChartLayout on the same captured files, cut back to each
+    // window end (Japan Dec 2015 → Aug 2026, the EU-27 Dec 2021 → Jul 2026), at chart widths 288–1440px in steps of 8.
+    // Per window end: the view's digest; the digest of main's layouts, width after width, wherever its labels kept 4px
+    // apart ("same"); and where they did not — the last year's rank within 4px of the bar, or the window's month within
+    // 4px of the last year's label: the first months after a December, when the window sits a few pixels right of the
+    // last year — main's layouts without what this branch changes there ("fixed"), and the widths, by what changes:
+    // the rank row in digits ("digits"), the window's rank and its bar left out because even digits would touch
+    // ("norank"), the window's month left out ("nomonth"). Every other field — every x, every path, every tick — is main's.
+    type Entry = { view: string; same: string; fixed?: string; digits?: string; norank?: string; nomonth?: string };
+    const sweep = JSON.parse(readImportFixture("chart-jp-eu-6188b5c-cutback.json")) as { from: number; to: number; step: number; markets: Record<"JP" | "EU27", Record<string, Entry>> };
+    expect([sweep.from, sweep.to, sweep.step]).toEqual([288, 1440, 8]);
+    const widths = (r?: string) =>
+      new Set(
+        (r ?? "")
+          .split(" ")
+          .filter(Boolean)
+          .flatMap((part) => {
+            const [a, b = a] = part.split("-").map(Number);
+            return Array.from({ length: (b - a) / 8 + 1 }, (_, k) => a + 8 * k);
+          }),
+      );
+    const strip = (g: PlainGeo, bar: boolean, axis: boolean) => ({
+      ...g,
+      ...(bar ? { rankLabels: g.rankLabels.map(({ text: _t, ...r }) => r), windowRank: null, rankKeyX: null } : {}),
+      ...(axis ? { windowLabel: null } : {}),
+    });
+    const changed: string[] = [];
+    for (const [rep, first, newest] of [["JP", "2015-12", "2026-08"], ["EU27", "2021-12", "2026-07"]] as const) {
+      const rows = importFixtureRows().filter((r) => r.reporter === rep);
+      const ends = periodRange(first, newest);
+      expect(Object.keys(sweep.markets[rep]), rep).toEqual(ends);
+      for (const end of ends) {
+        const e = sweep.markets[rep][end];
+        const v = buildMarketView(marketDecl(rep), rows.filter((r) => r.period <= end))!;
+        expect(digest(canon(JSON.parse(JSON.stringify(v)))), `${rep} to ${end}: the view`).toBe(e.view);
+        const [digits, norank, nomonth] = [widths(e.digits), widths(e.norank), widths(e.nomonth)];
+        const same: string[] = [];
+        const fixed: string[] = [];
+        for (let w = sweep.from; w <= sweep.to; w += sweep.step) {
+          const g = plainGeo(v, w);
+          const bar = digits.has(w) || norank.has(w);
+          const axis = nomonth.has(w);
+          if (!bar && !axis) {
+            same.push(canon(g));
+            continue;
+          }
+          fixed.push(canon(strip(g, bar, axis)));
+          if (digits.has(w)) expect([...g.rankLabels, g.windowRank!].every((l) => /^=?\d+$/.test(l.text)), `${rep} to ${end} at ${w}px`).toBe(true);
+          if (norank.has(w)) expect(g.windowRank, `${rep} to ${end} at ${w}px`).toBeNull();
+          if (axis) expect(g.windowLabel, `${rep} to ${end} at ${w}px`).toBeNull();
+        }
+        expect(digest(same.join("\n")), `${rep} to ${end}: as main`).toBe(e.same);
+        if (fixed.length) {
+          expect(digest(fixed.join("\n")), `${rep} to ${end}: as main, but for the labels that touched`).toBe(e.fixed);
+          changed.push(`${rep} ${end}`);
+        } else expect(e.fixed, `${rep} to ${end}`).toBeUndefined();
+      }
+    }
+    // What changes, and when: only windows ending Jan–Jul (Japan) and Jan–Feb (the EU-27), and never today's.
+    expect(new Set(changed.map((c) => c.slice(-2)))).toEqual(new Set(["01", "02", "03", "04", "05", "06", "07"]));
+    expect(changed.filter((c) => c.startsWith("EU27"))).toEqual(["EU27 2024-01", "EU27 2025-01", "EU27 2025-02", "EU27 2026-01", "EU27 2026-02"]);
+    expect(changed).not.toContain("JP 2026-08");
+    expect(changed).not.toContain("EU27 2026-07");
+    // The widest: Japan's 12 months to Jan 2026 — main drew "1st" over the bar and "Jan 26" over "2025" up to a desktop card.
+    expect(sweep.markets.JP["2026-01"]).toMatchObject({ digits: "496-1232", norank: "288-488", nomonth: "288-1112" });
+  });
+
+  it("keeps 4px between the last year's labels and the window's in every market, on a bank cut back to any month, at every width from 288px", () => {
+    const CHAR_W = 6.1;
+    const end = (l: { x: number; text: string }) => l.x + (l.text.length * CHAR_W) / 2;
+    const left: string[] = [];
+    for (const [rep, first, newest] of [["JP", "2015-12", "2026-08"], ["EU27", "2021-12", "2026-07"], ["US", "2010-12", "2026-08"]] as const) {
+      const rows = importFixtureRows().filter((r) => r.reporter === rep);
+      for (const to of periodRange(first, newest)) {
+        const v = buildMarketView(marketDecl(rep), rows.filter((r) => r.period <= to))!;
+        const isYear = to.endsWith("-12");
+        for (let w = 288; w <= 1440; w += 8) {
+          const g = importChartLayout(v, w)!;
+          const at = `${rep} to ${to} at ${w}px`;
+          const lastRank = g.rankLabels[g.rankLabels.length - 1];
+          const lastYear = g.yearLabels[g.yearLabels.length - 1];
+          if (g.windowRank) {
+            expect(g.windowRank.barX - end(lastRank), at).toBeGreaterThanOrEqual(4);
+            const short = !/[a-z]/.test(lastRank.text);
+            for (const l of [...g.rankLabels, g.windowRank]) expect(/[a-z]/.test(l.text), `${at}: ${l.text}`).toBe(!short);
+          } else if (!isYear) {
+            // Left out only where even the last year's rank in digits would come within 4px of where the bar would be:
+            // halfway between the latest window's dot and its end labels.
+            const barX = g.points[g.points.length - 1].x + 4;
+            expect(barX - (lastRank.x + (trailText(v.years[v.years.length - 1], true).length * CHAR_W) / 2), at).toBeLessThan(4);
+          }
+          if (g.windowLabel) expect(g.windowLabel.x - end(lastYear), at).toBeGreaterThanOrEqual(4);
+          else if (!isYear) left.push(`${rep} ${to.slice(5)}`);
+          if (isYear) expect([g.windowLabel, g.windowRank], at).toEqual([null, null]);
+        }
+      }
+    }
+    // The window's month is left out only in the first months after a December: Japan's and the EU-27's to June at most,
+    // and from July never at 288px or wider; the US's ~200 months, to September (at 288px).
+    const leftOut = (rep: string) => [...new Set(left.filter((l) => l.startsWith(`${rep} `)).map((l) => l.slice(-2)))].sort();
+    expect(leftOut("JP")).toEqual(["01", "02", "03", "04", "05", "06"]);
+    expect(leftOut("EU27")).toEqual(["01", "02"]);
+    expect(leftOut("US")).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
+    // The US's long axis: its January window has no month at any width to 1440px; its window to Aug 2026 loses "Aug 26"
+    // where it would sit within 4px of "2025" — phones of 320–352px (charts of 288–320px) — and keeps it from a 360px phone (328px).
+    const usJan = buildMarketView(marketDecl("US"), censusFixtureRows().filter((r) => r.period <= "2026-01"))!;
+    for (let w = 288; w <= 1440; w += 8) expect(importChartLayout(usJan, w)!.windowLabel, `US to Jan 2026 at ${w}px`).toBeNull();
+    for (const w of [288, 320]) expect(importChartLayout(us, w)!.windowLabel, `US at ${w}px`).toBeNull();
+    expect(importChartLayout(us, 328)!.windowLabel!.text).toBe("Aug 26");
+    // Its rank stays, in digits: "1" clears the bar where "1st" would not.
+    expect(importChartLayout(us, 288)!.windowRank!.text).toBe("1");
+  });
+
+  it("keeps the last year's rank clear of the bar before the latest window's rank, at every width — digits when ordinals would touch it", () => {
+    // The bar is a thin stroke at barX, centred in a 6.1px box; a label ends at x + half its width.
+    const CHAR_W = 6.1;
+    const end = (l: { x: number; text: string }) => l.x + (l.text.length * CHAR_W) / 2;
+    for (const m of [jp, eu, us]) {
+      for (let w = 240; w <= 1200; w++) {
+        const geo = importChartLayout(m, w)!;
+        const last = geo.rankLabels[geo.rankLabels.length - 1];
+        // The same 4px as between two ranks, to the stroke.
+        expect(geo.windowRank!.barX - end(last), `${m.reporter} at ${w}px`).toBeGreaterThanOrEqual(4);
+        // One form for the whole row, the window's rank included.
+        const short = !/[a-z]/.test(last.text);
+        for (const l of [...geo.rankLabels, geo.windowRank!]) expect(/[a-z]/.test(l.text), `${m.reporter} at ${w}px: ${l.text}`).toBe(!short);
+      }
+    }
+    // A 320px phone (a 288px chart): the US's ~200 months squeeze Dec 2025 to Aug 2026 into a few pixels, and "1st|1st"
+    // touched; the row is digits, at least 2px clear of the bar's box. Japan's, a 4px stroke gap on ordinals, is unchanged.
+    const us288 = importChartLayout(us, 288)!;
+    expect(us288.rankLabels.map((l) => l.text)).toEqual(["11", "5", "3", "1"]);
+    expect(us288.windowRank!.text).toBe("1");
+    expect(us288.windowRank!.barX - CHAR_W / 2 - end(us288.rankLabels[us288.rankLabels.length - 1])).toBeGreaterThanOrEqual(2);
+    expect(importChartLayout(jp, 288)!.rankLabels.map((l) => l.text)).toEqual(["3rd", "2nd", "1st", "1st"]);
+    // From a 390px phone (358px chart) up, the US's ordinals fit beside the bar.
+    expect(importChartLayout(us, 343)!.windowRank!.text).toBe("1");
+    expect(importChartLayout(us, 358)!.rankLabels.map((l) => l.text)).toEqual(["10th", "11th", "5th", "5th", "3rd", "1st"]);
   });
 });
 
@@ -372,7 +657,7 @@ describe("the chart", () => {
 
   for (const w of [343, 320, 900]) {
     it(`lays out at ${w}px with no label touching another`, () => {
-      for (const m of [jp, eu]) {
+      for (const m of [jp, eu, us]) {
         const geo = importChartLayout(m, w)!;
         const width = (s: string) => s.length * 6.1;
         const row = (ls: { x: number; text: string }[]) => {
@@ -385,8 +670,13 @@ describe("the chart", () => {
         expect(geo.windowRank!.x).toBeGreaterThan(geo.windowRank!.barX);
         expect(geo.windowRank!.x + width(geo.windowRank!.text)).toBeLessThanOrEqual(w + 1);
         const lastYear = geo.yearLabels[geo.yearLabels.length - 1];
-        expect(geo.windowLabel!.x).toBeGreaterThanOrEqual(lastYear.x + width(lastYear.text) / 2);
-        expect(geo.windowLabel!.x + width(geo.windowLabel!.text)).toBeLessThanOrEqual(w + 1);
+        if (geo.windowLabel) {
+          expect(geo.windowLabel.x - (lastYear.x + width(lastYear.text) / 2)).toBeGreaterThanOrEqual(4);
+          expect(geo.windowLabel.x + width(geo.windowLabel.text)).toBeLessThanOrEqual(w + 1);
+        } else {
+          // Left out where it would come within 4px of "2025": only the US's, on a phone under 360px.
+          expect([m.reporter, w]).toEqual(["US", 320]);
+        }
         // The row's "rank" key ends before the first label starts, and starts inside the card.
         expect(geo.rankKeyX).toBeLessThanOrEqual(geo.rankLabels[0].x - width(geo.rankLabels[0].text) / 2);
         expect(geo.rankKeyX - 4 * 5.5).toBeGreaterThanOrEqual(0);
@@ -429,7 +719,13 @@ describe("the chart", () => {
     expect(importChartLayout(jp, 343)!.yearLabels.map((l) => l.text)).toEqual(["2015", "2017", "2019", "2021", "2023", "2025"]);
     expect(trail(jp, 343)).toBe("3rd 3rd 2nd 1st 1st 1st | 1st");
     expect(trail(eu, 343)).toBe("5th 5th 5th 4th 1st | 1st");
-    // Digits only where even the labelled years' ordinals would touch.
+    // The US's sixteen years: every one at 900px (a printed tie in 2014 marked "="), every third on a phone.
+    expect(trail(us, 900)).toBe("10th 9th 11th 11th =8th 6th 5th 5th 5th 5th 3rd 3rd 3rd 2nd 1st 1st | 1st");
+    expect(importChartLayout(us, 343)!.yearLabels.map((l) => l.text)).toEqual(["2010", "2013", "2016", "2019", "2022", "2025"]);
+    // At 343px the eight months after Dec 2025 are 9px wide: "1st" would end within 4px of the bar, so the row is digits; at 358px it fits.
+    expect(trail(us, 343)).toBe("10 11 5 5 3 1 | 1");
+    expect(trail(us, 358)).toBe("10th 11th 5th 5th 3rd 1st | 1st");
+    // Digits only where even the labelled years' ordinals would touch — each other, or the bar.
     expect(trailText(jp.latest, true)).toBe("1");
     expect(importChartLayout(jp, 900)!.windowLabel!.text).toBe("Aug 26");
   });
@@ -491,11 +787,13 @@ describe("the chart", () => {
     expect(readout(jp, year(jp, 2015))).toBe("2015 · Korea 7.6% (3rd, behind France and the US) · France 33.3% · China 7.2%");
     expect(readout(eu, year(eu, 2021))).toBe("2021 · Korea 6.9% (5th, behind the US, the UK, Switzerland and China) · China 13.6% · US 27.8%");
     expect(readout(eu, eu.latest)).toBe("12 months to Jul 2026 · Korea 25.1% (1st) · China 20.3% · US 16.9%");
+    expect(readout(us, year(us, 2010))).toBe("2010 · Korea 1.9% (10th, behind 9 origins, led by Canada) · Canada 20.8% · France 18.0%");
+    expect(readout(us, us.latest)).toBe("12 months to Aug 2026 · Korea 27.1% (1st) · Canada 14.9% · France 12.3%");
   });
 
   it("keeps room for the longest readout, so hovering never moves the chart", () => {
     // The sizers are every readout a hover can show — the EU's 2021 clause names four origins and wraps where the latest window's does not.
-    for (const m of [jp, eu]) expect(readouts(m)).toEqual(importChartLayout(m, 1024)!.points.map((p) => readout(m, p.point)));
+    for (const m of [jp, eu, us]) expect(readouts(m)).toEqual(importChartLayout(m, 1024)!.points.map((p) => readout(m, p.point)));
     expect(Math.max(...readouts(eu).map((r) => r.length))).toBeGreaterThan(readout(eu, eu.latest).length + 20);
     // They sit, invisible, in the live readout's own grid cell: the reserved height is the tallest readout at the current width
     // (measured by the browser at 320–1440px), never a fixed number of lines.
@@ -516,6 +814,7 @@ describe("the chart", () => {
   it("names each chart by the importer's own imports, as its figure line does", () => {
     expect(chartLabel(jp)).toBe("Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months");
     expect(chartLabel(eu)).toBe("Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months");
+    expect(chartLabel(us)).toBe("Korea's share of US make-up and skin-care imports by calendar year, and the latest 12 months");
   });
 
   it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {
@@ -525,11 +824,13 @@ describe("the chart", () => {
     expect(othersKey(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1 })))!)).toBeNull();
   });
 
-  it("declares both markets with their first like-for-like month", () => {
+  it("declares the three markets with their first like-for-like month", () => {
     expect(IMPORT_MARKETS.map((m) => [m.reporter, m.from])).toEqual([
       ["JP", "2015-01"],
       ["EU27", "2021-01"],
+      ["US", "2010-01"],
     ]);
+    expect(firstWholeYear(marketDecl("US"), 0)).toBe(2010);
     expect(addMonths("2021-01", -1)).toBe("2020-12");
   });
 });

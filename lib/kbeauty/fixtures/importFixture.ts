@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { parseComextCsv, parseEstatCsv } from "../importSource";
+import { parseCensusJson, parseComextCsv, parseEstatCsv } from "../importSource";
 import type { ImportObs } from "../importShare";
 
 /**
@@ -34,9 +34,25 @@ import type { ImportObs } from "../importShare";
  *  · estat-list-2026.articles.html / estat-list-2015.articles.html — the
  *    Section V-VII entries of e-Stat's file listing for 2026 (read 2026-10-07,
  *    no month parameter) and 2015 (2026-10-06), for the listing parser.
+ *  · census-YYYY-3304.json.gz, 2010-2026 — the Census Bureau API's answer to
+ *    importSource.censusUrl(YYYY, key) — get=CTY_CODE,CTY_NAME,GEN_CIF_MO,
+ *    I_COMMODITY=3304, COMM_LVL=HS4, SUMMARY_LVL=DET,
+ *    time=from YYYY-01 to YYYY-12, key=REDACTED — whole, as served, read
+ *    2026-10-12 (2026: Jan-Aug published). The key is in the URL only, never
+ *    in an answer: none of these files carries it (checked byte for byte).
+ *    19,293 rows; every month's countries add up to its total to the dollar.
+ *    sha256 of the answers:
+ *      2010 a1dcb359…750d50ef  2011 c7b44fb0…23b87d8d  2012 add2a806…3b2e8174  2013 c015abee…1579eb2e
+ *      2014 eaad1a9d…822c7f1e  2015 a9ea87e5…2ce21223  2016 aee94ca1…cf321466  2017 8dcc8699…3392617c
+ *      2018 5a962213…2907f379  2019 391693d1…ce15aa25  2020 25d8713b…fa178233  2021 9eab9af0…923e6501
+ *      2022 cb4aa566…6d863506  2023 57d04a33…ce59ce00  2024 a7a4d251…cfbee59c  2025 1cf097a6…551d7111
+ *      2026 5863922a…c790bd63
  *
  * Reuse: e-Stat under the Government of Japan Standard Terms of Use (2.0);
- * Eurostat © European Union, reuse authorised with acknowledgement.
+ * Eurostat © European Union, reuse authorised with acknowledgement; the
+ * Census Bureau's data are public, used under its API terms — "This product
+ * uses the Census Bureau Data API but is not endorsed or certified by the
+ * Census Bureau."
  */
 
 export const IMPORT_FIXTURE_DIR = path.join("lib", "kbeauty", "__tests__", "fixtures", "imports");
@@ -50,8 +66,21 @@ export function readImportFixture(name: string, root = process.cwd()): string {
 
 export const estatFixtureName = (year: number) => `estat-${year}-section6.trim.csv.gz`;
 export const COMEXT_FIXTURE = "comext-ds045409-eu27-3304.csv.gz";
+export const CENSUS_FIXTURE_YEARS = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026] as const;
+export const censusFixtureName = (year: number) => `census-${year}-3304.json.gz`;
 
-/** Every fixture file through the REAL parsers, as the bank would hold it. Throws if a parser refuses one. */
+/** The US answers through the REAL parser, as the bank would hold them. Throws if the parser refuses one. */
+export function censusFixtureRows(root = process.cwd()): ImportObs[] {
+  const rows: ImportObs[] = [];
+  for (const y of CENSUS_FIXTURE_YEARS) {
+    const parsed = parseCensusJson(readImportFixture(censusFixtureName(y), root), y);
+    if (!parsed.ok) throw new Error(`census fixture ${y}: ${parsed.reason}`);
+    for (const c of parsed.cells) rows.push({ reporter: "US", ...c });
+  }
+  return rows;
+}
+
+/** Every fixture file through the REAL parsers, as the bank would hold it — Japan, the EU-27, then the US. Throws if a parser refuses one. */
 export function importFixtureRows(root = process.cwd()): ImportObs[] {
   const rows: ImportObs[] = [];
   for (const y of IMPORT_FIXTURE_YEARS) {
@@ -62,6 +91,7 @@ export function importFixtureRows(root = process.cwd()): ImportObs[] {
   const eu = parseComextCsv(readImportFixture(COMEXT_FIXTURE, root));
   if (!eu.ok) throw new Error(`comext fixture: ${eu.reason}`);
   for (const c of eu.cells) rows.push({ reporter: "EU27", ...c });
+  rows.push(...censusFixtureRows(root));
   return rows;
 }
 
@@ -72,4 +102,20 @@ export function importFixtureRows(root = process.cwd()): ImportObs[] {
  */
 export function importsFixtureEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.KB_IMPORTS_FIXTURE === "1" && env.NODE_ENV !== "production" && env.VERCEL_ENV !== "production";
+}
+
+/**
+ * Whether /api/kbeauty/imports may add the captured US answers to the stored
+ * Japan and EU-27 rows while the store holds no US row — the preview that lets
+ * the US block be checked in a local production build (`next start`) before
+ * scripts/kbeauty-imports-us.sql and the US backfill have run, under its own
+ * banner. KB_IMPORTS_US_FIXTURE=1 AND not on Vercel: Vercel sets VERCEL=1 in
+ * every deployment, preview and production, at build and at run time, so no
+ * environment variable there can put it on a public page. VERCEL_ENV and
+ * VERCEL_URL are checked too, so one system variable missing is not enough to
+ * let it through; and the flag is kept out of Vercel's project environment.
+ * Once a US row is stored the route ignores the flag.
+ */
+export function importsUsFixtureEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.KB_IMPORTS_US_FIXTURE === "1" && !env.VERCEL && !env.VERCEL_ENV && !env.VERCEL_URL;
 }
