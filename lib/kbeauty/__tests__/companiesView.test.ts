@@ -601,7 +601,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     const cosmax = driverById("cosmax")!;
     const parent = cosmax.lines.find((l) => l.id === "parent")!;
     expect(Math.round((parent.current / cosmax.total.current) * 100)).toBe(64);
-    expect(rows("cosmax").region!.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(64% of H1 2026 revenue, 65% of H1 2025\)$/);
+    expect(rows("cosmax").region!.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(after eliminations: 64% of H1 2026 revenue, 65% of H1 2025\)$/);
     expect(rows("kolmar-korea").region!.text).toMatch(/^Largest disclosed line: Korea parent 47% of H1 2026 revenue before eliminations /);
     let checked = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -631,9 +631,9 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     // revenue" and the table's "Korea entity · 65% of H1 2025 revenue": two H1 2025 compared shares, 10pp apart.
     // Then "compared 56% (65% of H1 2025 revenue)": a before-eliminations share beside an after-eliminations one,
     // so coverage seemed to fall 9pp. The bracket now gives both periods on the identity's basis (64%, 65%).
-    expect(rows("cosmax").region!.text).toContain(" · compared 56% (64% of H1 2026 revenue, 65% of H1 2025)");
+    expect(rows("cosmax").region!.text).toContain(" · compared 56% (after eliminations: 64% of H1 2026 revenue, 65% of H1 2025)");
     // Kolmar Korea's line table reads the parent 44% → 49%; the bracket says the same, not "47% (44% …)".
-    expect(rows("kolmar-korea").region!.text).toMatch(/ · compared \d+% \(49% of H1 2026 revenue, 44% of H1 2025\)$/);
+    expect(rows("kolmar-korea").region!.text).toMatch(/ · compared \d+% \(after eliminations: 49% of H1 2026 revenue, 44% of H1 2025\)$/);
     expect(companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold.readsAs!.limit).toContain("Covers 65% of H1 2025 revenue.");
     let elims = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -646,7 +646,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
       if (d.lines.some((l) => l.current < 0)) {
         // The line's own shares are before eliminations; the bracket gives both periods on the identity's basis, in its words.
         const now = Math.round(fold.mix.coverage.current * 100);
-        expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(${now}% of ${d.current.label} revenue, ${covers}% of ${d.prior.label}\\)$`));
+        expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(after eliminations: ${now}% of ${d.current.label} revenue, ${covers}% of ${d.prior.label}\\)$`));
         expect(r.title, d.companyId).toContain(`in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations`);
         elims++;
       } else {
@@ -669,7 +669,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(rows("silicon2").region!.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98% · compared 72% (H1 2025 67%)");
     // d'Alba's Canada (₩8.8bn) is the same case: 72%, beside 70% compared.
     // Its shares are before eliminations, so the bracket gives both periods on the identity's basis ("Covers 59% of H1 2025 revenue").
-    expect(rows("dalba-global").region!.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(70% of H1 2026 revenue, 59% of H1 2025\)$/);
+    expect(rows("dalba-global").region!.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(after eliminations: 70% of H1 2026 revenue, 59% of H1 2025\)$/);
   });
 
   it("never prints an export-linked share below the compared share for a company whose lines are regions", () => {

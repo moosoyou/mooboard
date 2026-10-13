@@ -722,10 +722,12 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine | null
  * read "H1 2025 55%" beside Cosmax's "Covers 65% of H1 2025 revenue" — two
  * H1 2025 compared shares on one card. Where the line's own shares are before
  * eliminations, the bracket gives BOTH periods on the identity's basis, in its
- * own words ("64% of H1 2026 revenue, 65% of H1 2025"): Cosmax's "compared 56%
- * (65% of H1 2025 revenue)" set a before-eliminations share beside an
- * after-eliminations one, so coverage seemed to fall 9pp when it fell 1pp —
- * and Kolmar Korea's line table read 44% → 49% beside it.
+ * own words, and names that basis on its face ("after eliminations: 64% of H1
+ * 2026 revenue, 65% of H1 2025"): Cosmax's "compared 56% (65% of H1 2025
+ * revenue)" set a before-eliminations share beside an after-eliminations one,
+ * so coverage seemed to fall 9pp when it fell 1pp — and Kolmar Korea's line
+ * table read 44% → 49% beside it. With the basis only in the tooltip, two
+ * H1 2026 compared shares (56%, 64%) stood side by side unexplained.
  */
 export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine | null {
   if (d.regionalSplit === "not_disclosed") return null;
@@ -762,7 +764,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
             comparedPrior == null
               ? ""
               : elim.length
-                ? ` (${pct0(mix!.coverage.current)} of ${d.current.label} revenue, ${pct0(comparedPrior)} of ${d.prior.label})`
+                ? ` (after eliminations: ${pct0(mix!.coverage.current)} of ${d.current.label} revenue, ${pct0(comparedPrior)} of ${d.prior.label})`
                 : ` (${d.prior.label} ${pct0(comparedPrior)})`
           }`,
         ]
