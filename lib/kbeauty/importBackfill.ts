@@ -56,6 +56,19 @@ export function overlayImportRows(banked: ImportObs[], planned: ImportObsRow[]):
   return [...merged.values()];
 }
 
+/**
+ * Whether the backfill exits 1: a store error, or a source in error, changed
+ * in layout or refused — or the US stopped by the store with a key set
+ * (scripts/kbeauty-imports-us.sql not run): nothing of it was stored. Without
+ * a key the US is only skipped, with no call (the script says so before the
+ * run, and `--only us` without one exits 1 before it), so a run that banks
+ * Japan and the EU-27 succeeds. A dry run never fails on set-up.
+ */
+export function importBackfillFailed(summary: ImportRefreshSummary, o: { dry: boolean; censusKey?: string }): boolean {
+  const usRefusedByStore = (s: ImportRefreshSummary["sources"][number]) => s.status === "not_configured" && !o.dry && Boolean(o.censusKey);
+  return Boolean(summary.storeError) || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || usRefusedByStore(s));
+}
+
 export async function runImportBackfill(o: {
   run: ImportBackfillRun;
   /** The tables exist (importTablesReady). With dry and no tables, the run compares with an empty bank. */

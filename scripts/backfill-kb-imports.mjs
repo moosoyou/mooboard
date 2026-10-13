@@ -25,6 +25,8 @@
  * Before that SQL the store's checks refuse a US row: the run stops at its
  * first write, reports the US "not_configured" with the SQL to run, writes
  * nothing (Japan's and the EU-27's rows are never touched) and exits 1.
+ * Without CENSUS_API_KEY a plain run skips the US (not_configured, no call)
+ * and exits 0 when Japan and the EU-27 succeed; `--only us` exits 1 at once.
  * `--only us --dry` works today: it reads every year from the Census API,
  * writes nothing, and prints the US headline as the bank would give it.
  *
@@ -217,9 +219,8 @@ async function main() {
   } catch (e) {
     console.log(`(headlines skipped: ${e.message})`);
   }
-  // A source asked for but not set up (the US before its SQL) is a failed backfill too: nothing of it was stored.
-  const failed = summary.storeError || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || (s.status === "not_configured" && !args.dry));
-  process.exit(failed ? 1 : 0);
+  // The US with a key but refused by the store (before its SQL) fails the run; without a key it was only skipped.
+  process.exit(m.backfill.importBackfillFailed(summary, { dry: args.dry, censusKey }) ? 1 : 0);
 }
 
 main().catch((e) => {

@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { COMEXT_FIXTURE, censusFixtureName, readImportFixture } from "../fixtures/importFixture";
-import { overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
-import type { FetchAnswer, ImportObsRow, ImportRunRow, ImportStore } from "../importRefresh";
+import { importBackfillFailed, overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
 import { censusUrl, comextUrl } from "../importSource";
 
@@ -117,12 +117,31 @@ describe("runImportBackfill", () => {
     expect(nokey.closing).toBe("DRY RUN — nothing was written. 0 rows differ from the bank and would be written (US 0). US not set up: CENSUS_API_KEY is not set — no call made.");
   });
 
+  it("exits 1 when the US is refused by the store with a key set, not when a plain run without a key skips it", () => {
+    const KEY = "0123456789abcdef0123456789abcdef01234567";
+    const summary = (...statuses: [string, string][]) =>
+      ({ sources: statuses.map(([source, status]) => ({ source, status })) }) as unknown as ImportRefreshSummary;
+    const jpEuOk: [string, string][] = [["estat", "ok"], ["comext", "up_to_date"]];
+    // No key: the US skipped, no call made — Japan and the EU-27 banked, so the run succeeds.
+    expect(importBackfillFailed(summary(...jpEuOk, ["census", "not_configured"]), { dry: false })).toBe(false);
+    // A key, but the store refused the US rows (scripts/kbeauty-imports-us.sql not run): nothing of it stored.
+    expect(importBackfillFailed(summary(...jpEuOk, ["census", "not_configured"]), { dry: false, censusKey: KEY })).toBe(true);
+    // A dry run never fails on set-up.
+    expect(importBackfillFailed(summary(...jpEuOk, ["census", "not_configured"]), { dry: true, censusKey: KEY })).toBe(false);
+    // Lasting answers and errors fail it, key or not.
+    for (const bad of ["error", "layout_changed", "refused"]) expect(importBackfillFailed(summary(...jpEuOk, ["census", bad]), { dry: false }), bad).toBe(true);
+    expect(importBackfillFailed({ ...summary(...jpEuOk), storeError: "boom" } as ImportRefreshSummary, { dry: true })).toBe(true);
+    expect(importBackfillFailed(summary(...jpEuOk, ["census", "throttled"]), { dry: false, censusKey: KEY })).toBe(false);
+  });
+
   it("the script runs through this module, so --dry reaches the refresh", () => {
     const script = fs.readFileSync(path.resolve(__dirname, "../../../scripts/backfill-kb-imports.mjs"), "utf8");
     expect(script).toContain('load("lib/kbeauty/importBackfill.ts")');
     expect(script).toMatch(/runImportBackfill\(\{\s*run: \{\s*dry: args\.dry,/);
     // No second way in: the script never calls the refresh itself.
     expect(script).not.toMatch(/runImportRefresh\(/);
+    // Its exit code is this module's rule (importBackfillFailed), not a second one.
+    expect(script).toContain("process.exit(m.backfill.importBackfillFailed(summary, { dry: args.dry, censusKey }) ? 1 : 0);");
     // One command loads the US once its SQL has run, documented in the header; the key goes to the run, never to the console.
     expect(script).toContain("npm run backfill:kb-imports -- --only us      the US, 2010 → this year");
     expect(script).toContain("scripts/kbeauty-imports-us.sql");
