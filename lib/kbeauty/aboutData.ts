@@ -160,7 +160,10 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     // A split exporters took years to move to is compared only once the earlier window starts on the settled line (settledFrom).
     const settled = settledFrom(split.period);
     const first = addMonths(settled, BREADTH_WINDOW - 1 + 12);
-    const change = settled > split.period ? `a change spanning it, or one whose earlier window starts before ${monthLabel(settled)}, while exporters were still moving to the new line,` : "a change spanning it";
+    const change =
+      settled > split.period
+        ? `a change whose window reaches it and whose earlier window starts before ${monthLabel(settled)}, while exporters were still moving to the new line,`
+        : "a change spanning it";
     out.push(
       `${lineOf(split.to)?.titleEn ?? split.to} got a customs line of its own in ${monthLabel(split.period)} (out of ${split.from}): ${change} is not compared for ${listJoin(buckets)}, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}.`,
     );
