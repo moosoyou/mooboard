@@ -412,11 +412,13 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // 9999.95 line, the dates and the HS 3304 checks: importRules.IMPORT_FIRST_MONTH.
       "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.",
       // De minimis (Section 321) parcels were not in Census trade data before
-      // the exemption ended (NBER w32607); the low-value estimate rose after
-      // each date (China's from $413–443mn a month in Jan–Apr 2025 to
-      // $657–910mn in May–Aug 2025), while HS 3304 did not step up — so the
-      // change across the cutoff is stated, and the cutoff is named here.
-      "The US did not record duty-free parcels of $800 or less at all before 29 Aug 2025 (2 May 2025 for China and Hong Kong). Since then it does; the rise shows in the Census Bureau's low-value estimate, outside every product, and HS 3304 shows no step at either date.",
+      // the exemption ended (NBER w32607). Only the dates and HS 3304's checks
+      // are stated: no Census statement says where the parcels are recorded
+      // since, and the low-value estimate is no clear witness — China's rose
+      // from May 2025, the other countries' only modestly, Korea's not until
+      // Dec 2025 (figures: importRules.IMPORT_FIRST_MONTH). HS 3304 did not
+      // step up, so the change across the cutoff is stated, and the cutoff named.
+      "The US did not record duty-free parcels of $800 or less before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at either date.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
     ],
     leavesOut: [
