@@ -19,6 +19,7 @@ import {
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
   navFade,
+  navScrollBy,
   parseMaintFlag,
   visibleTabs,
   type BoardTab,
@@ -198,16 +199,14 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // At 375px the strip scrolls, and a tab opened from an Overview tile link
   // (Companies, the last) can be the active one while sitting off-screen.
   // Scroll the STRIP only — not scrollIntoView, which would also move the
-  // page vertically when the header is out of view.
+  // page vertically when the header is out of view — and clear of the fades
+  // (navScrollBy), so the active tab is never the one fading out.
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = navRef.current;
     const btn = nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!nav || !btn) return;
-    const n = nav.getBoundingClientRect();
-    const b = btn.getBoundingClientRect();
-    if (b.left < n.left) nav.scrollLeft -= n.left - b.left;
-    else if (b.right > n.right) nav.scrollLeft += b.right - n.right;
+    nav.scrollLeft += navScrollBy(nav.getBoundingClientRect(), btn.getBoundingClientRect());
   }, [tab]);
 
   // Which ends of the strip have more tabs past them, for the fade that says

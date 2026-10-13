@@ -16,6 +16,7 @@ import {
   LATEST_PAIR_VIEWS,
   MAINT_PARAM,
   navFade,
+  navScrollBy,
   parseMaintFlag,
   resolveTab,
   SHELF_VIEWS,
@@ -197,6 +198,19 @@ describe("the tab strip's scroll cue", () => {
     expect(navFade({ left: true, right: true })!.WebkitMaskImage).toBe("linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 28px), transparent 100%)");
     const src = read("components/kbeauty/KBeautyBoard.tsx");
     expect(src).toMatch(/<nav ref=\{navRef\} aria-label="K-Beauty tabs" className="[^"]*overflow-x-auto" style=\{navFade\(navEdges\)\}>/);
+  });
+
+  it("scrolls the active tab clear of both fades, so it is never the one fading out", () => {
+    // 320px: a 195px strip at x 12–207; Exports at 157–231 before any scroll. It
+    // used to stop at its right edge (scrolled 24), its last letters under the
+    // end's 28px fade; now it clears the fade, and Companies' first letters show under it.
+    const strip = { left: 12, right: 207 };
+    expect(navScrollBy(strip, { left: 157, right: 231 })).toBe(52);
+    // Overview, scrolled past on the left: back to clear of the start's 20px fade (the browser stops at 0).
+    expect(navScrollBy(strip, { left: -40, right: 19 })).toBe(-72);
+    // A tab already clear of both fades stays put.
+    expect(navScrollBy(strip, { left: 60, right: 120 })).toBe(0);
+    expect(read("components/kbeauty/KBeautyBoard.tsx")).toMatch(/nav\.scrollLeft \+= navScrollBy\(nav\.getBoundingClientRect\(\), btn\.getBoundingClientRect\(\)\);/);
   });
 });
 

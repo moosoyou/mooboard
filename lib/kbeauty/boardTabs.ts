@@ -233,6 +233,9 @@ export function parseMaintFlag(search: string): boolean {
   }
 }
 
+/** The strip's fades, in px: at its start once scrolled, and at its end while more tabs lie past it. */
+export const NAV_FADE = { left: 20, right: 28 } as const;
+
 /**
  * The tab strip's scroll cue (KBeautyBoard): an end with more tabs past it
  * fades out over a tab's first letters — at 390px "Companies" sat clipped to
@@ -241,6 +244,19 @@ export function parseMaintFlag(search: string): boolean {
  */
 export function navFade(edges: { left: boolean; right: boolean }): { maskImage: string; WebkitMaskImage: string } | undefined {
   if (!edges.left && !edges.right) return undefined;
-  const g = `linear-gradient(to right, ${edges.left ? "transparent 0, #000 20px" : "#000 0"}, ${edges.right ? "#000 calc(100% - 28px), transparent 100%" : "#000 100%"})`;
+  const g = `linear-gradient(to right, ${edges.left ? `transparent 0, #000 ${NAV_FADE.left}px` : "#000 0"}, ${edges.right ? `#000 calc(100% - ${NAV_FADE.right}px), transparent 100%` : "#000 100%"})`;
   return { maskImage: g, WebkitMaskImage: g };
+}
+
+/**
+ * How far to scroll the strip (px, + to the right) so the active tab sits
+ * clear of both fades, not under one — at 320px the active "Exports" was
+ * scrolled just into the strip and its last letters faded, while the next
+ * tab showed nothing. The browser clamps the scroll at either end, where that
+ * end does not fade. `strip` and `tab` are their client rects.
+ */
+export function navScrollBy(strip: { left: number; right: number }, tab: { left: number; right: number }): number {
+  if (tab.left < strip.left + NAV_FADE.left) return tab.left - (strip.left + NAV_FADE.left);
+  if (tab.right > strip.right - NAV_FADE.right) return tab.right - (strip.right - NAV_FADE.right);
+  return 0;
 }
