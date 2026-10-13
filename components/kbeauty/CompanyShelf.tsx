@@ -200,7 +200,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <LaneLabel l={l} />
             </div>
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-text-faint">Share of K slots</dt>
+                <dt className="text-text-faint">Share of K-brand slots</dt>
                 <dd className="num text-text">
                   {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {l.meanSlots.toFixed(1)} a day</span>}
                 </dd>
