@@ -111,9 +111,11 @@ export function importsFixtureEnabled(env: Record<string, string | undefined> = 
  * scripts/kbeauty-imports-us.sql and the US backfill have run, under its own
  * banner. KB_IMPORTS_US_FIXTURE=1 AND not on Vercel: Vercel sets VERCEL=1 in
  * every deployment, preview and production, at build and at run time, so no
- * environment variable there can put it on a public page. Once a US row is
- * stored the route ignores the flag.
+ * environment variable there can put it on a public page. VERCEL_ENV and
+ * VERCEL_URL are checked too, so one system variable missing is not enough to
+ * let it through; and the flag is kept out of Vercel's project environment.
+ * Once a US row is stored the route ignores the flag.
  */
 export function importsUsFixtureEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.KB_IMPORTS_US_FIXTURE === "1" && !env.VERCEL && !env.VERCEL_ENV;
+  return env.KB_IMPORTS_US_FIXTURE === "1" && !env.VERCEL && !env.VERCEL_ENV && !env.VERCEL_URL;
 }

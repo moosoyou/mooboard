@@ -300,8 +300,8 @@ function Method() {
             data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves: yen against yen, euros against
             euros, dollars against dollars.
           </p>
-          {/* The Census Bureau's required notice, on a line of its own, word for word. */}
-          <p>{CENSUS_NOTICE}</p>
+          {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
+          <p className="text-text-dim">{CENSUS_NOTICE}</p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two
             windows are like for like: Japan from Jan 2015, the EU-27 from Jan 2021 (the first month after the Brexit transition), the US from Jan 2010, and never across

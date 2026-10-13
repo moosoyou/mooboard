@@ -586,7 +586,7 @@ describe("About the data", () => {
     expect(read("components/kbeauty/ReferenceDrawer.tsx")).toContain(`{s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}`);
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
     expect(panel).toContain("data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves");
-    expect(panel).toMatch(/dollars against dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p>\{CENSUS_NOTICE\}<\/p>/);
+    expect(panel).toMatch(/dollars against dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="text-text-dim">\{CENSUS_NOTICE\}<\/p>/);
     // The block's source line is printed whenever a market carries one (the US), in the dim tone, never the faint one.
     expect(panel).toContain(`{m.notice && <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">{m.notice}</p>}`);
     // Never a word that reads as endorsement, outside the notice that disclaims it.

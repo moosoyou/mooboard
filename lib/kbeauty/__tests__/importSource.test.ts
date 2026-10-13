@@ -359,7 +359,7 @@ describe("the fixture gate", () => {
   it("allows the US preview with KB_IMPORTS_US_FIXTURE=1 in a local build, and never on Vercel", () => {
     expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "production" })).toBe(true);
     expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "development" })).toBe(true);
-    for (const v of [{ VERCEL: "1" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production" }, { VERCEL: "1", VERCEL_ENV: "development" }]) {
+    for (const v of [{ VERCEL: "1" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production" }, { VERCEL: "1", VERCEL_ENV: "development" }, { VERCEL_URL: "mooboard-abc123.vercel.app" }]) {
       expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "1", NODE_ENV: "production", ...v }), JSON.stringify(v)).toBe(false);
     }
     expect(importsUsFixtureEnabled({ NODE_ENV: "production" })).toBe(false);
