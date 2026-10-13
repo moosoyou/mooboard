@@ -661,7 +661,7 @@ function Method({
             {from === periodYear(LONG_RUN_FROM)
               ? `One unbroken run of complete years from ${monthLabel(LONG_RUN_FROM)}, the earliest every basis can start on one definition`
               : `One unbroken run of complete years, from ${from} among the months the board stores, and never before ${monthLabel(LONG_RUN_FROM)}`}
-            : the skin-washing line 3401300000 was created that month (HS2002), from part of 3402.20, a heading outside the basket, so before it the All cosmetics and MFDS totals are
+            : the skin-washing line 3401300000 was created that month (HS2002), from part of subheading 3402.20, outside the basket, so before it the All cosmetics and MFDS totals are
             a different basket and nothing is drawn across the change.
             {from === periodYear(LONG_RUN_FROM) && data.facts.skinWashFirst ? ` Its first export record is ${monthLabel(data.facts.skinWashFirst)}.` : ""} The API itself reaches
             back to Jan 1995; HS 3304 alone could start there, but every basis starts together, on one span.

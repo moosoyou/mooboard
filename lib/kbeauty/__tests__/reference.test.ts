@@ -461,7 +461,7 @@ describe("About the data", () => {
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
     // A split names every basis' bucket that holds one side of it, each once. "ex3402.20" is said in words, and
     // the 2002 split names no breadth gap: the breadth count starts in Nov 2017, so no view could show one.
-    expect(all).toContain("got a customs line of its own in Jan 2002 (from part of 3402.20, a heading outside the basket): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS).");
+    expect(all).toContain("got a customs line of its own in Jan 2002 (from part of subheading 3402.20, outside the basket): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS).");
     expect(all).toContain("got a customs line of its own in Oct 2019 (from 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Nov 2020.");
     expect(all).not.toMatch(/\bex3402|no month from Jan 2002/);
     expect(all).toContain("one unbroken run of complete calendar years");
@@ -842,7 +842,8 @@ describe("About the data — the audit's wording", () => {
   it("gives the reader a reason for each import market left out, not plumbing", () => {
     const out = entry("imports").leavesOut;
     expect(out).toContain("The United States: not collected yet.");
-    expect(out).toContain("Taiwan and ASEAN: not collected yet.");
+    // "Yet" for the United States alone: its collection is planned; none is for Taiwan or ASEAN.
+    expect(out).toContain("Taiwan and ASEAN: not collected.");
     // Whether a source needs a key is the project's choice, not a reason a reader can use.
     expect(out.join(" ")).not.toMatch(/API key|compliant automated|keyless/);
   });

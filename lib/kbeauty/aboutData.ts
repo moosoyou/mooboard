@@ -145,8 +145,8 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
       ...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.includes(split.from) !== b.codes.includes(split.to)).map((b) => b.label))),
     ];
     const first = addMonths(split.period, BREADTH_WINDOW - 1 + 12);
-    // "ex3402.20 (outside the basket)" is customs shorthand for PART of a heading: said in words.
-    const source = split.from.replace(/^ex(\S+) \((.*)\)$/, "part of $1, a heading $2");
+    // "ex3402.20 (outside the basket)" is customs shorthand for PART of a subheading (six digits; a heading is four): said in words.
+    const source = split.from.replace(/^ex(\S+) \((.*)\)$/, "part of subheading $1, $2");
     // The breadth count reaches back only to its first 3-month YoY on the stored months: a gap before that is on no view.
     const breadth = first > BREADTH_FROM ? `, and their breadth count has no month from ${monthLabel(split.period)} to ${monthLabel(addMonths(first, -1))}` : "";
     out.push(
@@ -358,7 +358,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       ...EXPORT_GUARDRAILS,
       "No seasonal adjustment; a month moved by Seollal or Chuseok is flagged (calendar-shifted).",
-      `The long run never starts before ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a heading outside the basket: before it the totals on the All cosmetics and Ministry of Food and Drug Safety (MFDS) bases are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
+      `The long run never starts before ${monthLabel(LONG_RUN_FROM)}, the month the skin-washing line 3401300000 was created from part of a subheading outside the basket: before it the totals on the All cosmetics and Ministry of Food and Drug Safety (MFDS) bases are a different basket, so nothing is drawn across the change. The API itself reaches back to Jan 1995.`,
       // Checked 2026-10-09 against the published yearly totals (kept out of the
       // repo, never displayed): the Korea Cosmetic Association's 2001–2019
       // tables list 28–30 lines with none of the board's four soap lines, and
@@ -413,7 +413,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
       "Hong Kong: a re-export hub.",
       "China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.",
-      "Taiwan and ASEAN: not collected yet.",
+      "Taiwan and ASEAN: not collected.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
     ],
