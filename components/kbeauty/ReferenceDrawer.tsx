@@ -450,9 +450,10 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
             UNIVERSE_CHANGES.map((x) => ` ${x.on}: ${x.what}.`).join("")
           }
         >
-          {totals.companies} companies · {totals.brands} brands · full review {UNIVERSE_REVIEWED_ON} ·{" "}
-          {UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}
-          {lastChange && <> · last change {lastChange.on}</>}
+          {/* Each dated part keeps its date on one line: at 390px "last change 2026-10-12" broke inside the date. */}
+          {totals.companies} companies · {totals.brands} brands · <span className="whitespace-nowrap">full review {UNIVERSE_REVIEWED_ON}</span> ·{" "}
+          <span className="whitespace-nowrap">{UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}</span>
+          {lastChange && <> · <span className="whitespace-nowrap">last change {lastChange.on}</span></>}
         </p>
         <label className="mt-2 block">
           <span className="sr-only">Search companies, brands and tickers</span>

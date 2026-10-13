@@ -809,7 +809,10 @@ describe("the map's dates name every change", () => {
     // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
-    expect(drawer).toMatch(/\{lastChange && <> · last change \{lastChange\.on\}<\/>\}/);
+    expect(drawer).toMatch(/\{lastChange && <> · <span className="whitespace-nowrap">last change \{lastChange\.on\}<\/span><\/>\}/);
+    // A date never breaks across lines: each dated part of the header is one unbreakable span.
+    expect(drawer).toContain('<span className="whitespace-nowrap">full review {UNIVERSE_REVIEWED_ON}</span>');
+    expect(drawer).toMatch(/<span className="whitespace-nowrap">\{UNIVERSE_REVERIFIED\.reread \+ UNIVERSE_REVERIFIED\.spotChecked\} rows updated \{UNIVERSE_REVERIFIED\.on\}<\/span>/);
     expect(drawer).toMatch(/UNIVERSE_CHANGES\.map\(\(x\) => ` \$\{x\.on\}: \$\{x\.what\}\.`\)/);
   });
 });
