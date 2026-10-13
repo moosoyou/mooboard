@@ -135,7 +135,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them and the untitled-slot means differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
@@ -321,15 +321,29 @@ export function exportsCellText(row: CrossRow): { text: string; title: string } 
  * the newest export month — so a match of directions is a match of
  * directions, and the sentence says so without claiming the windows are
  * separate.
+ *
+ * Each market's windows end on ITS newest read day (overview.shelfChange):
+ * "the 7 days to 13 Oct" stood over a United Kingdom row read to 12 Oct with
+ * no date of its own. The date is the newest across the markets, and a market
+ * read to an earlier day prints its own beside its figure (crossShelfDate).
  */
 export function clocksText(exportsPeriod: Period | null, shelfLatest: string | null): string {
   const ex = exportsPeriod
     ? `Exports are monthly: the three months to ${monthLabel(exportsPeriod)} against the same three a year earlier, published about 15 days after each month ends.`
     : "Exports are monthly, published about 15 days after each month ends.";
   const sh = shelfLatest
-    ? ` The shelf is daily: the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(shelfLatest)} against the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(addDays(shelfLatest, -SHELF_LOOKBACK_DAYS))}.`
+    ? ` The shelf is daily: the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(shelfLatest)} against the ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(addDays(shelfLatest, -SHELF_LOOKBACK_DAYS))}; a market whose newest read is earlier is read to that day, printed beside its figure.`
     : " The shelf is daily, read as 7-day means 30 days apart.";
   return `${ex}${sh} The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.`;
+}
+
+/**
+ * A cross-check shelf cell's own date — "to 12 Oct" — where the market's
+ * windows end on a day before the newest read across the markets; null where
+ * they end on it (the footnote's date).
+ */
+export function crossShelfDate(date: string, shelfLatest: string | null): string | null {
+  return shelfLatest && date !== shelfLatest ? `to ${dayMonthLabel(date)}` : null;
 }
 
 // ─── What changed since you last looked ─────────────────────────────────────

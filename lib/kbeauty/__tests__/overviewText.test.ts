@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EquityIndexResult } from "../equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
@@ -20,6 +22,7 @@ import {
   brandsChangeLines,
   brandsText,
   clocksText,
+  crossShelfDate,
   companiesChangeLines,
   companiesText,
   crossReadText,
@@ -285,6 +288,8 @@ describe("the Shelf tile's sentence", () => {
     expect(BARE_TOLERANCE).toBe(2.5);
     expect(SHELF_RULE).toContain(`Shown where each window has at least ${WINDOW_OK_DAYS} days read`);
     expect(SHELF_RULE).toContain(`differ by less than ${BARE_TOLERANCE}`);
+    // The gate in the Reference's own words (aboutData's Amazon limit), not a second phrasing of it.
+    expect(SHELF_RULE).toContain(`the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`);
     expect(SHELF_RULE).not.toMatch(/withheld|amber/i);
   });
 });
@@ -418,11 +423,21 @@ describe("the cross-check's words", () => {
 
   it("states the two clocks, with or without the dates", () => {
     expect(clocksText("2026-08", "2026-10-01")).toBe(
-      'Exports are monthly: the three months to Aug 2026 against the same three a year earlier, published about 15 days after each month ends. The shelf is daily: the 7 days to 1 Oct against the 7 days to 1 Sep. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
+      'Exports are monthly: the three months to Aug 2026 against the same three a year earlier, published about 15 days after each month ends. The shelf is daily: the 7 days to 1 Oct against the 7 days to 1 Sep; a market whose newest read is earlier is read to that day, printed beside its figure. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
     );
     expect(clocksText(null, null)).toBe(
       'Exports are monthly, published about 15 days after each month ends. The shelf is daily, read as 7-day means 30 days apart. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
     );
+  });
+
+  it("dates a market read to an earlier day than the footnote's, beside its figure", () => {
+    // Live 13 Oct: the footnote read "the 7 days to 13 Oct" over a United Kingdom row read to 12 Oct.
+    expect(crossShelfDate("2026-10-12", "2026-10-13")).toBe("to 12 Oct");
+    expect(crossShelfDate("2026-10-13", "2026-10-13")).toBeNull();
+    expect(crossShelfDate("2026-10-12", null)).toBeNull();
+    const panel = fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/OverviewPanel.tsx"), "utf8");
+    expect(panel.match(/<ShelfCells r=\{r\} latest=\{shelfLatest\} \/>/g)).toHaveLength(2);
+    expect(panel).toContain("const own = crossShelfDate(c.date, latest);");
   });
 
   it("states the agreement rule with its flat bands, says rows need both sides, and refuses a score", () => {

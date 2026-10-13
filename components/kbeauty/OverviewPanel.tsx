@@ -38,6 +38,7 @@ import {
   brandsChangeLines,
   brandsText,
   clocksText,
+  crossShelfDate,
   companiesChangeLines,
   companiesText,
   crossReadText,
@@ -952,7 +953,7 @@ function CrossCheck({
                     <ExportsCell r={r} />
                   </td>
                   <td className="py-1.5 pr-3">
-                    <ShelfCells r={r} />
+                    <ShelfCells r={r} latest={shelfLatest} />
                   </td>
                   <td className="py-1.5 pr-3">
                     <BrandsCells r={r} />
@@ -980,7 +981,7 @@ function CrossCheck({
                   </dd>
                   <dt className="text-micro uppercase tracking-wider text-text-faint">Amazon, 30-day</dt>
                   <dd>
-                    <ShelfCells r={r} />
+                    <ShelfCells r={r} latest={shelfLatest} />
                   </dd>
                   <dt className="text-micro uppercase tracking-wider text-text-faint">Brands</dt>
                   <dd>
@@ -1015,15 +1016,20 @@ function ExportsCell({ r }: { r: CrossRow }) {
   );
 }
 
-function ShelfCells({ r }: { r: CrossRow }) {
+/** Each market's 30-day change; a market read to an earlier day than the footnote's prints its own (crossShelfDate). */
+function ShelfCells({ r, latest }: { r: CrossRow; latest: string | null }) {
   return (
     <span className="flex flex-wrap gap-x-3">
-      {r.shelf.map((c) => (
-        <span key={c.market}>
-          {r.shelf.length > 1 && <span className="whitespace-nowrap text-text-dim">{c.label} </span>}
-          <span className={`num ${MOVEMENT_TONE[c.direction].text}`}>{slots(c.delta)}</span>
-        </span>
-      ))}
+      {r.shelf.map((c) => {
+        const own = crossShelfDate(c.date, latest);
+        return (
+          <span key={c.market}>
+            {r.shelf.length > 1 && <span className="whitespace-nowrap text-text-dim">{c.label} </span>}
+            <span className={`num ${MOVEMENT_TONE[c.direction].text}`}>{slots(c.delta)}</span>
+            {own && <span className="num whitespace-nowrap text-micro text-text-faint"> · {own}</span>}
+          </span>
+        );
+      })}
     </span>
   );
 }
