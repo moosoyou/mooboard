@@ -781,7 +781,8 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       // What ends a run.
       "a month with no YoY, or touching one of the two entries to China, ends it — is named from 12 months",
       // Named by its letter, and pointed to where it is described — never "lettered in Korea Customs exports", which reads as Korea Customs' mark.
-      "An entry inside Rest of world (lettered c; see Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter.",
+      // A window it skips none of can be a benchmark the line names: that month carries the letter too.
+      "An entry inside Rest of world (lettered c; see Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter, and so does a month the line names whose window holds it (\"last this high in\", \"below its peak\", \"back to\").",
       // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
       "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {

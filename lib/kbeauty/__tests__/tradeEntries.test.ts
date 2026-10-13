@@ -206,16 +206,41 @@ describe("where the letter goes", () => {
 
   it("on the record line: the World 12-month total and 3-month YoY that hold it — no window skipped for it", () => {
     const r = { end: "2026-08" };
-    expect(recordMarks(r, p.entries, "WORLD")).toEqual({ level: ["c"], growth: ["c"] });
-    expect(recordMarks(r, p.entries, "ROW")).toEqual({ level: ["c"], growth: ["c"] });
-    expect(recordMarks(r, p.entries, "US")).toEqual({ level: [], growth: [] });
+    const on = [{ letter: "c", period: "2026-08" }];
+    expect(recordMarks(r, p.entries, "WORLD")).toEqual({ level: ["c"], growth: ["c"], on });
+    expect(recordMarks(r, p.entries, "ROW")).toEqual({ level: ["c"], growth: ["c"], on });
+    expect(recordMarks(r, p.entries, "US")).toEqual({ level: [], growth: [], on: [] });
     // A year on: the 12 months to Jul 2027 still hold it; the 3-month YoYs to Aug–Oct 2027 hold it in their year-earlier window.
-    expect(recordMarks({ end: "2027-07" }, p.entries, "WORLD")).toEqual({ level: ["c"], growth: [] });
-    expect(recordMarks({ end: "2027-08" }, p.entries, "WORLD")).toEqual({ level: [], growth: ["c"] });
-    expect(recordMarks({ end: "2027-10" }, p.entries, "WORLD")).toEqual({ level: [], growth: ["c"] });
-    expect(recordMarks({ end: "2027-11" }, p.entries, "WORLD")).toEqual({ level: [], growth: [] });
+    expect(recordMarks({ end: "2027-07" }, p.entries, "WORLD")).toEqual({ level: ["c"], growth: [], on });
+    expect(recordMarks({ end: "2027-08" }, p.entries, "WORLD")).toEqual({ level: [], growth: ["c"], on });
+    expect(recordMarks({ end: "2027-10" }, p.entries, "WORLD")).toEqual({ level: [], growth: ["c"], on });
+    expect(recordMarks({ end: "2027-11" }, p.entries, "WORLD")).toEqual({ level: [], growth: [], on });
     expect(levelClause({ value: 13.71e9, record: true, rankedFrom: null, since: null, peak: null }, ["c"])).toBe("12-month total $13.71bn[c], a record");
     expect(growthClause({ pct: 0.433, rank: null } as never, { months: 39, from: "2023-06" }, ["c"])).toBe("3-month YoY[c] above zero for 39 months in a row");
+  });
+
+  it("on the record line a year on: a window it names as a benchmark carries the letter when it holds the entry", () => {
+    // Readings to Sep 2027 and later: the reading's own windows are past the entry, a named one is not.
+    const on = recordMarks({ end: "2027-12" }, p.entries, "WORLD").on;
+    const level = (since: string | null, peak: string | null, rankedFrom: string | null = null) =>
+      levelClause({ value: 1.5e9, record: rankedFrom != null, rankedFrom, since, peak: peak ? { period: peak, value: 2e9, below: 0.25 } : null }, [], on);
+    expect(level("2026-08", null)).toBe("12-month total $1.50bn, last this high in Aug 2026[c]");
+    expect(level("2027-07", null)).toBe("12-month total $1.50bn, last this high in Jul 2027[c]");
+    expect(level("2027-08", null)).toBe("12-month total $1.50bn, last this high in Aug 2027");
+    expect(level("2026-07", null)).toBe("12-month total $1.50bn, last this high in Jul 2026");
+    expect(level(null, "2027-07")).toBe("12-month total $1.50bn, 25% below its Jul 2027 peak[c]");
+    expect(level(null, "2025-11")).toBe("12-month total $1.50bn, 25% below its Nov 2025 peak");
+    expect(level(null, null, "2026-12")).toBe("12-month total $1.50bn, a record back to Dec 2026[c]");
+    // A 3-month YoY names a window holding it in either of its windows: Jun–Aug 2026, or Aug–Oct 2027 against a year earlier.
+    const growth = (since: string) => growthClause({ pct: 0.2, rank: { kind: "high", since, rankedFrom: null } }, null, [], on);
+    expect(growth("2026-08")).toBe("3-month YoY +20.0%, last this high in Aug 2026[c]");
+    expect(growth("2027-10")).toBe("3-month YoY +20.0%, last this high in Oct 2027[c]");
+    expect(growth("2026-11")).toBe("3-month YoY +20.0%, last this high in Nov 2026");
+    // Restated, or a destination it does not land on: the same words, no letter.
+    expect(levelClause({ value: 1.5e9, record: false, rankedFrom: null, since: "2026-08", peak: null }, [], recordMarks({ end: "2027-12" }, p.entries, "US").on)).toBe(
+      "12-month total $1.50bn, last this high in Aug 2026",
+    );
+    expect(levelClause({ value: 1.5e9, record: false, rankedFrom: null, since: "2026-08", peak: null })).toBe("12-month total $1.50bn, last this high in Aug 2026");
   });
 
   it("the payload's figures are the stored ones: the entry stays in every sum", () => {
