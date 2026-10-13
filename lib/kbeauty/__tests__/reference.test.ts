@@ -604,12 +604,15 @@ describe("About the data", () => {
     expect(panel.replace(/\s+/g, " ")).toContain(threshold.replace(/'/g, "’"));
     // De minimis: the 12 months to Aug 2025 end at the cutoff and those to Aug 2026 lie wholly after it, so the view and
     // the Reference name it, and what HS 3304 shows at each date (importRules.IMPORT_FIRST_MONTH has the checks) — no
-    // claim about where the parcels are recorded since, which no Census statement makes.
+    // claim about where the parcels are recorded since, which no Census statement makes. The limit itself rose from $200
+    // to $800 on 10 Mar 2016, inside the run from Jan 2010, so that date is named too, with the same check. "US trade
+    // statistics did not include", not "the US did not record": what is left out is the statistics' scope, not customs'.
     const deMinimis =
-      "The US did not record duty-free parcels of $800 or less before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at either date.";
+      "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.";
+    expect(read("lib/kbeauty/importRules.ts")).toMatch(/10 Mar 2016, checked on the captured answers: HS 3304's total/);
     expect(imports.limits[imports.limits.indexOf(threshold) + 1]).toBe(deMinimis);
     expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimis}`.replace(/'/g, "’"));
-    for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not record[^.;]* at all/i);
+    for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not (record|include)[^.;]* at all|The US did not record|at either date/i);
     expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
     expect(panel).toContain("the US from Jan 2010, and never across");
     expect(panel).toContain("Why only Japan, the EU-27 and the US → Reference");

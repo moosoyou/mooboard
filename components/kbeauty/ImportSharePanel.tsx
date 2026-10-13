@@ -316,8 +316,9 @@ function Method() {
           <p>
             <b className="font-medium text-text-dim">Threshold</b> Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code),
             such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total. The US records goods by product for shipments over $2,000
-            and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total. The US did not record
-            duty-free parcels of $800 or less before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at either date.
+            and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total. US trade statistics did
+            not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong);
+            HS 3304 shows no step at any of these dates.
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The

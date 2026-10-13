@@ -17,17 +17,30 @@ import type { Period } from "./tradePeriods";
  *
  * The US from the first month the Census Bureau's API carries (Jan 2010), with
  * no break declared: HS 3304's five six-digit lines are the same in every HS
- * edition since, and the end of the duty-free de minimis exemption (parcels
- * of $800 or less; 2 May 2025 for China and Hong Kong, 29 Aug 2025 for every
- * other country) shows no step in this series. Such parcels were not in
- * Census trade data before (NBER w32607); no Census statement found says
- * where they are recorded since, so the view states the dates and HS 3304's
- * checks only. Checked on the 2026-10-12 answers: China's HS 3304 imports ran
+ * edition since, and neither change in the duty-free de minimis limit shows
+ * a step in this series. Such parcels were not in Census trade data (NBER
+ * w32607): those of $200 or less until 10 Mar 2016, when TFTEA s. 901 raised
+ * the limit to $800 (CBP Dec. 16-13), so parcels of $200–$800 left the data
+ * then; and those of $800 or less until the exemption ended (2 May 2025 for
+ * China and Hong Kong, 29 Aug 2025 for every other country). No Census
+ * statement found says where they are recorded since, so the view states the
+ * dates and HS 3304's checks only.
+ *
+ * 10 Mar 2016, checked on the captured answers: HS 3304's total ran $327mn,
+ * $363mn, $335mn, $347mn and $372mn a month in Jan–May 2016 (−0.9% on a year
+ * earlier in Mar, +26.4% in Feb, +12.0% in Apr, +17.6% in May); Korea's
+ * $21.9mn, $22.4mn, $24.9mn, $24.9mn and $26.0mn (+21.4% on a year earlier in
+ * Mar, +40.4% in Apr, +33.6% in May) — no step down. The low-value estimate
+ * (9999.95, below; the API's answer of 2026-10-13) was flat: all countries'
+ * $1.28–1.54bn a month through 2015–2016 ($1.44bn in Mar 2016, $1.54bn in
+ * Mar 2015), Korea's $22–29mn but for Jul 2015's $41mn.
+ *
+ * 2025, checked on the 2026-10-12 answers: China's HS 3304 imports ran
  * −45% on a year earlier in May 2025; Korea's −18%, +22%, −6% and −5% in
  * Sep–Dec 2025, the total −12%, −1%, −11% and −13%. So the change between
  * the 12 months to Aug 2025 (ending at the 29 Aug 2025 cutoff; China's last
  * four after its own) and to Aug 2026 (wholly after it) is stated, with the
- * cutoff named in the view's Threshold line and the Reference.
+ * dates named in the view's Threshold line and the Reference.
  *
  * What is inside the series: the Census Bureau fully compiles imports on
  * shipments over $2,000 ($250 for certain quota items); smaller ones it
