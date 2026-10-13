@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
@@ -217,6 +218,35 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
     // The US's first rank is "10th": its margin grows so the row's "rank" key still starts inside the card.
     expect(importChartLayout(jp, 343)!.padL).toBe(36);
     expect(importChartLayout(us, 343)!.padL).toBeGreaterThan(36);
+  });
+
+  it("draws them as main 6188b5c did at every width from a 320px phone (a 288px chart) to 1440px — one digest per width", () => {
+    // main 6188b5c's importChartLayout on the same views, at every chart width from 288 to 1440px, without y(): the
+    // first 10 hex digits of the SHA-256 of its JSON with sorted keys, one per width.
+    const digests = JSON.parse(readImportFixture("chart-jp-eu-6188b5c-widths.json")) as { from: number; to: number } & Record<"JP" | "EU27", string>;
+    expect([digests.from, digests.to]).toEqual([288, 1440]);
+    const canon = (v: unknown): string =>
+      Array.isArray(v)
+        ? `[${v.map(canon).join(",")}]`
+        : v && typeof v === "object"
+          ? `{${Object.keys(v)
+              .sort()
+              .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+              .join(",")}}`
+          : JSON.stringify(v);
+    for (const m of [jp, eu]) {
+      const want = digests[m.reporter as "JP" | "EU27"].split(" ");
+      expect(want).toHaveLength(digests.to - digests.from + 1);
+      for (let w = digests.from; w <= digests.to; w++) {
+        const { y: _y, ...geo } = importChartLayout(m, w)!;
+        const got = createHash("sha256").update(canon(JSON.parse(JSON.stringify(geo)))).digest("hex").slice(0, 10);
+        expect(got, `${m.reporter} at ${w}px`).toBe(want[w - digests.from]);
+      }
+    }
+    // Narrower, on a phone under ~305px (a chart of 272px or less), Japan's rank row is digits where main printed
+    // ordinals — the 4px-to-the-bar rule below; the positions are main's. The EU-27's never changes.
+    expect(importChartLayout(jp, 272)!.rankLabels.map((l) => l.text)).toEqual(["3", "2", "1", "1"]);
+    expect(importChartLayout(jp, 273)!.rankLabels.map((l) => l.text)).toEqual(["3rd", "2nd", "1st", "1st"]);
   });
 
   it("keeps the last year's rank clear of the bar before the latest window's rank, at every width — digits when ordinals would touch it", () => {
