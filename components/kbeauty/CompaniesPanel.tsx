@@ -296,12 +296,12 @@ function Legend({ data }: { data: CompaniesPayload }) {
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-micro text-text-faint">
       <span>
         <i className="mr-1 inline-block h-0.5 w-3 bg-text align-middle" />
-        stock <i className="mx-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />
+        stock <i className="mx-1 inline-block w-3 border-t border-dashed border-faint-mark align-middle" />
         its index, both 100 on {data.prices.spark ? niceDate(data.prices.spark.from) : "the 1Y start"}
       </span>
       <span>
         <i className="mr-1 inline-block size-2.5 align-middle" style={{ background: "color-mix(in srgb, var(--text) 60%, transparent)" }} />
-        compared <i className="ml-1.5 mr-1 inline-block size-2.5 border border-text-faint align-middle" />
+        compared <i className="ml-1.5 mr-1 inline-block size-2.5 border border-faint-mark align-middle" />
         not compared (domestic, overseas plants, no export region)
       </span>
       <span>
@@ -505,7 +505,7 @@ function Spark({ e, dates, w = 112, h = 34 }: { e: CompanyEntry; dates: string[]
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="block shrink-0 overflow-visible" role="img" aria-label={label}>
       <title>{label}</title>
       <line x1={0} x2={w} y1={geo.y100} y2={geo.y100} stroke="var(--chart-grid)" strokeWidth={1} />
-      {geo.index && <path d={geo.index} fill="none" className="stroke-text-faint" strokeWidth={1} strokeDasharray="2.5 2" />}
+      {geo.index && <path d={geo.index} fill="none" className="stroke-faint-mark" strokeWidth={1} strokeDasharray="2.5 2" />}
       <path d={geo.stock} fill="none" className="stroke-text" strokeWidth={1.3} strokeLinejoin="round" />
       {geo.end.stockY != null && <circle cx={geo.end.x} cy={geo.end.stockY} r={1.8} className="fill-text" />}
     </svg>
@@ -549,7 +549,7 @@ function MixBarView({ bar, compact = false }: { bar: MixBarModel; compact?: bool
         {bar.segments.map((s) => (
           <span
             key={s.id}
-            className={`h-full shrink-0 ${s.compared ? "" : "border border-text-faint"}`}
+            className={`h-full shrink-0 ${s.compared ? "" : "border border-faint-mark"}`}
             style={{
               width: `${s.share * 100}%`,
               ...(s.opacity != null ? { background: `color-mix(in srgb, var(--text) ${Math.round(s.opacity * 100)}%, transparent)` } : {}),

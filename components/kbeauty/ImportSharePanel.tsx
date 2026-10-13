@@ -175,7 +175,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                 key={k}
                 d={d}
                 fill="none"
-                className={k === 0 ? "stroke-text-dim" : "stroke-text-faint"}
+                className={k === 0 ? "stroke-text-dim" : "stroke-faint-mark"}
                 strokeWidth={1.5}
                 strokeDasharray={k === 0 ? undefined : OTHER_DASH}
                 strokeLinejoin="round"
@@ -188,7 +188,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               .map((p) => (
                 <g key={p.point.label}>
                   {p.point.others.map((v, k) => (
-                    <circle key={k} cx={p.x} cy={geo.y(v)} r={1.75} className={k === 0 ? "fill-text-dim" : "fill-text-faint"} />
+                    <circle key={k} cx={p.x} cy={geo.y(v)} r={1.75} className={k === 0 ? "fill-text-dim" : "fill-faint-mark"} />
                   ))}
                   <circle cx={p.x} cy={geo.y(p.point.korea)} r={2.25} className="fill-text" />
                 </g>
@@ -199,7 +199,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               .map((p) => (
                 <g key={p.point.label}>
                   {p.point === m.latest &&
-                    p.point.others.map((v, k) => <circle key={k} cx={p.x} cy={geo.y(v)} r={2.75} className={`fill-panel ${k === 0 ? "stroke-text-dim" : "stroke-text-faint"}`} strokeWidth={1.25} />)}
+                    p.point.others.map((v, k) => <circle key={k} cx={p.x} cy={geo.y(v)} r={2.75} className={`fill-panel ${k === 0 ? "stroke-text-dim" : "stroke-faint-mark"}`} strokeWidth={1.25} />)}
                   <circle cx={p.x} cy={geo.y(p.point.korea)} r={3.75} className="fill-panel stroke-text" strokeWidth={1.75} />
                 </g>
               ))}
@@ -210,7 +210,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
                 x2={l.swatchX + l.swatchW}
                 y1={l.y}
                 y2={l.y}
-                className={l.tone === "korea" ? "stroke-text" : l.tone === "a" ? "stroke-text-dim" : "stroke-text-faint"}
+                className={l.tone === "korea" ? "stroke-text" : l.tone === "a" ? "stroke-text-dim" : "stroke-faint-mark"}
                 strokeWidth={l.tone === "korea" ? 2 : 1.5}
                 strokeDasharray={l.tone === "b" ? OTHER_DASH : undefined}
               />
@@ -276,7 +276,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-dim">
           <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
             <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
-            {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-faint" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
+            {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-faint-mark" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
           </svg>
           <span>{othersKey(m)}</span>
         </p>

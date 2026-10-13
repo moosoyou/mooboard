@@ -486,7 +486,7 @@ function BarRow({ s, ghost, x, tw, ticks }: { s: ContributionSlot; ghost: number
         {tw > 0 && (
             <svg width={tw} height={H} className="block overflow-visible" role="img" aria-label={title}>
               {ticks.map((t) => (t === 0 ? null : <line key={t} x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="var(--chart-grid)" strokeWidth={1} />))}
-              <line x1={x(0)} x2={x(0)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} />
+              <line x1={x(0)} x2={x(0)} y1={0} y2={H} className="stroke-faint-mark" strokeWidth={1} />
               <Bar from={x(0)} to={x(pp)} y={H / 2 - 5} h={10} cls={TONE_FILL[tone]} />
               {ghost != null && <line x1={x(ghost)} x2={x(ghost)} y1={H / 2 - 7} y2={H / 2 + 7} className="stroke-text-dim" strokeWidth={1.5} />}
               <text

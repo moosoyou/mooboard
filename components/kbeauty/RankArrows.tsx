@@ -280,7 +280,7 @@ export function RankArrows({
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
             <span className="flex items-center gap-1">
-              <span aria-hidden className="inline-block size-1.5 rounded-full border border-text-faint bg-bg" />
+              <span aria-hidden className="inline-block size-1.5 rounded-full border border-faint-mark bg-bg" />
               where it was
             </span>
             <span className="flex items-center gap-1">
@@ -407,7 +407,7 @@ function ArrowTrack({ move }: { move: Move }) {
         ? "var(--down-mark)"
         : move.kind === "new"
           ? "var(--up-mark)"
-          : "var(--text-faint)";
+          : "var(--faint-mark)";
 
   const label =
     move.kind === "new"

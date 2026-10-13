@@ -583,7 +583,7 @@ function Ribbon({ rows, mk, cal, dates, tone }: { rows: ListingTenure[]; mk: Mar
                     return <rect key={li.asin} x={x + 0.5} y={y + 0.5} width={CW - 1} height={CH - 1} rx={1.5} fill="transparent" className={tone.stroke} strokeWidth={1}><title>{`${li.brand} · ${nice(d)} · on the ladder, credited to a different owner that day`}</title></rect>;
                   return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className="fill-panel-2"><title>{`${li.brand} · ${nice(d)} · read, not in the Top-100`}</title></rect>;
                 })}
-                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-text-faint" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "node reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
+                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-faint-mark" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "node reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
                 {tick}
               </g>
             );

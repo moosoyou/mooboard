@@ -153,7 +153,7 @@ function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: numb
         {pw > 0 && r.k != null && r.p != null && (
             <svg width={pw} height={ROW_H} className="block" role="img" aria-label={title}>
               {TICKS.map((t) => (t === 0 ? null : <line key={t} x1={x(t)} x2={x(t)} y1={0} y2={ROW_H} stroke="var(--chart-grid)" strokeWidth={1} />))}
-              <line x1={x(0)} x2={x(0)} y1={0} y2={ROW_H} className="stroke-text-faint" strokeWidth={1} />
+              <line x1={x(0)} x2={x(0)} y1={0} y2={ROW_H} className="stroke-faint-mark" strokeWidth={1} />
               {/* The ring first, the dot on top with its surface ring. Where the two meet (live: China
                   Skincare, kilograms and $/kg both −14%) the ring widens around the dot, so neither hides
                   the other. */}

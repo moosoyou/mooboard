@@ -229,7 +229,7 @@ function Plot({
         const nearRight = x > w - PADR - 120;
         return (
           <g key={`d${d.index}`}>
-            <line x1={x} x2={x} y1={TOP - 4} y2={dTop + DIFF} className="stroke-text-faint" strokeWidth={1} />
+            <line x1={x} x2={x} y1={TOP - 4} y2={dTop + DIFF} className="stroke-faint-mark" strokeWidth={1} />
             <text x={nearRight ? x - 3 : x + 3} y={TOP - 6} fontSize={9} textAnchor={nearRight ? "end" : "start"} className="fill-text-faint" fontFamily={mono}>
               {d.label}
             </text>
@@ -240,7 +240,7 @@ function Plot({
       {/* a line no longer disclosed: where it stops, neutral (a grey end, never a zero and never amber) */}
       {model.end && (
         <g>
-          <line x1={left(model.end.index) + band} x2={left(model.end.index) + band} y1={TOP} y2={TOP + MAIN} className="stroke-text-faint" strokeWidth={1} />
+          <line x1={left(model.end.index) + band} x2={left(model.end.index) + band} y1={TOP} y2={TOP + MAIN} className="stroke-faint-mark" strokeWidth={1} />
           <text
             x={left(model.end.index) + band + (left(model.end.index) + band > w - PADR - 130 ? -4 : 4)}
             y={TOP + 10}
@@ -257,9 +257,9 @@ function Plot({
       {/* the market: dashed, faint */}
       {mktSegs.map((seg) =>
         seg.length > 1 ? (
-          <path key={`m${seg[0]}`} d={path(seg, mkt)} fill="none" className="stroke-text-faint" strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
+          <path key={`m${seg[0]}`} d={path(seg, mkt)} fill="none" className="stroke-faint-mark" strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
         ) : (
-          <circle key={`m${seg[0]}`} cx={cx(seg[0])} cy={y(mkt(seg[0])!)} r={2.5} className="fill-panel stroke-text-faint" strokeWidth={1.5} />
+          <circle key={`m${seg[0]}`} cx={cx(seg[0])} cy={y(mkt(seg[0])!)} r={2.5} className="fill-panel stroke-faint-mark" strokeWidth={1.5} />
         ),
       )}
 
@@ -275,7 +275,7 @@ function Plot({
 
       {/* the market's quarter so far, for the months published: hollow, dashed, at the right edge */}
       {model.running && (
-        <circle cx={cx(model.running.index)} cy={y(model.running.growth)} r={3.5} className="fill-panel stroke-text-faint" strokeWidth={1.5} strokeDasharray="1.5 1.5" />
+        <circle cx={cx(model.running.index)} cy={y(model.running.growth)} r={3.5} className="fill-panel stroke-faint-mark" strokeWidth={1.5} strokeDasharray="1.5 1.5" />
       )}
 
       {/* edge arrows for rates beyond the clip */}
@@ -287,7 +287,7 @@ function Plot({
         const nearRight = x > w - PADR - 30;
         return (
           <g key={`b${b.who}${b.k}`}>
-            <path d={tri} className={b.who === "company" ? "fill-text" : "fill-panel stroke-text-faint"} strokeWidth={1} />
+            <path d={tri} className={b.who === "company" ? "fill-text" : "fill-panel stroke-faint-mark"} strokeWidth={1} />
             {b.who === "company" && (
               <text x={nearRight ? x - 5 : x + 5} y={up ? ey + 4 : ey - 1} fontSize={9} textAnchor={nearRight ? "end" : "start"} className="fill-text-dim" fontFamily={mono}>
                 {pct(b.v, 0)}
@@ -343,7 +343,7 @@ function Plot({
             const x0 = PADL + s.from * band + 1;
             const x1 = PADL + (s.to + 1) * band - 1;
             const h = Math.max(1, (s.share / maxShare) * (SHARE - 4));
-            return <rect key={s.period} x={x0} y={sTop + SHARE - h} width={Math.max(1, x1 - x0)} height={h} rx={1} className="fill-text-faint" fillOpacity={0.45} />;
+            return <rect key={s.period} x={x0} y={sTop + SHARE - h} width={Math.max(1, x1 - x0)} height={h} rx={1} className="fill-faint-mark" fillOpacity={0.45} />;
           })}
           <line x1={PADL} x2={w - PADR} y1={sTop + SHARE} y2={sTop + SHARE} className="stroke-border" strokeWidth={1} />
         </>
@@ -408,7 +408,7 @@ function Legend({ line, model, withShare }: { line: HistoryLineFold; model: Char
         company, USD
       </span>
       <span>
-        <i aria-hidden className="mr-1 inline-block w-3.5 border-t-[1.5px] border-dashed border-text-faint align-middle" />
+        <i aria-hidden className="mr-1 inline-block w-3.5 border-t-[1.5px] border-dashed border-faint-mark align-middle" />
         {exportsLegend(line)}
       </span>
       <span>
@@ -419,7 +419,7 @@ function Legend({ line, model, withShare }: { line: HistoryLineFold; model: Char
       {any((s) => s.markers.length > 0) && <span>letters: declared events, listed below</span>}
       {model.running && (
         <span>
-          <i aria-hidden className="mr-1 inline-block size-2 rounded-full border border-dashed border-text-faint align-middle" />
+          <i aria-hidden className="mr-1 inline-block size-2 rounded-full border border-dashed border-faint-mark align-middle" />
           exports, {monthsSoFarLabel(model.running.to, model.running.label).text}
         </span>
       )}

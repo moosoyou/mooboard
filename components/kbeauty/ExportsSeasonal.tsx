@@ -189,7 +189,7 @@ function Plot({
         const i = past.indexOf(e.l);
         return (
           <g key={`l${e.l.year}`}>
-            {Math.abs(ly - ey) > 1.5 && <line x1={x(11) + 2} x2={x(11) + 7} y1={ey} y2={ly - 3} className="stroke-text-faint" strokeWidth={1} />}
+            {Math.abs(ly - ey) > 1.5 && <line x1={x(11) + 2} x2={x(11) + 7} y1={ey} y2={ly - 3} className="stroke-faint-mark" strokeWidth={1} />}
             <text x={x(11) + 9} y={ly} fontSize={10} className={e.l.current ? "fill-text" : "fill-text-dim"} fontWeight={e.l.current ? 700 : 400} fillOpacity={e.l.current ? 1 : Math.max(0.6, rampOpacity(i, past.length) + 0.3)} fontFamily={mono}>
               {e.l.year}
             </text>

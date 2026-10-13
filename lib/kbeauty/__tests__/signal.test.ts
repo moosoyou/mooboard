@@ -216,7 +216,7 @@ describe("the Companies panel", () => {
     expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
     expect(src).not.toMatch(/var\(--(up|down|tradable|caution)/);
     expect(src).toMatch(/className="stroke-text"/); // the stock
-    expect(src).toMatch(/stroke-text-faint[^>]*strokeDasharray/); // its index, dashed grey
+    expect(src).toMatch(/stroke-faint-mark[^>]*strokeDasharray/); // its index, dashed grey
     expect(src).toMatch(/color-mix\(in srgb, var\(--text\)/); // the bar's one-grey ramp
   });
 
@@ -273,7 +273,7 @@ describe("the Overview panel", () => {
     expect(src).not.toMatch(/(stroke|fill)-(up|down|tradable|caution)\b/);
     expect(src).not.toMatch(/var\(--(up|down|tradable|caution)/);
     expect(src).toMatch(/className="stroke-text"/); // the K-beauty line
-    expect(src).toMatch(/stroke-text-faint"[^>]*strokeDasharray/); // the indices, dashed and dotted grey
+    expect(src).toMatch(/stroke-faint-mark"[^>]*strokeDasharray/); // the indices, dashed and dotted grey
   });
 
   it("wears no amber: a read that is not complete is left out, never flagged", () => {
@@ -378,7 +378,8 @@ describe("signal colours meet contrast in both themes", () => {
  * light-mode up and down read 3.35:1 and 4.37:1 as text on the porcelain
  * panel, and faint 2.98:1 light and 2.93:1 dark. Scoped to the board — the
  * global tokens other boards read are unchanged — with the marks kept on their
- * own `-mark` shades.
+ * own `-mark` shades, faint's included: lifted for text, light faint sits 5.3
+ * from dim (OKLab ΔE ×100), so a faint mark beside a dim one would merge.
  */
 describe("the K-beauty board's text shades", () => {
   const blockOf = (sel: RegExp) => {
@@ -440,7 +441,7 @@ describe("the K-beauty board's text shades", () => {
     expect(fs.readFileSync(path.join(COMPONENTS, "ShelfPanel.tsx"), "utf8")).toContain("border-b border-border bg-panel-2/40 px-4 py-2");
   });
 
-  it("writes text on a full panel-2 in dim, never faint (3.84:1 there in light mode)", () => {
+  it("writes text on a full panel-2 in dim, never faint (4.07:1 there in light mode)", () => {
     for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx"))) {
       const src = fs.readFileSync(path.join(COMPONENTS, f), "utf8");
       // One class string at a time: a full panel-2 (not a /40 tint, not hover:) with faint text on the same element.
@@ -453,6 +454,64 @@ describe("the K-beauty board's text shades", () => {
     }
     const billboard = fs.readFileSync(path.join(COMPONENTS, "Silicon2Billboard.tsx"), "utf8");
     expect(billboard).toMatch(/<thead className="sticky top-0 z-\[1\] bg-panel-2">[\s\S]{0,200}<tr className="[^"]*text-text-dim">/);
+  });
+
+  /** OKLab ΔE ×100 under normal vision — the measure the global header chose the signal hues by. */
+  const oklabDE = (a: string, b: string) => {
+    const lab = (hex: string) => {
+      const [r, g, bl] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const [l, m, s2] = [
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl,
+      ].map(Math.cbrt);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s2, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s2, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s2];
+    };
+    const [x, y] = [lab(a), lab(b)];
+    return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+
+  it("draws faint marks in their own shade: ≥ 3:1 on the panel and ≥ 15 from dim, where lifted faint text is not", () => {
+    for (const [theme, kbBlock] of [[light, kbLight], [dark, kb]] as const) {
+      const mark = tok(kbBlock, "faint-mark");
+      expect(ratio(mark, tok(theme, "panel"))).toBeGreaterThanOrEqual(3);
+      expect(oklabDE(mark, tok(theme, "text-dim"))).toBeGreaterThanOrEqual(15);
+    }
+    // Why: lifted for text, light faint is 5.3 from dim.
+    expect(oklabDE(tok(kbLight, "text-faint"), tok(light, "text-dim"))).toBeLessThan(6);
+    // Elsewhere the mark is the global faint, as up-mark is up.
+    expect(tok(dark, "faint-mark")).toBe(tok(dark, "text-faint"));
+    expect(tok(light, "faint-mark")).toBe(tok(light, "text-faint"));
+    expect(CSS).toContain("--color-faint-mark: var(--faint-mark);");
+    // Every stroke, fill, border and swatch on the board takes it; faint TEXT (an SVG label's fill included) stays text-faint.
+    for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx"))) {
+      const src = fs.readFileSync(path.join(COMPONENTS, f), "utf8");
+      expect(src, f).not.toMatch(/\b(?:stroke|bg|border|ring|outline)-text-faint\b|var\(--text-faint\)/);
+      for (const m of src.matchAll(/<(\w+)\b[^>]*\bfill-text-faint\b/g)) expect(m[1], `${f}: fill-text-faint on a <${m[1]}>`).toBe("text");
+      // Faint text at reduced opacity falls under 4.5:1 again.
+      expect(src, f).not.toMatch(/text-text-faint\/\d/);
+    }
+    expect(MOVEMENT_TONE.flat).toMatchObject({ text: "text-text-dim", fill: "fill-faint-mark", swatch: "bg-faint-mark" });
+  });
+
+  it("writes a brand chip's secondary text in dim on the chip's own fills, where faint falls under 4.5:1", () => {
+    const chipTint = (theme: string) => blend(tok(theme, "text"), tok(theme, "panel"), 0.05);
+    // The in-coverage chip's bg-text/[0.05] and the highlighted chip's full panel-2.
+    expect(ratio(tok(kbLight, "text-faint"), chipTint(light))).toBeLessThan(4.5);
+    expect(ratio(tok(kbLight, "text-faint"), tok(light, "panel-2"))).toBeLessThan(4.5);
+    for (const theme of [light, dark]) {
+      expect(ratio(tok(theme, "text-dim"), chipTint(theme))).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(tok(theme, "text-dim"), tok(theme, "panel-2"))).toBeGreaterThanOrEqual(4.5);
+    }
+    const rows = fs.readFileSync(path.join(COMPONENTS, "UniverseRows.tsx"), "utf8");
+    const chip = rows.slice(rows.indexOf("export function BrandChip"), rows.indexOf("\n}\n", rows.indexOf("export function BrandChip")));
+    expect(chip).toContain('highlighted ? "border-accent-2 bg-panel-2" : inCoverage ? "border-text-dim/40 bg-text/[0.05]" : "border-border/60"');
+    expect(chip).toContain('const sub = highlighted || inCoverage ? "text-text-dim" : "text-text-faint";');
+    // Every secondary span reads `sub`: no faint class is written on the chip outside that one choice.
+    expect(chip.replace('const sub = highlighted || inCoverage ? "text-text-dim" : "text-text-faint";', "")).not.toContain("text-text-faint");
   });
 
   it("leaves every other board's tokens as they were", () => {
