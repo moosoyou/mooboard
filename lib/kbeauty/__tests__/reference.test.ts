@@ -497,9 +497,10 @@ describe("About the data", () => {
     // HS 3304 holds no shampoo line, so entry a is not shown there.
     expect(all).toContain("wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them;");
     // The entry inside Rest of world: lettered, never adjusted, and only while the stored month carries it — in every
-    // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet filed).
+    // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
+    // filed, in both views).
     expect(all).toContain(
-      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and, while the stored month carries it, lettered c, with Rest of world's own figures under those lines, wherever a value or a change on World or Rest of world holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed, on a line reading World or Rest of world.",
+      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and, while the stored month carries it, lettered c, with Rest of world's own figures under those lines, wherever a value or a change on World or Rest of world holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world.",
     );
     expect(all).toContain(
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",

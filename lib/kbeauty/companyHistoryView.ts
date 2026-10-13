@@ -11,6 +11,7 @@ import type { PointFlag } from "./companyHistory/types";
 import { SMALL_LINE_KRW_MN_PER_MONTH } from "./companyRules";
 import { krwMn, regionsPhrase, usdMn } from "./companiesView";
 import { formatPct, formatPp } from "./tradeFormat";
+import { markText } from "./tradeNotes";
 import { monthLabel, monthsSoFarLabel, type Period } from "./tradePeriods";
 
 /**
@@ -253,8 +254,12 @@ export interface ChartModel {
   /** Where one run hands over to the next (LG H&H before and after IFRS 15): a divider, never a joined line. */
   dividers: { index: number; label: string }[];
   y: { lo: number; hi: number; ticks: number[] };
-  /** The market's quarter so far, for the months published (single-quarter mode): a hollow dashed point at the right edge. */
-  running: { index: number; label: string; months: number; of: number; to: Period; growth: number } | null;
+  /**
+   * The market's quarter so far, for the months published (single-quarter mode): a hollow dashed point at the right
+   * edge. `letters`: the lettered entries inside Rest of world its months hold (HistoryRunning `letters`), carried by
+   * its readout and its legend line, the words listed once under the chart.
+   */
+  running: { index: number; label: string; months: number; of: number; to: Period; growth: number; letters: string[] } | null;
   diff: { cap: number };
   /** A line the company stopped disclosing (Cosmax's direct exports from 3Q25): where it ends, and from when. */
   end: { index: number; label: string } | null;
@@ -365,7 +370,8 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
     const index = domain.indexOf(line.running.quarter);
     if (index >= 0) {
       const r = line.running;
-      running = { index, label: r.label, months: r.months, of: r.of, to: r.monthsIn[r.monthsIn.length - 1], growth: r.market.growth };
+      // A payload cached before `letters` existed carries none: nothing is lettered.
+      running = { index, label: r.label, months: r.months, of: r.of, to: r.monthsIn[r.monthsIn.length - 1], growth: r.market.growth, letters: r.letters ?? [] };
     }
   }
 
@@ -662,10 +668,13 @@ export function readout(
   return { head, parts };
 }
 
-/** The running quarter's readout: "Jul–Aug 2026 (2 of 3 months of 3Q26): exports +x% against Jul–Aug 2025; the company has not filed the quarter". */
+/**
+ * The running quarter's readout: "Jul–Aug 2026 (2 of 3 months of 3Q26): exports +x%[c] against Jul–Aug 2025; the
+ * company has not filed the quarter" — the figure carries the letters of the entries its months hold (markText).
+ */
 export function runningText(r: NonNullable<ChartModel["running"]>): { text: string } {
   const so = monthsSoFarLabel(r.to, r.label);
-  return { text: `${so.range} (${so.count}): exports ${pct(r.growth)} against ${so.priorRange}; the company has not filed the quarter` };
+  return { text: `${so.range} (${so.count}): exports ${pct(r.growth)}${markText(r.letters)} against ${so.priorRange}; the company has not filed the quarter` };
 }
 
 /** A chart's accessible name, with the latest compared numbers in it. */

@@ -14,11 +14,13 @@ import type {
   QuarterKey,
 } from "./companyHistory/types";
 import { MAPPING_NOTE } from "./companyDrivers";
+import { marketLetters } from "./companyEntries";
 import { codesFor, fmtPct, fmtPp, marketWindow, quarterMonths, readMonths, regionsInSentence, type MarketContext, type Withheld } from "./companyFold";
 import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
 import type { FxAverage } from "./fx";
 import { CUSTOMS_BANK_FROM } from "./trade";
 import { addMonths, makePeriod, monthLabel, periodRange, quarterKey, type Period } from "./tradePeriods";
+import type { EntryMark } from "./tradeNotes";
 import { NAMED_PARTNERS, REGIONS, WORLD, seriesLabel, type SeriesKey } from "./tradeRegions";
 
 /**
@@ -353,6 +355,13 @@ export interface HistoryRunning {
   of: 3;
   monthsIn: Period[];
   market: HistoryMarket & { growth: number };
+  /**
+   * The lettered entries inside Rest of world its market holds (the input's
+   * `entries`; companyEntries.marketLetters on the line's regions and buckets,
+   * its months and the same months a year earlier) — the Companies quarter not
+   * yet filed's rule. Empty when none; absent on a payload cached before it.
+   */
+  letters?: string[];
 }
 
 export interface HistoryMix {
@@ -450,6 +459,12 @@ export interface HistoryFoldInput {
   marketUnavailable?: string;
   /** USD/KRW averages by period key ("2026-Q2", "2023-H1"). */
   fx: Map<string, FxAverage>;
+  /**
+   * The declared entries inside Rest of world the stored month still carries
+   * (trade.residualEntries, read by the route on World and every named
+   * partner): the running quarter is lettered where its market holds one.
+   */
+  entries?: readonly EntryMark[];
 }
 
 // ─── Templated sentences ────────────────────────────────────────────────────
@@ -525,6 +540,7 @@ interface Ctx {
   /** Event id → its chart letter (eventLetters); an event on no drawn line has none. */
   letters: Map<string, string>;
   windows: QualityWindow[];
+  entries: readonly EntryMark[];
 }
 
 const rateOf = (fx: Map<string, FxAverage>, key: string) => {
@@ -989,7 +1005,10 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
       const monthsIn = quarterMonths(q).filter((p) => p <= ctx.boardMonth!);
       const prior = monthsIn.map((p) => addMonths(p, -12));
       const m = marketFor(c, main, monthsIn, prior)!;
-      if (m.growth != null && !m.withheld) running = { quarter: q, label: pointLabel(q), months: monthsIn.length, of: 3, monthsIn, market: { ...m, growth: m.growth } };
+      if (m.growth != null && !m.withheld) {
+        const letters = marketLetters(c.entries, main.comparator.regions, main.buckets, monthsIn);
+        running = { quarter: q, label: pointLabel(q), months: monthsIn.length, of: 3, monthsIn, market: { ...m, growth: m.growth }, letters };
+      }
     }
   }
 
@@ -1089,6 +1108,7 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     events: record.events,
     letters: eventLetters(record),
     windows: record.windows,
+    entries: input.entries ?? [],
   };
   const gaps: string[] = [];
   if (!input.market) gaps.push(`Korea Customs exports: ${input.marketUnavailable ?? "not available"}.`);

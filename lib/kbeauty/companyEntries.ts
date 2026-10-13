@@ -1,5 +1,6 @@
 import type { CategoryBasis, CompanyDriver } from "./companyDrivers";
 import { isCompared, quarterMonths, type CompanyEntry } from "./companyFold";
+import type { BucketKey } from "./tradeCodes";
 import { addMonths, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 import { entryLands, type EntryMark } from "./tradeNotes";
@@ -18,21 +19,27 @@ import { entryLands, type EntryMark } from "./tradeNotes";
  *
  * WHERE IT IS LETTERED. The quarter not yet filed — its figure, each line's
  * market, in the row, the card and the driver card — and its figures in the
- * Overview's one-time method line. A filed comparison holds none today: no
- * record's filed or base period reaches Aug 2026. The tests fail as soon as
+ * Overview's one-time method line; in the 10-year view, the running quarter
+ * so far (companyHistoryFold `running.letters`, the same rule on the line's
+ * comparator). A filed comparison holds none today: no record's filed or base
+ * period, and no 10-year point's, reaches Aug 2026. The tests fail as soon as
  * one does (the 3Q26 filings), so the filed comparison is lettered by this
  * same rule before it is shown.
  */
 
-/** The letters a reading holds: its regions, its compared categories, its months and the same months a year earlier. Sorted, each once. */
-export function readingLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], cats: CategoryBasis, months: readonly Period[]): string[] {
-  const buckets = [...new Set(cats.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets))];
+/** The letters a market read holds: its regions, its buckets, its months and the same months a year earlier. Sorted, each once. */
+export function marketLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], buckets: readonly BucketKey[], months: readonly Period[]): string[] {
   const read = new Set([...months, ...months.map((p) => addMonths(p, -12))]);
   return [
     ...new Set(
       (entries ?? []).filter((e) => read.has(e.period) && regions.some((k) => buckets.some((b) => entryLands(e, "all", b, k)))).map((e) => e.letter),
     ),
   ].sort();
+}
+
+/** The letters a reading holds: its regions, its compared categories, its months and the same months a year earlier. Sorted, each once. */
+export function readingLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], cats: CategoryBasis, months: readonly Period[]): string[] {
+  return marketLetters(entries, regions, [...new Set(cats.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets))], months);
 }
 
 export interface NowcastMarks {

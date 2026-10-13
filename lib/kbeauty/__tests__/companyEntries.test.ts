@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { companiesEntries, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
+import { companiesEntries, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
 import { nowcastCell } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
-import { buildCompaniesPayload, marketContext, spanKey, type CompaniesPayload } from "../companyFold";
+import type { PointKey } from "../companyHistory/types";
+import { buildCompaniesPayload, marketContext, quarterMonths, spanKey, type CompaniesPayload } from "../companyFold";
+import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type CompanyHistoryFold } from "../companyHistoryFold";
+import { chartDomain, chartModel, runningText } from "../companyHistoryView";
 import { quarterMethodLine } from "../overviewText";
-import { MARK_SPLIT, RESIDUAL_ENTRIES } from "../tradeNotes";
-import { periodRange } from "../tradePeriods";
+import { residualEntries } from "../trade";
+import { MARK_SPLIT, RESIDUAL_ENTRIES, type EntryMark } from "../tradeNotes";
+import { makePeriod, periodRange } from "../tradePeriods";
 import { WORLD } from "../tradeRegions";
 import type { FxAverage } from "../fx";
 import type { TradeCell } from "../tradeTypes";
@@ -112,6 +116,69 @@ describe("the quarter not yet filed is lettered where a line reads World or Rest
   });
 });
 
+describe("the 10-year view's quarter so far is lettered by the same rule", () => {
+  // As the company-history route reads it: the entries from World and every named partner, the fold on the company's cells.
+  const ctx = marketContext(cellsWith(20_000_000, 50_000));
+  const restated = marketContext(cellsWith(1_000_000, 100_000));
+  const entries = residualEntries(ctx.idx);
+  const fold = (id: string, e: readonly EntryMark[] | undefined, market = ctx): CompanyHistoryFold => {
+    const record = COMPANY_HISTORIES.find((r) => r.companyId === id)!;
+    const fx = new Map(historyFxKeys(record).map((k) => [k, { rate: 1400 } as FxAverage]));
+    return foldCompanyHistory({ record, market, fx, entries: e });
+  };
+  const running = (f: CompanyHistoryFold) => f.views.flatMap((v) => v.lines.filter((l) => l.running).map((l) => ({ v, l })));
+
+  it("c on a line reading World or Rest of world in a category holding the lines; none elsewhere; the figures as without it", () => {
+    expect(entries.map((e) => e.letter)).toEqual(["c"]);
+    expect(residualEntries(restated.idx)).toEqual([]);
+    let lettered = 0;
+    let bare = 0;
+    for (const r of COMPANY_HISTORIES) {
+      const f = fold(r.companyId, entries);
+      const without = fold(r.companyId, []);
+      for (const { v, l } of running(f)) {
+        expect(l.running!.monthsIn, `${r.companyId} ${l.id}`).toEqual(["2026-07", "2026-08"]);
+        const s = r.series.find((x) => x.id === l.runs[l.runs.length - 1].series)!;
+        const holds = s.comparator.link !== "none" && s.comparator.regions.some((k) => k === "WORLD" || k === "ROW") && s.buckets.some((b) => b === "skincare" || b === "functional");
+        expect(l.running!.letters, `${r.companyId} ${v.basis} ${l.id}`).toEqual(holds ? ["c"] : []);
+        if (holds) lettered++;
+        else bare++;
+        // The figure is the one without the letter.
+        const twin = without.views.find((x) => x.basis === v.basis)!.lines.find((x) => x.id === l.id)!;
+        expect(l.running!.market).toEqual(twin.running!.market);
+        expect(twin.running!.letters).toEqual([]);
+      }
+    }
+    expect(lettered).toBeGreaterThan(1);
+    expect(bare).toBeGreaterThan(1);
+  });
+
+  it("Cosmax and Kolmar Korea (World) carry c in the readout and the chart model; Amorepacific's named regions do not", () => {
+    for (const id of ["cosmax", "kolmar-korea"]) {
+      const f = fold(id, entries);
+      const v = f.views.find((x) => x.isDefault)!;
+      const l = v.lines.find((x) => x.running)!;
+      expect(l.regions.map((r) => r.key), id).toEqual(["WORLD"]);
+      const model = chartModel(l, "quarter", chartDomain(v, "quarter"));
+      expect(model.running!.letters, id).toEqual(["c"]);
+      const text = runningText(model.running!).text;
+      expect(text, id).toMatch(/^Jul–Aug 2026 \(2 of 3 months of 3Q26\): exports [+−]\d+\.\d%\[c\] against Jul–Aug 2025; the company has not filed the quarter$/);
+      // Restated: the same words, no letter.
+      const r = fold(id, residualEntries(restated.idx), restated);
+      const rl = r.views.find((x) => x.isDefault)!.lines.find((x) => x.id === l.id)!;
+      expect(rl.running!.letters, id).toEqual([]);
+      expect(runningText(chartModel(rl, "quarter", chartDomain(r.views.find((x) => x.isDefault)!, "quarter")).running!).text).not.toMatch(MARK_SPLIT);
+    }
+    for (const { l } of running(fold("amorepacific", entries))) expect(l.running!.letters, l.id).toEqual([]);
+    // A payload cached before `letters` existed: nothing is lettered.
+    const f = fold("cosmax", entries);
+    const v = f.views.find((x) => x.isDefault)!;
+    const l = v.lines.find((x) => x.running)!;
+    const old = { ...l, running: { ...l.running!, letters: undefined } };
+    expect(chartModel(old, "quarter", chartDomain(v, "quarter")).running!.letters).toEqual([]);
+  });
+});
+
 describe("no filed comparison holds the entry yet", () => {
   // Today only the quarter not yet filed reaches Aug 2026. A record moved to 3Q26 (or a later period whose base
   // holds Aug 2026) brings the entry into the filed comparison — its market growth, outgrowth, lines and the
@@ -123,5 +190,27 @@ describe("no filed comparison holds the entry yet", () => {
         for (const e of RESIDUAL_ENTRIES) expect(months.includes(e.period), `${d.companyId} ${span.label} holds ${e.letter} (${e.period}): letter the filed comparison`).toBe(false);
       }
     }
+  });
+
+  // The 10-year view letters only its quarter so far. A 3Q26 point transcribed into companyHistory/*.ts on a line
+  // reading World or Rest of world brings the entry into a filed comparison — the quarter, the trailing four
+  // quarters to it and the four after, the chart, stat boxes, table and "Reads as" — which must be lettered first.
+  it("on every 10-year point's comparison: the quarter, the trailing four and a half year, each against a year earlier", () => {
+    const marks = RESIDUAL_ENTRIES.map((e) => ({ ...e, lines: [...e.lines], text: "", source: e.source }));
+    const months = (q: PointKey) => (isQuarterKey(q) ? quarterMonths(q) : periodRange(makePeriod(Number(q.slice(0, 4)), 1), makePeriod(Number(q.slice(0, 4)), 6)));
+    let n = 0;
+    for (const r of COMPANY_HISTORIES)
+      for (const s of r.series) {
+        if (s.comparator.link === "none") continue;
+        for (const p of s.points) {
+          if (p.krwMn == null) continue;
+          const reads = [months(p.q), ...(isQuarterKey(p.q) ? [[0, 1, 2, 3].flatMap((k) => quarterMonths(addQuarters(p.q, -k)))] : [])];
+          for (const m of reads) expect(marketLetters(marks, s.comparator.regions, s.buckets, m), `${s.id} ${p.q} holds an entry: letter the filed comparison`).toEqual([]);
+          n++;
+        }
+      }
+    expect(n).toBeGreaterThan(500);
+    // It fires on the first such point: 3Q26 on World, and 3Q27 against it.
+    for (const q of ["2026-Q3", "2027-Q3"] as const) expect(marketLetters(marks, ["WORLD"], ["skincare"], quarterMonths(q)), q).toEqual(["c"]);
   });
 });

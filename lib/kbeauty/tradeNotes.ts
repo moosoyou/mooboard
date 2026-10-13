@@ -93,10 +93,10 @@ export const TRADE_NOTES: readonly TradeNote[] = [
  * Rest of world, in a bucket or total holding one of its lines — in the
  * Monthly view, the long run (the year in progress in its lede; once the year
  * is complete, as a and b are: tradeLongRun.entryNotes), the Overview, and
- * Companies' quarter not yet filed (companyEntries.ts). A count of
- * destinations or a direction dot is not lettered, and a share only on the
- * card of a series that holds it; a mix view says once that its shares are of
- * a World that holds it.
+ * Companies' quarter not yet filed — Latest period and the 10-year view's
+ * quarter so far (companyEntries.ts). A count of destinations or a direction
+ * dot is not lettered, and a share only on the card of a series that holds
+ * it; a mix view says once that its shares are of a World that holds it.
  */
 export interface ResidualEntry {
   id: string;
