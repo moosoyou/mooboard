@@ -52,8 +52,10 @@ export interface Region {
    * the month it came out in). Its earliest figure for every month older than
    * that release's own month is that release, not the one the other
    * destinations' history was read from (trade.ts EARLIEST_RELEASE_HELD).
+   * `day` is `on` as an ISO KST day: before it the region was not on the
+   * board, and its countries were inside Rest of world (`regionsOn`).
    */
-  firstRead?: { on: string; release: Period };
+  firstRead?: { on: string; day: string; release: Period };
 }
 
 export const WORLD = "WORLD";
@@ -125,7 +127,7 @@ export const REGIONS: Region[] = [
   // of 15 Oct 2026, every cosmetics line and the device line for every month
   // World has): held fixed across all history like every region, so Rest of
   // world leaves it out in every month and no composition break is declared.
-  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", release: "2026-10" } },
+  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", day: "2026-10-15", release: "2026-10" } },
   {
     key: "ME",
     label: "Middle East",
@@ -169,6 +171,18 @@ export const WORLD_SERIES = { key: "WORLD" as const, label: "World" };
 
 export const REGION_KEYS: RegionKey[] = REGIONS.map((r) => r.key);
 export const SERIES_KEYS: SeriesKey[] = ["WORLD", ...REGION_KEYS, "ROW"];
+
+/**
+ * The regions on the board at the end of KST day `day`: every region, less
+ * one named after it (`firstRead.day` later than `day`), whose countries were
+ * then inside Rest of world. A past day's reading is rebuilt on these
+ * (companyFold `nowcastAsOf`): the store holds no cell of such a region from
+ * before its first read, so requiring it would leave that day with no board
+ * month, and folding it out of Rest of world would not be what the board read.
+ */
+export function regionsOn(day: string, regions: Region[] = REGIONS): Region[] {
+  return regions.filter((r) => !r.firstRead || r.firstRead.day <= day);
+}
 
 export function regionByKey(key: RegionKey): Region {
   const r = REGIONS.find((x) => x.key === key);
@@ -276,7 +290,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read for this table only and stay inside Rest of world everywhere else.",
+    note: "Switzerland, Norway and Türkiye are read for By country and the market map only, and stay inside Rest of world everywhere else.",
   },
   {
     key: "apac",
@@ -291,7 +305,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India and New Zealand are read for this table only and stay inside Rest of world everywhere else; Australia is also a destination of its own. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read for By country and the market map only, and stay inside Rest of world everywhere else; Australia is also a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

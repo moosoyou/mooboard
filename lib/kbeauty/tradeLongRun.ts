@@ -726,7 +726,7 @@ export interface LargestRun {
 
 /**
  * The largest of the eleven named destinations, year by year, as runs. A year
- * counts only when World and all ten are drawn for it; Rest of world is a
+ * counts only when World and every named destination are drawn for it; Rest of world is a
  * residual of many countries and is never a candidate. A tie goes to the
  * destination declared first.
  */

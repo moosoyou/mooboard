@@ -68,8 +68,9 @@ import type { SeriesKey } from "./tradeRegions";
  * Mongolia, India, the Middle East, Latin America, Oceania, Canada, Mexico) —
  * and each is compared with the named regions it lists plus Rest of world.
  * Australia was inside Rest of world until it became a destination of its
- * own (2026-10-15); each of the three lists it, or Oceania, and has it added
- * beside Rest of world, so their sums are unchanged.
+ * own (2026-10-15), so each of the three has it added beside Rest of world
+ * to keep its sum unchanged. Only d'Alba and VT name Australia or Oceania;
+ * APR's deck names neither.
  * None discloses how much of the line falls in Rest of world, so the sum's
  * own mix stands in (they are flagged composite). Everywhere else the
  * uncompared remainder is named in `outside`. The second pass applied the
@@ -785,7 +786,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["AU", "ME", "ROW"],
         exportLinked: true,
-        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia.",
+        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia. Australia is compared only because it was part of Rest of world until 15 Oct 2026; the deck does not name it.",
       },
     ],
     categories: {
@@ -1850,7 +1851,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["TW", "ASEAN"],
         exportLinked: true,
         historySeries: "lghh.dart.other_asia",
-        outside: "Hong Kong (placement not disclosed) and other Asia such as India, in Rest of world",
+        outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed; India and the rest of Oceania are in Rest of world, Hong Kong and Australia are destinations of their own)",
         note: "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally.",
       },
       {

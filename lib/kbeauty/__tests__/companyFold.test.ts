@@ -687,6 +687,35 @@ describe("nowcastAsOf — a past day's reading from banked vintages", () => {
     expect(nowcastAsOf(d, v, "2026-10-05")!.state).toBe("ok");
   });
 
+  it("rebuilds a day before a destination was named on the regions then on the board (Australia, first read 15 Oct 2026)", () => {
+    // Live: every Australia cell, Jan 2002 on, was first seen on 15 Oct 2026; everything else earlier. Before that
+    // day Australia was inside Rest of world: the board month did not wait for it, and a line naming it compared
+    // what the board then named.
+    const g = { region: { JP: 1.4, AU: 1.6, ME: 1.3, ROW: 1.1 } };
+    const au = syntheticCells("2025-01", "2026-08", g).map((c) => ({
+      partner: c.partner,
+      hs10: c.hs10,
+      period: c.period,
+      value: c.value,
+      qty: c.qty,
+      firstSeen: c.partner === "AU" ? "2026-10-15" : "2026-10-01",
+    }));
+    const rec = testDriver([line("apac", ["JP", "AU"], 100_000, 100_000), line("other", ["AU", "ME", "ROW"], 100_000, 100_000)]);
+    const before = nowcastAsOf(rec, au, "2026-10-10")!;
+    expect(before.state).toBe("ok");
+    expect(before.monthsIn).toEqual(["2026-07", "2026-08"]);
+    expect(before.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP"], ["ME", "ROW"]]);
+    expect(before.lines[0].market.growth).toBeCloseTo(0.4, 12);
+    // Rest of world then held Australia: (ME 10 × 1.3 + ROW 5 × 1.1 + AU 1 × 1.6) ÷ (10 + 5 + 1) − 1.
+    expect(before.lines[1].market.growth).toBeCloseTo((13 + 5.5 + 1.6) / 16 - 1, 12);
+    // From 15 Oct: Australia is its own destination; the line that sums Rest of world keeps its sum.
+    const after = nowcastAsOf(rec, au, "2026-10-15")!;
+    expect(after.state).toBe("ok");
+    expect(after.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP", "AU"], ["AU", "ME", "ROW"]]);
+    expect(after.lines[0].market.growth).toBeCloseTo(0.5, 12);
+    expect(after.lines[1].market.growth).toBeCloseTo(before.lines[1].market.growth!, 12);
+  });
+
   it("reads the months the reconstruction needs, with the year before", () => {
     expect(trackRecordMonths("2026-11-12", "2026-Q3")).toEqual(["2025-07", "2025-08", "2025-09", "2026-07", "2026-08", "2026-09"]);
     const m = trackRecordMonths("2026-10-05");

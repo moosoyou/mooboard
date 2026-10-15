@@ -23,7 +23,7 @@ import {
 import { SMALL_BASE_USD, boardMonth, destinationSeries, indexCells, restOfWorldSeries, type CellSeries, type Index } from "./trade";
 import { BASES, type BucketKey } from "./tradeCodes";
 import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, quarterKey, quarterShort, type Period } from "./tradePeriods";
-import { REGIONS, WORLD, compositionChanges, membersAt, seriesLabel, type SeriesKey } from "./tradeRegions";
+import { REGIONS, WORLD, compositionChanges, membersAt, regionsOn, seriesLabel, type Region, type SeriesKey } from "./tradeRegions";
 import type { TradeCell, TradeVintage } from "./tradeTypes";
 import type { HistoryEvent } from "./companyHistory/types";
 
@@ -76,7 +76,8 @@ import type { HistoryEvent } from "./companyHistory/types";
  * filing of that quarter brings its own base period (3Q25 for 3Q26), so the
  * filed figure can differ (QUARTER_LIMIT says so on screen). The MARKET side
  * of a past day's reading is rebuilt exactly from the append-only, vintaged
- * store (`nowcastAsOf`); the lines and WEIGHTS come from the record and the
+ * store, on the destinations then named (`nowcastAsOf`, tradeRegions
+ * `regionsOn`); the lines and WEIGHTS come from the record and the
  * register, so every record that leaves the board is kept unchanged in
  * companyDriversArchive.ts (`recordOnBoard` returns the one a past day read)
  * and every register event added after QUARTER_METHOD_FROM carries the day it
@@ -116,6 +117,12 @@ export interface MarketContext {
    * Overview, the Companies quarter not yet filed and the 10-year running point share.
    */
   boardMonth: Period | null;
+  /**
+   * The destinations read: every region, or for a past day the regions then
+   * on the board (tradeRegions `regionsOn`) — the ones the board month waits
+   * for and Rest of world leaves out.
+   */
+  regions: Region[];
   cache: Map<string, CellSeries>;
 }
 
@@ -124,9 +131,10 @@ export interface MarketContext {
  * that reads only some partners (the 10-year route reads a company's mapped
  * partners), from `opts.boardFrom`: recent cells of World and every named
  * partner, read for that purpose alone. The board month is never decided on a
- * partial partner set: World and every named partner, every line.
+ * partial partner set: World and every named partner, every line. `opts.regions`
+ * (default: all) are the destinations then named, for a past day's read.
  */
-export function marketContext(cells: TradeCell[], opts: { boardFrom?: TradeCell[] } = {}): MarketContext {
+export function marketContext(cells: TradeCell[], opts: { boardFrom?: TradeCell[]; regions?: Region[] } = {}): MarketContext {
   const idx = indexCells(cells);
   let first: Period | null = null;
   let last: Period | null = null;
@@ -135,7 +143,8 @@ export function marketContext(cells: TradeCell[], opts: { boardFrom?: TradeCell[
     if (last == null || c.period > last) last = c.period;
   }
   const periods = first && last ? periodRange(first, last) : [];
-  return { idx, periods, at: new Map(periods.map((p, i) => [p, i])), boardMonth: boardMonth(opts.boardFrom ? indexCells(opts.boardFrom) : idx), cache: new Map() };
+  const regions = opts.regions ?? REGIONS;
+  return { idx, periods, at: new Map(periods.map((p, i) => [p, i])), boardMonth: boardMonth(opts.boardFrom ? indexCells(opts.boardFrom) : idx, regions), regions, cache: new Map() };
 }
 
 const ALL_BUCKET_DEFS = BASES.all.buckets;
@@ -152,10 +161,10 @@ function seriesOf(ctx: MarketContext, key: SeriesKey, codes: string[]): CellSeri
   const k = `${key}|${codes.join(",")}`;
   let s = ctx.cache.get(k);
   if (!s) {
-    if (key === "ROW") s = restOfWorldSeries(ctx.idx, ctx.periods, codes);
+    if (key === "ROW") s = restOfWorldSeries(ctx.idx, ctx.periods, codes, ctx.regions);
     else if (key === "WORLD") s = destinationSeries(ctx.idx, ctx.periods, codes, () => [WORLD]);
     else {
-      const region = REGIONS.find((r) => r.key === key);
+      const region = ctx.regions.find((r) => r.key === key);
       if (!region) throw new Error(`unknown export region: ${key}`);
       s = destinationSeries(ctx.idx, ctx.periods, codes, (p) => membersAt(region, p), compositionChanges(region));
     }
@@ -1012,6 +1021,20 @@ export function registerAsOf(events: readonly HistoryEvent[] | null | undefined,
 }
 
 /**
+ * `record` compared on `regions` only: a line's destination that was not yet
+ * on the board (a region named after the day read, tradeRegions `regionsOn`)
+ * is dropped from it, its countries then being inside Rest of world — so a
+ * line that sums Rest of world keeps its sum, and one that names the
+ * destination is compared as it was that day. Unchanged when every region is
+ * on the board.
+ */
+export function recordOnRegions(record: CompanyDriver, regions: Region[]): CompanyDriver {
+  const on = new Set<SeriesKey>([WORLD, "ROW", ...regions.map((r) => r.key)]);
+  if (record.lines.every((l) => l.regions.every((k) => on.has(k)))) return record;
+  return { ...record, lines: record.lines.map((l) => (l.regions.every((k) => on.has(k)) ? l : { ...l, regions: l.regions.filter((k) => on.has(k)) })) };
+}
+
+/**
  * The quarter not yet filed as the board read it at the end of `date` (KST),
  * rebuilt: the market side exactly, from the banked vintages; the base lines
  * and weights from `record`, which must be the record that was on the board
@@ -1025,7 +1048,8 @@ export function registerAsOf(events: readonly HistoryEvent[] | null | undefined,
  */
 export function nowcastAsOf(record: CompanyDriver, vintages: TradeVintage[], date: string, opts: NowcastOptions = {}): (NowcastFold & { asOf: string }) | null {
   const cells = cellsAsOf(vintages, date);
-  const n = nowcast(record, marketContext(cells), { ...opts, events: registerAsOf(opts.events, date) });
+  const regions = regionsOn(date);
+  const n = nowcast(recordOnRegions(record, regions), marketContext(cells, { regions }), { ...opts, events: registerAsOf(opts.events, date) });
   if (!n) return null;
   // "Nothing banked" only when no cell of the months read was banked by then; otherwise cells were banked but no
   // month had World and every named partner read, every line (the board month) — say exactly that.

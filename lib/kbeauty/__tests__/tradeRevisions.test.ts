@@ -207,6 +207,24 @@ describe("the R mark's rule", () => {
     expect(r2.release).toBe("2026-10");
     expect(revisionText(r2)).toMatch(/since its mid-Oct 2026 release: .* · YoY at that release \+4\.9%$/);
   });
+
+  it("names a late-read destination's first release, never an earlier one: Australia's months held from mid-Oct 2026", () => {
+    expect(releaseHeld("2025-12", "2026-10")).toBe("2026-10");
+    expect(releaseHeld("2026-10", "2026-10")).toBe("2026-11");
+    // A later release (mid-Nov 2026) revises Australia's Mar 2026 by $2mn: its first figure is the mid-Oct
+    // release's, and the readout says so — the destination's series carries the floor, a bloc without it does not.
+    const code = COSMETICS_CODES[0];
+    const cells = syntheticCells("2025-03", "2026-09").map((c) => (c.partner === "AU" && c.period === "2026-03" && c.hs10 === code ? { ...c, value: c.value + 2_000_000 } : c));
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2026-11-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = p.periods.indexOf("2026-03");
+    const au = p.bases.all.series.AU.total!;
+    expect(au.heldFrom).toBe("2026-10");
+    expect(p.bases.all.series.US.total!.heldFrom).toBeUndefined();
+    const r = revisionAt(au, p.periods, i)!;
+    expect(r.release).toBe("2026-10");
+    expect(revisionText(r)).toMatch(/^Korea Customs revised this .* since its mid-Oct 2026 release: /);
+    expect(p.devices.partners.AU.heldFrom).toBe("2026-10");
+  });
 });
 
 describe("the readout", () => {

@@ -23,8 +23,9 @@ import LIVE from "./data/customs-jul-aug-2026.json";
  * record rather than the calendar, applies the register on its own window —
  * pinned on the declared records and on the customs bank as read on
  * 2026-10-06 (Jul–Aug 2025 and Jul–Aug 2026, every partner and line: the
- * board month is Aug 2026), so the before/after figures stated to the user are
- * the ones the code produces.
+ * board month is Aug 2026), Australia from the same view as read 2026-10-15
+ * (it became a destination that day), so the before/after figures stated to
+ * the user are the ones the code produces.
  */
 
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));

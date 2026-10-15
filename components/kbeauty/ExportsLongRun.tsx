@@ -515,7 +515,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
   );
 }
 
-/** `largest`: which of the two has been the largest of the ten on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
+/** `largest`: which of the two has been the largest of the named destinations on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
 function UsVsChina({
   us,
   cn,

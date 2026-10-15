@@ -517,7 +517,8 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   Poland hubs against the rest; UK, Switzerland, Norway, Türkiye) or
   Asia-Pacific (North-east Asia, ASEAN-10, India, Australia and New Zealand)
   country by country — Switzerland, Norway, Türkiye, Mongolia, India and New
-  Zealand are read for that table only, inside Rest of world everywhere else;
+  Zealand are read for By country and the market map only, inside Rest of
+  world everywhere else;
   Australia (from 15 Oct 2026, read back to Jan 2002) is a destination of its
   own; says "not
   connected" until the data.go.kr key is set.

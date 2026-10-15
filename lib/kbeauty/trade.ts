@@ -284,6 +284,12 @@ export interface CellSeries {
    * unit-value guard (UNWEIGHED_MAX); value and kg are unchanged by it.
    */
   unweighed?: Record<number, number>;
+  /**
+   * A late-read destination's first release (tradeRegions `firstRead.release`):
+   * the earliest figure held for each of its months is from that release or a
+   * later one, so its R mark names no earlier release (`releaseHeld`).
+   */
+  heldFrom?: Period;
 }
 
 export type BucketOrTotal = BucketKey | "total";
@@ -548,7 +554,14 @@ function seriesFor(idx: Index, periods: Period[], key: SeriesKey, codes: string[
   if (key === "ROW") return restOfWorldSeries(idx, periods, codes);
   if (key === "WORLD") return destinationSeries(idx, periods, codes, () => [WORLD]);
   const region = REGIONS.find((r) => r.key === key)!;
-  return destinationSeries(idx, periods, codes, (p) => membersAt(region, p), compositionChanges(region));
+  return withHeldFrom(destinationSeries(idx, periods, codes, (p) => membersAt(region, p), compositionChanges(region)), region.members.map((m) => m.iso2));
+}
+
+/** `s` with `heldFrom` set when any of `iso2s` is a late-read destination's (its R mark then names that release, never an earlier one). */
+function withHeldFrom(s: CellSeries, iso2s: string[]): CellSeries {
+  const floor = lateReadFloor(iso2s);
+  if (floor) s.heldFrom = floor;
+  return s;
 }
 
 const SERIES_ORDER: SeriesKey[] = ["WORLD", ...REGIONS.map((r) => r.key), "ROW"];
@@ -624,7 +637,7 @@ function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "late
   const series = {} as Record<SeriesKey, CellSeries>;
   for (const key of SERIES_ORDER) series[key] = settle(seriesFor(idx, periods, key, codes), periods, key, codes, m);
   const partners: Record<string, CellSeries> = {};
-  for (const iso2 of NAMED_PARTNERS) partners[iso2] = destinationSeries(idx, periods, codes, () => [iso2]);
+  for (const iso2 of NAMED_PARTNERS) partners[iso2] = withHeldFrom(destinationSeries(idx, periods, codes, () => [iso2]), [iso2]);
   return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
 }
 
@@ -663,11 +676,11 @@ function countryCube(idx: Index, periods: Period[]): CountryCube {
  * month means the newest month on the axis is always read in full; a hole in
  * an older month stays a plain gap.
  */
-export function boardMonth(idx: Index): Period | null {
+export function boardMonth(idx: Index, regions: Region[] = REGIONS): Period | null {
   const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
   const codes = [...COSMETICS_CODES, DEVICE_LINE.hs10];
   for (const p of months) {
-    const members = [WORLD, ...namedPartnersAt(p)];
+    const members = [WORLD, ...namedPartnersAt(p, regions)];
     const sum = sumMembers(idx, members, codes, p);
     if (sum && sum.read === sum.of) return p;
   }
@@ -962,14 +975,27 @@ export interface Revision {
   firstYoY: number | null;
   /** The month's YoY on `latest`, the one drawn; null where no YoY is shown. */
   latestYoY: number | null;
-  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release): the month's own first release only from Aug 2026 (releaseHeld). */
+  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release): the month's own first release only from Aug 2026, or from a late-read destination's first release (releaseHeld). */
   release: Period;
 }
 
-/** The release whose figure is the earliest the store holds for `period`: its own first release (the month after), or the release the initial load read. */
-export function releaseHeld(period: Period): Period {
+/**
+ * The release whose figure is the earliest the store holds for `period`: its
+ * own first release (the month after), or the release the initial load read —
+ * or, for a destination read later (`heldFrom`, its `firstRead.release`), that
+ * release, whichever is latest.
+ */
+export function releaseHeld(period: Period, heldFrom?: Period): Period {
   const own = addMonths(period, 1);
-  return own > EARLIEST_RELEASE_HELD ? own : EARLIEST_RELEASE_HELD;
+  const floor = heldFrom && heldFrom > EARLIEST_RELEASE_HELD ? heldFrom : EARLIEST_RELEASE_HELD;
+  return own > floor ? own : floor;
+}
+
+/** The latest `firstRead.release` among the regions that count `iso2s` (undefined when none was read late). */
+function lateReadFloor(iso2s: string[]): Period | undefined {
+  let floor: Period | undefined;
+  for (const r of LATE_READ) if (r.members.some((m) => iso2s.includes(m.iso2)) && (!floor || r.firstRead.release > floor)) floor = r.firstRead.release;
+  return floor;
 }
 
 /** Whether month `i` of a sum is part-read — moved by a cycle not yet complete, or not readable (CellSeries.settled). */
@@ -1018,7 +1044,7 @@ export function revisionAt(s: CellSeries, periods: Period[], i: number): Revisio
   const material = (pct == null || overRevisionBar(pct)) && Math.abs(delta) >= REVISION_MIN_USD;
   const flipped = firstYoY != null && latestYoY != null && movementOf(firstYoY) !== movementOf(latestYoY);
   if (!material && !flipped) return null;
-  return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i]) };
+  return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i], s.heldFrom) };
 }
 
 /**
