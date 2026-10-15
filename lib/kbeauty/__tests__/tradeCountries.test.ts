@@ -1,8 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildTradePayload, compare, countrySeries, lastShown, windowSum, type CellSeries } from "../trade";
 import { contributionPp, countryTable, cumulativeLines, sumSeries, ytdTable } from "../tradeCountries";
 import { periodRange } from "../tradePeriods";
-import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD } from "../tradeRegions";
+import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD, extraPartnersText } from "../tradeRegions";
 import { syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
 
 const THROUGH = "2026-09";
@@ -36,6 +38,23 @@ describe("the extra partners", () => {
     // Rest of world leaves Australia out in every month: dropping its cells leaves Rest of world unread, never larger.
     const noAu = buildTradePayload({ cells: cells.filter((c) => c.partner !== "AU"), runs: syntheticRuns(THROUGH), now: NOW, keyConfigured: true, source: "banked" });
     expect(noAu.status.latestBanked).toBeNull();
+  });
+});
+
+describe("the extras, named where the board says which countries inside Rest of world are plotted", () => {
+  it("lists every extra partner, in declared order, from EXTRA_PARTNERS — Australia no longer among them", () => {
+    expect(extraPartnersText()).toBe("Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are");
+    const names = EXTRA_PARTNERS.map((m) => m.name);
+    expect(extraPartnersText()).toBe(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`);
+  });
+
+  it("the market map's note names them, and no longer says no country in Rest of world is plotted", () => {
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsMarketMap.tsx"), "utf8");
+    expect(src).toContain("{INSIDE_ROW}");
+    expect(src).toContain("Inside Rest of world, only ${extras} read one by one, so no other country in it is plotted; they stay inside Rest of world in every destination view.");
+    expect(src).not.toMatch(/counted only in its total, so they are not plotted one by one/);
+    // The market map plots the cube: every extra partner is in it.
+    for (const m of EXTRA_PARTNERS) expect(COUNTRY_CUBE_PARTNERS).toContain(m.iso2);
   });
 });
 

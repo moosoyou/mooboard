@@ -127,6 +127,16 @@ describe("read route", () => {
 });
 
 describe("read route: release cycles and the R mark", () => {
+  // The clock is a year after Australia's first release (mid-Oct 2026), on the same day: Rest of world
+  // carries no R in the months that release re-read (REVISION_SCOPE), so on today's clock the gate
+  // could not be shown holding, then releasing, a mark on it. Only Date is faked.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-10-16T03:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const through = () => expectedLatest(new Date());
   const runRow = (o: Partial<TradeRunRow> & { ranAt: string; newestPeriod: string }): TradeRunRow => ({
     status: "ok",

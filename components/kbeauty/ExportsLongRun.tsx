@@ -65,7 +65,7 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  * toggle never refetches.
  *
  * One clause reads months, not years: on All cosmetics, United States vs
- * China says which of the two has been the largest of the eleven destinations in
+ * China says which of the two has been the largest of the named destinations in
  * every 12-month total from which window to the newest (lib/kbeauty/
  * tradeRecords.ts, folded here from this view's own payload — the same fold
  * the record line's route runs). Whom it passed is left to the header when
@@ -123,7 +123,7 @@ function Board({ data }: { data: LongRunPayload }) {
         <p className="text-sm font-semibold text-text">No complete year of exports is stored yet.</p>
         <p className="mt-2 text-data text-text-dim">
           This view shows Korean cosmetics exports from Korea Customs in complete calendar years, from {monthLabel(LONG_RUN_FROM)} at the earliest — World, the categories and
-          the eleven destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
+          the named destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
         </p>
         {SHOW_SETUP && <p className="mt-2 text-label text-text-faint">{data.status.message}</p>}
       </div>
@@ -707,7 +707,7 @@ function Method({
             year; the last period runs to the latest complete year, and becomes a full five years when that year completes. {GROWTH_RULE}
           </p>
           <p>
-            <b className="font-medium text-text-dim">Largest destination</b> The largest of the eleven named destinations in each complete year in which all eleven were read. Rest of world,
+            <b className="font-medium text-text-dim">Largest destination</b> The largest named destination in each complete year in which every named destination was read. Rest of world,
             a residual of many countries, never counts; a tie goes to the destination listed first.
           </p>
           {entries.length > 0 && (

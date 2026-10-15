@@ -430,8 +430,8 @@ describe("About the data", () => {
     expect(customs.cadence).toContain(RELEASE_CADENCE);
     expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
     expect(EARLIEST_HELD_NOTE).toBe(
-      "For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first. " +
-        "Australia was first read on 15 Oct 2026: for its months before Sep 2026, the earliest figure held is the mid-Oct 2026 release.",
+      "For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
+        "for Australia's months before Sep 2026, it is the mid-Oct 2026 release, the first the board read of Australia.",
     );
     expect(CYCLE_REREAD_MONTHS).toBe(13);
     expect(RELEASE_CADENCE).toContain(`re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release`);
@@ -872,7 +872,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       // What ends a run.
       "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
       // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
-      "The largest destination (the long run's United States vs China) is the largest of the eleven named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
+      "The largest destination (the long run's United States vs China) is the largest of the named destinations on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {
       expect(RECORDS_RULE, s).toContain(s);
     }

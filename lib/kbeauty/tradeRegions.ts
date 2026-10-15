@@ -251,6 +251,18 @@ export const EXTRA_PARTNERS: RegionMember[] = [
   { iso2: "MN", name: "Mongolia" },
 ];
 
+/**
+ * "Inside Rest of world, only Switzerland, …, India and Mongolia are read one
+ * by one" — the market map's note and the Reference's, from EXTRA_PARTNERS
+ * so they cannot drift from what is read; null when there are none.
+ */
+export function extraPartnersText(): string | null {
+  const names = EXTRA_PARTNERS.map((m) => m.name);
+  if (!names.length) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${list} ${names.length === 1 ? "is" : "are"}`;
+}
+
 /** Every country the cron and the backfill read: the regions' members, then the extras. */
 export const READ_PARTNERS: string[] = [...new Set([...NAMED_PARTNERS, ...EXTRA_PARTNERS.map((m) => m.iso2)])];
 

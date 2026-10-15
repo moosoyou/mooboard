@@ -1852,7 +1852,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["TW", "ASEAN"],
         exportLinked: true,
         historySeries: "lghh.dart.other_asia",
-        outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed; India and the rest of Oceania are in Rest of world, Hong Kong and Australia are destinations of their own)",
+        outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed; Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world)",
         note: "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally.",
       },
       {

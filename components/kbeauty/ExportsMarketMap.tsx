@@ -8,6 +8,7 @@ import { growthScale, growthTicks, marketMap, valueTicks, MILESTONE_USD, type Ma
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatTick, gridShift } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { extraPartnersText } from "@/lib/kbeauty/tradeRegions";
 import { DeltaText, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 
@@ -31,6 +32,17 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
  * Beside it: who added the most dollars over the 12 months, who lost the
  * most, and who crossed $100mn a year. Click a dot or a name for its series.
  */
+
+/**
+ * Which countries inside Rest of world are on the map: only the extras read
+ * one by one (tradeRegions.EXTRA_PARTNERS), named from that list so the note
+ * follows it. They are not destinations, so every destination view keeps them
+ * inside Rest of world (By country's notes say the same).
+ */
+const extras = extraPartnersText();
+export const INSIDE_ROW = extras
+  ? `Inside Rest of world, only ${extras} read one by one, so no other country in it is plotted; they stay inside Rest of world in every destination view.`
+  : "Countries inside Rest of world are counted only in its total, so none is plotted.";
 
 const SHORT: Record<string, string> = { US: "US", GB: "UK", AE: "UAE", CZ: "Czechia", NL: "Netherlands" };
 const shortName = (p: MapPoint) => SHORT[p.iso2] ?? p.name;
@@ -100,7 +112,7 @@ export function ExportsMarketMap({ countries, basis, cube, periods, view }: { co
           </p>
           <p className="mt-1 max-w-[120ch] text-micro text-text-faint">
             Value on a log scale; growth on a ratio scale. {map.noRate.length > 0 && <>Off the plot, too small a year earlier for a steady rate (under $12mn a year): {map.noRate.join(", ")}. </>}
-            Countries in Rest of world are counted only in its total, so they are not plotted one by one.
+            {INSIDE_ROW}
           </p>
         </div>
         <Lists map={map} onPick={toggle} picked={picked} setHover={setHover} />
