@@ -14,11 +14,63 @@ import type { Period } from "./tradePeriods";
  * Intrastat (by consignment, not origin) until the transition ended on 31 Dec
  * 2020. From Jan 2021 goods from Great Britain are
  * extra-EU imports recorded by origin (Northern Ireland's stay intra-EU).
+ *
+ * The US from the first month the Census Bureau's API carries (Jan 2010), with
+ * no break declared: HS 3304's five six-digit lines are the same in every HS
+ * edition since, and neither change in the duty-free de minimis limit shows
+ * a step in this series. Such parcels were not in Census trade data (NBER
+ * w32607): those of $200 or less until 10 Mar 2016, when TFTEA s. 901 raised
+ * the limit to $800 (CBP Dec. 16-13), so parcels of $200–$800 left the data
+ * then; and those of $800 or less until the exemption ended (2 May 2025 for
+ * China and Hong Kong, 29 Aug 2025 for every other country). No Census
+ * statement found says where they are recorded since, so the view states the
+ * dates and HS 3304's checks only.
+ *
+ * 10 Mar 2016, checked on the captured answers: HS 3304's total ran $327mn,
+ * $363mn, $335mn, $347mn and $372mn a month in Jan–May 2016 (−0.9% on a year
+ * earlier in Mar, +26.4% in Feb, +12.0% in Apr, +17.6% in May); Korea's
+ * $21.9mn, $22.4mn, $24.9mn, $24.9mn and $26.0mn (+21.4% on a year earlier in
+ * Mar, +40.4% in Apr, +33.6% in May) — no step down. The low-value estimate
+ * (9999.95, below; the API's answer of 2026-10-13) was flat: all countries'
+ * $1.28–1.54bn a month through 2015–2016 ($1.44bn in Mar 2016, $1.54bn in
+ * Mar 2015), Korea's $22–29mn but for Jul 2015's $41mn.
+ *
+ * 2025, checked on the 2026-10-12 answers: China's HS 3304 imports ran
+ * −45% on a year earlier in May 2025; Korea's −18%, +22%, −6% and −5% in
+ * Sep–Dec 2025, the total −12%, −1%, −11% and −13%. So the change between
+ * the 12 months to Aug 2025 (ending at the 29 Aug 2025 cutoff; China's last
+ * four after its own) and to Aug 2026 (wholly after it) is stated, with the
+ * dates named in the view's Threshold line and the Reference.
+ *
+ * What is inside the series: the Census Bureau fully compiles imports on
+ * shipments over $2,000 ($250 for certain quota items); smaller ones it
+ * "rolls up" into the product detail where it can — those are in HS 3304 —
+ * and the rest it estimates by country only, under 9999.95.0000 ("estimated
+ * imports of low valued transactions"), outside every product
+ * (census.gov/foreign-trade/guide/sec2.html, read 2026-10-12). That line, in
+ * the API's answers of 2026-10-12 and -13, is no clear witness to either
+ * date. China's: $413–443mn a month in Jan–Apr 2025, $657mn in May, $752mn
+ * in Jun, $0.8–1.1bn from Jul 2025 — a step at its own cutoff. Every other
+ * country's together: $1.56–1.84bn a month in Jan–Aug 2025 (3–14% above a
+ * year earlier), $1.82–2.35bn from Sep 2025 (12–21% above in Sep–Dec 2025) —
+ * a modest change, not a clear step. Korea's: $37–59mn a month from Jan 2024
+ * to Nov 2025 (flat at $50–56mn in Sep–Nov 2025), $69–98mn from Dec 2025 to
+ * Aug 2026 — three months after the cutoff. All countries': $2.0–2.2bn a
+ * month in Jan–Apr 2025, $2.6–3.4bn from Jul 2025, the rise before 29 Aug
+ * mostly China's.
  */
-export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01" } as const satisfies Record<string, Period>;
+export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01" } as const satisfies Record<string, Period>;
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
+
+/**
+ * The notice the Census Bureau's API terms require, word for word, wherever
+ * its figures are shown: the US block's source line, the view's Method and
+ * the Reference. It is never reworded, and nothing beside it implies the
+ * Census Bureau endorses the board.
+ */
+export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

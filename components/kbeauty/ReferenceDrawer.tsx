@@ -548,6 +548,8 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
                 </div>
               )}
             </dl>
+            {/* A line the source's terms require, on its own, word for word (the Census Bureau's notice). */}
+            {s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}
           </article>
         ))}
       </div>

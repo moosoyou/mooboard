@@ -369,8 +369,22 @@ describe("the board's navigation", () => {
     expect(views).toMatch(/\{views\.map\(\(v\) => \(\s*<a\s+key=\{v\.id\}\s+\{\.\.\.viewLink\(v\.id\)\}\s+title=\{v\.title\}\s+aria-current=\{view === v\.id \? "page" : undefined\}/);
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
     expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : exportsView === "import-share" \? <ImportSharePanel \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
-    // The Monthly view makes no new request; the long run's hook is called by its view alone, and so is Share of imports'.
+    // The Monthly view never makes the long run's request; the long run's hook is called by its view alone,
+    // and so is Share of imports'. The record line under the Monthly lede (and in the Overview's Exports tile)
+    // reads its own small route, folded on the server from the same read — about 3KB, not the long run's 135KB.
     expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history|useImports/);
+    expect(read("components/kbeauty/OverviewPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);
+    expect(read("components/kbeauty/ExportsPanel.tsx")).toMatch(/const records = useTradeRecords\(\)\.data \?\? null;/);
+    expect(read("lib/kbeauty/useTradeRecords.ts")).toMatch(/fetch\("\/api\/kbeauty\/trade-records"\)/);
+    expect(read("lib/kbeauty/useTradeHistory.ts")).not.toMatch(/recordsOf|trade-records/);
+    // A destination's record line never sits under a grid window that ends in another month (Q2, 2025) —
+    // in its Total tooltip or in the panel a picked Total opens: both go through windowLine with the grid's own window
+    // (tradeRecords.test.ts pins windowLine on the Monthly, Quarterly and Annual windows).
+    expect(read("components/kbeauty/ExportsGrid.tsx")).toMatch(/const line = windowLine\(records, w \? periods\[w\.end\] : null, d\.key\);/);
+    const panel = read("components/kbeauty/ExportsPanel.tsx");
+    expect(panel).toMatch(/const gw = useMemo\(\(\) => gridWindow\(world, periods, view\), \[world, periods, view\]\);/);
+    expect(panel).toMatch(/const pickedRecord = picked\?\.bucket === "total" \? windowLine\(records, gw \? periods\[gw\.end\] : null, picked\.dest\) : null;/);
+    expect(panel).not.toMatch(/seriesLine/);
     expect(read("components/kbeauty/ExportsLongRun.tsx")).not.toMatch(/useImports/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).toMatch(/const q = useImports\(\);/);
     expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/useTrade|trade-history/);

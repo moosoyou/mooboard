@@ -193,10 +193,97 @@ export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): st
   return regions.flatMap((r) => membersAt(r, period));
 }
 
-/** Every country any region has ever counted — the list the cron reads. */
+/** Every country any region has ever counted. */
 export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
 
-const NAME_BY_ISO = new Map(REGIONS.flatMap((r) => r.members.map((m) => [m.iso2, m.name] as const)));
+/**
+ * Countries read for the By country tables and NOTHING else: they are in no
+ * region, so they stay inside Rest of world (World minus the regions'
+ * members) exactly as before they were read, and they never hold the board
+ * month (`boardMonth` waits only for the regions' members). Switzerland,
+ * Norway and Türkiye read from 2026-10-15; Australia, New Zealand, India and
+ * Mongolia from 2026-10-16; each backfilled from 2016-09.
+ */
+export const EXTRA_PARTNERS: RegionMember[] = [
+  { iso2: "CH", name: "Switzerland" },
+  { iso2: "NO", name: "Norway" },
+  { iso2: "TR", name: "Türkiye" },
+  { iso2: "AU", name: "Australia" },
+  { iso2: "NZ", name: "New Zealand" },
+  { iso2: "IN", name: "India" },
+  { iso2: "MN", name: "Mongolia" },
+];
+
+/** Every country the cron and the backfill read: the regions' members, then the extras. */
+export const READ_PARTNERS: string[] = [...new Set([...NAMED_PARTNERS, ...EXTRA_PARTNERS.map((m) => m.iso2)])];
+
+const NAME_BY_ISO = new Map([...REGIONS.flatMap((r) => r.members), ...EXTRA_PARTNERS].map((m) => [m.iso2, m.name] as const));
+
+/**
+ * BY COUNTRY: markets read country by country, each in groups. A group lists
+ * its `topN` largest members by YTD value one by one and sums the rest; a
+ * group of more than one country closes on its own total. `split` divides the
+ * group into its hubs and the rest. Shares and contributions are of the
+ * market's total — every country listed under it.
+ *
+ * `hubs` marks a country the board's own region notes name as a logistics,
+ * fulfilment or re-export hub: its figure is where goods were declared to,
+ * not where they are sold. Nothing is marked a hub without a source for it.
+ */
+export interface CountryGroup {
+  key: string;
+  label: string;
+  members: string[];
+  topN?: number;
+  split?: boolean;
+}
+
+export interface CountryMarket {
+  key: "europe" | "apac";
+  label: string;
+  /** What the market's total counts, for its row. */
+  totalLabel: string;
+  groups: CountryGroup[];
+  hubs: string[];
+  hubNote: string;
+  note?: string;
+}
+
+const members = (key: RegionKey) => REGIONS.find((r) => r.key === key)!.members.map((m) => m.iso2);
+
+export const COUNTRY_MARKETS: CountryMarket[] = [
+  {
+    key: "europe",
+    label: "Europe",
+    totalLabel: "Europe, as listed",
+    groups: [
+      { key: "EU27", label: "EU-27", members: members("EU27"), topN: 12, split: true },
+      { key: "EU_OUT", label: "Europe outside the EU", members: ["GB", "CH", "NO", "TR"] },
+    ],
+    hubs: ["NL", "PL"],
+    hubNote:
+      "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
+    note: "Switzerland, Norway and Türkiye are read for this table only and stay inside Rest of world everywhere else.",
+  },
+  {
+    key: "apac",
+    label: "Asia-Pacific",
+    totalLabel: "Asia-Pacific, as listed",
+    groups: [
+      { key: "NEA", label: "North-east Asia", members: ["CN", "JP", "HK", "TW", "MN"] },
+      { key: "ASEAN", label: "ASEAN-10", members: members("ASEAN") },
+      { key: "SA", label: "South Asia", members: ["IN"] },
+      { key: "OC", label: "Oceania", members: ["AU", "NZ"] },
+    ],
+    hubs: ["HK", "SG"],
+    hubNote:
+      "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
+    note: "Mongolia, India, Australia and New Zealand are read for this table only and stay inside Rest of world everywhere else. Russia and Central Asia are read as one block (see its note).",
+  },
+];
+
+/** Every country any By country market lists, in market order. */
+export const COUNTRY_TABLE_PARTNERS: string[] = [...new Set(COUNTRY_MARKETS.flatMap((m) => m.groups.flatMap((g) => g.members)))];
 
 export function partnerName(iso2: string): string {
   if (iso2 === WORLD) return "World";

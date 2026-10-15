@@ -13,12 +13,16 @@
 --                 denominator, value in euros). A re-statement REPLACES the value
 --                 (upsert); no vintages are kept — none is shown. Under 20,000
 --                 rows (Japan 2015 on, the EU-27 2021 on).
+--                 The US (source 'census', reporter 'US', partner = the Census
+--                 Bureau's four-digit country code, '-' the total, value in
+--                 dollars; about 14,300 rows, 2010 on) needs the widened checks
+--                 of scripts/kbeauty-imports-us.sql, run after this file.
 -- kb_import_runs  one row per source per cron or backfill run: status, the
 --                 files banked (which also makes the backfill resumable), the
 --                 rows written, a note naming any failure.
 --
 -- Until this file is run, /api/cron/kbeauty-imports answers 200
--- 'not_configured' without calling either source, and /api/kbeauty/imports
+-- 'not_configured' without calling any source, and /api/kbeauty/imports
 -- answers 200 with no markets.
 
 create table if not exists public.kb_import_obs (
@@ -41,10 +45,10 @@ create table if not exists public.kb_import_runs (
   id            uuid        primary key default gen_random_uuid(),
   source        text        not null check (source in ('estat', 'comext')),
   ran_at        timestamptz not null default now(),
-  status        text        not null,   -- ok | up_to_date | partial | layout_changed | throttled | error | not_published
+  status        text        not null,   -- ok | up_to_date | partial | layout_changed | refused (census) | throttled | error | not_published
   newest_period text,                   -- the newest month the run banked
   calls         int         not null default 0,
-  files         text[]      not null default '{}',   -- 'year:statInfId@update-date' (estat), 'comext@LAST UPDATE'
+  files         text[]      not null default '{}',   -- 'year:statInfId@update-date' (estat), 'comext@LAST UPDATE', 'census:year@newest-month'
   upserted      int         not null default 0,
   note          text
 );

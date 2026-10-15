@@ -63,7 +63,7 @@ import { turnoverText, type TurnoverSubject } from "@/lib/kbeauty/historyText";
 import { describeMovement } from "@/lib/kbeauty/shelfLede";
 import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished } from "@/lib/kbeauty/signal";
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
-import { dayMonthLabel, monthLabel } from "@/lib/kbeauty/tradePeriods";
+import { dayMonthLabel, monthLabel, shortMonth } from "@/lib/kbeauty/tradePeriods";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import {
   CLOSES_UNAVAILABLE,
@@ -85,6 +85,11 @@ import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
+import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
+import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
+import { countryTable, ytdTable } from "@/lib/kbeauty/tradeCountries";
+import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
 
 /**
  * Overview — the board's default tab: one screen across every source the
@@ -113,14 +118,17 @@ import { useTrade } from "@/lib/kbeauty/useTrade";
  * it. The arithmetic is lib/kbeauty/overview.ts, pinned by tests; this file
  * lays it out.
  *
- * FACTS ONLY. Five queries, five tiles. A FAILED LOAD is not incomplete
+ * FACTS ONLY. Five sources, five tiles. A FAILED LOAD is not incomplete
  * data (lib/kbeauty/unavailable.ts): a tile whose feed did not load keeps its
  * slot and prints its tab's own neutral line, so the Overview never looks
  * complete while a source is missing; a tile whose feed loaded with nothing
  * complete to show is left out entirely — no shell, no chip. Within a tile, a
  * figure whose inputs are incomplete is left out. What the board leaves out,
  * and why, is stated once, in the Reference. The queries are the tabs' own
- * (same keys), so opening a tab after the Overview costs nothing.
+ * (same keys), so opening a tab after the Overview costs nothing — the
+ * Exports tile's record line among them (useTradeRecords, the Monthly view's
+ * own small request, never the long run's): it is left out while that loads
+ * or if it fails.
  *
  * HUE, as everywhere on the board: green/red only for movement (through
  * signal.ts, with its flat bands), blue only for a ticker you can buy; the
@@ -138,6 +146,7 @@ export function OverviewPanel({
   onSelect?: (symbol: string) => void;
 }) {
   const trade = useTrade();
+  const records = useTradeRecords();
   const history = useShelfHistory(SHELF_NODE);
   const ladders = useLadders();
   const eq = useEquityIndex();
@@ -255,6 +264,8 @@ export function OverviewPanel({
               <Big value={formatUsd(demand.lede.world.usd)} sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`} />
               <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
+              <RecordLine records={records.data ?? null} demand={demand} />
+              <YtdLines data={tradeData} />
               <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />
               <ReadsAsBlock r={demandRa} />
             </>
@@ -512,6 +523,84 @@ function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandR
   const b = breadthLine(demand);
   if (!b) return null;
   return <p className="mt-2 text-label leading-snug text-text-dim">{b}</p>;
+}
+
+/**
+ * The Exports tab's record line, in the same words (recordsLine) — only when
+ * the readings end at the tile's month, so the line and the stats above it
+ * are one month's reading.
+ */
+function RecordLine({ records, demand }: { records: TradeRecords | null; demand: NonNullable<ReturnType<typeof demandRead>> }) {
+  const line = records && records.end === demand.lede.period ? recordsLine(records) : null;
+  if (!line) return null;
+  return <p className="mt-2 text-label leading-snug text-text-dim">{line}</p>;
+}
+
+/**
+ * The year to date in two lines, from the Exports tab's own folds: World's
+ * Jan-to-month total and the three destinations that added most of its
+ * growth (pp of World's prior total; Rest of world, a residual, is not
+ * named), then each By country market's total. A figure not complete is
+ * left out with its label.
+ */
+function YtdLines({ data }: { data: TradePayload }) {
+  const read = useMemo(() => {
+    const t = ytdTable(data.bases.all, data.periods, data.destinations);
+    if (!t || t.world.ytd.value == null) return null;
+    const end = lastShown(data.bases.all.series.WORLD.total!);
+    const top = t.rows
+      .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
+      .sort((a, b) => b.contribution! - a.contribution!)
+      .slice(0, 3);
+    const markets = data.countries
+      ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
+      : [];
+    return { t, top, markets, span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}` };
+  }, [data]);
+  if (!read) return null;
+  const { t, top, markets, span } = read;
+  return (
+    <div className="mt-2 space-y-0.5 text-label leading-snug text-text-dim">
+      <p>
+        <b className="font-semibold text-text-dim">YTD</b> ({span}) <span className="num text-text">{formatUsd(t.world.ytd.value)}</span>
+        {t.world.ytd.pct != null && (
+          <>
+            {" "}
+            <DeltaText className="num" d={{ pct: t.world.ytd.pct, why: null }} />
+          </>
+        )}
+        {top.length > 0 && (
+          <>
+            {" "}
+            · added most{" "}
+            {top.map((r, i) => (
+              <span key={r.key}>
+                {i ? ", " : ""}
+                {r.label} <span className="num">{formatPp(r.contribution)}</span>
+              </span>
+            ))}
+          </>
+        )}
+      </p>
+      {markets.length > 0 && (
+        <p>
+          <b className="font-semibold text-text-dim">By country</b> (YTD){" "}
+          {markets.map((m, i) => (
+            <span key={m!.market.key}>
+              {i ? " · " : ""}
+              {m!.market.label} <span className="num text-text">{formatUsd(m!.total.ytd.value)}</span>
+              {m!.total.ytd.pct != null && (
+                <>
+                  {" "}
+                  <DeltaText className="num" d={{ pct: m!.total.ytd.pct, why: null }} />
+                </>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /* ── shelf ──────────────────────────────────────────────────────────── */

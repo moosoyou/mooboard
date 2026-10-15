@@ -2,13 +2,18 @@ import {
   COMEXT_FROM,
   IMPORT_CALL_GAP_MS,
   IMPORT_USER_AGENT,
+  censusKeyRefused,
+  censusQueryRefused,
+  censusUrl,
   comextUrl,
   estatFileUrl,
   estatListingUrl,
+  parseCensusJson,
   parseComextCsv,
   parseEstatCsv,
   parseEstatListing,
   pickEstatFile,
+  redactKey,
   type ImportCell,
   type ImportReporter,
   type ImportSourceId,
@@ -21,9 +26,26 @@ import type { Period } from "./tradePeriods";
  * no rule lives twice.
  *
  * PER SOURCE, IN ORDER: Japan (one listing per year asked for, then each
- * file not already banked), then the EU-27 (one Comext call). Calls to a host
- * are at least IMPORT_CALL_GAP_MS apart. A throttling answer (429, 403, 503)
- * stops that source at once — nothing is retried around it.
+ * file not already banked), then the EU-27 (one Comext call), then the US
+ * (one Census call per year asked for). Calls to a host are at least
+ * IMPORT_CALL_GAP_MS apart. A throttling answer (429, 403, 503) stops that
+ * source at once — nothing is retried around it; so does any other refusal
+ * from the Census API (an unknown key, an HTTP error).
+ *
+ * A LASTING REFUSAL IS `refused`. The Census API's Invalid Key page and its
+ * HTTP 400 "error: unknown variable …" answer will be the same next week:
+ * the US run row says `refused` and why, and the cron goes red (502), as for
+ * a layout change, so a maintainer sees it instead of a quietly stale US
+ * block. A passing failure (the network, a 5xx) stays `error`.
+ *
+ * THE US NEEDS A KEY, AND ITS OWN SQL. Without `censusKey` the US is
+ * `not_configured`: no call is made and no run row is written. Until
+ * scripts/kbeauty-imports-us.sql has been run, the store's checks refuse a
+ * US row (source 'census', reporter 'US', currency 'USD'): the first refused
+ * write stops the US as `not_configured`, its run row is not written (the
+ * same checks would refuse it) and Japan and the EU-27 are untouched — a
+ * refusal of that kind is not a store failure. The key is never written: every
+ * note and log line about the US passes through `redactKey`.
  *
  * EACH SOURCE ON ITS OWN. A call that never gets an answer — DNS, a reset, a
  * refused connection, the timeout — is that source's `error`, named in its run
@@ -43,7 +65,9 @@ import type { Period } from "./tradePeriods";
  *
  * RESUMABLE. Each banked Japanese file is named in its run row as
  * "year:statInfId@update-date"; a later run that finds the same file in the
- * listing skips the download. A run stopped part-way (throttled, a call cap)
+ * listing skips the download. Each banked US year is named
+ * "census:year@newest-month"; a later run skips a year whose December is
+ * banked once no revision can reach it (`censusYearFinal`). A run stopped part-way (throttled, a call cap)
  * has already banked and named the years it finished, so the next run picks up
  * after them. `force` re-reads every file.
  *
@@ -51,14 +75,14 @@ import type { Period } from "./tradePeriods";
  * writes nothing; the run row says `layout_changed` and why.
  */
 
-export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "throttled" | "error" | "not_configured" | "not_published";
+export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
 
 export interface ImportRunRow {
   source: ImportSourceId;
   status: ImportRunStatus;
   newestPeriod: Period | null;
   calls: number;
-  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan), "comext@15/09/26 11:00:00" (EU). */
+  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan), "comext@15/09/26 11:00:00" (EU), "census:2025@2025-12" (US: year@newest month). */
   files: string[];
   upserted: number;
   note: string | null;
@@ -72,7 +96,7 @@ export interface ImportObsRow {
   hs: "3304";
   period: Period;
   value: number;
-  currency: "JPY" | "EUR";
+  currency: "JPY" | "EUR" | "USD";
 }
 
 export interface ImportStore {
@@ -122,6 +146,12 @@ export interface ImportRefreshOptions {
   jpYears: number[];
   /** Read the EU-27. */
   eu: boolean;
+  /** The US calendar years to read (one Census call each). Empty or absent: skip the US. */
+  usYears?: number[];
+  /** The Census API key. Absent: the US is `not_configured`, and no call is made. */
+  censusKey?: string;
+  /** The run's clock, for which US years are final (`censusYearFinal`). Default: now. */
+  now?: Date;
   /** Read and compare, write nothing — not even a run row. */
   dry?: boolean;
   /** Re-read files already banked. */
@@ -161,6 +191,36 @@ export interface ImportRefreshSummary {
 }
 
 const THROTTLED = new Set([403, 429, 503]);
+
+/**
+ * The US years a scheduled run reads: last year and this year (a December
+ * that comes out in February, or late; this year's months as they are
+ * released), and in June and July the two years before as well — each June
+ * the Census Bureau recompiles the prior three years with the April figures.
+ * Two calls a run, four in June and July. KST.
+ */
+export function scheduledUsYears(now: Date): number[] {
+  const kst = new Date(now.getTime() + 9 * 3_600_000);
+  const y = kst.getUTCFullYear();
+  const m = kst.getUTCMonth() + 1;
+  return m === 6 || m === 7 ? [y - 3, y - 2, y - 1, y] : [y - 1, y];
+}
+
+/**
+ * A US year no annual revision can reach any more: older than this year and
+ * the three before it. Once its December is banked ("census:YYYY@YYYY-12"),
+ * a run skips it unless forced — so a backfill stopped part-way resumes after
+ * the years it finished.
+ */
+export function censusYearFinal(year: number, now: Date): boolean {
+  const kst = new Date(now.getTime() + 9 * 3_600_000);
+  return year < kst.getUTCFullYear() - 3;
+}
+
+/** The store refused a US row because scripts/kbeauty-imports-us.sql has not been run: its checks still allow only Japan and the EU-27. */
+export function storeRefusesUs(message: string): boolean {
+  return /violates check constraint "kb_import_(obs|runs)_(source|reporter|currency)_check"/.test(message);
+}
 
 /** The Japanese years a scheduled run reads: this year, and last year too in January–March and November (when its final and revised files appear). KST. */
 export function scheduledJpYears(now: Date): number[] {
@@ -236,17 +296,22 @@ export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportO
   return chunks;
 }
 
-type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "error" | "throttled" | "capped";
+type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refused" | "error" | "throttled" | "capped";
 
 /**
- * Japan's run status from its years: throttled stops everything and says so;
- * a mix of banked and failed years is partial; otherwise the failure, then ok,
- * then up to date (a year whose first month is not out is up to date too).
+ * A run's status from its years (Japan's and the US's): throttled stops
+ * everything and says so; a lasting refusal (the US only) says so too, even
+ * after a banked year; a mix of banked and failed years is partial; otherwise
+ * the failure, then ok, then up to date (a year whose first month is not out
+ * is up to date too). A US year read with nothing to write is `skipped`, like
+ * a Japanese file already banked, so a weekly run that finds nothing new says
+ * up_to_date, as the EU-27's does.
  */
 export function yearsStatus(outcomes: YearOutcome[]): ImportRunStatus {
   const has = (o: YearOutcome) => outcomes.includes(o);
   const failed = has("layout_changed") || has("error") || has("capped");
   if (has("throttled")) return "throttled";
+  if (has("refused")) return "refused";
   if (has("ok") && failed) return "partial";
   if (has("layout_changed")) return "layout_changed";
   if (has("error")) return "error";
@@ -281,7 +346,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     try {
       return await fetchText(url);
     } catch (e) {
-      const reason = failureReason(e);
+      // An error can quote the URL it was given: never let the Census key through.
+      const reason = redactKey(failureReason(e), opts.censusKey);
       log(`${host}: no answer — ${reason}`);
       return { unreached: reason };
     } finally {
@@ -297,7 +363,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     return summary;
   }
 
-  const bank = async (source: ImportSourceId, reporter: ImportReporter, currency: "JPY" | "EUR", cells: ImportCell[], published: Period[]) => {
+  const bank = async (source: ImportSourceId, reporter: ImportReporter, currency: ImportObsRow["currency"], cells: ImportCell[], published: Period[]) => {
     const have = await opts.store.readMonths({ source, reporter, periods: published });
     const plan = planImportWrites({ source, reporter, hs: "3304", currency }, cells, published, have);
     if (!dry && plan.rows.length) await opts.store.upsertObs(plan.rows);
@@ -456,16 +522,124 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     summary.sources.push(run);
   }
 
+  /* ── US ── */
+  if (opts.usYears?.length && !summary.storeError) {
+    const run = newRun("census");
+    const key = opts.censusKey;
+    const clean = (text: string) => redactKey(text, key);
+    const notes: string[] = [];
+    const outcomes: YearOutcome[] = [];
+    const start = calls;
+    let storeRefused = false;
+    if (!key) {
+      run.status = "not_configured";
+      run.note = "CENSUS_API_KEY is not set — no call made";
+    } else {
+      try {
+        for (const year of opts.usYears) {
+          const done = `census:${year}@${year}-12`;
+          if (!opts.force && banked.has(done) && censusYearFinal(year, opts.now ?? new Date())) {
+            outcomes.push("skipped");
+            notes.push(`${year}: final, already stored`);
+            continue;
+          }
+          const answer = await call(censusUrl(year, key));
+          if ("capped" in answer) {
+            outcomes.push("capped");
+            notes.push(`${year}: call cap reached`);
+            break;
+          }
+          if ("unreached" in answer) {
+            outcomes.push("error");
+            notes.push(clean(`${year}: Census API not reached (${answer.unreached}) — stopped`));
+            break;
+          }
+          if (THROTTLED.has(answer.status)) {
+            outcomes.push("throttled");
+            notes.push(`${year}: Census API answered HTTP ${answer.status} — stopped`);
+            break;
+          }
+          if (answer.status === 204) {
+            outcomes.push("not_published");
+            notes.push(`${year}: no month published yet`);
+            continue;
+          }
+          if (censusQueryRefused(answer.status, answer.text)) {
+            outcomes.push("refused");
+            notes.push(clean(`${year}: the Census API refused the query (HTTP 400, "${answer.text.trim().slice(0, 120)}") — stopped`));
+            break;
+          }
+          if (answer.status !== 200) {
+            outcomes.push("error");
+            notes.push(`${year}: Census API answered HTTP ${answer.status} — stopped`);
+            break;
+          }
+          if (censusKeyRefused(answer.text)) {
+            outcomes.push("refused");
+            notes.push(`${year}: the Census API refused the key (Invalid Key) — stopped`);
+            break;
+          }
+          const parsed = parseCensusJson(answer.text, year);
+          if (!parsed.ok) {
+            outcomes.push("layout_changed");
+            notes.push(clean(`${year}: ${parsed.reason}`));
+            log(clean(`census ${year}: layout changed — ${parsed.reason}`));
+            break;
+          }
+          try {
+            const plan = await bank("census", "US", "USD", parsed.cells, parsed.published);
+            run.upserted += dry ? 0 : plan.rows.length;
+            run.toWrite += plan.rows.length;
+            run.unchanged += plan.unchanged;
+            const newest = parsed.published[parsed.published.length - 1];
+            run.files.push(`census:${year}@${newest}`);
+            // A year read and found as stored is up to date, as the EU-27's unchanged answer is: "ok" only when something is written.
+            outcomes.push(plan.rows.length ? "ok" : "skipped");
+            if (!run.newestPeriod || newest > run.newestPeriod) run.newestPeriod = newest;
+            notes.push(`${year}: ${parsed.published.length} months, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
+            log(`census ${year}: ${parsed.published.length} months to ${newest}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
+          } catch (e) {
+            const message = clean(e instanceof Error ? e.message : String(e));
+            if (storeRefusesUs(message)) {
+              storeRefused = true;
+              notes.push(`${year}: the store refuses US rows — run scripts/kbeauty-imports-us.sql`);
+              log("census: the store refuses US rows — run scripts/kbeauty-imports-us.sql");
+            } else {
+              summary.storeError = message;
+              outcomes.push("error");
+              notes.push(`${year}: store — ${message}`);
+            }
+            break;
+          }
+        }
+      } catch (e) {
+        outcomes.push("error");
+        notes.push(clean(`stopped — ${failureReason(e)}`));
+      }
+      run.status = storeRefused ? "not_configured" : yearsStatus(outcomes);
+      run.note = notes.join("; ") || null;
+    }
+    run.calls = calls - start;
+    summary.sources.push(run);
+  }
+
   summary.calls = calls;
   summary.upserted = summary.sources.reduce((a, s) => a + s.upserted, 0);
   summary.toWrite = summary.sources.reduce((a, s) => a + s.toWrite, 0);
   if (!dry) {
     for (const s of summary.sources) {
+      // A source that is not set up writes no run row: without a key nothing ran, and before the US SQL the store would refuse it.
+      if (s.status === "not_configured") continue;
       try {
         await opts.store.putRun({ source: s.source, status: s.status, newestPeriod: s.newestPeriod, calls: s.calls, files: s.files, upserted: s.upserted, note: s.note });
         summary.runsRecorded++;
       } catch (e) {
-        summary.storeError ??= e instanceof Error ? e.message : String(e);
+        const message = e instanceof Error ? e.message : String(e);
+        if (s.source === "census" && storeRefusesUs(message)) {
+          s.note = `${s.note ? `${s.note}; ` : ""}run row refused — run scripts/kbeauty-imports-us.sql`;
+          continue;
+        }
+        summary.storeError ??= message;
       }
     }
   }

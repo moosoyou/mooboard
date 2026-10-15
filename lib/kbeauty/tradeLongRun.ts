@@ -49,7 +49,8 @@ import type { TradeCell, TradeRunRow } from "./tradeTypes";
  *     total only; the World device line; and the declared single-month entries
  *     (tradeNotes.ts) with their words computed from the cells. Dollars only:
  *     kilograms are dropped, because this view shows no unit value, which
- *     halves a payload of 296 months.
+ *     halves a payload of 296 months. `buildLongRunAll` is the same fold on
+ *     the All cosmetics basis alone, for the record line's route.
  *  2. Everything else — years, shares, period growth, the lede — is computed
  *     here at read time from those monthly series, with trade.ts's own
  *     windowSum and compare, so a year is always the sum of its months and
@@ -214,30 +215,52 @@ export interface LongRunInput {
   source: "banked" | "fixture";
 }
 
-export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
+/** One basis of the lean cube: World by bucket and the basis total, each destination's total. */
+function foldBasis(idx: Index, periods: Period[], b: BasisKey): LongRunBasis {
+  const def = BASES[b];
+  const all = basisCodes(b);
+  const world: LongRunBasis["world"] = {};
+  for (const k of def.buckets) world[k.key] = lean(destinationSeries(idx, periods, k.codes, () => [WORLD]));
+  world.total = lean(destinationSeries(idx, periods, all, () => [WORLD]));
+  const destinations: LongRunBasis["destinations"] = {};
+  for (const r of REGIONS) destinations[r.key] = lean(destinationSeries(idx, periods, all, (p) => membersAt(r, p), compositionChanges(r)));
+  destinations.ROW = lean(restOfWorldSeries(idx, periods, all));
+  return {
+    key: b,
+    label: def.label,
+    note: def.note,
+    inferred: def.inferred,
+    buckets: def.buckets.map((k) => ({ key: k.key, label: k.label, tooltip: k.tooltip })),
+    world,
+    destinations,
+  };
+}
+
+/** The axis and the feed's state, as every fold of the long run reads them. */
+function longRunAxis(input: LongRunInput): { idx: Index; periods: Period[]; status: TradeStatus } {
   const idx = indexCells(input.cells);
   const end = longRunEnd(idx);
-  const periods = end ? periodRange(LONG_RUN_FROM, end) : [];
+  return {
+    idx,
+    periods: end ? periodRange(LONG_RUN_FROM, end) : [],
+    status: tradeStatus({ latestBanked: end, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source }),
+  };
+}
+
+/**
+ * Only what the record line reads (tradeRecords.ts recordsOf): the All
+ * cosmetics basis, the axis, the lettered entries and the destinations — the
+ * fold /api/kbeauty/trade-records runs, about a third of the whole payload's.
+ */
+export function buildLongRunAll(input: LongRunInput): { status: TradeStatus; periods: Period[]; bases: { all: LongRunBasis }; notes: TradeNote[]; destinations: DestinationInfo[] } {
+  const { idx, periods, status } = longRunAxis(input);
+  return { status, periods, bases: { all: foldBasis(idx, periods, "all") }, notes: [...TRADE_NOTES], destinations: destinationInfo() };
+}
+
+export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
+  const { idx, periods, status } = longRunAxis(input);
   const bases = {} as Record<BasisKey, LongRunBasis>;
-  for (const b of BASIS_KEYS) {
-    const def = BASES[b];
-    const all = basisCodes(b);
-    const world: LongRunBasis["world"] = {};
-    for (const k of def.buckets) world[k.key] = lean(destinationSeries(idx, periods, k.codes, () => [WORLD]));
-    world.total = lean(destinationSeries(idx, periods, all, () => [WORLD]));
-    const destinations: LongRunBasis["destinations"] = {};
-    for (const r of REGIONS) destinations[r.key] = lean(destinationSeries(idx, periods, all, (p) => membersAt(r, p), compositionChanges(r)));
-    destinations.ROW = lean(restOfWorldSeries(idx, periods, all));
-    bases[b] = {
-      key: b,
-      label: def.label,
-      note: def.note,
-      inferred: def.inferred,
-      buckets: def.buckets.map((k) => ({ key: k.key, label: k.label, tooltip: k.tooltip })),
-      world,
-      destinations,
-    };
-  }
+  for (const b of BASIS_KEYS) bases[b] = foldBasis(idx, periods, b);
   const worldCells = idx.get(WORLD);
   const maskShare = MASK_SHARE_MONTHS.flatMap((p) => {
     const a = worldCells?.get(p)?.get("3307904000")?.value;
@@ -253,7 +276,7 @@ export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
   return {
     source: input.source,
     banner: input.source === "fixture" ? SAMPLE_BANNER : null,
-    status: tradeStatus({ latestBanked: end, runs: input.runs, now: input.now, keyConfigured: input.keyConfigured, source: input.source }),
+    status,
     from: LONG_RUN_FROM,
     periods,
     bases,

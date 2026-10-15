@@ -3,10 +3,11 @@
  * dependency-free, so the source parsers, the fold, the backfill and the tests
  * all read ONE declaration.
  *
- * TWO IMPORTERS, EACH IN ITS OWN CODES. Nothing is translated between them:
+ * THREE IMPORTERS, EACH IN ITS OWN CODES. Nothing is translated between them:
  * a share is computed inside one importer's statistics, so Japan's origins stay
- * Japan Customs' three-digit country codes and the EU's stay Eurostat's
- * GEONOM partner codes, as banked. Names are attached only for display.
+ * Japan Customs' three-digit country codes, the EU's stay Eurostat's GEONOM
+ * partner codes and the US's stay the Census Bureau's four-digit Schedule C
+ * codes, as banked. Names are attached only for display.
  *
  *  · Japan (MOF trade statistics via e-Stat): every row of the
  *    "Commodity by Country" table is an ORIGIN — "all origins" is the sum of
@@ -20,6 +21,16 @@
  *    QV (not specified, intra-EU) sums with the 27 members to INT_EU27_2020, so
  *    it is intra-EU trade like them and is neither banked nor counted. QA is
  *    Qatar, a country, not a special code.
+ *  · US (Census Bureau, timeseries/intltrade/imports/hs): the denominator is
+ *    the published "TOTAL FOR ALL COUNTRIES" (code "-"). Asked for with
+ *    SUMMARY_LVL=DET, the answer carries that total and one row per country
+ *    of origin, four digits; the Census Bureau's country groupings (the EU,
+ *    OECD, NATO, Pacific Rim, APEC, the continents …) are SUMMARY_LVL=CGP,
+ *    codes "00nn" and "nXXX", and are never asked for. Verified on the
+ *    2026-10-12 answers (every month Jan 2010–Aug 2026, to the dollar): the
+ *    countries add up to the total. The US has no special code — where the
+ *    origin cannot be determined, the Census Bureau credits the country of
+ *    shipment — so every row but the total is a country.
  */
 
 /* ── Japan ──────────────────────────────────────────────────────────── */
@@ -194,4 +205,127 @@ export function comextName(code: string): string {
     }
   }
   return `partner code ${code}`;
+}
+
+/* ── US ───────────────────────────────────────────────────────────── */
+
+/**
+ * The Census Bureau's country codes (Schedule C), with the names it gives
+ * them — https://www.census.gov/foreign-trade/schedules/c/country.txt, read
+ * 2026-10-12 (241 codes), plus 2771 Netherlands Antilles, which the list no
+ * longer carries but the 2010 answers do. The API's CTY_CODE column carries
+ * the code.
+ */
+export const CENSUS_COUNTRIES: Readonly<Record<string, string>> = {
+  // North America
+  "1000": "United States of America", "1010": "Greenland", "1220": "Canada", "1610": "Saint Pierre and Miquelon",
+  // Central America and the Caribbean
+  "2010": "Mexico", "2050": "Guatemala", "2080": "Belize", "2110": "El Salvador", "2150": "Honduras", "2190": "Nicaragua", "2230": "Costa Rica",
+  "2250": "Panama", "2320": "Bermuda", "2360": "Bahamas", "2390": "Cuba", "2410": "Jamaica", "2430": "Turks and Caicos Islands",
+  "2440": "Cayman Islands", "2450": "Haiti", "2470": "Dominican Republic", "2481": "Anguilla", "2482": "British Virgin Islands",
+  "2483": "Saint Kitts and Nevis", "2484": "Antigua and Barbuda", "2485": "Montserrat", "2486": "Dominica", "2487": "Saint Lucia",
+  "2488": "Saint Vincent and the Grenadines", "2489": "Grenada", "2720": "Barbados", "2740": "Trinidad and Tobago", "2771": "Netherlands Antilles",
+  "2774": "Sint Maarten", "2777": "Curacao", "2779": "Aruba", "2831": "Guadeloupe", "2839": "Martinique",
+  // South America
+  "3010": "Colombia", "3070": "Venezuela", "3120": "Guyana", "3150": "Suriname", "3170": "French Guiana", "3310": "Ecuador", "3330": "Peru",
+  "3350": "Bolivia", "3370": "Chile", "3510": "Brazil", "3530": "Paraguay", "3550": "Uruguay", "3570": "Argentina",
+  "3720": "Falkland Islands (Islas Malvinas)",
+  // Europe
+  "4000": "Iceland", "4010": "Sweden", "4031": "Svalbard and Jan Mayen", "4039": "Norway", "4050": "Finland", "4091": "Faroe Islands",
+  "4099": "Denmark, except Greenland", "4120": "United Kingdom", "4190": "Ireland", "4210": "Netherlands", "4231": "Belgium", "4239": "Luxembourg",
+  "4271": "Andorra", "4272": "Monaco", "4279": "France", "4280": "Germany (Federal Republic of Germany)", "4330": "Austria",
+  "4351": "Czech Republic", "4359": "Slovakia", "4370": "Hungary", "4411": "Liechtenstein", "4419": "Switzerland", "4470": "Estonia",
+  "4490": "Latvia", "4510": "Lithuania", "4550": "Poland", "4621": "Russia", "4622": "Belarus", "4623": "Ukraine", "4631": "Armenia",
+  "4632": "Azerbaijan", "4633": "Georgia", "4634": "Kazakhstan", "4635": "Kyrgyzstan", "4641": "Moldova (Republic of Moldova)", "4642": "Tajikistan",
+  "4643": "Turkmenistan", "4644": "Uzbekistan", "4700": "Spain", "4710": "Portugal", "4720": "Gibraltar", "4730": "Malta", "4751": "San Marino",
+  "4752": "Holy See (Vatican City)", "4759": "Italy", "4791": "Croatia", "4792": "Slovenia", "4793": "Bosnia and Herzegovina",
+  "4794": "North Macedonia", "4801": "Serbia", "4803": "Kosovo", "4804": "Montenegro", "4810": "Albania", "4840": "Greece", "4850": "Romania",
+  "4870": "Bulgaria", "4890": "Turkey", "4910": "Cyprus",
+  // Asia
+  "5020": "Syria (Syrian Arab Republic)", "5040": "Lebanon", "5050": "Iraq", "5070": "Iran", "5081": "Israel",
+  "5082": "Gaza Strip administered by Israel", "5083": "West Bank administered by Israel", "5110": "Jordan", "5130": "Kuwait",
+  "5170": "Saudi Arabia", "5180": "Qatar", "5200": "United Arab Emirates", "5210": "Yemen (Republic of Yemen)", "5230": "Oman", "5250": "Bahrain",
+  "5310": "Afghanistan", "5330": "India", "5350": "Pakistan", "5360": "Nepal", "5380": "Bangladesh", "5420": "Sri Lanka", "5460": "Burma (Myanmar)",
+  "5490": "Thailand", "5520": "Vietnam", "5530": "Laos (Lao People's Democratic Republic)", "5550": "Cambodia", "5570": "Malaysia",
+  "5590": "Singapore", "5600": "Indonesia", "5601": "Timor-Leste", "5610": "Brunei", "5650": "Philippines", "5660": "Macao", "5682": "Bhutan",
+  "5683": "Maldives", "5700": "China", "5740": "Mongolia", "5790": "North Korea (Democratic People's Republic of Korea)",
+  "5800": "South Korea (Republic of Korea)", "5820": "Hong Kong", "5830": "Taiwan", "5880": "Japan",
+  // Australia and Oceania
+  "6021": "Australia", "6022": "Norfolk Island", "6023": "Cocos (Keeling) Islands", "6024": "Christmas Island (in the Indian Ocean)",
+  "6029": "Heard Island and McDonald Islands", "6040": "Papua New Guinea", "6141": "New Zealand", "6142": "Cook Islands", "6143": "Tokelau",
+  "6144": "Niue", "6150": "Samoa (Western Samoa)", "6223": "Solomon Islands", "6224": "Vanuatu", "6225": "Pitcairn Islands", "6226": "Kiribati",
+  "6227": "Tuvalu", "6412": "New Caledonia", "6413": "Wallis and Futuna", "6414": "French Polynesia", "6810": "Marshall Islands",
+  "6820": "Micronesia, Federated States of", "6830": "Palau", "6862": "Naoero", "6863": "Fiji", "6864": "Tonga",
+  // Africa
+  "7140": "Morocco", "7210": "Algeria", "7230": "Tunisia", "7250": "Libya", "7290": "Egypt", "7321": "Sudan", "7323": "South Sudan",
+  "7370": "Western Sahara", "7380": "Equatorial Guinea", "7410": "Mauritania", "7420": "Cameroon", "7440": "Senegal", "7450": "Mali",
+  "7460": "Guinea", "7470": "Sierra Leone", "7480": "Cote d'Ivoire", "7490": "Ghana", "7500": "Gambia", "7510": "Niger", "7520": "Togo",
+  "7530": "Nigeria", "7540": "Central African Republic", "7550": "Gabon", "7560": "Chad", "7580": "Saint Helena", "7600": "Burkina Faso",
+  "7610": "Benin", "7620": "Angola", "7630": "Congo, Republic of the Congo", "7642": "Guinea-Bissau", "7643": "Cabo Verde",
+  "7644": "Sao Tome and Principe", "7650": "Liberia", "7660": "Congo, Democratic Republic of the Congo", "7670": "Burundi",
+  "7690": "Rwanda", "7700": "Somalia", "7741": "Eritrea", "7749": "Ethiopia", "7770": "Djibouti", "7780": "Uganda", "7790": "Kenya",
+  "7800": "Seychelles", "7810": "British Indian Ocean Territory", "7830": "Tanzania (United Republic of Tanzania)", "7850": "Mauritius",
+  "7870": "Mozambique", "7880": "Madagascar", "7881": "Mayotte", "7890": "Comoros", "7904": "Reunion", "7905": "French Southern and Antarctic Lands",
+  "7910": "South Africa", "7920": "Namibia", "7930": "Botswana", "7940": "Zambia", "7950": "Eswatini", "7960": "Zimbabwe", "7970": "Malawi",
+  "7990": "Lesotho",
+  // US territories: within or beside the US customs territory, not foreign origins in this table
+  "9030": "Puerto Rico", "9110": "Virgin Islands of the United States", "9350": "Guam", "9510": "American Samoa", "9610": "Northern Mariana Islands",
+  "9800": "United States Minor Outlying Islands",
+};
+
+/** The published total over every country of origin: the US denominator. */
+export const CENSUS_TOTAL = "-";
+
+/** The US code for the Republic of Korea ("KOREA, SOUTH"). */
+export const CENSUS_KOREA = "5800";
+
+/**
+ * Relative tolerance for "the countries add up to the published total" —
+ * checked by the parser on every answer, and by the fold on every stored
+ * month, as for the EU-27. Every month of the 2026-10-12 answers matched to
+ * the dollar.
+ */
+export const CENSUS_SUM_TOLERANCE = 1e-4;
+
+export type CensusKind = "total" | "origin" | "grouping";
+
+/**
+ * What a Census code is: the total, a country (four digits, 1000-9999, as
+ * every Schedule C code is), or anything else — a grouping ("0003" the EU,
+ * "4XXX" Europe …), never banked.
+ */
+export function censusKind(code: string): CensusKind {
+  if (code === CENSUS_TOTAL) return "total";
+  return /^[1-9]\d{3}$/.test(code) ? "origin" : "grouping";
+}
+
+/** Short display names where the Census Bureau's own is long or reads differently from the other blocks; everything else is printed as given. */
+const CENSUS_SHORT: Readonly<Record<string, string>> = {
+  "1000": "US",
+  "3720": "Falkland Islands",
+  "4099": "Denmark",
+  "4120": "UK",
+  "4280": "Germany",
+  "4641": "Moldova",
+  "4752": "Vatican City",
+  "5020": "Syria",
+  "5200": "UAE",
+  "5210": "Yemen",
+  "5460": "Myanmar",
+  "5520": "Viet Nam",
+  "5530": "Laos",
+  "5700": "China",
+  "5790": "North Korea",
+  "5800": "Korea",
+  "6024": "Christmas Island",
+  "6150": "Samoa",
+  "6820": "Micronesia",
+  "6862": "Nauru",
+  "7630": "Republic of Congo",
+  "7660": "Democratic Republic of Congo",
+  "7830": "Tanzania",
+};
+
+export function censusName(code: string): string {
+  return CENSUS_SHORT[code] ?? CENSUS_COUNTRIES[code] ?? `country code ${code}`;
 }
