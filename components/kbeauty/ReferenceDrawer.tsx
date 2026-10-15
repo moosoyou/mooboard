@@ -15,7 +15,8 @@ import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, nodeShort
 import { andList } from "@/lib/kbeauty/companiesView";
 import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
 import { NODES } from "@/lib/kbeauty/nodes";
-import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
+import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readTo, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
+import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import {
   byTier,
   companySources,
@@ -678,13 +679,13 @@ function ShelfCoverage() {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {h.window.first} to {h.window.last}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        On the Beauty ladder, {dayMonthLabel(h.window.first)} to {dayMonthLabel(h.window.last)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>
       {ladders && absent.length > 0 && (
         <li>
-          Listed owners with no attributed slot on any ladder, in any market, on any day read ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
+          Listed owners with no attributed slot on any ladder, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
           {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
         </li>
       )}

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, type LadderHistory } from "../shelfPresence";
+import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, readTo, type LadderHistory } from "../shelfPresence";
+import { buildHistory } from "../history";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { NODES } from "../nodes";
 import type { Company } from "../types";
-import { L, ledgerOf, type Place } from "./shelfFixtures";
+import { L, attribute, cap, ledgerOf, resolve, type Place } from "./shelfFixtures";
 
 /**
  * The Reference's live shelf facts: a profile's presence line, the listed
@@ -72,6 +73,65 @@ describe("a profile's shelf line, read live from every ladder", () => {
   it("says nothing with no ladder read", () => {
     expect(presenceLine("apr", [])).toBeNull();
     expect(laddersFrom([])).toBe("");
+  });
+});
+
+describe("a market whose reads stopped early carries its own last day", () => {
+  // As live on 16 Oct: Japan's Facial skin care reads stopped on 7 Oct and its Makeup reads on 12 Oct, while every
+  // other lane ran to 15 Oct. "Read to 15 Oct: … Facial skin care (from 20 Sep): JP" said Japan's ran on too.
+  // Here: Facial skin care from 20 Sep, UK to 11 Oct, FR to 9 Oct and JP (Illiyoon) to 7 Oct; Makeup, JP only, to 9 Oct.
+  // Markets that stopped early are named in board order.
+  const FACE_EARLY = ledgerOf(
+    "2026-09-20",
+    TO,
+    {
+      UK: () => ({ place: { 3: L("MC2", "medicube pad") } as Record<number, Place> }),
+      FR: (d) => (d <= "2026-10-09" ? { place: {} as Record<number, Place> } : null),
+      JP: (d) => (d <= "2026-10-07" ? { place: { 6: L("IL3", "Illiyoon toner") } as Record<number, Place> } : null),
+    },
+    "beauty/face",
+  );
+  const MAKEUP_EARLY = ledgerOf("2026-09-20", "2026-10-09", { JP: () => ({ place: { 12: L("IN1", "Innisfree tint") } as Record<number, Place> }) }, "beauty/makeup");
+  const EARLY: LadderHistory[] = [
+    { label: "Beauty", history: BEAUTY },
+    { label: "Facial skin care", history: FACE_EARLY },
+    { label: "Makeup", history: MAKEUP_EARLY },
+  ];
+
+  it("dates a clause whose every market stopped early to that day, and a market that stopped beside others by name", () => {
+    expect(presenceLine("amorepacific", EARLY)).toBe(
+      "Read to 11 Oct: Illiyoon held an attributed slot on some day — Beauty (from 26 Jul, JP from 20 Sep): DE, JP; Facial skin care (20 Sep to 7 Oct): JP.",
+    );
+    expect(presenceLine("amorepacific-holdings", EARLY)).toBe("Read to 11 Oct: Innisfree held an attributed slot on some day — Makeup (20 Sep to 9 Oct): JP.");
+    // A market read to the newest day is open-ended, as before.
+    expect(presenceLine("apr", EARLY)).toBe("Read to 11 Oct: medicube held an attributed slot on some day — Beauty (from 26 Jul): US; Facial skin care (from 20 Sep): UK.");
+  });
+
+  it("names every market that stopped early in the ladders read, and the floor line says so too", () => {
+    expect(laddersFrom(EARLY)).toBe("Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct");
+    expect(presenceLine("lg-hnh", EARLY)).toBe(
+      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct): no attributed slot on any ladder — a floor, not proof of absence.",
+    );
+  });
+
+  it("dates a late market that stopped early by both of its days", () => {
+    const jpEarly = ledgerOf("2026-07-26", TO, {
+      US: () => ({ place: {} as Record<number, Place> }),
+      JP: (d) => (d < "2026-09-20" || d > "2026-10-05" ? null : { place: { 7: L("IN2", "Innisfree serum") } as Record<number, Place> }),
+    });
+    expect(presenceLine("amorepacific-holdings", [{ label: "Beauty", history: jpEarly }])).toBe(
+      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP 20 Sep to 5 Oct): JP.",
+    );
+  });
+
+  it("reads to the newest OBSERVED day: a day every lane failed on was not read", () => {
+    const captures: Record<string, Record<string, ReturnType<typeof cap>>> = { US: {} };
+    for (const d of ["2026-10-09", "2026-10-10"]) captures.US[d] = cap("US", d, { 5: L("MC1", "medicube cream") });
+    const h = buildHistory({ node: "beauty", captures, runs: [{ marketplace: "US", captureDate: "2026-10-11", status: "failed", error: "blocked" }], attribute, resolve });
+    expect(h.window.last).toBe("2026-10-11");
+    const one = [{ label: "Beauty", history: h }];
+    expect(readTo(one)).toBe("2026-10-10");
+    expect(presenceLine("apr", one)).toBe("Read to 10 Oct: medicube held an attributed slot on some day — Beauty (from 9 Oct): US.");
   });
 });
 

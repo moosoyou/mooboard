@@ -34,12 +34,24 @@ const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0
 const ORDER = MARKETS.map((m) => m.marketplace);
 const byMarket = (a: string, b: string) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
-/** The ladders that were read at all. */
-const readLadders = (ladders: readonly LadderHistory[]) => ladders.filter((l) => l.history.window.dates.length > 0);
+/** A market's newest observed day on a ladder (history.calendar); "" when it was never read there. */
+const lastRead = (l: LadderHistory, m: string): string => l.history.calendar[m]?.observed.at(-1) ?? "";
 
-/** The newest day across the ladders: the date the reads run to. */
-function lastDay(ladders: readonly LadderHistory[]): string {
-  return ladders.reduce((d, l) => (l.history.window.last > d ? l.history.window.last : d), "");
+/** A ladder's markets read on at least one day, in board order. */
+const readMarkets = (l: LadderHistory): string[] => l.history.markets.filter((m) => lastRead(l, m) !== "").sort(byMarket);
+
+/** The ladders that were read at all: at least one market observed on at least one day. */
+const readLadders = (ladders: readonly LadderHistory[]) => ladders.filter((l) => l.history.window.dates.length > 0 && readMarkets(l).length > 0);
+
+/**
+ * The newest OBSERVED day across the ladders, any market: the date the reads
+ * run to. Not a ladder's window end, which counts a day every lane failed on
+ * (a run row with no ladder) — that day was not read.
+ */
+export function readTo(ladders: readonly LadderHistory[]): string {
+  let to = "";
+  for (const l of ladders) for (const m of l.history.markets) if (lastRead(l, m) > to) to = lastRead(l, m);
+  return to;
 }
 
 /**
@@ -57,29 +69,69 @@ function lateMarkets(l: LadderHistory): [string, string][] {
 }
 
 /**
- * "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each late
- * market's own; of `only`, when given, and then the ladder's first day only
- * while one of them was read from it ("JP from 20 Sep" alone for Innisfree).
+ * The days a ladder's clause covers, for the markets it names — `only`, or
+ * every market read on it:
+ *
+ *   "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each market
+ *     that joined late with its own (the first day only while a market named
+ *     was read from it: "JP from 20 Sep" alone for Innisfree);
+ *   "from 20 Sep, FR to 14 Oct, JP to 7 Oct" — a market whose newest read is
+ *     older than `to` (the line's "Read to" day) carries its own last day, as
+ *     the Amazon entry's rule says;
+ *   "20 Sep to 12 Oct" — and when every market named stopped on the same
+ *     earlier day, the clause's range closes there.
+ *
+ * Japan's Facial skin care and Makeup reads stopped days before the others;
+ * "Read to 15 Oct: … Facial skin care (from 20 Sep): JP" said they ran on.
  */
-function fromText(l: LadderHistory, only?: readonly string[]): string {
-  const lateAll = lateMarkets(l);
-  const late = lateAll.filter(([m]) => !only || only.includes(m));
-  const fromFirst = !only || only.some((m) => !lateAll.some(([x]) => x === m));
-  return [...(fromFirst ? [`from ${dayMonthLabel(l.history.window.first)}`] : []), ...late.map(([m, d]) => `${m} from ${dayMonthLabel(d)}`)].join(", ");
+function spanText(l: LadderHistory, to: string, only?: readonly string[]): string {
+  const named = (only ? [...only] : readMarkets(l)).sort(byMarket);
+  const late = new Map(lateMarkets(l));
+  const end = (m: string): string | null => {
+    const d = lastRead(l, m);
+    return d && d < to ? d : null;
+  };
+  const day = dayMonthLabel;
+  const parts: string[] = [];
+  const base = named.filter((m) => !late.has(m));
+  if (base.length || !only) {
+    const ends = base.map(end);
+    const first = day(l.history.window.first);
+    if (base.length && ends.every((e) => e && e === ends[0])) parts.push(`${first} to ${day(ends[0]!)}`);
+    else {
+      parts.push(`from ${first}`);
+      const stopped = new Map<string, string[]>();
+      base.forEach((m, i) => {
+        const e = ends[i];
+        if (e) stopped.set(e, [...(stopped.get(e) ?? []), m]);
+      });
+      for (const [e, ms] of stopped) parts.push(`${listJoin(ms)} to ${day(e)}`);
+    }
+  }
+  for (const m of named.filter((x) => late.has(x))) {
+    const e = end(m);
+    parts.push(e ? `${m} ${day(late.get(m)!)} to ${day(e)}` : `${m} from ${day(late.get(m)!)}`);
+  }
+  return parts.join(", ");
 }
 
 /**
- * "Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20
- * Sep" — ladders read over the same days named together.
+ * "Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, JP to 7
+ * Oct; Makeup 20 Sep to 12 Oct" — the ladders read, each with its days (a
+ * market that stopped early carries its own last day); ladders read over the
+ * same days are named together.
  */
 export function laddersFrom(ladders: readonly LadderHistory[]): string {
+  const read = readLadders(ladders);
+  const to = readTo(read);
   const from = new Map<string, { first: string; names: string[] }>();
-  for (const l of readLadders(ladders)) {
-    const key = fromText(l);
+  for (const l of read) {
+    const key = spanText(l, to);
     from.set(key, { first: l.history.window.first, names: [...(from.get(key)?.names ?? []), l.label] });
   }
   return [...from.entries()]
-    .sort(([ka, a], [kb, b]) => a.first.localeCompare(b.first) || ka.localeCompare(kb))
+    // By first day, then in the order given (Beauty, Facial skin care, Makeup): the sort is stable.
+    .sort(([, a], [, b]) => a.first.localeCompare(b.first))
     .map(([key, { names }]) => `${listJoin(names)} ${key}`)
     .join("; ");
 }
@@ -103,16 +155,19 @@ function ownBrandsOnly(children: readonly string[]): string {
  *    slot on some day — Beauty (from 26 Jul, JP from 20 Sep): US, UK, DE, ES,
  *    JP; Facial skin care (from 20 Sep): US, UK, DE, FR, ES, JP."
  *
- * A market that joined a ladder late carries its own first day. Or, with
- * none, the ladders it was read on and "a floor, not proof of absence" (an
- * untitled slot or an unmatched title may hold its listings). `children` are
+ * A market that joined a ladder late carries its own first day, and one
+ * whose newest read is older than the line's "Read to" day its own last day
+ * ("Facial skin care (20 Sep to 7 Oct): JP"). Or, with none, the ladders it
+ * was read on and "a floor, not proof of absence" (an untitled slot or an
+ * unmatched title may hold its listings). `children` are
  * the company's subsidiaries mapped as rows of their own, whose slots are not
  * in this line (`ownBrandsOnly`). Null with no ladder read.
  */
 export function presenceLine(companyId: string, ladders: readonly LadderHistory[], children: readonly string[] = []): string | null {
   const read = readLadders(ladders);
   if (!read.length) return null;
-  const to = dayMonthLabel(lastDay(read));
+  const last = readTo(read);
+  const to = dayMonthLabel(last);
   const brands = new Set<string>();
   const parts: string[] = [];
   for (const l of read) {
@@ -121,7 +176,7 @@ export function presenceLine(companyId: string, ladders: readonly LadderHistory[
     if (!o || !markets.length) continue;
     for (const b of o.brands) brands.add(b);
     // One ladder to a clause, its markets comma-joined: an "and" inside a market list would blur where the next ladder starts.
-    parts.push(`${l.label} (${fromText(l, markets)}): ${markets.join(", ")}`);
+    parts.push(`${l.label} (${spanText(l, last, markets)}): ${markets.join(", ")}`);
   }
   const own = ownBrandsOnly(children);
   if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any ladder — a floor, not proof of absence.${own}`;
