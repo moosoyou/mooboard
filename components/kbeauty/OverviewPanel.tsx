@@ -81,6 +81,8 @@ import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
+import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
+import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
 import { countryTable, ytdTable } from "@/lib/kbeauty/tradeCountries";
 import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
@@ -111,14 +113,17 @@ import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
  * it. The arithmetic is lib/kbeauty/overview.ts, pinned by tests; this file
  * lays it out.
  *
- * FACTS ONLY. Five queries, five tiles. A FAILED LOAD is not incomplete
+ * FACTS ONLY. Five sources, five tiles. A FAILED LOAD is not incomplete
  * data (lib/kbeauty/unavailable.ts): a tile whose feed did not load keeps its
  * slot and prints its tab's own neutral line, so the Overview never looks
  * complete while a source is missing; a tile whose feed loaded with nothing
  * complete to show is left out entirely — no shell, no chip. Within a tile, a
  * figure whose inputs are incomplete is left out. What the board leaves out,
  * and why, is stated once, in the Reference. The queries are the tabs' own
- * (same keys), so opening a tab after the Overview costs nothing.
+ * (same keys), so opening a tab after the Overview costs nothing — the
+ * Exports tile's record line among them (useTradeRecords, the Monthly view's
+ * own small request, never the long run's): it is left out while that loads
+ * or if it fails.
  *
  * HUE, as everywhere on the board: green/red only for movement (through
  * signal.ts, with its flat bands), blue only for a ticker you can buy; the
@@ -136,6 +141,7 @@ export function OverviewPanel({
   onSelect?: (symbol: string) => void;
 }) {
   const trade = useTrade();
+  const records = useTradeRecords();
   const history = useShelfHistory(SHELF_NODE);
   const ladders = useLadders();
   const eq = useEquityIndex();
@@ -251,6 +257,7 @@ export function OverviewPanel({
               <Big value={formatUsd(demand.lede.world.usd)} sub={`${monthLabel(demand.lede.period)} · all cosmetics, World`} />
               <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
+              <RecordLine records={records.data ?? null} demand={demand} />
               <YtdLines data={tradeData} />
               <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} />
               <ReadsAsBlock r={demandRa} />
@@ -515,6 +522,17 @@ function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandR
   const b = breadthLine(demand);
   if (!b) return null;
   return <p className="mt-2 text-label leading-snug text-text-dim">{b}</p>;
+}
+
+/**
+ * The Exports tab's record line, in the same words (recordsLine) — only when
+ * the readings end at the tile's month, so the line and the stats above it
+ * are one month's reading.
+ */
+function RecordLine({ records, demand }: { records: TradeRecords | null; demand: NonNullable<ReturnType<typeof demandRead>> }) {
+  const line = records && records.end === demand.lede.period ? recordsLine(records) : null;
+  if (!line) return null;
+  return <p className="mt-2 text-label leading-snug text-text-dim">{line}</p>;
 }
 
 /**

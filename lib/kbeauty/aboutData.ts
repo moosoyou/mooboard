@@ -15,6 +15,7 @@ import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
+import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
@@ -365,7 +366,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // "the same lines" is an inference and is worded as one. Words only — no
       // published figure is restated here.
       "Before 2020 the yearly cosmetics export totals most often cited — the Korea Cosmetic Association's, the same figures MFDS published for 2017–2019 — count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals. From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).",
-      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted or excluded.",
+      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
       `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
@@ -598,7 +599,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
   name: "Derived signals",
   feeds:
-    "Exports — Breadth and concentration, Volume and unit value; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
   measures:
     `Readings of the data above, recomputed at every read; nothing new is fetched. ` +
     `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat. ` +
@@ -606,7 +607,8 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY). ` +
     `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier. ` +
     `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank). ` +
-    "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
+    "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair. " +
+    RECORDS_RULE,
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
@@ -614,13 +616,14 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
-    "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
+    "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],
   leavesOut: [
     `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,
+    `The record line: a ${LEVEL_MONTHS}-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before ${monthLabel(LEVEL_BASIS_FROM)}, and the latest window at least as high is under ${SINCE_MIN_MONTHS} months back or also starts before ${monthLabel(LEVEL_BASIS_FROM)}; a ${GROWTH_MONTHS}-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under ${SINCE_MIN_MONTHS} months back; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination's ${LEVEL_MONTHS}-month total to the newest month counts. The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month. The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to ${monthLabel(addMonths(LEVEL_BASIS_FROM, LEVEL_MONTHS - 1))}) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.`,
   ],
 };
 

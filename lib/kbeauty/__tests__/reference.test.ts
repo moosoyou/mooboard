@@ -767,6 +767,7 @@ describe("About the data", () => {
 
 import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
+import { RECORDS_RULE } from "../tradeRecords";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
   const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
@@ -786,6 +787,74 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
     expect(all).toContain("Who holds the K-beauty shelf reads calendar windows");
     expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
+  });
+
+  it("states the record line's ranking rule once, every number from its constant, and what it leaves out", () => {
+    expect(DERIVED_SIGNALS.measures).toContain(RECORDS_RULE);
+    expect(everywhere.split(RECORDS_RULE)).toHaveLength(2);
+    for (const s of [
+      "The record line (\"Since 2002, to <month>: …\", under the Monthly lede): on the All cosmetics basis, for World and each destination,",
+      "every 12-month window from Jan–Dec 2002",
+      "the 3-month YoY against every one from Jan–Mar 2003; a window is named by its last month.",
+      // For a YoY the year-earlier window is checked too (rankedWindows' touches(base, e - 12)).
+      "when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China)",
+      // Calendar-shifted windows are skipped for a 12-month total too — which only one ending in January or September can be —
+      // and the Monthly view marks a month, a 3-month YoY, a quarter to date and a year to date, never a 12-month total.
+      "when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a 3-month YoY, a quarter to date or a year to date; it does not mark a 12-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months;",
+      "working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted;",
+      // calendarDeclared: the window's own months and the year-earlier window's.
+      "where the festival dates, 2002–2027, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $1mn a month.",
+      "only when it is 24 months or more back",
+      "Before 2020 the board's totals run above the most-cited ones",
+      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"last this high in\", \"below its peak\" or \"before that\" names such a window.",
+      // Every clause the line can print is defined here: a record, and one that starts later than the history.
+      "A record — \"a record\" for a 12-month total, \"above (below) every earlier one\" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches (\"back to <month>\").",
+      // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is none.
+      "\"Last this high (low) in <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
+      // What ends a run.
+      "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
+      // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
+      "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
+    ]) {
+      expect(RECORDS_RULE, s).toContain(s);
+    }
+    // No cycle words: "peak" only as "below its … peak"; no "ranked from" jargon; "highest" only as the highest window.
+    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover|ranked from|twice or not at all/i);
+    expect(RECORDS_RULE.replace(/below its (<month> )?peak/g, "")).not.toMatch(/peak/i);
+    expect(RECORDS_RULE.replace(/its highest window/g, "")).not.toMatch(/highest/i);
+    expect(DERIVED_SIGNALS.feeds).toContain(
+      "the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China",
+    );
+    // What it leaves out, worded as the code decides it (tradeRecords.ts levelReading, growthReading, tradeRecords' atRecord).
+    const leaves = DERIVED_SIGNALS.leavesOut.join(" ");
+    for (const s of [
+      "The record line: a 12-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before Jan 2020, and the latest window at least as high is under 24 months back or also starts before Jan 2020;",
+      // growthClause prints no figure without a rank: only the run, when there is one.
+      "a 3-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under 24 months back;",
+      "a run under 12 months is not named; the count of destinations at a record is left out unless every destination's 12-month total to the newest month counts.",
+      // useTradeRecords: null data while it loads or when it fails.
+      "The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month.",
+      // largestRun's three nulls, and ExportsLongRun's gate (All cosmetics, the United States or China).
+      "The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to Dec 2020) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.",
+    ]) {
+      expect(leaves, s).toContain(s);
+    }
+    expect(leaves).not.toMatch(/YoY is not ranked/);
+    // The long run's lettered entries: the charts exclude nothing, and the record line's skip is pointed to, not contradicted.
+    const exportsLimits = ABOUT_THE_DATA.flatMap((n) => n.limits).join(" ");
+    expect(exportsLimits).toContain(
+      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+    );
+    expect(exportsLimits).not.toMatch(/nothing is adjusted or excluded/);
+    expect(all).not.toMatch(/latest match|In the record since/);
+  });
+
+  it("says what the entry never does in words that agree with the record line: no composite figure, no estimate, a record only against its own series", () => {
+    // The old "nothing is ranked" could not stand beside a rule that sets readings against 24 years of windows.
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
+    );
+    expect(DERIVED_SIGNALS.limits.join(" ")).not.toMatch(/\branked\b/);
   });
 
   it("is the drawer's last entry, and uses no banned word", () => {
