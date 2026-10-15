@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { SMALL_BASE_RULE, gridWindow, type BasisCube, type BucketOrTotal, type DestinationInfo, type View } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
+import { windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
@@ -24,6 +25,12 @@ import { DeltaText, Swatch } from "./ExportsBits";
  * A window whose festival moved month against a year earlier (Seollal,
  * Chuseok) gets ONE caution line under its label: every cell shares the
  * window, so every tint in it carries the same working-day distortion.
+ *
+ * A destination's Total tooltip also carries its record line ("Since 2002, to
+ * Aug 2026: …", lib/kbeauty/tradeRecords.ts), when `records` is given (All
+ * cosmetics only) and the grid's window ends at its month (windowLine) — words
+ * in a tooltip, never a badge on the cell, and never under a quarter or a year
+ * it does not read.
  */
 
 export type Pick = { dest: SeriesKey; bucket: BucketOrTotal };
@@ -36,6 +43,7 @@ export function ExportsGrid({
   destinations,
   picked,
   onPick,
+  records = null,
 }: {
   cube: BasisCube;
   periods: Period[];
@@ -44,6 +52,8 @@ export function ExportsGrid({
   destinations: DestinationInfo[];
   picked: Pick | null;
   onPick: (p: Pick | null) => void;
+  /** The record readings, when they are this cube's (All cosmetics) and to its newest month. */
+  records?: TradeRecords | null;
 }) {
   const w = useMemo(() => gridWindow(cube.series.WORLD.total!, periods, view), [cube, periods, view]);
   const cells = useMemo(() => {
@@ -52,6 +62,16 @@ export function ExportsGrid({
     return m;
   }, [cube, periods, w, measure]);
   const shifted = useMemo(() => (w ? gridShift(cube.series.WORLD.total!, periods, w, measure) : null), [cube, periods, w, measure]);
+  // "Since 2002, to Aug 2026: 12-month total …" per destination, for its Total tooltip —
+  // only under a window that ends at the readings' month (the Monthly grid, not Q2 or 2025).
+  const recordNote = useMemo(() => {
+    const m = new Map<SeriesKey, string>();
+    for (const d of destinations) {
+      const line = windowLine(records, w ? periods[w.end] : null, d.key);
+      if (line) m.set(d.key, line);
+    }
+    return m;
+  }, [records, w, periods, destinations]);
 
   if (!w) return null;
 
@@ -113,7 +133,7 @@ export function ExportsGrid({
                             type="button"
                             onClick={() => onPick(sel ? null : { dest: d.key, bucket: c.key })}
                             aria-pressed={sel}
-                            title={cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure)}
+                            title={cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure, c.key === "total" ? (recordNote.get(d.key) ?? null) : null)}
                             className={`block w-full px-2 py-1 text-right ${sel ? "outline outline-2 -outline-offset-2 outline-accent-2" : "hover:bg-panel-2/70"}`}
                           >
                             <CellBody cell={cell} measure={measure} />
@@ -170,11 +190,13 @@ function cellTitle(
   periods: Period[],
   w: { end: number; len: number },
   measure: Measure,
+  record: string | null,
 ): string {
   const head = `${dest} · ${bucket} · ${windowLabel}`;
-  if (cell.notDefined || cell.value == null) return `${head}\nClick for the series.`;
+  const rec = record ? `\n\n${record}\n` : "\n";
+  if (cell.notDefined || cell.value == null) return `${head}${rec}Click for the series.`;
   const s = cube.series[cell.destination][cell.bucket]!;
   const prior = measureOfWindow(s, w.end - 12, w.len, measure);
   const change = cell.delta.pct != null ? `\nYoY ${formatPct(cell.delta.pct)} against ${formatMeasure(prior, measure)}` : "";
-  return `${head}\n${formatMeasure(cell.value, measure)}${change}\nClick for the series.`;
+  return `${head}\n${formatMeasure(cell.value, measure)}${change}${rec}Click for the series.`;
 }

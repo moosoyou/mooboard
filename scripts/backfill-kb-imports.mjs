@@ -1,44 +1,71 @@
 /**
  * Backfill the import-share bank (kb_import_obs) — Japan 2015 on, from the
- * Ministry of Finance files on e-Stat (one listing and one file a year), and
- * the EU-27 2021 on, from ONE Eurostat Comext call. Both keyless: no key, no
- * account. About 25 calls in all, at least 2 s apart per host.
+ * Ministry of Finance files on e-Stat (one listing and one file a year), the
+ * EU-27 2021 on, from ONE Eurostat Comext call, and the US 2010 on, from the
+ * Census Bureau's API (one call a year, with CENSUS_API_KEY). Japan and the
+ * EU-27 are keyless. About 42 calls in all (Japan ~24, EU 1, US 17), at
+ * least 2 s apart per host.
  *
- * Run locally with the Supabase config in .env.local (scripts run under plain
- * node; the npm script's --env-file-if-exists loads it):
+ * Run locally with the Supabase config and CENSUS_API_KEY in .env.local
+ * (scripts run under plain node; the npm script's --env-file-if-exists loads
+ * it):
  *
  *   npm run backfill:kb-imports -- --dry          read and compare, write NOTHING;
  *                                                 prints the headlines the bank would give
- *   npm run backfill:kb-imports                   Japan 2015 → this year, then the EU-27
+ *   npm run backfill:kb-imports                   Japan 2015 → this year, the EU-27, then the US 2010 → this year
  *   npm run backfill:kb-imports -- --only jp --from 2015 --until 2020
  *   npm run backfill:kb-imports -- --verify       read the bank only, print every headline
  *   npm run backfill:kb-imports -- --fixture      no calls, no store: the same headlines from the
  *                                                 captured files under the test fixtures, to compare
  *
+ * THE US, ONCE scripts/kbeauty-imports-us.sql HAS BEEN RUN — one command:
+ *
+ *   npm run backfill:kb-imports -- --only us      the US, 2010 → this year: 17 calls, ~14,300 rows
+ *
+ * Before that SQL the store's checks refuse a US row: the run stops at its
+ * first write, reports the US "not_configured" with the SQL to run, writes
+ * nothing (Japan's and the EU-27's rows are never touched) and exits 1.
+ * Without CENSUS_API_KEY a plain run skips the US (not_configured, no call)
+ * and exits 0 when Japan and the EU-27 succeed; `--only us` exits 1 at once.
+ * `--only us --dry` works today: it reads every year from the Census API,
+ * writes nothing, and prints the US headline as the bank would give it.
+ *
  * --dry         every call is made and parsed, and compared with the bank if the
  *               tables exist; nothing is written (not even a run row). The
  *               summary says so: "dry": true, "upserted": 0, and "toWrite" for
  *               the rows that differ from the bank.
- * --from Y      Japan's first year (default 2015, the first like-for-like year).
- * --until Y     Japan's last year (default this year, KST).
- * --only jp|eu  one source.
- * --force       re-read files already banked.
+ * --from Y      the first year read, for Japan and the US (default: each
+ *               source's first like-for-like year — Japan 2015, the US 2010;
+ *               a year before a source's first is not read for it).
+ * --until Y     the last year read, for Japan and the US (default this year, KST).
+ * --only jp|eu|us  one source.
+ * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
- * --verify      no calls: read kb_import_obs and print each market's figures,
+ *
+ * THE KEY IS NEVER PRINTED. It is read from CENSUS_API_KEY, sent only in the
+ * Census API's query string, and cut out of every note and log line
+ * (importSource.redactKey); no URL is printed. A key the API does not know
+ * (its Invalid Key page) or a query it does not know (HTTP 400 "error: …")
+ * stops the US as `refused`, with the reason, and the run exits 1.
+ * --verify     no calls: read kb_import_obs and print each market's figures,
  *               ranks and sentences, as the view will show them.
  * --fixture     no calls and no store: print the same from the public files
  *               captured under lib/kbeauty/__tests__/fixtures/imports. After the
  *               backfill, --verify must match it for every month both hold.
  *
  * RESUMABLE. Every banked Japanese file is named in its run row
- * ("year:statInfId@update-date"), so re-running the same command skips the
- * years already banked and picks up where a throttled or capped run stopped;
+ * ("year:statInfId@update-date"), and every banked US year
+ * ("census:year@newest-month"), so re-running the same command skips the
+ * Japanese years already banked and the US years no revision can reach any
+ * more (importRefresh.censusYearFinal), and picks up where a throttled or
+ * capped run stopped;
  * the writer compares with the bank and writes only what differs, so nothing
  * is ever duplicated. A throttling answer (HTTP 429, 403 or 503) stops the
  * source at once: wait, then re-run.
  *
  * REFUSES TO WRITE until scripts/kbeauty-imports.sql has been run (--dry still
- * works, comparing with an empty bank).
+ * works, comparing with an empty bank), and the US until
+ * scripts/kbeauty-imports-us.sql has been run too.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain), so this runs the SAME source parsers, writer and fold as the cron
@@ -65,6 +92,8 @@ async function loadModules() {
     backfill: await load("lib/kbeauty/importBackfill.ts"),
     store: await load("lib/kbeauty/importStore.supabase.ts"),
     share: await load("lib/kbeauty/importShare.ts"),
+    rules: await load("lib/kbeauty/importRules.ts"),
+    source: await load("lib/kbeauty/importSource.ts"),
     fixture: await load("lib/kbeauty/fixtures/importFixture.ts"),
   };
 }
@@ -122,15 +151,34 @@ async function main() {
   }
 
   const kstYear = new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
-  const from = Number.isFinite(args.from) ? args.from : 2015;
-  const until = Number.isFinite(args.until) ? args.until : kstYear;
-  if (from < 2015 || until > kstYear || until < from) {
-    console.error(`--from/--until must satisfy 2015 ≤ from ≤ until ≤ ${kstYear} (got ${from}–${until}); Japan's series is like for like from 2015 only.`);
+  if (args.only && !["jp", "eu", "us"].includes(args.only)) {
+    console.error(`--only must be jp, eu or us, got ${args.only}`);
     process.exit(2);
   }
-  if (args.only && !["jp", "eu"].includes(args.only)) {
-    console.error(`--only must be jp or eu, got ${args.only}`);
+  // Each source's first like-for-like year, from the rules the fold uses.
+  const JP_FIRST = Number(m.rules.IMPORT_FIRST_MONTH.JP.slice(0, 4));
+  const US_FIRST = Number(m.rules.IMPORT_FIRST_MONTH.US.slice(0, 4));
+  const floor = args.only === "jp" ? JP_FIRST : args.only === "eu" ? JP_FIRST : Math.min(JP_FIRST, US_FIRST);
+  const from = Number.isFinite(args.from) ? args.from : floor;
+  const until = Number.isFinite(args.until) ? args.until : kstYear;
+  if (from < floor || until > kstYear || until < from) {
+    const why = args.only === "jp" ? "Japan's series is like for like from 2015 only" : "Japan's series starts in 2015, the US's in 2010";
+    console.error(`--from/--until must satisfy ${floor} ≤ from ≤ until ≤ ${kstYear} (got ${from}–${until}); ${why}.`);
     process.exit(2);
+  }
+  const yearsFrom = (first) => {
+    const ys = [];
+    for (let y = Math.max(from, first); y <= until; y++) ys.push(y);
+    return ys;
+  };
+  const wantUs = !args.only || args.only === "us";
+  const censusKey = process.env.CENSUS_API_KEY || undefined;
+  if (wantUs && !censusKey) {
+    if (args.only === "us") {
+      console.error("CENSUS_API_KEY is not set — put it in .env.local (or the environment) to read the US.");
+      process.exit(1);
+    }
+    console.log("CENSUS_API_KEY is not set — the US will be skipped (not_configured).");
   }
 
   let ready = false;
@@ -145,22 +193,22 @@ async function main() {
     process.exit(1);
   }
 
-  const years = [];
-  for (let y = from; y <= until; y++) years.push(y);
   const { summary, bankAfter, closing } = await m.backfill.runImportBackfill({
     run: {
       dry: args.dry,
       force: args.force,
-      jpYears: args.only === "eu" ? [] : years,
-      eu: args.only !== "jp",
+      jpYears: !args.only || args.only === "jp" ? yearsFrom(JP_FIRST) : [],
+      eu: !args.only || args.only === "eu",
+      usYears: wantUs ? yearsFrom(US_FIRST) : [],
       maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
     },
     ready,
     store: m.store.supabaseImportStore,
     readAll: m.store.readAllImportObs,
-    log: (line) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`),
+    censusKey,
+    log: (line) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m.source.redactKey(line, censusKey)}`),
   });
-  console.log(JSON.stringify(summary, null, 2));
+  console.log(m.source.redactKey(JSON.stringify(summary, null, 2), censusKey));
   console.log(`\n${closing}`);
 
   if (summary.sources.some((s) => s.status === "throttled")) {
@@ -171,8 +219,8 @@ async function main() {
   } catch (e) {
     console.log(`(headlines skipped: ${e.message})`);
   }
-  const failed = summary.storeError || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed");
-  process.exit(failed ? 1 : 0);
+  // The US with a key but refused by the store (before its SQL) fails the run; without a key it was only skipped.
+  process.exit(m.backfill.importBackfillFailed(summary, { dry: args.dry, censusKey }) ? 1 : 0);
 }
 
 main().catch((e) => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { aliasesFrom, brandAttributor } from "@/lib/kbeauty/attribution";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
-import { buildHistory, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
+import { buildHistory, type MarketEvent, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
 import { NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { getHistory, HISTORY_WINDOW_DAYS } from "@/lib/kbeauty/shelfStore.supabase";
 import { SHELF_CACHE_CONTROL } from "@/lib/kbeauty/cachePolicy";
@@ -22,6 +22,17 @@ export interface HistoryPayload extends ShelfHistory {
   runsTruncated: boolean;
   /** Nodes the board can ask for, so the picker never offers one that cannot be read. */
   nodes: { key: string; label: string }[];
+}
+
+/**
+ * `?view=events`: the ladder's market-wide turnovers alone, from the same
+ * fold. The Shelf's Today and Movement read a market's moves on a recorded
+ * turnover as recorded, and label its pair, from these ~200 bytes rather than
+ * the whole ledger (~490 KB on the root ladder).
+ */
+export interface HistoryEventsPayload {
+  node: string;
+  marketEvents: MarketEvent[];
 }
 
 /** A store that is unconfigured or not yet migrated is a distinct state from a
@@ -85,6 +96,10 @@ export async function GET(req: NextRequest) {
   try {
     const read = await getHistory(node, windowDays);
     const ledger = buildHistory({ node, captures: read.captures, runs: read.runs, attribute, resolve });
+    if (req.nextUrl.searchParams.get("view") === "events") {
+      const events: HistoryEventsPayload = { node: ledger.node, marketEvents: ledger.marketEvents };
+      return NextResponse.json(events, { headers: { "Cache-Control": SHELF_CACHE_CONTROL } });
+    }
     const payload: HistoryPayload = {
       ...ledger,
       source: "banked",

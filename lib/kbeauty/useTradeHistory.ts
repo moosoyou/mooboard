@@ -14,9 +14,10 @@ export type { LongRunPayload };
  * toggle never refetches.
  *
  * Its own key, and fetched only by the long-run view: the Monthly view's
- * request is unchanged, and this one is made only when the view is opened.
- * A failed read keeps the route's kind, so the view can tell "the store is
- * not set up" from "the store is down".
+ * request is unchanged, and this one is made only when the view is opened —
+ * the record line under the Monthly lede reads its own small route
+ * (useTradeRecords). A failed read keeps the route's kind, so the view can
+ * tell "the store is not set up" from "the store is down".
  */
 const historyQuery = queryOptions({
   queryKey: ["kbeauty", "trade-history"],
@@ -41,7 +42,7 @@ export function useTradeHistory() {
  * The long run's first complete year, for the Exports switch's label — read
  * from the payload once the long-run view has fetched it, and null until
  * then. It never fetches (`enabled: false`): it only watches the cache, so
- * the Monthly view still makes no request of its own.
+ * the Monthly view never makes the long run's request.
  */
 export function useLongRunFirstYear(): number | null {
   const q = useQuery({ ...historyQuery, enabled: false, select: longRunFirstYear });

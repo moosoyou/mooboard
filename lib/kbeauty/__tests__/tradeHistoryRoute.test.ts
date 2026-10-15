@@ -4,6 +4,7 @@ import { SAMPLE_BANNER } from "../trade";
 import { LONG_RUN_FROM } from "../tradeCodes";
 import { syntheticTradeCells } from "../fixtures/tradeSynthetic";
 import { addMonths, expectedLatest, monthsBetween } from "../tradePeriods";
+import { recordsOf } from "../tradeRecords";
 
 /**
  * /api/kbeauty/trade-history — the Exports tab's long run. The store is
@@ -113,5 +114,55 @@ describe("trade-history route", () => {
     const prod = await (await read()).json();
     expect(prod.source).toBe("banked");
     vi.unstubAllEnvs();
+  });
+});
+
+/**
+ * /api/kbeauty/trade-records — the record line's own route: the same read and
+ * fold (lib/kbeauty/tradeLongRunRead.ts), then only the record readings, so
+ * the Monthly view and the Overview never download the long run.
+ */
+const readRecords = () => import("@/app/api/kbeauty/trade-records/route").then((m) => m.GET());
+
+describe("trade-records route", () => {
+  it("serves only the record readings, to the newest month, under the long run's cache policy — a few KB, not the payload", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    store.readTradeCellsPooled.mockResolvedValue(bankedThroughExpected(2002));
+    store.readTradeRuns.mockResolvedValue([]);
+    const res = await readRecords();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(TRADE_HISTORY_CACHE_CONTROL);
+    expect(res.headers.get("server-timing")).toMatch(/^read;dur=/);
+    expect(store.readTradeCellsPooled.mock.calls[0][0]).toEqual({ since: LONG_RUN_FROM });
+    const text = await res.text();
+    expect(text.length).toBeLessThan(8_000);
+    const { records } = JSON.parse(text);
+    expect(Object.keys(records)).toEqual(["from", "end", "world", "destinations", "atRecord", "largest"]);
+    expect(records.from).toBe("2002-01");
+    expect(records.end).toBe(expectedLatest(new Date()));
+    expect(records.destinations).toHaveLength(11);
+    // It folds the All cosmetics basis alone, and reads exactly what the long-run view reads off the whole payload.
+    const whole = await (await read()).json();
+    expect(records).toEqual(JSON.parse(JSON.stringify(recordsOf(whole))));
+  });
+
+  it("answers as the long run does when the store cannot be read, or is not set up", async () => {
+    process.env.DATA_GO_KR_SERVICE_KEY = "k";
+    store.readTradeCellsPooled.mockRejectedValue(new Error("kb_trade_packed pooled read came back 10 rows for 11 counted"));
+    store.readTradeRuns.mockResolvedValue([]);
+    const failed = await readRecords();
+    expect(failed.status).toBe(500);
+    uncached(failed);
+    expect((await failed.json()).kind).toBe("failed");
+
+    store.readTradeCellsPooled.mockRejectedValue(new Error('relation "kb_trade_packed" does not exist'));
+    const loud = await readRecords();
+    expect(loud.status).toBe(503);
+    uncached(loud);
+    delete process.env.DATA_GO_KR_SERVICE_KEY;
+    const off = await readRecords();
+    expect(off.status).toBe(200);
+    expect(off.headers.get("cache-control")).toBe(TRADE_EMPTY_CACHE_CONTROL);
+    expect(await off.json()).toEqual({ records: null });
   });
 });

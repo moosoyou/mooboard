@@ -3,13 +3,14 @@
 import { useMemo } from "react";
 import type { CompanyEntry } from "@/lib/kbeauty/companyFold";
 import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
+import { turnoverSentence } from "@/lib/kbeauty/historyText";
 import { productUrl } from "@/lib/kbeauty/marketplaces";
 import { slots } from "@/lib/kbeauty/overviewText";
 import { companyShelfText, laneChangeTone, laneSpanText } from "@/lib/kbeauty/signalsText";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
-import { AboutLink } from "./ReferenceLinks";
+import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
 
 /**
@@ -71,11 +72,23 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   // Only the lanes with enough days read; with none (and no complete sentence), no fold at all.
   const lanes = read?.lanes.filter((l) => l.state === "shown") ?? [];
   if (!t.text && !lanes.length) return null;
+  // One sentence for every change shown that spans a market-wide turnover, the date named once.
+  const changed = lanes.filter((l) => !l.change.why && l.change.delta != null);
+  const turnover = turnoverSentence(
+    changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.turnovers })),
+    changed.length,
+    [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
+  );
   return (
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
+        {turnover && (
+          <p className="max-w-[110ch] text-label leading-snug text-text-dim">
+            <TurnoverTerm text={turnover} />
+          </p>
+        )}
         <Notes notes={t.notes} />
         <p className="max-w-[110ch] text-label leading-snug text-text-faint">
           <span className="font-semibold text-text-dim">Limit.</span> {t.limit} <AboutLink entry="signals" />
@@ -183,7 +196,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <LaneLabel l={l} />
             </div>
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-text-faint">Share of K slots</dt>
+                <dt className="text-text-faint">Share of K-brand slots</dt>
                 <dd className="num text-text">
                   {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {l.meanSlots.toFixed(1)} a day</span>}
                 </dd>

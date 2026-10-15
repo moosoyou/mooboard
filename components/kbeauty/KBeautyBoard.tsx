@@ -205,8 +205,10 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
     if (!nav || !btn) return;
     const n = nav.getBoundingClientRect();
     const b = btn.getBoundingClientRect();
+    // Clear of the end padding too, which the phone strip's fade sits over.
+    const end = n.right - (parseFloat(getComputedStyle(nav).paddingRight) || 0);
     if (b.left < n.left) nav.scrollLeft -= n.left - b.left;
-    else if (b.right > n.right) nav.scrollLeft += b.right - n.right;
+    else if (b.right > end) nav.scrollLeft += b.right - end;
   }, [tab]);
 
   const api = useMemo<ReferenceApi>(() => {
@@ -238,7 +240,13 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
               tabs and the button need ~480px at desktop spacing, so a phone
               gets tighter spacing — enough for the last tab to show its first
               letters as the cue that the strip scrolls. */}
-          <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          {/* Below sm the strip's right edge fades, so the cut tab reads as more to scroll ("COMI" against Reference
+              read as clipped); the end padding lets the last tab scroll clear of the fade. */}
+          <nav
+            ref={navRef}
+            aria-label="K-Beauty tabs"
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-sm:pr-4 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]"
+          >
             {tabs.map((t) => (
               <a
                 key={t.id}

@@ -169,8 +169,8 @@ tape, catalysts).
   days — the fewest its 7-vs-7 comparisons need — so a thin one such as the
   Japan makeup ladder is named and held back rather than shown as findings) ·
   **Exports** (Korea Customs monthly cosmetics exports by destination and
-  category; and *Share of imports* — Korea's share of Japan's and the EU-27's
-  own HS 3304 imports, computed inside each importer's statistics, so it says
+  category; and *Share of imports* — Korea's share of Japan's, the EU-27's and
+  the US's own HS 3304 imports, computed inside each importer's statistics, so it says
   whether Korea gains share or only grows with the market) · **Companies** (each of the 14 core listed names' *compared* revenue growth —
   the lines its filing ties to export regions, or an ODM's Korea entity, with
   the filing's total printed beside it — split into market growth at its mix
@@ -257,6 +257,7 @@ never reach the browser. Display timezone is **KST**.
 | [Korea Customs via data.go.kr](https://www.data.go.kr/data/15100475/openapi.do) | monthly cosmetics exports by HSK10 line × country (15100475) and World (15101609) for the K-Beauty Exports tab | free key (`DATA_GO_KR_SERVICE_KEY`), 10,000 calls/day |
 | [e-Stat](https://www.e-stat.go.jp) (Japan's Ministry of Finance trade statistics) | Japan's imports by country of origin, HS 3304, monthly since 2015, for Exports · Share of imports | public CSV files, keyless (Government of Japan Standard Terms of Use 2.0) |
 | [Eurostat Comext](https://ec.europa.eu/eurostat/comext/) (DS-045409) | EU-27 imports from outside the EU by country of origin, HS 3304, monthly since 2021, for Exports · Share of imports | public SDMX API, keyless (© European Union) |
+| [US Census Bureau](https://www.census.gov/data/developers/data-sets/international-trade.html) international trade API (`timeseries/intltrade/imports/hs`) | US general imports by country of origin, HS 3304, CIF value, monthly since 2010, for Exports · Share of imports | public API with a free key (`CENSUS_API_KEY`); "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau." |
 | [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
@@ -336,8 +337,9 @@ FDA/EMA regulatory actions (6h), macro-regime (weekdays, post-US-close), the
 K-Beauty Amazon shelf (daily, 07:00 KST), pipeline snapshots (daily,
 07:30 KST), K-Beauty exports (10:10 KST daily on the 15th–28th, the retry
 window after Korea Customs' release around the 15th) and K-Beauty import
-shares (21:00 KST on the 1st, 8th and 15th; Japan's e-Stat files and Eurostat
-Comext, both keyless) — run on a schedule, each guarded by a shared secret.
+shares (21:00 KST on the 1st, 8th, 15th and 22nd; Japan's e-Stat files and
+Eurostat Comext, both keyless, and the US Census Bureau's API, with a free
+key) — run on a schedule, each guarded by a shared secret.
 
 **Environment variables**
 
@@ -349,8 +351,13 @@ still answers 200, with a per-symbol error in its summary). With Supabase
 configured, the exports cron is the exception: with no `DATA_GO_KR_SERVICE_KEY`
 it answers 200 `not_configured`, and records a run row once
 `scripts/kbeauty-trade.sql` has been run (before that, it skips the row).
-The import-shares cron answers 200 `not_configured` — calling neither source —
-until `scripts/kbeauty-imports.sql` has been run, with or without Supabase.
+The import-shares cron answers 200 `not_configured` — calling no source —
+until `scripts/kbeauty-imports.sql` has been run, with or without Supabase; it
+leaves the US `not_configured` (no call, no run row) without `CENSUS_API_KEY`,
+and stops it the same way at its first refused write until
+`scripts/kbeauty-imports-us.sql` has been run. A key the Census API does not
+know (its Invalid Key page) or a query it refuses (HTTP 400 "error: …") is
+recorded as `refused` and answers 502, so a wrong key in Production shows red.
 Without Supabase the exports cron returns 500 like the others.
 
 | Variable | Required? | What uses it |
@@ -361,7 +368,9 @@ Without Supabase the exports cron returns 500 like the others.
 | `CRON_SECRET` | **Production** | Vercel sends it as `Authorization: Bearer …`; every `/api/cron/*` route returns 401 without a match |
 | `DATA_GO_KR_SERVICE_KEY` | optional — set in Production once the Exports tab goes live | the Korea Customs export feed (data.go.kr datasets 15100475 and 15101609), read by the monthly cron and `npm run backfill:kb-trade`; without it the cron records a "not configured" run and the Exports tab says the feed is not connected |
 | `KB_TRADE_FIXTURE` | local development only | `1` serves a synthetic export series under a "Sample data — not real figures" banner; ignored in production builds and on Vercel Production |
-| `KB_IMPORTS_FIXTURE` | local development only | `1` serves Exports · Share of imports from the real e-Stat and Comext files captured under `lib/kbeauty/__tests__/fixtures/imports`, under a "Fixture" banner, instead of the bank; ignored in production builds and on Vercel Production |
+| `CENSUS_API_KEY` | optional — set in Production once `scripts/kbeauty-imports-us.sql` has run | the US Census Bureau's international trade API (free key: api.census.gov/data/key_signup.html), read by the import-shares cron and `npm run backfill:kb-imports` for Exports · Share of imports' US block; without it the US is `not_configured` and never called. Never logged: every note and log line cuts it out |
+| `KB_IMPORTS_FIXTURE` | local development only | `1` serves Exports · Share of imports from the real e-Stat and Comext files and Census API answers captured under `lib/kbeauty/__tests__/fixtures/imports`, under a "Fixture" banner, instead of the bank; ignored in production builds and on Vercel Production |
+| `KB_IMPORTS_US_FIXTURE` | local preview only | `1` adds the captured Census API answers to the stored Japan and EU-27 rows while no US row is stored, under a banner naming the US block — so the US block can be checked in a local `next start` before the US backfill; ignored on Vercel (any deployment) and once a US row is stored |
 | `BIOPHARMA_LLM_PROVIDER` | optional | `openai`, `anthropic` or `none`; unset picks whichever key below is present (Anthropic first), so use `none` to keep enrichment off while a key is set |
 | `BIOPHARMA_LLM_MODEL` | optional | model override for enrichment and the disclosure script |
 | `OPENAI_API_KEY` | optional | LLM enrichment via OpenAI |
@@ -396,6 +405,15 @@ runner, and only some have their DDL in the repo:
   upserted) and `kb_import_runs` (the run log); then
   `npm run backfill:kb-imports` fills Japan from 2015 and the EU-27 from 2021
   (about 25 keyless calls; `--dry` first, `--verify` after)
+- `scripts/kbeauty-imports-us.sql` — widens those tables' checks to the US
+  (source `census`, reporter `US`, currency `USD`); then
+  `npm run backfill:kb-imports -- --only us` fills the US from 2010 (17 Census
+  API calls with `CENSUS_API_KEY`, about 14,300 rows; `--only us --dry` works
+  before the SQL). Order: this SQL, then the backfill (`--verify` after), then
+  the merge that ships the US block, with `CENSUS_API_KEY` set in Production —
+  main reads only Japan and the EU-27, so US rows stored first stay unseen
+  until the merge, while a merge first would name the US in the view's Method
+  with no US block (and the weekly cron reads only the last two years)
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial
@@ -491,7 +509,16 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   kg) for World, ten destinations and Rest of world × Skincare / Functional &
   sun care / Makeup / Sheet masks / Other cosmetics, with home beauty devices
   on their own panel; YoY, 3-month YoY, QTD, YTD and T12M computed at read
-  time; Seollal/Chuseok calendar-shift and >1% revision flags; says "not
+  time; Seollal/Chuseok calendar-shift and >1% revision flags; laid out in
+  four chapters (World · Destinations · Countries · Products) with a Jump to
+  row. The calendar year reads as a running total (YTD) or month by month; a
+  YTD table by destination gives each one's contribution to World's growth in
+  pp; By country reads Europe (top 12 EU-27 members, Other EU, Netherlands +
+  Poland hubs against the rest; UK, Switzerland, Norway, Türkiye) or
+  Asia-Pacific (North-east Asia, ASEAN-10, India, Australia and New Zealand)
+  country by country — Switzerland, Norway, Türkiye, Mongolia, India,
+  Australia and New Zealand are read for that table only, inside Rest of
+  world everywhere else; says "not
   connected" until the data.go.kr key is set.
 - **K-Beauty equity index** — four declared equal-weight sub-baskets (New-wave
   brand owners, Legacy majors, ODM/OEM, Distributors; 14 KRX members, monthly

@@ -11,7 +11,6 @@ import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "@/lib/kbeauty/aboutData";
 import { useCompanies } from "@/lib/kbeauty/useCompanies";
 import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
-import { marketEventsLine, SALE_LADDER_KEYS } from "@/lib/kbeauty/historyText";
 import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, nodeShortLabel, onAmazonLeftOut } from "@/lib/kbeauty/companyShelf";
 import { andList } from "@/lib/kbeauty/companiesView";
 import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
@@ -581,6 +580,8 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
                 </div>
               )}
             </dl>
+            {/* A line the source's terms require, on its own, word for word (the Census Bureau's notice). */}
+            {s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}
           </article>
         ))}
       </div>
@@ -653,11 +654,8 @@ function ShelfPresence({ companyId }: { companyId: string }) {
  * attributed slot on ANY of them (a floor, not proof of absence), the
  * ladders History holds back, and the companies whose On Amazon block is
  * left out because their only lanes were read too few days.
- *
- * Also the ONE place the market-wide sale days are named (history.ts rule 2),
- * across every ladder one can be read on, and only once all of them are
- * loaded, so the line never names a day on one ladder while another ladder's
- * share of it is still missing.
+ * (Each market-wide turnover is dated on its own card in Shelf · History; the
+ * rule is in the Amazon entry, once.)
  */
 function ShelfCoverage() {
   const { ladders, queries } = useLadders();
@@ -665,8 +663,6 @@ function ShelfCoverage() {
   const at = (key: string) => queries[LADDER_KEYS.indexOf(key)]?.data;
   const h = at(SHELF_NODE);
   if (!h || !h.window.dates.length) return null;
-  const sales = SALE_LADDER_KEYS.map(at);
-  const saleLine = sales.every(Boolean) ? marketEventsLine(SALE_LADDER_KEYS.map((key, i) => ({ label: nodeShortLabel(key), events: sales[i]!.marketEvents }))) : null;
   const absent = ladders ? absentListedOwners(KBEAUTY_COMPANIES, ladders) : [];
   const held = ladders ? heldLaddersLine(ladders) : null;
   // The On Amazon block reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), as the card does.
@@ -698,7 +694,6 @@ function ShelfCoverage() {
           Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots in that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
         </li>
       )}
-      {saleLine && <li>{saleLine}</li>}
     </ul>
   );
 }

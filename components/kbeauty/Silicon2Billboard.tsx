@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  SILICON2_FIRST_QUARTER,
+  SILICON2_LAST_YEAR,
   SILICON2_PERIODS,
   SILICON2_SOURCE,
   allPeriods,
@@ -50,19 +52,6 @@ const noSubscription = () => () => {};
 export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) => void }) {
   const [lens, setLens] = useState<"brand" | "company">("brand");
 
-  // Open on the LATEST period. Six columns run ~1,780px inside a horizontal
-  // scroller, so at 1280 the newest column — the one a reader came for — began
-  // off-screen and needed a scroll to find, while 2022 sat in view. Scroll to
-  // the right edge once per lens change; history then scrolls back. Layout
-  // effect so it lands before paint, with the SSR-safe fallback since this
-  // component can render on the server.
-  const scroller = useRef<HTMLDivElement>(null);
-  const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-  useIsoLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    el.scrollLeft = el.scrollWidth - el.clientWidth;
-  }, [lens]);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
   // Ownership as of TODAY, exactly as the Universe panel resolves it. This
   // was a dead ternary pinned to 2026-07-25, the date the map's Silicon2 rows
@@ -78,6 +67,23 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
   // corrected only after hydration. Until the date is known, no owner is
   // shown at all.
   const today = useSyncExternalStore(noSubscription, todayIso, () => null);
+
+  // Open on the LATEST period. Six columns run ~1,780px inside a horizontal
+  // scroller, so at 1280 the newest column — the one a reader came for — began
+  // off-screen and needed a scroll to find, while 2022 sat in view. Scroll to
+  // the right edge once per lens change, and again once the date is known: on
+  // a direct load (refresh, a shared link) the owners resolve only after
+  // hydration (`today`, above), and their chips widen the table after the
+  // first scroll had measured it narrower — the page opened on 2022. History
+  // then scrolls back. Layout effect so it lands before paint, with the
+  // SSR-safe fallback since this component can render on the server.
+  const scroller = useRef<HTMLDivElement>(null);
+  const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+  useIsoLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollLeft = el.scrollWidth - el.clientWidth;
+  }, [lens, today]);
 
   /** brand → resolution, computed once the date is known; null until then. */
   const resolved = useMemo(() => {
@@ -162,8 +168,10 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
         </div>
         <p className="mt-0.5 text-data leading-snug text-text-dim">
           Ranked by <b className="text-text">Silicon2 distribution scale</b> — not an Amazon rank and
-          not market share. 21 brands · 2022→2Q2026. Movement is derived from the ranks themselves,
-          so an arrow can never disagree with the table it describes.
+          not market share. {silicon2Universe().length} brands · full years {SILICON2_PERIODS[0]}–{SILICON2_LAST_YEAR}, then quarters
+          to {SILICON2_PERIODS[SILICON2_PERIODS.length - 1]}; an arrow into {SILICON2_FIRST_QUARTER} sets a quarter’s rank against{" "}
+          {SILICON2_LAST_YEAR}’s. Movement is derived from the ranks themselves, so an arrow can never disagree with the table it
+          describes.
         </p>
 
         <div className="mt-2 flex items-center gap-1">

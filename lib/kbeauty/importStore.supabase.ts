@@ -9,12 +9,16 @@ import type { Period } from "./tradePeriods";
 
 /**
  * Supabase store for the import-share view. Tables are created out-of-band by
- * scripts/kbeauty-imports.sql (the repo convention: lib/kbeauty/tradeStore.supabase.ts).
+ * scripts/kbeauty-imports.sql, and opened to the US (source 'census',
+ * reporter 'US', currency 'USD') by scripts/kbeauty-imports-us.sql (the repo
+ * convention: lib/kbeauty/tradeStore.supabase.ts).
  *
  *  kb_import_obs   the LATEST value per (source, reporter, partner, hs,
  *                  period) — upserted, so a re-statement replaces the value.
- *                  Under 20,000 rows: Japan's origins since 2015 and the
- *                  EU-27's extra-EU partners since 2021, HS 3304 only.
+ *                  About 30,000 rows: Japan's origins since 2015 and the
+ *                  EU-27's extra-EU partners since 2021 (under 20,000), and
+ *                  the US's countries of origin and total since 2010 (about
+ *                  14,300), HS 3304 only.
  *  kb_import_runs  one row per source per run — the run log, append-only.
  *
  * Every read THROWS on failure, so the route can answer an uncached 500, and a
@@ -72,7 +76,7 @@ export async function importTablesReady(): Promise<boolean> {
   return true;
 }
 
-/** Rows a read may page through: ~20k rows is 20 pages; this is the backstop. */
+/** Pages one reporter's read may take: the largest, the US, is ~15 pages of 1,000 rows today; this is the backstop. */
 const MAX_OBS_PAGES = 60;
 
 type ObsRecord = { reporter: string; partner: string; period: string; value: unknown };
@@ -105,10 +109,10 @@ export async function readImportObs(reporter: ImportReporter): Promise<ImportObs
   return rows.map(toObs);
 }
 
-/** Both reporters, side by side. */
+/** Every reporter, side by side. Before scripts/kbeauty-imports-us.sql the US read is simply empty: a read is never refused by the checks. */
 export async function readAllImportObs(): Promise<ImportObs[]> {
-  const [jp, eu] = await Promise.all([readImportObs("JP"), readImportObs("EU27")]);
-  return [...jp, ...eu];
+  const [jp, eu, us] = await Promise.all([readImportObs("JP"), readImportObs("EU27"), readImportObs("US")]);
+  return [...jp, ...eu, ...us];
 }
 
 /** The banked value of every key in these months, for the writer's comparison. */

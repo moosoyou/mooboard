@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EquityIndexResult } from "../equityIndex";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
@@ -16,18 +14,16 @@ import {
 } from "../overview";
 import * as overviewText from "../overviewText";
 import {
-  AGREEMENT_RULE,
   CHANGES_FOOTER,
+  EXPORTS_SHELF_LEDE,
   SHELF_RULE,
   brandsChangeLines,
   brandsText,
-  clocksText,
-  crossShelfDate,
   companiesChangeLines,
   companiesText,
-  crossReadText,
+  crossExportsFact,
+  crossShelfFacts,
   demandText,
-  exportsCellText,
   exportsChangeLines,
   moved,
   shelfChangeLines,
@@ -121,6 +117,7 @@ function brands(over: Partial<BrandsRead> = {}): BrandsRead {
     climb: { brand: "medicube", ranks: 55 },
     latestDate: "2026-10-01",
     priorDate: "2026-09-30",
+    markets: ["US", "UK"],
     ...over,
   };
 }
@@ -398,56 +395,52 @@ describe("the Companies tile's sentence", () => {
   });
 });
 
-// ─── The cross-check ────────────────────────────────────────────────────────
+// ─── Exports and the Amazon shelf, by market ────────────────────────────────
 
-describe("the cross-check's words", () => {
+describe("the exports-and-shelf rows' words", () => {
+  const cell = (market: string, label: string, delta: number, date: string) =>
+    ({ market, label, delta, direction: delta >= 1 ? "up" : delta <= -1 ? "down" : "flat", date }) as CrossRow["shelf"][number];
   const row = (over: Partial<CrossRow>): CrossRow =>
     ({
       def: { key: "US", label: "United States", region: "US", amazon: ["US"] },
       exports: { key: "US", pct: 0.49, why: null, period: "2026-08", direction: "up" },
-      shelf: [],
-      shelfDirection: "up",
-      read: "agree",
+      shelf: [cell("US", "US", -1.26, "2026-10-09")],
       ...over,
     }) as CrossRow;
 
-  it("reads agree, diverge or mixed — and nothing else", () => {
-    expect(crossReadText(row({ read: "agree" }))).toEqual({ label: "agree", reason: null });
-    expect(crossReadText(row({ read: "diverge" }))).toEqual({ label: "diverge", reason: null });
-    expect(crossReadText(row({ read: "mixed", shelfDirection: "mixed" }))).toEqual({ label: "mixed", reason: "Amazon markets point different ways" });
+  it("states the export fact with its own months", () => {
+    expect(crossExportsFact(row({}))).toEqual({ label: "Exports, Jun–Aug 2026 vs a year earlier", value: "+49.0%", direction: "up" });
+    const jan = row({ exports: { key: "US", pct: -0.031, why: null, period: "2027-01", direction: "down" } as CrossRow["exports"] });
+    expect(crossExportsFact(jan)).toEqual({ label: "Exports, Nov 2026–Jan 2027 vs a year earlier", value: "−3.1%", direction: "down" });
   });
 
-  it("prints the export cell's rate — a row exists only with one", () => {
-    expect(exportsCellText(row({}))).toEqual({ text: "+49.0%", title: "Three months to Aug 2026 against the same months a year earlier." });
+  it("states an Amazon fact with its own 7 days", () => {
+    expect(crossShelfFacts(row({}))).toEqual([{ label: "Amazon US K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "US", name: null, value: "−1.3", direction: "down" }] }]);
   });
 
-  it("states the two clocks, with or without the dates", () => {
-    expect(clocksText("2026-08", "2026-10-01")).toBe(
-      'Exports are monthly: the three months to Aug 2026 against the same three a year earlier, published about 15 days after each month ends. The shelf is daily: the 7 days to 1 Oct against the 7 days to 1 Sep; a market whose newest read is earlier is read to that day, printed beside its figure. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
-    );
-    expect(clocksText(null, null)).toBe(
-      'Exports are monthly, published about 15 days after each month ends. The shelf is daily, read as 7-day means 30 days apart. The two windows differ in length and timing, so "agree" is a match of directions, not a measured link between the two.',
-    );
+  it("names each market of a several-market row, and splits it where the markets' days differ", () => {
+    const eu = row({
+      def: { key: "EU27", label: "EU-27", region: "EU27", amazon: ["DE", "FR", "ES"] },
+      shelf: [cell("DE", "Germany", 1.1, "2026-10-08"), cell("FR", "France", 0.73, "2026-10-08"), cell("ES", "Spain", 0.51, "2026-10-09")],
+    });
+    expect(crossShelfFacts(eu)).toEqual([
+      {
+        label: "Amazon K-brand slots, 7 days to 8 Oct vs 30 days earlier",
+        values: [
+          { market: "DE", name: "Germany", value: "+1.1", direction: "up" },
+          { market: "FR", name: "France", value: "+0.7", direction: "flat" },
+        ],
+      },
+      { label: "Amazon K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "ES", name: "Spain", value: "+0.5", direction: "flat" }] },
+    ]);
   });
 
-  it("dates a market read to an earlier day than the footnote's, beside its figure", () => {
-    // Live 13 Oct: the footnote read "the 7 days to 13 Oct" over a United Kingdom row read to 12 Oct.
-    expect(crossShelfDate("2026-10-12", "2026-10-13")).toBe("to 12 Oct");
-    expect(crossShelfDate("2026-10-13", "2026-10-13")).toBeNull();
-    expect(crossShelfDate("2026-10-12", null)).toBeNull();
-    const panel = fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/OverviewPanel.tsx"), "utf8");
-    expect(panel.match(/<ShelfCells r=\{r\} latest=\{shelfLatest\} \/>/g)).toHaveLength(2);
-    expect(panel).toContain("const own = crossShelfDate(c.date, latest);");
-  });
-
-  it("states the agreement rule with its flat bands, says rows need both sides, and refuses a score", () => {
-    expect(AGREEMENT_RULE).toMatch(/^Rows appear only where both sides are complete\./);
-    expect(AGREEMENT_RULE).toContain("exports flat within ±1%, the shelf flat when it moved less than 1 slot either way");
-    expect(AGREEMENT_RULE).toContain('"agree"');
-    expect(AGREEMENT_RULE).toContain('"diverge"');
-    expect(AGREEMENT_RULE).toContain('"mixed"');
-    expect(AGREEMENT_RULE).not.toContain("n/a");
-    expect(AGREEMENT_RULE).toContain("Nothing is weighed, netted or summed into a score.");
+  it("says what the two facts are, and joins them with no verdict", () => {
+    expect(EXPORTS_SHELF_LEDE).toContain("neither is read against the other");
+    for (const t of [EXPORTS_SHELF_LEDE, ...crossShelfFacts(row({})).map((f) => f.label), crossExportsFact(row({})).label]) {
+      expect(t).not.toMatch(/\bagree|diverge|mixed|confirm|consistent|link\b/i);
+    }
+    expect(Object.keys(overviewText)).not.toContain("AGREEMENT_RULE");
   });
 });
 
@@ -624,7 +617,7 @@ describe("the templates' words", () => {
       stocksText(stocks({ ks: null }))!,
       companiesText(companies())!,
     ].flatMap((r) => [r.text, r.limit]);
-    for (const t of [...texts, AGREEMENT_RULE, SHELF_RULE, clocksText("2026-08", "2026-10-01")]) {
+    for (const t of [...texts, EXPORTS_SHELF_LEDE, SHELF_RULE]) {
       expect(t, t).not.toMatch(VERDICT);
       expect(t, t).not.toMatch(INCOMPLETE);
     }

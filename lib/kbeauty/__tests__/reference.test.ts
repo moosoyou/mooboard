@@ -24,7 +24,7 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
@@ -38,9 +38,10 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { IMPORT_SCOPE_EXCLUDES } from "../importRules";
+import { CENSUS_NOTICE, IMPORT_SCOPE_EXCLUDES } from "../importRules";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
+import { TURNOVER_HORIZON_DAYS } from "../history";
 import type { Company } from "../types";
 
 const TODAY = "2026-10-02";
@@ -321,9 +322,19 @@ describe("the drawer's wiring", () => {
     expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
   });
 
-  it("opens from a name — or a section's \"How this is counted\" link — with a real button that does not also fire the row's click", () => {
-    expect(links.match(/<button\s+type="button"/g)).toHaveLength(3);
-    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(3);
+  it("opens from a name — or a section's \"How this is counted\" link, or the words \"market-wide turnover\" — with a real button that does not also fire the row's click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(4);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(4);
+    expect(links).toMatch(/text\.split\(\/\(market-wide turnovers\?\)\/\)[\s\S]*api\.openAbout\("amazon"\)/);
+  });
+
+  it("prints every turnover label through TurnoverTerm, so its words open the rule wherever they are read", () => {
+    for (const f of ["OverviewPanel.tsx", "CompanyShelf.tsx", "ShelfConcentration.tsx", "ShelfHistoryPanel.tsx", "ShelfPanel.tsx", "RankArrows.tsx"]) {
+      const src = read(`components/kbeauty/${f}`);
+      expect(src, f).toMatch(/<TurnoverTerm text=\{/);
+      // Printed bare as a child (not a prop, not inside a tooltip's template): none.
+      expect(src, f).not.toMatch(/(?<![$=])\{(turnover|ownTurnover|t)\}/);
+    }
   });
 
   it("links every Release 2 section to its definitions in About the data", () => {
@@ -377,6 +388,30 @@ describe("About the data", () => {
     expect(amazon.cadence).toContain("a copy up to an hour older may be shown while it refreshes");
     expect(SHELF_HISTORY_WINDOW_DAYS).toBe(HISTORY_WINDOW_DAYS);
     expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
+  });
+
+  it("states the market-wide turnover rule once, among the Limits: what one is, that it adjusts and withholds nothing by itself while the gates still apply, which readings are labelled, and the limit of a label by date", () => {
+    const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
+    expect(everywhere.filter((t) => t === MARKET_WIDE_TURNOVER_RULE)).toHaveLength(1);
+    // Not under "What the board leaves out": the rule leaves nothing out, and its "gates below" are that list.
+    const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
+    expect(amazon.limits).toContain(MARKET_WIDE_TURNOVER_RULE);
+    expect(amazon.leavesOut).not.toContain(MARKET_WIDE_TURNOVER_RULE);
+    expect(amazon.leavesOut[0]).toMatch(/the two windows' mean untitled slots a day differ by less than 2\.5; otherwise the cell is blank/);
+    expect(MARKET_WIDE_TURNOVER_RULE).toBe(
+      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. " +
+        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by 2.5 or more is blank). " +
+        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. " +
+        "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
+    );
+    // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
+    expect(TURNOVER_HORIZON_DAYS).toBe(35);
+    expect(amazon.leavesOut.join(" ")).toMatch(/in one or two markets alone, or in JP \(a reshuffled node, or days not read in between\), the ladder is shown but its movement \(up, down, new, dropped\) is not compared/);
+    // The rule is the only place it is stated: no second wording, and no sale named by its brand.
+    const all = everywhere.join(" ");
+    expect(all.split("market-wide").length - 1).toBe(MARKET_WIDE_TURNOVER_RULE.split("market-wide").length - 1);
+    expect(all).not.toMatch(/Prime|sale day|market-wide event/);
   });
 
   it("states the exports schedule as the cron has it, and carries the Exports tab's own guardrails", () => {
@@ -514,7 +549,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's)",
+      "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -529,8 +564,10 @@ describe("About the data", () => {
     expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
     // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
-    expect(imports.limits).toContain("A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.");
-    expect(panel).toContain("Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member.");
+    expect(imports.limits).toContain(
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, and US imports leave out goods made in the US.",
+    );
+    expect(panel).toContain("Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US.");
     expect(panel).not.toMatch(/goods made in Japan or in the EU|Japan’s share leaves out/);
     // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
@@ -559,14 +596,68 @@ describe("About the data", () => {
     expect(cited).toContain("France, on the strength of its perfume, was still ahead in 2021, so those totals put Korea first only from 2022. On HS 3304 alone Korea was already first in 2021.");
     expect(cited.replace(/\b(2021|2022|3304)\b/g, "")).not.toMatch(/\d|%|¥|\bbn\b/);
     const omitted = imports.leavesOut.slice(0, 5);
-    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United States", "The United Kingdom", "Hong Kong", "China", "Taiwan and ASEAN"]);
+    expect(omitted.map((l) => l.split(":")[0])).toEqual(["The United Kingdom", "Hong Kong", "China", "Taiwan", "ASEAN"]);
     // Reasons only: no share, value or rank for a market the view does not draw.
     for (const l of omitted) expect(l, l).not.toMatch(/\d/);
+    expect(imports.leavesOut.join(" ")).not.toMatch(/United States|Census API key/);
+    // A reason is a test the board still applies — "keyless" stopped being one when the US came in on a key.
+    // Every source is a public file or API answer, never an interactive page (importSource.ts says so).
+    expect(imports.leavesOut.join(" ")).not.toMatch(/keyless/i);
+    // What was checked, not a claim that nothing exists (aboutData.ts lists the checks).
+    expect(omitted[3]).toBe("Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.");
+    expect(read("lib/kbeauty/importSource.ts").replace(/\s*\n\s*\*\s*/g, " ")).toContain("No scraping of an interactive page: each is a public file or a public API answer.");
+    // No member count: Timor-Leste joined in Oct 2025, and a count would date.
+    expect(omitted[4]).toBe("ASEAN: its members each publish their own trade statistics; none is read.");
+  });
+
+  it("states the US source as the Census Bureau's terms ask — its notice word for word, in the Reference, the Method and the US block", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    expect(imports.name).toBe("Importers' trade statistics — Japan, the EU-27 and the US");
+    expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
+    // Where the origin cannot be determined the Census Bureau credits the country of shipment (Guide, sec2); Japan books such goods to "Unknown".
+    expect(imports.measures).toContain(
+      " (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). ",
+    );
+    // The notice has a line of its own, at the end of the entry and of the Method's Sources — never mid-paragraph.
+    expect(imports.notice).toBe(CENSUS_NOTICE);
+    expect(imports.measures).not.toContain(CENSUS_NOTICE);
+    expect(read("components/kbeauty/ReferenceDrawer.tsx")).toContain(`{s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}`);
+    const panel = read("components/kbeauty/ImportSharePanel.tsx");
+    expect(panel).toContain("data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves");
+    expect(panel).toMatch(/dollars against dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="text-text-dim">\{CENSUS_NOTICE\}<\/p>/);
+    // The block's source line is printed whenever a market carries one (the US), in the dim tone, never the faint one.
+    expect(panel).toContain(`{m.notice && <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">{m.notice}</p>}`);
+    // Never a word that reads as endorsement, outside the notice that disclaims it.
+    for (const text of [panel, imports.measures, imports.cadence, ...imports.limits, imports.notice!]) {
+      expect(text.split(CENSUS_NOTICE).join("")).not.toMatch(/endorsed|certified|official Census|in partnership|courtesy of/i);
+    }
+    // Cadence and revisions, as the cron reads them (importRefresh.scheduledUsYears).
+    expect(imports.cadence).toContain("the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends.");
+    expect(imports.cadence).toContain("The US revises its months once a year: each June the Census Bureau recompiles the three years before.");
+    expect(panel).toContain("US revises its months once a year: each June the Census Bureau recompiles the three years before.");
+    // The US threshold, like Japan's: what is left out is on neither side of the share.
+    const threshold = "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.";
+    expect(imports.limits).toContain(threshold);
+    expect(panel.replace(/\s+/g, " ")).toContain(threshold.replace(/'/g, "’"));
+    // De minimis: the 12 months to Aug 2025 end at the cutoff and those to Aug 2026 lie wholly after it, so the view and
+    // the Reference name it, and what HS 3304 shows at each date (importRules.IMPORT_FIRST_MONTH has the checks) — no
+    // claim about where the parcels are recorded since, which no Census statement makes. The limit itself rose from $200
+    // to $800 on 10 Mar 2016, inside the run from Jan 2010, so that date is named too, with the same check. "US trade
+    // statistics did not include", not "the US did not record": what is left out is the statistics' scope, not customs'.
+    const deMinimis =
+      "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.";
+    expect(read("lib/kbeauty/importRules.ts")).toMatch(/10 Mar 2016, checked on the captured answers: HS 3304's total/);
+    expect(imports.limits[imports.limits.indexOf(threshold) + 1]).toBe(deMinimis);
+    expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimis}`.replace(/'/g, "’"));
+    for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not (record|include)[^.;]* at all|The US did not record|at either date/i);
+    expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
+    expect(panel).toContain("the US from Jan 2010, and never across");
+    expect(panel).toContain("Why only Japan, the EU-27 and the US → Reference");
   });
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
     for (const s of ABOUT_THE_DATA) {
-      for (const text of [s.name, s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...(s.leavesOut ?? [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
+      for (const text of [s.name, s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...(s.leavesOut ?? []), ...(s.notice ? [s.notice] : [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
     }
   });
 
@@ -586,8 +677,9 @@ describe("About the data", () => {
     const feeds = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!.feeds;
     expect(feeds("revenue")).toBe("Companies; the Overview's Companies tile");
     expect(feeds("yahoo")).toMatch(/^Companies .*USD\/KRW for every company figure.*the Overview's Stocks and Companies tiles/);
-    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its cross-check/);
-    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its cross-check/);
+    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its exports-and-shelf rows/);
+    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its exports-and-shelf rows/);
+    for (const s of ABOUT_THE_DATA) expect(s.feeds, s.id).not.toMatch(/cross-check/);
   });
 
   /** The Companies tab's revenue dataset, restated from companyDrivers.ts: each fact pinned to the records. */
@@ -705,6 +797,8 @@ describe("About the data", () => {
     const s2 = ABOUT_THE_DATA.find((s) => s.id === "silicon2")!;
     expect(s2.limits.join(" ")).toMatch(/not an Amazon rank and not market share/);
     expect(s2.measures).toMatch(/21 brands, 2022 to 2Q2026/);
+    // The step from the last full year to the first quarter is a move like any other, and said to be one.
+    expect(s2.limits.join(" ")).toContain("The columns are full years to 2025, then quarters, so a move into 1Q2026 sets a quarter's rank against 2025's.");
   });
 
   it("makes no composite score and no forecast", () => {
@@ -713,10 +807,28 @@ describe("About the data", () => {
   });
 });
 
+// ─── Exports and the Amazon shelf, by market (round 2, R1) ──────────────────
+
+import * as overviewTextModule from "../overviewText";
+
+describe("About the data — the exports-and-shelf rows carry no verdict", () => {
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
+
+  it("drops the removed agree/diverge verdict everywhere: no rule text, no export", () => {
+    // ("agree" stays in the customs entry, about MFDS's published totals: a statement of fact, not the verdict.)
+    expect(everywhere.join(" ")).not.toMatch(/"agree"|"diverge"|\bdiverge|directions agree|cross-check/i);
+    expect(Object.keys(overviewTextModule)).not.toContain("AGREEMENT_RULE");
+    expect(Object.keys(overviewTextModule)).not.toContain("crossReadText");
+    const sig = ABOUT_THE_DATA.find((s) => s.id === "signals")!.leavesOut.join(" ");
+    expect(sig).toContain("Exports and the Amazon shelf, by market: a row appears only where both facts are complete");
+  });
+});
+
 // ─── Release 2: the Derived signals entry ───────────────────────────────────
 
 import { DERIVED_SIGNALS } from "../aboutData";
 import { bannedIn } from "../signalsText";
+import { RECORDS_RULE } from "../tradeRecords";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
   const all = [DERIVED_SIGNALS.measures, ...(DERIVED_SIGNALS.readings ?? []), DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
@@ -740,9 +852,77 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
 
   it("lists its readings one bullet each under one measures sentence, in the order of the sections they feed", () => {
     expect(DERIVED_SIGNALS.measures).toBe("Readings of the data above, recomputed at every read; nothing new is fetched.");
-    expect(DERIVED_SIGNALS.readings!.map((r) => r.split(":")[0])).toEqual(["Breadth", "Contributions", "Volume and unit value", "Who holds the K-beauty shelf", "On Amazon · last 30 days", "Concentration"]);
+    expect(DERIVED_SIGNALS.readings!.map((r) => r.split(/:| \(/)[0])).toEqual(["Breadth", "Contributions", "Volume and unit value", "The record line", "Who holds the K-beauty shelf", "On Amazon · last 30 days", "Concentration"]);
     // The drawer prints them as a list under Measures.
     expect(read("components/kbeauty/ReferenceDrawer.tsx")).toMatch(/\{s\.readings && \(\s*<ul className="mt-0\.5 list-disc space-y-0\.5 pl-4">/);
+  });
+
+  it("states the record line's ranking rule once, every number from its constant, and what it leaves out", () => {
+    expect(DERIVED_SIGNALS.readings).toContain(RECORDS_RULE);
+    expect(everywhere.split(RECORDS_RULE)).toHaveLength(2);
+    for (const s of [
+      "The record line (\"Since 2002, to <month>: …\", under the Monthly lede): on the All cosmetics basis, for World and each destination,",
+      "every 12-month window from Jan–Dec 2002",
+      "the 3-month YoY against every one from Jan–Mar 2003; a window is named by its last month.",
+      // For a YoY the year-earlier window is checked too (rankedWindows' touches(base, e - 12)).
+      "when it, or for a YoY its year-earlier window, holds one of the two lettered single-month entries to China (for World and China)",
+      // Calendar-shifted windows are skipped for a 12-month total too — which only one ending in January or September can be —
+      // and the Monthly view marks a month, a 3-month YoY, a quarter to date and a year to date, never a 12-month total.
+      "when it is calendar-shifted (Seollal or Chuseok moved month against a year earlier, as the Monthly view marks a month, a 3-month YoY, a quarter to date or a year to date; it does not mark a 12-month total, which can be calendar-shifted only when it ends in January or September, the only twelve months that split a festival's two months;",
+      "working days are counted Monday to Friday throughout, so a festival Saturday before the five-day week, phased in 2004–2011, is not counted;",
+      // calendarDeclared: the window's own months and the year-earlier window's.
+      "where the festival dates, 2002–2027, do not reach the window or the year-earlier window, a window that could be shifted is skipped too), and, for a YoY, when the year-earlier base averages under $1mn a month.",
+      "only when it is 24 months or more back",
+      "Before 2020 the board's totals run above the most-cited ones",
+      "a 12-month window starting before Jan 2020 can keep a reading from being a record but is never named: a record holds on either count, and no \"last this high in\", \"below its peak\" or \"before that\" names such a window.",
+      // Every clause the line can print is defined here: a record, and one that starts later than the history.
+      "A record — \"a record\" for a 12-month total, \"above (below) every earlier one\" for a YoY — is above (below) every earlier window that counts; where a series' first window that counts comes later than the history's first, the line says how far back it reaches (\"back to <month>\").",
+      // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is none.
+      "\"Last this high (low) in <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
+      // What ends a run.
+      "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
+      // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
+      "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
+    ]) {
+      expect(RECORDS_RULE, s).toContain(s);
+    }
+    // No cycle words: "peak" only as "below its … peak"; no "ranked from" jargon; "highest" only as the highest window.
+    expect(RECORDS_RULE).not.toMatch(/cycle|trough|rebound|recover|ranked from|twice or not at all/i);
+    expect(RECORDS_RULE.replace(/below its (<month> )?peak/g, "")).not.toMatch(/peak/i);
+    expect(RECORDS_RULE.replace(/its highest window/g, "")).not.toMatch(/highest/i);
+    expect(DERIVED_SIGNALS.feeds).toContain(
+      "the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China",
+    );
+    // What it leaves out, worded as the code decides it (tradeRecords.ts levelReading, growthReading, tradeRecords' atRecord).
+    const leaves = DERIVED_SIGNALS.leavesOut.join(" ");
+    for (const s of [
+      "The record line: a 12-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before Jan 2020, and the latest window at least as high is under 24 months back or also starts before Jan 2020;",
+      // growthClause prints no figure without a rank: only the run, when there is one.
+      "a 3-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under 24 months back;",
+      "a run under 12 months is not named; the count of destinations at a record is left out unless every destination's 12-month total to the newest month counts.",
+      // useTradeRecords: null data while it loads or when it fails.
+      "The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month.",
+      // largestRun's three nulls, and ExportsLongRun's gate (All cosmetics, the United States or China).
+      "The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to Dec 2020) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.",
+    ]) {
+      expect(leaves, s).toContain(s);
+    }
+    expect(leaves).not.toMatch(/YoY is not ranked/);
+    // The long run's lettered entries: the charts exclude nothing, and the record line's skip is pointed to, not contradicted.
+    const exportsLimits = ABOUT_THE_DATA.flatMap((n) => n.limits).join(" ");
+    expect(exportsLimits).toContain(
+      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+    );
+    expect(exportsLimits).not.toMatch(/nothing is adjusted or excluded/);
+    expect(all).not.toMatch(/latest match|In the record since/);
+  });
+
+  it("says what the entry never does in words that agree with the record line: no composite figure, no estimate, a record only against its own series", () => {
+    // The old "nothing is ranked" could not stand beside a rule that sets readings against 24 years of windows.
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
+    );
+    expect(DERIVED_SIGNALS.limits.join(" ")).not.toMatch(/\branked\b/);
   });
 
   it("is the drawer's last entry, and uses no banned word", () => {
@@ -841,9 +1021,10 @@ describe("About the data — the audit's wording", () => {
 
   it("gives the reader a reason for each import market left out, not plumbing", () => {
     const out = entry("imports").leavesOut;
-    expect(out).toContain("The United States: not collected yet.");
-    // "Yet" for the United States alone: its collection is planned; none is for Taiwan or ASEAN.
-    expect(out).toContain("Taiwan and ASEAN: not collected.");
+    // The United States is read (the Census Bureau), so it has no line; no "yet" for Taiwan or ASEAN, none of whose collection is planned.
+    expect(out.join(" ")).not.toMatch(/United States|not collected yet|none is read yet/);
+    expect(out).toContain("China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.");
+    expect(out).toContain("ASEAN: its members each publish their own trade statistics; none is read.");
     // Whether a source needs a key is the project's choice, not a reason a reader can use.
     expect(out.join(" ")).not.toMatch(/API key|compliant automated|keyless/);
   });

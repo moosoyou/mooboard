@@ -2,7 +2,7 @@ import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from ".
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
-import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
+import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
 import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
@@ -15,11 +15,12 @@ import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVI
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
+import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
+import { CENSUS_NOTICE, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -69,6 +70,12 @@ export interface DataSourceNote {
   limits: string[];
   /** What the board leaves out of this section's face, and why — generated from the deciding constants. */
   leavesOut: string[];
+  /**
+   * A line a source's terms require wherever its figures are shown, printed
+   * on its own at the end of the entry, word for word (the imports entry: the
+   * Census Bureau's notice).
+   */
+  notice?: string;
 }
 
 /** The first complete year after exporters had moved to the Oct 2019 sheet-mask line (tradeCodes.CODE_SPLITS). */
@@ -162,6 +169,9 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     UNIT_VALUE_3M_NOTE,
     "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
+    "Year to date by destination, By country and the market map sum the monthly rows: a destination, country or group with a month not read in a window shows nothing for that window, and Rest of world nothing with it; a summed row (Other EU-27, a group, a market's total) shows nothing when any of its countries is not read.",
+    "The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); Rest of world's unnamed countries are not read one by one, so they are never on it.",
+    "What each market buys shows no index for a destination with a month not read in either 12-month window, and no year-earlier arrow for a category the destination took none of a year earlier.",
     REVISION_RULE,
     REVISION_SCOPE,
     "Exports' amber R marks material customs revisions only; the grey R in Companies › 10-year view (Show the numbers) marks a figure as printed in a later report's comparative column.",
@@ -179,6 +189,17 @@ function unestablishedBrands(): string[] {
 function undisclosedReadThroughs(): string {
   const names = KBEAUTY_COMPANIES.filter((c) => (c.readThrough ?? []).some((rt) => !rt.disclosed || !(rt.brands?.length || rt.skus?.length))).map((c) => c.nameEn);
   return names.length ? `on ${listJoin(names)}` : "none at present";
+}
+
+/**
+ * The Silicon2 table's step from its last full year to its first quarter, from
+ * the periods (as silicon2Ranking's SILICON2_FIRST_QUARTER and
+ * SILICON2_LAST_YEAR, which the table's header reads).
+ */
+function silicon2Step(): string {
+  const quarter = SILICON2_PERIODS.find((p) => p.includes("Q"))!;
+  const year = SILICON2_PERIODS[SILICON2_PERIODS.indexOf(quarter) - 1];
+  return `The columns are full years to ${year}, then quarters, so a move into ${quarter} sets a quarter's rank against ${year}'s.`;
 }
 
 /** "JP on Beauty from 2026-09-20" — each market that joined a ladder late. */
@@ -306,15 +327,30 @@ export function deniedNamesSentence(): string {
   );
 }
 
+/**
+ * The market-wide turnover rule (history.ts rule 2, `spansTurnover`), stated
+ * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
+ * under the leaves-out heading): what one is and where it is dated, that it
+ * is adjusted for nowhere and withholds nothing by itself while the gates
+ * below still apply, which readings are labelled — spanning it, or including
+ * days within TURNOVER_HORIZON_DAYS after it, pairs of days too — and that no
+ * sale length is inferred; then Japan.
+ */
+export const MARKET_WIDE_TURNOVER_RULE =
+  `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. ` +
+  `Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by ${BARE_TOLERANCE} or more is blank). ` +
+  "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. ` +
+  `JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
+
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
   `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
   `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
   `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
-    `When at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) turned over that much between the same two reads of the same ladder — a market-wide event, such as Amazon's October Prime sale — the moves are shown as recorded, no run is cut and no change is left out. ` +
-    `JP, on Amazon Japan's own sale calendar, is never counted toward it and is read by its own turnover. A rank move under ${MOVE_THRESHOLD} places is flat.`,
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone, or in JP (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
@@ -330,7 +366,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
-    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its cross-check",
+    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
@@ -343,13 +379,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany too. Those days are gaps, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
+      MARKET_WIDE_TURNOVER_RULE,
     ],
     leavesOut: AMAZON_LEAVES_OUT,
   },
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
+    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its exports-and-shelf rows",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
@@ -368,7 +405,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // "the same lines" is an inference and is worded as one. Words only — no
       // published figure is restated here.
       "Before 2020 the yearly cosmetics export totals most often cited — the Korea Cosmetic Association's, the same figures MFDS published for 2017–2019 — count fewer customs lines than the board's All cosmetics and MFDS basis totals — chiefly, they leave out bar and other soap (3401.11, 3401.19, 3401.20) — so they run below those totals. From 2020 MFDS's published totals agree with the board's to within $1mn a year, which suggests they count the same lines (MFDS does not publish its code list).",
-      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted or excluded.",
+      "Two single-month entries to China — Dec 2004 under shampoo and Dec 2010 under the functional line — are shown as published and lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
       `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
@@ -377,19 +414,20 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   },
   {
     id: "imports",
-    name: "Importers' trade statistics — Japan and the EU-27",
+    name: "Importers' trade statistics — Japan, the EU-27 and the US",
     feeds: "Exports — Share of imports",
     measures:
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
-      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
+      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen), Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count) " +
+      "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
-      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's).`,
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries).`,
     cadence:
-      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
-      "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
+      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
+      "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
       "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
-      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.",
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, and US imports leave out goods made in the US.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
       "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
       // Checked 2026-10-09 against Japan Customs' own trade statistics search
@@ -406,17 +444,50 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // is ¥200,000 or less — per line, not per article (nearly every cosmetic
       // article is under ¥200,000, and the data plainly counts them).
       "Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.",
+      // The Census Bureau's Guide to Foreign Trade Statistics (sec2, read
+      // 2026-10-12): imports are fully compiled on shipments over $2,000 ($250
+      // for certain quota items); smaller ones are rolled up into the product
+      // detail where they can be — those are in HS 3304 — and the rest are
+      // estimated per country under 9999.95.0000, in no product. Korea's
+      // 9999.95 line, the dates and the HS 3304 checks: importRules.IMPORT_FIRST_MONTH.
+      "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.",
+      // De minimis (Section 321) parcels were not in Census trade data before
+      // the exemption ended (NBER w32607). The limit was $200 until TFTEA s. 901
+      // raised it to $800 from 10 Mar 2016 (CBP Dec. 16-13), so parcels of
+      // $200–$800 left the data then: inside the run from Jan 2010, named with
+      // the same check. Only the dates and HS 3304's checks are stated: no
+      // Census statement says where the parcels are recorded since 2025, and
+      // the low-value estimate is no clear witness — China's rose from May
+      // 2025, the other countries' only modestly, Korea's not until Dec 2025;
+      // in 2016 it was flat (figures: importRules.IMPORT_FIRST_MONTH). HS 3304
+      // did not step at any of the dates, so the changes across them are
+      // stated, and the dates named.
+      "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
     ],
     leavesOut: [
-      "The United States: not collected yet.",
       "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
       "Hong Kong: a re-export hub.",
       "China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.",
-      "Taiwan and ASEAN: not collected.",
+      // The test the board applies to every source (importSource.ts): a public
+      // file or API answer, never an interactive page. Checked 2026-10-12/13:
+      // Taiwan's open data (data.gov.tw) has no set by HS line and country of
+      // origin together — the Ministry of Finance's are one partner's imports
+      // by main commodity groups (28543, 28544, 28558), the Customs
+      // Administration's on opendata.customs.gov.tw monthly totals (6053) and
+      // yearly values by section; data.customs.gov.tw, named in an old
+      // catalogue entry, does not resolve (NXDOMAIN), and the Ministry's
+      // OpenAPI (openapi.mof.gov.tw) could not be read (its TLS certificate
+      // had expired) — so the line says "has been found", not "only". The
+      // detail is in the Customs Administration's web query
+      // (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each publish
+      // their own (Indonesia's BPS through a keyed API, for one).
+      "Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.",
+      "ASEAN: its members each publish their own trade statistics; none is read.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
-      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
+      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
     ],
+    notice: CENSUS_NOTICE,
   },
   {
     id: "silicon2",
@@ -430,7 +501,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon ladder, and the other way round.",
       "Ranks only, no values: a move of one place says nothing about how large the change was.",
-      "Movement is derived from consecutive ranks, never copied from the slide's arrows.",
+      `Movement is derived from consecutive ranks, never copied from the slide's arrows. ${silicon2Step()}`,
     ],
     leavesOut: [
       "A brand whose parent is not established keeps its rank but has no owner, ticker or rail, and no company row.",
@@ -569,13 +640,14 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
   name: "Derived signals",
   feeds:
-    "Exports — Breadth and concentration, Volume and unit value; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
   measures: "Readings of the data above, recomputed at every read; nothing new is fetched.",
-  // One bullet a reading: as one paragraph the six ran to about 250 words, hard to scan on a phone.
+  // One bullet a reading: as one paragraph the seven ran to about 600 words, hard to scan on a phone.
   readings: [
     `Breadth: of the ${BLOCK_SLOTS.length} destination slots (the declared blocs and Rest of world), how many rose — ${BREADTH_WINDOW}-month YoY above +${pctOf(FLAT_YOY)} — out of those read in full, comparable and above the small-base bar ($${SMALL_BASE_USD / 1e6}mn a month); below −${pctOf(FLAT_YOY)} is down, in between flat.`,
     "Contributions: each bloc's change over the window in percentage points of World's year-earlier window, plus one residual slot (World minus every bloc drawn), so the bars add up to World's growth exactly.",
     `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY).`,
+    RECORDS_RULE,
     `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`,
     `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
     "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
@@ -587,13 +659,14 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} days before them — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
-    "Nothing is summed into a single figure, ranked or estimated: each reading stands on its own.",
+    "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],
   leavesOut: [
-    `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
+    `Exports and the Amazon shelf, by market: a row appears only where both facts are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,
+    `The record line: a ${LEVEL_MONTHS}-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before ${monthLabel(LEVEL_BASIS_FROM)}, and the latest window at least as high is under ${SINCE_MIN_MONTHS} months back or also starts before ${monthLabel(LEVEL_BASIS_FROM)}; a ${GROWTH_MONTHS}-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under ${SINCE_MIN_MONTHS} months back; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination's ${LEVEL_MONTHS}-month total to the newest month counts. The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month. The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to ${monthLabel(addMonths(LEVEL_BASIS_FROM, LEVEL_MONTHS - 1))}) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.`,
   ],
 };
 

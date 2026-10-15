@@ -33,6 +33,7 @@ import {
   type YearShare,
 } from "@/lib/kbeauty/tradeLongRun";
 import { monthLabel, periodYear, type Period } from "@/lib/kbeauty/tradePeriods";
+import { largestText, recordsOf } from "@/lib/kbeauty/tradeRecords";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { niceTicks } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
@@ -62,6 +63,13 @@ import { SHARE_LINES_H, ShareLines } from "./ShareLines";
  *
  * ONE FILTER, basis. Every block re-reads the same monthly series, so the
  * toggle never refetches.
+ *
+ * One clause reads months, not years: on All cosmetics, United States vs
+ * China says which of the two has been the largest of the ten destinations in
+ * every 12-month total from which window to the newest (lib/kbeauty/
+ * tradeRecords.ts, folded here from this view's own payload — the same fold
+ * the record line's route runs). Whom it passed is left to the header when
+ * it is the chart's other line.
  */
 
 const SHOW_SETUP = process.env.NODE_ENV !== "production";
@@ -101,6 +109,12 @@ function Board({ data }: { data: LongRunPayload }) {
   const view = useMemo(() => longRunView(data, basisKey), [data, basisKey]);
   const lede = useMemo(() => (view ? longRunLede(view.basis, view.periods, data.destinations) : null), [view, data.destinations]);
   const notes = useMemo(() => (view ? notesOnAxis(data.notes, view.periods) : []), [view, data.notes]);
+  // "The United States has been the largest destination in every 12-month total from the one to Oct 2025
+  // to the one to Aug 2026." — US or China only; "when it passed China" is the header's, on calendar years.
+  const largest = useMemo(() => {
+    const r = recordsOf(data);
+    return r?.largest && (r.largest.key === "US" || r.largest.key === "CN") ? largestText(r.largest, r.end, ["US", "CN"]) : null;
+  }, [data]);
 
   if (!view || !lede) {
     return (
@@ -144,7 +158,7 @@ function Board({ data }: { data: LongRunPayload }) {
       <WorldByYear basis={basis} periods={periods} notes={notes} />
       <GrowthBlock basis={basis} periods={periods} data={data} />
       <CategoryMix basis={basis} periods={periods} notes={notes} />
-      <DestinationMix basis={basis} periods={periods} data={data} notes={notes} />
+      <DestinationMix basis={basis} periods={periods} data={data} notes={notes} largest={basisKey === "all" ? largest : null} />
       <Devices data={data} from={view.from} />
       <Method data={data} basisKey={basisKey} basis={basis} periods={periods} from={view.from} notes={notes} />
     </>
@@ -441,7 +455,7 @@ function CategoryMix({ basis, periods, notes }: { basis: LongRunBasis; periods: 
   );
 }
 
-function DestinationMix({ basis, periods, data, notes }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[] }) {
+function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongRunBasis; periods: Period[]; data: LongRunPayload; notes: LongRunNote[]; largest: string | null }) {
   const total = basis.world.total!;
   const label = (k: SeriesKey) => data.destinations.find((d) => d.key === k)?.label ?? k;
   const share = useMemo(() => {
@@ -464,7 +478,7 @@ function DestinationMix({ basis, periods, data, notes }: { basis: LongRunBasis; 
         Each destination’s share of World exports by value, by year. The small multiples each start at zero on their own scale.
       </SectionHeader>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
-        <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} />
+        <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} largest={largest} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {others.map((d) => {
             const xs = share.get(d.key)?.shares ?? [];
@@ -501,7 +515,22 @@ function DestinationMix({ basis, periods, data, notes }: { basis: LongRunBasis; 
   );
 }
 
-function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: YearShare[]; usLabel: string; cnLabel: string; marks: LongRunNote[] }) {
+/** `largest`: which of the two has been the largest of the ten on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
+function UsVsChina({
+  us,
+  cn,
+  usLabel,
+  cnLabel,
+  marks,
+  largest,
+}: {
+  us: YearShare[];
+  cn: YearShare[];
+  usLabel: string;
+  cnLabel: string;
+  marks: LongRunNote[];
+  largest: string | null;
+}) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHoverAt] = useState<number | null>(null);
   const a = us.map((x) => x.share);
@@ -546,6 +575,7 @@ function UsVsChina({ us, cn, usLabel, cnLabel, marks }: { us: YearShare[]; cn: Y
           ) : null}
         </span>
       </div>
+      {largest && <p className="mt-0.5 text-label leading-snug text-text-dim">{largest}</p>}
       <p className="num mt-1 flex min-h-[1.4em] flex-wrap gap-x-3 text-label" aria-live="polite">
         <b className="font-semibold text-text">{years[at] ?? ""}</b>
         {a[at] != null && (

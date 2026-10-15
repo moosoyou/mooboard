@@ -200,10 +200,18 @@ export function churnOf(today: ShelfCapture, prior: ShelfCapture | null): number
  * (`marketWideGroups` over each market's pair of today and its prior). Empty
  * on an ordinary day, and for a one- or two-market spike (that stays a
  * reshuffle).
+ *
+ * `events`, when given, are the ladder's recorded market-wide turnovers
+ * (History's `marketEvents`, the same rule over every banked pair): a market
+ * whose own pair IS one of them, among its markets, is one too. Without them a
+ * market that lags on the turnover's pair is alone on it — France read 7 → 8
+ * Oct while the others had moved on to 10 → 11 Oct — and its recorded moves
+ * would read as a reshuffle.
  */
 export function marketWideTurnover(
   captures: Record<string, ShelfCapture>,
   priors?: Record<string, ShelfCapture | null> | null,
+  events?: readonly { date: string; from: string; markets: readonly string[] }[] | null,
 ): Set<string> {
   const turnovers: PairTurnover[] = [];
   for (const m of SALE_QUORUM_MARKETS) {
@@ -213,7 +221,9 @@ export function marketWideTurnover(
     const c = churnOf(t, p);
     if (c != null) turnovers.push({ market: m, from: p.date, to: t.date, churn: c });
   }
-  return new Set(marketWideGroups(turnovers).flatMap((g) => g.map((t) => t.market)));
+  const out = new Set(marketWideGroups(turnovers).flatMap((g) => g.map((t) => t.market)));
+  for (const e of events ?? []) for (const m of e.markets) if (captures[m]?.date === e.date && priors?.[m]?.date === e.from) out.add(m);
+  return out;
 }
 
 /** A capture must carry at least this share of its expected depth to be usable. */
