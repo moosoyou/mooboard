@@ -112,6 +112,26 @@ describe("taxonomy break", () => {
     expect(SALE_QUORUM).toBe(3);
   });
 
+  it("reads a lagging market's own pair as recorded when the recorded events say it is a market-wide turnover (France 7 → 8 Oct, the others on 10 → 11 Oct)", () => {
+    const churned = (d: string, m: string): ShelfCapture => ({ ...full(d), marketplace: m, slots: full(d).slots.map((s, i) => (i < 30 ? { ...s, asin: `S${i}` } : s)) });
+    const caps = { US: { ...full("2026-10-11"), marketplace: "US" }, DE: { ...full("2026-10-11"), marketplace: "DE" }, FR: churned("2026-10-08", "FR") };
+    const pris = { US: { ...full("2026-10-10"), marketplace: "US" }, DE: { ...full("2026-10-10"), marketplace: "DE" }, FR: { ...full("2026-10-07"), marketplace: "FR" } };
+    const events = [{ date: "2026-10-08", from: "2026-10-07", markets: ["US", "UK", "DE", "FR", "ES"] }];
+    // Alone on its pair, France is a reshuffle without the events…
+    expect(marketWideTurnover(caps, pris).has("FR")).toBe(false);
+    expect(diffShelf(caps.FR, pris.FR, {}, { marketEvent: false }).diff.baseline).toBe(true);
+    // …and part of the 8 Oct turnover with them: its moves are read as recorded.
+    const sale = marketWideTurnover(caps, pris, events);
+    expect([...sale]).toEqual(["FR"]);
+    const { diff } = diffShelf(caps.FR, pris.FR, {}, { marketEvent: sale.has("FR") });
+    expect(diff.baseline).toBe(false);
+    expect(diff.exits).toHaveLength(30);
+    // Only on that exact pair, and only for a market the event counted.
+    expect(marketWideTurnover({ FR: churned("2026-10-09", "FR") }, { FR: { ...full("2026-10-07"), marketplace: "FR" } }, events).size).toBe(0);
+    expect(marketWideTurnover({ FR: caps.FR }, { FR: pris.FR }, [{ ...events[0], markets: ["US", "UK", "DE"] }]).size).toBe(0);
+    expect(marketWideTurnover({ JP: { ...churned("2026-10-08", "JP") } }, { JP: { ...full("2026-10-07"), marketplace: "JP" } }, events).size).toBe(0);
+  });
+
   it("groups market-wide turnover by the pair of reads — the one rule the Shelf and History share", () => {
     const t = (market: string, from: string, churn: number, to = "2026-10-08") => ({ market, from, to, churn });
     // Three Western markets on one pair: one event, in collector order; JP and a sub-threshold market are not in it.

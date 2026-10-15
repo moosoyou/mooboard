@@ -20,8 +20,8 @@ import { monthLabel } from "./tradePeriods";
  *                the banked window, and a distributor's book (yearly, then
  *                by results deck).
  *  · Exports   — Korea Customs: monthly, and the long run since 2002; and
- *                Korea's share of Japan's and the EU-27's own imports — three
- *                views of one tab.
+ *                Korea's share of Japan's, the EU-27's and the US's own
+ *                imports — three views of one tab.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
  * The Universe tab became the Reference drawer (it is a lookup, not a read of
@@ -113,8 +113,8 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *    earliest: World, the categories and the destinations, growth by
  *    five-year period, and home beauty devices. It loads its own data only
  *    when opened, so the Monthly view reads exactly what it read before;
- *  · Share of imports — Korea's share of Japan's and the EU-27's own HS 3304
- *    imports, from each importer's trade statistics (lib/kbeauty/importShare.ts).
+ *  · Share of imports — Korea's share of Japan's, the EU-27's and the US's own
+ *    HS 3304 imports, from each importer's trade statistics (lib/kbeauty/importShare.ts).
  *    Its own request too, made only when it is opened.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
@@ -149,7 +149,7 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
     {
       id: "import-share",
       label: "Share of imports",
-      title: "Korea's share of Japan's and the EU-27's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
+      title: "Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
     },
   ];
 }

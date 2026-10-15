@@ -16,11 +16,15 @@ import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, MomBand, SectionHeader, ShiftNote, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
+import { ExportsCountries } from "./ExportsCountries";
+import { ExportsMarketMap } from "./ExportsMarketMap";
+import { ExportsMix } from "./ExportsMix";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
 import { ExportsMixShift } from "./ExportsMixShift";
 import { ExportsSeasonal } from "./ExportsSeasonal";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { ExportsUnitValue } from "./ExportsUnitValue";
+import { ExportsYtd } from "./ExportsYtd";
 import { EntryList, Mark, Marked } from "./EntryMarks";
 import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
@@ -48,9 +52,13 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * (?maint=1). The dev-only synthetic fixture renders under a sticky "Sample
  * data — not real figures" banner that cannot scroll out of view.
  *
- * SECTION ORDER — the reading order: World → is it broad → who added it →
- * the grid → kilograms or dollars per kilogram → the seasonal, mix and device
- * views → the method, folded. Breadth and concentration and Volume and unit
+ * CHAPTERS — the reading order, each under its own band and reachable from
+ * the Jump to row: WORLD (the headline, the series, the calendar year as a
+ * running total or month by month) → DESTINATIONS (the year to date by
+ * destination with contributions, the grid, what each market buys, breadth
+ * and concentration, mix shift) → COUNTRIES (the market map of every country read, then one
+ * market at a time, country by country) → PRODUCTS
+ * (volume and unit value, home beauty devices) → the method, folded. Breadth and concentration and Volume and unit
  * value (Release 2) read the same cube under their own fixed windows.
  *
  * THE RECORD LINE ("Since 2002, to Aug 2026: …"). One line under the lede, and
@@ -65,8 +73,11 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * LETTERED ENTRIES. A declared single-month entry inside Rest of world
  * (tradeNotes.RESIDUAL_ENTRIES, payload `entries`, present only while the
  * stored month still carries it) is lettered after every figure that holds
- * it — tiles, lede, record line, chart readouts, grid cells, the breadth and
- * unit-value sentences — and its words are listed once, under the lede.
+ * it — tiles, lede, record line, chart readouts, the calendar-year readout,
+ * the year-to-date table's World and Rest of world rows, grid cells, the
+ * breadth and unit-value sentences, the market map's World line — each mix
+ * view says once that its shares are of a World that holds it, and its words
+ * are listed once, under the lede.
  *
  * NOT HERE, deliberately: company link cards (exports → tickers) — the
  * Companies tab compares each company with its own export markets, under a
@@ -227,61 +238,115 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
 
       {lede && <LedeBar lede={lede} basisLabel={cube.label} records={records} basis={basis} entries={entries} listed={listed} />}
 
-      <section className="border-b border-border px-4 pb-4 pt-4">
-        {h && <HeadlineTiles h={h} measure={measure} marks={headlineMarks(h, worldEntries)} entries={entries} />}
-        <div className={h ? "mt-4" : ""}>
-          <SectionHeader title={`World · ${cube.label} · ${view}${view === "monthly" ? ", last 36 months" : ""}`}>
-            {view === "monthly" ? "Raw MoM is mostly seasonality; read the 3-month line and the YoY strip." : `Each ${view === "quarterly" ? "quarter" : "year"} is the sum of its months.`}
-          </SectionHeader>
-          <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`World, ${cube.label}`} barsHeight={170} entries={worldEntries} entriesWhere={ENTRIES_WHERE} />
-        </div>
-      </section>
+      <ChapterNav />
 
-      <ExportsBreadth cube={cube} periods={periods} entries={entries} />
-
-      {hasGrid && (
-      <section className="border-b border-border px-4 pb-4 pt-4">
-        <SectionHeader title="Destination × category" />
-        <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} records={records} entries={entries} />
-        {picked && pickedSeries && (
-          <div className="mt-3 rounded-lg border border-border bg-panel p-3">
-            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-              <b className="text-data font-semibold text-text">{pickedLabel}</b>
-              <button type="button" onClick={() => setPicked(null)} className="rounded border border-border px-2 py-0.5 text-label uppercase tracking-wider text-text-faint hover:text-text-dim">
-                Close
-              </button>
-            </div>
-            {pickedRecord && (
-              <p className="mb-1 text-label leading-snug text-text-dim">
-                <Marked text={pickedRecord} entries={entries} />
-              </p>
-            )}
-            <ExportsSeriesChart
-              series={pickedSeries}
-              periods={periods}
-              view={view}
-              measure={measure}
-              label={pickedLabel}
-              barsHeight={130}
-              lines={pickedLines}
-              entries={entriesOn(entries, basis, picked.bucket, picked.dest)}
-              entriesWhere={ENTRIES_WHERE}
-            />
+      <Chapter id="world" title="World" question="How much left Korea, and how does this year compare?">
+        <section className="border-b border-border px-4 pb-4 pt-4">
+          {h && <HeadlineTiles h={h} measure={measure} marks={headlineMarks(h, worldEntries)} entries={entries} />}
+          <div className={h ? "mt-4" : ""}>
+            <SectionHeader title={`World · ${cube.label} · ${view}${view === "monthly" ? ", last 36 months" : ""}`}>
+              {view === "monthly" ? "Raw MoM is mostly seasonality; read the 3-month line and the YoY strip." : `Each ${view === "quarterly" ? "quarter" : "year"} is the sum of its months.`}
+            </SectionHeader>
+            <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`World, ${cube.label}`} barsHeight={170} entries={worldEntries} entriesWhere={ENTRIES_WHERE} />
           </div>
+        </section>
+        <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} subject={`World · ${cube.label}`} entries={worldEntries} />
+      </Chapter>
+
+      <Chapter id="destinations" title="Destinations" question="Where did it go, who added the growth, what does each market buy, and is the growth broad?">
+        <ExportsYtd cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
+        {hasGrid && (
+          <section className="border-b border-border px-4 pb-4 pt-4">
+            <SectionHeader title="Destination × category" />
+            <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} records={records} entries={entries} />
+            {picked && pickedSeries && (
+              <div className="mt-3 rounded-lg border border-border bg-panel p-3">
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                  <b className="text-data font-semibold text-text">{pickedLabel}</b>
+                  <button type="button" onClick={() => setPicked(null)} className="rounded border border-border px-2 py-0.5 text-label uppercase tracking-wider text-text-faint hover:text-text-dim">
+                    Close
+                  </button>
+                </div>
+                {pickedRecord && (
+                  <p className="mb-1 text-label leading-snug text-text-dim">
+                    <Marked text={pickedRecord} entries={entries} />
+                  </p>
+                )}
+                <ExportsSeriesChart
+                  series={pickedSeries}
+                  periods={periods}
+                  view={view}
+                  measure={measure}
+                  label={pickedLabel}
+                  barsHeight={130}
+                  lines={pickedLines}
+                  entries={entriesOn(entries, basis, picked.bucket, picked.dest)}
+                  entriesWhere={ENTRIES_WHERE}
+                />
+              </div>
+            )}
+          </section>
         )}
-      </section>
+        <ExportsMix cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
+        <ExportsBreadth cube={cube} periods={periods} entries={entries} />
+        <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
+      </Chapter>
+
+      {data.countries && (
+        <Chapter id="countries" title="Countries" question="Every country read: who is growing, who is slowing — and inside the blocs, how much of it is hubs?">
+          <ExportsMarketMap countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} entries={entries} />
+          <ExportsCountries countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} />
+        </Chapter>
       )}
 
-      <ExportsUnitValue cube={cube} periods={periods} entries={entries} />
-
-      <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} title={`Seasonal overlay · World · ${cube.label}`} entries={worldEntries} />
-
-      <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
-
-      <ExportsDevices devices={data.devices} periods={periods} view={view} measure={measure} />
+      <Chapter id="products" title="Products" question="Kilograms or dollars per kilogram — and the home beauty devices kept out of the total.">
+        <ExportsUnitValue cube={cube} periods={periods} entries={entries} />
+        <ExportsDevices devices={data.devices} periods={periods} view={view} measure={measure} />
+      </Chapter>
 
       <Footer data={data} maint={maint} listed={listed} />
     </>
+  );
+}
+
+/* ── chapters ─────────────────────────────────────────────────────── */
+
+const CHAPTERS: { id: string; title: string }[] = [
+  { id: "world", title: "World" },
+  { id: "destinations", title: "Destinations" },
+  { id: "countries", title: "Countries" },
+  { id: "products", title: "Products" },
+];
+
+/**
+ * The tab's table of contents: one chip per chapter. It scrolls the tab's own
+ * panel (the element scrolls, not the window), and never the URL — the tab's
+ * route stays the tab's.
+ */
+function ChapterNav() {
+  const go = (id: string) => document.getElementById(`exports-ch-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  return (
+    <nav aria-label="Sections" className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-1.5">
+      <span className="mr-1 text-micro uppercase tracking-wider text-text-faint">Jump to</span>
+      {CHAPTERS.map((c) => (
+        <button key={c.id} type="button" onClick={() => go(c.id)} className="rounded border border-border px-2 py-0.5 text-label uppercase tracking-wider text-text-faint hover:text-text-dim">
+          {c.title}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** A chapter: its name and the question it answers, then its sections. */
+function Chapter({ id, title, question, children }: { id: string; title: string; question: string; children: React.ReactNode }) {
+  return (
+    <div id={`exports-ch-${id}`} className="scroll-mt-2">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border-strong bg-panel-2/60 px-4 pb-1.5 pt-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-text">{title}</h2>
+        <p className="text-label text-text-faint">{question}</p>
+      </header>
+      {children}
+    </div>
   );
 }
 

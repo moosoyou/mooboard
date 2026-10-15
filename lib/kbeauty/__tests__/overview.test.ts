@@ -12,10 +12,8 @@ import {
   SHELF_LOOKBACK_DAYS,
   SHELF_WINDOW_DAYS,
   VISIT_KEY,
-  agreement,
   brandsRead,
   capturesSince,
-  combineDirections,
   companiesRead,
   crossCheck,
   demandRead,
@@ -40,7 +38,6 @@ import {
   shelfWindows,
   snapBreadth,
   topOwnerAsOf,
-  type Direction,
   type VisitRecord,
 } from "../overview";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
@@ -219,33 +216,7 @@ describe("exports for the Overview", () => {
   });
 });
 
-/**
- * THE AGREEMENT RULE — the one judgement the cross-check makes. Same
- * direction agrees, different directions diverge, anything missing is n/a;
- * a row's Amazon markets pointing different ways is n/a too, never averaged.
- */
-describe("the agreement rule", () => {
-  const D: Direction[] = ["up", "down", "flat"];
-
-  it("agrees only when both directions are the same, flat included", () => {
-    for (const a of D) for (const b of D) expect(agreement(a, b), `${a}/${b}`).toBe(a === b ? "agree" : "diverge");
-  });
-
-  it("reads a split shelf as mixed — never agree or diverge", () => {
-    for (const a of D) expect(agreement(a, "mixed")).toBe("mixed");
-  });
-
-  it("combines several Amazon markets only when they point the same way", () => {
-    expect(combineDirections(["down", "down", "down"])).toBe("down");
-    expect(combineDirections(["down", null, "down"])).toBe("down");
-    expect(combineDirections(["down", "up"])).toBe("mixed");
-    expect(combineDirections(["flat", "up"])).toBe("mixed");
-    expect(combineDirections([null, null])).toBeNull();
-    expect(combineDirections([])).toBeNull();
-  });
-});
-
-describe("the cross-check", () => {
+describe("exports and the Amazon shelf, by market", () => {
   const c = cube({ WORLD: 1.3, US: 1.2, JP: 0.9, CN: 1.15, UK: 1.005, EU27: 1.1 }, { unread: { EU27: { from: "2026-08", missing: [10, 27] } } });
   const trade = { cube: c.cube, periods: c.periods, end: 19 };
   const shelf = [
@@ -266,35 +237,35 @@ describe("the cross-check", () => {
     expect(rows.map((r) => r.def.key)).toEqual(["US", "JP", "UK"]);
   });
 
-  it("agrees or diverges by the rule, on rows whose two sides are both complete", () => {
-    expect(row("US")).toMatchObject({ read: "agree", shelfDirection: "up" });
+  it("keeps two facts with their own directions and no verdict joining them", () => {
     expect(row("US").exports.direction).toBe("up");
-    expect(row("JP")).toMatchObject({ read: "diverge" });
-    expect(row("UK")).toMatchObject({ read: "agree", shelfDirection: "flat" });
+    expect(row("US").shelf.map((x) => x.direction)).toEqual(["up"]);
+    expect(row("JP").exports.direction).toBe("down");
+    expect(row("JP").shelf.map((x) => x.direction)).toEqual(["up"]);
+    expect(row("UK").shelf.map((x) => x.direction)).toEqual(["flat"]);
     for (const r of rows) {
+      expect(Object.keys(r).sort(), r.def.key).toEqual(["def", "exports", "shelf"]);
       expect(r.exports.pct, r.def.key).not.toBeNull();
       expect(r.shelf.length, r.def.key).toBe(r.def.amazon.length);
     }
   });
 
-  it("keeps each Amazon market's own figure — nothing averaged", () => {
+  it("keeps each Amazon market's own figure and newest read day — nothing averaged", () => {
     const read = cube({ EU27: 1.1, US: 1.2 });
-    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [shelfRead("DE", "Germany", 1, -2), shelfRead("FR", "France", 1, -1.5), shelfRead("ES", "Spain", 1, -1.5), shelfRead("US", "US", 1, 2)]);
-    const eu = r.find((x) => x.def.key === "EU27")!;
-    expect(eu.shelf.map((x) => [x.market, x.delta, x.direction])).toEqual([
-      ["DE", -2, "down"],
-      ["FR", -1.5, "down"],
-      ["ES", -1.5, "down"],
+    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [
+      shelfRead("DE", "Germany", 1, -2, { latest: { date: "2026-10-08", k: 1, kt: 0, bare: 2 } }),
+      shelfRead("FR", "France", 1, 1.5),
+      shelfRead("ES", "Spain", 1, -1.5),
+      shelfRead("US", "US", 1, 2),
     ]);
-    expect(eu).toMatchObject({ shelfDirection: "down", read: "diverge" });
+    const eu = r.find((x) => x.def.key === "EU27")!;
+    expect(eu.shelf.map((x) => [x.market, x.delta, x.direction, x.date])).toEqual([
+      ["DE", -2, "down", "2026-10-08"],
+      ["FR", 1.5, "up", "2026-10-01"],
+      ["ES", -1.5, "down", "2026-10-01"],
+    ]);
     // Japan and the UK have no shelf read here: no row.
     expect(r.map((x) => x.def.key)).toEqual(["US", "EU27"]);
-  });
-
-  it("calls a split shelf mixed, not a disagreement", () => {
-    const read = cube({ EU27: 1.1 });
-    const r = crossCheck({ cube: read.cube, periods: read.periods, end: 19 }, [shelfRead("DE", "Germany", 1, 2), shelfRead("FR", "France", 1, -2), shelfRead("ES", "Spain", 1, 1.5)]);
-    expect(r.find((x) => x.def.key === "EU27")).toMatchObject({ read: "mixed", shelfDirection: "mixed" });
   });
 
   it("has no rows while either payload is missing", () => {

@@ -13,7 +13,7 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { marketEventsLine, SALE_LADDER_KEYS, ownerRead } from "../historyText";
+import { moveLine, ownerRead, shownMove, turnoverCards } from "../historyText";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -477,6 +477,31 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     );
     expect(r.cannot).toContain("001040.KS via CJ Corp");
   });
+
+  it("names the scope of the transient count: every market's listings, as in Shows — never the main market's sentence alone", () => {
+    // France holds 7 listings (4 transient), Spain 9 (8): 12 of 16 across the two, more than France's own 7.
+    const fr = { ...market, marketplace: "FR", listingCount: 7, transient: 4, slotDays: 30 };
+    const es = { ...market, marketplace: "ES", listingCount: 9, transient: 8, slotDays: 10 };
+    const two = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
+    expect(two.watch).toContain("Across 2 markets, 12 of 16 titled listings at ≤ 25% residency.");
+    const one = ownerRead(owner({ expression: "direct", markets: { FR: fr } }), "Beauty · Top 100");
+    expect(one.watch).toContain("In Amazon France, 4 of 7 titled listings at ≤ 25% residency.");
+  });
+});
+
+describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
+  const day = (i: number, slots: number) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, slots, best: slots ? 40 : null, bare: 0 });
+  const m = (slots: (i: number) => number) => ({ marketplace: "US", series: Array.from({ length: 14 }, (_, i) => day(i, slots(i))), breaks: [] }) as unknown as Parameters<typeof shownMove>[0];
+
+  it("leaves out 0 → 0: an owner with no slot in either window did not move", () => {
+    expect(shownMove(m(() => 0))).toBeNull();
+    expect(moveLine(m(() => 0))).toBeNull();
+  });
+
+  it("keeps a move into or out of the ladder", () => {
+    expect(shownMove(m((i) => (i < 7 ? 0 : 2)))).toMatchObject({ slotsPrior: 0, slotsLast: 2 });
+    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: 2 → 0 slots/);
+  });
 });
 
 /**
@@ -733,9 +758,8 @@ describe("market events — a sale day across the Western markets is not a reshu
     );
     expect(h.marketEvents).toEqual([{ kind: "market_event", date: SALE, from: "2026-10-06", markets: ["US", "UK", "DE"], churn: { US: 0.4, UK: 0.4, DE: 0.4 } }]);
     for (const m of ["US", "UK", "DE", "FR"]) expect(h.calendar[m].breaks, m).toEqual([]);
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }])).toBe(
-      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty (from 6 Oct): US 40%, UK 40%, DE 40%.",
-    );
+    // The card counts each market's K-brand slots on the shared read before (6 Oct), not the day before.
+    expect(turnoverCards(h).map((c) => [c.title, c.from, c.rows.map((r) => r.market)])).toEqual([["Market-wide turnover · 8 Oct 2026", "2026-10-06", ["US", "UK", "DE"]]]);
   });
 
   it("keeps two markets read the day before and one that missed it as three breaks — they are not on the same pair of reads", () => {
@@ -812,19 +836,31 @@ describe("market events — a sale day across the Western markets is not a reshu
     for (const m of ["UK", "DE", "FR", "ES"]) expect(h.calendar[m].breaks).toEqual([]);
   });
 
-  it("is read per ladder: a Makeup ladder read in Japan alone can hold no event", () => {
-    expect(SALE_LADDER_KEYS).toEqual(["beauty", "beauty/face"]);
+  it("is read per ladder: a ladder read in Japan alone (Makeup) can hold no event, and has no card", () => {
+    const jp = buildHistory(input({ JP: lane("JP", FROM, SALE, { [SALE]: 60 }) }));
+    expect(jp.marketEvents).toEqual([]);
+    expect(turnoverCards(jp)).toEqual([]);
   });
 
-  it("is named once, by the Reference line, per day and ladder", () => {
+  it("is dated once, on its History card: each market that turned over, by how much, and its K-brand slots on the two reads", () => {
     const h = westernSale(BEAUTY);
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: [] }])).toBe(
-      "Market-wide sale day in the window, read as one event rather than a reshuffle — the share of each top 100 that turned over from the day before: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38%.",
-    );
-    const face = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 });
-    expect(marketEventsLine([{ label: "Beauty", events: h.marketEvents }, { label: "Facial skin care", events: face.marketEvents }])).toMatch(
-      /: 8 Oct — Beauty: US 47%, UK 42%, DE 35%, FR 28%, ES 38% · Facial skin care: US 35%, UK 33%, DE 26%, ES 29%\.$/,
-    );
-    expect(marketEventsLine([{ label: "Beauty", events: [] }])).toBeNull();
+    expect(turnoverCards(h)).toEqual([
+      {
+        date: SALE,
+        from: EVE,
+        title: "Market-wide turnover · 8 Oct 2026",
+        rows: (["US", "UK", "DE", "FR", "ES"] as const).map((m) => ({ market: m, churn: BEAUTY[m] / 100, before: { k: 2, floor: false }, on: { k: 2, floor: false } })),
+        note: null,
+      },
+    ]);
+  });
+
+  it("names the ladder's other Western markets on the card, by why each is not a row: not read on the day, or turned over a quarter or less", () => {
+    // Facial skin care on 8 Oct: France not read on 7 or 8 Oct; and a market read on both days under the threshold.
+    const h = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 }, { FR: lane("FR", FROM, SALE, {}, ["2026-10-07", SALE]) });
+    expect(turnoverCards(h)[0].rows.map((r) => r.market)).toEqual(["US", "UK", "DE", "ES"]);
+    expect(turnoverCards(h)[0].note).toBe("Not read on 8 Oct: France.");
+    const under = westernSale({ US: 30, UK: 40, DE: 26, FR: 10, ES: 10 });
+    expect(turnoverCards(under)[0].note).toBe("Turned over a quarter or less: France and Spain.");
   });
 });

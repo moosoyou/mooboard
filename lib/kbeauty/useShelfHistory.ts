@@ -1,7 +1,8 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
-import type { HistoryPayload } from "@/app/api/kbeauty/history/route";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { HistoryEventsPayload, HistoryPayload } from "@/app/api/kbeauty/history/route";
+import type { MarketEvent } from "./history";
 
 export type { HistoryPayload };
 
@@ -52,4 +53,27 @@ export function useShelfHistory(node: string) {
  */
 export function useShelfHistories(nodes: readonly string[]) {
   return useQueries({ queries: nodes.map(shelfHistoryQuery) });
+}
+
+/**
+ * One node's market-wide turnovers alone (the route's `view=events`) — all the
+ * Shelf's Today and Movement need from the history: whose pair is a recorded
+ * turnover, and which pairs to label. Read from the whole ledger when it is
+ * already cached (the Overview and History load it), so the two never
+ * disagree; otherwise ~200 bytes instead of the ledger. Pending or failed, the
+ * views read each market's pair as before (`marketWideTurnover` without them).
+ */
+export function useMarketEvents(node: string) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["kbeauty", "history-events", node],
+    queryFn: async (): Promise<MarketEvent[]> => {
+      const cached = qc.getQueryData<HistoryPayload>(shelfHistoryQuery(node).queryKey);
+      if (cached) return cached.marketEvents ?? [];
+      const res = await fetch(`/api/kbeauty/history?node=${encodeURIComponent(node)}&view=events`);
+      if (!res.ok) throw new Error(`history events request failed: ${res.status}`);
+      return ((await res.json()) as HistoryEventsPayload).marketEvents ?? [];
+    },
+    staleTime: 15 * 60_000,
+  });
 }

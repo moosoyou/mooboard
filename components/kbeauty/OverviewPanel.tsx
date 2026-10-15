@@ -2,16 +2,19 @@
 
 import { Fragment, useEffect, useMemo, type ReactNode } from "react";
 import { DeltaText } from "./ExportsBits";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { HISTORY_COMPANIES, type BoardTab, type HistoryCompanyId, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { LinkProps } from "./links";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
+import { andList } from "@/lib/kbeauty/companiesView";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
 import {
+  MARKET_NAME,
   SHELF_LOOKBACK_DAYS,
   SHELF_NODE,
   SHELF_WINDOW_DAYS,
   brandsRead,
+  brandsTurnovers,
   companiesRead,
   crossCheck,
   demandRead,
@@ -30,19 +33,19 @@ import {
   stocksRead,
 } from "@/lib/kbeauty/overview";
 import {
-  AGREEMENT_RULE,
   CHANGES_FOOTER,
+  EXPORTS_SHELF_LEDE,
   SHELF_RULE,
   breadthChangeLines,
   breadthLine,
   brandsChangeLines,
   brandsText,
-  clocksText,
   companiesChangeLines,
   companiesText,
-  crossReadText,
+  crossExportsFact,
+  crossShelfFacts,
+  crossShelfTurnoverSentence,
   demandText,
-  exportsCellText,
   exportsChangeLines,
   ownerChangeLines,
   pairText,
@@ -56,10 +59,11 @@ import {
   type ChangeSource,
   type ReadsAs,
 } from "@/lib/kbeauty/overviewText";
+import { turnoverText, type TurnoverSubject } from "@/lib/kbeauty/historyText";
 import { describeMovement } from "@/lib/kbeauty/shelfLede";
 import { EXPRESSION_CHIP, MOVEMENT_TONE, TICKER_CHIP, moveText, ownerEstablished } from "@/lib/kbeauty/signal";
 import { formatPct, formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
-import { dayMonthLabel, monthLabel } from "@/lib/kbeauty/tradePeriods";
+import { dayMonthLabel, monthLabel, shortMonth } from "@/lib/kbeauty/tradePeriods";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import {
   CLOSES_UNAVAILABLE,
@@ -85,6 +89,10 @@ import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { recordMarks, recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { EntryList, Mark, Marked, plainMarks } from "./EntryMarks";
+import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
+import { countryTable, ytdTable } from "@/lib/kbeauty/tradeCountries";
+import { marketMap } from "@/lib/kbeauty/tradeMarketMap";
+import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
 
 /**
  * Overview — the board's default tab: one screen across every source the
@@ -99,11 +107,12 @@ import { EntryList, Mark, Marked, plainMarks } from "./EntryMarks";
  *    sources, under the rule its tab prints). Each carries a "Reads as" sentence from a fixed
  *    template (lib/kbeauty/overviewText.ts — never generated text), always
  *    with its limit. Each links to the tab or view it summarises.
- *  · A CROSS-CHECK BY MARKET that puts exports beside the shelf, only where
- *    both sides are complete, and says only whether the two DIRECTIONS agree,
- *    diverge, or (Amazon markets in one row) point different ways. It states
- *    the two clocks, because a monthly series with a fortnight's lag and a
- *    daily ladder do not describe the same weeks.
+ *  · EXPORTS AND THE AMAZON SHELF, BY MARKET: two facts per market, only
+ *    where both are complete, each with its own dates and colour — exports'
+ *    3-month YoY and the 30-day change in Amazon K-brand slots. No verdict
+ *    joins them: a monthly series with a fortnight's lag and a daily ladder do
+ *    not describe the same weeks. (Self-contained: the section and its one
+ *    `crossCheck` call are all there is to remove.)
  *  · WHAT CHANGED since the reader last looked, remembered per browser.
  *
  * NO COMPOSITE SCORE, no ranking, no verdict. Every number here is one a tab
@@ -160,7 +169,9 @@ export function OverviewPanel({
   const companiesRa = companies ? companiesText(companies) : null;
   const demandRa = demand ? demandText(demand) : null;
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
-  const brandsRa = brands ? brandsText(brands) : null;
+  // The Brands tile's pair, and What changed's line for the same pair, carry one label when it spans a market-wide turnover or includes days within 5 weeks after one.
+  const brandsSpans = brands ? brandsTurnovers(brands, history.data?.marketEvents) : undefined;
+  const brandsRa = brands ? brandsText(brands, brandsSpans) : null;
   const stocksRa = stocks ? stocksText(stocks) : null;
   const rows = useMemo(
     () => crossCheck(tradeData && demand ? { cube: tradeData.bases.all, periods: tradeData.periods, end: demand.lede.world.index } : null, markets),
@@ -174,7 +185,7 @@ export function OverviewPanel({
     brands: tileSlot(ladders, laddersLoaded, !!(brands && brandsRa), LADDERS_UNAVAILABLE),
     stocks: tileSlot(eq, closesLoaded, !!(stocks && stocksRa), CLOSES_UNAVAILABLE),
   };
-  // The cross-check needs both feeds; one that did not load is named, once.
+  // The exports-and-shelf rows need both feeds; one that did not load is named, once.
   const crossFailed = [slot.exports, slot.shelf].flatMap((x) => (x.state === "failed" ? [x.line] : []));
 
   // What the reader saw, for the next visit's change list. Only parts that
@@ -265,6 +276,7 @@ export function OverviewPanel({
               <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
               <RecordLine records={records.data ?? null} demand={demand} />
+              <YtdLines data={tradeData} entries={demand.marks?.entries ?? []} />
               <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} entries={demand.marks?.entries ?? []} />
               <ReadsAsBlock r={demandRa} entries={demand.marks?.entries} />
               {/* The tile's lettered entries, listed once (demandRead's marks.entries). */}
@@ -303,7 +315,7 @@ export function OverviewPanel({
           kicker="Brands"
           source="latest pair of captures"
           asOf={brands ? (pairText(brands) ?? undefined) : undefined}
-          asOfTitle="The markets captured on both days of the pair"
+          asOfTitle={brands?.markets.length ? `The markets captured on both days of the pair: ${andList(Object.keys(MARKET_NAME).filter((m) => brands.markets.includes(m)).map((m) => MARKET_NAME[m]))}` : "The markets captured on both days of the pair"}
           open={go("shelf", "movement")}
           openLabel="Shelf · Movement"
         >
@@ -320,9 +332,9 @@ export function OverviewPanel({
         </Tile>
         )}
 
-        {/* ── Stocks ── */}
+        {/* ── Stocks ── The equal-weight line is drawn only here; the link opens each company's own share price against its index. */}
         {slot.stocks.state !== "omitted" && (
-        <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies">
+        <Tile kicker="Stocks" source="K-beauty equal-weight line, KRX closes" asOf={stocks ? `${niceDate(stocks.asOf)} close` : undefined} open={go("companies")} openLabel="Companies · each share price">
           {slot.stocks.state === "pending" ? (
             <Pending what="daily closes" />
           ) : slot.stocks.state === "failed" ? (
@@ -346,7 +358,7 @@ export function OverviewPanel({
                   ...breadthChangeLines(demand, visit.window.prevSnap),
                   ...shelfChangeLines(history.data ?? null, visit.window.since),
                   ...ownerChangeLines(history.data ?? null, visit.window.since),
-                  ...brandsChangeLines(brands, visit.window.since),
+                  ...brandsChangeLines(brands, visit.window.since, brandsSpans),
                   ...stocksChangeLines(eq.data ?? null, visit.window.since),
                   ...companiesChangeLines(compData, visit.window.prevSnap),
                 ]
@@ -359,13 +371,7 @@ export function OverviewPanel({
       </div>
 
       {(trade.isPending || history.isPending || rows.length > 0 || crossFailed.length > 0) && (
-        <CrossCheck
-          rows={rows}
-          pending={trade.isPending || history.isPending}
-          failed={crossFailed}
-          exportsPeriod={demand?.lede.period ?? null}
-          shelfLatest={markets ? newestIso(markets) : null}
-        />
+        <ExportsAndShelf rows={rows} pending={trade.isPending || history.isPending} failed={crossFailed} />
       )}
     </div>
   );
@@ -449,7 +455,7 @@ function ReadsAsBlock({ r, entries }: { r: ReadsAs; entries?: readonly EntryMark
     <div className="mt-auto pt-2">
       <p className="border-t border-border pt-2 text-xs leading-snug text-text">
         <span className="mr-1.5 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</span>
-        <Marked text={r.text} entries={entries} />
+        <Marked text={r.text} entries={entries} plain={(p) => <TurnoverTerm text={p} />} />
       </p>
       <p className="mt-1 text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">Limit.</span> {r.limit}
@@ -556,6 +562,84 @@ function RecordLine({ records, demand }: { records: TradeRecords | null; demand:
   );
 }
 
+/**
+ * The year to date in two lines, from the Exports tab's own folds: World's
+ * Jan-to-month total and the three destinations that added most of its
+ * growth (pp of World's prior total; Rest of world, a residual, is not
+ * named), then each By country market's total, then the countries whose
+ * 12 months crossed $100mn (the market map's list). A figure not complete is
+ * left out with its label.
+ */
+function YtdLines({ data, entries }: { data: TradePayload; entries: readonly EntryMark[] }) {
+  const read = useMemo(() => {
+    const t = ytdTable(data.bases.all, data.periods, data.destinations);
+    if (!t || t.world.ytd.value == null) return null;
+    const end = lastShown(data.bases.all.series.WORLD.total!);
+    const top = t.rows
+      .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
+      .sort((a, b) => b.contribution! - a.contribution!)
+      .slice(0, 3);
+    const markets = data.countries
+      ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
+      : [];
+    const map = data.countries ? marketMap(data.countries, "all", data.periods, end) : null;
+    return { t, top, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}` };
+  }, [data]);
+  if (!read) return null;
+  const { t, top, markets, crossed, span } = read;
+  // World's year to date holds an entry in its months; its YoY also in the same months a year earlier.
+  const wEnd = data.periods[t.window.end];
+  return (
+    <div className="mt-2 space-y-0.5 text-label leading-snug text-text-dim">
+      <p>
+        <b className="font-semibold text-text-dim">YTD</b> ({span}) <span className="num text-text">{formatUsd(t.world.ytd.value)}</span>
+        <Mark letters={windowLetters(entries, wEnd, t.window.len)} entries={entries} />
+        {t.world.ytd.pct != null && (
+          <>
+            {" "}
+            <DeltaText className="num" d={{ pct: t.world.ytd.pct, why: null }} />
+            <Mark letters={windowLetters(entries, wEnd, t.window.len, 12)} entries={entries} />
+          </>
+        )}
+        {top.length > 0 && (
+          <>
+            {" "}
+            · added most{" "}
+            {top.map((r, i) => (
+              <span key={r.key}>
+                {i ? ", " : ""}
+                {r.label} <span className="num">{formatPp(r.contribution)}</span>
+              </span>
+            ))}
+          </>
+        )}
+      </p>
+      {markets.length > 0 && (
+        <p>
+          <b className="font-semibold text-text-dim">By country</b> (YTD){" "}
+          {markets.map((m, i) => (
+            <span key={m!.market.key}>
+              {i ? " · " : ""}
+              {m!.market.label} <span className="num text-text">{formatUsd(m!.total.ytd.value)}</span>
+              {m!.total.ytd.pct != null && (
+                <>
+                  {" "}
+                  <DeltaText className="num" d={{ pct: m!.total.ytd.pct, why: null }} />
+                </>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+      {crossed.length > 0 && (
+        <p>
+          <b className="font-semibold text-text-dim">Crossed $100mn a year</b> (12 months) {crossed.map((p) => p.name).join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ── shelf ──────────────────────────────────────────────────────────── */
 
 const TOP_OWNER_RULE = `Top owner: the owner with the most attributed K-brand slots a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, as a mean of slots against all attributed K-brand slots; its change is against the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier, shown under the 30-day change's own rule. Where a different owner held the most then, it is named instead of a change.`;
@@ -634,11 +718,16 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
   );
 }
 
+/** A cell's tooltip names its own change. */
+const THIS_CHANGE: TurnoverSubject = ["this change", "these changes"];
+
 /**
  * The owner holding the most K-brand slots on the root ladder: its name (a
  * blue ticker chip only when it can be bought today), its slots against all
- * attributed K-brand slots a day, and the change over 30 days — or, when a
- * different owner held the most then, that owner's name instead of a change.
+ * attributed K-brand slots a day — a 7-day mean, so said beside the figure,
+ * which sits next to the latest day's count — and the change against 30 days
+ * earlier, named as such; or, when a different owner held the most then, that
+ * owner's name instead of a change. Each piece keeps its words on its line.
  */
 function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; onSelect?: (symbol: string) => void; sub?: boolean }) {
   // No owner named (too few days read in the window): the cell is blank.
@@ -646,14 +735,17 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   const n = r.now;
   const c = r.change;
   // A change only where the gates pass; a different owner 30 days earlier is named (a complete fact); otherwise blank.
+  // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; each tooltip repeats it.
+  const turnover = turnoverText([{ who: r.label, ...r.turnovers }], 1, THIS_CHANGE);
+  const also = turnover ? `; ${turnover}` : "";
   const change =
     c.delta != null ? (
-      <span className={`num ${MOVEMENT_TONE[c.direction!].text}`} title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} 30 days earlier`}>
-        {slots(c.delta)}
+      <span className="whitespace-nowrap" title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} ${SHELF_LOOKBACK_DAYS} days earlier${also}`}>
+        <span className={`num ${MOVEMENT_TONE[c.direction!].text}`}>{slots(c.delta)}</span> <span className="text-micro text-text-faint">vs {SHELF_LOOKBACK_DAYS} days earlier</span>
       </span>
     ) : c.why === "owner_changed" ? (
-      <span className="text-micro text-text-faint" title={c.detail ?? undefined}>
-        was {c.previous?.name}
+      <span className="text-micro text-text-faint" title={c.detail ? `${c.detail}${also}` : turnover ?? undefined}>
+        {SHELF_LOOKBACK_DAYS} days earlier: {c.previous?.name}
       </span>
     ) : null;
   return (
@@ -669,20 +761,25 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
         </button>
       )}
       <span className="num whitespace-nowrap text-micro text-text-faint">
-        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K slots
+        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K-brand slots a day ({SHELF_WINDOW_DAYS}-day mean)
       </span>
       {change}
     </span>
   );
 }
 
-/** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. */
-function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change"> }) {
+/** "5–11 Oct", "29 Sep – 5 Oct": a window in the board's date style. */
+const daySpan = (w: { from: string; to: string }) =>
+  w.from.slice(0, 7) === w.to.slice(0, 7) ? `${Number(w.from.slice(8, 10))}–${dayMonthLabel(w.to)}` : `${dayMonthLabel(w.from)} – ${dayMonthLabel(w.to)}`;
+
+/** The 30-day change where its gates pass (SHELF_RULE); otherwise a blank cell. A turnover its windows span is said in the Reads-as line, and in the tooltip. */
+function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | "turnovers"> }) {
   const c = m.change;
   if (c.delta == null) return null;
   const dir = shelfDirection(c.delta)!;
+  const turnover = turnoverText([{ who: m.label, ...m.turnovers }], 1, THIS_CHANGE);
   return (
-    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${c.now.from} – ${c.now.to}, against ${c.then.k!.toFixed(1)} over ${c.then.from} – ${c.then.to}`}>
+    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${daySpan(c.now)}, against ${c.then.k!.toFixed(1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
       {slots(c.delta)}
     </span>
   );
@@ -911,7 +1008,7 @@ function ChangesTile({
                 {s.label}
               </button>
               <span className="text-text-dim">
-                <Marked text={l.text} />
+                <Marked text={l.text} plain={(p) => <TurnoverTerm text={p} />} />
               </span>
             </li>
           );
@@ -923,34 +1020,31 @@ function ChangesTile({
   );
 }
 
-/* ── cross-check ────────────────────────────────────────────────────── */
+/* ── exports and the Amazon shelf ───────────────────────────────────── */
 
 /**
- * Rows only where both sides are complete (overview.crossCheck); while either
+ * Rows only where both facts are complete (overview.crossCheck); while either
  * feed is still loading, the rows are not drawn. With no complete row the
- * section is left out (the caller).
+ * section is left out (the caller). Each fact carries its own dates and its
+ * own up/down/flat colour; nothing joins the two.
  */
-function CrossCheck({
+function ExportsAndShelf({
   rows,
   pending,
   failed,
-  exportsPeriod,
-  shelfLatest,
 }: {
   rows: CrossRow[];
   pending: boolean;
-  /** The lines of the feeds that did not load: the table needs both. */
+  /** The lines of the feeds that did not load: the rows need both. */
   failed: string[];
-  exportsPeriod: string | null;
-  shelfLatest: string | null;
 }) {
+  // One clause under the rows for every Amazon change that spans a market-wide turnover, the date named once.
+  const turnover = crossShelfTurnoverSentence(rows);
   return (
     <section className="border-t border-border px-4 pb-5 pt-4">
       <header className="mb-2">
-        <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Cross-check by market</h3>
-        <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-faint">
-          Exports’ 3-month YoY beside the 30-day change in Amazon K-brand slots, where both are complete. The Read column says only whether the two directions agree or diverge — it never weighs them.
-        </p>
+        <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Exports and the Amazon shelf, by market</h3>
+        <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-faint">{EXPORTS_SHELF_LEDE}</p>
       </header>
 
       {pending ? (
@@ -965,135 +1059,56 @@ function CrossCheck({
         </div>
       ) : (
         <>
-          {/* md and up: a table. */}
-          <table className="hidden w-full border-collapse text-left md:table">
-            <caption className="sr-only">Export growth and Amazon shelf change by market, and whether their directions agree</caption>
-            <thead>
-              <tr className="border-b border-border align-bottom text-micro font-semibold uppercase tracking-wider text-text-faint">
-                <th scope="col" className="py-1.5 pr-3 font-semibold">Market</th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-semibold">
-                  Exports
-                  <span className="block font-normal normal-case tracking-normal">3-month YoY{exportsPeriod ? `, to ${monthLabel(exportsPeriod)}` : ""}</span>
-                </th>
-                <th scope="col" className="py-1.5 pr-3 font-semibold">
-                  Amazon K-brand slots
-                  <span className="block font-normal normal-case tracking-normal">30-day change, of 100</span>
-                </th>
-                <th scope="col" className="py-1.5 pr-3 font-semibold">
-                  Brands charting
-                  <span className="block font-normal normal-case tracking-normal">latest ladder</span>
-                </th>
-                <th scope="col" className="py-1.5 font-semibold">Read</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.def.key} className="border-b border-border/60 align-top text-data">
-                  <th scope="row" className="py-1.5 pr-3 font-normal text-text">
-                    {r.def.label}
-                    {r.def.amazon.length > 1 && <span className="block text-micro text-text-faint">Amazon {r.def.amazon.map((m) => r.shelf.find((c) => c.market === m)?.label ?? m).join(", ")}</span>}
-                  </th>
-                  <td className="py-1.5 pr-3 text-right">
-                    <ExportsCell r={r} />
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    <ShelfCells r={r} />
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    <BrandsCells r={r} />
-                  </td>
-                  <td className="py-1.5">
-                    <ReadCell r={r} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Below md: one card per market. */}
-          <div className="space-y-2 md:hidden">
+          <dl className="divide-y divide-border/60 border-y border-border/60">
             {rows.map((r) => (
-              <div key={r.def.key} className="rounded-lg border border-border bg-panel p-2.5 text-data">
-                <div className="flex items-baseline justify-between gap-2">
-                  <b className="font-semibold text-text">{r.def.label}</b>
-                  <ReadCell r={r} />
-                </div>
-                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                  <dt className="text-micro uppercase tracking-wider text-text-faint">Exports, 3-mo</dt>
-                  <dd>
-                    <ExportsCell r={r} />
-                  </dd>
-                  <dt className="text-micro uppercase tracking-wider text-text-faint">Amazon, 30-day</dt>
-                  <dd>
-                    <ShelfCells r={r} />
-                  </dd>
-                  <dt className="text-micro uppercase tracking-wider text-text-faint">Brands</dt>
-                  <dd>
-                    <BrandsCells r={r} />
-                  </dd>
-                </dl>
+              <div key={r.def.key} className="grid gap-x-4 gap-y-0.5 py-1.5 text-data md:grid-cols-[10rem_1fr]">
+                <dt className="font-semibold text-text">{r.def.label}</dt>
+                <dd className="space-y-0.5">
+                  <ExportsFact r={r} />
+                  <ShelfFacts r={r} />
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
+          {turnover && (
+            <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-dim">
+              <TurnoverTerm text={turnover} />
+            </p>
+          )}
         </>
       )}
 
-      <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-dim">
-        <span className="font-semibold">Two clocks.</span> {clocksText(exportsPeriod, shelfLatest)}
-      </p>
-      <p className="mt-1 max-w-[120ch] text-label leading-snug text-text-faint">
-        <span className="font-semibold text-text-dim">The read rule.</span> {AGREEMENT_RULE}
-      </p>
-      <p className="mt-1 max-w-[120ch] text-label leading-snug text-text-faint">
+      <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
         <span className="font-semibold text-text-dim">The shelf rule.</span> {SHELF_RULE}
       </p>
     </section>
   );
 }
 
-function ExportsCell({ r }: { r: CrossRow }) {
-  const c = exportsCellText(r);
+function ExportsFact({ r }: { r: CrossRow }) {
+  const f = crossExportsFact(r);
   return (
-    <span className={`num ${MOVEMENT_TONE[r.exports.direction].text}`} title={c.title}>
-      {c.text}
-    </span>
+    <p className="text-text-dim">
+      {f.label}: <span className={`num font-semibold ${MOVEMENT_TONE[f.direction].text}`}>{f.value}</span>
+    </p>
   );
 }
 
-function ShelfCells({ r }: { r: CrossRow }) {
+function ShelfFacts({ r }: { r: CrossRow }) {
   return (
-    <span className="flex flex-wrap gap-x-3">
-      {r.shelf.map((c) => (
-        <span key={c.market}>
-          {r.shelf.length > 1 && <span className="whitespace-nowrap text-text-dim">{c.label} </span>}
-          <span className={`num ${MOVEMENT_TONE[c.direction].text}`}>{slots(c.delta)}</span>
-        </span>
+    <>
+      {crossShelfFacts(r).map((f) => (
+        <p key={f.label} className="text-text-dim">
+          {f.label}:{" "}
+          {f.values.map((v, i) => (
+            <span key={v.market} className="whitespace-nowrap">
+              {i > 0 && ", "}
+              {v.name && `${v.name} `}
+              <span className={`num font-semibold ${MOVEMENT_TONE[v.direction].text}`}>{v.value}</span>
+            </span>
+          ))}
+        </p>
       ))}
-    </span>
-  );
-}
-
-function BrandsCells({ r }: { r: CrossRow }) {
-  return (
-    <span className="num text-text-dim">
-      {r.shelf.map((c, i) => (
-        <span key={c.market} title={`${c.label}: mapped brands on the ${dayMonthLabel(c.date)} ladder — a floor`}>
-          {i > 0 && " · "}
-          {r.shelf.length > 1 && <span className="text-text-faint">{c.label} </span>}
-          {c.brands}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Neutral words: agreeing is not good news and diverging is not bad news. */
-function ReadCell({ r }: { r: CrossRow }) {
-  const t = crossReadText(r);
-  return (
-    <span>
-      <span className={`whitespace-nowrap ${r.read === "mixed" ? "text-text-dim" : "font-semibold text-text"}`}>{t.label}</span>
-      {t.reason && <span className="text-micro text-text-faint"> — {t.reason}</span>}
-    </span>
+    </>
   );
 }

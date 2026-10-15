@@ -138,7 +138,7 @@ export function UnmappedPanel() {
               Scanned: {nodeCoverage(r.nodes, r.nodeDays)}. These are general beauty ladders rather
               than K-beauty ones, so most unrecognised titles are legitimately not K-beauty.{" "}
               <b className="text-text-dim">Korea</b> or Hangul in a title is evidence; an ingredient
-              like <b className="text-text-dim">centella</b> is only a hint — they are scored
+              like <b className="text-text-dim">centella</b>{" "}is only a hint — they are scored
               differently and never merged. A rank is read within its own ladder and shown with it;
               ordering never puts one ladder&rsquo;s rank against another&rsquo;s.
             </p>

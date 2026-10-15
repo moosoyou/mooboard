@@ -3,9 +3,9 @@ import { NextRequest } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePolicy";
-import { COMEXT_FIXTURE, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, censusFixtureName, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import type { ImportObsRow, ImportRunRow } from "../importRefresh";
-import { IMPORT_FIXTURE_BANNER } from "../importShare";
+import { IMPORT_FIXTURE_BANNER, IMPORT_US_FIXTURE_BANNER } from "../importShare";
 
 /**
  * The import-share routes: the read route (/api/kbeauty/imports) and the cron
@@ -19,7 +19,7 @@ const store = vi.hoisted(() => ({
   supabaseImportStore: {} as Record<string, unknown>,
 }));
 vi.mock("@/lib/kbeauty/importStore.supabase", () => store);
-const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026] }));
+const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026], scheduledUsYears: () => [2026] }));
 vi.mock("@/lib/kbeauty/importRefresh", () => refresh);
 
 const ENV = { ...process.env };
@@ -28,6 +28,10 @@ beforeEach(() => {
   for (const f of [store.readAllImportObs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
   for (const k of Object.keys(store.supabaseImportStore)) delete store.supabaseImportStore[k];
   delete process.env.KB_IMPORTS_FIXTURE;
+  delete process.env.KB_IMPORTS_US_FIXTURE;
+  delete process.env.CENSUS_API_KEY;
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
   process.env.CRON_SECRET = "s3cret";
 });
 afterEach(() => {
@@ -51,8 +55,43 @@ describe("read route", () => {
     expect(body.source).toBe("banked");
     expect(body.provisioned).toBe(true);
     expect(body.banner).toBeUndefined();
-    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27"]);
+    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+  });
+
+  describe("the US preview (KB_IMPORTS_US_FIXTURE=1, never on Vercel)", () => {
+    const jpEu = () => importFixtureRows().filter((r) => r.reporter !== "US");
+
+    it("adds the captured US answers to the stored Japan and EU-27 rows while no US row is stored — banner, uncached", async () => {
+      process.env.KB_IMPORTS_US_FIXTURE = "1";
+      store.readAllImportObs.mockResolvedValue(jpEu());
+      const res = await read();
+      const body = await res.json();
+      expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+      expect(body.source).toBe("banked");
+      expect(body.banner).toBe(IMPORT_US_FIXTURE_BANNER);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    });
+
+    it("is ignored on Vercel, and once a US row is stored", async () => {
+      process.env.KB_IMPORTS_US_FIXTURE = "1";
+      process.env.VERCEL = "1";
+      store.readAllImportObs.mockResolvedValue(jpEu());
+      const onVercel = await (await read()).json();
+      expect(onVercel.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27"]);
+      expect(onVercel.banner).toBeUndefined();
+      delete process.env.VERCEL;
+      store.readAllImportObs.mockResolvedValue(importFixtureRows());
+      const stored = await read();
+      expect((await stored.json()).banner).toBeUndefined();
+      expect(stored.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    });
+
+    it("without the flag, a store with no US row simply has no US block", async () => {
+      store.readAllImportObs.mockResolvedValue(jpEu());
+      const body = await (await read()).json();
+      expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27"]);
+    });
   });
 
   it("answers 200 with no markets — briefly cached, and never the fixture — while the tables do not exist", async () => {
@@ -122,7 +161,22 @@ describe("cron", () => {
     refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }], calls: 3, upserted: 5, dry: false });
     let res = await cron();
     expect(res.status).toBe(200);
-    expect(refresh.runImportRefresh.mock.calls[0][0]).toMatchObject({ jpYears: [2026], eu: true, dry: false });
+    expect(refresh.runImportRefresh.mock.calls[0][0]).toMatchObject({ jpYears: [2026], eu: true, usYears: [2026], dry: false });
+    // No key in the environment: the refresh is told so, and leaves the US not_configured.
+    expect(refresh.runImportRefresh.mock.calls[0][0].censusKey).toBeUndefined();
+    process.env.CENSUS_API_KEY = "k3y";
+    await cron();
+    expect(refresh.runImportRefresh.mock.calls.at(-1)![0].censusKey).toBe("k3y");
+    delete process.env.CENSUS_API_KEY;
+    // A source that is not set up is neither read nor failed: Japan and the EU-27 read, the US not configured, is a 200.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "ok" }, { source: "census", status: "not_configured" }], calls: 2, upserted: 0, dry: false });
+    res = await cron();
+    expect(res.status).toBe(200);
+    // …and Japan and the EU-27 both unreachable is still a 502, whatever the US.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "error" }, { source: "comext", status: "throttled" }, { source: "census", status: "not_configured" }], calls: 2, upserted: 0, dry: false });
+    res = await cron();
+    expect(res.status).toBe(502);
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }], calls: 3, upserted: 5, dry: false });
     refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "throttled" }, { source: "comext", status: "error" }], calls: 2, upserted: 0, dry: false });
     res = await cron();
     expect(res.status).toBe(502);
@@ -130,6 +184,14 @@ describe("cron", () => {
     refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "layout_changed" }, { source: "comext", status: "ok" }], calls: 3, upserted: 4, dry: false });
     res = await cron();
     expect(res.status).toBe(502);
+    // A key or query the Census API refuses is lasting: red too, though Japan and the EU-27 were read — never a quietly stale US block.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }, { source: "census", status: "refused" }], calls: 3, upserted: 4, dry: false });
+    res = await cron();
+    expect(res.status).toBe(502);
+    // A passing US failure beside a good Japan and EU-27 stays green; its run row names it.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "estat", status: "ok" }, { source: "comext", status: "up_to_date" }, { source: "census", status: "error" }], calls: 3, upserted: 4, dry: false });
+    res = await cron();
+    expect(res.status).toBe(200);
     refresh.runImportRefresh.mockResolvedValue({ sources: [], calls: 0, upserted: 0, dry: false, storeError: "kb_import_runs read failed" });
     res = await cron();
     expect(res.status).toBe(500);
@@ -163,6 +225,7 @@ describe("cron", () => {
     const reset = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }));
     const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
     const comext = () => Promise.resolve(new Response(readImportFixture(COMEXT_FIXTURE), { status: 200 }));
+    const census2026 = () => Promise.resolve(new Response(readImportFixture(censusFixtureName(2026)), { status: 200 }));
 
     it("e-Stat reset: the EU-27 is still read and banked, both run rows are written, and the cron answers 200 JSON", async () => {
       const { res, body, runs, obs, hosts } = await runReal({ "www.e-stat.go.jp": reset, "ec.europa.eu": comext });
@@ -172,6 +235,7 @@ describe("cron", () => {
       expect(body.sources.map((x: { source: string; status: string }) => [x.source, x.status])).toEqual([
         ["estat", "error"],
         ["comext", "ok"],
+        ["census", "not_configured"],
       ]);
       expect(body.sources[0].note).toContain("not reached (fetch failed (ECONNRESET))");
       expect(runs.map((r) => [r.source, r.status])).toEqual([
@@ -185,9 +249,24 @@ describe("cron", () => {
       const { res, body, runs } = await runReal({ "www.e-stat.go.jp": timeout, "ec.europa.eu": reset });
       expect(res.status).toBe(502);
       expect(body.ok).toBe(false);
-      expect(body.sources.map((x: { status: string }) => x.status)).toEqual(["error", "error"]);
+      expect(body.sources.map((x: { status: string }) => x.status)).toEqual(["error", "error", "not_configured"]);
       expect(runs).toHaveLength(2);
       expect(body.runsRecorded).toBe(2);
+    });
+
+    it("with the key, the US is read from the Census API after the EU-27, stored, and its run row written", async () => {
+      process.env.CENSUS_API_KEY = "k3y";
+      const { res, body, runs, obs, hosts } = await runReal({ "www.e-stat.go.jp": reset, "ec.europa.eu": comext, "api.census.gov": census2026 });
+      expect(hosts).toEqual(["www.e-stat.go.jp", "ec.europa.eu", "api.census.gov"]);
+      expect(res.status).toBe(200);
+      expect(body.sources.map((x: { source: string; status: string }) => [x.source, x.status])).toEqual([
+        ["estat", "error"],
+        ["comext", "ok"],
+        ["census", "ok"],
+      ]);
+      expect(runs.map((r) => r.source)).toEqual(["census", "comext", "estat"]);
+      expect(obs.some((o) => o.reporter === "US" && o.currency === "USD")).toBe(true);
+      expect(JSON.stringify(body)).not.toContain("k3y");
     });
 
     it("anything the refresh throws still answers JSON, never a bare 500", async () => {

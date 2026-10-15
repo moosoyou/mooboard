@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import { MARK_SPLIT } from "@/lib/kbeauty/tradeNotes";
 
 /**
@@ -34,13 +35,18 @@ export function Mark({ letters, entries }: { letters: readonly string[] | null |
   );
 }
 
-/** A sentence with markText's "[c]" marks drawn as superscripts. */
-export function Marked({ text, entries }: { text: string; entries?: readonly Worded[] }) {
+/**
+ * A sentence with markText's "[c]" marks drawn as superscripts. `plain`, when
+ * given, draws the words between the marks (a term linked to the Reference,
+ * say: ReferenceLinks.TurnoverTerm).
+ */
+export function Marked({ text, entries, plain }: { text: string; entries?: readonly Worded[]; plain?: (words: string) => ReactNode }) {
   const parts = text.split(new RegExp(MARK_SPLIT.source, "g"));
-  if (parts.length === 1) return <>{text}</>;
+  const words = (p: string, key: number) => (plain ? <Fragment key={key}>{plain(p)}</Fragment> : p);
+  if (parts.length === 1) return <>{words(text, 0)}</>;
   return (
     <>
-      {parts.map((p, i) => (i % 2 ? <Mark key={i} letters={p.split(",")} entries={entries} /> : p))}
+      {parts.map((p, i) => (i % 2 ? <Mark key={i} letters={p.split(",")} entries={entries} /> : words(p, i)))}
     </>
   );
 }

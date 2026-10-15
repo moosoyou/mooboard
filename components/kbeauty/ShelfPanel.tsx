@@ -5,8 +5,11 @@ import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
+import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
@@ -117,7 +120,10 @@ export function capturedHeader(latest: Record<string, ShelfCapture>): string {
  *
  * Arithmetic only: counts, directions, magnitudes, and the ticker that carries
  * them. Renders nothing when nothing moved — a quiet day should look quiet,
- * not be dressed up with a manufactured headline.
+ * not be dressed up with a manufactured headline. When the pair spans a
+ * market-wide turnover, or includes days within 5 weeks after one (the root
+ * ladder's events, `brandsTurnovers` — the Overview's Brands tile reads the
+ * same pair), one clause says so.
  */
 function ShelfLedeBar({
   latest,
@@ -128,12 +134,14 @@ function ShelfLedeBar({
   prior?: Record<string, ShelfCapture>;
   state: { isPending: boolean; isError: boolean };
 }) {
+  const events = useMarketEvents(SHELF_NODE).data;
   // Loading or failed: no lede (the view below says the ladders could not be loaded).
   if (state.isPending || state.isError) return null;
   if (!latest) return null;
   const pair = poolablePair(latest, prior);
   const lede = shelfLede(pair.latest, pair.prior);
   if (!lede) return null;
+  const turnover = turnoverText([{ who: "", ...brandsTurnovers({ latestDate: pair.latestDate, priorDate: pair.priorDate, markets: pair.pooled }, events) }], 1, PAIR);
   const anyDate = pair.latestDate ?? "";
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
@@ -146,7 +154,8 @@ function ShelfLedeBar({
             {dayMonthLabel(pair.priorDate)} → {dayMonthLabel(pair.latestDate)} ·{" "}
           </span>
         )}
-        <BrandName brand={lede.top.brand} asOf={anyDate} className="font-semibold" />{" "}
+        {/* A colon after the brand: "Centellian 24 3 climbing" read as one number. */}
+        <BrandName brand={lede.top.brand} asOf={anyDate} className="font-semibold" />:{" "}
         <span className="text-text-dim">{describeMovement(lede.top)}</span>
         {res && ownerEstablished(res) && (
           <>
@@ -183,13 +192,19 @@ function ShelfLedeBar({
             · biggest single climb <b className="num text-up">▲{lede.top.bestClimb}</b>
           </span>
         )}
+        {turnover && (
+          <span className="text-text-dim">
+            {" "}
+            · <TurnoverTerm text={turnover} />
+          </span>
+        )}
       </p>
       {lede.runnersUp.length > 0 && (
         <p className="mt-0.5 text-label text-text-faint">
           {lede.runnersUp.map((r, i) => (
             <span key={r.brand}>
               {i > 0 && " · "}
-              <BrandName brand={r.brand} asOf={anyDate} /> {describeMovement(r)}
+              <BrandName brand={r.brand} asOf={anyDate} />: {describeMovement(r)}
             </span>
           ))}
         </p>

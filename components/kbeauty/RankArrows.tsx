@@ -9,7 +9,10 @@ import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { SHELF_NODE } from "@/lib/kbeauty/overview";
+import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Rank movement — one row per SKU, the move drawn on a 1→100 track.
@@ -33,8 +36,14 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  * ONE PAIR OF DAYS PER READ. "ALL" pools only the markets whose (prior,
  * latest) captures are the header pair (shelfLede.poolablePair); a market on
  * another pair — Japan 2 Oct → 4 Oct with 3 Oct failed — is read only under
- * its own chip, which carries its own interval. A market whose capture was
+ * its own chip, which carries its own interval, as does the header while it is
+ * picked (its rows name the market alone). A market whose capture was
  * rejected, or that has no prior, is left out (the Reference states the rule).
+ * A market whose own pair is a recorded market-wide turnover (the root
+ * ladder's events, `useMarketEvents`) is read as recorded, not as a reshuffle.
+ * When its pair spans one, or includes days within 5 weeks after one, its
+ * chip says so under the chips (`ownPairTurnover`); the header pair's is said
+ * in the Shelf lede above.
  */
 
 const DEPTH = 100;
@@ -64,12 +73,13 @@ export function RankArrows({
   const [movedOnly, setMovedOnly] = useState(true);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
   const pair = useMemo(() => poolablePair(captures, priors), [captures, priors]);
+  const events = useMarketEvents(SHELF_NODE).data;
 
   const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
     const read: string[] = [];
-    // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
-    const saleDay = marketWideTurnover(captures, priors);
+    // A turnover across the Western markets is a sale, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
+    const saleDay = marketWideTurnover(captures, priors, events);
     for (const m of Object.keys(captures)) {
       const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });
       // A rejected capture, or no usable prior: no movement was observed, so the market is left out.
@@ -107,7 +117,7 @@ export function RankArrows({
       }
     }
     return { allMoves: out, markets: read };
-  }, [captures, priors]);
+  }, [captures, priors, events]);
   const market = picked === "ALL" || markets.includes(picked) ? picked : "ALL";
   /** "2 Oct → 4 Oct" for a market whose own pair is not the header pair; null when it is. */
   const ownPair = (m: string) => {
@@ -116,6 +126,7 @@ export function RankArrows({
     if (!a || !b || (a === pair.priorDate && b === pair.latestDate)) return null;
     return `${dayMonthLabel(a)} → ${dayMonthLabel(b)}`;
   };
+  const ownTurnover = market !== "ALL" && ownPair(market) ? ownPairTurnover(market, captures, priors, events) : null;
   // ALL pools the header-pair markets only; a chip reads its own market.
   const moves = useMemo(() => allMoves.filter((mv) => (market === "ALL" ? pair.pooled.includes(mv.market) : mv.market === market)), [allMoves, market, pair]);
 
@@ -142,7 +153,8 @@ export function RankArrows({
       }
       acc.set(mv.brand, e);
     }
-    return [...acc.values()].sort((a, b) => b.momentum - a.momentum || b.skus - a.skus);
+    // "Brands moving": a brand whose SKUs all held their ranks is not one.
+    return [...acc.values()].filter((e) => e.up + e.down + e.entries + e.exits > 0).sort((a, b) => b.momentum - a.momentum || b.skus - a.skus);
   }, [moves, idx, captures]);
 
   const shown = useMemo(() => {
@@ -170,8 +182,9 @@ export function RankArrows({
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail — same navigation as Charting SKUs ───────────────── */}
       {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
-          and clipping them by 61px. Narrower rail on small screens. */}
-      <aside className="flex w-36 shrink-0 flex-col border-r border-border sm:w-56">
+          and clipping them by 61px. Narrower rail on small screens, and
+          narrower again under 360px, where a row's brand was cut to two letters. */}
+      <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
         <div className="shrink-0 border-b border-border px-3 py-2">
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands moving
@@ -312,6 +325,14 @@ export function RankArrows({
             </button>
 
           </div>
+          {ownTurnover && (
+            <p className="mt-1 text-label text-text-dim">
+              <span className="num">
+                {market} {ownPair(market)}
+              </span>
+              : <TurnoverTerm text={ownTurnover} />.
+            </p>
+          )}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -328,17 +349,19 @@ export function RankArrows({
                 const { ticker } = exposureOf(res, m.market);
                 const href = productUrl(m.market, m.asin);
                 return (
+                  // Below sm the track takes a row of its own under the title and the move, so neither is cut at 390 or 320.
+                  // From sm the move's column is 112px: the move stays on one line, and "OUT from #100" (109px) ran 13px past 96.
                   <li
                     key={`${m.market}-${m.asin}`}
-                    className={`grid grid-cols-[150px_minmax(0,1fr)_96px] items-center gap-2 px-4 py-1.5 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:grid-cols-[150px_minmax(0,1fr)_112px] sm:gap-2 sm:px-4 ${ticker && onSelect ? "cursor-pointer hover:bg-panel-2/40" : ""}`}
                     onClick={ticker && onSelect ? () => onSelect(ticker) : undefined}
                   >
                     <div className="min-w-0">
+                      {/* The market only: a row on a market's own pair is only ever listed under that
+                          market's chip, whose pair the chip and the header already print — repeated on
+                          every row it squeezed the brand to "medic…" at 1440 and wrapped on phones. */}
                       <div className="flex items-baseline gap-1">
-                        <span className="text-meta font-semibold uppercase text-text-faint">
-                          {m.market}
-                          {ownPair(m.market) && <span className="num normal-case"> {ownPair(m.market)}</span>}
-                        </span>
+                        <span className="text-meta font-semibold uppercase text-text-faint">{m.market}</span>
                         {!brand && (
                           <BrandName brand={m.brand} asOf={captures[m.market]?.date} className="truncate text-data font-semibold text-text" />
                         )}
@@ -364,9 +387,9 @@ export function RankArrows({
                       )}
                     </div>
 
-                    <ArrowTrack move={m} />
+                    <ArrowTrack move={m} className="order-last col-span-2 sm:order-none sm:col-span-1" />
 
-                    <div className="text-right">
+                    <div className="whitespace-nowrap text-right">
                       {m.kind === "new" ? (
                         <span className="num text-data font-semibold text-up">NEW #{m.to}</span>
                       ) : m.kind === "exit" ? (
@@ -397,7 +420,7 @@ export function RankArrows({
 }
 
 /** The 1→100 track with the move drawn on it. */
-function ArrowTrack({ move }: { move: Move }) {
+function ArrowTrack({ move, className = "" }: { move: Move; className?: string }) {
   const pct = (r: number) => ((r - 0.5) / DEPTH) * 100;
   const color =
     move.kind === "up"
@@ -416,7 +439,7 @@ function ArrowTrack({ move }: { move: Move }) {
         : `moved from rank ${move.from} to ${move.to} of 100`;
 
   return (
-    <div className="relative h-5 rounded-sm bg-panel-2/60" role="img" aria-label={`${move.brand}: ${label}`}>
+    <div className={`relative h-5 rounded-sm bg-panel-2/60 ${className}`} role="img" aria-label={`${move.brand}: ${label}`}>
       {[25, 50, 75].map((q) => (
         <span key={q} aria-hidden className="absolute top-0 h-full w-px bg-border/50" style={{ left: `${q}%` }} />
       ))}

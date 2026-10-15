@@ -2,7 +2,7 @@ import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import type { CompaniesPayload } from "./companyFold";
 import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
-import { BARE_TOLERANCE, WINDOW_OK_DAYS, coverageSpan, type BackdropDay, type MarketCalendar, type OwnerHistory, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, coverageSpan, spansTurnover, type BackdropDay, type MarketCalendar, type MarketEvent, type OwnerHistory, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MARKETS } from "./marketplaces";
 import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
 import { READ_COVERAGE_WARN, isTradable } from "./signal";
@@ -29,8 +29,8 @@ import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
  * customs with a ~15-day lag, daily Amazon captures, KRX closes, half-yearly
  * filings) and measure different things (shipments, rank, price, revenue);
  * a weighted blend of them would be a number nobody could falsify. The
- * cross-check says only whether two DIRECTIONS match, never by how much, and
- * never which one is right.
+ * exports-and-shelf rows set two facts side by side, each with its own
+ * months, and read neither against the other.
  *
  * The sentences that go with these numbers are lib/kbeauty/overviewText.ts —
  * kept apart so the wording is pinned by its own tests and cannot drift from
@@ -54,8 +54,8 @@ export const SHELF_WINDOW_DAYS = 7;
 export const SHELF_LOOKBACK_DAYS = 30;
 
 /**
- * Inside ±1 slot a 30-day change is FLAT — grey, and "flat" in the
- * cross-check. One slot of a hundred is one point of share, and the 7-day
+ * Inside ±1 slot a 30-day change is FLAT — grey, on the tile and in the
+ * exports-and-shelf rows. One slot of a hundred is one point of share, and the 7-day
  * means it is measured on still move by about that much from day-to-day
  * reshuffling at the edges of the ladder (a listing sliding between rank 100
  * and 101). It is the shelf's counterpart of the exports' ±1% flat band.
@@ -82,7 +82,7 @@ export interface ShelfChange {
   /** Mean slots now minus mean slots then (= points of the top 100). Null when withheld. */
   delta: number | null;
   why: ShelfWhy | null;
-  /** The reason in words, for a tooltip and the cross-check. */
+  /** The reason in words, for a tooltip. */
   detail: string | null;
   /** Situational — amber. "Not collected that far back" is a standing fact, not a caution. */
   caution: boolean;
@@ -100,6 +100,8 @@ export interface ShelfMarketRead {
   /** Calendar days the market's newest read day trails the node's newest day. */
   lagDays: number;
   change: ShelfChange;
+  /** The market-wide turnovers the change's label names (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  turnovers: TurnoverLabel;
   /** Mapped brands holding at least one slot on the latest read day — a floor too. */
   brands: string[];
 }
@@ -293,6 +295,8 @@ export interface TopOwnerRead {
   tiedWith: { id: string; name: string }[];
   /** The owner with the most over the 7 days ending 30 days earlier. */
   then: OwnerShare | null;
+  /** The market-wide turnovers its label names — the 30-day change's own windows, so its own label. */
+  turnovers: TurnoverLabel;
   change: {
     /** The top owner's mean slots a read day, now minus 30 days earlier. Null when withheld or the owner changed. */
     delta: number | null;
@@ -331,11 +335,12 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
     const { now, then } = pair;
     const tiedWith = pair.tiedWith.map((o) => ({ id: o.id, name: o.name }));
     const label = MARKET_NAME[m] ?? m;
+    const turnovers = spansTurnover([w.now, w.then], h.marketEvents, m);
     if (!now || w.why) {
       const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
-      return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
+      return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
     }
-    if (!then) return { market: m, label, now, tiedWith, then, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    if (!then) return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
     // Read across a tie (topPair): different ids here mean no owner topped both windows.
     if (then.id !== now.id) {
       const earlier = [then, ...pair.thenTiedWith];
@@ -345,6 +350,7 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
         now,
         tiedWith,
         then,
+        turnovers,
         change: {
           delta: null,
           direction: null,
@@ -356,7 +362,7 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
       };
     }
     const delta = now.meanSlots - then.meanSlots;
-    return { market: m, label, now, tiedWith, then, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
+    return { market: m, label, now, tiedWith, then, turnovers, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
   });
 }
 
@@ -406,13 +412,15 @@ export function shelfMarkets(h: ShelfHistory): ShelfMarketRead[] {
     const lastDay = days[days.length - 1];
     const brands = new Set<string>();
     for (const o of h.owners) for (const l of o.markets[m]?.listings ?? []) if (l.onLatest) brands.add(l.brand);
+    const change = cal ? shelfChange(days, cal, since) : shelfChange([], { days: [], breaks: [] }, since);
     return {
       market: m,
       label,
       latest: lastDay ? { date: lastDay.date, k: lastDay.k, kt: lastDay.kt, bare: lastDay.bare } : null,
       coverage: { read, span, ...(since ? { since } : {}), low: span > 0 && read / span < READ_COVERAGE_WARN },
       lagDays: lastDay && windowLast ? daysBetween(lastDay.date, windowLast) : 0,
-      change: cal ? shelfChange(days, cal, since) : shelfChange([], { days: [], breaks: [] }, since),
+      change,
+      turnovers: spansTurnover([change.now, change.then], h.marketEvents, m),
       brands: [...brands].sort((a, b) => a.localeCompare(b)),
     };
   });
@@ -428,7 +436,7 @@ export const MARKET_NAME: Record<string, string> = {
   JP: "Japan",
 };
 
-// ─── Exports: the Exports tile and the cross-check's export column ──────────
+// ─── Exports: the Exports tile and the exports-and-shelf rows ───────────────
 // (The read is still called `demandRead` / `DemandRead` in code; on screen the
 // tile is "Exports", because shipments leaving Korea are not demand — see
 // EXPORT_GUARDRAILS in trade.ts.)
@@ -524,8 +532,8 @@ export interface RegionRead {
 /**
  * A region's 3-month YoY at month `end` — the measure the Exports lede ranks
  * destinations on, under the fold's guards (complete months only, small base,
- * definition breaks). The month is World's newest, so every row of the
- * cross-check is read for the same three months.
+ * definition breaks). The month is World's newest, so every exports-and-shelf
+ * row is read for the same three months.
  */
 export function regionRead(cube: BasisCube, periods: Period[], key: SeriesKey, end: number): RegionRead {
   const s = cube.series[key]?.total;
@@ -535,7 +543,7 @@ export function regionRead(cube: BasisCube, periods: Period[], key: SeriesKey, e
   return { key, pct: d.pct, why: d.why, ...(missing ? { missing } : {}), period: periods[end] };
 }
 
-// ─── Directions and the agreement rule ──────────────────────────────────────
+// ─── Directions ─────────────────────────────────────────────────────────────
 
 export type Direction = "up" | "down" | "flat";
 
@@ -547,37 +555,7 @@ export function exportsDirection(pct: number | null): Direction | null {
   return "flat";
 }
 
-/**
- * One shelf direction for a row read on several Amazon marketplaces (EU-27 is
- * Germany, France and Spain): theirs when every market with a comparable read
- * points the same way, "mixed" when they do not, null when none is
- * comparable. Never an average — three markets' slot counts are three
- * ladders, and averaging them would invent a fourth.
- */
-export function combineDirections(dirs: (Direction | null)[]): Direction | "mixed" | null {
-  const known = dirs.filter((d): d is Direction => d != null);
-  if (!known.length) return null;
-  return known.every((d) => d === known[0]) ? known[0] : "mixed";
-}
-
-export type AgreementState = "agree" | "diverge" | "mixed";
-
-/**
- * THE AGREEMENT RULE, the only judgement the cross-check makes, on a row whose
- * two sides are both complete:
- *  · agree — both directions are the same (up and up, down and down, flat and flat);
- *  · diverge — they differ;
- *  · mixed — the row's Amazon markets themselves point different ways (EU-27
- *    is Germany, France and Spain).
- * It says nothing about size, lag or cause, and it is never summed across
- * markets into a count of agreements.
- */
-export function agreement(exports: Direction, shelf: Direction | "mixed"): AgreementState {
-  if (shelf === "mixed") return "mixed";
-  return exports === shelf ? "agree" : "diverge";
-}
-
-// ─── The cross-check by market ──────────────────────────────────────────────
+// ─── Exports and the Amazon shelf, by market ────────────────────────────────
 
 export interface CrossMarketDef {
   key: string;
@@ -588,9 +566,10 @@ export interface CrossMarketDef {
 }
 
 /**
- * The markets the cross-check reads, in a fixed display order. China is not
- * among them: it has no Amazon marketplace (Amazon closed it in 2019), and a
- * cross-check row exists only to compare two sides — the Reference says so.
+ * The markets the exports-and-shelf rows read, in a fixed display order. China
+ * is not among them: it has no Amazon marketplace (Amazon closed it in 2019),
+ * and a row exists only to set the two facts side by side — the Reference
+ * says so.
  */
 export const CROSS_MARKETS: CrossMarketDef[] = [
   { key: "US", label: "United States", region: "US", amazon: ["US"] },
@@ -604,24 +583,28 @@ export interface CrossShelf {
   label: string;
   delta: number;
   direction: Direction;
-  /** Brands on the latest ladder. */
-  brands: number;
+  /** The market's newest read day — the end of the 7 days the change reads. */
   date: string;
+  /** The change's own label (ShelfMarketRead.turnovers). */
+  turnovers: TurnoverLabel;
 }
 
+/**
+ * One market's two facts, each with its own dates and its own colour: the
+ * export region's 3-month YoY and each of its Amazon markets' 30-day change.
+ * No verdict joins them — the two windows differ in length and timing.
+ */
 export interface CrossRow {
   def: CrossMarketDef;
   exports: RegionRead & { pct: number; direction: Direction };
   shelf: CrossShelf[];
-  shelfDirection: Direction | "mixed";
-  read: AgreementState;
 }
 
 /**
- * The cross-check rows — only where BOTH sides are complete: the export
+ * The exports-and-shelf rows — only where BOTH facts are complete: the export
  * region's 3-month YoY, and a 30-day change for every Amazon market in the
- * row. A row with either side incomplete is left out (a cross-check row
- * exists only to compare); with either payload missing there are no rows.
+ * row. A row with either incomplete is left out (a row exists only to set the
+ * two side by side); with either payload missing there are no rows.
  */
 export function crossCheck(
   trade: { cube: BasisCube; periods: Period[]; end: number } | null,
@@ -641,11 +624,10 @@ export function crossCheck(
       const delta = r?.change.delta ?? null;
       const direction = shelfDirection(delta);
       if (!r?.latest || delta == null || !direction) break;
-      cells.push({ market: m, label: MARKET_NAME[m] ?? m, delta, direction, brands: r.brands.length, date: r.latest.date });
+      cells.push({ market: m, label: MARKET_NAME[m] ?? m, delta, direction, date: r.latest.date, turnovers: r.turnovers ?? NO_TURNOVER });
     }
     if (cells.length !== def.amazon.length) continue;
-    const shelfDirectionOf = combineDirections(cells.map((c) => c.direction))!;
-    out.push({ def, exports: { ...ex, pct: ex.pct, direction: exDir }, shelf: cells, shelfDirection: shelfDirectionOf, read: agreement(exDir, shelfDirectionOf) });
+    out.push({ def, exports: { ...ex, pct: ex.pct, direction: exDir }, shelf: cells });
   }
   return out;
 }
@@ -664,6 +646,8 @@ export interface BrandsRead {
   /** The header pair: the newest capture date and its prior — only markets with exactly this pair are pooled. */
   latestDate: string | null;
   priorDate: string | null;
+  /** The markets pooled on the header pair. */
+  markets: string[];
 }
 
 /**
@@ -697,7 +681,30 @@ export function brandsRead(allLatest: Record<string, ShelfCapture>, allPrior?: R
     climb: best && best.bestClimb > 0 ? { brand: best.brand, ranks: best.bestClimb } : null,
     latestDate: pair.latestDate,
     priorDate: pair.priorDate,
+    markets: pair.pooled,
   };
+}
+
+/**
+ * The label of a day-over-day pair — the Brands tile's, What changed's latest
+ * pair and the Shelf lede, all the same pair, and a market's own pair in Today
+ * and Movement — by `spansTurnover`, the one test every reading takes, over
+ * the pair's days after its prior read and by its newest, in any of the
+ * markets it pools. It spans a turnover dated in those days, so its moves
+ * include that turnover; spanning none, it is labelled while those days
+ * include one within the horizon after the latest turnover — a pair that
+ * starts on the turnover read too, as France's 8 Oct → 12 Oct did, or 11 →
+ * 12 Oct with the ladders still raised. Labelled only, never adjusted; none
+ * without a prior or without events.
+ */
+export function brandsTurnovers(b: Pick<BrandsRead, "latestDate" | "priorDate" | "markets">, events: readonly MarketEvent[] | null | undefined): TurnoverLabel {
+  if (!b.latestDate || !b.priorDate) return NO_TURNOVER;
+  const span = { from: addDays(b.priorDate, 1), to: b.latestDate };
+  const labels = (b.markets ?? []).map((m) => spansTurnover([span], events, m));
+  const dates = [...new Set(labels.flatMap((l) => l.dates))].sort();
+  // Every pooled market reads the same days against the same dates, so their "after" is one date; a pair that spans one names that alone.
+  const after = dates.length ? null : (labels.map((l) => l.after).filter((d): d is string => !!d).sort().at(-1) ?? null);
+  return { dates, after };
 }
 
 // ─── Stocks: the equity index's All-members line ────────────────────────────

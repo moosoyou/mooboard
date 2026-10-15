@@ -14,6 +14,7 @@ import { WORLD } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
 import type { Period } from "../tradePeriods";
 import { buildLongRunPayload, growthTable, ledeEntries, longRunNotes, longRunView, mixEntriesLine, notesFor, yearLetters, yearValue } from "../tradeLongRun";
+import { ytdTable } from "../tradeCountries";
 import { ROW_BASE, syntheticCells } from "./companyFixtures";
 
 /**
@@ -249,6 +250,39 @@ describe("where the letter goes", () => {
     expect(cube.series.ROW.skincare!.value[i]! - restated).toBe(19_000_000);
     expect(cube.series.WORLD.total!.value[i]! - plain.bases.all.series.WORLD.total!.value[i]!).toBe(19_000_000);
     expect(ROW_BASE).toBe(5_000_000);
+  });
+});
+
+describe("on the chapters main added: the year to date, what each market buys, the market map, the running total", () => {
+  const cube = p.bases.all;
+  const periods = p.periods;
+  const world = entriesOn(p.entries, "all", "total", "WORLD");
+  const read = (f: string) => fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty", f), "utf8");
+
+  it("the year-to-date table: World's and Rest of world's rows hold it — the value and every change — never a named destination's", () => {
+    const t = ytdTable(cube, periods, p.destinations)!;
+    const end = periods[t.window.end];
+    expect(windowLetters(world, end, t.window.len)).toEqual(["c"]);
+    expect(windowLetters(world, end, t.window.len, 12)).toEqual(["c"]);
+    expect(windowLetters(entriesOn(p.entries, "all", "total", "ROW"), end, t.window.len)).toEqual(["c"]);
+    for (const r of t.rows.filter((x) => x.key !== "ROW")) expect(windowLetters(entriesOn(p.entries, "all", "total", r.key), end, t.window.len, 12), r.key).toEqual([]);
+    // Shown as published: the year to date sums the stored months, the entry with them.
+    expect(t.world.ytd.value! - ytdTable(plain.bases.all, plain.periods, plain.destinations)!.world.ytd.value!).toBe(19_000_000);
+  });
+
+  it("the running total: a year's Jan-to-month value holds it from its month on; a month by month value only in its month", () => {
+    expect(windowLetters(world, "2026-08", 8)).toEqual(["c"]);
+    expect(windowLetters(world, "2026-07", 7)).toEqual([]);
+    // The running-total YoY a year on: last year's months hold it.
+    expect(windowLetters(world, "2027-09", 9, 12)).toEqual(["c"]);
+    expect(windowLetters(world, "2026-09", 1)).toEqual([]);
+  });
+
+  it("each view that holds it is handed the entries, and a mix view says once that its shares are of a World that holds it", () => {
+    const panel = read("ExportsPanel.tsx");
+    for (const v of ["ExportsSeasonal", "ExportsYtd", "ExportsMix", "ExportsMarketMap"]) expect(panel, v).toMatch(new RegExp(`<${v} [^>]*entries=\\{(entries|worldEntries)\\}`));
+    expect(read("ExportsMix.tsx")).toMatch(/is against a World mix that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    expect(read("ExportsYtd.tsx")).toMatch(/Every share of World here is of a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
   });
 });
 

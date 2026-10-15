@@ -19,7 +19,7 @@ const C = (f: string) => read(`components/kbeauty/${f}`);
 const R2 = ["ExportsBreadth.tsx", "ExportsUnitValue.tsx", "ShelfConcentration.tsx", "CompanyShelf.tsx", "CompanyConcentration.tsx", "SignalBits.tsx"];
 
 describe("Release 2 sections — placement", () => {
-  it("orders the Exports tab World → breadth → grid → unit value → seasonal → mix → devices → method", () => {
+  it("orders the Exports tab in chapters: World (series, calendar year) → Destinations (YTD, grid, breadth, mix) → Countries → Products (unit value, devices) → method", () => {
     const s = C("ExportsPanel.tsx");
     const at = (needle: string) => {
       const i = s.indexOf(needle);
@@ -27,12 +27,18 @@ describe("Release 2 sections — placement", () => {
       return i;
     };
     const order = [
+      at('<Chapter id="world"'),
       at("<ExportsSeriesChart series={world}"),
-      at("<ExportsBreadth "),
+      at("<ExportsSeasonal "),
+      at('<Chapter id="destinations"'),
+      at("<ExportsYtd "),
       at('title="Destination × category"'),
-      at("<ExportsUnitValue "),
-      at("Seasonal overlay"),
+      at("<ExportsBreadth "),
       at("<ExportsMixShift "),
+      at('<Chapter id="countries"'),
+      at("<ExportsCountries "),
+      at('<Chapter id="products"'),
+      at("<ExportsUnitValue "),
       at("<ExportsDevices "),
       at(">Method</summary>"),
     ];
