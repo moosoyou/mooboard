@@ -176,7 +176,7 @@ export const BASKET_MEMBERS: BasketMember[] = [
     listedOn: "2021-10-28",
     listedSource: "KOSDAQ listing 2021-10-28 (press reports of the first trading day); provider first bar is the same day.",
     reason:
-      "rom&nd is the main line of its four brands (cosmetics ~95% of H1 2026 sales), a colour brand seen on the Japanese makeup ladder (so far a one-day probe, not banked history — see the universe row); &nd by rom&nd launched with Japan's Lawson convenience stores in 2023-03.",
+      "rom&nd is the main line of its four brands (cosmetics ~95% of H1 2026 sales), a colour brand; &nd by rom&nd launched with Japan's Lawson convenience stores in 2023-03.",
   },
   {
     companyId: "manyo",

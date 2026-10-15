@@ -189,6 +189,20 @@ describe("declared histories: words that stay true", () => {
     }
   });
 
+  it("claim no basis for Kolmar's geographic split, which the filings never state (CO-7)", () => {
+    // The header and chip say the basis is never stated; "customers located in China", "Korea-located customers" and
+    // "a customer-domicile line" said otherwise beside them. Only the two sentences that SAY it is not stated name it.
+    const allowed = [KM.header, byId(KM, "kolmar-korea.parent.abroad").limit ?? ""];
+    expect(KM.header).toMatch(/never stated/);
+    for (const t of [...texts(KM), ...(KM.notShown ?? []), ...KM.sources.map((x) => x.what)].filter((x) => !allowed.includes(x))) {
+      expect(t, t.slice(0, 80)).not.toMatch(/located|domicile|ship-to|customer location/i);
+    }
+  });
+
+  it("word a planned event's label so it stays true once its date has passed", () => {
+    for (const r of COMPANY_HISTORIES) for (const e of r.events.filter((x) => x.kind === "future")) expect(e.label, e.id).not.toMatch(/^Planned:/);
+  });
+
   it("say where each Cosmax revenue quarter comes from as the points are tagged: fourth quarters are never printed", () => {
     const rev = byId(CX, "cosmax.parent.revenue");
     for (const p of rev.points) expect(p.how, p.q).toBe(p.q.endsWith("Q4") ? "derived" : "printed");

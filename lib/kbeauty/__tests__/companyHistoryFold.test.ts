@@ -552,7 +552,7 @@ describe("the templated sentences", () => {
     // first compared quarter (Other Asia's 1Q22): one anchor on the card.
     expect(LG.views[0].header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
     expect(line(KM, "parent_separate", "revenue").text.limit).toBe(
-      "More than 92% of Kolmar's revenue goes to Korea-located brand owners, who do the exporting; its link to customs data is indirect by construction.",
+      "More than 92% of Kolmar's revenue is in the parent's Korea line, sold to brand owners who do the exporting; its link to customs data is indirect by construction.",
     );
     // The latest disclosed quarter keeps its state; the stat boxes read the newest compared one (companyHistoryView).
     expect(line(AP, "dart_consolidated", "other").latest).toMatchObject({ q: "2026-Q2", state: "withheld" });
