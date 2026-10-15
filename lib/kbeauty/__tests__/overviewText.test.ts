@@ -40,6 +40,7 @@ import {
 } from "../overviewText";
 import { largestOwner, type TopOwnerRead } from "../overview";
 import { buildTradePayload } from "../trade";
+import { BLOCK_SLOTS, BLOCK_SLOTS_KEY } from "../tradeBreadth";
 import { bannedIn } from "../signalsText";
 import { syntheticCells } from "./companyFixtures";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
@@ -77,7 +78,7 @@ type DemandOver = {
 };
 function demand(o: DemandOver = {}): DemandRead {
   return {
-    destinations: 11,
+    destinations: 12,
     lede: {
       period: "2026-08",
       world: {
@@ -91,7 +92,7 @@ function demand(o: DemandOver = {}): DemandRead {
       },
       fastest: o.fastest === undefined ? { key: "US", label: "United States", pct: 0.49 } : o.fastest && { key: "X", label: o.fastest[0], pct: o.fastest[1] },
       weakest: o.weakest === undefined ? { key: "TW", label: "Taiwan", pct: -0.071 } : o.weakest && { key: "Y", label: o.weakest[0], pct: o.weakest[1] },
-      of: 11,
+      of: 12,
     },
   } as unknown as DemandRead;
 }
@@ -201,7 +202,7 @@ describe("the Exports tile's sentence", () => {
   it("states the month, both YoYs and the two ends over every destination", () => {
     const r = demandText(demand());
     expect(r.text).toBe(
-      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 11 destinations, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
+      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 12 destinations, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
     expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are blocs; Rest of world is a residual.");
   });
@@ -230,7 +231,7 @@ describe("the Exports tile's sentence", () => {
     expect(demandText(demandRead(c.cube, c.periods, c.destinations)!).text).toBe("Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier.");
     const all = cube({ WORLD: 1.3, US: 1.2, JP: 0.9 });
     expect(demandText(demandRead(all.cube, all.periods, all.destinations)!).text).toBe(
-      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 11 destinations, United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
+      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 12 destinations, United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
     );
     const oct = cube({ WORLD: 1.3 }, { to: "2026-10" });
     expect(demandText(demandRead(oct.cube, oct.periods, oct.destinations)!).text).toContain("Calendar-shifted by Chuseok; Sep–Oct combined +30.0%.");
@@ -641,17 +642,17 @@ const ALL_UP = { US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27
 
 describe("Release 2: the Exports tile's breadth line", () => {
   it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the largest contributor", () => {
-    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 11 destinations compared \(3-month YoY\); largest contributing bloc EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 12 destinations compared \(3-month YoY\); largest contributing bloc EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
   });
 
   it("adds the largest contributor only when World rose more than 1% and every bloc is drawn", () => {
-    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
-    expect(breadthLine(realDemand({ US: 0.5 }))).toBe("Rose in 0 of 11 destinations compared (3-month YoY).");
+    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 12 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+    expect(breadthLine(realDemand({ US: 0.5 }))).toBe("Rose in 0 of 12 destinations compared (3-month YoY).");
   });
 
   it("gives Rest of world's pp in brackets when its bar is at least as long as the named bloc's — still naming the bloc", () => {
     expect(breadthLine(realDemand({ US: 1.2, ROW: 3.0 }))).toMatch(
-      /^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
+      /^Rose in 2 of 12 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
     );
   });
 
@@ -667,7 +668,7 @@ describe("Release 2: the Exports tile's breadth line", () => {
   it("reads at the board month: a named partner unread from Jul 2026 ends the reading at Jun 2026", () => {
     const d = realDemand({ US: 1.4 }, (partner, _hs, period) => partner === "RU" && period >= "2026-07");
     expect(d.breadth!.period).toBe("2026-06");
-    expect(breadthLine(d)).toMatch(/^Rose in \d+ of 11 destinations compared \(3-month YoY\)/);
+    expect(breadthLine(d)).toMatch(/^Rose in \d+ of 12 destinations compared \(3-month YoY\)/);
   });
 
   it("puts the bloc sentence in the tile's limit", () => {
@@ -680,11 +681,20 @@ describe("Release 2: what changed — destinations rising", () => {
 
   it("prints only when the month or the count moved", () => {
     expect(d.breadth!.up).toBe(8);
-    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 8, m: 11, u: 0 } })).toEqual([]);
-    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 6, m: 11, u: 0 } })).toEqual([
-      { source: "exports", text: "Destinations rising (3-month YoY): 6 of 11 → 8 of 11 compared, since your last visit (Aug 2026)." },
+    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 8, m: 12, u: 0, k: BLOCK_SLOTS_KEY } })).toEqual([]);
+    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 6, m: 12, u: 0, k: BLOCK_SLOTS_KEY } })).toEqual([
+      { source: "exports", text: "Destinations rising (3-month YoY): 6 of 12 → 8 of 12 compared, since your last visit (Aug 2026)." },
     ]);
-    expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 8, m: 11, u: 0 } })[0].text).toContain("(Jul 2026 → Aug 2026)");
+    expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 8, m: 12, u: 0, k: BLOCK_SLOTS_KEY } })[0].text).toContain("(Jul 2026 → Aug 2026)");
+  });
+
+  it("never compares a count stored over other slots: a record from before Australia joined says nothing, and does not throw", () => {
+    // As stored before 2026-10-15: no `k`, eleven slots, Australia inside Rest of world.
+    expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 6, m: 11, u: 0 } })).toEqual([]);
+    expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 8, m: 11, u: 0 } })).toEqual([]);
+    // Slots that differ from today's, however written, say nothing either.
+    expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 6, m: 11, u: 0, k: BLOCK_SLOTS.filter((x) => x !== "AU").join(",") } })).toEqual([]);
+    expect(BLOCK_SLOTS_KEY).toContain("AU");
   });
 
   it("compares only two complete readings: a remembered reading with unread blocs, or none, says nothing", () => {
@@ -795,7 +805,7 @@ describe("Release 2: who holds the most K-brand slots", () => {
 describe("Release 2: the new Overview sentences use no banned word", () => {
   it("passes BANNED_WORDS", () => {
     const d = realDemand({ US: 3.0, UK: 1.2 });
-    const texts = [breadthLine(d)!, demandText(d).limit, ...breadthChangeLines(d, { breadth: { period: "2026-07", n: 1, m: 11, u: 0 } }).map((l) => l.text)];
+    const texts = [breadthLine(d)!, demandText(d).limit, ...breadthChangeLines(d, { breadth: { period: "2026-07", n: 1, m: 12, u: 0, k: BLOCK_SLOTS_KEY } }).map((l) => l.text)];
     expect(texts.length).toBe(3);
     for (const t of texts) expect(bannedIn(t), t).toEqual([]);
   });

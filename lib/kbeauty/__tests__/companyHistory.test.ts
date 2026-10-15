@@ -442,9 +442,16 @@ describe("declared histories: corrections present as overrides", () => {
     const parent = AP.views.find((v) => v.basis === "parent_separate")!;
     expect(parent.chip).toBe("Parent-company revenue by region · basis not stated in the filing");
     expect(parent.chip).not.toMatch(/shipment/i);
-    // Australia is never claimed for Asia.
+    // Australia is never claimed for Asia — not even once it is a destination of its own (2026-10-15).
     const asia = byId(AP, "amorepacific.dart.asia").comparator;
     expect(asia.link !== "none" && asia.outside).toMatch(/not stated/);
+    for (const id of ["amorepacific.dart.asia", "amorepacific.parent.asia", "amorepacific.dart.other", "amorepacific.parent.other"]) {
+      const c = byId(AP, id).comparator;
+      expect(c.link !== "none" && c.regions, id).not.toContain("AU");
+    }
+    // The IR line that names Australia among its countries compares with it.
+    const apac = byId(AP, "amorepacific.ir.other_asia").comparator;
+    expect(apac.link !== "none" && [apac.regions, apac.outside]).toEqual([["JP", "ASEAN", "AU"], "India (Rest of world)"]);
   });
 
   it("Amorepacific, retry corrections: intra-group share, Osulloc dated, Goutal in Korea noted, IR cross-border", () => {

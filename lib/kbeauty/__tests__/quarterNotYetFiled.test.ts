@@ -69,15 +69,24 @@ const METHOD_LEAD =
 
 describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
   /** [before, after] as printed; null where there was, or is, no cell. */
+  /**
+   * Two of these moved on 2026-10-15, when Australia became a destination of
+   * its own and the lines that hold it took it into their comparators:
+   * Manyo's Other (+43.4% → +43.3% after; before unchanged at +40.3%) and
+   * Amorepacific's Other Asia / Japan & APAC (before +26.3% → +28.0%, after
+   * +23.8% → +25.4%). APR, d'Alba and VT, whose "other" lines sum Rest of
+   * world, took Australia beside it, so their sums — and these figures — are
+   * the ones the user was given.
+   */
   const PINNED: Record<string, [string | null, string | null]> = {
     apr: ["+75.2%", "+54.0%"],
     "dalba-global": ["+52.5%", "+41.5%"],
     vt: ["+56.2%", "+48.6%"],
     clio: ["+13.3%", "+12.5%"],
     "ifamily-sc": [null, null],
-    manyo: ["+40.3%", "+43.4%"],
+    manyo: ["+40.3%", "+43.3%"],
     silicon2: ["+85.8%", "+75.6%"],
-    amorepacific: ["+26.3%", "+23.8%"],
+    amorepacific: ["+28.0%", "+25.4%"],
     "lg-hnh": [null, "+12.3%"],
     cosmax: ["+44.3%", "+44.3%"],
     "kolmar-korea": ["+44.3%", "+44.3%"],
@@ -125,8 +134,8 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
   it("states the change once — the rename too — with those numbers", () => {
     expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(
       `${METHOD_LEAD} — ` +
-        "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.4%, " +
-        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
+        "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.3%, " +
+        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +28.0% → +25.4% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
     );
     const before = { ...snapshotOf({ companies: LIVE_PAYLOAD }).companies! };
     delete before.method;

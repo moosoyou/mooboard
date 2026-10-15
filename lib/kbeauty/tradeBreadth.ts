@@ -34,10 +34,19 @@ import { formatPp } from "./tradeFormat";
 // ─── Slots ──────────────────────────────────────────────────────────────────
 
 /**
- * The eleven slots breadth counts: the ten declared blocs, then Rest of world —
- * the grid's own order (World first is the grid's header row, not a slot).
+ * The twelve slots breadth counts: the eleven declared blocs, then Rest of
+ * world — the grid's own order (World first is the grid's header row, not a
+ * slot).
  */
 export const BLOCK_SLOTS: SeriesKey[] = [...REGION_KEYS, "ROW"];
+
+/**
+ * The slots as one string, stored with a remembered count (overview.ts
+ * OverviewSnapshot.breadth.k): two counts are compared only over the same
+ * slots, so a destination joining (Australia, 2026-10-15) — which also moves
+ * Rest of world — never reads as a change in how many rose.
+ */
+export const BLOCK_SLOTS_KEY = BLOCK_SLOTS.join(",");
 
 /** Breadth reads 3-month windows against the same three months a year earlier. */
 export const BREADTH_WINDOW = 3;
@@ -219,7 +228,7 @@ export interface Contributions {
   len: number;
   state: BreadthState;
   world: { value: number | null; prior: number | null; pct: number | null; pp: number | null };
-  /** The ten blocs in declared order, then the residual. */
+  /** The eleven blocs in declared order, then the residual. */
   slots: ContributionSlot[];
   /** Blocs not drawn — unread, or a definition break across the window — and why. */
   notRead: { key: SeriesKey; label: string; why: Why }[];
@@ -394,7 +403,7 @@ export function contributions(cube: BasisCube, periods: Period[], end: number, l
 export const UNIT_VALUE_BUCKETS = ["skincare", "functional", "sheet_masks"] as const;
 export type UnitValueBucket = (typeof UNIT_VALUE_BUCKETS)[number];
 
-/** Rows: World first, then the eleven slots in the grid's order. */
+/** Rows: World first, then the twelve slots in the grid's order. */
 export const UNIT_VALUE_ROWS: SeriesKey[] = ["WORLD", ...BLOCK_SLOTS];
 
 /** A bucket pools more customs lines than this → its $/kg is mostly product mix. */

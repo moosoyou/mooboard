@@ -38,7 +38,7 @@ import { TONE_FILL } from "./SignalBits";
  *      destination blocs rose on the 3-month YoY (filled, text colour) out of
  *      those compared (faint column). A month without a complete reading
  *      (`hasBreadthReading`) is a plain gap.
- *  B · DIRECTION MATRIX: the eleven slots × the last 24 months (12 where the
+ *  B · DIRECTION MATRIX: the twelve slots × the last 24 months (12 where the
  *      card is narrow): green up, red down, grey flat; any other cell blank.
  *  C · CONTRIBUTIONS: each bloc's change in pp of World's year-earlier window,
  *      plus Rest of world, so the bars add up to World's growth exactly. Fixed

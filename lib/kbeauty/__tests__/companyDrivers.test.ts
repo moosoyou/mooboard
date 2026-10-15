@@ -154,13 +154,28 @@ describe("revenue lines", () => {
 
   /**
    * Rest of world is World minus every named region — Canada, Latin America,
-   * India, Africa, Oceania, Türkiye, non-EU Europe — a large block. Summed
+   * India, Africa, Oceania other than Australia, Türkiye, non-EU Europe — a
+   * large block. Summed
    * into "North America" to stand for Canada it would make the comparator
    * mostly not North America. It is summed only into "Other"-type lines.
    */
   it("sum Rest of world only into lines that are mostly outside the named regions", () => {
     const withRow = COMPANY_DRIVERS.flatMap((d) => d.lines.filter((l) => l.regions.includes("ROW")).map((l) => `${d.companyId}:${l.id}`));
     expect(withRow.sort()).toEqual(["apr:other", "dalba-global:others", "vt:other"]);
+  });
+
+  it("add Australia beside Rest of world wherever Rest of world is summed: until 2026-10-15 it was inside it, so the sums are unchanged", () => {
+    for (const d of COMPANY_DRIVERS) for (const l of d.lines) if (l.regions.includes("ROW")) expect(l.regions, `${d.companyId}:${l.id}`).toContain("AU");
+  });
+
+  it("compare the lines that name Australia, or Oceania, with Australia — except where its placement is not stated", () => {
+    const ap = driverById("amorepacific")!.lines.find((l) => l.id === "japan_apac")!;
+    expect(ap.regions).toEqual(["JP", "ASEAN", "AU"]);
+    expect(ap.outside).toBe("India, in Rest of world");
+    const manyo = driverById("manyo")!.lines.find((l) => l.id === "other")!;
+    expect(manyo.regions).toEqual(["EU27", "UK", "AU", "RUCA"]);
+    expect(manyo.outside).toMatch(/^New Zealand and the rest of Oceania/);
+    for (const d of COMPANY_DRIVERS) for (const l of d.lines) expect(l.outside ?? "", `${d.companyId}:${l.id}`).not.toMatch(/Australia[^;]*in Rest of world|(^|, )Oceania\b[^;]*in Rest of world/);
   });
 
   it("give no comparator to Canada on its own", () => {

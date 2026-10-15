@@ -22,11 +22,12 @@ import { chartPoints, revisionText } from "../tradeView";
 import { formatMnFixed, formatUsd } from "../tradeFormat";
 import { CYCLE_REREAD_MONTHS, FILL_NOTE, RUN_MAX_MS, cycleWindow, failedOlderWindow, isFillRun, releaseCycleState, storedByKind } from "../tradeCycle";
 import { cellsAsOf } from "../companyFold";
-import { DEVICE_LINE } from "../tradeCodes";
+import { COSMETICS_CODES, DEVICE_LINE } from "../tradeCodes";
 import { addMonths, periodRange, type Period } from "../tradePeriods";
 import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
 import type { TradeCell, TradeRunRow, TradeVintage } from "../tradeTypes";
 import { SYNTHETIC_REVISION, SYNTHETIC_SMALL_REVISION, syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
+import { syntheticCells } from "./companyFixtures";
 
 /**
  * The R mark (plan item 3, part A): the size bar, the YoY-direction rule,
@@ -59,8 +60,21 @@ describe("the R mark's rule", () => {
     );
     // Claims only what the run log shows, and says what a part-read month and an empty log carry.
     expect(REVISION_SCOPE).toBe(
-      "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none.",
+      "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none. " +
+        "A revision the mid-Oct 2026 release made to Australia's figures for Sep 2025–Aug 2026 counts toward Rest of world's R, not Australia's: its earlier releases were never read.",
     );
+  });
+
+  it("is true of the fold: a late-read destination's revision lands in Rest of world's, as the rule says", () => {
+    // Australia read once, from the mid-Oct release (first = latest); World's earliest May figure is the
+    // mid-Sep release, before that release raised Australia's May by $2mn (and World's with it).
+    const code = COSMETICS_CODES[0];
+    const cells = syntheticCells("2025-05", "2026-08").map((c) => (c.partner === WORLD && c.period === "2026-05" && c.hs10 === code ? { ...c, first: c.value - 2_000_000 } : c));
+    const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked" });
+    const i = p.periods.indexOf("2026-05");
+    const row = p.bases.all.series.ROW.total!;
+    expect(row.value[i]! - row.first![i]!).toBe(2_000_000);
+    expect(p.bases.all.series.AU.total!.first?.[i]).toBeUndefined();
   });
 
   it("$0.3mn revised −20%: no R — the change is $60k", () => {

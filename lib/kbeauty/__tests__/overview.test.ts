@@ -45,6 +45,7 @@ import { syntheticCells as cellsFor } from "./companyFixtures";
 import { buildTradePayload } from "../trade";
 import type { ShelfCapture } from "../shelf";
 import { FLAT_YOY } from "../trade";
+import { BLOCK_SLOTS_KEY } from "../tradeBreadth";
 import { GERMANY_UNREAD, calendarOf, companiesPayload, cube, days, ledger, shelfRead } from "./overviewFixtures";
 import { H1_25, H1_26, fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
@@ -181,16 +182,16 @@ describe("exports for the Overview", () => {
     expect(d.lede.period).toBe("2026-08");
     expect(d.lede.world.usd).toBe(130_000_000);
     expect(d.lede.world.yoy.delta.pct).toBeCloseTo(0.3, 10);
-    // EU-27 not read: a ranking over ten of eleven is not a complete fact, so neither end is named.
+    // EU-27 not read: a ranking over eleven of twelve is not a complete fact, so neither end is named.
     expect(d.lede.fastest).toBeNull();
     expect(d.lede.weakest).toBeNull();
     expect(Object.keys(d.lede)).not.toContain("withheld");
-    expect(d.destinations).toBe(11);
+    expect(d.destinations).toBe(12);
     const full = cube({ WORLD: 1.3, US: 1.2, JP: 0.9, CN: 1.15, UK: 1.005, TW: 0.95 });
     const f = demandRead(full.cube, full.periods, full.destinations)!;
     expect(f.lede.fastest?.label).toBe("United States");
     expect(f.lede.weakest?.label).toBe("Japan");
-    expect(f.lede.of).toBe(11);
+    expect(f.lede.of).toBe(12);
   });
 
   it("reads a region's 3-month YoY at World's newest month, or the reason it has none", () => {
@@ -671,6 +672,7 @@ describe("the visit record carries breadth (optional; VISIT_KEY stays v1)", () =
     expect(VISIT_KEY).toBe("mooboard:kbeauty:overview:v1");
     expect(snapBreadth(r.prevSnap)).toBeNull();
     expect(snapBreadth({ breadth: { period: "2026-08", n: 7, m: 8, u: 3 } })).toEqual({ period: "2026-08", n: 7, m: 8, u: 3 });
+    expect(snapBreadth({ breadth: { period: "2026-08", n: 7, m: 8, u: 0, k: BLOCK_SLOTS_KEY } })).toEqual({ period: "2026-08", n: 7, m: 8, u: 0, k: BLOCK_SLOTS_KEY });
     expect(snapBreadth({ breadth: { period: "2026-08", n: "7", m: 8 } as never })).toBeNull();
   });
 
@@ -680,7 +682,7 @@ describe("the visit record carries breadth (optional; VISIT_KEY stays v1)", () =
     const p = buildTradePayload({ cells, runs: [], now: new Date("2026-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2025-01" });
     const d = demandRead(p.bases.all, p.periods, p.destinations)!;
     expect(d.breadth!.period).toBe("2026-06");
-    expect(snapshotOf({ demand: d }).breadth).toEqual({ period: "2026-06", n: d.breadth!.up, m: 11, u: 0 });
+    expect(snapshotOf({ demand: d }).breadth).toEqual({ period: "2026-06", n: d.breadth!.up, m: 12, u: 0, k: BLOCK_SLOTS_KEY });
     expect(d.contributions!.state).toBe("ok");
     // A reading with a destination not read is never remembered.
     const partial = { ...d, breadth: { ...d.breadth!, unread: ["RUCA" as const] } };

@@ -106,8 +106,8 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
     expect(seriesClauses(cn)).toEqual(["12-month total $1.99bn, 59% below its Nov 2021 peak", "3-month YoY +17.8%, last this high in Nov 2021"]);
   });
 
-  it("8 of 11 destinations are at a record 12-month total — all but China, Hong Kong and Taiwan", () => {
-    expect(records.atRecord).toEqual({ count: 8, of: 11 });
+  it("9 of 12 destinations are at a record 12-month total — all but China, Hong Kong and Taiwan", () => {
+    expect(records.atRecord).toEqual({ count: 9, of: 12 });
     expect(records.destinations.filter((d) => !d.level!.record).map((d) => d.key)).toEqual(["CN", "HK", "TW"]);
   });
 
@@ -145,7 +145,7 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
   it("says it in one line, tied to the data month, with the records as one count — 'record' once, never a '12-month record', never 'highest'", () => {
     const line = recordsLine(records)!;
     expect(line).toBe(
-      "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 8 of 11 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row.",
+      "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 9 of 12 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row.",
     );
     expect(line).not.toMatch(/12-month (record|high)/);
     expect(line.match(/record/g)).toHaveLength(1);
@@ -168,9 +168,9 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
   it("states the count as its own clause when World's total is not a record", () => {
     const r: TradeRecords = { ...records, world: { ...records.world, level: { value: 1.3e10, record: false, rankedFrom: null, since: null, peak: { period: "2026-06", value: 1.32e10, below: 0.015 } } } };
     expect(recordsLine(r)).toBe(
-      "Since 2002, to Aug 2026: World 12-month total $13.00bn, 1.5% below its Jun 2026 peak; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row; 8 of 11 destinations at a record 12-month total.",
+      "Since 2002, to Aug 2026: World 12-month total $13.00bn, 1.5% below its Jun 2026 peak; 3-month YoY +43.3%, last this high in Jul 2018, above zero for 38 months in a row; 9 of 12 destinations at a record 12-month total.",
     );
-    expect(recordsLine({ ...records, atRecord: { count: 0, of: 11 } })).toMatch(/^Since 2002, to Aug 2026: World 12-month total \$13\.71bn, a record, as for none of the 11 destinations; /);
+    expect(recordsLine({ ...records, atRecord: { count: 0, of: 12 } })).toMatch(/^Since 2002, to Aug 2026: World 12-month total \$13\.71bn, a record, as for none of the 12 destinations; /);
   });
 
   it("gives a destination its own line, tied to the month — the grid tooltip's and the picked panel's", () => {
@@ -200,7 +200,14 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
     expect(uk.growth!.rank).toEqual({ kind: "high", since: null, rankedFrom: "2013-06" });
     expect(seriesClauses(uk)[1]).toBe("3-month YoY +215.9%, above every earlier one back to Jun 2013, above zero for 48 months in a row");
     // Rest of world's ranking reaches back to Jan–Mar 2003, so its record says nothing more.
-    expect(seriesClauses(dest(records, "ROW"))[1]).toBe("3-month YoY +105.0%, above every earlier one, above zero for 73 months in a row");
+    expect(seriesClauses(dest(records, "ROW"))[1]).toBe("3-month YoY +107.9%, above every earlier one, above zero for 73 months in a row");
+  });
+
+  it("Australia, a destination of its own since 15 Oct 2026, read from Jan 2002: its line reaches back to the history's first window", () => {
+    expect(seriesLine(records, "AU")).toBe(
+      "Since 2002, to Aug 2026: 12-month total $226mn, a record; 3-month YoY +90.0%, last this high in Oct 2014, above zero for 55 months in a row.",
+    );
+    expect(dest(records, "AU").level!.rankedFrom).toBeNull();
   });
 });
 

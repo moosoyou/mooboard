@@ -132,8 +132,19 @@ export function releaseLabel(release: Period): string {
 /** How Korea Customs releases and the board keeps its figures — the Method's source paragraph and the Reference's cadence. */
 export const RELEASE_CADENCE = `Korea Customs releases each month around the 15th of the next, and each release can update earlier months; the board re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release, shows the latest figure and stores each earlier one.`;
 
-/** Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD). */
-export const EARLIEST_HELD_NOTE = `For months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first.`;
+/**
+ * Destinations named after the initial load (tradeRegions `firstRead`):
+ * every month of each was first read on one day, from one later release —
+ * Australia, 15 Oct 2026, the mid-Oct 2026 release.
+ */
+const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Region["firstRead"]> } => r.firstRead != null);
+
+/** Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD, and a late-read destination's own). */
+export const EARLIEST_HELD_NOTE =
+  `For months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first.` +
+  LATE_READ.map(
+    (r) => ` ${r.label} was first read on ${r.firstRead.on}: for its months before ${monthLabel(addMonths(r.firstRead.release, -1))}, the earliest figure held is the ${releaseLabel(r.firstRead.release)} release.`,
+  ).join("");
 
 const pctText = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 
@@ -155,7 +166,15 @@ export const REVISION_RULE = `A revision of ${pctText(REVISION_FLAG)} or less, o
  * prove (tradeCycle.ts, NOT DETECTABLE).
  */
 export const REVISION_SCOPE =
-  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none.";
+  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none." +
+  // Rest of world is World minus the named destinations, each at its earliest
+  // figure: a late-read destination's earliest figure is its first release's,
+  // so whatever that release revised in it, in the months the others were
+  // already held for and that release re-read, lands in Rest of world's revision.
+  LATE_READ.map((r) => {
+    const data = addMonths(r.firstRead.release, -1);
+    return ` A revision the ${releaseLabel(r.firstRead.release)} release made to ${r.label}'s figures for ${monthLabel(addMonths(data, -(CYCLE_REREAD_MONTHS - 1)))}–${monthLabel(addMonths(data, -1))} counts toward Rest of world's R, not ${r.label}'s: its earlier releases were never read.`;
+  }).join("");
 
 /**
  * Inside ±1% a YoY is "flat" — grey, not green or red: a rate that small is

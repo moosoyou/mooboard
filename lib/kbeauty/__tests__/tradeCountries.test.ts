@@ -24,6 +24,19 @@ describe("the extra partners", () => {
     expect(without.bases.all.series.ROW).toEqual(payload.bases.all.series.ROW);
     expect(without.bases.all.series.WORLD).toEqual(payload.bases.all.series.WORLD);
   });
+
+  it("no longer hold Australia: a destination of its own after the UK, held fixed over all history, still read and still in the Oceania group", () => {
+    expect(REGIONS.map((r) => r.key)).toEqual(["US", "CN", "JP", "HK", "TW", "ASEAN", "EU27", "UK", "AU", "ME", "RUCA"]);
+    const au = REGIONS.find((r) => r.key === "AU")!;
+    expect(au.members).toEqual([{ iso2: "AU", name: "Australia" }]);
+    expect(au.members.every((m) => !m.since && !m.until)).toBe(true);
+    expect(EXTRA_PARTNERS.map((m) => m.iso2)).not.toContain("AU");
+    expect(READ_PARTNERS.filter((p) => p === "AU")).toHaveLength(1);
+    expect(COUNTRY_MARKETS.find((m) => m.key === "apac")!.groups.find((g) => g.key === "OC")!.members).toEqual(["AU", "NZ"]);
+    // Rest of world leaves Australia out in every month: dropping its cells leaves Rest of world unread, never larger.
+    const noAu = buildTradePayload({ cells: cells.filter((c) => c.partner !== "AU"), runs: syntheticRuns(THROUGH), now: NOW, keyConfigured: true, source: "banked" });
+    expect(noAu.status.latestBanked).toBeNull();
+  });
 });
 
 const EUROPE = COUNTRY_MARKETS.find((m) => m.key === "europe")!;

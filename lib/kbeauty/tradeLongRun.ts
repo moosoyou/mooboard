@@ -120,7 +120,8 @@ export interface LongRunPayload {
  * What the history fill read — LONG_RUN_FROM to the month before
  * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
  * every such figure in the store was first stored on 6–9 Oct 2026 (its
- * first_seen). Korea Customs released nothing between its mid-Sep 2026
+ * first_seen), except Australia's, read with the rest of its history on
+ * 15 Oct 2026 when it became a destination (its Region `firstRead`). Korea Customs released nothing between its mid-Sep 2026
  * release and the 15 Oct one, so what it served on those days was that
  * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read:
  * one release is the earliest figure held for every month before Aug 2026.
@@ -130,8 +131,18 @@ export interface LongRunPayload {
  */
 export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD } as const;
 
-/** "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release" — the Method's and the Reference's one wording. */
-export const HISTORY_READ_TEXT = `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release`;
+/**
+ * "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs'
+ * mid-Sep 2026 release; Australia's, read 15 Oct 2026, as served since the
+ * mid-Oct 2026 release" — the Method's and the Reference's one wording. A
+ * destination named after the history fill (tradeRegions `firstRead`) had its
+ * whole history read on its own day.
+ */
+export const HISTORY_READ_TEXT =
+  `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release` +
+  REGIONS.filter((r) => r.firstRead)
+    .map((r) => `; ${r.label}'s, read ${r.firstRead!.on}, as served since the ${releaseLabel(r.firstRead!.release)} release`)
+    .join("");
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
 export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];
@@ -562,7 +573,7 @@ export interface GrowthTable {
 
 /**
  * Rows in declared order, never sorted: World and the basis's buckets, then
- * the ten destinations and Rest of world. The periods are anchored on the
+ * the eleven destinations and Rest of world. The periods are anchored on the
  * World total's first complete year, so every row shares the columns.
  */
 export function growthTable(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): GrowthTable | null {
@@ -714,7 +725,7 @@ export interface LargestRun {
 }
 
 /**
- * The largest of the ten named destinations, year by year, as runs. A year
+ * The largest of the eleven named destinations, year by year, as runs. A year
  * counts only when World and all ten are drawn for it; Rest of world is a
  * residual of many countries and is never a candidate. A tie goes to the
  * destination declared first.

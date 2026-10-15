@@ -360,7 +360,7 @@ describe("the lede", () => {
     // The May hole is outside the Jun–Aug windows; what keeps the set incomplete is the destinations on a small base.
     const l = exportsLede(payload.bases.all, payload.periods, payload.destinations)!;
     expect(l.period).toBe("2026-08");
-    expect(l.of).toBe(11);
+    expect(l.of).toBe(12);
     // Small-base destinations (zero exports) have no rate, so the set is incomplete: no ranking is named.
     expect(l.fastest).toBeNull();
     expect(l.weakest).toBeNull();

@@ -27,7 +27,7 @@ import type { Period } from "./tradePeriods";
  * member — never a sum of unnamed countries, which are not read at all.
  */
 
-export type RegionKey = "US" | "CN" | "JP" | "HK" | "TW" | "ASEAN" | "EU27" | "UK" | "ME" | "RUCA";
+export type RegionKey = "US" | "CN" | "JP" | "HK" | "TW" | "ASEAN" | "EU27" | "UK" | "AU" | "ME" | "RUCA";
 /** Series keys: the named regions, plus World and Rest of world. */
 export type SeriesKey = RegionKey | "WORLD" | "ROW";
 
@@ -46,6 +46,14 @@ export interface Region {
   /** Why the region is drawn this way, where it is not obvious — neutral footnote text. */
   note?: string;
   members: RegionMember[];
+  /**
+   * A destination named after the initial load: the KST day every one of its
+   * months was first read, and the Korea Customs release that served them (by
+   * the month it came out in). Its earliest figure for every month older than
+   * that release's own month is that release, not the one the other
+   * destinations' history was read from (trade.ts EARLIEST_RELEASE_HELD).
+   */
+  firstRead?: { on: string; release: Period };
 }
 
 export const WORLD = "WORLD";
@@ -113,6 +121,11 @@ export const REGIONS: Region[] = [
     ],
   },
   { key: "UK", label: "United Kingdom", members: [{ iso2: "GB", name: "United Kingdom" }] },
+  // Named on 2026-10-15, read from Jan 2002 that day (kb_trade_run backfills
+  // of 15 Oct 2026, every cosmetics line and the device line for every month
+  // World has): held fixed across all history like every region, so Rest of
+  // world leaves it out in every month and no composition break is declared.
+  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", release: "2026-10" } },
   {
     key: "ME",
     label: "Middle East",
@@ -201,14 +214,14 @@ export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.mem
  * region, so they stay inside Rest of world (World minus the regions'
  * members) exactly as before they were read, and they never hold the board
  * month (`boardMonth` waits only for the regions' members). Switzerland,
- * Norway and Türkiye read from 2026-10-15; Australia, New Zealand, India and
- * Mongolia from 2026-10-16; each backfilled from 2016-09.
+ * Norway, Türkiye, New Zealand, India and Mongolia were first read on
+ * 2026-10-15 (the bank's first_seen), each backfilled from 2016-09.
+ * (Australia, read the same day, is a destination of its own: see REGIONS.)
  */
 export const EXTRA_PARTNERS: RegionMember[] = [
   { iso2: "CH", name: "Switzerland" },
   { iso2: "NO", name: "Norway" },
   { iso2: "TR", name: "Türkiye" },
-  { iso2: "AU", name: "Australia" },
   { iso2: "NZ", name: "New Zealand" },
   { iso2: "IN", name: "India" },
   { iso2: "MN", name: "Mongolia" },
@@ -278,7 +291,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India, Australia and New Zealand are read for this table only and stay inside Rest of world everywhere else. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read for this table only and stay inside Rest of world everywhere else; Australia is also a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

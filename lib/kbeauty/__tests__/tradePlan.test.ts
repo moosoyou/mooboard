@@ -228,35 +228,41 @@ describe("the long-run backfill plan (exact mode, World + every named partner)",
   const plan = (from: string, to: string) =>
     planQueries({ partners, codes: ALL_TRADE_CODES, from, to, mode: "exact", maxWindowMonths: 12, strategy: "fill", has: bankedFrom2016 });
 
-  it("reads sixty partners", () => {
-    expect(partners).toHaveLength(60);
+  it("reads sixty-one partners", () => {
+    expect(partners).toHaveLength(61);
   });
 
-  it("phase 1 (2002-01..2012-12) is exactly 21,480 queries: 32 lines × 11 calendar years + 6 device years, per partner", () => {
+  it("phase 1 (2002-01..2012-12) is exactly 21,838 queries: 32 lines × 11 calendar years + 6 device years, per partner", () => {
     const p1 = plan(LONG_RUN_FROM, "2012-12");
-    expect(p1).toHaveLength(21_480);
-    expect(p1).toHaveLength(60 * (32 * 11 + 6));
+    expect(p1).toHaveLength(21_838);
+    expect(p1).toHaveLength(61 * (32 * 11 + 6));
     // Windows align on the window's end: calendar years, newest first.
     expect(p1.slice(0, 2).map(queryKey)).toEqual([`WORLD:${ALL_TRADE_CODES[0]}:2012-01..2012-12`, `WORLD:${ALL_TRADE_CODES[0]}:2011-01..2011-12`]);
     expect(p1.map((q) => q.from).sort()[0]).toBe("2002-01");
     expect(p1.every((q) => q.to <= "2012-12")).toBe(true);
   });
 
-  it("phase 2 (2013-01..2016-08) is exactly 7,920 queries, and asks for nothing the store already holds", () => {
+  it("phase 2 (2013-01..2016-08) is exactly 8,052 queries, and asks for nothing the store already holds", () => {
     const p2 = plan("2013-01", "2016-08");
-    expect(p2).toHaveLength(7_920);
-    expect(p2).toHaveLength(60 * (32 * 4 + 4));
+    expect(p2).toHaveLength(8_052);
+    expect(p2).toHaveLength(61 * (32 * 4 + 4));
     expect(p2.every((q) => q.to <= "2016-08")).toBe(true);
     expect(p2.slice(0, 4).map((q) => `${q.from}..${q.to}`)).toEqual(["2015-09..2016-08", "2014-09..2015-08", "2013-09..2014-08", "2013-01..2013-08"]);
     // The bank from 2016-09 is complete: a fill over it plans nothing.
     expect(plan("2016-09", "2026-08")).toEqual([]);
   });
 
+  it("Australia's share is the 490 queries its history backfill ran on 15 Oct 2026 (kb_trade_run: 490 of 490 ok)", () => {
+    const au = [...plan(LONG_RUN_FROM, "2012-12"), ...plan("2013-01", "2016-08")].filter((q) => q.partner === "AU");
+    expect(au).toHaveLength(32 * 11 + 6 + 32 * 4 + 4);
+    expect(au).toHaveLength(490);
+  });
+
   it("never asks for sheet masks before 2019-10 or the device line before 2007-01", () => {
     const all = [...plan(LONG_RUN_FROM, "2012-12"), ...plan("2013-01", "2016-08")];
     expect(all.some((q) => q.hsSgn === "3307904000")).toBe(false);
     const device = all.filter((q) => q.hsSgn === DEVICE_LINE.hs10);
-    expect(device.length).toBe(60 * (6 + 4));
+    expect(device.length).toBe(61 * (6 + 4));
     expect(device.every((q) => q.from >= "2007-01")).toBe(true);
     // A window straddling a line's start is asked for: its later months exist.
     const straddle = planQueries({ partners: ["US"], codes: [DEVICE_LINE.hs10], from: "2006-07", to: "2007-06", mode: "exact", maxWindowMonths: 12, strategy: "fill", has: () => false });

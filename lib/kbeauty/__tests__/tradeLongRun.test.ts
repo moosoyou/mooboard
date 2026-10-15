@@ -85,10 +85,11 @@ const SHARE: Record<string, (y: number) => number> = {
   ASEAN: () => 0.05,
   EU27: () => 0.04,
   UK: () => 0.01,
+  AU: () => 0.01,
   ME: () => 0.02,
   RUCA: () => 0.03,
   // A residual larger than any named destination: never "the largest".
-  ROW: () => 0.3,
+  ROW: () => 0.29,
 };
 
 function basisAll(periods = PERIODS): LongRunBasis {
@@ -268,11 +269,11 @@ describe("growth by five-year period", () => {
         });
       }
     }
-    // HS 3304 (World and 3 buckets), MFDS (World and 3) and every basis' 11 destinations, five periods each.
-    expect(compared).toBe(5 * (4 + 4 + 1 + 3 * 11));
+    // HS 3304 (World and 3 buckets), MFDS (World and 3) and every basis' 12 destinations, five periods each.
+    expect(compared).toBe(5 * (4 + 4 + 1 + 3 * 12));
   });
 
-  it("lists rows in declared order — World, its buckets, the ten destinations, Rest of world — with the latest year's value and share", () => {
+  it("lists rows in declared order — World, its buckets, the eleven destinations, Rest of world — with the latest year's value and share", () => {
     const t = growthTable(basisAll(), PERIODS, DESTS)!;
     expect(t.first).toBe(2002);
     expect(t.latest).toBe(2025);
@@ -569,7 +570,7 @@ describe("the payload", () => {
     expect(p.bases.all.world.total!.kg).toEqual([]);
     expect(p.bases.all.world.total!.unweighed).toBeUndefined();
     expect(Object.keys(p.bases.hs3304.world)).toEqual(["skincare", "functional", "makeup", "total"]);
-    expect(Object.keys(p.bases.mfds.destinations)).toHaveLength(11);
+    expect(Object.keys(p.bases.mfds.destinations)).toHaveLength(12);
     expect(p.devices.hs10).toBe(DEVICE_LINE.hs10);
     expect(p.devices.world.undefinedBefore).toBe("2007-01");
     expect(p.devices.world.value[p.periods.indexOf("2006-12")]).toBeNull();
@@ -736,7 +737,9 @@ describe("the long-run view's face", () => {
     expect(src).toMatch(/Each year is summed from its months as the board last read them\./);
     expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD });
     // The history read and the earliest figure held are one release, said one way in the Method and the Reference.
-    expect(HISTORY_READ_TEXT).toBe("Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release");
+    expect(HISTORY_READ_TEXT).toBe(
+      "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, read 15 Oct 2026, as served since the mid-Oct 2026 release",
+    );
     expect(code).toMatch(/\(\$\{HISTORY_READ_TEXT\}\)/);
     expect(code).toMatch(/is not known\. \{EARLIEST_HELD_NOTE\} So\s+this view marks no revision\./);
     expect(src).not.toMatch(/that\s+load\b|when the history was loaded/);
