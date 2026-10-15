@@ -252,9 +252,10 @@ export const EXTRA_PARTNERS: RegionMember[] = [
 ];
 
 /**
- * "Inside Rest of world, only Switzerland, …, India and Mongolia are read one
- * by one" — the market map's note and the Reference's, from EXTRA_PARTNERS
- * so they cannot drift from what is read; null when there are none.
+ * "Switzerland, …, India and Mongolia are" — for "of the countries inside Rest
+ * of world, only … read one by one": the market map's note (INSIDE_ROW) and
+ * the Reference's market-map line, from EXTRA_PARTNERS so they cannot drift
+ * from what is read; null when there are none.
  */
 export function extraPartnersText(): string | null {
   const names = EXTRA_PARTNERS.map((m) => m.name);
@@ -312,7 +313,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read country by country but are not destinations: they stay inside Rest of world in every destination view.",
+    note: "Switzerland, Norway and Türkiye are read one by one but are not destinations: they stay inside Rest of world in every destination view.",
   },
   {
     key: "apac",
@@ -327,7 +328,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India and New Zealand are read country by country but are not destinations: they stay inside Rest of world in every destination view. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read one by one but are not destinations: they stay inside Rest of world in every destination view. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

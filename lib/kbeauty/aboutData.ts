@@ -17,6 +17,7 @@ import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf } fr
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
+import { extraPartnersText } from "./tradeRegions";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
@@ -137,6 +138,8 @@ const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 
 /** The Exports section's omissions, from the constants that decide them. */
 const EXPORTS_LEAVES_OUT: string[] = (() => {
+  // The countries inside Rest of world on the market map, as its note names them (ExportsMarketMap INSIDE_ROW).
+  const extras = extraPartnersText();
   const out: string[] = [
     "The newest month on the board is the board month — the newest in which World and every named partner is read for every cosmetics line and the device line. A month whose partners are not all read yet is not on the board; an older month with a partner not read is a plain gap, never a zero.",
     `A change on a base averaging under $${SMALL_BASE_USD / 1e6}mn a month is left blank; the value stays.`,
@@ -161,7 +164,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
     "Year to date by destination, By country and the market map sum the monthly rows: a destination, country or group with a month not read in a window shows nothing for that window, and Rest of world nothing with it; a summed row (Other EU-27, a group, a market's total) shows nothing when any of its countries is not read.",
-    "The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); Rest of world's unnamed countries are not read one by one, so they are never on it.",
+    `The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); ${extras ? `of the countries inside Rest of world, only ${extras} read one by one, so no other is on it` : "countries inside Rest of world are counted only in its total, so none is on it"}.`,
     "What each market buys shows no index for a destination with a month not read in either 12-month window, and no year-earlier arrow for a category the destination took none of a year earlier.",
     REVISION_RULE,
     REVISION_SCOPE,

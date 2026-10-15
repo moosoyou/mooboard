@@ -430,7 +430,7 @@ describe("About the data", () => {
     expect(customs.cadence).toContain(RELEASE_CADENCE);
     expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
     expect(EARLIEST_HELD_NOTE).toBe(
-      "For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
+      "For World's and the destinations' months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
         "for Australia's months before Sep 2026, it is the mid-Oct 2026 release, the first the board read of Australia.",
     );
     expect(CYCLE_REREAD_MONTHS).toBe(13);

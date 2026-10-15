@@ -36,12 +36,13 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
 /**
  * Which countries inside Rest of world are on the map: only the extras read
  * one by one (tradeRegions.EXTRA_PARTNERS), named from that list so the note
- * follows it. They are not destinations, so every destination view keeps them
- * inside Rest of world (By country's notes say the same).
+ * follows it — the Reference's market-map line says the same from the same
+ * list. They are not destinations, so every destination view keeps them
+ * inside Rest of world (By country's notes say so).
  */
 const extras = extraPartnersText();
 export const INSIDE_ROW = extras
-  ? `Inside Rest of world, only ${extras} read one by one, so no other country in it is plotted; they stay inside Rest of world in every destination view.`
+  ? `Of the countries inside Rest of world, only ${extras} read one by one, so no other is plotted.`
   : "Countries inside Rest of world are counted only in its total, so none is plotted.";
 
 const SHORT: Record<string, string> = { US: "US", GB: "UK", AE: "UAE", CZ: "Czechia", NL: "Netherlands" };

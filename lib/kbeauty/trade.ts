@@ -145,8 +145,14 @@ const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Reg
  * it, so the rule is never stated wider than it holds. The day a late-read
  * destination was read is HISTORY_READ_TEXT's (tradeLongRun), which the long
  * run's Method sets right before this.
+ *
+ * Scoped to World and the destinations, the only series that carry an R: the
+ * countries read one by one for By country and the market map alone
+ * (tradeRegions EXTRA_PARTNERS — Switzerland, Norway, Türkiye, New Zealand,
+ * India, Mongolia) were first read by the 15 Oct 2026 backfills, from the
+ * mid-Oct 2026 release, and carry no R (the country cube holds values only).
  */
-export const EARLIEST_HELD_NOTE = `For months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first${LATE_READ.map(
+export const EARLIEST_HELD_NOTE = `For World's and the destinations' months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first${LATE_READ.map(
   (r) => `; for ${r.label}'s months before ${monthLabel(addMonths(r.firstRead.release, -1))}, it is the ${releaseLabel(r.firstRead.release)} release, the first the board read of ${r.label}`,
 ).join("")}.`;
 
@@ -177,9 +183,17 @@ export const REVISION_SCOPE =
   // release's figure and Rest of world has none to be revised from
   // (`restOfWorldSeries`, `lateReadApart`): every month before the one that
   // release printed first.
+  // World's earliest figure for a month before EARLIEST_RELEASE_HELD's is that
+  // release, and for a later month its own first release: over the months
+  // named here (to the one before `data`, which the release in month `data`
+  // printed first) that is one release or a run of them, named either way.
   LATE_READ.map((r) => {
     const data = addMonths(r.firstRead.release, -1);
-    return ` Rest of world carries no R for any month to ${monthLabel(addMonths(data, -1))}: its earliest figure would set ${r.label}'s from the ${releaseLabel(r.firstRead.release)} release, the first the board read of ${r.label}, against World's and the other destinations' from earlier releases.`;
+    const worlds =
+      data > EARLIEST_RELEASE_HELD
+        ? `the ${releaseLabel(EARLIEST_RELEASE_HELD)} to ${releaseLabel(data)} releases`
+        : `the ${releaseLabel(EARLIEST_RELEASE_HELD)} release`;
+    return ` Rest of world carries no R for any month to ${monthLabel(addMonths(data, -1))}: for those months ${r.label}'s earliest figure is from the ${releaseLabel(r.firstRead.release)} release, World's and the other destinations' from ${worlds}, so World minus the destinations is no single release's figure.`;
   }).join("");
 
 /**

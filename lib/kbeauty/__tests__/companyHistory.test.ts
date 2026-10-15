@@ -452,6 +452,20 @@ describe("declared histories: corrections present as overrides", () => {
     // The IR line that names Australia among its countries compares with it.
     const apac = byId(AP, "amorepacific.ir.other_asia").comparator;
     expect(apac.link !== "none" && [apac.regions, apac.outside]).toEqual([["JP", "ASEAN", "AU"], "India (Rest of world)"]);
+    // Other says where the rest of Oceania sits, then Australia's place, one sentence each.
+    for (const id of ["amorepacific.dart.other", "amorepacific.parent.other"]) {
+      const c = byId(AP, id).comparator;
+      expect(c.link !== "none" && c.outside, id).toBe(
+        "Latin America, Africa and Oceania other than Australia (Rest of world). Australia is a destination of its own; whether it or the Middle East is booked here or in Asia is not stated",
+      );
+    }
+    // LG H&H Other Asia: the placement fact first, then where each country sits — the same on the driver and in the 10-year record.
+    const other = byId(LG, "lghh.dart.other_asia").comparator;
+    const lgDriver = COMPANY_DRIVERS.flatMap((d) => d.lines).find((l) => l.historySeries === "lghh.dart.other_asia")!;
+    expect(other.link !== "none" && other.outside).toBe(
+      "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
+    );
+    expect(lgDriver.outside).toBe(other.link !== "none" ? other.outside : null);
   });
 
   it("Amorepacific, retry corrections: intra-group share, Osulloc dated, Goutal in Korea noted, IR cross-border", () => {
