@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import type { CellSeries } from "@/lib/kbeauty/trade";
 import type { Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, formatTick, niceTicks, seasonLines, spreadLabels, type Measure, type SeasonLine } from "@/lib/kbeauty/tradeView";
-import { cumulativeLines } from "@/lib/kbeauty/tradeEurope";
-import { DeltaText, SectionHeader, Swatch, useWidth } from "./ExportsBits";
+import { cumulativeLines } from "@/lib/kbeauty/tradeCountries";
+import { DeltaText, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
 
 /**
  * The seasonal overlay: one Jan-Dec line per year, so a month is read against
@@ -49,16 +49,20 @@ export function ExportsSeasonal({
   periods,
   measure,
   label,
-  title,
-  cumulative = false,
+  subject,
+  initial = "cumulative",
 }: {
   series: CellSeries;
   periods: Period[];
   measure: Measure;
   label: string;
-  title: string;
-  cumulative?: boolean;
+  /** What is drawn, after the chart's own name: "World · All cosmetics". */
+  subject: string;
+  initial?: "cumulative" | "monthly";
 }) {
+  const [mode, setMode] = useState<"cumulative" | "monthly">(initial);
+  const cumulative = mode === "cumulative";
+  const title = `${cumulative ? "Year to date, running total" : "Seasonal overlay"} · ${subject}`;
   const lines = useMemo(() => {
     const raw = seasonLines(series, periods, measure, 6);
     return cumulative ? cumulativeLines(raw) : raw;
@@ -75,6 +79,20 @@ export function ExportsSeasonal({
 
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
+      <div className="mb-2">
+        <Toggle<"cumulative" | "monthly">
+          label="Calendar year"
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setHover(null);
+          }}
+          options={[
+            { key: "cumulative", label: "Running total (YTD)" },
+            { key: "monthly", label: "Month by month" },
+          ]}
+        />
+      </div>
       <SectionHeader title={title}>
         {cumulative
           ? "Running total from January, one line per year; this year in the text colour, earlier years fading with age."

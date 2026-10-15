@@ -509,12 +509,16 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   kg) for World, ten destinations and Rest of world × Skincare / Functional &
   sun care / Makeup / Sheet masks / Other cosmetics, with home beauty devices
   on their own panel; YoY, 3-month YoY, QTD, YTD and T12M computed at read
-  time; Seollal/Chuseok calendar-shift and >1% revision flags; a cumulative
-  year-to-date curve and a YTD table by destination with each one's
-  contribution to World's growth in pp; Europe by country (the top 12 EU-27
-  members, Other EU, the Netherlands + Poland hubs against the rest of the
-  bloc, and the UK, Switzerland, Norway and Türkiye — the last three read for
-  that table only, inside Rest of world everywhere else); says "not
+  time; Seollal/Chuseok calendar-shift and >1% revision flags; laid out in
+  four chapters (World · Destinations · Countries · Products) with a Jump to
+  row. The calendar year reads as a running total (YTD) or month by month; a
+  YTD table by destination gives each one's contribution to World's growth in
+  pp; By country reads Europe (top 12 EU-27 members, Other EU, Netherlands +
+  Poland hubs against the rest; UK, Switzerland, Norway, Türkiye) or
+  Asia-Pacific (North-east Asia, ASEAN-10, India, Australia and New Zealand)
+  country by country — Switzerland, Norway, Türkiye, Mongolia, India,
+  Australia and New Zealand are read for that table only, inside Rest of
+  world everywhere else; says "not
   connected" until the data.go.kr key is set.
 - **K-Beauty equity index** — four declared equal-weight sub-baskets (New-wave
   brand owners, Legacy majors, ODM/OEM, Distributors; 14 KRX members, monthly

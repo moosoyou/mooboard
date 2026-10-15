@@ -2,12 +2,12 @@
 
 import { useMemo } from "react";
 import { SMALL_BASE_RULE, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
-import { ytdTable, type YtdRow } from "@/lib/kbeauty/tradeEurope";
+import { ytdTable, type YtdRow } from "@/lib/kbeauty/tradeCountries";
 import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { gridShift } from "@/lib/kbeauty/tradeView";
 import { DeltaText, SectionHeader } from "./ExportsBits";
-import { ContributionBar, shareText } from "./ExportsEurope";
+import { ContributionBar, shareText } from "./ExportsCountries";
 
 /**
  * Year to date by destination: January to the newest month against the same
