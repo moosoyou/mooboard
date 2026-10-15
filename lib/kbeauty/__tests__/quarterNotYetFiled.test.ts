@@ -139,6 +139,25 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect([c.period, formatPct(c.value), c.weights]).toEqual(["3Q26 · Jul–Aug 2026 (2 of 3 months)", "+54.0%", "weights 2Q25"]);
     expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25");
     expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.weights).toBe("World cosmetics exports");
+    // One line leads with its comparator, as the table names it, and does not repeat it.
+    expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.line).toMatch(/^3Q26 not yet filed · Jul–Aug 2026 \(2 of 3 months\): World cosmetics exports [+−]\d+\.\d%$/);
+  });
+
+  it("keys the one-line wording on the NUMBER of lines: a single line that is not the World names its comparator and claims no mix", () => {
+    // No company compares one non-World line today; a filed comparison or quarter could leave one with a single regional line.
+    const drivers = COMPANY_DRIVERS.map((d) =>
+      d.companyId !== "cosmax" ? d : { ...d, lines: d.lines.map((l) => (l.id === "parent" ? { ...l, regions: ["CN" as const], mapping: "direct" as const } : l)) },
+    );
+    const e = by(payloadOn(liveCells(), drivers), "cosmax");
+    expect(e.fold.mix!.comparedLines).toBe(1);
+    const c = nowcastCell(e.nowcast)!;
+    expect([c.weights, c.market, c.oneLine]).toEqual(["exports to China", "exports to China", true]);
+    expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): exports to China ${formatPct(c.value)}`);
+    expect(c.title).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
+    expect(e.nowcast!.note).toBe(
+      "3Q26, Jul–Aug 2026 (2 of 3 months): exports to China against Jul–Aug 2025, the filed comparison's own comparator. A market reading, not a revenue estimate.",
+    );
+    // The H1 cells are not in this Jul–Aug bank; the filed comparison's cells are pinned in companiesView.test.
   });
 });
 

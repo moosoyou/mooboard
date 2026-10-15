@@ -28,7 +28,6 @@ import {
   concentrationRows,
   nowcastCellOf,
   mixCell,
-  WORLD_ONLY,
   sparkGeometry,
   usdMn,
   type MarketCell,
@@ -595,7 +594,7 @@ function CompanyCard(p: RowProps) {
         {row.mix.state === "ok" && (
           <>
             <div>
-              <span className="block text-micro text-text-faint">{row.mix.weights === WORLD_ONLY ? "Market" : "Market at its mix"}</span>
+              <span className="block text-micro text-text-faint">{row.mix.oneLine ? "Market" : "Market at its mix"}</span>
               <MixValue row={row} />
             </div>
             <div>
@@ -607,7 +606,9 @@ function CompanyCard(p: RowProps) {
       </div>
       {row.nowcast && (
         <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
-          {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span> · {row.nowcast.weights}
+          {/* One line leads with its comparator ("World cosmetics exports"), as the table cell names it, and does not repeat it. */}
+          {row.nowcast.lead}: {row.nowcast.market} <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span>
+          {!row.nowcast.oneLine && <> · {row.nowcast.weights}</>}
           {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
           {row.nowcast.covers && <> · {row.nowcast.covers}</>}
         </p>
@@ -844,7 +845,7 @@ function Identity({ e }: { e: CompanyEntry }) {
   const m = f.mix;
   const t = f.total;
   const complete = !!m && m.comparedLines > 0 && m.company.usd.growth != null && m.marketGrowth != null && m.outgrowthPp != null;
-  const world = mixCell(e).weights === WORLD_ONLY;
+  const cell = mixCell(e);
   const usd = t.usd.prior != null && t.usd.current != null && t.usd.growth != null;
   return (
     <div className="rounded border border-border bg-panel px-3 py-2">
@@ -856,8 +857,8 @@ function Identity({ e }: { e: CompanyEntry }) {
           </span>
           <span className="text-text-faint">=</span>
           <span>
-            {/* One line against the World has no mix to name: the table's own words (WORLD_ONLY). */}
-            <span className="text-text-faint">{world ? `${WORLD_ONLY} ` : `market growth at its ${f.prior.label} mix `}</span>
+            {/* One compared line has no mix to name: the table's own words, its comparator (oneLineMarket). */}
+            <span className="text-text-faint">{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}</span>
             <span className="num font-semibold text-text">{pct(m!.marketGrowth)}</span>
           </span>
           <span className="text-text-faint">+</span>
@@ -870,7 +871,7 @@ function Identity({ e }: { e: CompanyEntry }) {
       <p className={`${complete ? "mt-1 " : ""}text-label text-text-faint`}>
         {complete && (
           <>
-            Over the {m!.comparedLines} compared line{m!.comparedLines === 1 ? "" : "s"}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue
+            Over {m!.comparedLines === 1 ? "its one compared line" : `the ${m!.comparedLines} compared lines`}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue
             {m!.comparedLines > 1 && <>, weighted by {m!.weightsLabel}</>}.{" "}
           </>
         )}
@@ -1082,7 +1083,7 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
   return (
     <div className="text-label leading-snug">
       <p className="text-text">
-        {cell.period}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
+        {cell.period}: {cell.market} <span className="num font-semibold">{pct(cell.value)}</span>
       </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
       {weighted && <p className="mt-1 text-micro text-text-faint">Weight: each line&rsquo;s share of these lines&rsquo; {n.base} revenue.</p>}

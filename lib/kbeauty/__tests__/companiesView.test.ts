@@ -35,6 +35,7 @@ import {
 import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
 import type { FxAverage } from "../fx";
 import { KBEAUTY_COMPANIES } from "../universe";
+import { filingLine } from "../overviewText";
 import { fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
 /**
@@ -230,7 +231,7 @@ describe("the row", () => {
 
   it("leaves the mix and outgrowth blank — no count of lines read, no amber — when a market is not fully read", () => {
     const e = by(PARTIAL, "silicon2");
-    expect(mixCell(e)).toEqual({ state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" });
+    expect(mixCell(e)).toEqual({ state: "none", marketGrowth: null, outgrowthPp: null, weights: null, oneLine: false, title: "" });
     // The company's own growth is still there: it is complete.
     expect(rowModel(e).companyGrowth.usd).not.toBeNull();
   });
@@ -291,6 +292,43 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(panel).toContain("const oneLine = f.mix?.comparedLines === 1;");
     expect(panel.match(/oneLine \? "The compared line" : /g)).toHaveLength(2);
     expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
+    // The World one-liner's line leads with its comparator, once — never "its markets … · World cosmetics exports".
+    const cosmax = nowcastCell(by(FULL, "cosmax").nowcast)!;
+    expect(cosmax).toMatchObject({ market: "World cosmetics exports", oneLine: true });
+    expect(cosmax.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): World cosmetics exports ${pct(cosmax.value)}`);
+    expect(nowcastCell(by(FULL, "apr").nowcast)).toMatchObject({ market: "its markets", oneLine: false });
+    expect(mixCell(by(FULL, "cosmax")).oneLine).toBe(true);
+    expect(mixCell(by(FULL, "cosmecca")).oneLine).toBe(false);
+  });
+
+  it("keys the one-line wording on the NUMBER of compared lines, never on the World: one regional line names its comparator", () => {
+    const drivers = COMPANY_DRIVERS.map((d) =>
+      d.companyId !== "cosmax" ? d : { ...d, lines: d.lines.map((l) => (l.id === "parent" ? { ...l, regions: ["US" as const], mapping: "direct" as const } : l)) },
+    );
+    const ctx = marketContext(syntheticCells("2025-01", "2026-08", GROWTH));
+    const p = buildCompaniesPayload({
+      now: NOW,
+      drivers,
+      exports: { ctx, source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+      fx: fxMap(),
+      prices: { result: PRICES, failed: [] },
+    });
+    const e = by(p, "cosmax");
+    expect(e.fold.mix!.comparedLines).toBe(1);
+    // The mix cell, the quarter's cell and its tooltip all agree: one line, no mix, no weight.
+    expect(mixCell(e)).toMatchObject({ state: "ok", weights: "exports to the United States", oneLine: true });
+    const n = nowcastCell(e.nowcast)!;
+    expect(n).toMatchObject({ weights: "exports to the United States", market: "exports to the United States", oneLine: true });
+    expect(n.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): exports to the United States ${pct(n.value)}`);
+    expect(n.title).toMatch(/^Line covered: /);
+    expect(e.nowcast!.note).not.toMatch(/weighted/);
+    expect(readsAs(e)!.text).not.toMatch(/mix/);
+    expect(filingLine(e)).toMatch(/; exports to the United States [+−]\d+\.\d%; outgrowth /);
+    // The card's identity and line table key on the count too (CompaniesPanel).
+    const panel = readFileSync(join(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
+    expect(panel).not.toMatch(/WORLD_ONLY/);
+    expect(panel).toContain("{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}");
+    expect(panel).toContain('{row.mix.oneLine ? "Market" : "Market at its mix"}');
   });
 
   it("says 'all 3 months' once the quarter is read in full", () => {

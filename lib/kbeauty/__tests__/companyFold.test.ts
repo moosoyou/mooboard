@@ -413,9 +413,14 @@ describe("the templated sentence", () => {
   it("states the numbers and its limit, never a verdict", () => {
     const d = testDriver([line("us", ["US"], 1_000_000, 1_500_000), line("korea", [], 1_000_000, 1_000_000)]);
     const f = foldCompany({ driver: d, market: ctxOf({ region: { US: 1.2 } }), fx: { current: fxAt(1500, H1_26), prior: fxAt(1400, H1_25) } });
+    // One compared line (US) has no mix: the sentence names its comparator and claims no mix.
     expect(f.readsAs!.text).toBe(
-      "Test Co's compared revenue (the lines with an export comparator) rose 40.0% in USD (H1 2026 against H1 2025); Korea's exports to those lines' regions in its categories, at its H1 2025 mix, rose 20.0% — a difference of +20.0pp.",
+      "Test Co's compared revenue (the lines with an export comparator) rose 40.0% in USD (H1 2026 against H1 2025); Korea's exports to the United States in its categories rose 20.0% — a difference of +20.0pp.",
     );
+    // Two compared lines are weighed at the base period's mix, and say so.
+    const two = testDriver([line("us", ["US"], 1_000_000, 1_500_000), line("jp", ["JP"], 1_000_000, 1_000_000), line("korea", [], 1_000_000, 1_000_000)]);
+    const f2 = foldCompany({ driver: two, market: ctxOf({ region: { US: 1.2 } }), fx: FLAT_FX });
+    expect(f2.readsAs!.text).toMatch(/; Korea's exports to those lines' regions in its categories, at its H1 2025 mix, rose 10\.0% — /);
     expect(f.readsAs!.limit).toMatch(/^Covers 50% of H1 2025 revenue\. Exports are Korea-reported shipments, not the company's sales/);
     expect(f.readsAs!.text).not.toMatch(/outperform|beat|strong|weak|good|bad/i);
   });

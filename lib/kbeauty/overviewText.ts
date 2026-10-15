@@ -1,4 +1,4 @@
-import { WORLD_ONLY, andList, mixCell, nowcastCellOf, stop } from "./companiesView";
+import { andList, mixCell, nowcastCellOf, stop } from "./companiesView";
 import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
@@ -497,7 +497,8 @@ export function filingLine(e: CompanyEntry): string {
   if (f.total.krw.growth != null) parts.push(`total revenue KRW ${formatPct(f.total.krw.growth)}`);
   const c = mixCell(e);
   if (c.state === "ok") {
-    parts.push(c.weights === WORLD_ONLY ? `${WORLD_ONLY} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
+    // One compared line has no mix: its comparator names the figure ("World cosmetics exports +26.8%").
+    parts.push(c.oneLine ? `${c.weights} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
     parts.push(`outgrowth ${formatPp(c.outgrowthPp)}`);
   }
   return stop(`${f.name} filed ${f.current.label}${parts.length ? `: ${parts.join("; ")}` : ""}`);

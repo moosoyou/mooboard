@@ -237,8 +237,10 @@ export interface MixCell {
   /** Market growth at mix, fractional. */
   marketGrowth: number | null;
   outgrowthPp: number | null;
-  /** "at H1 2025 mix"; "World cosmetics exports" for a one-line World comparison (`WORLD_ONLY`), which has no mix. */
+  /** "at H1 2025 mix"; for ONE compared line, which has no mix, its comparator (`oneLineMarket`): "World cosmetics exports". */
   weights: string | null;
+  /** One compared line: `weights` names the comparator, and no mix is claimed anywhere. */
+  oneLine: boolean;
   /** Tooltip: the current-weight note, when it applies. */
   title: string;
 }
@@ -272,8 +274,12 @@ export interface NowcastCell {
   head: string;
   count: string;
   value: number;
-  /** "weights 2Q25"; "World cosmetics exports" for a one-line World comparison, which has no mix. */
+  /** "weights 2Q25"; for ONE line, which has no mix, its comparator (`oneLineMarket`): "World cosmetics exports". */
   weights: string;
+  /** What the figure is: "its markets", or for one line its comparator — "World cosmetics exports +38.9%". */
+  market: string;
+  /** One line: `weights` already names the comparator, so a line leading with `market` does not repeat it. */
+  oneLine: boolean;
   /** The quarter reads other lines than the filed comparison (the register on each window): the cell carries an ⓘ, and its tooltip names the lines. */
   linesDiffer: boolean;
   /**
@@ -283,7 +289,7 @@ export interface NowcastCell {
   covers: string | null;
   /** The card's lead below lg: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)". */
   lead: string;
-  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ). */
+  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ); for one line "…: World cosmetics exports +38.9%". */
   line: string;
   /** Tooltip: the lines covered, their weights and each one's market, then the fold's note. */
   title: string;
@@ -336,14 +342,19 @@ export function comparedGrowthLabel(e: CompanyEntry): string {
 }
 
 /**
- * A comparison on ONE line against Korea's total cosmetics exports to the
- * World — the single-line ODMs (Cosmax, Kolmar Korea, C&C, Genic) — has no
- * mix to name: its market figure is World cosmetics exports, and the cells
- * say so instead of "at H1 2025 mix". Cosmecca, with two lines, keeps its mix.
+ * A comparison on ONE line has no mix to name, whatever it is set against:
+ * its market figure is that line's comparator, and the cells name it instead
+ * of "at H1 2025 mix" or "weights 2Q25". Against Korea's total cosmetics
+ * exports to the World — the single-line ODMs (Cosmax, Kolmar Korea, C&C,
+ * Genic) — it is WORLD_ONLY; any other single line reads "exports to China".
+ * Cosmecca, with two lines, keeps its mix. The wording keys on the NUMBER of
+ * lines everywhere (`oneLineMarket`); WORLD_ONLY only names the comparator.
  */
 export const WORLD_ONLY = "World cosmetics exports";
-export function worldOnly(lines: { regions: { key: string }[] }[]): boolean {
-  return lines.length === 1 && lines[0].regions.length === 1 && lines[0].regions[0].key === WORLD;
+export function oneLineMarket(lines: readonly { regions: readonly { key: string; label: string }[] }[]): string | null {
+  if (lines.length !== 1) return null;
+  const r = lines[0].regions;
+  return r.length === 1 && r[0].key === WORLD ? WORLD_ONLY : `exports to ${regionsPhrase([...r])}`;
 }
 
 /** Market growth at mix and outgrowth — only when every term is complete; otherwise a blank cell. */
@@ -351,10 +362,10 @@ export function mixCell(e: CompanyEntry): MixCell {
   const f = e.fold;
   const m = f.mix;
   if (!m || !m.comparedLines || m.marketGrowth == null || m.outgrowthPp == null) {
-    return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" };
+    return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, oneLine: false, title: "" };
   }
-  const weights = worldOnly(f.lines.filter((l) => l.compared)) ? WORLD_ONLY : `at ${f.prior.label} mix`;
-  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights, title: m.currentWeights.note ?? "" };
+  const one = oneLineMarket(f.lines.filter((l) => l.compared));
+  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights: one ?? `at ${f.prior.label} mix`, oneLine: one != null, title: m.currentWeights.note ?? "" };
 }
 
 /**
@@ -368,10 +379,12 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
   const so = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1], n.label);
   const head = `${n.label} · ${so.range}`;
   const period = `${head} (${so.of})`;
-  const weights = worldOnly(n.lines) ? WORLD_ONLY : `weights ${n.base}`;
+  const oneMarket = oneLineMarket(n.lines);
+  const weights = oneMarket ?? `weights ${n.base}`;
+  const market = oneMarket ?? "its markets";
   // A weight is a share of THESE lines' base revenue, never of total revenue: "China 68% of H1 2025" sat on the
   // card beside the line table's "China 10%" (of total revenue) for the same line. One line needs no weight.
-  const one = n.lines.length === 1;
+  const one = oneMarket != null;
   const covered = n.lines.map((l) => `${shortLineLabel(l.label)}${one ? "" : ` ${Math.round(l.weight * 100)}%`} (${formatPct(l.market.growth)})`).join(" · ");
   const coveredHead = one ? "Line covered" : `Lines covered, each weighted by its share of these lines' ${n.base} revenue`;
   const differ = n.linesDiffer
@@ -385,10 +398,12 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
     count: so.of,
     value: n.marketGrowth,
     weights,
+    market,
+    oneLine: one,
     linesDiffer: n.linesDiffer,
     covers,
     lead,
-    line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}${covers ? ` · ${covers}` : ""}`,
+    line: `${lead}: ${market} ${formatPct(n.marketGrowth)}${one ? "" : ` · ${weights}`}${covers ? ` · ${covers}` : ""}`,
     title: `${coveredHead}: ${covered}.${differ}\n${n.note}`,
   };
 }
