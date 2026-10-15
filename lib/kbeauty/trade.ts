@@ -30,7 +30,7 @@ import {
   type Period,
 } from "./tradePeriods";
 import {
-  COUNTRY_TABLE_PARTNERS,
+  COUNTRY_CUBE_PARTNERS,
   NAMED_PARTNERS,
   REGIONS,
   REST_OF_WORLD,
@@ -322,8 +322,9 @@ export interface DestinationInfo {
 }
 
 /**
- * By country: every country a By country market lists (COUNTRY_MARKETS), one
- * series per basis total. A country's month is shown only when it was read
+ * Every country the board reads (COUNTRY_CUBE_PARTNERS: the By country
+ * markets' first), one series per basis total — for the By country tables and
+ * the market map. A country's month is shown only when it was read
  * for every line, like any destination's.
  *
  * KEPT SMALL: values only (the tables read no kilograms), and one set of
@@ -609,7 +610,7 @@ function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "late
 }
 
 function countryCube(idx: Index, periods: Period[]): CountryCube {
-  const countries = COUNTRY_TABLE_PARTNERS.map((iso2) => ({ iso2, name: partnerName(iso2) }));
+  const countries = COUNTRY_CUBE_PARTNERS.map((iso2) => ({ iso2, name: partnerName(iso2) }));
   const basisSet = {} as CountryCube["basisSet"];
   const values: CountryCube["values"] = {};
   const breaks: CountryCube["breaks"] = {};
