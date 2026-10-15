@@ -103,7 +103,7 @@ export function ExportsYtd({ cube, periods, destinations }: { cube: BasisCube; p
         </table>
       </div>
       <p className="mt-2 text-micro text-text-faint">
-        A destination with a month not yet read in the window is left blank, and Rest of world (World minus every named destination) with it. {SMALL_BASE_RULE}
+        Rest of world is World minus every named destination. {SMALL_BASE_RULE}
       </p>
     </section>
   );
