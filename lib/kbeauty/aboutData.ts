@@ -356,7 +356,7 @@ const AMAZON_LEAVES_OUT: string[] = [
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
   `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
   `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
-  "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the live list is below).",
+  "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the listed owners with no slot on any ladder are named below).",
   ...territorySentences(),
   deniedNamesSentence(),
 ];
@@ -540,7 +540,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Read from DART filings, audit reports and IR materials; each record links its source.",
     cadence:
       `Curated, not fetched. Full review ${UNIVERSE_REVIEWED_ON}; ${UNIVERSE_REVERIFIED.reread} rows re-read against primary filings and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on ${UNIVERSE_REVERIFIED.on}` +
-      `${UNIVERSE_CHANGES.map((x) => `; ${x.what} on ${x.on}`).join("")}. ` +
+      `${UNIVERSE_CHANGES.map((x) => `; on ${x.on}, ${x.what}`).join("")}. ` +
       "Every company carries a review-by date. A filing describes a period that has already closed, so a change of control can reach the map after it happens.",
     limits: [
       "Curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",
@@ -649,7 +649,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY).`,
     RECORDS_RULE,
     `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`,
-    `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
+    `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
     "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
   ],
   cadence:

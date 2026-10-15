@@ -130,7 +130,8 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   const limit = COMPANY_SHELF_LIMIT;
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
   if (!read) return { text: null, limit, notes };
-  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the ${SHELF_LADDERS.join(" or ")} ladders in the last 30 days.`, limit, notes };
+  // "On the days read": a floor over the days each ladder was read, as the Reference says of the same fact.
+  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the ${SHELF_LADDERS.join(" or ")} ladders on the days read in the last 30 days.`, limit, notes };
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =

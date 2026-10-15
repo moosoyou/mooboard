@@ -976,6 +976,9 @@ describe("the map's day change carries its session", () => {
     const rows = read("components/kbeauty/UniverseRows.tsx");
     expect(drawer).toMatch(/\{dayChange && <p className="mt-1 text-label text-text-faint">\{dayChange\}<\/p>\}/);
     expect(drawer.match(/changeSession=\{[^}]*sessionBy\.get\([^)]*\)/g)).toHaveLength(2);
+    // A failed quote (zeros, t 0) prints no change, never "0.00%" under the session header.
+    expect(drawer).toContain("const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);");
+    expect(drawer).toContain("const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);");
     expect(rows).toMatch(/title=\{changeSession \? `Day change, \$\{changeSession\} session` : "Day change"\}/);
     expect(rows).toMatch(/\{profile && changeSession && <span className="num block text-micro text-text-faint">day · \{changeSession\}<\/span>\}/);
   });
@@ -985,7 +988,11 @@ describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
     expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-13"]);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
-    for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; ${x.what} on ${x.on}`);
+    // The date first: "…; brand names the board never matches, by rule on 2026-10-07" read as if the rule were dated.
+    for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; on ${x.on}, ${x.what}`);
+    expect(filings.cadence).toContain("; on 2026-10-07, brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches; on 2026-10-13, ");
+    // Boosters' channel was 'minor' on main and is withdrawn to unassessed, not "left" so.
+    expect(UNIVERSE_CHANGES[1].what).toContain("Boosters' (EQQUALBERRY) channel label changed from 'minor' back to unassessed");
     // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
@@ -1030,8 +1037,10 @@ describe("About the data — the audit's wording", () => {
   });
 
   it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {
-    expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read)");
-    expect(text("amazon")).toContain("(the live list is below)");
+    // The exception companyShelf applies: a day the listing was credited to another owner is not counted (`elsewhere`).
+    expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner)");
+    // The pointer names what the list below holds: listed owners with no slot on ANY ladder, not every owner that is not a row.
+    expect(text("amazon")).toContain("(the listed owners with no slot on any ladder are named below)");
     expect(text("amazon")).toContain("the two windows' mean untitled slots a day differ by less than 2.5");
   });
 

@@ -571,9 +571,44 @@ describe("the K-beauty board's text shades", () => {
   });
 
   it("never draws SVG text at reduced opacity: a calendar-year label fades with its line no more", () => {
+    /**
+     * Each JSX opening tag `<name …>`, read to its closing ">" outside braces and quotes: a `[^>]*` stopped at the
+     * first ">", an arrow's "=>" inside an attribute, and missed every attribute after it.
+     */
+    const openingTags = (src: string, name: string) =>
+      [...src.matchAll(new RegExp(`<${name}\\b`, "g"))].map((m) => {
+        let depth = 0;
+        let quote: string | null = null;
+        let i = m.index! + m[0].length;
+        for (; i < src.length; i++) {
+          const c = src[i];
+          if (quote) {
+            if (c === quote && src[i - 1] !== "\\") quote = null;
+          } else if (c === '"' || c === "'" || c === "`") quote = c;
+          else if (c === "{") depth++;
+          else if (c === "}") depth--;
+          else if (c === ">" && depth === 0) break;
+        }
+        return { at: m.index!, end: i + 1, tag: src.slice(m.index!, i + 1) };
+      });
+    const FADED = /\b(?:fillOpacity|opacity)=|\bopacity-\d|opacity:/;
+    // The scanner reads past an arrow inside an attribute.
+    expect(openingTags('<text x={xs.map((v) => v + 1)[0]} opacity={0.5}>', "text")[0].tag).toMatch(FADED);
     for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx"))) {
       const src = fs.readFileSync(path.join(COMPONENTS, f), "utf8");
-      for (const m of src.matchAll(/<text\b[^>]*>/g)) expect(m[0], f).not.toMatch(/\b(?:fillOpacity|opacity)=|\bopacity-\d/);
+      for (const t of openingTags(src, "text")) expect(t.tag, f).not.toMatch(FADED);
+      // Nor through a faded group around it.
+      for (const g of openingTags(src, "g").filter((x) => FADED.test(x.tag) && !x.tag.endsWith("/>"))) {
+        let depth = 1;
+        let i = g.end;
+        const tags = /<g\b|<\/g>/g;
+        tags.lastIndex = i;
+        for (let m = tags.exec(src); m && depth > 0; m = tags.exec(src)) {
+          depth += m[0] === "</g>" ? -1 : 1;
+          i = m.index;
+        }
+        expect(src.slice(g.end, i), `${f}: a faded <g> holds <text>`).not.toMatch(/<text\b/);
+      }
     }
   });
 

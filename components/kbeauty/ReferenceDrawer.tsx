@@ -170,9 +170,12 @@ function Dialog({
   // Chunked, not truncated: the map passed the quote endpoint's 30-symbol
   // ceiling the day it reached 34 listed issuers.
   const quotesQ = useQuotesAll(tickers);
-  const quoteBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, q.changePct])), [quotesQ.data]);
+  // Only a quote that was read: a failed one comes back as zeros (providers.emptyQuote, t 0), and its "0.00%" sat under
+  // the day-change header as if it were a session's change. Unread, the row prints no change.
+  const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);
+  const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);
   // The session each day change belongs to ("8 Oct"), printed with it: a bare % on a Sunday was Thursday's.
-  const sessionBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, quoteSession(q.symbol, q.t)])), [quotesQ.data]);
+  const sessionBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, quoteSession(q.symbol, q.t)])), [readQuotes]);
 
   const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy, quotesQ, tickers, historyLink };
 

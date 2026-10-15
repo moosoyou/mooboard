@@ -51,12 +51,12 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
 /**
  * Changes to the map after the October pass that were not row re-reads, oldest
  * first — the Search header's "last change" is the newest, and the DART entry's
- * cadence lists each. The header stopped at 2026-09-30 while the 7 Oct rules
+ * cadence lists each, its date first ("on 2026-10-07, brand rights by …"). The header stopped at 2026-09-30 while the 7 Oct rules
  * (and the Reference sentences built from them) were already on the board.
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
-  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and brand names the board never matches, by rule" },
-  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' channel left unassessed" },
+  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches" },
+  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' (EQQUALBERRY) channel label changed from 'minor' back to unassessed" },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -264,9 +264,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // "Volume runs through China" had gone stale too: H1 2026 Greater China is
     // a tenth of revenue, below the Americas, while Korea (domestic 39%,
     // duty-free and cross-border 13% — the revenue note) is about half.
+    // "Booked in Korea", not "sold in Korea": cross-border sales go to buyers abroad. "Its", not "the
+    // group's": on the opco's profile "the group" read as the holdco.
     channelNote:
-      "About half of the group's revenue is sold in Korea, duty-free included, through channels this shelf " +
-      "cannot see: its Amazon slots read one part of the business, not the whole of it.",
+      "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
+      "channels this shelf cannot see: its Amazon slots read one part of the business, not the whole of it.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -434,10 +436,13 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // own driver card puts North America (12% of H1 2026 revenue) above China
     // (10%). What the filings show instead: Beauty 49.1% of H1 2026 revenue (the
     // revenue note), Korea 65.9% (the geographic table, duty-free included).
+    // "Beauty", not "cosmetics": from FY2026 the segment also holds Dr.Groot (hair care), Euthymol
+    // (toothpaste, outside the cosmetics basket) and Physiogel — the revenue note's re-map.
     channelNote:
-      "Cosmetics (Beauty) is about half of its revenue, beside household goods and beverages, and about " +
-      "two-thirds of its revenue is sold in Korea, duty-free included: its Amazon slots read a small part " +
-      "of the business, and the shelf is the wrong lens for this ticker.",
+      "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
+      "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
+      "duty-free included: its Amazon slots read a small part of the business, and the shelf is the wrong " +
+      "lens for this ticker.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -1477,10 +1482,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     channelNote:
       "Two different relations, and only one is brand-scoped. Its Mizon distribution rights cover six " +
-      "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which this " +
-      "board reads, so Mizon's slots here are not distribution revenue for 054220. Its 18.90% equity " +
-      "stake is in PFD the company, so it moves with all three PFD brands, though only through " +
-      "equity-method net income rather than revenue.",
+      "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which is an " +
+      "Amazon marketplace this board reads, so any Mizon slot on this board's shelf is not distribution " +
+      "revenue for 054220. Its 18.90% equity stake is in PFD the company, so it moves with all three PFD " +
+      "brands, though only through equity-method net income rather than revenue.",
     source: "https://kind.krx.co.kr",
     revenueNote:
       "Primarily a power-systems and IT company; cosmetics is a diversification, not the business. Acquired " +
@@ -1566,7 +1571,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         note:
           "A MINORITY, NON-CONSOLIDATING stake: PFD is not Vitzrosys's subsidiary and PFD revenue does not " +
           "enter 054220's top line. Vitzrosys separately distributes Mizon in six APAC markets (Indonesia, " +
-          "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which this board reads.",
+          "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which is an Amazon marketplace this board reads.",
       },
     ],
   },
@@ -2854,7 +2859,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — Biodance's slots are Genic's customer's demand, not Genic's revenue.",
+      "ODM — any Biodance slot is Genic's customer's demand, not Genic's revenue.",
     brands: [],
   },
   {
