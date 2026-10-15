@@ -56,7 +56,9 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches" },
-  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' (EQQUALBERRY) channel label changed from 'minor' back to unassessed" },
+  // Boosters' label was 'minor' from its first entry in the map (4996471): "back to unassessed" said it had been unassessed before.
+  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' (EQQUALBERRY) channel label changed from 'minor' to unassessed" },
+  { on: "2026-10-16", what: "Vitzrosys's PFD stake note and the channel notes of Amorepacific Corp, LG H&H, Vitzrosys and Genic reworded, with no label changed" },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [

@@ -986,13 +986,17 @@ describe("the map's day change carries its session", () => {
 
 describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-13"]);
+    // The newest is the day the notes were last reworded (16 Oct), not the day they were cut (13 Oct).
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-13", "2026-10-16"]);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     // The date first: "…; brand names the board never matches, by rule on 2026-10-07" read as if the rule were dated.
     for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; on ${x.on}, ${x.what}`);
     expect(filings.cadence).toContain("; on 2026-10-07, brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches; on 2026-10-13, ");
-    // Boosters' channel was 'minor' on main and is withdrawn to unassessed, not "left" so.
-    expect(UNIVERSE_CHANGES[1].what).toContain("Boosters' (EQQUALBERRY) channel label changed from 'minor' back to unassessed");
+    // Boosters' channel was 'minor' on main and is withdrawn to unassessed, not "left" so — and never "back": it had
+    // never been unassessed.
+    expect(UNIVERSE_CHANGES[1].what).toContain("Boosters' (EQQUALBERRY) channel label changed from 'minor' to unassessed");
+    expect(UNIVERSE_CHANGES.map((x) => x.what).join(" ")).not.toMatch(/\bback to\b/);
+    expect(UNIVERSE_CHANGES[2].what).toBe("Vitzrosys's PFD stake note and the channel notes of Amorepacific Corp, LG H&H, Vitzrosys and Genic reworded, with no label changed");
     // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");

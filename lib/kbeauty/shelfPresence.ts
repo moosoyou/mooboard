@@ -37,6 +37,9 @@ const byMarket = (a: string, b: string) => ORDER.indexOf(a) - ORDER.indexOf(b);
 /** A market's newest observed day on a ladder (history.calendar); "" when it was never read there. */
 const lastRead = (l: LadderHistory, m: string): string => l.history.calendar[m]?.observed.at(-1) ?? "";
 
+/** A market's first observed day on a ladder; "" when it was never read there. */
+const firstRead = (l: LadderHistory, m: string): string => l.history.calendar[m]?.observed[0] ?? "";
+
 /** A ladder's markets read on at least one day, in board order. */
 const readMarkets = (l: LadderHistory): string[] => l.history.markets.filter((m) => lastRead(l, m) !== "").sort(byMarket);
 
@@ -52,6 +55,17 @@ export function readTo(ladders: readonly LadderHistory[]): string {
   let to = "";
   for (const l of ladders) for (const m of l.history.markets) if (lastRead(l, m) > to) to = lastRead(l, m);
   return to;
+}
+
+/**
+ * The oldest OBSERVED day across the ladders, any market: the date the reads
+ * run from. Not a ladder's window start, which can be a day every lane failed
+ * on, as its end can.
+ */
+export function readFrom(ladders: readonly LadderHistory[]): string {
+  let from = "";
+  for (const l of ladders) for (const m of l.history.markets) if (firstRead(l, m) && (!from || firstRead(l, m) < from)) from = firstRead(l, m);
+  return from;
 }
 
 /**
@@ -72,17 +86,21 @@ function lateMarkets(l: LadderHistory): [string, string][] {
  * The days a ladder's clause covers, for the markets it names — `only`, or
  * every market read on it:
  *
- *   "from 26 Jul, JP from 20 Sep" — the ladder's first day, then each market
- *     that joined late with its own (the first day only while a market named
- *     was read from it: "JP from 20 Sep" alone for Innisfree);
+ *   "from 26 Jul, JP from 20 Sep" — the first day a market named was READ,
+ *     then each market that joined late with its own (the later of its
+ *     declared `since` and its first day read; the first only while a market
+ *     named was read from it: "JP from 20 Sep" alone for Innisfree);
  *   "from 20 Sep, FR to 14 Oct, JP to 7 Oct" — a market whose newest read is
  *     older than `to` (the line's "Read to" day) carries its own last day, as
  *     the Amazon entry's rule says;
- *   "20 Sep to 12 Oct" — and when every market named stopped on the same
+ *   "23 Sep to 12 Oct" — and when every market named stopped on the same
  *     earlier day, the clause's range closes there.
  *
- * Japan's Facial skin care and Makeup reads stopped days before the others;
- * "Read to 15 Oct: … Facial skin care (from 20 Sep): JP" said they ran on.
+ * Both ends are days read. Japan's Facial skin care and Makeup reads stopped
+ * days before the others; "Read to 15 Oct: … Facial skin care (from 20 Sep):
+ * JP" said they ran on. And the Makeup ladder's first day collected, 20 Sep,
+ * failed (Japan's reads were short ladders until 23 Sep): "Makeup (20 Sep to
+ * 12 Oct)" counted three days nothing was read.
  */
 function spanText(l: LadderHistory, to: string, only?: readonly string[]): string {
   const named = (only ? [...only] : readMarkets(l)).sort(byMarket);
@@ -94,10 +112,10 @@ function spanText(l: LadderHistory, to: string, only?: readonly string[]): strin
   const day = dayMonthLabel;
   const parts: string[] = [];
   const base = named.filter((m) => !late.has(m));
-  if (base.length || !only) {
+  if (base.length) {
     const ends = base.map(end);
-    const first = day(l.history.window.first);
-    if (base.length && ends.every((e) => e && e === ends[0])) parts.push(`${first} to ${day(ends[0]!)}`);
+    const first = day(opensOn(l, base));
+    if (ends.every((e) => e && e === ends[0])) parts.push(`${first} to ${day(ends[0]!)}`);
     else {
       parts.push(`from ${first}`);
       const stopped = new Map<string, string[]>();
@@ -110,14 +128,26 @@ function spanText(l: LadderHistory, to: string, only?: readonly string[]): strin
   }
   for (const m of named.filter((x) => late.has(x))) {
     const e = end(m);
-    parts.push(e ? `${m} ${day(late.get(m)!)} to ${day(e)}` : `${m} from ${day(late.get(m)!)}`);
+    const from = day(opensOn(l, [m], late.get(m)));
+    parts.push(e ? `${m} ${from} to ${day(e)}` : `${m} from ${from}`);
   }
   return parts.join(", ");
 }
 
 /**
+ * The first day read among `markets` on a ladder — never before `since` (a
+ * late market's declared first day) — or, with none read, the ladder's own
+ * first day.
+ */
+function opensOn(l: LadderHistory, markets: readonly string[], since = ""): string {
+  const firsts = markets.map((m) => firstRead(l, m)).filter((d) => d !== "").sort();
+  const first = firsts[0] ?? l.history.window.first;
+  return since > first ? since : first;
+}
+
+/**
  * "Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, JP to 7
- * Oct; Makeup 20 Sep to 12 Oct" — the ladders read, each with its days (a
+ * Oct; Makeup 23 Sep to 12 Oct" — the ladders read, each with its days read (a
  * market that stopped early carries its own last day); ladders read over the
  * same days are named together.
  */
@@ -127,7 +157,7 @@ export function laddersFrom(ladders: readonly LadderHistory[]): string {
   const from = new Map<string, { first: string; names: string[] }>();
   for (const l of read) {
     const key = spanText(l, to);
-    from.set(key, { first: l.history.window.first, names: [...(from.get(key)?.names ?? []), l.label] });
+    from.set(key, { first: readFrom([l]), names: [...(from.get(key)?.names ?? []), l.label] });
   }
   return [...from.entries()]
     // By first day, then in the order given (Beauty, Facial skin care, Makeup): the sort is stable.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, readTo, type LadderHistory } from "../shelfPresence";
-import { buildHistory } from "../history";
+import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, readFrom, readTo, type LadderHistory } from "../shelfPresence";
+import { buildHistory, calendarDates } from "../history";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { NODES } from "../nodes";
 import type { Company } from "../types";
@@ -132,6 +132,44 @@ describe("a market whose reads stopped early carries its own last day", () => {
     const one = [{ label: "Beauty", history: h }];
     expect(readTo(one)).toBe("2026-10-10");
     expect(presenceLine("apr", one)).toBe("Read to 10 Oct: medicube held an attributed slot on some day — Beauty (from 9 Oct): US.");
+  });
+});
+
+describe("a clause opens on the first day read, not the first day collected", () => {
+  // As live on 16 Oct: the Makeup ladder's first day collected is 20 Sep, but Japan's reads on 20, 21 and 22 Sep
+  // failed (short ladders) and its first read is 23 Sep. "Makeup (20 Sep to 12 Oct): JP" counted three days nothing
+  // was read. Here: Makeup's JP failed 20–22 Sep and was read 23 Sep to 9 Oct; Beauty's JP, which joined on its
+  // declared 20 Sep, failed 20–22 Sep too.
+  const failed = (m: string, days: string[]) => days.map((d) => ({ marketplace: m, captureDate: d, status: "failed" as const, error: "short_ladder" }));
+  const LEADING = ["2026-09-20", "2026-09-21", "2026-09-22"];
+  const makeupCaptures: Record<string, Record<string, ReturnType<typeof cap>>> = { JP: {} };
+  for (const d of calendarDates("2026-09-23", "2026-10-09")) makeupCaptures.JP[d] = cap("JP", d, { 12: L("IN1", "Innisfree tint") }, 0, "beauty/makeup");
+  const MAKEUP_LATE = buildHistory({ node: "beauty/makeup", captures: makeupCaptures, runs: failed("JP", LEADING), attribute, resolve });
+  const beautyCaptures: Record<string, Record<string, ReturnType<typeof cap>>> = { US: {}, JP: {} };
+  for (const d of calendarDates("2026-07-26", TO)) beautyCaptures.US[d] = cap("US", d, { 5: L("MC1", "medicube cream") });
+  for (const d of calendarDates("2026-09-23", TO)) beautyCaptures.JP[d] = cap("JP", d, { 7: L("IN2", "Innisfree serum") });
+  const BEAUTY_LATE = buildHistory({ node: "beauty", captures: beautyCaptures, runs: failed("JP", LEADING), attribute, resolve });
+  const FAILED_FIRST: LadderHistory[] = [
+    { label: "Beauty", history: BEAUTY_LATE },
+    { label: "Makeup", history: MAKEUP_LATE },
+  ];
+
+  it("dates a ladder whose first days collected failed from its first day read", () => {
+    expect(MAKEUP_LATE.window.first).toBe("2026-09-20");
+    expect(readFrom([FAILED_FIRST[1]])).toBe("2026-09-23");
+    expect(presenceLine("amorepacific-holdings", [LADDERS[0], { label: "Makeup", history: MAKEUP_LATE }])).toBe(
+      "Read to 11 Oct: Innisfree held an attributed slot on some day — Makeup (23 Sep to 9 Oct): JP.",
+    );
+  });
+
+  it("dates a late market from the later of its declared day and its first day read", () => {
+    expect(presenceLine("amorepacific-holdings", FAILED_FIRST)).toBe(
+      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP from 23 Sep): JP; Makeup (23 Sep to 9 Oct): JP.",
+    );
+    expect(laddersFrom(FAILED_FIRST)).toBe("Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct");
+    expect(presenceLine("lg-hnh", FAILED_FIRST)).toBe(
+      "Read to 11 Oct (Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any ladder — a floor, not proof of absence.",
+    );
   });
 });
 

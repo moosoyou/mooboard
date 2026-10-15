@@ -15,7 +15,7 @@ import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, nodeShort
 import { andList } from "@/lib/kbeauty/companiesView";
 import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
 import { NODES } from "@/lib/kbeauty/nodes";
-import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readTo, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
+import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import {
   byTier,
@@ -679,10 +679,14 @@ function ShelfCoverage() {
           .map((e) => e.fold.name)
       : [];
   const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
+  // Its days are the days READ, as the absent-owner line's below: a window end can be a day every lane failed on.
+  const beauty = [{ label: "Beauty", history: h }];
+  const [from, to] = [readFrom(beauty), readTo(beauty)];
+  if (!from) return null;
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {dayMonthLabel(h.window.first)} to {dayMonthLabel(h.window.last)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        On the Beauty ladder, {dayMonthLabel(from)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>

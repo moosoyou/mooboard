@@ -366,7 +366,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
-    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows",
+    feeds:
+      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
+      "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read) and the listed owners named below with none",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
@@ -549,7 +551,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     ],
     leavesOut: [
       "A relation that was reported but not disclosed is shown only here, in the Reference, never on the board's face.",
-      `A company whose Amazon channel has not been assessed shows no channel row on its profile (${KBEAUTY_COMPANIES.filter((c) => (c.channelMateriality ?? "unassessed") === "unassessed" && c.confidence !== "unresolved").length} companies).`,
+      `A company whose Amazon channel has not been assessed shows no channel row, and so no shelf line, on its profile (${KBEAUTY_COMPANIES.filter((c) => (c.channelMateriality ?? "unassessed") === "unassessed" && c.confidence !== "unresolved").length} companies).`,
     ],
   },
   {
