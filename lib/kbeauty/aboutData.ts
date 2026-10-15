@@ -2,7 +2,7 @@ import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from ".
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
-import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, WINDOW_OK_DAYS } from "./history";
+import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
 import { COMPANY_SHELF_WINDOW_DAYS } from "./companyShelf";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
@@ -182,6 +182,17 @@ function undisclosedReadThroughs(): string {
   return names.length ? `on ${listJoin(names)}` : "none at present";
 }
 
+/**
+ * The Silicon2 table's step from its last full year to its first quarter, from
+ * the periods (as silicon2Ranking's SILICON2_FIRST_QUARTER and
+ * SILICON2_LAST_YEAR, which the table's header reads).
+ */
+function silicon2Step(): string {
+  const quarter = SILICON2_PERIODS.find((p) => p.includes("Q"))!;
+  const year = SILICON2_PERIODS[SILICON2_PERIODS.indexOf(quarter) - 1];
+  return `The columns are full years to ${year}, then quarters, so a move into ${quarter} sets a quarter's rank against ${year}'s.`;
+}
+
 /** "JP on Beauty from 2026-09-20" — each market that joined a ladder late. */
 function lateMarkets(): string {
   const parts = NODES.flatMap((n) => Object.entries(n.since ?? {}).map(([m, d]) => `${m} on ${n.label.split("·")[0].trim()} from ${d}`));
@@ -307,15 +318,30 @@ export function deniedNamesSentence(): string {
   );
 }
 
+/**
+ * The market-wide turnover rule (history.ts rule 2, `spansTurnover`), stated
+ * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
+ * under the leaves-out heading): what one is and where it is dated, that it
+ * is adjusted for nowhere and withholds nothing by itself while the gates
+ * below still apply, which readings are labelled — spanning it, or including
+ * days within TURNOVER_HORIZON_DAYS after it, pairs of days too — and that no
+ * sale length is inferred; then Japan.
+ */
+export const MARKET_WIDE_TURNOVER_RULE =
+  `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. ` +
+  `Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by ${BARE_TOLERANCE} or more is blank). ` +
+  "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. ` +
+  `JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
+
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
   `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the untitled-slot means differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
   `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
   `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
-    `When at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) turned over that much between the same two reads of the same ladder — a market-wide event, such as Amazon's October Prime sale — the moves are shown as recorded, no run is cut and no change is left out. ` +
-    `JP, on Amazon Japan's own sale calendar, is never counted toward it and is read by its own turnover. A rank move under ${MOVE_THRESHOLD} places is flat.`,
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone, or in JP (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
@@ -331,7 +357,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
     name: "Amazon best-seller ladders",
-    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its cross-check",
+    feeds: "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
@@ -344,13 +370,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       `Amazon Japan often answers the collector with its automated-access check. Those days are gaps, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
+      MARKET_WIDE_TURNOVER_RULE,
     ],
     leavesOut: AMAZON_LEAVES_OUT,
   },
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its cross-check",
+    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its exports-and-shelf rows",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
@@ -465,7 +492,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon ladder, and the other way round.",
       "Ranks only, no values: a move of one place says nothing about how large the change was.",
-      "Movement is derived from consecutive ranks, never copied from the slide's arrows.",
+      `Movement is derived from consecutive ranks, never copied from the slide's arrows. ${silicon2Step()}`,
     ],
     leavesOut: [
       "A brand whose parent is not established keeps its rank but has no owner, ticker or rail, and no company row.",
@@ -622,7 +649,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],
   leavesOut: [
-    `Cross-check rows appear only where both sides are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
+    `Exports and the Amazon shelf, by market: a row appears only where both facts are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a bloc on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change is not compared, so "compared" is the count's denominator; a month with a bloc not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'Charted ${INCUMBENCY_DAYS} days' is blank while a market is too newly collected, and the column is left out when every market is.`,

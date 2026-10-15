@@ -9,10 +9,8 @@ import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { todayIso } from "@/lib/kbeauty/localDate";
 import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "@/lib/kbeauty/aboutData";
 import { useCompanies } from "@/lib/kbeauty/useCompanies";
-import { useShelfHistories, useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
-import { marketEventsLine, SALE_LADDER_KEYS } from "@/lib/kbeauty/historyText";
-import { nodeShortLabel } from "@/lib/kbeauty/companyShelf";
 import {
   byTier,
   companySources,
@@ -594,20 +592,13 @@ function NotCompared({ companyId }: { companyId: string }) {
  * untitled share by rank band, and the listed owners with no attributed slot
  * in the window (a floor, not proof of absence). Read from the Beauty ladder's
  * history (the Shelf tab's own query); nothing while it is not loaded.
- *
- * Also the ONE place the market-wide sale days are named (history.ts rule 2),
- * across every ladder one can be read on — the History view's own queries —
- * and only once all of them are loaded, so the line never names a day on one
- * ladder while another ladder's share of it is still missing.
+ * (Each market-wide turnover is dated on its own card in Shelf · History; the
+ * rule is in the Amazon entry, once.)
  */
 function ShelfCoverage() {
   const q = useShelfHistory(SHELF_NODE);
-  const sales = useShelfHistories(SALE_LADDER_KEYS);
   const h = q.data;
   if (!h || !h.window.dates.length) return null;
-  const saleLine = sales.every((s) => s.data)
-    ? marketEventsLine(SALE_LADDER_KEYS.map((key, i) => ({ label: nodeShortLabel(key), events: sales[i].data?.marketEvents ?? [] })))
-    : null;
   const present = new Set(h.owners.map((o) => o.id));
   const absent = KBEAUTY_COMPANIES.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && !present.has(c.id));
   const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
@@ -623,7 +614,6 @@ function ShelfCoverage() {
           Listed owners with no attributed slot on any observed day, all markets, in the window (a floor, not proof of absence): {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
         </li>
       )}
-      {saleLine && <li>{saleLine}</li>}
     </ul>
   );
 }

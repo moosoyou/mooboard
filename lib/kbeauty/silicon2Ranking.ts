@@ -35,6 +35,15 @@ export const SILICON2_SOURCE = {
 export const SILICON2_PERIODS = ["2022", "2023", "2024", "2025", "1Q2026", "2Q2026"] as const;
 export type Silicon2Period = (typeof SILICON2_PERIODS)[number];
 
+/**
+ * The first quarterly column, and the full year before it. The columns before
+ * it are years, so a move into it sets a quarter's rank against a year's:
+ * derived like any other move, and said so where the table and its source
+ * note are read.
+ */
+export const SILICON2_FIRST_QUARTER = SILICON2_PERIODS.find((p) => p.includes("Q"))!;
+export const SILICON2_LAST_YEAR = SILICON2_PERIODS[SILICON2_PERIODS.indexOf(SILICON2_FIRST_QUARTER) - 1];
+
 /** rank (1-10) → brand, per period. Brand strings match `universe.ts` canonical
  *  names so the bridge can resolve each to its parent company. */
 export const SILICON2_TOP10: Record<Silicon2Period, string[]> = {

@@ -8,7 +8,12 @@ import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, isTradable, ownerEstablished } from "@/lib/kbeauty/signal";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { BrandName, CompanyName } from "./ReferenceLinks";
+import { nodeByKey } from "@/lib/kbeauty/nodes";
+import { SHELF_NODE } from "@/lib/kbeauty/overview";
+import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
+import { poolablePair } from "@/lib/kbeauty/shelfLede";
+import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Charting SKUs — pick a brand, see its products.
@@ -25,8 +30,17 @@ import { BrandName, CompanyName } from "./ReferenceLinks";
  *
  * FACTS ONLY: a market whose capture was rejected is left out of the chips and
  * the groups; a brand's view leaves out the markets it does not chart in; a
- * brand whose owner is not established shows no owner, chip or ticker.
+ * brand whose owner is not established shows no owner, chip or ticker. A
+ * market on its own pair of days — not the header pair the lede reads —
+ * carries that pair on its chip and its group ("FR 8 Oct → 12 Oct"), so its
+ * moves are dated, as in Movement; one with no usable prior, its newest date
+ * when that is older. When its own pair spans a market-wide turnover, or
+ * includes days within 5 weeks after one, its moves are read as recorded and
+ * one line says so (as in Movement).
  */
+
+/** The ladder the ladders route reads (the root node), by its board name. */
+const LADDER_LABEL = nodeByKey(SHELF_NODE)?.label ?? "Beauty · Top 100";
 
 /**
  * Rank band as a NEUTRAL ramp — prominent = high rank.
@@ -60,14 +74,35 @@ export function ShelfGallery({
 }) {
   const [brand, setBrand] = useState<string | null>(null);
   const idx = useMemo(() => buildIndex(KBEAUTY_COMPANIES), []);
+  const events = useMarketEvents(SHELF_NODE).data;
+  const pair = useMemo(() => poolablePair(captures, priors), [captures, priors]);
 
   const perMarket = useMemo(
     () => {
-      const saleDay = marketWideTurnover(captures, priors);
+      // A turnover across the Western markets is a sale, not a reshuffle — on a lagging market's own pair too, from the recorded events.
+      const saleDay = marketWideTurnover(captures, priors, events);
       return Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) }).diff]));
     },
-    [captures, priors],
+    [captures, priors, events],
   );
+  /**
+   * A market's own dates, where they are not the header pair's: "8 Oct → 12 Oct"
+   * for a market whose moves are read on its own pair; with no usable prior, its
+   * newest date when that is older than the newest; null on the header pair.
+   * `short` drops a month both days share ("8 → 12 Oct"), for a chip under
+   * 360 px, where the full pair and the count ran past the column.
+   */
+  const ownDates = (m: string): { full: string; short: string } | null => {
+    const a = priors?.[m]?.date;
+    const b = captures[m]?.date;
+    if (!b) return null;
+    if (a && !perMarket[m].baseline) {
+      if (pair.pooled.includes(m)) return null;
+      const full = `${dayMonthLabel(a)} → ${dayMonthLabel(b)}`;
+      return { full, short: a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))} → ${dayMonthLabel(b)}` : full };
+    }
+    return pair.latestDate && b !== pair.latestDate ? { full: dayMonthLabel(b), short: dayMonthLabel(b) } : null;
+  };
   // A rejected capture is left out of the chips and the groups.
   const markets = useMemo(() => Object.keys(captures).filter((m) => !perMarket[m].rejected), [captures, perMarket]);
   const [picked, setMarket] = useState<string>(markets[0]);
@@ -124,8 +159,9 @@ export function ShelfGallery({
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail ───────────────────────────────────────────────────── */}
       {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
-          and clipping them by 61px. Narrower rail on small screens. */}
-      <aside className="flex w-36 shrink-0 flex-col border-r border-border sm:w-56">
+          and clipping them by 61px. Narrower rail on small screens, and
+          narrower again under 360px, where a row's brand was cut to two letters. */}
+      <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
         <div className="shrink-0 border-b border-border px-3 py-2">
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands charting
@@ -196,7 +232,8 @@ export function ShelfGallery({
               {brand ? `${brand} · charting SKUs` : "K-beauty SKUs in the Amazon Top 100"}
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
-              Beauty &amp; Personal Care{!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
+              {LADDER_LABEL}
+              {!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
             </span>
           </div>
 
@@ -237,17 +274,38 @@ export function ShelfGallery({
                   type="button"
                   onClick={() => setMarket(m)}
                   aria-current={m === market ? "true" : undefined}
-                  className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${
+                  className={`whitespace-nowrap rounded border px-2 py-0.5 text-label uppercase tracking-wider ${
                     m === market
                       ? "border-accent-2/50 bg-panel-2 text-text"
                       : "border-border text-text-faint hover:text-text-dim"
                   }`}
                 >
-                  {m} · {perMarket[m].rows.filter((r) => r.brand).length}
+                  {m}
+                  {ownDates(m) && (
+                    <span className="num normal-case tracking-normal">
+                      {" "}
+                      <span className="max-[359px]:hidden">{ownDates(m)!.full}</span>
+                      <span className="hidden max-[359px]:inline">{ownDates(m)!.short}</span>
+                    </span>
+                  )}{" "}
+                  · {perMarket[m].rows.filter((r) => r.brand).length}
                 </button>
               ))}
             </div>
           )}
+
+          {/* A market on its own pair of days whose pair spans a market-wide turnover, or includes days within 5 weeks after one: one line, as in Movement. */}
+          {(brand ? shown.map((g) => g.market) : [market]).map((m) => {
+            const own = captures[m] && priors?.[m] && !pair.pooled.includes(m) && !perMarket[m].baseline ? ownPairTurnover(m, captures, priors, events) : null;
+            return own ? (
+              <p key={m} className="mt-1 text-label text-text-dim">
+                <span className="num">
+                  {m} {dayMonthLabel(priors![m].date)} → {dayMonthLabel(captures[m].date)}
+                </span>
+                : <TurnoverTerm text={own} />.
+              </p>
+            ) : null;
+          })}
 
           {(() => {
             // Generated from the ladder's own coverage (shelf.floorLine): one market's, or each charted market's.
@@ -264,6 +322,7 @@ export function ShelfGallery({
                 <h3 className="sticky top-0 z-[1] flex items-baseline gap-2 border-y border-border bg-panel-2 px-4 py-1">
                   <span className="text-label font-semibold uppercase tracking-wider text-text-dim">
                     {group.market}
+                    {ownDates(group.market) && <span className="num font-normal normal-case tracking-normal"> · {ownDates(group.market)!.full}</span>}
                   </span>
                   <span className="num text-label text-text-faint">
                     {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
@@ -327,10 +386,10 @@ export function ShelfGallery({
                             src={row.image}
                             alt=""
                             loading="lazy"
-                            className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 sm:h-14 sm:w-14"
+                            className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 max-[359px]:hidden sm:h-14 sm:w-14"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint sm:h-14 sm:w-14">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint max-[359px]:hidden sm:h-14 sm:w-14">
                             no image
                           </span>
                         )}
@@ -346,7 +405,7 @@ export function ShelfGallery({
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               title={`Open on ${MARKET_LABEL[group.market] ?? group.market}`}
-                              className="line-clamp-2 text-xs leading-snug text-text underline-offset-2 hover:text-accent-2 hover:underline"
+                              className="line-clamp-2 break-words text-xs leading-snug text-text underline-offset-2 hover:text-accent-2 hover:underline"
                             >
                               {row.title}
                               <span aria-hidden className="ml-1 text-meta text-text-faint">
@@ -354,7 +413,7 @@ export function ShelfGallery({
                               </span>
                             </a>
                           ) : (
-                            <p className="line-clamp-2 text-xs leading-snug text-text">
+                            <p className="line-clamp-2 break-words text-xs leading-snug text-text">
                               {row.title}
                             </p>
                           )}

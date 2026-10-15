@@ -1,4 +1,4 @@
-import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, type ShelfHistory } from "./history";
+import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { NODES, nodeByKey } from "./nodes";
@@ -102,6 +102,8 @@ export interface LaneRead {
   meanSlots: number | null;
   prior: { from: string; to: string; days: number; share: number | null; meanSlots: number | null } | null;
   change: LaneChange;
+  /** The market-wide turnovers the change's label names, from the start of the 30 days before to the end of the window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
+  turnovers: TurnoverLabel;
   listings: number;
   durable: number;
   transient: number;
@@ -282,6 +284,7 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
     meanSlots,
     prior: change.why === "not_collected" ? null : prior,
     change,
+    turnovers: spansTurnover([{ from, to: newest }, { from: priorFrom, to: priorTo }], h.marketEvents, market),
     listings: listings.length,
     durable: listings.filter((x) => x.residency >= DURABLE_RESIDENCY && x.m.ranks[last] != null).length,
     transient: listings.filter((x) => x.residency <= TRANSIENT_RESIDENCY).length,

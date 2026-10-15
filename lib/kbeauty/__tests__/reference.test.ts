@@ -24,7 +24,7 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
@@ -41,6 +41,7 @@ import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } f
 import { CENSUS_NOTICE, IMPORT_SCOPE_EXCLUDES } from "../importRules";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
+import { TURNOVER_HORIZON_DAYS } from "../history";
 import type { Company } from "../types";
 
 const TODAY = "2026-10-02";
@@ -321,9 +322,19 @@ describe("the drawer's wiring", () => {
     expect(lr).toMatch(/link\.onClick\(e\);\s*if \(e\.defaultPrevented\) onLeave\(\);/);
   });
 
-  it("opens from a name — or a section's \"How this is counted\" link — with a real button that does not also fire the row's click", () => {
-    expect(links.match(/<button\s+type="button"/g)).toHaveLength(3);
-    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(3);
+  it("opens from a name — or a section's \"How this is counted\" link, or the words \"market-wide turnover\" — with a real button that does not also fire the row's click", () => {
+    expect(links.match(/<button\s+type="button"/g)).toHaveLength(4);
+    expect(links.match(/e\.stopPropagation\(\);\s*api\.open(Company|Brand|About)\(/g)).toHaveLength(4);
+    expect(links).toMatch(/text\.split\(\/\(market-wide turnovers\?\)\/\)[\s\S]*api\.openAbout\("amazon"\)/);
+  });
+
+  it("prints every turnover label through TurnoverTerm, so its words open the rule wherever they are read", () => {
+    for (const f of ["OverviewPanel.tsx", "CompanyShelf.tsx", "ShelfConcentration.tsx", "ShelfHistoryPanel.tsx", "ShelfPanel.tsx", "RankArrows.tsx"]) {
+      const src = read(`components/kbeauty/${f}`);
+      expect(src, f).toMatch(/<TurnoverTerm text=\{/);
+      // Printed bare as a child (not a prop, not inside a tooltip's template): none.
+      expect(src, f).not.toMatch(/(?<![$=])\{(turnover|ownTurnover|t)\}/);
+    }
   });
 
   it("links every Release 2 section to its definitions in About the data", () => {
@@ -377,6 +388,30 @@ describe("About the data", () => {
     expect(amazon.cadence).toContain("a copy up to an hour older may be shown while it refreshes");
     expect(SHELF_HISTORY_WINDOW_DAYS).toBe(HISTORY_WINDOW_DAYS);
     expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
+  });
+
+  it("states the market-wide turnover rule once, among the Limits: what one is, that it adjusts and withholds nothing by itself while the gates still apply, which readings are labelled, and the limit of a label by date", () => {
+    const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
+    expect(everywhere.filter((t) => t === MARKET_WIDE_TURNOVER_RULE)).toHaveLength(1);
+    // Not under "What the board leaves out": the rule leaves nothing out, and its "gates below" are that list.
+    const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
+    expect(amazon.limits).toContain(MARKET_WIDE_TURNOVER_RULE);
+    expect(amazon.leavesOut).not.toContain(MARKET_WIDE_TURNOVER_RULE);
+    expect(amazon.leavesOut[0]).toMatch(/the untitled-slot means differ by less than 2\.5; otherwise the cell is blank/);
+    expect(MARKET_WIDE_TURNOVER_RULE).toBe(
+      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. " +
+        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by 2.5 or more is blank). " +
+        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. " +
+        "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
+    );
+    // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
+    expect(TURNOVER_HORIZON_DAYS).toBe(35);
+    expect(amazon.leavesOut.join(" ")).toMatch(/in one or two markets alone, or in JP \(a reshuffled node, or days not read in between\), the ladder is shown but its movement \(up, down, new, dropped\) is not compared/);
+    // The rule is the only place it is stated: no second wording, and no sale named by its brand.
+    const all = everywhere.join(" ");
+    expect(all.split("market-wide").length - 1).toBe(MARKET_WIDE_TURNOVER_RULE.split("market-wide").length - 1);
+    expect(all).not.toMatch(/Prime|sale day|market-wide event/);
   });
 
   it("states the exports schedule as the cron has it, and carries the Exports tab's own guardrails", () => {
@@ -640,8 +675,9 @@ describe("About the data", () => {
     const feeds = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!.feeds;
     expect(feeds("revenue")).toBe("Companies; the Overview's Companies tile");
     expect(feeds("yahoo")).toMatch(/^Companies .*USD\/KRW for every company figure.*the Overview's Stocks and Companies tiles/);
-    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its cross-check/);
-    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its cross-check/);
+    expect(feeds("customs")).toMatch(/Companies .*the Overview's Exports and Companies tiles and its exports-and-shelf rows/);
+    expect(feeds("amazon")).toMatch(/the Overview's Shelf and Brands tiles and its exports-and-shelf rows/);
+    for (const s of ABOUT_THE_DATA) expect(s.feeds, s.id).not.toMatch(/cross-check/);
   });
 
   /** The Companies tab's revenue dataset, restated from companyDrivers.ts: each fact pinned to the records. */
@@ -755,11 +791,30 @@ describe("About the data", () => {
     const s2 = ABOUT_THE_DATA.find((s) => s.id === "silicon2")!;
     expect(s2.limits.join(" ")).toMatch(/not an Amazon rank and not market share/);
     expect(s2.measures).toMatch(/21 brands, 2022 to 2Q2026/);
+    // The step from the last full year to the first quarter is a move like any other, and said to be one.
+    expect(s2.limits.join(" ")).toContain("The columns are full years to 2025, then quarters, so a move into 1Q2026 sets a quarter's rank against 2025's.");
   });
 
   it("makes no composite score and no forecast", () => {
     const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
+  });
+});
+
+// ─── Exports and the Amazon shelf, by market (round 2, R1) ──────────────────
+
+import * as overviewTextModule from "../overviewText";
+
+describe("About the data — the exports-and-shelf rows carry no verdict", () => {
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
+
+  it("drops the removed agree/diverge verdict everywhere: no rule text, no export", () => {
+    // ("agree" stays in the customs entry, about MFDS's published totals: a statement of fact, not the verdict.)
+    expect(everywhere.join(" ")).not.toMatch(/"agree"|"diverge"|\bdiverge|directions agree|cross-check/i);
+    expect(Object.keys(overviewTextModule)).not.toContain("AGREEMENT_RULE");
+    expect(Object.keys(overviewTextModule)).not.toContain("crossReadText");
+    const sig = ABOUT_THE_DATA.find((s) => s.id === "signals")!.leavesOut.join(" ");
+    expect(sig).toContain("Exports and the Amazon shelf, by market: a row appears only where both facts are complete");
   });
 });
 
