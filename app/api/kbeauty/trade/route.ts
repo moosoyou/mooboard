@@ -5,6 +5,7 @@ import { DEFAULT_WINDOW_MONTHS, MAX_WINDOW_MONTHS, buildTradePayload, type Trade
 import { addMonths, expectedLatest } from "@/lib/kbeauty/tradePeriods";
 import { tradeServerTiming } from "@/lib/kbeauty/serverTiming";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
+import { READ_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { readTradeCellsPooled, readTradeRuns, readTradeVintages, type PooledReadStats } from "@/lib/kbeauty/tradeStore.supabase";
 import { cellsAsOf } from "@/lib/kbeauty/companyFold";
 import { cycleWindow, releaseCycleState, runDay } from "@/lib/kbeauty/tradeCycle";
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest) {
   let cells;
   let log: RunLog;
   try {
-    [cells, log] = await Promise.all([readTradeCellsPooled({ since }, stats), readRunLog()]);
+    [cells, log] = await Promise.all([readTradeCellsPooled({ since, partners: [WORLD, ...READ_PARTNERS] }, stats), readRunLog()]);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (NOT_PROVISIONED.test(message)) {

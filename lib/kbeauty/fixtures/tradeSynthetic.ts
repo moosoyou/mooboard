@@ -1,6 +1,6 @@
 import { ALL_TRADE_CODES, DEVICE_LINE, lineExists } from "../tradeCodes";
 import { addMonths, periodMonth, periodRange, periodYear, type Period } from "../tradePeriods";
-import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
+import { READ_PARTNERS, WORLD } from "../tradeRegions";
 import type { TradeCell, TradeRunRow } from "../tradeTypes";
 
 /**
@@ -149,7 +149,7 @@ export function syntheticTradeCells(o: SyntheticOptions): TradeCell[] {
         if (hs10 === "3307909000" && period < MASK_SPLIT) v += cellValue(p, "3307904000", period, start);
         return Math.round(v);
       };
-      for (const partner of [...NAMED_PARTNERS, "ROW"]) {
+      for (const partner of [...READ_PARTNERS, "ROW"]) {
         const value = partnerValue(partner);
         const qty = Math.round(value / unitPrice(hs10));
         const rev = [SYNTHETIC_REVISION, SYNTHETIC_SMALL_REVISION].find((r) => partner === r.partner && hs10 === r.hs10 && period === (r === SYNTHETIC_REVISION ? revisedAt : smallAt));

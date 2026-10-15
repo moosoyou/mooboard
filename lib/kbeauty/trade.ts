@@ -30,6 +30,9 @@ import {
   type Period,
 } from "./tradePeriods";
 import {
+  EUROPE_HUBS,
+  EUROPE_HUB_NOTE,
+  EUROPE_OUTSIDE_EU,
   NAMED_PARTNERS,
   REGIONS,
   REST_OF_WORLD,
@@ -320,6 +323,36 @@ export interface DestinationInfo {
   members: { iso2: string; name: string }[];
 }
 
+/**
+ * Europe by country: each EU-27 member and each European market outside the
+ * bloc, one series per basis total. A country's month is shown only when it
+ * was read for every line, like any destination's.
+ *
+ * KEPT SMALL: values only (the table reads no kilograms), and one set of
+ * series per distinct code list — All cosmetics and the MFDS basis count the
+ * same 33 lines, so they share one. `europeSeries` rebuilds a CellSeries.
+ */
+export interface EuropeCube {
+  /** EU-27 members in region order, then the markets outside the bloc. */
+  countries: { iso2: string; name: string; eu: boolean; hub: boolean }[];
+  hubNote: string;
+  /** Which code list each basis's total counts. */
+  basisSet: Record<BasisKey, string>;
+  /** values[set][iso2], aligned to `periods`. */
+  values: Record<string, Record<string, (number | null)[]>>;
+  /** Definition breaks of each set's code list. */
+  breaks: Record<string, Period[]>;
+}
+
+/** One country's basis total as a CellSeries (no weights). */
+export function europeSeries(e: EuropeCube, basis: BasisKey, iso2: string): CellSeries {
+  const set = e.basisSet[basis];
+  const value = e.values[set]?.[iso2] ?? [];
+  const s: CellSeries = { value, kg: value.map(() => null) };
+  if (e.breaks[set]?.length) s.breaks = e.breaks[set];
+  return s;
+}
+
 export interface TradePayload {
   source: "banked" | "fixture";
   /** Non-null ONLY for the synthetic fixture — the UI must show it as a banner. */
@@ -328,6 +361,7 @@ export interface TradePayload {
   periods: Period[];
   bases: Record<BasisKey, BasisCube>;
   devices: DeviceCube;
+  europe: EuropeCube;
   destinations: DestinationInfo[];
   /** The headline tiles per basis (World total), pre-computed for the first paint. */
   tiles: Record<BasisKey, Tiles | null>;
@@ -578,6 +612,30 @@ function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "late
   return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
 }
 
+function europeCube(idx: Index, periods: Period[]): EuropeCube {
+  const eu = REGIONS.find((r) => r.key === "EU27")!.members;
+  const countries = [
+    ...eu.map((m) => ({ iso2: m.iso2, name: m.name, eu: true, hub: EUROPE_HUBS.includes(m.iso2) })),
+    ...EUROPE_OUTSIDE_EU.map((m) => ({ iso2: m.iso2, name: m.name, eu: false, hub: false })),
+  ];
+  const basisSet = {} as EuropeCube["basisSet"];
+  const values: EuropeCube["values"] = {};
+  const breaks: EuropeCube["breaks"] = {};
+  for (const b of BASIS_KEYS) {
+    const codes = BASES[b].buckets.flatMap((x) => x.codes);
+    const set = [...codes].sort().join(",") === [...BASES.all.buckets.flatMap((x) => x.codes)].sort().join(",") ? "all" : b;
+    basisSet[b] = set;
+    if (values[set]) continue;
+    values[set] = {};
+    for (const c of countries) {
+      const s = destinationSeries(idx, periods, codes, () => [c.iso2]);
+      values[set][c.iso2] = s.value;
+      breaks[set] = s.breaks ?? [];
+    }
+  }
+  return { countries, hubNote: EUROPE_HUB_NOTE, basisSet, values, breaks };
+}
+
 /**
  * THE BOARD MONTH: the newest month in which World AND every named partner is
  * read for every cosmetics line and the device line. It is the one "latest
@@ -680,6 +738,7 @@ export function buildTradePayload(input: BuildInput): TradePayload {
     periods,
     bases,
     devices: deviceCube(idx, periods, m),
+    europe: europeCube(idx, periods),
     destinations: [
       { key: "WORLD", label: WORLD_SERIES.label, members: [] },
       ...REGIONS.map((r) => ({ key: r.key, label: r.label, note: r.note, members: r.members.map((m) => ({ iso2: m.iso2, name: m.name })) })),

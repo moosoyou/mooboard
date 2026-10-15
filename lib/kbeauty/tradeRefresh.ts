@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ALL_TRADE_CODES, LONG_RUN_FROM } from "./tradeCodes";
-import { NAMED_PARTNERS, WORLD } from "./tradeRegions";
+import { READ_PARTNERS, WORLD } from "./tradeRegions";
 import { addMonths, expectedLatest, kstDate, monthLabel, type Period } from "./tradePeriods";
 import { KCS_API, TradeApiError, fetchTrade, type TradeErrorKind } from "./tradeSource";
 import { bankAnswer, cellKey, planQueries, queryKey, showsMonth, type LatestMap, type ObsRow, type PlannedQuery } from "./tradePlan";
@@ -269,7 +269,7 @@ export async function runTradeRefresh(o: RefreshOptions): Promise<RefreshSummary
     from = addMonths(target, -12);
   }
 
-  const partners = o.partners?.length ? o.partners : [WORLD, ...NAMED_PARTNERS];
+  const partners = o.partners?.length ? o.partners : [WORLD, ...READ_PARTNERS];
   const latest: LatestMap = new Map();
   try {
     for (const c of await o.store.readCells({ since: from, until: top, partners })) {
