@@ -234,8 +234,9 @@ export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): st
 export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
 
 /**
- * Countries read for the By country tables and NOTHING else: they are in no
- * region, so they stay inside Rest of world (World minus the regions'
+ * Countries read one by one for By country, the market map and the Overview
+ * lines drawn from them, NOTHING else: in no region, so they stay inside Rest
+ * of world (World minus the regions'
  * members) exactly as before they were read, and they never hold the board
  * month (`boardMonth` waits only for the regions' members). Switzerland,
  * Norway, Türkiye, New Zealand, India and Mongolia were first read on
