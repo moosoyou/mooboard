@@ -21,6 +21,26 @@ import type { SeriesKey } from "./tradeRegions";
 /** An index this far from 1 either way is set in bold: half again or a third less. */
 export const MIX_LEAN = 1.5;
 
+/**
+ * The cell's tint: one neutral ramp, the text colour at an opacity that grows
+ * with log2 of the lean above 1, capped at 3× (0.32); clear at or below 1.
+ */
+export function mixTint(index: number): number {
+  return index > 1 ? Math.min(1, Math.log2(index) / Math.log2(3)) * 0.32 : 0;
+}
+
+/** The darkest tint dim text clears 4.5:1 on (light 4.6:1; about 1.6×). */
+export const MIX_DIM_MAX_TINT = 0.14;
+
+/**
+ * The shade of a cell's secondary line (its share and its arrow), which sits
+ * on the cell's own tint: faint clears 4.5:1 only on a clear cell, dim up to
+ * MIX_DIM_MAX_TINT, and a darker tint takes the text shade (signal.test.ts).
+ */
+export function mixSubTone(tint: number): "text-text-faint" | "text-text-dim" | "text-text" {
+  return tint === 0 ? "text-text-faint" : tint <= MIX_DIM_MAX_TINT ? "text-text-dim" : "text-text";
+}
+
 export interface MixCell {
   bucket: BucketKey;
   /** Share of the destination's own total; null if not complete. */

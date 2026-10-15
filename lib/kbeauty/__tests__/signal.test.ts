@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { EXPRESSION_CHIP, MOVEMENT_TONE, isTradable, markTone, moveText, movementText, railShadow, READ_COVERAGE_WARN, TICKER_CHIP, UNREAD_HATCH } from "../signal";
 import { FLAT_YOY } from "../trade";
+import { MIX_DIM_MAX_TINT, MIX_LEAN, mixSubTone, mixTint } from "../tradeMix";
 import type { Expression } from "../types";
 
 const STATES: Expression[] = ["direct", "diluted", "ipo_pending", "none_private", "unresolved"];
@@ -535,5 +536,41 @@ describe("the K-beauty board's text shades", () => {
     expect(MOVEMENT_TONE.down).toMatchObject({ text: "text-down", fill: "fill-down-mark", swatch: "bg-down-mark", tint: "bg-down-mark/[0.14]" });
     const arrows = fs.readFileSync(path.join(COMPONENTS, "RankArrows.tsx"), "utf8");
     expect(arrows).not.toMatch(/"var\(--(up|down)\)"/);
+  });
+
+  // The views that came after the shades (Exports' chapters, What each market buys, the market map, the board's 404).
+  it("writes a mix cell's share and arrow in a shade that clears 4.5:1 on the cell's own tint, and its index in dim below the lean", () => {
+    for (const [theme, kbBlock] of [[light, kbLight], [dark, kb]] as const) {
+      const shade = { "text-text-faint": tok(kbBlock, "text-faint"), "text-text-dim": tok(theme, "text-dim"), "text-text": tok(theme, "text") };
+      for (let i = 0.3; i <= 6; i += 0.005) {
+        const a = mixTint(i);
+        const under = blend(tok(theme, "text"), tok(theme, "panel"), a);
+        expect(ratio(shade[mixSubTone(a)], under), `${i.toFixed(3)}×`).toBeGreaterThanOrEqual(4.5);
+        // Under the lean the index itself is dim (bold text from it on).
+        if (i < MIX_LEAN) expect(ratio(tok(theme, "text-dim"), under), `${i.toFixed(3)}× index`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    // Why faint stops at a clear cell: on a 0.05 tint light faint is already under 4.5:1.
+    expect(ratio(tok(kbLight, "text-faint"), blend(tok(light, "text"), tok(light, "panel"), 0.05))).toBeLessThan(4.5);
+    expect(MIX_DIM_MAX_TINT).toBe(0.14);
+    const mix = fs.readFileSync(path.join(COMPONENTS, "ExportsMix.tsx"), "utf8");
+    const cell = mix.slice(mix.indexOf("function Cell("));
+    expect(cell).toContain("const sub = mixSubTone(a);");
+    expect(cell).not.toContain("text-text-faint");
+  });
+
+  it("writes an Exports chapter's question in dim on its panel-2/60 header, and draws the market map's trails in the faint mark shade", () => {
+    const p2 = blend(tok(light, "panel-2"), tok(light, "panel"), 0.6);
+    expect(ratio(tok(kbLight, "text-faint"), p2)).toBeLessThan(4.5);
+    expect(ratio(tok(light, "text-dim"), p2)).toBeGreaterThanOrEqual(4.5);
+    const panel = fs.readFileSync(path.join(COMPONENTS, "ExportsPanel.tsx"), "utf8");
+    expect(panel).toMatch(/bg-panel-2\/60 px-4 pb-1\.5 pt-3">[\s\S]{0,300}<p className="text-label text-text-dim">\{question\}<\/p>/);
+    const map = fs.readFileSync(path.join(COMPONENTS, "ExportsMarketMap.tsx"), "utf8");
+    expect(map).toContain('className={strong ? "stroke-text" : "stroke-faint-mark"}');
+    expect(map).toContain('className={strong ? "fill-text" : "fill-faint-mark"}');
+  });
+
+  it("gives the board's 404 the board's shades", () => {
+    expect(fs.readFileSync(path.join(COMPONENTS, "KBeautyNotFound.tsx"), "utf8")).toMatch(/<main data-board="kbeauty" className="[^"]*bg-bg[^"]*">/);
   });
 });
