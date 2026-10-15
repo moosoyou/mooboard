@@ -43,7 +43,7 @@ export const BLOCK_SLOTS: SeriesKey[] = [...REGION_KEYS, "ROW"];
 /**
  * The slots as one string, stored with a remembered count (overview.ts
  * OverviewSnapshot.breadth.k): two counts are compared only over the same
- * slots, so a destination joining (Australia, 2026-10-15) — which also moves
+ * slots, so a destination joining (Australia, 2026-10-16) — which also moves
  * Rest of world — never reads as a change in how many rose.
  */
 export const BLOCK_SLOTS_KEY = BLOCK_SLOTS.join(",");

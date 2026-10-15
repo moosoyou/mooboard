@@ -442,7 +442,7 @@ describe("declared histories: corrections present as overrides", () => {
     const parent = AP.views.find((v) => v.basis === "parent_separate")!;
     expect(parent.chip).toBe("Parent-company revenue by region · basis not stated in the filing");
     expect(parent.chip).not.toMatch(/shipment/i);
-    // Australia is never claimed for Asia — not even once it is a destination of its own (2026-10-15).
+    // Australia is never claimed for Asia — not even once it is a destination of its own (2026-10-16).
     const asia = byId(AP, "amorepacific.dart.asia").comparator;
     expect(asia.link !== "none" && asia.outside).toMatch(/not stated/);
     for (const id of ["amorepacific.dart.asia", "amorepacific.parent.asia", "amorepacific.dart.other", "amorepacific.parent.other"]) {

@@ -52,10 +52,12 @@ export interface Region {
    * the month it came out in). Its earliest figure for every month older than
    * that release's own month is that release, not the one the other
    * destinations' history was read from (trade.ts EARLIEST_RELEASE_HELD).
-   * `day` is `on` as an ISO KST day: before it the region was not on the
-   * board, and its countries were inside Rest of world (`regionsOn`).
+   * `named` is the first KST day the board showed it as a destination of its
+   * own — the day the change went live, which can be later than the read:
+   * before it the region was not on the board, and its countries were inside
+   * Rest of world (`regionsOn`).
    */
-  firstRead?: { on: string; day: string; release: Period };
+  firstRead?: { on: string; release: Period; named: string };
 }
 
 export const WORLD = "WORLD";
@@ -123,11 +125,13 @@ export const REGIONS: Region[] = [
     ],
   },
   { key: "UK", label: "United Kingdom", members: [{ iso2: "GB", name: "United Kingdom" }] },
-  // Named on 2026-10-15, read from Jan 2002 that day (kb_trade_run backfills
-  // of 15 Oct 2026, every cosmetics line and the device line for every month
-  // World has): held fixed across all history like every region, so Rest of
-  // world leaves it out in every month and no composition break is declared.
-  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", day: "2026-10-15", release: "2026-10" } },
+  // Read from Jan 2002 on 15 Oct 2026 (kb_trade_run backfills of that day,
+  // every cosmetics line and the device line for every month World has) and
+  // on the board from 16 Oct 2026, the day it went live (15 Oct's board still
+  // held it inside Rest of world): held fixed across all history like every
+  // region, so Rest of world leaves it out in every month and no composition
+  // break is declared. `named` must be the KST day this change is deployed.
+  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", release: "2026-10", named: "2026-10-16" } },
   {
     key: "ME",
     label: "Middle East",
@@ -174,14 +178,15 @@ export const SERIES_KEYS: SeriesKey[] = ["WORLD", ...REGION_KEYS, "ROW"];
 
 /**
  * The regions on the board at the end of KST day `day`: every region, less
- * one named after it (`firstRead.day` later than `day`), whose countries were
- * then inside Rest of world. A past day's reading is rebuilt on these
+ * one named after it (`firstRead.named` later than `day`), whose countries
+ * were then inside Rest of world. A past day's reading is rebuilt on these
  * (companyFold `nowcastAsOf`): the store holds no cell of such a region from
  * before its first read, so requiring it would leave that day with no board
- * month, and folding it out of Rest of world would not be what the board read.
+ * month, and folding it out of Rest of world would not be what the board read
+ * — nor on the day it was read but not yet shown.
  */
 export function regionsOn(day: string, regions: Region[] = REGIONS): Region[] {
-  return regions.filter((r) => !r.firstRead || r.firstRead.day <= day);
+  return regions.filter((r) => !r.firstRead || r.firstRead.named <= day);
 }
 
 export function regionByKey(key: RegionKey): Region {

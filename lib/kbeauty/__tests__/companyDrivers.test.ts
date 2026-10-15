@@ -164,7 +164,7 @@ describe("revenue lines", () => {
     expect(withRow.sort()).toEqual(["apr:other", "dalba-global:others", "vt:other"]);
   });
 
-  it("add Australia beside Rest of world wherever Rest of world is summed: until 2026-10-15 it was inside it, so the sums are unchanged", () => {
+  it("add Australia beside Rest of world wherever Rest of world is summed: until 2026-10-16 it was inside it, so the sums are unchanged", () => {
     for (const d of COMPANY_DRIVERS) for (const l of d.lines) if (l.regions.includes("ROW")) expect(l.regions, `${d.companyId}:${l.id}`).toContain("AU");
   });
 

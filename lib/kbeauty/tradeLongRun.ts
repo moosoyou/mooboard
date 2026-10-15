@@ -121,7 +121,7 @@ export interface LongRunPayload {
  * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
  * every such figure in the store was first stored on 6–9 Oct 2026 (its
  * first_seen), except Australia's, read with the rest of its history on
- * 15 Oct 2026 when it became a destination (its Region `firstRead`). Korea Customs released nothing between its mid-Sep 2026
+ * 15 Oct 2026, before it became a destination (its Region `firstRead`). Korea Customs released nothing between its mid-Sep 2026
  * release and the 15 Oct one, so what it served on those days was that
  * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read:
  * one release is the earliest figure held for every month before Aug 2026.

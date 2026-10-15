@@ -71,7 +71,7 @@ const METHOD_LEAD =
 describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
   /** [before, after] as printed; null where there was, or is, no cell. */
   /**
-   * Two of these moved on 2026-10-15, when Australia became a destination of
+   * Two of these moved on 2026-10-16, when Australia became a destination of
    * its own and the lines that hold it took it into their comparators:
    * Manyo's Other (+43.4% → +43.3% after; before unchanged at +40.3%) and
    * Amorepacific's Other Asia / Japan & APAC (before +26.3% → +28.0%, after

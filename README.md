@@ -519,7 +519,7 @@ research cockpit** — surfacing the catalysts that actually move the sector.
   country by country — Switzerland, Norway, Türkiye, Mongolia, India and New
   Zealand are read for By country and the market map only, inside Rest of
   world everywhere else;
-  Australia (from 15 Oct 2026, read back to Jan 2002) is a destination of its
+  Australia (read back to Jan 2002 on 15 Oct 2026) is a destination of its
   own; says "not
   connected" until the data.go.kr key is set.
 - **K-Beauty equity index** — four declared equal-weight sub-baskets (New-wave

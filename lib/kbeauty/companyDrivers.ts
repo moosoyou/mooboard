@@ -68,7 +68,8 @@ import type { SeriesKey } from "./tradeRegions";
  * Mongolia, India, the Middle East, Latin America, Oceania, Canada, Mexico) —
  * and each is compared with the named regions it lists plus Rest of world.
  * Australia was inside Rest of world until it became a destination of its
- * own (2026-10-15), so each of the three has it added beside Rest of world
+ * own (read 2026-10-15, on the board from 2026-10-16), so each of the three
+ * has it added beside Rest of world
  * to keep its sum unchanged. Only d'Alba and VT name Australia or Oceania;
  * APR's deck names neither.
  * None discloses how much of the line falls in Rest of world, so the sum's
@@ -786,7 +787,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["AU", "ME", "ROW"],
         exportLinked: true,
-        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia. Australia is compared only because it was part of Rest of world until 15 Oct 2026; the deck does not name it.",
+        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia. Australia is compared only because it sat in Rest of world before it became a destination of its own; the deck does not name it.",
       },
     ],
     categories: {
