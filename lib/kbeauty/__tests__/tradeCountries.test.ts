@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildTradePayload, compare, countrySeries, lastShown, windowSum, type CellSeries } from "../trade";
-import { contributionPp, countryTable, cumulativeLines, sumSeries, ytdTable } from "../tradeCountries";
+import { YTD_ADDED_MOST, contributionPp, countryTable, cumulativeLines, sumSeries, ytdAddedMost, ytdTable, type YtdRow, type YtdTable } from "../tradeCountries";
 import { periodRange } from "../tradePeriods";
-import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD } from "../tradeRegions";
+import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD, extraPartnersText } from "../tradeRegions";
 import { syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
 
 const THROUGH = "2026-09";
@@ -23,6 +23,22 @@ describe("the extra partners", () => {
     expect(without.bases.all.series.EU27).toEqual(payload.bases.all.series.EU27);
     expect(without.bases.all.series.ROW).toEqual(payload.bases.all.series.ROW);
     expect(without.bases.all.series.WORLD).toEqual(payload.bases.all.series.WORLD);
+  });
+});
+
+describe("the extras, named where the board says which countries inside Rest of world are read", () => {
+  it("lists every extra partner, in declared order, from EXTRA_PARTNERS", () => {
+    // Today: "Switzerland, Norway, Türkiye, Australia, New Zealand, India and Mongolia are".
+    expect(extraPartnersText()).toMatch(/^Switzerland, Norway, Türkiye, .+ and Mongolia are$/);
+    const names = EXTRA_PARTNERS.map((m) => m.name);
+    expect(extraPartnersText()).toBe(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`);
+  });
+
+  it("the By country notes say the extras are read for By country and the market map, nothing else", () => {
+    const notes = COUNTRY_MARKETS.map((m) => m.note ?? "").join(" ");
+    for (const m of EXTRA_PARTNERS) expect(notes).toContain(m.name);
+    expect(notes).not.toMatch(/for this table only/);
+    for (const m of COUNTRY_MARKETS) expect(m.note).toMatch(/are read for By country and the market map only, and stay inside Rest of world everywhere else\./);
   });
 });
 
@@ -158,6 +174,44 @@ describe("ytdTable", () => {
       expect(r.contribution).toBeNull();
     }
     expect(holed.rows.at(-1)!.key).toBe("ROW");
+  });
+});
+
+describe("ytdAddedMost — the Overview's named destinations that added most", () => {
+  const row = (key: string, contribution: number | null): YtdRow => ({ key: key as YtdRow["key"], label: key, ytd: { value: 1, prior: 1, pct: 0 } as YtdRow["ytd"], share: null, sharePp: null, contribution });
+  const table = (rows: YtdRow[]): YtdTable => ({ window: { end: 0, len: 9, label: "" } as YtdTable["window"], world: row("WORLD", null), rows });
+
+  it("gives the three largest positive named contributions, largest first, never Rest of world", () => {
+    // Live, Jan–Sep 2026: US +7.97, EU-27 +7.58, Rest of world +6.52, UK +3.37.
+    const t = table([row("CN", -0.4), row("US", 7.97), row("JP", 1.1), row("EU27", 7.58), row("UK", 3.37), row("ROW", 6.52)]);
+    const r = ytdAddedMost(t);
+    expect(YTD_ADDED_MOST).toBe(3);
+    expect(r.top.map((x) => x.key)).toEqual(["US", "EU27", "UK"]);
+    // Rest of world added more than the last one given, so its pp follows them.
+    expect(r.residual?.contribution).toBe(6.52);
+  });
+
+  it("gives Rest of world beside them only when it would rank among them — as printed, to 0.1pp", () => {
+    const at = (rw: number | null) => ytdAddedMost(table([row("US", 7.97), row("EU27", 7.58), row("UK", 3.37), row("ROW", rw)])).residual;
+    expect(at(3.35)?.contribution).toBe(3.35); // +3.4pp, equal as printed
+    expect(at(3.34)).toBeNull(); // +3.3pp, below
+    expect(at(-2)).toBeNull();
+    expect(at(null)).toBeNull();
+    // Fewer than three named added: Rest of world ranks among them whenever it added.
+    expect(ytdAddedMost(table([row("US", 2), row("CN", -1), row("ROW", 0.5)])).residual?.contribution).toBe(0.5);
+    expect(ytdAddedMost(table([row("US", 2), row("CN", -1), row("ROW", -0.5)])).residual).toBeNull();
+    // No named destination added: nothing at all.
+    expect(ytdAddedMost(table([row("US", -2), row("ROW", 5)]))).toEqual({ top: [], residual: null });
+  });
+
+  it("on the fixture: the same named three the table's own contributions give", () => {
+    const t = ytdTable(payload.bases.all, payload.periods, payload.destinations)!;
+    const want = t.rows
+      .filter((r) => r.key !== "ROW" && (r.contribution ?? 0) > 0)
+      .sort((a, b) => b.contribution! - a.contribution!)
+      .slice(0, 3)
+      .map((r) => r.key);
+    expect(ytdAddedMost(t).top.map((r) => r.key)).toEqual(want);
   });
 });
 

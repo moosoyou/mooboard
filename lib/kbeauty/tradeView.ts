@@ -20,6 +20,7 @@ import {
   type Comparison,
   type DestinationInfo,
   type GridWindow,
+  type MomBandRead,
   type Movement,
   type Revision,
   type View,
@@ -273,7 +274,7 @@ export interface Headline {
   perKg: number | null;
   mom: Delta;
   /** The same calendar month's MoM range over up to five prior years (USD only). */
-  momBand: { min: number; max: number; n: number } | null;
+  momBand: MomBandRead | null;
   yoy: WindowFigure;
   yoy3mma: Delta;
   /** The three months behind `yoy3mma` split a festival's pair (Sep, Jan). */
@@ -368,11 +369,17 @@ export interface HeadlineMarks {
   ytd: string[];
   t12mValue: string[];
   t12m: string[];
+  /** The MoM band's ends, each by the month it is the MoM of and the month before. */
+  bandMin: string[];
+  bandMax: string[];
 }
 
 export function headlineMarks(h: Headline, entries: readonly Lettered[]): HeadlineMarks {
   const w = (len: number, lag = 0) => windowLetters(entries, h.period, len, lag);
+  const end = (at: Period | undefined) => (at ? windowLetters(entries, at, 1, 1) : []);
   return {
+    bandMin: end(h.momBand?.minAt),
+    bandMax: end(h.momBand?.maxAt),
     value: w(1),
     mom: w(1, 1),
     yoy: w(1, 12),

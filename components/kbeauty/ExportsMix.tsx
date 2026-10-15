@@ -45,7 +45,7 @@ export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube
       </SectionHeader>
       {inWorld.map((e) => (
         <p key={e.id} className="-mt-2 mb-3 max-w-[120ch] text-label text-text-faint">
-          Every index over 12 months that include {monthLabel(e.period)} is against a World mix that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+          Every index over 12 months that include {monthLabel(e.period)} is against a World mix that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
         </p>
       ))}
       {top.length > 0 && (

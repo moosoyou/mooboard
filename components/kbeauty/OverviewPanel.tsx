@@ -89,10 +89,10 @@ import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
-import { markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { EntryList, Mark, Marked, plainMarks } from "./EntryMarks";
 import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
-import { countryTable, ytdTable, ytdWorldReads } from "@/lib/kbeauty/tradeCountries";
+import { countryTable, ytdAddedMost, ytdTable, ytdWorldReads } from "@/lib/kbeauty/tradeCountries";
 import { marketMap } from "@/lib/kbeauty/tradeMarketMap";
 import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
 
@@ -178,7 +178,7 @@ export function OverviewPanel({
   );
   const ytd = useMemo(() => (tradeData ? ytdRead(tradeData) : null), [tradeData]);
   const tileEntries = useMemo(
-    () => (tradeData && demand ? demandEntries(tradeData.entries, demand.marks?.entries ?? [], [...lettersIn(recordLine), ...(ytd?.contribution ?? [])]) : []),
+    () => (tradeData && demand ? demandEntries(tradeData.entries, demand.marks?.entries ?? [], [...lettersIn(recordLine), ...(ytd?.contribution ?? []), ...(ytd?.residual ? ytd.residualMarks : [])]) : []),
     [tradeData, demand, recordLine, ytd],
   );
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
@@ -579,16 +579,16 @@ function RecordLine({ line, entries }: { line: string | null; entries: readonly 
  * The year to date's figures, from the Exports tab's own folds. `contribution`:
  * the entries World's year-earlier total holds (tradeCountries.ytdWorldReads)
  * — every "added most" pp is of it, so each carries the letter, as the
- * Exports tab's year-to-date table says once under its rows.
+ * Exports tab's year-to-date table says once under its rows. `residual`:
+ * Rest of world's row when it would rank among the named ones
+ * (ytdAddedMost), with `residualMarks` — its own series' windows, as the
+ * table's Rest of world row letters its contribution, and that base.
  */
 function ytdRead(data: TradePayload) {
   const t = ytdTable(data.bases.all, data.periods, data.destinations);
   if (!t || t.world.ytd.value == null) return null;
   const end = lastShown(data.bases.all.series.WORLD.total!);
-  const top = t.rows
-    .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
-    .sort((a, b) => b.contribution! - a.contribution!)
-    .slice(0, 3);
+  const { top, residual } = ytdAddedMost(t);
   const markets = data.countries
     ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
     : [];
@@ -597,20 +597,22 @@ function ytdRead(data: TradePayload) {
   const contribution = ytdWorldReads(data.entries, "all", wEnd, t.window.len)
     .filter((x) => x.read.includes("contribution"))
     .map((x) => x.e.letter);
-  return { t, top, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}`, wEnd, contribution };
+  const residualMarks = [...new Set([...windowLetters(entriesOn(data.entries, "all", "total", "ROW"), wEnd, t.window.len, 12), ...contribution])].sort();
+  return { t, top, residual, residualMarks, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}`, wEnd, contribution };
 }
 
 /**
  * The year to date in two lines, from the Exports tab's own folds: World's
- * Jan-to-month total and the three destinations that added most of its
- * growth (pp of World's prior total; Rest of world, a residual, is not
- * named), then each By country market's total, then the countries whose
+ * Jan-to-month total and the three named destinations that added most of its
+ * growth (pp of World's prior total; Rest of world, a residual, is never one
+ * of them, and its pp follows in brackets when it would rank among them, as
+ * in Breadth), then each By country market's total, then the countries whose
  * 12 months crossed $100mn (the market map's list). A figure not complete is
  * left out with its label.
  */
 function YtdLines({ read, entries }: { read: ReturnType<typeof ytdRead>; entries: readonly EntryMark[] }) {
   if (!read) return null;
-  const { t, top, markets, crossed, span, wEnd, contribution } = read;
+  const { t, top, residual, residualMarks, markets, crossed, span, wEnd, contribution } = read;
   // World's year to date holds an entry in its months; its YoY also in the same months a year earlier.
   return (
     <div className="mt-2 space-y-0.5 text-label leading-snug text-text-dim">
@@ -627,7 +629,7 @@ function YtdLines({ read, entries }: { read: ReturnType<typeof ytdRead>; entries
         {top.length > 0 && (
           <>
             {" "}
-            · added most{" "}
+            · named destinations that added most:{" "}
             {top.map((r, i) => (
               <span key={r.key}>
                 {i ? ", " : ""}
@@ -635,6 +637,13 @@ function YtdLines({ read, entries }: { read: ReturnType<typeof ytdRead>; entries
                 <Mark letters={contribution} entries={entries} />
               </span>
             ))}
+            {residual && (
+              <>
+                {" "}
+                (Rest of world, a residual of many countries, <span className="num">{formatPp(residual.contribution)}</span>
+                <Mark letters={residualMarks} entries={entries} />)
+              </>
+            )}
           </>
         )}
       </p>

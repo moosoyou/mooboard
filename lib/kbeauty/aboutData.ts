@@ -18,6 +18,8 @@ import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, RESIDUAL_ENTRIES } from "./tradeNotes";
+import { extraPartnersText } from "./tradeRegions";
+import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
@@ -91,11 +93,11 @@ function residualEntrySentence(e: (typeof RESIDUAL_ENTRIES)[number]): string {
   // The categories holding one of its lines, on any basis: the long run's category cards, whose own series hold it.
   const cats = [...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.some((c) => e.lines.includes(c))).map((b) => `${b.label}'s`)))];
   return (
-    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])}, a single-month entry inside Rest of world (${e.partnerName} is not a named destination), is shown as published and, while the stored month carries it, lettered ${e.letter} ` +
-    `wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world; its words give Rest of world's own figures under those lines. ` +
+    `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])} is a single-month entry inside Rest of world (${e.partnerName} is not a named destination), shown as published. ` +
+    `While the stored month carries it, it is lettered ${e.letter} wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines. ` +
     `The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so if Korea Customs restates the month below that, the letter goes by itself. ` +
-    `A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also ${listJoin(cats)}); ` +
-    `a named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's), and each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.`
+    `A count of destinations or a direction is not lettered. A share is lettered only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also ${listJoin(cats)}). ` +
+    `A named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's); each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.`
   );
 }
 
@@ -185,7 +187,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
     "Year to date by destination, By country and the market map sum the monthly rows: a destination, country or group with a month not read in a window shows nothing for that window, and Rest of world nothing with it; a summed row (Other EU-27, a group, a market's total) shows nothing when any of its countries is not read.",
-    "The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); Rest of world's unnamed countries are not read one by one, so they are never on it.",
+    `The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); ${extraPartnersText() ? `inside Rest of world only ${extraPartnersText()} read one by one (for the map and By country), so no other country in Rest of world is on it` : "countries inside Rest of world are counted only in its total, so none is on it"}.`,
     "What each market buys shows no index for a destination with a month not read in either 12-month window, and no year-earlier arrow for a category the destination took none of a year earlier.",
     REVISION_RULE,
     REVISION_SCOPE,
@@ -667,7 +669,8 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
-    `The largest contributing destination is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never named as the largest, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.`,
+    `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never named as it, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.`,
+    `The Overview's year to date gives up to ${YTD_ADDED_MOST} named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than ${YTD_ADDED_MOST} given.`,
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",

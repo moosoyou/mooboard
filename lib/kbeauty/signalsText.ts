@@ -162,7 +162,7 @@ function windowWords(b: { period: string }): string {
 
 /** The section's limit: what the count and the bars are, once. */
 export function breadthLimit(): string {
-  return "Directions and pp of Korea-reported shipments by destination, not sell-through; Rest of world is one residual (World minus every named country); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; a count is not a size.";
+  return "Directions and pp of Korea-reported shipments by destination, not sell-through; Rest of world is one residual (World minus every named destination); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; a count is not a size.";
 }
 
 /**
@@ -176,9 +176,11 @@ export function breadthCountPhrase(b: BreadthMonth): string {
 }
 
 /**
- * The section's sentence: how many destinations rose, and the largest
- * contributing one when the rule allows one (never the residual) — only for a month with
- * a complete reading (`hasBreadthReading`); null otherwise. The count is
+ * The section's sentence: how many destinations rose, and the named
+ * destination contributing most when the rule allows one — only for a month with
+ * a complete reading (`hasBreadthReading`); null otherwise. "Named": Rest of
+ * world, a residual, is never it, and is counted among the destinations, so
+ * the sentence says so rather than call its pick the largest. The count is
  * always the 3-month YoY; the contributor clause is over the window of `c` —
  * the toggle's 3 or 12 months — and says which when it is not the count's.
  * `marks` letter each figure of that clause that holds an entry
@@ -194,18 +196,19 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null, marks?: C
   text += more.length ? `, ${andList(more)}.` : ".";
   if (contributionsDrawn(c ?? null) && c!.largest && c!.world.pct != null) {
     const rw = residualBeside(c);
-    const over = c!.len === BREADTH_WINDOW ? "The largest contributing destination was" : `Over the ${c!.len} months to ${monthLabel(c!.period)}, the largest contributing destination was`;
+    const over = c!.len === BREADTH_WINDOW ? "The named destination contributing most was" : `Over the ${c!.len} months to ${monthLabel(c!.period)}, the named destination contributing most was`;
     text += ` ${over} ${theName(c!.largest.label)}, ${formatPp(c!.largest.pp)}${markText(marks?.largest)} of World's ${formatPct(c!.world.pct)}${markText(marks?.world)}${rw ? `; Rest of world, every country outside the named destinations taken together, added ${formatPp(rw.pp)}${markText(marks?.residual)}` : ""}.`;
   }
   return { text, limit };
 }
 
 /**
- * Rest of world beside the named bloc. The residual is never named as the
- * largest contributor — it is several dozen countries, not a bloc — but when
- * its bar is at least as long as the named bloc's, as printed (to 0.1pp), the
- * sentence gives its pp too, so "the largest bloc" never reads as "most of
- * the growth" (live, Aug 2026: United States and Rest of world both +10.3pp).
+ * Rest of world beside the named destination. The residual is never the
+ * named destination contributing most — it is several dozen countries, not a
+ * destination — but when its bar is at least as long as the named one's, as
+ * printed (to 0.1pp), the sentence gives its pp too, so the named one never
+ * reads as "most of the growth" (live, Aug 2026: United States and Rest of
+ * world both +10.3pp).
  */
 export function residualBeside(c?: Contributions | null): { pp: number } | null {
   if (!c?.largest) return null;

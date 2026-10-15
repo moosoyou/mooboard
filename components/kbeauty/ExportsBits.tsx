@@ -1,12 +1,13 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { movementOf } from "@/lib/kbeauty/trade";
+import { movementOf, type MomBandRead } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import type { Delta } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { Mark } from "./EntryMarks";
 
 /**
  * Small pieces the Exports tab's panels share: a measured width for the
@@ -136,12 +137,15 @@ const pctSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(
  * the prior 5 years: −12.0% to +8.7%" — after a tile's MoM, on every series
  * whose headline has one, so no MoM stands without it where it can be read.
  */
-export function MomBand({ band, period }: { band: { min: number; max: number; n: number } | null; period: Period }) {
+/** `marks`: each end's letters, by the month it is the MoM of (tradeView.headlineMarks bandMin / bandMax). */
+export function MomBand({ band, period, marks, entries }: { band: MomBandRead | null; period: Period; marks?: { min: string[]; max: string[] }; entries?: readonly { letter: string; text: string | null }[] }) {
   if (!band) return null;
   return (
     <span className="num">
       {" "}
-      · {shortMonth(period)}’s MoM over the prior {band.n} years: {pctSigned(band.min)} to {pctSigned(band.max)}
+      · {shortMonth(period)}’s MoM over the prior {band.n} years: {pctSigned(band.min)}
+      <Mark letters={marks?.min} entries={entries} /> to {pctSigned(band.max)}
+      <Mark letters={marks?.max} entries={entries} />
     </span>
   );
 }

@@ -418,7 +418,7 @@ const LABEL_PX = 46;
 
 /**
  * A slot's letters, on its bar and its table row alike: Rest of world's, and
- * the named largest's from its own series — World's year-earlier window
+ * the named destination's (the one contributing most) from its own series — World's year-earlier window
  * (`base`), which every bar is pp of, is said once under the bars.
  */
 function slotLetters(c: Contributions, marks: ContributionMarks | null, key: ContributionSlot["key"]): string[] | undefined {
@@ -474,7 +474,7 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
       </p>
       {inBase.map((e) => (
         <p key={e.id} className="mt-1 text-micro text-text-faint">
-          Every bar here is pp of a World year-earlier window that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+          Every bar here is pp of a World year-earlier window that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
         </p>
       ))}
       <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">

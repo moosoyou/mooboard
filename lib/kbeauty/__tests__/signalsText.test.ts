@@ -153,13 +153,13 @@ describe("R2.1 On Amazon · last 30 days", () => {
 });
 
 describe("R2.2 Breadth and concentration", () => {
-  it("reads n of m compared and the largest contributor under the rule — every destination read", () => {
+  it("reads n of m compared and the named destination contributing most under the rule — every destination read", () => {
     const p = payload({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 });
     const end = p.periods.length - 1;
     const b = breadthAt(p.bases.all, p.periods, end);
     const c = contributions(p.bases.all, p.periods, end, 3);
     expect(breadthText(b, c)!.text).toMatch(
-      /^In the 3 months to Aug 2026 against a year earlier, exports rose in 8 of 11 destinations compared, fell in 1 and moved less than ±1% in 2\. The largest contributing destination was the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/,
+      /^In the 3 months to Aug 2026 against a year earlier, exports rose in 8 of 11 destinations compared, fell in 1 and moved less than ±1% in 2\. The named destination contributing most was the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/,
     );
     expect(breadthText(b, c)!.limit).toBe(breadthLimit());
     // Without drawn contributions the sentence is the count alone.
@@ -180,14 +180,14 @@ describe("R2.2 Breadth and concentration", () => {
     const t = breadthText(b, c12)!;
     // The count stays the 3-month YoY; the contributor clause names its own 12 months.
     expect(t.text).toMatch(/^In the 3 months to Aug 2026 against a year earlier, exports rose in /);
-    expect(t.text).toContain(`Over the 12 months to Aug 2026, the largest contributing destination was the ${c12.largest!.label}, ${formatPp(c12.largest!.pp)} of World's ${formatPct(c12.world.pct!)}`);
+    expect(t.text).toContain(`Over the 12 months to Aug 2026, the named destination contributing most was the ${c12.largest!.label}, ${formatPp(c12.largest!.pp)} of World's ${formatPct(c12.world.pct!)}`);
     // The component passes the toggled contributions, and only when they can be drawn in full.
     const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsBreadth.tsx"), "utf8");
     expect(src).toMatch(/const text = shown \? breadthText\(shown, drawn \? c : null, marks\) : null;/);
     expect(src).toMatch(/\{breadthLimit\(\)\}/);
   });
 
-  it("gives Rest of world's pp beside the named bloc when its bar is at least as long — never names it the largest", () => {
+  it("gives Rest of world's pp beside the named destination when its bar is at least as long — never calls the named one the largest", () => {
     const end = payload({}).periods.length - 1;
     const p = payload({ US: 1.2, ROW: 3.0 });
     const c = contributions(p.bases.all, p.periods, end, 3);
@@ -196,8 +196,10 @@ describe("R2.2 Breadth and concentration", () => {
     expect(residual.pp!).toBeGreaterThan(c.largest!.pp);
     expect(residualBeside(c)).toEqual({ pp: residual.pp });
     expect(breadthText(breadthAt(p.bases.all, p.periods, end), c)!.text).toMatch(
-      /The largest contributing destination was the United States, \+\d+\.\dpp of World's \+\d+\.\d%; Rest of world, every country outside the named destinations taken together, added \+\d+\.\dpp\.$/,
+      /The named destination contributing most was the United States, \+\d+\.\dpp of World's \+\d+\.\d%; Rest of world, every country outside the named destinations taken together, added \+\d+\.\dpp\.$/,
     );
+    // Rest of world is one of the destinations the count compares, so a contributor that is not it is never "the largest".
+    expect(breadthText(breadthAt(p.bases.all, p.periods, end), c)!.text).not.toMatch(/largest/);
     // Equal as printed (live, Aug 2026: both +10.3pp) still reads it; a bar shorter as printed does not.
     const withResidual = (pp: number) => ({ ...c, slots: c.slots.map((s) => (s.key === RESIDUAL ? { ...s, pp } : s)), largest: { ...c.largest!, pp: 10.28 } });
     expect(residualBeside(withResidual(10.27))).toEqual({ pp: 10.27 });

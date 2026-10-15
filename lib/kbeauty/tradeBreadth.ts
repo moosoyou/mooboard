@@ -29,7 +29,8 @@ import { formatPp } from "./tradeFormat";
  *    where weight is reported for (almost) every dollar. The identity
  *    (1 + value) = (1 + kg)(1 + $/kg) is exact and is the only decomposition.
  *
- * No score, no ranking beyond "the largest contributing bloc", no adjective.
+ * No score, no ranking beyond "the named destination contributing most" (never
+ * Rest of world, which the count compares too, so never "the largest"), no adjective.
  */
 
 // ─── Slots ──────────────────────────────────────────────────────────────────

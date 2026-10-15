@@ -198,15 +198,16 @@ export function shareText(x: number): string {
  * A contribution in percentage points: the figure, then a bar from a centre
  * zero line — right and green for added growth, left and red for lost —
  * scaled to the largest in the table. `mark`: a lettered entry's mark after
- * the figure (ExportsYtd's World and Rest of world rows); the figure's box
- * grows with it, so a lettered figure keeps its gap to the bar.
+ * the figure (ExportsYtd's World and Rest of world rows). The figure's box is
+ * one fixed width on every row, room for "−10.0pp" and a letter, so every
+ * bar starts at the same place and the zero lines stay one line.
  */
 export function ContributionBar({ pp, max, mark }: { pp: number; max: number; mark?: React.ReactNode }) {
   const w = Math.min(50, (Math.abs(pp) / max) * 50);
   const tone = pp > 0 ? MOVEMENT_TONE.up.swatch : pp < 0 ? MOVEMENT_TONE.down.swatch : MOVEMENT_TONE.flat.swatch;
   return (
     <span className="flex items-center gap-2">
-      <span className="num min-w-14 shrink-0 text-right text-text-dim">
+      <span className="num w-[4.75rem] shrink-0 whitespace-nowrap text-right text-text-dim">
         {formatPp(pp)}
         {mark}
       </span>

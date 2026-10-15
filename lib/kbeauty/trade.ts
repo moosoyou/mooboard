@@ -1134,15 +1134,27 @@ export function monthMetrics(s: CellSeries, periods: Period[], i: number): Month
  * Raw MoM is mostly seasonality, so it is only ever shown against this band:
  * the min-max of the same calendar month's MoM over up to `years` prior years.
  * Null with fewer than three prior years — two points are not a band.
+ * `minAt` / `maxAt`: the month each end is the MoM of (the newest, on a tie),
+ * so a view can letter an end by the two months it reads.
  */
-export function momBand(s: CellSeries, periods: Period[], i: number, years = 5): { min: number; max: number; n: number } | null {
-  const xs: number[] = [];
+export interface MomBandRead {
+  min: number;
+  max: number;
+  n: number;
+  minAt: Period;
+  maxAt: Period;
+}
+
+export function momBand(s: CellSeries, periods: Period[], i: number, years = 5): MomBandRead | null {
+  const xs: { pct: number; at: Period }[] = [];
   for (let y = 1; y <= years; y++) {
     const pct = compare(s, periods, i - 12 * y, 1, 1).pct;
-    if (pct != null) xs.push(pct);
+    if (pct != null) xs.push({ pct, at: periods[i - 12 * y] });
   }
   if (xs.length < 3) return null;
-  return { min: Math.min(...xs), max: Math.max(...xs), n: xs.length };
+  const lo = xs.reduce((a, b) => (b.pct < a.pct ? b : a));
+  const hi = xs.reduce((a, b) => (b.pct > a.pct ? b : a));
+  return { min: lo.pct, max: hi.pct, n: xs.length, minAt: lo.at, maxAt: hi.at };
 }
 
 /** Index of the newest month with a value, or -1. */

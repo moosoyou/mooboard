@@ -106,7 +106,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
                   </tbody>
                 </table>
                 <p className="mt-2 text-micro text-text-faint">
-                  Countries are read one by one only for the named destinations; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve
+                  This ranks the named destinations’ countries only; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve
                   months. {SMALL_BASE_RULE} Hubs (Hong Kong, the Netherlands, Poland, the UAE, Singapore) take goods bound elsewhere; a hub’s rank is not its demand.
                 </p>
               </div>

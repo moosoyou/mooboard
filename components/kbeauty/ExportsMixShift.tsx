@@ -59,7 +59,7 @@ export function ExportsMixShift({ cube, periods, destinations, entries }: { cube
       </SectionHeader>
       {inWorld.map((e) => (
         <p key={e.id} className="-mt-2 mb-3 max-w-[120ch] text-label text-text-faint">
-          Every share over 12 months that include {monthLabel(e.period)} is of a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+          Every share over 12 months that include {monthLabel(e.period)} is of a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
         </p>
       ))}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">

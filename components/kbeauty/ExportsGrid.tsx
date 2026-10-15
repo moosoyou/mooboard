@@ -188,7 +188,7 @@ export function ExportsGrid({
         </span>
         <span>{SMALL_BASE_RULE}</span>
         {/* "lower case": the view's charts flag a calendar shift with an amber capital C. */}
-        {gridLetters.length > 0 && <span>{gridLetters.join(", ")} (lower case) in a cell: a single-month entry its value or YoY holds, listed under the lede</span>}
+        {gridLetters.length > 0 && <span>{gridLetters.join(", ")} (lower case) in a cell: a single-month entry its value or YoY holds, listed at the top of the tab</span>}
       </p>
     </>
   );

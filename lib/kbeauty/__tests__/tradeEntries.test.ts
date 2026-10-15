@@ -117,7 +117,7 @@ describe("where the letter goes", () => {
     const h = headline(cube.series.WORLD.total!, periods, "usd")!;
     const m = headlineMarks(h, world);
     // The quarter so far (Jul–Aug 2026) holds it; Aug 2025 and Jul–Aug 2025, the priors the tiles print, do not.
-    expect(m).toEqual({ value: ["c"], mom: ["c"], yoy: ["c"], yoyPrior: [], yoy3: ["c"], qtd: ["c"], qtdValue: ["c"], qtdPrior: [], ytdValue: ["c"], ytd: ["c"], t12mValue: ["c"], t12m: ["c"] });
+    expect(m).toEqual({ value: ["c"], mom: ["c"], yoy: ["c"], yoyPrior: [], yoy3: ["c"], qtd: ["c"], qtdValue: ["c"], qtdPrior: [], ytdValue: ["c"], ytd: ["c"], t12mValue: ["c"], t12m: ["c"], bandMin: [], bandMax: [] });
     // Not on the US, which does not hold it.
     expect(headlineMarks(h, entriesOn(p.entries, "all", "total", "US")).value).toEqual([]);
   });
@@ -283,10 +283,10 @@ describe("on the chapters main added: the year to date, what each market buys, t
   it("each view that holds it is handed the entries, and a mix view says once that its shares are of a World that holds it", () => {
     const panel = read("ExportsPanel.tsx");
     for (const v of ["ExportsSeasonal", "ExportsYtd", "ExportsMix", "ExportsMarketMap"]) expect(panel, v).toMatch(new RegExp(`<${v} [^>]*entries=\\{(entries|worldEntries)\\}`));
-    expect(read("ExportsMix.tsx")).toMatch(/is against a World mix that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    expect(read("ExportsMix.tsx")).toMatch(/is against a World mix that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
     // The year-to-date line names which figures read a World total holding it (ytdWorldReads), from both windows.
     expect(read("ExportsYtd.tsx")).toMatch(/const inWorld = ytdWorldReads\(entries, cube\.key, end, t\.window\.len\);/);
-    expect(read("ExportsYtd.tsx")).toMatch(/here is read against a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    expect(read("ExportsYtd.tsx")).toMatch(/here is read against a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
     // World mix shows only its own 12 months (no arrow): lettered on them alone; the once-line reads both windows.
     expect(read("ExportsMix.tsx")).toMatch(/const worldLetters = windowLetters\(entriesOn\(entries, cube\.key, "total", "WORLD"\), periods\[end\], 12\);/);
     expect(read("ExportsMix.tsx")).toMatch(/const inWorld = entries\.filter\(\(e\) => lettersOf\("WORLD"\)\.includes\(e\.letter\)\);/);
@@ -315,6 +315,38 @@ describe("a year on: only the earlier window holds it", () => {
     const panel = read("ExportsPanel.tsx");
     expect(panel).toMatch(/against \{formatMeasure\(h\.yoy\.prior, measure\)\}\n\s+\{mk\(m\.yoyPrior\)\} in \{priorYear\}/);
     expect(panel).toMatch(/\{mk\(m\.qtdValue\)\} vs \{formatMeasure\(h\.qtd\.prior, measure\)\}\n\s+\{mk\(m\.qtdPrior\)\} in \{qtd\.priorRange\}/);
+  });
+
+  it("the MoM band a year on: an end that is Aug 2026's MoM, or Sep 2026's (on Aug 2026), carries c — each end by its own months", () => {
+    // Aug 2027: Aug's MoM in 2024–2026; Aug 2026's, lifted by the entry, is the top end.
+    const aug = at("2027-08", "2027-09-20T00:00:00Z");
+    const ha = headline(aug.q.bases.all.series.WORLD.total!, aug.q.periods, "usd")!;
+    expect(ha.momBand).toMatchObject({ n: 3, maxAt: "2026-08" });
+    expect(headlineMarks(ha, aug.world)).toMatchObject({ bandMax: ["c"], bandMin: [] });
+    // Sep 2027: Sep 2026's MoM is on the lifted Aug 2026, so it is the bottom end.
+    const sep = at("2027-09", "2027-10-20T00:00:00Z");
+    const hs = headline(sep.q.bases.all.series.WORLD.total!, sep.q.periods, "usd")!;
+    expect(hs.momBand).toMatchObject({ n: 3, minAt: "2026-09" });
+    expect(headlineMarks(hs, sep.world)).toMatchObject({ bandMin: ["c"], bandMax: [] });
+    // Every number as without it: the band is the same figures either way, only lettered.
+    const panel = read("ExportsPanel.tsx");
+    expect(panel).toMatch(/<MomBand band=\{h\.momBand\} period=\{h\.period\} marks=\{\{ min: m\.bandMin, max: m\.bandMax \}\} entries=\{entries\} \/>/);
+  });
+
+  it("the Overview's year to date: Rest of world's pp beside the named three carries its own letters, as the table's row does", () => {
+    const { q, row } = at("2027-09", "2027-10-20T00:00:00Z");
+    const t = ytdTable(q.bases.all, q.periods, q.destinations)!;
+    const end = q.periods[t.window.end];
+    // Its Jan–Sep 2026 holds Aug 2026: the same letter the table's Rest of world contribution carries.
+    expect(windowLetters(row, end, t.window.len, 12)).toEqual(["c"]);
+    expect(windowLetters(row, "2026-09", 9, 12)).toEqual(["c"]);
+    const panel = read("OverviewPanel.tsx");
+    expect(panel).toMatch(/const \{ top, residual \} = ytdAddedMost\(t\);/);
+    expect(panel).toMatch(/const residualMarks = \[\.\.\.new Set\(\[\.\.\.windowLetters\(entriesOn\(data\.entries, "all", "total", "ROW"\), wEnd, t\.window\.len, 12\), \.\.\.contribution\]\)\]\.sort\(\);/);
+    expect(panel).toMatch(/\(Rest of world, a residual of many countries, <span className="num">\{formatPp\(residual\.contribution\)\}<\/span>\n\s+<Mark letters=\{residualMarks\} entries=\{entries\} \/>\)/);
+    expect(panel).toMatch(/· named destinations that added most:\{" "\}/);
+    // The tile lists what the bracket letters.
+    expect(panel).toMatch(/\.\.\.\(ytd\?\.residual \? ytd\.residualMarks : \[\]\)/);
   });
 
   it("what each market buys at Aug 2027: World mix carries no c, Rest of world's row and the once-line still do", () => {
@@ -375,7 +407,7 @@ describe("a year on: only the earlier window holds it", () => {
     expect(m).toEqual({ world: ["c"], residual: ["c"], largest: ["c"], base: ["c"] });
     const b = breadthAt(cube, q.periods, end);
     const t = breadthText(b, c, m)!;
-    expect(t.text).toMatch(/The largest contributing destination was the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]\.$/);
+    expect(t.text).toMatch(/The named destination contributing most was the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]\.$/);
     expect(strip(t.text)).toBe(breadthText(b, c)!.text);
     // Over 12 months the year-earlier window (Sep 2025–Aug 2026) holds it too; over 3 months to Nov 2027 it would not.
     expect(contributionMarks(contributions(cube, q.periods, end, 12), q.entries, "all", "total").base).toEqual(["c"]);
@@ -384,10 +416,10 @@ describe("a year on: only the earlier window holds it", () => {
     expect(lettersBeyond(m.largest, m.base)).toEqual([]);
     const card = read("ExportsBreadth.tsx");
     expect(card).toMatch(/key === c\.largest\?\.key && marks \? lettersBeyond\(marks\.largest, marks\.base\)/);
-    expect(card).toMatch(/Every bar here is pp of a World year-earlier window that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    expect(card).toMatch(/Every bar here is pp of a World year-earlier window that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
     // The Overview's breadth line: the same letter on the same figure; every number as without it.
     const d = demandRead(cube, q.periods, q.destinations, q.entries)!;
-    expect(breadthLine(d)).toMatch(/; largest contribution from the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]/);
+    expect(breadthLine(d)).toMatch(/; the named destination contributing most: the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]/);
     expect(strip(breadthLine(d))).toBe(breadthLine(demandRead(cube, q.periods, q.destinations)!));
     expect(d.marks!.entries.map((e) => e.letter)).toEqual(["c"]);
   });
@@ -515,6 +547,6 @@ describe("what a letter says it is", () => {
 
   it("the Monthly legends say the letter is lower case — the view's charts flag a calendar shift with an amber capital C", () => {
     expect(read("ExportsSeriesChart.tsx")).toMatch(/\{lettered\.join\(", "\)\} \(lower case\) after a figure: a single-month entr/);
-    expect(read("ExportsGrid.tsx")).toMatch(/\{gridLetters\.join\(", "\)\} \(lower case\) in a cell: a single-month entry its value or YoY holds, listed under the lede/);
+    expect(read("ExportsGrid.tsx")).toMatch(/\{gridLetters\.join\(", "\)\} \(lower case\) in a cell: a single-month entry its value or YoY holds, listed at the top of the tab/);
   });
 });

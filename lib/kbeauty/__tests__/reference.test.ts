@@ -535,7 +535,7 @@ describe("About the data", () => {
     // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
     // filed, in both views), on World or Rest of world only in a total or category holding one of its lines.
     expect(all).toContain(
-      "Aug 2026 to Canada under 3304991000 and 3304999000, a single-month entry inside Rest of world (Canada is not a named destination), is shown as published and, while the stored month carries it, lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month — in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world; its words give Rest of world's own figures under those lines.",
+      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
     );
     expect(all).toContain(
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
@@ -546,7 +546,7 @@ describe("About the data", () => {
     // a World that holds it. A named destination's contribution is pp of World's year-earlier total: lettered in the
     // Breadth and Overview sentences (contributionMarks, the Overview's YTD line), said once under Who added it.
     expect(all).toContain(
-      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s); a named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's), and each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.",
+      "A count of destinations or a direction is not lettered. A share is lettered only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s). A named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's); each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.",
     );
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
@@ -846,6 +846,7 @@ describe("About the data — the exports-and-shelf rows carry no verdict", () =>
 // ─── Release 2: the Derived signals entry ───────────────────────────────────
 
 import { DERIVED_SIGNALS } from "../aboutData";
+import { EXTRA_PARTNERS } from "../tradeRegions";
 import { bannedIn } from "../signalsText";
 import { RECORDS_RULE } from "../tradeRecords";
 
@@ -862,6 +863,26 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     for (const s of ["more than 0.5%", "fewer than 14 banked days", "under 80%", "older than the others' prints its own date", "at least 4 days read", "differ by less than 2.5", "less than 1 slot either way is flat", "37 days of collection"]) {
       expect(everywhere, s).toContain(s);
     }
+  });
+
+  it("calls the contributor it names the named destination contributing most — Rest of world is never it, and is given beside it — on Breadth and on the Overview's year to date", () => {
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "The named destination contributing most is named only when World rose more than 1% and every destination was drawn; Rest of world, a residual of many countries, is never named as it, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.",
+    );
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "The Overview's year to date gives up to 3 named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than 3 given.",
+    );
+    expect(everywhere).not.toMatch(/largest contributing/);
+  });
+
+  it("says which countries inside Rest of world the market map plots — every extra partner, from EXTRA_PARTNERS", () => {
+    const line = ABOUT_THE_DATA.flatMap((x) => x.leavesOut ?? []).find((l) => l.startsWith("The market map leaves off"))!;
+    // Today: "… inside Rest of world only Switzerland, Norway, Türkiye, Australia, New Zealand, India and Mongolia are read one by one …".
+    expect(line).toMatch(/; inside Rest of world only Switzerland, Norway, Türkiye, .+ and Mongolia are read one by one \(for the map and By country\), so no other country in Rest of world is on it\.$/);
+    for (const m of EXTRA_PARTNERS) expect(line).toContain(m.name);
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsMarketMap.tsx"), "utf8");
+    expect(src).toMatch(/`Inside Rest of world, only \$\{extras\} read one by one \(for this map and By country\), so no other country in it is plotted\.`/);
+    expect(src).not.toMatch(/Countries in Rest of world are counted only in its total, so they are not plotted one by one/);
   });
 
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {

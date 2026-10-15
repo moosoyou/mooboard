@@ -640,18 +640,18 @@ function realDemand(region: Record<string, number>, skip?: (partner: string, hs1
 const ALL_UP = { US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 };
 
 describe("Release 2: the Exports tile's breadth line", () => {
-  it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the largest contributor", () => {
-    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 11 destinations compared \(3-month YoY\); largest contribution from the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+  it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the named destination contributing most", () => {
+    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 11 destinations compared \(3-month YoY\); the named destination contributing most: the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
   });
 
-  it("adds the largest contributor only when World rose more than 1% and every bloc is drawn", () => {
-    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contribution from the United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+  it("adds the named destination contributing most only when World rose more than 1% and every bloc is drawn", () => {
+    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 11 destinations compared \(3-month YoY\); the named destination contributing most: the United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
     expect(breadthLine(realDemand({ US: 0.5 }))).toBe("Rose in 0 of 11 destinations compared (3-month YoY).");
   });
 
   it("gives Rest of world's pp in brackets when its bar is at least as long as the named bloc's — still naming the bloc", () => {
     expect(breadthLine(realDemand({ US: 1.2, ROW: 3.0 }))).toMatch(
-      /^Rose in 2 of 11 destinations compared \(3-month YoY\); largest contribution from the United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
+      /^Rose in 2 of 11 destinations compared \(3-month YoY\); the named destination contributing most: the United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
     );
   });
 

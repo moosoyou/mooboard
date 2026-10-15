@@ -117,6 +117,30 @@ export function ytdTable(cube: BasisCube, periods: Period[], destinations: Desti
   return { window: w, world: { ...row(destinations.find((d) => d.key === "WORLD")!), share: 1, sharePp: null }, rows };
 }
 
+/** How many named destinations the Overview's year to date gives as adding most. */
+export const YTD_ADDED_MOST = 3;
+
+/**
+ * The Overview's "named destinations that added most": the named destinations
+ * with the largest positive contributions to World's YTD growth, up to `n`,
+ * largest first. Rest of world, a residual of many countries, is never one of
+ * them — the Breadth rule (signalsText.residualBeside) — but `residual` gives
+ * its row when it would rank among them: it added, and fewer than `n` are
+ * named or its pp is at least the last one's as printed (to 0.1pp). Empty when
+ * no named destination added.
+ */
+export function ytdAddedMost(t: YtdTable, n = YTD_ADDED_MOST): { top: YtdRow[]; residual: YtdRow | null } {
+  const top = t.rows
+    .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
+    .sort((a, b) => b.contribution! - a.contribution!)
+    .slice(0, n);
+  if (!top.length) return { top, residual: null };
+  const r = t.rows.find((x) => x.key === "ROW");
+  const tenths = (x: number) => Math.round(x * 10);
+  const ranks = r?.contribution != null && r.contribution > 0 && (top.length < n || tenths(r.contribution) >= tenths(top[top.length - 1].contribution!));
+  return { top, residual: ranks ? r! : null };
+}
+
 /**
  * Cumulative Jan-to-month lines, one per year: a year's line stops at its
  * first month not shown, since a running total cannot step over a hole.

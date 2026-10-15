@@ -129,7 +129,7 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
         {inWorld.map(({ e, read }) => (
           <span key={e.id}>
             {" "}
-            Every {read.length > 1 ? `${read.slice(0, -1).join(", ")} and ${read.at(-1)}` : read[0]} here is read against a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+            Every {read.length > 1 ? `${read.slice(0, -1).join(", ")} and ${read.at(-1)}` : read[0]} here is read against a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
           </span>
         ))}
       </p>

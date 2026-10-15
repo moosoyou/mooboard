@@ -133,9 +133,9 @@ export const BLOCS_LIMIT = "Destinations are countries or blocs of countries; Re
 /**
  * The Exports tile's one line under its stats — the Exports tab's breadth
  * count in the same words ("Rose in 10 of 11 destinations compared (3-month
- * YoY); largest contribution from …"), only for a month with a complete
- * reading (every destination read, not thin), and the largest contributor only when
- * the contributions can be drawn. Null otherwise.
+ * YoY); the named destination contributing most: …"), only for a month with a
+ * complete reading (every destination read, not thin), and that contributor
+ * only when the contributions can be drawn. Null otherwise.
  */
 export function breadthLine(d: DemandRead | null): string | null {
   const b = d?.breadth;
@@ -146,7 +146,7 @@ export function breadthLine(d: DemandRead | null): string | null {
   const m = d.marks?.contributions;
   const largest =
     contributionsDrawn(c) && c.largest && c.world.pct != null
-      ? `; largest contribution from ${theName(c.largest.label)}, ${formatPp(c.largest.pp)}${markText(m?.largest)} of World's ${formatPct(c.world.pct)}${markText(m?.world)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)}${markText(m?.residual)})` : ""}`
+      ? `; the named destination contributing most: ${theName(c.largest.label)}, ${formatPp(c.largest.pp)}${markText(m?.largest)} of World's ${formatPct(c.world.pct)}${markText(m?.world)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)}${markText(m?.residual)})` : ""}`
       : "";
   const phrase = breadthCountPhrase(b);
   return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} (3-month YoY)${largest}.`;

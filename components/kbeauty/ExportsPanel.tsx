@@ -186,7 +186,7 @@ function FeedNotReady({ data }: { data: TradePayload }) {
 const MEASURE: Measure = "usd";
 
 /** Where this view lists a lettered entry's words, for a chart's legend. */
-const ENTRIES_WHERE = "listed under the lede";
+const ENTRIES_WHERE = "listed at the top of the tab";
 
 function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean; allRecords: TradeRecords | null }) {
   const [basis, setBasis] = useState<BasisKey>("all");
@@ -507,7 +507,7 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
         <p>
           <DeltaText d={h.mom} label="MoM" />
           {mk(m.mom)}
-          <MomBand band={h.momBand} period={h.period} />
+          <MomBand band={h.momBand} period={h.period} marks={{ min: m.bandMin, max: m.bandMax }} entries={entries} />
         </p>
       )}
     </Tile>,
