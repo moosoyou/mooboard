@@ -22,7 +22,8 @@ import { Mark } from "./EntryMarks";
  * A lettered entry (`entries`, tradeNotes) moves every index whose 12 months
  * hold it, through World's mix: one line under the header says so, once,
  * instead of a letter in every cell; only a row whose own series holds it
- * (World mix, Rest of world) is lettered, after its name.
+ * (World mix, Rest of world) is lettered, after its name — World mix only on
+ * its own 12 months, since it has no arrow.
  */
 export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube: BasisCube; periods: Period[]; destinations: DestinationInfo[]; entries?: readonly EntryMark[] }) {
   const end = lastShown(cube.series.WORLD.total!);
@@ -32,8 +33,9 @@ export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube
   const top = t.leans.slice(0, 4);
   // A row's letters: the entries its 12 months, or the 12 a year earlier its arrow reads, hold on its own total.
   const lettersOf = (key: SeriesKey) => windowLetters(entriesOn(entries, cube.key, "total", key), periods[end], 12, 12);
-  const worldLetters = lettersOf("WORLD");
-  const inWorld = entries.filter((e) => worldLetters.includes(e.letter));
+  // Every index reads World's mix over both windows; the World mix row itself shows only the 12 months to `end`.
+  const inWorld = entries.filter((e) => lettersOf("WORLD").includes(e.letter));
+  const worldLetters = windowLetters(entriesOn(entries, cube.key, "total", "WORLD"), periods[end], 12);
 
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">

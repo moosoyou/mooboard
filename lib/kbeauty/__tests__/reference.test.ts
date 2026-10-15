@@ -544,7 +544,7 @@ describe("About the data", () => {
     // A share is lettered on the card whose own series holds the entry: Rest of world's, and the long run's category
     // cards holding its lines (tradeLongRun.entryNotes) — never every card of a World that holds it.
     expect(all).toContain(
-      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's; in the long run also Skincare's and Functional & sun care's); each mix view says once which shares are of a World total that holds it.",
+      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s); each mix view and the year-to-date table say once which of their figures read a World total that holds it.",
     );
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");

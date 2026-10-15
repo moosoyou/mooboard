@@ -14,7 +14,8 @@ import { WORLD } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
 import type { Period } from "../tradePeriods";
 import { buildLongRunPayload, growthTable, ledeEntries, longRunNotes, longRunView, mixEntriesLine, notesFor, yearLetters, yearValue } from "../tradeLongRun";
-import { ytdTable } from "../tradeCountries";
+import { ytdTable, ytdWorldReads } from "../tradeCountries";
+import { lastShown } from "../trade";
 import { ROW_BASE, syntheticCells } from "./companyFixtures";
 
 /**
@@ -282,7 +283,47 @@ describe("on the chapters main added: the year to date, what each market buys, t
     const panel = read("ExportsPanel.tsx");
     for (const v of ["ExportsSeasonal", "ExportsYtd", "ExportsMix", "ExportsMarketMap"]) expect(panel, v).toMatch(new RegExp(`<${v} [^>]*entries=\\{(entries|worldEntries)\\}`));
     expect(read("ExportsMix.tsx")).toMatch(/is against a World mix that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
-    expect(read("ExportsYtd.tsx")).toMatch(/Every share of World here is of a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    // The year-to-date line names which figures read a World total holding it (ytdWorldReads), from both windows.
+    expect(read("ExportsYtd.tsx")).toMatch(/const inWorld = ytdWorldReads\(entries, cube\.key, end, t\.window\.len\);/);
+    expect(read("ExportsYtd.tsx")).toMatch(/here is read against a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    // World mix shows only its own 12 months (no arrow): lettered on them alone; the once-line reads both windows.
+    expect(read("ExportsMix.tsx")).toMatch(/const worldLetters = windowLetters\(entriesOn\(entries, cube\.key, "total", "WORLD"\), periods\[end\], 12\);/);
+    expect(read("ExportsMix.tsx")).toMatch(/const inWorld = entries\.filter\(\(e\) => lettersOf\("WORLD"\)\.includes\(e\.letter\)\);/);
+  });
+
+  it("the year-to-date line today: World's Jan–Aug 2026 holds it, Jan–Aug 2025 does not — shares and share changes, not contributions", () => {
+    const t = ytdTable(cube, periods, p.destinations)!;
+    expect(ytdWorldReads(p.entries, "all", periods[t.window.end], t.window.len).map((x) => [x.e.letter, x.read])).toEqual([["c", ["share of World", "share change"]]]);
+    expect(ytdWorldReads(plain.entries, "all", periods[t.window.end], t.window.len)).toEqual([]);
+  });
+});
+
+describe("a year on: only the earlier window holds it", () => {
+  const at = (to: Period, now: string) => {
+    const q = buildTradePayload({ cells: cellsWith(20_000_000, 50_000, to), runs: [], now: new Date(now), keyConfigured: true, source: "banked", windowMonths: 132, since: "2024-01" });
+    return { q, world: entriesOn(q.entries, "all", "total", "WORLD"), row: entriesOn(q.entries, "all", "total", "ROW") };
+  };
+
+  it("what each market buys at Aug 2027: World mix carries no c, Rest of world's row and the once-line still do", () => {
+    const { q, world, row } = at("2027-08", "2027-09-20T00:00:00Z");
+    expect(q.entries.map((e) => e.letter)).toEqual(["c"]);
+    const end = q.periods[lastShown(q.bases.all.series.WORLD.total!)];
+    expect(end).toBe("2027-08");
+    // World mix: its 12 months to Aug 2027 (Sep 2026 on) do not hold Aug 2026.
+    expect(windowLetters(world, end, 12)).toEqual([]);
+    // The once-line and Rest of world's row: their arrows read the 12 months to Aug 2026, which do.
+    expect(windowLetters(world, end, 12, 12)).toEqual(["c"]);
+    expect(windowLetters(row, end, 12, 12)).toEqual(["c"]);
+  });
+
+  it("the year to date at Sep 2027: World's value carries no c, its YoY does, and the line names share changes and contributions", () => {
+    const { q, world } = at("2027-09", "2027-10-20T00:00:00Z");
+    const t = ytdTable(q.bases.all, q.periods, q.destinations)!;
+    const end = q.periods[t.window.end];
+    expect([end, t.window.len]).toEqual(["2027-09", 9]);
+    expect(windowLetters(world, end, t.window.len)).toEqual([]);
+    expect(windowLetters(world, end, t.window.len, 12)).toEqual(["c"]);
+    expect(ytdWorldReads(q.entries, "all", end, t.window.len).map((x) => [x.e.letter, x.read])).toEqual([["c", ["share change", "contribution"]]]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { compare, countrySeries, gridWindow, type BasisCube, type CellSeries, type Comparison, type CountryCube, type DestinationInfo, type GridWindow } from "./trade";
 import type { BasisKey } from "./tradeCodes";
-import { periodMonth, type Period } from "./tradePeriods";
+import { addMonths, periodMonth, type Period } from "./tradePeriods";
+import { entriesOn, windowLetters } from "./tradeNotes";
 import type { CountryMarket, SeriesKey } from "./tradeRegions";
 
 /**
@@ -74,6 +75,21 @@ export interface YtdTable {
   world: YtdRow;
   /** Every destination but World, largest YTD value first; Rest of world last. */
   rows: YtdRow[];
+}
+
+/**
+ * The entries World's year-to-date totals hold, each with the figures every
+ * row reads through World that it moves: a share of World (this year's
+ * total), a share change (either year's) and a contribution (last year's,
+ * its base). ExportsYtd says so once, under the table.
+ */
+export function ytdWorldReads<T extends { letter: string; period: Period; partner: string; lines: readonly string[] }>(entries: readonly T[], basis: BasisKey, end: Period, len: number): { e: T; read: string[] }[] {
+  const world = entriesOn(entries, basis, "total", "WORLD");
+  const now = windowLetters(world, end, len);
+  const prior = windowLetters(world, addMonths(end, -12), len);
+  return entries
+    .map((e) => ({ e, read: [now.includes(e.letter) && "share of World", (now.includes(e.letter) || prior.includes(e.letter)) && "share change", prior.includes(e.letter) && "contribution"].filter((x): x is string => !!x) }))
+    .filter((x) => x.read.length > 0);
 }
 
 export function ytdTable(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): YtdTable | null {

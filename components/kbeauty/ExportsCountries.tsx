@@ -74,7 +74,17 @@ export function ExportsCountries({ countries, basis, cube, periods, view }: { co
           options={COUNTRY_MARKETS.map((m) => ({ key: m.key, label: m.label }))}
         />
       </div>
-      {shifts && <p className="mb-2 max-w-[120ch] text-label text-caution">Calendar-shifted: {shifts.shift.note}</p>}
+      {shifts && (
+        <p className="mb-2 max-w-[120ch] text-label text-caution">
+          Calendar-shifted: {shifts.shift.note}
+          {shifts.pair?.pct != null && (
+            <>
+              {" "}
+              World {shortMonth(shifts.shift.pair[0])}–{shortMonth(shifts.shift.pair[1])} combined: <DeltaText d={shifts.pair} />.
+            </>
+          )}
+        </p>
+      )}
       <div className="max-w-[1100px] overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[760px] border-collapse text-data">
           <thead>
@@ -187,15 +197,16 @@ export function shareText(x: number): string {
 /**
  * A contribution in percentage points: the figure, then a bar from a centre
  * zero line — right and green for added growth, left and red for lost —
- * scaled to the largest in the table.
+ * scaled to the largest in the table. `mark`: a lettered entry's mark after
+ * the figure (ExportsYtd's World and Rest of world rows); the figure's box
+ * grows with it, so a lettered figure keeps its gap to the bar.
  */
-/** `mark`: a lettered entry's mark after the figure (ExportsYtd's World and Rest of world rows). */
 export function ContributionBar({ pp, max, mark }: { pp: number; max: number; mark?: React.ReactNode }) {
   const w = Math.min(50, (Math.abs(pp) / max) * 50);
   const tone = pp > 0 ? MOVEMENT_TONE.up.swatch : pp < 0 ? MOVEMENT_TONE.down.swatch : MOVEMENT_TONE.flat.swatch;
   return (
     <span className="flex items-center gap-2">
-      <span className="num w-14 shrink-0 text-right text-text-dim">
+      <span className="num min-w-14 shrink-0 text-right text-text-dim">
         {formatPp(pp)}
         {mark}
       </span>

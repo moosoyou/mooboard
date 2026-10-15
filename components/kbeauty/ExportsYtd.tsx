@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { SMALL_BASE_RULE, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
-import { ytdTable, type YtdRow } from "@/lib/kbeauty/tradeCountries";
+import { ytdTable, ytdWorldReads, type YtdRow } from "@/lib/kbeauty/tradeCountries";
 import { formatPp, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
 import { gridShift } from "@/lib/kbeauty/tradeView";
@@ -25,8 +25,10 @@ import { Mark } from "./EntryMarks";
  * A lettered entry (`entries`, tradeNotes) is lettered on the rows whose own
  * series holds it — World and Rest of world: after a value whose months hold
  * it, after a YoY, a share change or a contribution whose either window does,
- * and after Rest of world's share. Every other share is of a World total that
- * holds it: one line under the table says so, once.
+ * and after Rest of world's share. Every other row's share, share change and
+ * contribution read a World total that may hold it — a share this year's, a
+ * share change either year's, a contribution last year's: one line under the
+ * table names which do, once.
  */
 export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube: BasisCube; periods: Period[]; destinations: DestinationInfo[]; entries?: readonly EntryMark[] }) {
   const t = useMemo(() => ytdTable(cube, periods, destinations), [cube, periods, destinations]);
@@ -44,8 +46,8 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
     return { value: windowLetters(on, end, t.window.len), change: windowLetters(on, end, t.window.len, 12), entries };
   };
   const worldMarks = marksOf("WORLD");
-  // The entries World's year to date holds: every share in the column is of that total.
-  const inWorld = entries.filter((e) => worldMarks.value.includes(e.letter));
+  // The entries World's totals hold, and which figures of every row read them (tradeCountries.ytdWorldReads).
+  const inWorld = ytdWorldReads(entries, cube.key, end, t.window.len);
   const tip = (d: DestinationInfo | undefined) => [d?.note, d && d.members.length > 1 ? `${d.members.length} countries: ${d.members.map((m) => m.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
 
   return (
@@ -122,10 +124,10 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
       </div>
       <p className="mt-2 text-micro text-text-faint">
         Rest of world is World minus every named destination. {SMALL_BASE_RULE}
-        {inWorld.map((e) => (
+        {inWorld.map(({ e, read }) => (
           <span key={e.id}>
             {" "}
-            Every share of World here is of a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+            Every {read.length > 1 ? `${read.slice(0, -1).join(", ")} and ${read.at(-1)}` : read[0]} here is read against a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
           </span>
         ))}
       </p>

@@ -86,7 +86,7 @@ export function ExportsMarketMap({
           ]}
         />
       </div>
-      {shift && <p className="mb-2 max-w-[120ch] text-label text-caution">Calendar-shifted, every point: {shift.shift.note}</p>}
+      {shift && <p className="mb-2 max-w-[120ch] text-label text-caution">Calendar-shifted, every point: {shift.shift.note.replace(/; read the .+ combined YoY\.$/, ".")}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <div ref={ref} className="relative w-full" style={{ height: w != null && w < 520 ? 380 : 460 }}>
@@ -331,8 +331,8 @@ function Plot({
           const strong = p.iso2 === focus;
           return (
             <g key={`t${p.iso2}`} className="pointer-events-none">
-              <line x1={tx} y1={ty} x2={q.x} y2={q.y} className={strong ? "stroke-text" : "stroke-text-faint"} strokeOpacity={strong ? 0.8 : 0.45} strokeWidth={strong ? 1.5 : 1} />
-              <circle cx={tx} cy={ty} r={2.5} className={strong ? "fill-text" : "fill-text-faint"} fillOpacity={strong ? 0.8 : 0.5} />
+              <line x1={tx} y1={ty} x2={q.x} y2={q.y} className={strong ? "stroke-text" : "stroke-text-dim"} strokeOpacity={strong ? 0.8 : 0.9} strokeWidth={strong ? 1.5 : 1} />
+              <circle cx={tx} cy={ty} r={2.5} className={strong ? "fill-text" : "fill-text-dim"} fillOpacity={strong ? 0.8 : 0.9} />
             </g>
           );
         })}
