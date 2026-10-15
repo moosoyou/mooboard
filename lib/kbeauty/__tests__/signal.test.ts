@@ -570,6 +570,13 @@ describe("the K-beauty board's text shades", () => {
     expect(map).toContain('className={strong ? "fill-text" : "fill-faint-mark"}');
   });
 
+  it("never draws SVG text at reduced opacity: a calendar-year label fades with its line no more", () => {
+    for (const f of fs.readdirSync(COMPONENTS).filter((x) => x.endsWith(".tsx"))) {
+      const src = fs.readFileSync(path.join(COMPONENTS, f), "utf8");
+      for (const m of src.matchAll(/<text\b[^>]*>/g)) expect(m[0], f).not.toMatch(/\b(?:fillOpacity|opacity)=|\bopacity-\d/);
+    }
+  });
+
   it("gives the board's 404 the board's shades", () => {
     expect(fs.readFileSync(path.join(COMPONENTS, "KBeautyNotFound.tsx"), "utf8")).toMatch(/<main data-board="kbeauty" className="[^"]*bg-bg[^"]*">/);
   });
