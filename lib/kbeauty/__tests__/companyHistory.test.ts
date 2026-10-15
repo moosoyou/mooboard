@@ -199,6 +199,32 @@ describe("declared histories: words that stay true", () => {
     }
   });
 
+  it("Kolmar: the limit's 92% is the parent's H1 2026, the period it holds for, not Kolmar's revenue or every quarter", () => {
+    // The consolidated Kolmar is mostly not the parent (₩773bn of ₩1.59tn in H1 2026), and 3Q18 (88.7%), 3Q25 (91.2%)
+    // and 1Q26 (91.9%) were under 92% Korea; nor does the filing say the Korea line's customers export.
+    expect(KM.limit).toBe(
+      "In H1 2026 more than 92% of the parent's revenue was in its Korea line, sold to brand owners, who do any exporting; its link to customs data is indirect by construction.",
+    );
+    const krw = (id: string) => new Map([...pts(byId(KM, id))].map(([q, p]) => [q, p.krwMn!]));
+    const rev = krw("kolmar-korea.parent.revenue");
+    const abroad = krw("kolmar-korea.parent.abroad");
+    const h1 = (m: Map<string, number>) => m.get("2026-Q1")! + m.get("2026-Q2")!;
+    expect(1 - h1(abroad) / h1(rev)).toBeGreaterThan(0.92);
+    const under = [...rev.keys()].filter((q) => abroad.has(q) && 1 - abroad.get(q)! / rev.get(q)! < 0.92);
+    expect(under).toEqual(["2018-Q3", "2025-Q3", "2026-Q1"]);
+  });
+
+  it("Kolmar: the toothpaste transfer is dated by its filing — board resolution 2026-10-01, planned closing 2026-11-02", () => {
+    // DART 20261001000180, item 5 이사회 의결일 2026.10.01; item 2 가. 양도일자 2026.11.02, which item 6 calls the
+    // expected closing date. 2026-03-11 is in no filing the record cites.
+    const e = KM.events.find((x) => x.id === "kolmar-toothpaste-out")!;
+    expect(e.text).toBe(
+      "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
+    );
+    expect(e.source).toContain("20261001000180");
+    for (const t of texts(KM)) expect(t, t.slice(0, 80)).not.toMatch(/2026-03-11|11 Mar 2026/);
+  });
+
   it("word a planned event's label so it stays true once its date has passed", () => {
     for (const r of COMPANY_HISTORIES) for (const e of r.events.filter((x) => x.kind === "future")) expect(e.label, e.id).not.toMatch(/^Planned:/);
   });

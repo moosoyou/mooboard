@@ -20,9 +20,11 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint, HistorySeries, 
  *    comparative restated), 2017Q3–2026Q2 with an H1 2017 year-to-date
  *    anchor (the default line),
  *    set against Korea's total cosmetics exports to the World as a stand-in:
- *    more than 92% of it is in the Korea line, sold to brand owners who export;
+ *    in H1 2026 more than 92% of it was in the Korea line (3Q18, 3Q25 and
+ *    1Q26 under 92%), sold to brand owners, who do any exporting;
  *    toothpaste is outside it to 3Q19 and inside it from 4Q19 (the 2020
- *    restatement), and leaves again on 2026-11-02;
+ *    restatement), and is to leave again on 2026-11-02, the planned closing
+ *    date of its transfer;
  *  · parent sales to customers outside Korea, the same span, set against the
  *    same World total (3–7% of parent revenue; includes sales to Kolmar's own
  *    plants abroad);
@@ -229,7 +231,10 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
   defaultBasis: "parent_separate",
   header:
     "The ODM rule: the Korea parent is set against Korea's total cosmetics exports to the World. Whether its geographic split follows customer domicile or ship-to is never stated.",
-  limit: "More than 92% of Kolmar's revenue is in the parent's Korea line, sold to brand owners who do the exporting; its link to customs data is indirect by construction.",
+  // Release 3 audit round 3 (2026-10-16): "More than 92% of Kolmar's revenue is in the parent's Korea line" read as
+  // the consolidated revenue (the parent is under half of it) and as every quarter (3Q18 88.7%, 3Q25 91.2%, 1Q26 91.9%
+  // Korea); and the filing does not say the Korea line's customers export. H1 2026: ₩55.6bn abroad of ₩773.4bn.
+  limit: "In H1 2026 more than 92% of the parent's revenue was in its Korea line, sold to brand owners, who do any exporting; its link to customs data is indirect by construction.",
   views: [
     {
       basis: "parent_separate",
@@ -328,8 +333,11 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2026-Q4", to: "2027-Q4" },
       // Date-neutral: "Planned: … leaves … on 2026-11-02" would be false the day after, until someone edits the record.
+      // OVERRIDE (audit round 3, 2026-10-16): the board resolved on 2026-10-01 (the filing's item 5, 이사회 의결일),
+      // not 2026-03-11, which no filing cited here gives; item 6 calls 2026-11-02 the expected closing date (거래종결
+      // 예정일), which may change.
       label: "Board-approved transfer of toothpaste to Kolmar Orals",
-      text: "The board approved (2026-03-11) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the transfer date: the reverse of the 2020 change.",
+      text: "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
       size: "Transfer value ₩14,135mn; the business's revenue is not disclosed",
       source: DART("20261001000180") + " (특수관계인에대한영업양도, 2026-10-01)",
     },

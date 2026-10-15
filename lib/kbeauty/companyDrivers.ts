@@ -2063,7 +2063,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["WORLD"],
         exportLinked: true,
         historySeries: "kolmar-korea.parent.revenue",
-        note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which moves to an affiliate on a planned 2026-11-02, breaking the series from November. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
+        note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which the board approved transferring to an affiliate with 2026-11-02 as the planned closing date, breaking the series from then. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
       },
       {
         id: "wuxi",
