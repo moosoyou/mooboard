@@ -11,7 +11,8 @@ import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
 import { deltaOf, exportsLede, headlineMarks, type HeadlineMarks, type Lede, type Why } from "./tradeView";
 import { breadthAt, contributionMarks, contributions, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions } from "./tradeBreadth";
-import { entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
+import { MARK_SPLIT, entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
+import { recordMarks, recordsLine, type TradeRecords } from "./tradeRecords";
 import { dayMonthLabel, type Period } from "./tradePeriods";
 import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
@@ -471,7 +472,9 @@ export interface DemandMarks {
   /**
    * The entries the tile's figures can hold, for its one list and its bars'
    * tooltips — in the DEMAND_MONTHS to its month: the bars it draws, and the
-   * record line's 12-month YoY with its year-earlier window.
+   * year-earlier windows of its YoYs. A benchmark the record line names, or a
+   * World base the year to date reads, can be further back: demandEntries
+   * adds what those letter.
    */
   entries: EntryMark[];
 }
@@ -498,14 +501,47 @@ export function demandRead(cube: BasisCube, periods: Period[], destinations: Des
       fastest: yoy3(lede.fastest?.key),
       weakest: yoy3(lede.weakest?.key),
       contributions: contributionMarks(c, entries, cube.key, "total"),
-      // The tile's figures reach back DEMAND_MONTHS: the bars, and a 12-month YoY's year-earlier window.
+      // The tile's bars and stats reach back DEMAND_MONTHS: the bars, and their YoYs' year-earlier windows.
       entries: world.filter((e) => windowLetters([e], lede.period, DEMAND_MONTHS).length > 0),
     },
   };
 }
 
-/** The months the Exports tile reaches back: its bars, and the record line's 12-month YoY with its year-earlier window. */
+/**
+ * The months the Exports tile's bars and stats reach back: its bars, and
+ * their YoYs' year-earlier windows. The record line (a 12-month total, a
+ * 3-month YoY and benchmarks of any age) is lettered from every entry
+ * (demandRecordLine), not from these.
+ */
 export const DEMAND_MONTHS = 24;
+
+/**
+ * The Exports tab's record line on the tile, in the same words and letters:
+ * recordMarks on every entry, as the Exports lede — a month it names as a
+ * benchmark is at least two years back, past DEMAND_MONTHS. Only when the
+ * readings end at the tile's month, so the line and the stats above it are
+ * one month's reading.
+ */
+export function demandRecordLine(records: TradeRecords | null, demand: Pick<DemandRead, "lede">, entries: readonly EntryMark[]): string | null {
+  return records && records.end === demand.lede.period ? recordsLine(records, recordMarks(records, entries, "WORLD")) : null;
+}
+
+/** The letters a sentence carries in markText's form, each once. */
+export function lettersIn(text: string | null | undefined): string[] {
+  if (!text) return [];
+  return [...new Set(text.split(new RegExp(MARK_SPLIT.source, "g")).flatMap((p, i) => (i % 2 ? p.split(",") : [])))];
+}
+
+/**
+ * The Exports tile's entries, listed once: those its bars and stats reach
+ * (`own`, demandRead's marks.entries), and any of `all` whose letter the
+ * record line or the year to date prints (`letters`) — a benchmark month or a
+ * World base further back.
+ */
+export function demandEntries(all: readonly EntryMark[], own: readonly EntryMark[], letters: readonly string[]): EntryMark[] {
+  const extra = all.filter((e) => letters.includes(e.letter) && !own.some((o) => o.letter === e.letter));
+  return extra.length ? [...own, ...extra].sort((a, b) => a.letter.localeCompare(b.letter)) : [...own];
+}
 
 /**
  * The newest `n` months of a series ending at `end`, for the Exports tile's

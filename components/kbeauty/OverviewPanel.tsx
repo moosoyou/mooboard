@@ -17,8 +17,11 @@ import {
   brandsTurnovers,
   companiesRead,
   crossCheck,
+  demandEntries,
   demandRead,
+  demandRecordLine,
   largestOwner,
+  lettersIn,
   recentMonths,
   shelfDirection,
   shelfMarkets,
@@ -86,11 +89,10 @@ import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
-import { recordMarks, recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { EntryList, Mark, Marked, plainMarks } from "./EntryMarks";
 import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
-import { countryTable, ytdTable } from "@/lib/kbeauty/tradeCountries";
+import { countryTable, ytdTable, ytdWorldReads } from "@/lib/kbeauty/tradeCountries";
 import { marketMap } from "@/lib/kbeauty/tradeMarketMap";
 import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
 
@@ -168,6 +170,17 @@ export function OverviewPanel({
   const companies = useMemo(() => (compData ? companiesRead(compData) : null), [compData]);
   const companiesRa = companies ? companiesText(companies) : null;
   const demandRa = demand ? demandText(demand) : null;
+  // The record line, lettered from every entry on World (a benchmark it names can be years back), and the
+  // year to date's lines; the tile lists its own entries plus any either letters (tileEntries).
+  const recordLine = useMemo(
+    () => (demand && tradeData ? demandRecordLine(records.data ?? null, demand, tradeData.entries) : null),
+    [records.data, demand, tradeData],
+  );
+  const ytd = useMemo(() => (tradeData ? ytdRead(tradeData) : null), [tradeData]);
+  const tileEntries = useMemo(
+    () => (tradeData && demand ? demandEntries(tradeData.entries, demand.marks?.entries ?? [], [...lettersIn(recordLine), ...(ytd?.contribution ?? [])]) : []),
+    [tradeData, demand, recordLine, ytd],
+  );
   const shelfRa = markets ? shelfText(markets, owners ?? undefined) : null;
   // The Brands tile's pair, and What changed's line for the same pair, carry one label when it spans a market-wide turnover or includes days within 5 weeks after one.
   const brandsSpans = brands ? brandsTurnovers(brands, history.data?.marketEvents) : undefined;
@@ -275,12 +288,12 @@ export function OverviewPanel({
               />
               <ExportStats demand={demand} />
               <BreadthLine demand={demand} />
-              <RecordLine records={records.data ?? null} demand={demand} />
-              <YtdLines data={tradeData} entries={demand.marks?.entries ?? []} />
+              <RecordLine line={recordLine} entries={tileEntries} />
+              <YtdLines read={ytd} entries={tileEntries} />
               <DemandBars months={recentMonths(tradeData.bases.all, tradeData.periods, demand.lede.world.index)} entries={demand.marks?.entries ?? []} />
               <ReadsAsBlock r={demandRa} entries={demand.marks?.entries} />
-              {/* The tile's lettered entries, listed once (demandRead's marks.entries). */}
-              <EntryList entries={demand.marks?.entries ?? []} className="mt-1" />
+              {/* The tile's lettered entries, listed once: demandRead's marks.entries, and any the record line or the year to date letters. */}
+              <EntryList entries={tileEntries} className="mt-1" />
             </>
           ) : null}
         </Tile>
@@ -548,18 +561,43 @@ function BreadthLine({ demand }: { demand: NonNullable<ReturnType<typeof demandR
 }
 
 /**
- * The Exports tab's record line, in the same words (recordsLine) — only when
- * the readings end at the tile's month, so the line and the stats above it
- * are one month's reading.
+ * The Exports tab's record line, in the same words and letters (recordsLine
+ * with recordMarks on every entry, as the Exports lede) — only when the
+ * readings end at the tile's month, so the line and the stats above it are
+ * one month's reading.
  */
-function RecordLine({ records, demand }: { records: TradeRecords | null; demand: NonNullable<ReturnType<typeof demandRead>> }) {
-  const line = records && records.end === demand.lede.period ? recordsLine(records, recordMarks(records, demand.marks?.entries, "WORLD")) : null;
+function RecordLine({ line, entries }: { line: string | null; entries: readonly EntryMark[] }) {
   if (!line) return null;
   return (
     <p className="mt-2 text-label leading-snug text-text-dim">
-      <Marked text={line} entries={demand.marks?.entries} />
+      <Marked text={line} entries={entries} />
     </p>
   );
+}
+
+/**
+ * The year to date's figures, from the Exports tab's own folds. `contribution`:
+ * the entries World's year-earlier total holds (tradeCountries.ytdWorldReads)
+ * — every "added most" pp is of it, so each carries the letter, as the
+ * Exports tab's year-to-date table says once under its rows.
+ */
+function ytdRead(data: TradePayload) {
+  const t = ytdTable(data.bases.all, data.periods, data.destinations);
+  if (!t || t.world.ytd.value == null) return null;
+  const end = lastShown(data.bases.all.series.WORLD.total!);
+  const top = t.rows
+    .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
+    .sort((a, b) => b.contribution! - a.contribution!)
+    .slice(0, 3);
+  const markets = data.countries
+    ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
+    : [];
+  const map = data.countries ? marketMap(data.countries, "all", data.periods, end) : null;
+  const wEnd = data.periods[t.window.end];
+  const contribution = ytdWorldReads(data.entries, "all", wEnd, t.window.len)
+    .filter((x) => x.read.includes("contribution"))
+    .map((x) => x.e.letter);
+  return { t, top, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}`, wEnd, contribution };
 }
 
 /**
@@ -570,25 +608,10 @@ function RecordLine({ records, demand }: { records: TradeRecords | null; demand:
  * 12 months crossed $100mn (the market map's list). A figure not complete is
  * left out with its label.
  */
-function YtdLines({ data, entries }: { data: TradePayload; entries: readonly EntryMark[] }) {
-  const read = useMemo(() => {
-    const t = ytdTable(data.bases.all, data.periods, data.destinations);
-    if (!t || t.world.ytd.value == null) return null;
-    const end = lastShown(data.bases.all.series.WORLD.total!);
-    const top = t.rows
-      .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
-      .sort((a, b) => b.contribution! - a.contribution!)
-      .slice(0, 3);
-    const markets = data.countries
-      ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
-      : [];
-    const map = data.countries ? marketMap(data.countries, "all", data.periods, end) : null;
-    return { t, top, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}` };
-  }, [data]);
+function YtdLines({ read, entries }: { read: ReturnType<typeof ytdRead>; entries: readonly EntryMark[] }) {
   if (!read) return null;
-  const { t, top, markets, crossed, span } = read;
+  const { t, top, markets, crossed, span, wEnd, contribution } = read;
   // World's year to date holds an entry in its months; its YoY also in the same months a year earlier.
-  const wEnd = data.periods[t.window.end];
   return (
     <div className="mt-2 space-y-0.5 text-label leading-snug text-text-dim">
       <p>
@@ -609,6 +632,7 @@ function YtdLines({ data, entries }: { data: TradePayload; entries: readonly Ent
               <span key={r.key}>
                 {i ? ", " : ""}
                 {r.label} <span className="num">{formatPp(r.contribution)}</span>
+                <Mark letters={contribution} entries={entries} />
               </span>
             ))}
           </>

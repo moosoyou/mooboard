@@ -13,7 +13,7 @@ import {
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/kbeauty/fixtures/tradeSynthetic";
 import { FX_HISTORY_FROM, FX_SYMBOL, fxQuarterAverages, type FxAverage } from "@/lib/kbeauty/fx";
 import { CUSTOMS_BANK_FROM, SAMPLE_BANNER, indexCells, residualEntries, tradeStatus } from "@/lib/kbeauty/trade";
-import { ENTRY_PRIOR_MONTHS, RESIDUAL_ENTRIES, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entryReadSpan, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { addMonths, expectedLatest, monthsBetween, type Period } from "@/lib/kbeauty/tradePeriods";
 import { NAMED_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
@@ -46,22 +46,6 @@ const NOT_PROVISIONED = /not configured|not provisioned|does not exist|could not
  * at the same month as the Exports tab and the Companies quarter not yet filed.
  */
 const BOARD_LOOKBACK_MONTHS = 6;
-
-/**
- * Months the declared entries inside Rest of world are read over
- * (trade.residualEntries): each entry's month and the ENTRY_PRIOR_MONTHS
- * before it, for World and every named partner — Rest of world is World less
- * all of them. The other partners are read for those months too, but only
- * where the board read does not already reach (it starts at `boardSince`) and
- * never past the expected month; null when nothing more is needed.
- */
-function entryReadSpan(boardSince: Period, expected: Period): { since: Period; until: Period } | null {
-  const due = RESIDUAL_ENTRIES.filter((e) => e.period <= expected);
-  if (!due.length) return null;
-  const since = due.map((e) => addMonths(e.period, -ENTRY_PRIOR_MONTHS)).sort()[0];
-  const until = [...due.map((e) => e.period).sort().slice(-1), addMonths(boardSince, -1)].sort()[0];
-  return since <= until ? { since, until } : null;
-}
 
 /**
  * USD/KRW averages of FINISHED quarters, kept for the life of the server

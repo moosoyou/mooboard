@@ -4,10 +4,10 @@ import { useMemo } from "react";
 import { lastShown, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
 import { MIX_LEAN, mixTable, type MixCell } from "@/lib/kbeauty/tradeMix";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
-import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { SectionHeader } from "./ExportsBits";
-import { Mark } from "./EntryMarks";
+import { Mark, plainMarks } from "./EntryMarks";
 
 /**
  * What each market buys: destination × category as an index of the world's
@@ -23,7 +23,8 @@ import { Mark } from "./EntryMarks";
  * hold it, through World's mix: one line under the header says so, once,
  * instead of a letter in every cell; only a row whose own series holds it
  * (World mix, Rest of world) is lettered, after its name — World mix only on
- * its own 12 months, since it has no arrow.
+ * its own 12 months, since it has no arrow — and in each of its cells'
+ * tooltips, after the name as on a bar's ("Rest of world (c) · Skincare").
  */
 export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube: BasisCube; periods: Period[]; destinations: DestinationInfo[]; entries?: readonly EntryMark[] }) {
   const end = lastShown(cube.series.WORLD.total!);
@@ -98,7 +99,7 @@ export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube
                   </span>
                 </th>
                 {r.cells.map((c) => (
-                  <Cell key={c.bucket} c={c} title={`${r.label} · ${label(c.bucket)}`} />
+                  <Cell key={c.bucket} c={c} title={`${r.label}${plainMarks(markText(lettersOf(r.key)))} · ${label(c.bucket)}`} />
                 ))}
               </tr>
             ))}

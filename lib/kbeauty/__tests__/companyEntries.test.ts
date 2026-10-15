@@ -9,9 +9,9 @@ import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type Comp
 import { chartDomain, chartModel, runningText } from "../companyHistoryView";
 import { quarterMethodLine } from "../overviewText";
 import { residualEntries } from "../trade";
-import { MARK_SPLIT, RESIDUAL_ENTRIES, type EntryMark } from "../tradeNotes";
+import { MARK_SPLIT, RESIDUAL_ENTRIES, entryReadSpan, type EntryMark } from "../tradeNotes";
 import { makePeriod, periodRange } from "../tradePeriods";
-import { WORLD } from "../tradeRegions";
+import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
 import type { FxAverage } from "../fx";
 import type { TradeCell } from "../tradeTypes";
 import { fxAt, syntheticCells } from "./companyFixtures";
@@ -34,13 +34,14 @@ function cellsWith(extra: number, kg: number): TradeCell[] {
   );
 }
 
-function payloadOn(cells: TradeCell[]): CompaniesPayload {
+function payloadOn(cells: TradeCell[], entryCells?: TradeCell[]): CompaniesPayload {
   const fx = new Map<string, FxAverage>();
   for (const d of COMPANY_DRIVERS) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
     drivers: COMPANY_DRIVERS,
     exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+    entryCells,
     fx,
     prices: { result: null, failed: [] },
     registers: REGISTERS,
@@ -55,6 +56,34 @@ describe("the companies payload carries the entries its market context's cells s
   it("c while the stored month carries it; none once restated", () => {
     expect(P.entries.map((e) => e.letter)).toEqual(["c"]);
     expect(RESTATED.entries).toEqual([]);
+  });
+});
+
+describe("once the market read starts after the entry's year, the route reads that year too (tradeNotes.entryReadSpan)", () => {
+  it("the months the read no longer reaches: the entry's month and the 11 before, never past the read's start or the expected month", () => {
+    // Today the read starts Jan 2025, before Sep 2025: nothing more.
+    expect(entryReadSpan("2025-01", "2026-08")).toBeNull();
+    expect(entryReadSpan("2025-09", "2026-08")).toBeNull();
+    // Not yet due.
+    expect(entryReadSpan("2026-01", "2026-07")).toBeNull();
+    // Records on H1 2027 against H1 2026 (3Q27 not yet filed): the read starts Jan 2026.
+    expect(entryReadSpan("2026-01", "2027-08")).toEqual({ since: "2025-09", until: "2025-12" });
+    // A read starting after the entry: its whole year.
+    expect(entryReadSpan("2026-10", "2027-10")).toEqual({ since: "2025-09", until: "2026-08" });
+  });
+
+  it("the payload finds c on the market read and that year together, in the same words as on a read reaching it", () => {
+    const all = cellsWith(20_000_000, 50_000);
+    const late = all.filter((c) => c.period >= "2026-01");
+    const span = entryReadSpan("2026-01", "2027-08")!;
+    const partners: string[] = [WORLD, ...NAMED_PARTNERS];
+    const year = all.filter((c) => c.period >= span.since && c.period <= span.until && partners.includes(c.partner));
+    // Without it the entry cannot be found: Sep–Dec 2025 are not read.
+    expect(payloadOn(late).entries).toEqual([]);
+    expect(payloadOn(late, year).entries).toEqual(P.entries);
+    // Restated, it goes as before.
+    const restated = cellsWith(1_000_000, 100_000);
+    expect(payloadOn(restated.filter((c) => c.period >= "2026-01"), restated.filter((c) => c.period >= span.since && c.period <= span.until && partners.includes(c.partner))).entries).toEqual([]);
   });
 });
 

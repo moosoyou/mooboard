@@ -27,7 +27,7 @@ import {
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { windowLetters } from "./tradeNotes";
-import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
+import { addMonths, monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
 /**
@@ -356,8 +356,13 @@ export interface HeadlineMarks {
   value: string[];
   mom: string[];
   yoy: string[];
+  /** The YoY tile's "against $X in <month a year earlier>": that month's value. */
+  yoyPrior: string[];
   yoy3: string[];
   qtd: string[];
+  /** The quarter to date tile's "$X vs $Y in <the same months a year earlier>": each value by its own months. */
+  qtdValue: string[];
+  qtdPrior: string[];
   /** The year to date's and the trailing 12 months' values, and their YoYs. */
   ytdValue: string[];
   ytd: string[];
@@ -371,8 +376,11 @@ export function headlineMarks(h: Headline, entries: readonly Lettered[]): Headli
     value: w(1),
     mom: w(1, 1),
     yoy: w(1, 12),
+    yoyPrior: windowLetters(entries, addMonths(h.period, -12), 1),
     yoy3: w(3, 12),
     qtd: w(h.qtd.months, 12),
+    qtdValue: w(h.qtd.months),
+    qtdPrior: windowLetters(entries, addMonths(h.period, -12), h.qtd.months),
     ytdValue: w(h.ytd.months),
     ytd: w(h.ytd.months, 12),
     t12mValue: w(12),

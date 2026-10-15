@@ -96,8 +96,11 @@ export const TRADE_NOTES: readonly TradeNote[] = [
  * Companies' quarter not yet filed — Latest period and the 10-year view's
  * quarter so far (companyEntries.ts). A count of destinations or a direction
  * dot is not lettered, and a share only on the card of a series that holds it
- * (Rest of world's; the long run's category cards holding its lines); a mix
- * view says once that its shares are of a World that holds it.
+ * (Rest of world's, World's own mix; the long run's category cards holding
+ * its lines). A named destination's contribution is pp of World's year-earlier
+ * total: lettered in a sentence when that total holds it (Breadth's, the
+ * Overview's); a mix view, the year-to-date table and the contribution bars
+ * say once which of their figures read a World total that holds it.
  */
 export interface ResidualEntry {
   id: string;
@@ -128,6 +131,24 @@ export const RESIDUAL_ENTRIES: readonly ResidualEntry[] = [
 
 /** The months before the entry that its words and its signature read: the year to it. */
 export const ENTRY_PRIOR_MONTHS = 11;
+
+/**
+ * Months the declared entries inside Rest of world are read over
+ * (trade.residualEntries) beyond a read that starts at `readSince`: each
+ * entry's month and the ENTRY_PRIOR_MONTHS before it, for World and every
+ * named partner (Rest of world is World less all of them) — only where that
+ * read does not already reach, and never for an entry past `expected`; null
+ * when nothing more is needed. Shared by the companies and company-history
+ * routes, whose market reads start later than an entry's year once their
+ * comparisons move on.
+ */
+export function entryReadSpan(readSince: Period, expected: Period): { since: Period; until: Period } | null {
+  const due = RESIDUAL_ENTRIES.filter((e) => e.period <= expected);
+  if (!due.length) return null;
+  const since = due.map((e) => addMonths(e.period, -ENTRY_PRIOR_MONTHS)).sort()[0];
+  const until = [...due.map((e) => e.period).sort().slice(-1), addMonths(readSince, -1)].sort()[0];
+  return since <= until ? { since, until } : null;
+}
 
 /** The signature: Rest of world's $/kg under one of the entry's lines, that month, at least this many times its median over the ENTRY_PRIOR_MONTHS before. */
 export const ENTRY_SIGNATURE = 2;

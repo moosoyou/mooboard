@@ -24,8 +24,9 @@ import { Mark } from "./EntryMarks";
  *
  * A lettered entry (`entries`, tradeNotes) is lettered on the rows whose own
  * series holds it — World and Rest of world: after a value whose months hold
- * it, after a YoY, a share change or a contribution whose either window does,
- * and after Rest of world's share. Every other row's share, share change and
+ * it (this year's, and last year's in its own column), after a YoY, a share
+ * change or a contribution whose either window does, and after Rest of
+ * world's share. Every other row's share, share change and
  * contribution read a World total that may hold it — a share this year's, a
  * share change either year's, a contribution last year's: one line under the
  * table names which do, once.
@@ -40,10 +41,10 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
   const span = t.window.len === 1 ? shortMonth(end) : `Jan–${shortMonth(end)}`;
   const priorEnd = addMonths(end, -12);
   const maxPp = Math.max(0.0001, ...t.rows.map((r) => Math.abs(r.contribution ?? 0)));
-  // A row's letters: its value's window; its changes', which reach the same months a year earlier too.
+  // A row's letters: its value's window; last year's value's; its changes', which reach the same months a year earlier too.
   const marksOf = (key: YtdRow["key"]): RowMarks => {
     const on = entriesOn(entries, cube.key, "total", key);
-    return { value: windowLetters(on, end, t.window.len), change: windowLetters(on, end, t.window.len, 12), entries };
+    return { value: windowLetters(on, end, t.window.len), prior: windowLetters(on, priorEnd, t.window.len), change: windowLetters(on, end, t.window.len, 12), entries };
   };
   const worldMarks = marksOf("WORLD");
   // The entries World's totals hold, and which figures of every row read them (tradeCountries.ytdWorldReads).
@@ -65,7 +66,8 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
         {t.world.ytd.prior != null && (
           <span className="text-text-dim">
             {" "}
-            against <span className="num">{formatUsd(t.world.ytd.prior)}</span> in {span} {Number(priorEnd.slice(0, 4))}
+            against <span className="num">{formatUsd(t.world.ytd.prior)}</span>
+            <Mark letters={worldMarks.prior} entries={entries} /> in {span} {Number(priorEnd.slice(0, 4))}
           </span>
         )}
         {t.world.ytd.pct != null && (
@@ -135,9 +137,10 @@ export function ExportsYtd({ cube, periods, destinations, entries = [] }: { cube
   );
 }
 
-/** A row's letters: after its value, and after its YoY, share change and contribution. */
+/** A row's letters: after its value, after last year's, and after its YoY, share change and contribution. */
 interface RowMarks {
   value: string[];
+  prior: string[];
   change: string[];
   entries: readonly EntryMark[];
 }
@@ -153,7 +156,10 @@ function Row({ r, tip, maxPp, world = false, marks }: { r: YtdRow; tip: string; 
         {r.ytd.value != null ? formatUsd(r.ytd.value) : null}
         {r.ytd.value != null && <Mark letters={marks.value} entries={entries} />}
       </td>
-      <td className="num px-2 py-1 text-right text-text-dim">{r.ytd.value != null && r.ytd.prior != null ? formatUsd(r.ytd.prior) : null}</td>
+      <td className="num px-2 py-1 text-right text-text-dim">
+        {r.ytd.value != null && r.ytd.prior != null ? formatUsd(r.ytd.prior) : null}
+        {r.ytd.value != null && r.ytd.prior != null && <Mark letters={marks.prior} entries={entries} />}
+      </td>
       <td className="num px-2 py-1 text-right">
         <DeltaText d={{ pct: r.ytd.pct, why: null }} className={r.ytd.pct != null && Math.abs(r.ytd.pct) >= 0.25 ? "font-bold" : ""} />
         {r.ytd.pct != null && <Mark letters={marks.change} entries={entries} />}

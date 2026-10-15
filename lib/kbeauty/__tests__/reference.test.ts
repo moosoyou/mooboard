@@ -541,10 +541,12 @@ describe("About the data", () => {
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
     );
     expect(all).not.toMatch(/both Exports views|read-only read/);
-    // A share is lettered on the card whose own series holds the entry: Rest of world's, and the long run's category
-    // cards holding its lines (tradeLongRun.entryNotes) — never every card of a World that holds it.
+    // A share is lettered on the card whose own series holds the entry: Rest of world's, World's own mix in What each
+    // market buys, and the long run's category cards holding its lines (tradeLongRun.entryNotes) — never every card of
+    // a World that holds it. A named destination's contribution is pp of World's year-earlier total: lettered in the
+    // Breadth and Overview sentences (contributionMarks, the Overview's YTD line), said once under Who added it.
     expect(all).toContain(
-      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s); each mix view and the year-to-date table say once which of their figures read a World total that holds it.",
+      "A count of destinations or a direction is not lettered, and a share only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s); a named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's), and each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.",
     );
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");

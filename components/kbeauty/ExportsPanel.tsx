@@ -525,7 +525,8 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
         }
       >
         <p>
-          against {formatMeasure(h.yoy.prior, measure)} in {priorYear}
+          against {formatMeasure(h.yoy.prior, measure)}
+          {mk(m.yoyPrior)} in {priorYear}
         </p>
         {h.shift && (
           <p className="text-caution">
@@ -567,7 +568,9 @@ function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure
         }
       >
         <p>
-          <b className="font-semibold text-text-dim">{qtd.text}</b> · {formatMeasure(h.qtd.value, measure)} vs {formatMeasure(h.qtd.prior, measure)} in {qtd.priorRange}
+          <b className="font-semibold text-text-dim">{qtd.text}</b> · {formatMeasure(h.qtd.value, measure)}
+          {mk(m.qtdValue)} vs {formatMeasure(h.qtd.prior, measure)}
+          {mk(m.qtdPrior)} in {qtd.priorRange}
         </p>
         {h.qtd.shift && <p className="text-caution">Calendar-shifted: {h.qtd.shift.note}</p>}
       </Tile>,

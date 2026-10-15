@@ -7,12 +7,12 @@ import { chartPoints, headline, headlineMarks, pointMarks } from "../tradeView";
 import { breadthAt, contributionMarks, contributions } from "../tradeBreadth";
 import { breadthText, contributionsFooter, slotTooltip, unitIdentityText, unitValueText } from "../signalsText";
 import { unitValueSplit } from "../tradeBreadth";
-import { DEMAND_MONTHS, demandRead, recentMonths } from "../overview";
+import { DEMAND_MONTHS, demandEntries, demandRead, demandRecordLine, lettersIn, recentMonths } from "../overview";
 import { breadthLine, demandText, exportsChangeLines } from "../overviewText";
-import { growthClause, levelClause, recordMarks } from "../tradeRecords";
+import { growthClause, levelClause, recordMarks, type TradeRecords } from "../tradeRecords";
 import { WORLD } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
-import type { Period } from "../tradePeriods";
+import { addMonths, type Period } from "../tradePeriods";
 import { buildLongRunPayload, growthTable, ledeEntries, longRunNotes, longRunView, mixEntriesLine, notesFor, yearLetters, yearValue } from "../tradeLongRun";
 import { ytdTable, ytdWorldReads } from "../tradeCountries";
 import { lastShown } from "../trade";
@@ -116,7 +116,8 @@ describe("where the letter goes", () => {
   it("on the headline: every figure whose window holds Aug 2026", () => {
     const h = headline(cube.series.WORLD.total!, periods, "usd")!;
     const m = headlineMarks(h, world);
-    expect(m).toEqual({ value: ["c"], mom: ["c"], yoy: ["c"], yoy3: ["c"], qtd: ["c"], ytdValue: ["c"], ytd: ["c"], t12mValue: ["c"], t12m: ["c"] });
+    // The quarter so far (Jul–Aug 2026) holds it; Aug 2025 and Jul–Aug 2025, the priors the tiles print, do not.
+    expect(m).toEqual({ value: ["c"], mom: ["c"], yoy: ["c"], yoyPrior: [], yoy3: ["c"], qtd: ["c"], qtdValue: ["c"], qtdPrior: [], ytdValue: ["c"], ytd: ["c"], t12mValue: ["c"], t12m: ["c"] });
     // Not on the US, which does not hold it.
     expect(headlineMarks(h, entriesOn(p.entries, "all", "total", "US")).value).toEqual([]);
   });
@@ -194,7 +195,7 @@ describe("where the letter goes", () => {
     expect(demandRead(plain.bases.all, plain.periods, plain.destinations, plain.entries)!.marks).toBeUndefined();
   });
 
-  it("on the Overview's tile: an entry its 24 bars or the record line's 12-month YoY reach is listed, and its bar's tooltip lettered", () => {
+  it("on the Overview's tile: an entry its 24 bars or their YoYs reach is listed, and its bar's tooltip lettered", () => {
     expect(DEMAND_MONTHS).toBe(24);
     // The same entry 23 months before the tile's month: past a 3-month YoY's year-earlier window, inside the bars.
     const older = p.entries.map((e) => ({ ...e, period: "2024-09" }));
@@ -303,6 +304,18 @@ describe("a year on: only the earlier window holds it", () => {
     const q = buildTradePayload({ cells: cellsWith(20_000_000, 50_000, to), runs: [], now: new Date(now), keyConfigured: true, source: "banked", windowMonths: 132, since: "2024-01" });
     return { q, world: entriesOn(q.entries, "all", "total", "WORLD"), row: entriesOn(q.entries, "all", "total", "ROW") };
   };
+  const read = (f: string) => fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty", f), "utf8");
+
+  it("the headline tiles at Aug 2027: the month a year earlier and last year's quarter so far, which the tiles print, carry c", () => {
+    const { q, world } = at("2027-08", "2027-09-20T00:00:00Z");
+    const h = headline(q.bases.all.series.WORLD.total!, q.periods, "usd")!;
+    expect([h.period, h.qtd.months]).toEqual(["2027-08", 2]);
+    // "against $X in Aug 2026" and "vs $Y in Jul–Aug 2026" hold it; Aug 2027 and Jul–Aug 2027 do not.
+    expect(headlineMarks(h, world)).toMatchObject({ value: [], yoy: ["c"], yoyPrior: ["c"], qtd: ["c"], qtdValue: [], qtdPrior: ["c"] });
+    const panel = read("ExportsPanel.tsx");
+    expect(panel).toMatch(/against \{formatMeasure\(h\.yoy\.prior, measure\)\}\n\s+\{mk\(m\.yoyPrior\)\} in \{priorYear\}/);
+    expect(panel).toMatch(/\{mk\(m\.qtdValue\)\} vs \{formatMeasure\(h\.qtd\.prior, measure\)\}\n\s+\{mk\(m\.qtdPrior\)\} in \{qtd\.priorRange\}/);
+  });
 
   it("what each market buys at Aug 2027: World mix carries no c, Rest of world's row and the once-line still do", () => {
     const { q, world, row } = at("2027-08", "2027-09-20T00:00:00Z");
@@ -324,6 +337,89 @@ describe("a year on: only the earlier window holds it", () => {
     expect(windowLetters(world, end, t.window.len)).toEqual([]);
     expect(windowLetters(world, end, t.window.len, 12)).toEqual(["c"]);
     expect(ytdWorldReads(q.entries, "all", end, t.window.len).map((x) => [x.e.letter, x.read])).toEqual([["c", ["share change", "contribution"]]]);
+  });
+
+  it("the year to date at Sep 2027: last year's value — its column and the lede's 'against' — carries c on World and Rest of world only", () => {
+    const { q, world, row } = at("2027-09", "2027-10-20T00:00:00Z");
+    const t = ytdTable(q.bases.all, q.periods, q.destinations)!;
+    const prior = addMonths(q.periods[t.window.end], -12);
+    expect(prior).toBe("2026-09");
+    expect(windowLetters(world, prior, t.window.len)).toEqual(["c"]);
+    expect(windowLetters(row, prior, t.window.len)).toEqual(["c"]);
+    for (const r of t.rows.filter((x) => x.key !== "ROW")) expect(windowLetters(entriesOn(q.entries, "all", "total", r.key), prior, t.window.len), r.key).toEqual([]);
+    const ytd = read("ExportsYtd.tsx");
+    expect(ytd).toMatch(/prior: windowLetters\(on, priorEnd, t\.window\.len\)/);
+    expect(ytd).toMatch(/<Mark letters=\{worldMarks\.prior\} entries=\{entries\} \/> in \{span\}/);
+    expect(ytd).toMatch(/<Mark letters=\{marks\.prior\} entries=\{entries\} \/>/);
+  });
+
+  it("the Overview's YTD 'added most' at Sep 2027: each pp is of World's Jan–Sep 2026, which holds c, so each carries it", () => {
+    const panel = read("OverviewPanel.tsx");
+    // The same rule as the table's once-line (ytdWorldReads); the tile lists what its lines letter.
+    expect(panel).toMatch(/const contribution = ytdWorldReads\(data\.entries, "all", wEnd, t\.window\.len\)\n\s+\.filter\(\(x\) => x\.read\.includes\("contribution"\)\)/);
+    expect(panel).toMatch(/\{formatPp\(r\.contribution\)\}<\/span>\n\s+<Mark letters=\{contribution\} entries=\{entries\} \/>/);
+    expect(panel).toMatch(/<YtdLines read=\{ytd\} entries=\{tileEntries\} \/>/);
+  });
+
+  it("Who added it at Aug 2027: every pp is of World's Jun–Aug 2026, which holds c — the named destination's carries it in the sentences, the card says so once", () => {
+    // Every destination up a fifth in Jun–Aug 2027, so World rose and a destination is named.
+    const grown = syntheticCells("2024-01", "2027-08", { region: { US: 3.0 } as never, month: { "2027-06": 1.2, "2027-07": 1.2, "2027-08": 1.2 } }).map((x) =>
+      x.partner === WORLD && x.period === C.period && x.hs10 === "3304991000" ? { ...x, value: x.value + 20_000_000, qty: x.qty + 50_000, first: x.first + 20_000_000 } : x,
+    );
+    const q = buildTradePayload({ cells: grown, runs: [], now: new Date("2027-09-20T00:00:00Z"), keyConfigured: true, source: "banked", windowMonths: 132, since: "2024-01" });
+    const cube = q.bases.all;
+    const end = q.periods.indexOf("2027-08");
+    const c = contributions(cube, q.periods, end, 3);
+    expect(c.largest?.key).toBe("EU27");
+    const m = contributionMarks(c, q.entries, "all", "total");
+    expect(m).toEqual({ world: ["c"], residual: ["c"], largest: ["c"], base: ["c"] });
+    const b = breadthAt(cube, q.periods, end);
+    const t = breadthText(b, c, m)!;
+    expect(t.text).toMatch(/The largest contributing destination was the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]\.$/);
+    expect(strip(t.text)).toBe(breadthText(b, c)!.text);
+    // Over 12 months the year-earlier window (Sep 2025–Aug 2026) holds it too; over 3 months to Nov 2027 it would not.
+    expect(contributionMarks(contributions(cube, q.periods, end, 12), q.entries, "all", "total").base).toEqual(["c"]);
+    expect(windowLetters(entriesOn(q.entries, "all", "total", "WORLD"), addMonths("2027-11", -12), 3)).toEqual([]);
+    // The card: the named bar keeps only its own series' letters (none); one line under the bars says what their base holds.
+    expect(lettersBeyond(m.largest, m.base)).toEqual([]);
+    const card = read("ExportsBreadth.tsx");
+    expect(card).toMatch(/key === c\.largest\?\.key && marks \? lettersBeyond\(marks\.largest, marks\.base\)/);
+    expect(card).toMatch(/Every bar here is pp of a World year-earlier window that holds <b[^>]*>\{e\.letter\}<\/b>, listed under the lede\./);
+    // The Overview's breadth line: the same letter on the same figure; every number as without it.
+    const d = demandRead(cube, q.periods, q.destinations, q.entries)!;
+    expect(breadthLine(d)).toMatch(/; largest contribution from the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]/);
+    expect(strip(breadthLine(d))).toBe(breadthLine(demandRead(cube, q.periods, q.destinations)!));
+    expect(d.marks!.entries.map((e) => e.letter)).toEqual(["c"]);
+  });
+
+  it("the Overview's record line two years on letters a benchmark month it names, as the Exports lede does, and the tile lists it", () => {
+    // Readings to Aug 2028 naming Aug 2026: 24 months back, past the tile's own list (DEMAND_MONTHS).
+    const records: TradeRecords = {
+      from: "2002-01",
+      firstYear: 2002,
+      end: "2028-08",
+      world: { key: "WORLD", label: "World", level: { value: 1e10, record: false, rankedFrom: null, since: "2026-08", peak: null }, growth: null, run: null },
+      destinations: [],
+      atRecord: null,
+      largest: null,
+    } as TradeRecords;
+    const own = p.entries.filter((e) => windowLetters([e], "2028-08", DEMAND_MONTHS).length > 0);
+    expect(own).toEqual([]);
+    const line = demandRecordLine(records, { lede: { period: "2028-08" } } as never, p.entries)!;
+    expect(line).toBe("Since 2002, to Aug 2028: World 12-month total $10.00bn, last this high in Aug 2026[c].");
+    expect(lettersIn(line)).toEqual(["c"]);
+    expect(demandEntries(p.entries, own, lettersIn(line)).map((e) => e.letter)).toEqual(["c"]);
+    // Restated, no letter and nothing listed; a reading to another month than the tile's, no line.
+    expect(demandRecordLine(records, { lede: { period: "2028-08" } } as never, plain.entries)).toBe("Since 2002, to Aug 2028: World 12-month total $10.00bn, last this high in Aug 2026.");
+    expect(demandEntries(plain.entries, [], lettersIn(null))).toEqual([]);
+    expect(demandRecordLine(records, { lede: { period: "2028-07" } } as never, p.entries)).toBeNull();
+    const panel = read("OverviewPanel.tsx");
+    expect(panel).toMatch(/demandRecordLine\(records\.data \?\? null, demand, tradeData\.entries\)/);
+    expect(panel).toMatch(/<EntryList entries=\{tileEntries\}/);
+  });
+
+  it("what each market buys: a Rest of world cell's tooltip carries the row's letters after its name, as a bar's does", () => {
+    expect(read("ExportsMix.tsx")).toMatch(/title=\{`\$\{r\.label\}\$\{plainMarks\(markText\(lettersOf\(r\.key\)\)\)\} · \$\{label\(c\.bucket\)\}`\}/);
   });
 });
 

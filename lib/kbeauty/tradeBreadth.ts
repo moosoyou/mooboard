@@ -3,7 +3,7 @@ import { entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
 import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type BucketOrTotal, type CellSeries, type Movement } from "./trade";
 import { deltaOf, ppMovement, type Why } from "./tradeView";
 import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
-import type { Period } from "./tradePeriods";
+import { addMonths, type Period } from "./tradePeriods";
 import { formatPp } from "./tradeFormat";
 
 /**
@@ -312,17 +312,28 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
 export interface ContributionMarks {
   world: string[];
   residual: string[];
+  /** The named destination's pp: its own series' windows, and World's year-earlier window (`base`) it is pp of. */
   largest: string[];
+  /**
+   * World's year-earlier window: every slot's pp is of it, so a named
+   * destination's moves with what it holds though its own series does not —
+   * the Who added it card says so once, under its bars.
+   */
+  base: string[];
 }
 
 /**
  * Which entries each figure of a contribution reading holds — over its window
  * and the year-earlier one, on the series it is read from. The residual is
  * computed from World less the blocs, so it holds what Rest of world holds.
+ * Every pp is of World's year-earlier window, so the named destination's
+ * carries what that window holds too (a year on: "+3.1pp[c]").
  */
 export function contributionMarks(c: Pick<Contributions, "period" | "len" | "largest">, entries: readonly EntryMark[] | null | undefined, basis: BasisKey, bucket: BucketOrTotal): ContributionMarks {
   const on = (dest: SeriesKey) => windowLetters(entriesOn(entries, basis, bucket, dest), c.period, c.len, 12);
-  return { world: on("WORLD"), residual: on("ROW"), largest: c.largest && c.largest.key !== RESIDUAL ? on(c.largest.key) : [] };
+  const base = windowLetters(entriesOn(entries, basis, bucket, "WORLD"), addMonths(c.period, -12), c.len);
+  const largest = c.largest && c.largest.key !== RESIDUAL ? [...new Set([...on(c.largest.key), ...base])].sort() : [];
+  return { world: on("WORLD"), residual: on("ROW"), largest, base };
 }
 
 /**

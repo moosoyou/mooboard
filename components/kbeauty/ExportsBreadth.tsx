@@ -23,7 +23,7 @@ import {
   type ContributionSlot,
   type Contributions,
 } from "@/lib/kbeauty/tradeBreadth";
-import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import { entriesOn, lettersBeyond, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { breadthLimit, breadthText, contributionTone, contributionsFooter, slotTone, slotTooltip } from "@/lib/kbeauty/signalsText";
 import { FLAT_PP } from "@/lib/kbeauty/tradeView";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
@@ -60,8 +60,11 @@ import { Mark, Marked, plainMarks } from "./EntryMarks";
  * contributionMarks: World's change, Rest of world's pp, the named
  * destination's) carries its letter in the sentence, the footer, on Rest of
  * world's bar and its table row; a matrix dot whose windows hold one, after
- * the destination's name in its readout and tooltip. A count of destinations
- * is not lettered.
+ * the destination's name in its readout and tooltip. Every bar is pp of
+ * World's year-earlier window: when that window holds one (a year on), one
+ * line under the bars says so, once, instead of a letter on every bar — the
+ * sentence's named destination carries it. A count of destinations is not
+ * lettered.
  */
 
 const MONO = "var(--font-mono), monospace";
@@ -413,9 +416,13 @@ function Matrix({ series, lettersOf, entries }: { series: BreadthMonth[]; letter
 
 const LABEL_PX = 46;
 
-/** A slot's letters, on its bar and its table row alike: Rest of world's, and the named largest's. */
+/**
+ * A slot's letters, on its bar and its table row alike: Rest of world's, and
+ * the named largest's from its own series — World's year-earlier window
+ * (`base`), which every bar is pp of, is said once under the bars.
+ */
 function slotLetters(c: Contributions, marks: ContributionMarks | null, key: ContributionSlot["key"]): string[] | undefined {
-  return key === RESIDUAL ? marks?.residual : key === c.largest?.key ? marks?.largest : undefined;
+  return key === RESIDUAL ? marks?.residual : key === c.largest?.key && marks ? lettersBeyond(marks.largest, marks.base) : undefined;
 }
 
 function ContributionBars({ c, marks, entries }: { c: Contributions; marks: ContributionMarks | null; entries: readonly EntryMark[] }) {
@@ -433,6 +440,8 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
   // On a 320px phone "0" can give way to the scale ("−5pp  +5pp"); every row still draws the zero rule.
   const ticks = contributionTicks(lo, hi, k);
   const footer = contributionsFooter(c, marks?.world);
+  // The entries World's year-earlier window holds: every bar is pp of it.
+  const inBase = entries.filter((e) => marks?.base.includes(e.letter));
   return (
     <div className="min-w-0">
       <div className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
@@ -463,6 +472,11 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
         <i aria-hidden className="mx-0.5 inline-block h-2.5 w-0.5 bg-text-dim align-middle" /> the same months a year earlier ·{" "}
         <span className={MOVEMENT_TONE.up.text}>green</span> / <span className={MOVEMENT_TONE.down.text}>red</span> added or took away, grey within ±{FLAT_PP}pp
       </p>
+      {inBase.map((e) => (
+        <p key={e.id} className="mt-1 text-micro text-text-faint">
+          Every bar here is pp of a World year-earlier window that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed under the lede.
+        </p>
+      ))}
       <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">
         {table ? "Hide the table" : "Show as a table"}
       </button>

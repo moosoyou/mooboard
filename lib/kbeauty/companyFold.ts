@@ -1273,6 +1273,13 @@ export interface CompaniesParts {
     /** Why `ctx` is null, for the per-company gap. */
     unavailable?: string;
   };
+  /**
+   * World and every named partner over a declared entry's year where the
+   * market read (`exports.ctx`) starts after it (tradeNotes.entryReadSpan):
+   * the entries are found on both together, so the quarter not yet filed
+   * still carries its letter once the comparisons have moved past that year.
+   */
+  entryCells?: TradeCell[];
   /** By `${from}..${to}`. */
   fx: Map<string, FxAverage>;
   prices: { result: EquityIndexResult | null; error?: string; failed: string[] };
@@ -1286,6 +1293,18 @@ export interface CompaniesParts {
 }
 
 export const spanKey = (s: { from: Period; to: Period }) => `${s.from}..${s.to}`;
+
+/** `idx` with `cells` added, on copies: the market context's own index is left as it is. */
+function withCells(idx: Index, cells: readonly TradeCell[]): Index {
+  if (!cells.length) return idx;
+  const out: Index = new Map(idx);
+  for (const [partner, byPeriod] of indexCells([...cells])) {
+    const merged = new Map(out.get(partner) ?? []);
+    for (const [p, byCode] of byPeriod) merged.set(p, new Map([...(merged.get(p) ?? []), ...byCode]));
+    out.set(partner, merged);
+  }
+  return out;
+}
 
 export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
   const { drivers, exports: ex, fx, prices } = parts;
@@ -1347,6 +1366,6 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
       })(),
     },
     companies,
-    entries: ex.ctx ? residualEntries(ex.ctx.idx) : [],
+    entries: ex.ctx ? residualEntries(withCells(ex.ctx.idx, parts.entryCells ?? [])) : [],
   };
 }
