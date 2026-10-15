@@ -83,7 +83,7 @@ export function ExportsMix({ cube, periods, destinations }: { cube: BasisCube; p
         </table>
       </div>
       <p className="mt-2 text-micro text-text-faint">
-        Darker = leans further into the category; clear = at or below the world’s mix. <b className="font-bold text-text-dim">bold</b> = {MIX_LEAN.toFixed(1)}× or more, or {(1 / MIX_LEAN).toFixed(2)}× or less. ↑ ↓ = the lean moved by a tenth or more against the 12
+        A stronger tint = leans further into the category; clear = at or below the world’s mix. <b className="font-bold text-text-dim">bold</b> = {MIX_LEAN.toFixed(1)}× or more, or {(1 / MIX_LEAN).toFixed(2)}× or less. ↑ ↓ = the lean moved by a tenth or more against the 12
         months to a year earlier. A lean says what a market favours, not how much it takes. Exports are where goods were declared to; a hub’s mix is its onward trade’s.
       </p>
     </section>
