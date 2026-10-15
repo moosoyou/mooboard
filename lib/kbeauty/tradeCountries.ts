@@ -1,17 +1,17 @@
-import { compare, europeSeries, gridWindow, lastShown, type BasisCube, type CellSeries, type Comparison, type DestinationInfo, type EuropeCube, type GridWindow } from "./trade";
+import { compare, countrySeries, gridWindow, type BasisCube, type CellSeries, type Comparison, type CountryCube, type DestinationInfo, type GridWindow } from "./trade";
 import type { BasisKey } from "./tradeCodes";
 import { periodMonth, type Period } from "./tradePeriods";
-import type { SeriesKey } from "./tradeRegions";
+import type { CountryMarket, SeriesKey } from "./tradeRegions";
 
 /**
- * Year to date and Europe by country — pure folds over the payload, read in
+ * Year to date and By country — pure folds over the payload, read in
  * the Exports tab. Every figure is a sum of the monthly rows, like the rest
  * of the tab: a window is shown only when every month in it was read, and a
  * change follows `compare`'s rules (small base, definition change).
  *
  * CONTRIBUTION is a destination's change in dollars over the window, as
  * percentage points of the parent's prior-year total: the rows add up to the
- * parent's own growth (World's YoY, or the EU-27's), so it says who added the
+ * parent's own growth (World's YoY, or a market's), so it says who added the
  * growth rather than who grew fastest from a small base.
  */
 
@@ -123,90 +123,98 @@ export function cumulativeLines<T extends { values: (number | null)[] }>(lines: 
   });
 }
 
-// ─── Europe by country ──────────────────────────────────────────────────────
+// ─── By country ─────────────────────────────────────────────────────────────
 
-/** How many EU-27 members are listed one by one; the rest are summed into one row. */
-export const EUROPE_TOP_N = 12;
+export type CountryRowKind = "country" | "other" | "group" | "hubs" | "exHubs" | "total";
 
-export type EuropeRowKind = "country" | "other" | "eu" | "hubs" | "exHubs" | "outside";
-
-export interface EuropeRow {
+export interface CountryRow {
   key: string;
   label: string;
-  kind: EuropeRowKind;
+  kind: CountryRowKind;
   hub: boolean;
   /** Members behind a summed row, for its tooltip. */
   members?: string[];
   series: CellSeries;
   month: Comparison;
   ytd: Comparison;
-  /** Share of the EU-27's YTD — EU-27 rows only. */
+  /** Share of the market's YTD total; null on the total itself. */
   share: number | null;
-  /** Contribution to the EU-27's YTD growth, pp — EU-27 rows only. */
+  /** Contribution to the market total's YTD growth, pp; null on the total itself. */
   contribution: number | null;
 }
 
-export interface EuropeTable {
-  /** Index of the newest month shown, and the YTD window ending there. */
-  end: number;
-  ytdLen: number;
-  /** The top members by YTD value, then "Other EU" and the EU-27 total. */
-  eu: EuropeRow[];
-  /** The hubs together, and the EU-27 without them. */
-  split: EuropeRow[];
-  /** The European markets outside the EU, largest YTD first. */
-  outside: EuropeRow[];
+export interface CountryTableGroup {
+  key: string;
+  label: string;
+  /** Members one by one (the largest `topN`), then "Other …" when some are summed. */
+  rows: CountryRow[];
+  /** The group's own total — groups of more than one country. */
+  total: CountryRow | null;
+  /** The group split into its hubs and the rest (`CountryGroup.split`). */
+  split: CountryRow[];
 }
 
-export function europeTable(europe: EuropeCube, basis: BasisKey, eu27: CellSeries, periods: Period[], topN = EUROPE_TOP_N): EuropeTable | null {
-  const end = lastShown(eu27);
-  if (end < 0) return null;
+export interface CountryTable {
+  market: CountryMarket;
+  /** Index of the newest month on the board, and the YTD window ending there. */
+  end: number;
+  ytdLen: number;
+  groups: CountryTableGroup[];
+  total: CountryRow;
+}
+
+/**
+ * One market's table at the board's newest month `end` (World's, so the
+ * table never runs a month behind the rest of the tab: a country not read
+ * for that month is blank there, and so is every sum it is in).
+ */
+export function countryTable(market: CountryMarket, cube: CountryCube, basis: BasisKey, periods: Period[], end: number): CountryTable | null {
+  if (end < 0 || end >= periods.length) return null;
   const ytdLen = periodMonth(periods[end]);
-  const byIso = (iso2: string) => europeSeries(europe, basis, iso2);
-  const euTotal = { month: compare(eu27, periods, end, 1, 12), ytd: compare(eu27, periods, end, ytdLen, 12) };
-  const make = (key: string, label: string, kind: EuropeRowKind, s: CellSeries, extra: Partial<EuropeRow> = {}): EuropeRow => {
-    const month = compare(s, periods, end, 1, 12);
+  const name = new Map(cube.countries.map((c) => [c.iso2, c.name]));
+  const series = (iso2: string) => countrySeries(cube, basis, iso2);
+  const all = market.groups.flatMap((g) => g.members);
+  const totalSeries = sumSeries(all.map(series));
+  const totalYtd = compare(totalSeries, periods, end, ytdLen, 12);
+
+  const make = (key: string, label: string, kind: CountryRowKind, s: CellSeries, extra: Partial<CountryRow> = {}): CountryRow => {
     const ytd = compare(s, periods, end, ytdLen, 12);
-    const inEu = kind !== "outside";
+    const isTotal = kind === "total";
     return {
       key,
       label,
       kind,
       hub: false,
       series: s,
-      month,
+      month: compare(s, periods, end, 1, 12),
       ytd,
-      share: inEu ? shareOf(ytd, euTotal.ytd) : null,
-      contribution: inEu ? contributionPp(ytd, euTotal.ytd) : null,
+      share: isTotal ? null : shareOf(ytd, totalYtd),
+      contribution: isTotal ? null : contributionPp(ytd, totalYtd),
       ...extra,
     };
   };
 
-  const members = europe.countries.filter((c) => c.eu);
-  const ranked = members
-    .map((c) => make(c.iso2, c.name, "country", byIso(c.iso2), { hub: c.hub }))
-    .sort((a, b) => (b.ytd.value ?? -1) - (a.ytd.value ?? -1));
-  const top = ranked.slice(0, topN);
-  const rest = ranked.slice(topN);
-  const eu: EuropeRow[] = [...top];
-  if (rest.length) {
-    eu.push(make("OTHER_EU", `Other EU (${rest.length})`, "other", sumSeries(rest.map((r) => r.series)), { members: rest.map((r) => r.label) }));
-  }
-  eu.push(make("EU27", "EU-27", "eu", eu27));
+  const groups = market.groups.map((g): CountryTableGroup => {
+    const ranked = g.members
+      .map((iso2) => make(iso2, name.get(iso2) ?? iso2, "country", series(iso2), { hub: market.hubs.includes(iso2) }))
+      .sort((a, b) => (b.ytd.value ?? -1) - (a.ytd.value ?? -1));
+    const n = g.topN ?? ranked.length;
+    const rows = ranked.slice(0, n);
+    const rest = ranked.slice(n);
+    if (rest.length) rows.push(make(`${g.key}_OTHER`, `Other ${g.label} (${rest.length})`, "other", sumSeries(rest.map((r) => r.series)), { members: rest.map((r) => r.label) }));
+    const total = g.members.length > 1 ? make(g.key, g.label, "group", sumSeries(g.members.map(series)), { members: g.members.map((m) => name.get(m) ?? m) }) : null;
+    const hubs = g.members.filter((m) => market.hubs.includes(m));
+    const others = g.members.filter((m) => !market.hubs.includes(m));
+    const hubNames = hubs.map((m) => name.get(m) ?? m);
+    const split =
+      g.split && hubs.length && others.length
+        ? [
+            make(`${g.key}_HUBS`, hubNames.join(" + "), "hubs", sumSeries(hubs.map(series)), { members: hubNames }),
+            make(`${g.key}_EX_HUBS`, `${g.label} excluding ${hubNames.join(" and ")}`, "exHubs", sumSeries(others.map(series)), { members: others.map((m) => name.get(m) ?? m) }),
+          ]
+        : [];
+    return { key: g.key, label: g.label, rows, total, split };
+  });
 
-  const hubs = members.filter((c) => c.hub);
-  const others = members.filter((c) => !c.hub);
-  const split: EuropeRow[] = hubs.length
-    ? [
-        make("HUBS", hubs.map((h) => h.name).join(" + "), "hubs", sumSeries(hubs.map((h) => byIso(h.iso2))), { members: hubs.map((h) => h.name) }),
-        make("EX_HUBS", `EU-27 excluding ${hubs.map((h) => h.name).join(" and ")}`, "exHubs", sumSeries(others.map((c) => byIso(c.iso2))), { members: others.map((c) => c.name) }),
-      ]
-    : [];
-
-  const outside = europe.countries
-    .filter((c) => !c.eu)
-    .map((c) => make(c.iso2, c.name, "outside", byIso(c.iso2)))
-    .sort((a, b) => (b.ytd.value ?? -1) - (a.ytd.value ?? -1));
-
-  return { end, ytdLen, eu, split, outside };
+  return { market, end, ytdLen, groups, total: make(market.key.toUpperCase(), market.totalLabel, "total", totalSeries, { members: all.map((m) => name.get(m) ?? m) }) };
 }
