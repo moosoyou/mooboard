@@ -20,7 +20,7 @@ import { addMonths, monthLabel } from "./tradePeriods";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
+import { CENSUS_NOTICE, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -68,6 +68,12 @@ export interface DataSourceNote {
   limits: string[];
   /** What the board leaves out of this section's face, and why — generated from the deciding constants. */
   leavesOut: string[];
+  /**
+   * A line a source's terms require wherever its figures are shown, printed
+   * on its own at the end of the entry, word for word (the imports entry: the
+   * Census Bureau's notice).
+   */
+  notice?: string;
 }
 
 /** The first complete year after exporters had moved to the Oct 2019 sheet-mask line (tradeCodes.CODE_SPLITS). */
@@ -369,19 +375,20 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   },
   {
     id: "imports",
-    name: "Importers' trade statistics — Japan and the EU-27",
+    name: "Importers' trade statistics — Japan, the EU-27 and the US",
     feeds: "Exports — Share of imports",
     measures:
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
-      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen) and Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count). " +
+      "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen), Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count) " +
+      "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
-      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's).`,
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries).`,
     cadence:
-      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends. " +
-      "Japan's newest month is provisional until its detailed release a month later, which replaces it. " +
+      "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
+      "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
       "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
-      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, and the EU-27's leave out goods made in any EU member.",
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, and US imports leave out goods made in the US.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
       "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
       // Checked 2026-10-09 against Japan Customs' own trade statistics search
@@ -398,17 +405,50 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // is ¥200,000 or less — per line, not per article (nearly every cosmetic
       // article is under ¥200,000, and the data plainly counts them).
       "Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.",
+      // The Census Bureau's Guide to Foreign Trade Statistics (sec2, read
+      // 2026-10-12): imports are fully compiled on shipments over $2,000 ($250
+      // for certain quota items); smaller ones are rolled up into the product
+      // detail where they can be — those are in HS 3304 — and the rest are
+      // estimated per country under 9999.95.0000, in no product. Korea's
+      // 9999.95 line, the dates and the HS 3304 checks: importRules.IMPORT_FIRST_MONTH.
+      "The US records goods by product for shipments over $2,000 and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea's figure nor the total.",
+      // De minimis (Section 321) parcels were not in Census trade data before
+      // the exemption ended (NBER w32607). The limit was $200 until TFTEA s. 901
+      // raised it to $800 from 10 Mar 2016 (CBP Dec. 16-13), so parcels of
+      // $200–$800 left the data then: inside the run from Jan 2010, named with
+      // the same check. Only the dates and HS 3304's checks are stated: no
+      // Census statement says where the parcels are recorded since 2025, and
+      // the low-value estimate is no clear witness — China's rose from May
+      // 2025, the other countries' only modestly, Korea's not until Dec 2025;
+      // in 2016 it was flat (figures: importRules.IMPORT_FIRST_MONTH). HS 3304
+      // did not step at any of the dates, so the changes across them are
+      // stated, and the dates named.
+      "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
     ],
     leavesOut: [
-      "The United States: its import statistics need a Census API key.",
       "The United Kingdom: its statistics record goods by the country they are shipped from, not where they were made.",
       "Hong Kong: a re-export hub.",
       "China: no compliant automated source.",
-      "Taiwan and ASEAN: no keyless source by product and country.",
+      // The test the board applies to every source (importSource.ts): a public
+      // file or API answer, never an interactive page. Checked 2026-10-12/13:
+      // Taiwan's open data (data.gov.tw) has no set by HS line and country of
+      // origin together — the Ministry of Finance's are one partner's imports
+      // by main commodity groups (28543, 28544, 28558), the Customs
+      // Administration's on opendata.customs.gov.tw monthly totals (6053) and
+      // yearly values by section; data.customs.gov.tw, named in an old
+      // catalogue entry, does not resolve (NXDOMAIN), and the Ministry's
+      // OpenAPI (openapi.mof.gov.tw) could not be read (its TLS certificate
+      // had expired) — so the line says "has been found", not "only". The
+      // detail is in the Customs Administration's web query
+      // (portal.sw.nat.gov.tw/APGA/GA30E). The ASEAN members each publish
+      // their own (Indonesia's BPS through a keyed API, for one).
+      "Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.",
+      "ASEAN: its members each publish their own trade statistics; none is read yet.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
-      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named.",
+      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
     ],
+    notice: CENSUS_NOTICE,
   },
   {
     id: "silicon2",

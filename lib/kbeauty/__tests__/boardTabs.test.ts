@@ -105,7 +105,7 @@ describe("the Exports tab's views", () => {
     expect(EXPORTS_VIEWS[0].title).toMatch(/^Month by month/);
     expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years, from Jan 2002 at the earliest: /);
     expect(exportsViews(2017)[1].title).toMatch(/^Complete calendar years from 2017: /);
-    expect(EXPORTS_VIEWS[2].title).toMatch(/^Korea's share of Japan's and the EU-27's own make-up and skin-care imports \(HS 3304\)/);
+    expect(EXPORTS_VIEWS[2].title).toMatch(/^Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports \(HS 3304\)/);
   });
 });
 
