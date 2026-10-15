@@ -55,7 +55,10 @@ export interface Region {
    * `named` is the first KST day the board showed it as a destination of its
    * own — the day the change went live, which can be later than the read:
    * before it the region was not on the board, and its countries were inside
-   * Rest of world (`regionsOn`).
+   * Rest of world (`regionsOn`). It MUST be the KST day the change deploys
+   * (main deploys on push): set it when merging. firstReadNamed.test.ts holds
+   * it to the KST day of the --no-ff merge that brings the region into main,
+   * and, until that merge is on origin/main, to today.
    */
   firstRead?: { on: string; release: Period; named: string };
 }
@@ -127,10 +130,12 @@ export const REGIONS: Region[] = [
   { key: "UK", label: "United Kingdom", members: [{ iso2: "GB", name: "United Kingdom" }] },
   // Read from Jan 2002 on 15 Oct 2026 (kb_trade_run backfills of that day,
   // every cosmetics line and the device line for every month World has) and
-  // on the board from 16 Oct 2026, the day it went live (15 Oct's board still
-  // held it inside Rest of world): held fixed across all history like every
-  // region, so Rest of world leaves it out in every month and no composition
-  // break is declared. `named` must be the KST day this change is deployed.
+  // on the board from `named`, the KST day the change went live (15 Oct's
+  // board still held it inside Rest of world): held fixed across all history
+  // like every region, so Rest of world leaves it out in every month and no
+  // composition break is declared. `named` must be the KST day this change is
+  // deployed — change it here, and only here, if the merge is not on 16 Oct
+  // (firstReadNamed.test.ts checks it against the merge).
   { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", release: "2026-10", named: "2026-10-16" } },
   {
     key: "ME",
@@ -295,7 +300,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read for By country and the market map only, and stay inside Rest of world everywhere else.",
+    note: "Switzerland, Norway and Türkiye are read country by country but are not destinations: they stay inside Rest of world in every destination view.",
   },
   {
     key: "apac",
@@ -310,7 +315,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India and New Zealand are read for By country and the market map only, and stay inside Rest of world everywhere else; Australia is also a destination of its own. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read country by country but are not destinations: they stay inside Rest of world in every destination view. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

@@ -61,7 +61,7 @@ describe("the R mark's rule", () => {
     // Claims only what the run log shows, and says what a part-read month and an empty log carry.
     expect(REVISION_SCOPE).toBe(
       "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none. " +
-        "A revision the mid-Oct 2026 release made to Australia's figures for Sep 2025–Aug 2026 counts toward Rest of world's R, not Australia's: its earlier releases were never read.",
+        "A revision the mid-Oct 2026 release made to Australia's figures for Sep 2025–Aug 2026 counts toward Rest of world's R, not Australia's: the board never read Australia's figures from an earlier release.",
     );
   });
 

@@ -909,7 +909,7 @@ export interface OverviewSnapshot {
    * blocs moved it). Optional: records stored before it existed still parse
    * (VISIT_KEY stays v1) and simply have no breadth to compare.
    * `k`: the slots the count was over (BLOCK_SLOTS_KEY). A record stored
-   * before it (before Australia joined the destinations, 2026-10-16) has none,
+   * before it (before Australia joined the destinations) has none,
    * so its count, over other slots, is never compared with today's.
    */
   breadth?: { period: Period; n: number; m: number; u?: number; k?: string };

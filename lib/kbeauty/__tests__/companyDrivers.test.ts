@@ -164,17 +164,21 @@ describe("revenue lines", () => {
     expect(withRow.sort()).toEqual(["apr:other", "dalba-global:others", "vt:other"]);
   });
 
-  it("add Australia beside Rest of world wherever Rest of world is summed: until 2026-10-16 it was inside it, so the sums are unchanged", () => {
+  it("add Australia beside Rest of world wherever Rest of world is summed: until it became a destination it was inside it, so the sums are unchanged", () => {
     for (const d of COMPANY_DRIVERS) for (const l of d.lines) if (l.regions.includes("ROW")) expect(l.regions, `${d.companyId}:${l.id}`).toContain("AU");
   });
 
-  it("compare the lines that name Australia, or Oceania, with Australia — except where its placement is not stated", () => {
+  it("compare a line with Australia only where a filing names it there, or where it keeps a Rest of world sum", () => {
     const ap = driverById("amorepacific")!.lines.find((l) => l.id === "japan_apac")!;
     expect(ap.regions).toEqual(["JP", "ASEAN", "AU"]);
     expect(ap.outside).toBe("India, in Rest of world");
+    // Manyo's Other is Europe including Russia: no filing places Australia there, so it is not compared, and the
+    // outside text no longer puts it in Rest of world.
     const manyo = driverById("manyo")!.lines.find((l) => l.id === "other")!;
-    expect(manyo.regions).toEqual(["EU27", "UK", "AU", "RUCA"]);
-    expect(manyo.outside).toMatch(/^New Zealand and the rest of Oceania/);
+    expect(manyo.regions).toEqual(["EU27", "UK", "RUCA"]);
+    expect(manyo.outside).toBe("Australia, a destination of its own; New Zealand and the rest of Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world");
+    const withAu = COMPANY_DRIVERS.flatMap((d) => d.lines.filter((l) => l.regions.includes("AU")).map((l) => `${d.companyId}:${l.id}`));
+    expect(withAu.sort()).toEqual(["amorepacific:japan_apac", "apr:other", "dalba-global:others", "vt:other"]);
     for (const d of COMPANY_DRIVERS) for (const l of d.lines) expect(l.outside ?? "", `${d.companyId}:${l.id}`).not.toMatch(/Australia[^;]*in Rest of world|(^|, )Oceania\b[^;]*in Rest of world/);
   });
 

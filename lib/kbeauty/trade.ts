@@ -173,7 +173,7 @@ export const REVISION_SCOPE =
   // already held for and that release re-read, lands in Rest of world's revision.
   LATE_READ.map((r) => {
     const data = addMonths(r.firstRead.release, -1);
-    return ` A revision the ${releaseLabel(r.firstRead.release)} release made to ${r.label}'s figures for ${monthLabel(addMonths(data, -(CYCLE_REREAD_MONTHS - 1)))}–${monthLabel(addMonths(data, -1))} counts toward Rest of world's R, not ${r.label}'s: its earlier releases were never read.`;
+    return ` A revision the ${releaseLabel(r.firstRead.release)} release made to ${r.label}'s figures for ${monthLabel(addMonths(data, -(CYCLE_REREAD_MONTHS - 1)))}–${monthLabel(addMonths(data, -1))} counts toward Rest of world's R, not ${r.label}'s: the board never read ${r.label}'s figures from an earlier release.`;
   }).join("");
 
 /**

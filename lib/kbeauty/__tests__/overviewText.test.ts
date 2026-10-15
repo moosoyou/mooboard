@@ -689,7 +689,7 @@ describe("Release 2: what changed — destinations rising", () => {
   });
 
   it("never compares a count stored over other slots: a record from before Australia joined says nothing, and does not throw", () => {
-    // As stored before 2026-10-16: no `k`, eleven slots, Australia inside Rest of world.
+    // As stored before Australia joined the destinations: no `k`, eleven slots, Australia inside Rest of world.
     expect(breadthChangeLines(d, { breadth: { period: "2026-07", n: 6, m: 11, u: 0 } })).toEqual([]);
     expect(breadthChangeLines(d, { breadth: { period: "2026-08", n: 8, m: 11, u: 0 } })).toEqual([]);
     // Slots that differ from today's, however written, say nothing either.

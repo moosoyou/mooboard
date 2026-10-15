@@ -68,10 +68,10 @@ import type { SeriesKey } from "./tradeRegions";
  * Mongolia, India, the Middle East, Latin America, Oceania, Canada, Mexico) —
  * and each is compared with the named regions it lists plus Rest of world.
  * Australia was inside Rest of world until it became a destination of its
- * own (read 2026-10-15, on the board from 2026-10-16), so each of the three
- * has it added beside Rest of world
- * to keep its sum unchanged. Only d'Alba and VT name Australia or Oceania;
- * APR's deck names neither.
+ * own (read 15 Oct 2026; on the board from its tradeRegions `firstRead.named`
+ * day), so each of the three has it added beside Rest of world to keep its
+ * sum unchanged. Only d'Alba and VT name Australia or Oceania; APR's deck
+ * names neither.
  * None discloses how much of the line falls in Rest of world, so the sum's
  * own mix stands in (they are flagged composite). Everywhere else the
  * uncompared remainder is named in `outside`. The second pass applied the
@@ -1452,9 +1452,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         current: 4_572.7,
         prior: 5_535.5,
         mapping: "composite",
-        regions: ["EU27", "UK", "AU", "RUCA"],
+        regions: ["EU27", "UK", "RUCA"],
         exportLinked: true,
-        outside: "New Zealand and the rest of Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world",
+        outside: "Australia, a destination of its own; New Zealand and the rest of Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world",
         note: "Europe including Russia, on the 2024 convention (an inference that it still holds).",
       },
     ],

@@ -203,7 +203,7 @@ describe("the record line, since 2002 — today's readings (to Aug 2026)", () =>
     expect(seriesClauses(dest(records, "ROW"))[1]).toBe("3-month YoY +107.9%, above every earlier one, above zero for 73 months in a row");
   });
 
-  it("Australia, a destination of its own since 15 Oct 2026, read from Jan 2002: its line reaches back to the history's first window", () => {
+  it("Australia, a destination of its own (read 15 Oct 2026, from Jan 2002): its line reaches back to the history's first window", () => {
     expect(seriesLine(records, "AU")).toBe(
       "Since 2002, to Aug 2026: 12-month total $226mn, a record; 3-month YoY +90.0%, last this high in Oct 2014, above zero for 55 months in a row.",
     );

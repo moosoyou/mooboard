@@ -209,7 +209,8 @@ function CountPlot({
   latestIdx: number;
 }) {
   const PADL = 18;
-  const PADR = 30;
+  // Room for the latest count beside its bar: "10/12" at 10px mono is about 33px with its 3px gap.
+  const PADR = 38;
   const PADT = 10;
   const n = series.length;
   const plotW = Math.max(40, w - PADL - PADR);
