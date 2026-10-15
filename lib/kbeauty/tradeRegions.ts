@@ -193,10 +193,38 @@ export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): st
   return regions.flatMap((r) => membersAt(r, period));
 }
 
-/** Every country any region has ever counted — the list the cron reads. */
+/** Every country any region has ever counted. */
 export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
 
-const NAME_BY_ISO = new Map(REGIONS.flatMap((r) => r.members.map((m) => [m.iso2, m.name] as const)));
+/**
+ * Countries read for the Europe by country table and NOTHING else: they are
+ * in no region, so they stay inside Rest of world (World minus the regions'
+ * members) exactly as before they were read, and they never hold the board
+ * month (`boardMonth` waits only for the regions' members). Read from
+ * 2026-10-15; the backfill gives them the same history as the rest.
+ */
+export const EXTRA_PARTNERS: RegionMember[] = [
+  { iso2: "CH", name: "Switzerland" },
+  { iso2: "NO", name: "Norway" },
+  { iso2: "TR", name: "Türkiye" },
+];
+
+/** Every country the cron and the backfill read: the regions' members, then the extras. */
+export const READ_PARTNERS: string[] = [...new Set([...NAMED_PARTNERS, ...EXTRA_PARTNERS.map((m) => m.iso2)])];
+
+const NAME_BY_ISO = new Map([...REGIONS.flatMap((r) => r.members), ...EXTRA_PARTNERS].map((m) => [m.iso2, m.name] as const));
+
+/**
+ * Europe by country: the EU-27's members one by one, and the European
+ * markets outside the bloc. `hub` marks a member the region note already
+ * names as a logistics and fulfilment hub — its figure is where goods were
+ * declared to, not where they are sold. Nothing is marked a hub without a
+ * source for it.
+ */
+export const EUROPE_OUTSIDE_EU: RegionMember[] = [{ iso2: "GB", name: "United Kingdom" }, ...EXTRA_PARTNERS];
+export const EUROPE_HUBS: string[] = ["NL", "PL"];
+export const EUROPE_HUB_NOTE =
+  "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.";
 
 export function partnerName(iso2: string): string {
   if (iso2 === WORLD) return "World";

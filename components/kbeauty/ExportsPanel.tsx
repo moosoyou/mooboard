@@ -12,11 +12,13 @@ import { gridWindow } from "@/lib/kbeauty/trade";
 import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
+import { ExportsEurope } from "./ExportsEurope";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
 import { ExportsMixShift } from "./ExportsMixShift";
 import { ExportsSeasonal } from "./ExportsSeasonal";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { ExportsUnitValue } from "./ExportsUnitValue";
+import { ExportsYtd } from "./ExportsYtd";
 import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
@@ -43,8 +45,9 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * (?maint=1). The dev-only synthetic fixture renders under a sticky "Sample
  * data — not real figures" banner that cannot scroll out of view.
  *
- * SECTION ORDER — the reading order: World → is it broad → who added it →
- * the grid → kilograms or dollars per kilogram → the seasonal, mix and device
+ * SECTION ORDER — the reading order: World → the year to date, cumulative →
+ * is it broad → who added it (year to date by destination) → the grid →
+ * Europe by country → kilograms or dollars per kilogram → the seasonal, mix and device
  * views → the method, folded. Breadth and concentration and Volume and unit
  * value (Release 2) read the same cube under their own fixed windows.
  *
@@ -199,7 +202,11 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
         </div>
       </section>
 
+      <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}, year to date`} title={`Year to date, cumulative · World · ${cube.label}`} cumulative />
+
       <ExportsBreadth cube={cube} periods={periods} />
+
+      <ExportsYtd cube={cube} periods={periods} destinations={data.destinations} />
 
       {hasGrid && (
       <section className="border-b border-border px-4 pb-4 pt-4">
@@ -218,6 +225,8 @@ function Board({ data, maint }: { data: TradePayload; maint: boolean }) {
         )}
       </section>
       )}
+
+      {data.europe && <ExportsEurope europe={data.europe} basis={basis} cube={cube} periods={periods} view={view} />}
 
       <ExportsUnitValue cube={cube} periods={periods} />
 
