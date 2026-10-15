@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildTradePayload, compare, countrySeries, lastShown, windowSum, type CellSeries } from "../trade";
 import { contributionPp, countryTable, cumulativeLines, sumSeries, ytdTable } from "../tradeCountries";
 import { periodRange } from "../tradePeriods";
-import { COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD } from "../tradeRegions";
+import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD } from "../tradeRegions";
 import { syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
 
 const THROUGH = "2026-09";
@@ -38,9 +38,10 @@ describe("the country cube", () => {
     }
   });
 
-  it("holds every country a market lists, once, and shares one set of series between All cosmetics and the MFDS basis", () => {
-    expect(payload.countries.countries.map((c) => c.iso2)).toEqual(COUNTRY_TABLE_PARTNERS);
-    expect(new Set(COUNTRY_TABLE_PARTNERS).size).toBe(COUNTRY_TABLE_PARTNERS.length);
+  it("holds every country the board reads, once, the markets' first, and shares one set of series between All cosmetics and the MFDS basis", () => {
+    expect(payload.countries.countries.map((c) => c.iso2)).toEqual(COUNTRY_CUBE_PARTNERS);
+    expect(COUNTRY_CUBE_PARTNERS.slice(0, COUNTRY_TABLE_PARTNERS.length)).toEqual(COUNTRY_TABLE_PARTNERS);
+    expect([...COUNTRY_CUBE_PARTNERS].sort()).toEqual([...READ_PARTNERS].sort());
     expect(payload.countries.basisSet).toEqual({ all: "all", hs3304: "hs3304", mfds: "all" });
     expect(Object.keys(payload.countries.values).sort()).toEqual(["all", "hs3304"]);
   });

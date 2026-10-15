@@ -285,6 +285,29 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
 /** Every country any By country market lists, in market order. */
 export const COUNTRY_TABLE_PARTNERS: string[] = [...new Set(COUNTRY_MARKETS.flatMap((m) => m.groups.flatMap((g) => g.members)))];
 
+/** Every country the board reads, the By country markets' first: the countries the payload carries one by one. */
+export const COUNTRY_CUBE_PARTNERS: string[] = [...new Set([...COUNTRY_TABLE_PARTNERS, ...READ_PARTNERS])];
+
+/**
+ * Countries whose figure is not their own demand, as the region notes say:
+ * a HUB (logistics, fulfilment or re-export — the Netherlands, Poland, Hong
+ * Kong, Singapore, the UAE) or a ROUTE (Kazakhstan and Kyrgyzstan, also
+ * routes into Russia since 2022). Korea Customs records the country goods are
+ * declared to. Nothing is flagged without such a note behind it.
+ */
+export const DECLARED_NOT_DEMAND: Record<string, "hub" | "route"> = { NL: "hub", PL: "hub", HK: "hub", SG: "hub", AE: "hub", KZ: "route", KG: "route" };
+
+/** Where a country sits on the board: its bloc, or the By country group that lists it. */
+export function countryGroupLabel(iso2: string): string {
+  const r = REGIONS.find((x) => x.members.length > 1 && x.members.some((m) => m.iso2 === iso2));
+  if (r) return r.label;
+  for (const m of COUNTRY_MARKETS) for (const g of m.groups) if (g.members.includes(iso2) && g.members.length > 1) return g.label;
+  const solo = REGIONS.find((x) => x.members.length === 1 && x.members[0].iso2 === iso2);
+  if (solo) return "Destination of its own";
+  for (const m of COUNTRY_MARKETS) for (const g of m.groups) if (g.members.includes(iso2)) return g.label;
+  return "";
+}
+
 export function partnerName(iso2: string): string {
   if (iso2 === WORLD) return "World";
   return NAME_BY_ISO.get(iso2) ?? iso2;

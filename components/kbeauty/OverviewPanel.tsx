@@ -89,6 +89,7 @@ import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { recordsLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
 import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
 import { countryTable, ytdTable } from "@/lib/kbeauty/tradeCountries";
+import { marketMap } from "@/lib/kbeauty/tradeMarketMap";
 import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
 
 /**
@@ -540,7 +541,8 @@ function RecordLine({ records, demand }: { records: TradeRecords | null; demand:
  * The year to date in two lines, from the Exports tab's own folds: World's
  * Jan-to-month total and the three destinations that added most of its
  * growth (pp of World's prior total; Rest of world, a residual, is not
- * named), then each By country market's total. A figure not complete is
+ * named), then each By country market's total, then the countries whose
+ * 12 months crossed $100mn (the market map's list). A figure not complete is
  * left out with its label.
  */
 function YtdLines({ data }: { data: TradePayload }) {
@@ -555,10 +557,11 @@ function YtdLines({ data }: { data: TradePayload }) {
     const markets = data.countries
       ? COUNTRY_MARKETS.map((m) => countryTable(m, data.countries, "all", data.periods, end)).filter((x) => x && x.total.ytd.value != null)
       : [];
-    return { t, top, markets, span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}` };
+    const map = data.countries ? marketMap(data.countries, "all", data.periods, end) : null;
+    return { t, top, markets, crossed: map?.crossed ?? [], span: t.window.len === 1 ? shortMonth(data.periods[end]) : `Jan–${shortMonth(data.periods[end])}` };
   }, [data]);
   if (!read) return null;
-  const { t, top, markets, span } = read;
+  const { t, top, markets, crossed, span } = read;
   return (
     <div className="mt-2 space-y-0.5 text-label leading-snug text-text-dim">
       <p>
@@ -597,6 +600,11 @@ function YtdLines({ data }: { data: TradePayload }) {
               )}
             </span>
           ))}
+        </p>
+      )}
+      {crossed.length > 0 && (
+        <p>
+          <b className="font-semibold text-text-dim">Crossed $100mn a year</b> (12 months) {crossed.map((p) => p.name).join(", ")}
         </p>
       )}
     </div>

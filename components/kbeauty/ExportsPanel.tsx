@@ -15,6 +15,8 @@ import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
 import { ExportsCountries } from "./ExportsCountries";
+import { ExportsMarketMap } from "./ExportsMarketMap";
+import { ExportsMix } from "./ExportsMix";
 import { ExportsGrid, type Pick } from "./ExportsGrid";
 import { ExportsMixShift } from "./ExportsMixShift";
 import { ExportsSeasonal } from "./ExportsSeasonal";
@@ -50,8 +52,9 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * CHAPTERS — the reading order, each under its own band and reachable from
  * the Jump to row: WORLD (the headline, the series, the calendar year as a
  * running total or month by month) → DESTINATIONS (the year to date by
- * destination with contributions, the grid, breadth and concentration, mix
- * shift) → COUNTRIES (one market at a time, country by country) → PRODUCTS
+ * destination with contributions, the grid, what each market buys, breadth
+ * and concentration, mix shift) → COUNTRIES (the market map of every country read, then one
+ * market at a time, country by country) → PRODUCTS
  * (volume and unit value, home beauty devices) → the method, folded. Breadth and concentration and Volume and unit
  * value (Release 2) read the same cube under their own fixed windows.
  *
@@ -230,7 +233,7 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
         <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} subject={`World · ${cube.label}`} />
       </Chapter>
 
-      <Chapter id="destinations" title="Destinations" question="Where did it go, who added the growth, and is the growth broad?">
+      <Chapter id="destinations" title="Destinations" question="Where did it go, who added the growth, what does each market buy, and is the growth broad?">
         <ExportsYtd cube={cube} periods={periods} destinations={data.destinations} />
         {hasGrid && (
           <section className="border-b border-border px-4 pb-4 pt-4">
@@ -250,12 +253,14 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
             )}
           </section>
         )}
+        <ExportsMix cube={cube} periods={periods} destinations={data.destinations} />
         <ExportsBreadth cube={cube} periods={periods} />
         <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} />
       </Chapter>
 
       {data.countries && (
-        <Chapter id="countries" title="Countries" question="Inside the blocs: which countries, and how much of it is hubs?">
+        <Chapter id="countries" title="Countries" question="Every country read: who is growing, who is slowing — and inside the blocs, how much of it is hubs?">
+          <ExportsMarketMap countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} />
           <ExportsCountries countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} />
         </Chapter>
       )}
