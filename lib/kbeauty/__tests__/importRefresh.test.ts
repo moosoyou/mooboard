@@ -705,7 +705,13 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     const revised = { ...census(2025), text: census(2025).text.replace("147688372", "147688373") };
     for (const [answer, status] of [
       [{ status: 503, text: "" }, "throttled"],
-      [ok('[["CTY_CODE","GEN_CIF_MO"]]'), "partial"],
+      // A layout the parser does not know: red (502), as every other layout change — though the year wrote a revised value.
+      [ok('[["CTY_CODE","GEN_CIF_MO"]]'), "layout_changed"],
+      // No month at HS10 while HS4 has eight: the same — never a green run that wipes the stored weights.
+      [{ status: 204, text: "" }, "layout_changed"],
+      [ok('[["CTY_CODE","GEN_CIF_MO","GEN_QY1_MO","UNIT_QY1","I_COMMODITY","I_COMMODITY","COMM_LVL","SUMMARY_LVL","time"]]'), "layout_changed"],
+      // An HTTP error that is not a throttle: the year's error, beside the value it wrote.
+      [{ status: 500, text: "" }, "partial"],
     ] as const) {
       const web = fakeWeb({ ...routes(true), [censusUrl(2025, KEY)]: revised, [censusHs10Url(2025, KEY)]: answer });
       const r = await run(store, web, { jpYears: [], eu: false });
@@ -715,6 +721,61 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
       expect(r.sources[0].note).toMatch(/^2025 weight: /);
       store.obs.get("census|US|5800|2025-12")!.value = 147_688_372;
     }
+  });
+
+  it("US: an HS10 failure for one year never stops the next — this year's newest month is still banked, with the HS4 values, and the run is red for a layout change", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const before = new Map([...store.obs.entries()].map(([k, o]) => [k, o]));
+    // Aug 2026 not yet stored: the month a weekly run is there to add.
+    for (const k of [...store.obs.keys()]) if (k.endsWith("|2026-08")) store.obs.delete(k);
+    const web = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: ok('[["CTY_CODE","GEN_CIF_MO"]]') });
+    const r = await run(store, web, { jpYears: [], eu: false });
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusHs10Url(2025, KEY), censusUrl(2026, KEY), censusHs10Url(2026, KEY)]);
+    expect(r.sources[0]).toMatchObject({ status: "layout_changed", newestPeriod: "2026-08", files: ["census:2026@2026-08"] });
+    expect(r.sources[0].note).toMatch(/^2025 weight: unexpected HS10 header/);
+    // Aug 2026 back as the HS4 and HS10 answers have it; 2025 as stored, weight and all.
+    for (const [k, o] of before) expect(store.obs.get(k), k).toEqual(o);
+    // A revision written the same run changes nothing: still layout_changed, never a green partial.
+    const revised = { ...census(2025), text: census(2025).text.replace("147688372", "147688373") };
+    const again = await run(store, fakeWeb({ ...routes(true), [censusUrl(2025, KEY)]: revised, [censusHs10Url(2025, KEY)]: ok('[["CTY_CODE","GEN_CIF_MO"]]') }), { jpYears: [], eu: false });
+    expect([again.sources[0].status, again.upserted]).toEqual(["layout_changed", 1]);
+    expect(store.obs.get("census|US|5800|2025-12")).toMatchObject({ value: 147_688_373, kg: before.get("census|US|5800|2025-12")!.kg });
+  });
+
+  it("US: an HS10 call that gets no answer is the year's error — the next year's values are still read, with no further HS10 call", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const web = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: timeoutError() });
+    const r = await run(store, web, { jpYears: [], eu: false });
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusHs10Url(2025, KEY), censusUrl(2026, KEY)]);
+    expect(r.sources[0].status).toBe("error");
+    expect(r.sources[0].note).toContain("2025 weight: Census API not reached (timed out) — no further HS10 call this run");
+    expect(r.sources[0].note).toContain("2026 weight: not asked — the HS10 call for 2025 got no answer");
+    expect(r.sources[0].files).toEqual([]);
+    // An HTTP error is asked past: the next year's HS10 call is made.
+    const web2 = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: { status: 500, text: "" } });
+    const r2 = await run(store, web2, { jpYears: [], eu: false });
+    expect(web2.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusHs10Url(2025, KEY), censusUrl(2026, KEY), censusHs10Url(2026, KEY)]);
+    expect([r2.sources[0].status, r2.sources[0].files]).toEqual(["error", ["census:2026@2026-08"]]);
+  });
+
+  it("US: a month the HS10 answer lacks keeps its stored weight — partial, named, and the year read again next run; a month whose kilograms do not add up has none", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const kgAug = store.obs.get("census|US|5800|2026-08")!.kg;
+    const rows = JSON.parse(readImportFixture(censusHs10FixtureName(2026))) as string[][];
+    // No Aug 2026 at HS10; and in Jun 2026 Korea's lines are gone, so the countries' kilograms fall short of the total's.
+    const bent = rows.filter((r) => r[8] !== "2026-08" && !(r[0] === "5800" && r[8] === "2026-06"));
+    const r = await run(store, fakeWeb({ ...routes(true), [censusHs10Url(2026, KEY)]: ok(JSON.stringify(bent)) }), { jpYears: [], eu: false });
+    expect(r.sources[0].status).toBe("partial");
+    expect(r.sources[0].note).toContain("2026: no weight for 2026-06 — the countries' HS10 weights do not add up to the total's");
+    expect(r.sources[0].note).toContain("2026: no HS10 figures for 2026-08 — the stored weight is kept");
+    expect(r.sources[0].files).toEqual(["census:2025@2025-12"]);
+    expect(store.obs.get("census|US|5800|2026-08")!.kg).toBe(kgAug);
+    const us = [...store.obs.values()].filter((o) => o.source === "census");
+    expect(us.filter((o) => o.period === "2026-06").every((o) => o.kg === null)).toBe(true);
+    expect(us.filter((o) => o.period === "2026-07").every((o) => typeof o.kg === "number")).toBe(true);
   });
 
   it("US: no HS10 call for a year before 2020 — every month stored with no weight", async () => {
@@ -746,6 +807,19 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
       expect(o.value).toBe(stored.get(k));
       expect(typeof o.kg, k).toBe("number");
     }
+    // A bad answer for one year never stops the later ones: the --kg backfill reads every year it is given.
+    store.column.on = true;
+    for (const k of [...store.obs.keys()]) store.obs.get(k)!.kg = null;
+    const rows = JSON.parse(readImportFixture(censusHs10FixtureName(2025))) as string[][];
+    const web2 = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: ok(JSON.stringify(rows.filter((r) => !(r[0] === "5800" && r[8] === "2025-03")))) });
+    const r2 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, usKgOnly: true, force: true, fetchText: web2.fetchText, sleep: web2.sleep });
+    expect(r2.sources[0].status).toBe("partial");
+    expect([...store.obs.values()].filter((o) => o.period === "2025-03").every((o) => o.kg === null)).toBe(true);
+    expect([...store.obs.values()].filter((o) => o.period !== "2025-03").every((o) => typeof o.kg === "number")).toBe(true);
+    const web3 = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: ok("<html>gone</html>") });
+    const r3 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, usKgOnly: true, force: true, fetchText: web3.fetchText, sleep: web3.sleep });
+    expect(web3.calls.map((c) => c.url)).toEqual([censusHs10Url(2025, KEY), censusHs10Url(2026, KEY)]);
+    expect(r3.sources[0]).toMatchObject({ status: "layout_changed", files: ["census:2026@2026-08"] });
   });
 });
 
@@ -783,5 +857,8 @@ describe("planImportWrites — with weight", () => {
     const plain = planImportWrites(base, [{ partner: "5800", period: "2026-01", value: 11, kg: 2 }], ["2026-01"], [{ partner: "4120", period: "2026-01", value: 2 }]);
     expect(plain.rows.some((r) => "kg" in r)).toBe(false);
     expect(yearsStatus(["skipped", "kg_partial" as never])).toBe("partial");
+    // An HS10 layout change is red whatever the other years did.
+    for (const others of [["ok"], ["skipped"], ["ok", "throttled"], ["refused"], ["ok", "kg_partial"]] as const)
+      expect(yearsStatus([...others, "kg_layout_changed"] as never), others.join()).toBe("layout_changed");
   });
 });

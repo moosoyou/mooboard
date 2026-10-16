@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
 import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
-import { blockRows, listSep, type ShelfRead } from "@/lib/kbeauty/importRows";
+import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
 import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets } from "@/lib/kbeauty/overview";
 import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
@@ -103,7 +103,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
       ) : (
         data.markets.map((m) => <MarketBlock key={m.reporter} m={m} shelf={shelf} />)
       )}
-      <Method />
+      <Method weighed={hasWeightRow(data.markets)} />
     </>
   );
 }
@@ -174,21 +174,40 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
 const METHOD_ID = "import-share-method";
 const METHOD_WEIGHT_ID = "import-share-method-weight";
 
-/** A few words that open the view's Method at one paragraph — interface state, so accent-2 on hover, never a signal hue. */
+/**
+ * A few words that open the view's Method at one paragraph — interface state, so accent-2 on hover, never a signal hue. Focus
+ * goes with the scroll (the paragraph takes it, without scrolling twice), so a keyboard or screen-reader user lands where the
+ * page went, not back on the link.
+ */
 function MethodLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <button
       type="button"
-      className="rounded-sm text-left underline decoration-dotted underline-offset-2 transition-colors hover:text-accent-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+      className="cursor-pointer rounded-sm text-left underline decoration-dotted underline-offset-2 transition-colors hover:text-accent-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
       title="What value per kg is, and is not — this view's Method"
       onClick={() => {
         const details = document.getElementById(METHOD_ID);
         if (details instanceof HTMLDetailsElement) details.open = true;
-        document.getElementById(to)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        const target = document.getElementById(to);
+        target?.scrollIntoView({ behavior: "smooth", block: "center" });
+        target?.focus({ preventScroll: true });
       }}
     >
       {children}
     </button>
+  );
+}
+
+/** Row C's sentence as the rows module cut it: each figure group on one line, as rows B and D keep theirs. */
+function Phrases({ parts }: { parts: Phrase[] }) {
+  return parts.map((p, i) =>
+    p.whole ? (
+      <span key={i} className="whitespace-nowrap">
+        {p.text}
+      </span>
+    ) : (
+      p.text
+    ),
   );
 }
 
@@ -236,12 +255,14 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
         <div>
           <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{weight.label}</p>
           <p className="mt-0.5 text-label leading-snug text-text-dim">
-            {weight.text}{" "}
+            <Phrases parts={weight.textPhrases} />{" "}
             <span className="text-text-faint">
               <MethodLink to={METHOD_WEIGHT_ID}>{weight.tail}</MethodLink>
             </span>
           </p>
-          <p className="mt-0.5 text-label leading-snug text-text-dim">{weight.shares}</p>
+          <p className="mt-0.5 text-label leading-snug text-text-dim">
+            <Phrases parts={weight.sharesPhrases} />
+          </p>
         </div>
       )}
       {amazon && (
@@ -443,7 +464,12 @@ function ShareChart({ m }: { m: ImportMarketView }) {
   );
 }
 
-function Method() {
+/**
+ * The view's Method. `weighed`: some block has row C — only then does it say growth rates are shown and describe the row, in a
+ * paragraph its tail opens; with none (before the kg column, or before its weights are read) it is the Method as it was before
+ * row C, word for word.
+ */
+function Method({ weighed }: { weighed: boolean }) {
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details id={METHOD_ID}>
@@ -460,8 +486,9 @@ function Method() {
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two windows are like for like:
             Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; and never across
-            a declared code change (HS 2028, from Jan 2028). No value and no value per kg is shown — shares, points and growth rates
-            only — so no currency is converted. Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
+            a declared code change (HS 2028, from Jan 2028).{" "}
+            {weighed ? "No value and no value per kg is shown — shares, points and growth rates only — so no currency is converted." : "Shares only — no value is shown, so no currency is converted."}{" "}
+            Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
           </p>
           <p>
@@ -473,15 +500,19 @@ function Method() {
             share and over the latest 12 months against the same months a year earlier (shown only where Korea’s change is): up to {FELL_MAX}, more only where a printed tie falls at the
             cut, and no fall under {FELL_MIN_PP.toFixed(1)}pp. EU members are never in the EU-27’s count.
           </p>
-          <p id={METHOD_WEIGHT_ID}>
-            <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from each
-            importer’s own value and weight in kilograms: Japan’s from the same e-Stat files, the EU-27’s from the same Comext call (quantity in hundreds of
-            kilograms), the US’s from the Census Bureau’s figures by ten-digit line, which carry weight from {monthLabel(US_KG_FROM)} — so a US change is
-            first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Value per kg divides value by weight, for Korea and for all other
-            origins combined (the importer’s total less Korea). {UNIT_VALUE_NOT_PRICE} It moves with the mix of products inside HS 3304 as well as with
-            prices, so it is compared only for one origin in one market over time. The row is left out unless every month of both windows has a weight
-            for Korea and for the total.
-          </p>
+          {weighed && (
+            <p id={METHOD_WEIGHT_ID} tabIndex={-1}>
+              <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from each
+              importer’s own value and weight in kilograms: Japan’s from the same e-Stat files, the EU-27’s from the same Comext call (quantity in hundreds of
+              kilograms), the US’s from the Census Bureau’s figures by ten-digit line, which carry weight from {monthLabel(US_KG_FROM)} — so a US change is
+              first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Value per kg divides value by weight, for Korea and for all other
+              origins combined (the importer’s total less Korea). {UNIT_VALUE_NOT_PRICE} It moves with the mix of products inside HS 3304 as well as with
+              prices, so no level is printed: Korea’s change is set only beside that of all other origins combined, in the same market over the same months,
+              never beside one named origin or another market; and its share by weight beside its share by value says only whether its goods carry more or
+              less value per kg than that market’s imports as a whole. The row is left out unless every month of both windows has a weight for Korea and for
+              the total.
+            </p>
+          )}
           <p>
             <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
             Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read in the{" "}

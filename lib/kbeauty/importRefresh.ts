@@ -33,10 +33,11 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  *
  * PER SOURCE, IN ORDER: Japan (one listing per year asked for, then each
  * file not already banked), then the EU-27 (one Comext call), then the US
- * (one Census call per year asked for). Calls to a host are at least
- * IMPORT_CALL_GAP_MS apart. A throttling answer (429, 403, 503) stops that
- * source at once — nothing is retried around it; so does any other refusal
- * from the Census API (an unknown key, an HTTP error).
+ * (one Census call per year asked for — with weight, a second, at HS10).
+ * Calls to a host are at least IMPORT_CALL_GAP_MS apart. A throttling answer
+ * (429, 403, 503) stops that source at once — nothing is retried around it;
+ * so does any other refusal from the Census API (an unknown key, an HTTP
+ * error to the value call).
  *
  * A LASTING REFUSAL IS `refused`. The Census API's Invalid Key page and its
  * HTTP 400 "error: unknown variable …" answer will be the same next week:
@@ -78,7 +79,9 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * after them. `force` re-reads every file.
  *
  * LAYOUT CHANGES KEEP THE LAST BANK. A file the parser does not recognise
- * writes nothing; the run row says `layout_changed` and why.
+ * writes nothing; the run row says `layout_changed` and why. (The US's weight
+ * call alone is the exception: its values come from the HS4 call, which they
+ * are still written from, each row keeping its stored weight — below.)
  *
  * WEIGHT, ONCE THE STORE HAS ITS kg COLUMN. scripts/kbeauty-imports-koreas-share.sql
  * adds kb_import_obs.kg; until it has run the store says so (`kgStored`) and
@@ -92,12 +95,24 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * every month it reads, and a re-read with nothing new writes nothing.
  *
  * THE US WEIGHT NEVER HOLDS UP ITS VALUE. Its HS10 call comes after the HS4
- * call. A month whose HS10 CIF values do not add up to its HS4 values gets no
- * weight for any country (importSource.withCensusKg) and the run is `partial`,
- * with the months named. If the HS10 call fails (throttled, refused, a layout
- * the parser does not know, no answer), the year's values are still written
- * and each row keeps the weight the store already holds; the failure is the
- * year's outcome, as any other, and the year is not named as read in full —
+ * call, and nothing it answers keeps that year's values, or a later year's,
+ * from being read and written (`weightOf`):
+ *  · a month whose HS10 CIF values do not add up to its HS4 values, or whose
+ *    countries' kilograms do not add up to the total's, gets no weight for any
+ *    country (importSource.withCensusKg); the run is `partial` (200), with the
+ *    months named;
+ *  · a month the HS10 answer lacks keeps the weight stored; `partial`, named;
+ *  · an HS10 answer the parser does not know — or none at all (HTTP 204, or
+ *    no month) while the HS4 call has months from US_KG_FROM — is the run's
+ *    `layout_changed`, WHATEVER ELSE IT WROTE, so the cron goes red (502) as
+ *    for every other layout change (owner, 2026-10-16); its year's rows keep
+ *    the weight already stored, and every later year is still read;
+ *  · an HTTP error that is not a throttle, or no answer: the same, as the
+ *    year's `error` — after no answer with no further HS10 call this run,
+ *    since each timeout costs the cron 90 s;
+ *  · throttled, refused or the call cap stop the US, as the same answer to
+ *    the HS4 call does; the year's values are still written first.
+ * A year whose weight was not read whole is not named as read (its file tag),
  * so a later run reads it again. `usKgOnly` (the backfill's --kg) makes the
  * HS10 call alone, checked against the values already stored.
  */
@@ -358,8 +373,13 @@ export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportO
   return chunks;
 }
 
-/** `kg_partial`: a US year written, with months whose HS10 values did not add up to the HS4 values left without weight. */
-type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refused" | "error" | "throttled" | "capped" | "kg_partial";
+/**
+ * `kg_partial`: a US year written with months left without weight (their HS10
+ * figures do not add up) or keeping the stored one (the HS10 answer lacks
+ * them). `kg_layout_changed`: its HS10 answer is in a layout the parser does
+ * not know, or has no month at all.
+ */
+type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refused" | "error" | "throttled" | "capped" | "kg_partial" | "kg_layout_changed";
 
 /**
  * A run's status from its years (Japan's and the US's): throttled stops
@@ -370,9 +390,14 @@ type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refu
  * a Japanese file already banked, so a weekly run that finds nothing new says
  * up_to_date, as the EU-27's does. A US month left without weight by the
  * integrity check makes the run partial, whether or not anything was written.
+ * And before all of these: an HS10 answer in a layout the parser does not know
+ * makes the run `layout_changed` whatever the other years did — written,
+ * throttled or refused — so the cron is red for it, as for every other layout
+ * change, and never a green `partial` because a revision happened to be written.
  */
 export function yearsStatus(outcomes: YearOutcome[]): ImportRunStatus {
   const has = (o: YearOutcome) => outcomes.includes(o);
+  if (has("kg_layout_changed")) return "layout_changed";
   const failed = has("layout_changed") || has("error") || has("capped") || has("kg_partial");
   if (has("throttled")) return "throttled";
   if (has("refused")) return "refused";
@@ -593,28 +618,36 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
   /**
    * One US year's weight: the HS10 call, parsed and checked against `cells`
    * (importSource.withCensusKg). A failure comes back as the year's outcome
-   * and note — and whether it stops the source, as the same answer to the HS4
-   * call would — never as a throw; the caller then writes the values with
-   * the weights already stored.
+   * and note, never as a throw — with `stop` only where the same answer to the
+   * HS4 call would stop the US (throttled, refused, the cap), and `quit` after
+   * no answer at all (no further HS10 call this run). The caller writes the
+   * year's values either way, each row keeping its stored weight.
    */
   const weightOf = async (
     year: number,
     key: string,
     cells: ImportCell[],
     published: Period[],
-  ): Promise<{ cells: ImportCell[]; unmatched: Period[] } | { failed: YearOutcome; note: string; stop: boolean }> => {
+  ): Promise<ReturnType<typeof withCensusKg> | { failed: YearOutcome; note: string; stop: boolean; quit?: boolean }> => {
     const w = await call(censusHs10Url(year, key));
     if ("capped" in w) return { failed: "capped", note: "call cap reached", stop: true };
-    if ("unreached" in w) return { failed: "error", note: `Census API not reached (${w.unreached}) — stopped`, stop: true };
+    if ("unreached" in w) return { failed: "error", note: `Census API not reached (${w.unreached}) — no further HS10 call this run`, stop: false, quit: true };
     if (THROTTLED.has(w.status)) return { failed: "throttled", note: `Census API answered HTTP ${w.status} — stopped`, stop: true };
     if (censusQueryRefused(w.status, w.text)) return { failed: "refused", note: `the Census API refused the query (HTTP 400, "${w.text.trim().slice(0, 120)}") — stopped`, stop: true };
-    if (w.status !== 200 && w.status !== 204) return { failed: "error", note: `Census API answered HTTP ${w.status} — stopped`, stop: true };
+    if (w.status !== 200 && w.status !== 204) return { failed: "error", note: `Census API answered HTTP ${w.status}`, stop: false };
     if (w.status === 200 && censusKeyRefused(w.text)) return { failed: "refused", note: "the Census API refused the key (Invalid Key) — stopped", stop: true };
-    // No month at HS10 while HS4 has some: every month fails the check below, so none gets a weight.
     const parsed: CensusHs10Result = w.status === 204 ? { ok: true, weights: { months: [], cif: new Map(), kg: new Map() } } : parseCensusHs10(w.text, year);
     if (!parsed.ok) {
       log(redactKey(`census ${year}: HS10 layout changed — ${parsed.reason}`, key));
-      return { failed: "layout_changed", note: parsed.reason, stop: true };
+      return { failed: "kg_layout_changed", note: parsed.reason, stop: false };
+    }
+    // No month at HS10 while HS4 has some it should weigh: the call no longer finds the lines — a change to look at, not a month
+    // whose figures disagree, so every row keeps its stored weight and the run goes red.
+    const due = published.filter((p) => p >= US_KG_FROM).length;
+    if (due && !parsed.weights.months.length) {
+      const note = `the HS10 call answered ${w.status === 204 ? "HTTP 204" : "no month"} while the HS4 call has ${due} — each row keeps its stored weight`;
+      log(redactKey(`census ${year}: HS10 layout changed — ${note}`, key));
+      return { failed: "kg_layout_changed", note, stop: false };
     }
     return withCensusKg(cells, published, parsed.weights);
   };
@@ -628,6 +661,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     const outcomes: YearOutcome[] = [];
     const start = calls;
     let storeRefused = false;
+    // The year whose HS10 call got no answer: no further one this run (each timeout costs the cron 90 s); the values are still read.
+    let kgQuit: number | null = null;
     if (!key) {
       run.status = "not_configured";
       run.note = "CENSUS_API_KEY is not set — no call made";
@@ -720,16 +755,22 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           // The weight: one HS10 call from US_KG_FROM's year; before it none is published.
           let weightFailed: YearOutcome | null = null;
           let stop = false;
-          let unmatched: Period[] = [];
+          let gaps: Pick<ReturnType<typeof withCensusKg>, "unmatched" | "unsummed" | "missing"> = { unmatched: [], unsummed: [], missing: [] };
           if (kg && periodYear(US_KG_FROM) <= year) {
-            const w = await weightOf(year, key, cells, published);
-            if ("failed" in w) {
-              weightFailed = w.failed;
-              stop = w.stop;
-              notes.push(clean(`${year} weight: ${w.note}`));
+            if (kgQuit !== null) {
+              weightFailed = "error";
+              notes.push(`${year} weight: not asked — the HS10 call for ${kgQuit} got no answer`);
             } else {
-              cells = w.cells;
-              unmatched = w.unmatched;
+              const w = await weightOf(year, key, cells, published);
+              if ("failed" in w) {
+                weightFailed = w.failed;
+                stop = w.stop;
+                if (w.quit) kgQuit = year;
+                notes.push(clean(`${year} weight: ${w.note}`));
+              } else {
+                cells = w.cells;
+                gaps = w;
+              }
             }
           } else if (kg) {
             cells = withCensusKg(cells, published, null).cells;
@@ -737,7 +778,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           // Weight alone, and no weight read: nothing to write for this year.
           if (opts.usKgOnly && weightFailed) {
             outcomes.push(weightFailed);
-            break;
+            if (stop) break;
+            continue;
           }
           try {
             const plan = await bank("census", "US", "USD", cells, published);
@@ -745,8 +787,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
             run.toWrite += plan.rows.length;
             run.unchanged += plan.unchanged;
             const newest = published[published.length - 1];
-            // Named as read in full only when its weight was read too, so a run that missed it reads the year again.
-            if (!weightFailed) run.files.push(`census:${year}@${newest}`);
+            // Named as read in full only when its weight was read whole too, so a run that missed it reads the year again.
+            if (!weightFailed && !gaps.missing.length) run.files.push(`census:${year}@${newest}`);
             // A year read and found as stored is up to date, as the EU-27's unchanged answer is: "ok" only when something is written.
             outcomes.push(plan.rows.length ? "ok" : "skipped");
             if (!run.newestPeriod || newest > run.newestPeriod) run.newestPeriod = newest;
@@ -765,10 +807,16 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
             }
             break;
           }
-          if (unmatched.length) {
+          const gapNotes: [Period[], string][] = [
+            [gaps.unmatched, "no weight for {m} — the HS10 CIF values do not add up to the HS4 values"],
+            [gaps.unsummed, "no weight for {m} — the countries' HS10 weights do not add up to the total's"],
+            [gaps.missing, "no HS10 figures for {m} — the stored weight is kept"],
+          ];
+          for (const [months, text] of gapNotes) {
+            if (!months.length) continue;
             outcomes.push("kg_partial");
-            notes.push(`${year}: no weight for ${unmatched.join(", ")} — the HS10 CIF values do not add up to the HS4 values`);
-            log(`census ${year}: no weight for ${unmatched.join(", ")} (HS10 against HS4)`);
+            notes.push(`${year}: ${text.replace("{m}", months.join(", "))}`);
+            log(`census ${year}: ${text.replace("{m}", months.join(", "))}`);
           }
           if (weightFailed) outcomes.push(weightFailed);
           if (stop) break;

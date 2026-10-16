@@ -772,10 +772,10 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   };
 }
 
-export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 and 15 Oct 2026 (Japan, EU-27) and 12 and 16 Oct 2026 (US), not the stored figures";
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 6–7 Oct 2026 (Japan), 7 and 15 Oct 2026 (EU-27) and 12 and 16 Oct 2026 (US), not the stored figures";
 export const IMPORT_FIXTURE_NOTE = "Local development only: real e-Stat and Comext files and Census API answers under the test fixtures, read through the real parsers.";
 /** The US-only preview (importsUsFixtureEnabled): stored Japan and EU-27 blocks, the US block from the captured answers. */
-export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 Oct 2026, not stored figures";
+export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 and 16 Oct 2026, not stored figures";
 export const IMPORT_US_FIXTURE_NOTE = "Local preview only, until the US is stored: Japan and the EU-27 are the stored figures; the US block reads the captured answers through the real parser.";
 
 export function buildImportPayload(input: {

@@ -552,6 +552,8 @@ export interface CensusWeights {
   months: Period[];
   cif: Map<string, number>;
   kg: Map<string, number>;
+  /** Months of `months` whose countries' kilograms do not add up to the total's: no weight for any code there (withCensusKg). Absent: none. */
+  unsummed?: Period[];
 }
 
 export type CensusHs10Result = { ok: true; weights: CensusWeights } | { ok: false; status: "layout_changed"; reason: string };
@@ -560,11 +562,16 @@ export type CensusHs10Result = { ok: true; weights: CensusWeights } | { ok: fals
  * Parse one year's HS10 answer. Every row: an HS10 line under 3304, COMM_LVL
  * HS10, SUMMARY_LVL DET, a month of `year`, UNIT_QY1 KG, whole numbers; the
  * total or a country, never a grouping; one row per code, line and month.
- * The lines are summed to each code and month, and in every month the
- * countries' kilograms must add up to the total's within CENSUS_SUM_TOLERANCE
- * (they do to the kilogram in every month of 2024–2026). Anything else is
+ * The lines are summed to each code and month. Anything else is
  * layout_changed: a unit or a line the parser does not know would add the
- * wrong thing to Korea's weight.
+ * wrong thing to Korea's weight, in every month of the year.
+ *
+ * In each month the countries' kilograms must add up to the total's within
+ * CENSUS_SUM_TOLERANCE (they do to the kilogram in every month of 2024–2026).
+ * A month that does not is named in `unsummed` — that month has no weight
+ * for any code (withCensusKg), as a month that fails the CIF check has none —
+ * and never costs the rest of the year its weight: one bad month of 2020–2023,
+ * which no captured answer covers, must not stop the backfill's --kg.
  */
 export function parseCensusHs10(jsonText: string, year: number): CensusHs10Result {
   const bad = (reason: string): CensusHs10Result => ({ ok: false, status: "layout_changed", reason });
@@ -609,13 +616,14 @@ export function parseCensusHs10(jsonText: string, year: number): CensusHs10Resul
     kg.set(key, (kg.get(key) ?? 0) + Number(rawKg));
   }
   const months = [...cif.entries()].filter(([k, v]) => k.startsWith(`${CENSUS_TOTAL}|`) && v > 0).map(([k]) => k.slice(CENSUS_TOTAL.length + 1)).sort();
+  const unsummed: Period[] = [];
   for (const p of months) {
     const total = kg.get(`${CENSUS_TOTAL}|${p}`) ?? 0;
     let parts = 0;
     for (const [k, v] of kg) if (k.endsWith(`|${p}`) && !k.startsWith(`${CENSUS_TOTAL}|`)) parts += v;
-    if (Math.abs(parts - total) > total * CENSUS_SUM_TOLERANCE) return bad(`${p}: the countries' HS10 weights add up to ${parts} kg, the total's is ${total}`);
+    if (Math.abs(parts - total) > total * CENSUS_SUM_TOLERANCE) unsummed.push(p);
   }
-  return { ok: true, weights: { months, cif, kg } };
+  return { ok: true, weights: { months, cif, kg, unsummed } };
 }
 
 /**
@@ -624,16 +632,29 @@ export function parseCensusHs10(jsonText: string, year: number): CensusHs10Resul
  * total and each country), the sum of its HS10 CIF values must equal its HS4
  * CIF value within CENSUS_SUM_TOLERANCE, and no code may have HS10 value the
  * HS4 month lacks. They agree to the dollar in every country-month of
- * 2024–2026 (the answers of 2026-10-12 and -16). A month that fails, or that
- * the HS10 answer lacks, has NO weight for any code — never a weight from a
- * different set of lines — and is named in `unmatched`; the value is never
- * touched. A month before US_KG_FROM has no weight either, by rule: the API
- * answers 0 kg there.
+ * 2024–2026 (the answers of 2026-10-12 and -16). Each published month is then
+ * one of:
  *
- * `weights` null: no HS10 answer for this year (a year before US_KG_FROM is
- * never asked) — every cell's weight is null.
+ *  · weighed — every cell gets its kilograms (0 for a code the HS10 answer
+ *    lacks that month);
+ *  · `unmatched` — its HS10 CIF values do not add up to its HS4 values — or
+ *    `unsummed` — its countries' kilograms do not add up to the total's
+ *    (parseCensusHs10): NO weight for any code (null), never a weight from a
+ *    different set of lines; the value is never touched;
+ *  · `missing` — the HS10 answer has no figure for it at all: its cells carry
+ *    no kg field, so each row KEEPS the weight already stored (importRefresh's
+ *    planImportWrites). An answer that lacks a month says nothing about it —
+ *    unlike one whose figures disagree — so it never wipes a stored weight.
+ *
+ * A month before US_KG_FROM has no weight either, by rule: the API answers
+ * 0 kg there. `weights` null: no HS10 answer for this year (a year before
+ * US_KG_FROM is never asked) — every cell's weight is null.
  */
-export function withCensusKg(cells: ImportCell[], published: Period[], weights: CensusWeights | null): { cells: ImportCell[]; unmatched: Period[] } {
+export function withCensusKg(
+  cells: ImportCell[],
+  published: Period[],
+  weights: CensusWeights | null,
+): { cells: ImportCell[]; unmatched: Period[]; unsummed: Period[]; missing: Period[] } {
   const byMonth = new Map<Period, ImportCell[]>();
   for (const c of cells) {
     const m = byMonth.get(c.period);
@@ -641,19 +662,37 @@ export function withCensusKg(cells: ImportCell[], published: Period[], weights: 
     else byMonth.set(c.period, [c]);
   }
   const unmatched: Period[] = [];
+  const unsummed: Period[] = [];
+  const missing: Period[] = [];
   const weighed = new Set<Period>();
   if (weights) {
+    const answered = new Set(weights.months);
+    const badKg = new Set(weights.unsummed ?? []);
     for (const p of published) {
       if (p < US_KG_FROM) continue;
+      if (!answered.has(p)) {
+        missing.push(p);
+        continue;
+      }
+      if (badKg.has(p)) {
+        unsummed.push(p);
+        continue;
+      }
       const month = byMonth.get(p) ?? [];
       const hs4 = new Set(month.map((c) => c.partner));
-      let ok = weights.months.includes(p);
+      let ok = true;
       for (const c of month) if (Math.abs((weights.cif.get(`${c.partner}|${p}`) ?? 0) - c.value) > c.value * CENSUS_SUM_TOLERANCE) ok = false;
       for (const [k, v] of weights.cif) if (v > 0 && k.endsWith(`|${p}`) && !hs4.has(k.slice(0, k.length - p.length - 1))) ok = false;
       if (ok) weighed.add(p);
       else unmatched.push(p);
     }
   }
-  // In the cells' own order, each with its weight or none.
-  return { cells: cells.map((c) => ({ ...c, kg: weighed.has(c.period) ? (weights!.kg.get(`${c.partner}|${c.period}`) ?? 0) : null })), unmatched };
+  const keep = new Set(missing);
+  // In the cells' own order, each with its weight, none (null), or — a month the answer lacks — no kg field at all.
+  return {
+    cells: cells.map((c) => (keep.has(c.period) ? { partner: c.partner, period: c.period, value: c.value } : { ...c, kg: weighed.has(c.period) ? (weights!.kg.get(`${c.partner}|${c.period}`) ?? 0) : null })),
+    unmatched,
+    unsummed,
+    missing,
+  };
 }

@@ -760,15 +760,22 @@ describe("About the data", () => {
     expect(imports.measures).toContain(
       "Value and weight: imports from Korea over the latest 12 months against the same months a year earlier — the growth of their value, of their weight and of their value per kg, the same value-per-kg growth for all other origins combined (the importer's total less Korea), and Korea's share by weight beside its share by value. ",
     );
+    // The US's weight is a second call, not the same one: said, with the check that pairs it with the values.
     expect(imports.measures).toContain(
-      "Weight is the kilograms each importer publishes beside the value, from the same files and calls: Japan's e-Stat files, the EU-27's Comext call (quantity in hundreds of kilograms) and, for the US, the Census Bureau's figures by ten-digit line, summed to HS 3304. ",
+      "Weight is the kilograms each importer publishes beside the value: for Japan from the same e-Stat files, for the EU-27 from the same Comext call (quantity in hundreds of kilograms), and for the US from a second call to the Census Bureau's API, by ten-digit line summed to HS 3304, whose values must add up to the first call's month by month, or that month has no weight. ",
     );
-    // A unit value, not a price: what moves it, and the one comparison it is made for.
+    // A unit value, not a price: what moves it, and what row C sets beside what — the change beside all other origins
+    // combined, and the share by weight beside the share by value — never a level, one named origin or another market.
     expect(UNIT_VALUE_LIMIT).toBe(
-      "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits in one 'other' line (74–88% in the US and the EU), so a change of mix inside it cannot be seen. It is compared only for one origin in one market over time — never across origins or markets.",
+      "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' — in one line in the US and the EU (74–88%), in two in Japan (70–77%) — so a change of mix inside them cannot be seen. No level is printed: Korea's change is set only beside that of all other origins combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.",
     );
     expect(imports.limits).toContain(UNIT_VALUE_LIMIT);
-    expect(read("lib/kbeauty/importRules.ts")).toMatch(/held 74% of Korea's value in the\s+\* US \(3304\.99\.50/);
+    expect(UNIT_VALUE_LIMIT).not.toMatch(/never across origins/);
+    // The shares behind "74–88%" and "70–77%", each named with its basis.
+    const rules = read("lib/kbeauty/importRules.ts").replace(/\s*\n\s*\*\s*/g, " ");
+    expect(rules).toContain("74.2% in 2024, 75.0% in 2025 and 75.2% in Jan–Aug 2026");
+    expect(rules).toContain("87–88% in 2025 and Jan–Jul 2026");
+    expect(rules).toContain("70.3% in 2025 and 76.9% in Jan–Aug 2026");
     // The US's weight starts in Jan 2020, as the parser's rule has it.
     expect(US_KG_FROM).toBe("2020-01");
     expect(imports.limits).toContain("US weight is published from Jan 2020 (the API reports zero before then).");
@@ -793,7 +800,12 @@ describe("About the data", () => {
     // The view's Method says the same, in a paragraph of its own that row C's tail opens — never "Weight" alone, which this
     // view's Method once kept out (no Korean export figure, not even as a weight).
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
-    expect(panel).toContain('<p id={METHOD_WEIGHT_ID}>\n            <b className="font-medium text-text-dim">Value and weight</b>');
+    expect(panel).toContain('<p id={METHOD_WEIGHT_ID} tabIndex={-1}>\n              <b className="font-medium text-text-dim">Value and weight</b>');
+    // Said only where a block has row C; otherwise the Method's Rules are production's, word for word.
+    expect(panel).toContain("{weighed && (\n            <p id={METHOD_WEIGHT_ID}");
+    expect(panel).toContain('"Shares only — no value is shown, so no currency is converted."');
+    expect(panel.replace(/\s+/g, " ")).toContain("so no level is printed: Korea’s change is set only beside that of all other origins combined, in the same market over the same months, never beside one named origin or another market;");
+    expect(panel).not.toMatch(/compared only for one origin in one market/);
     expect(panel).toContain("{UNIT_VALUE_NOT_PRICE}");
     expect(panel).toMatch(/<MethodLink to=\{METHOD_WEIGHT_ID\}>\{weight\.tail\}<\/MethodLink>/);
     expect(panel).toContain("<details id={METHOD_ID}>");

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "../importChart";
 import { UNIT_VALUE_NOT_PRICE, WEIGHT_ROW_LABEL } from "../importRules";
-import { blockRows, listSep, type ShelfRead } from "../importRows";
-import { buildImportPayload, listJoin, type ImportMarketView, type ImportPayload } from "../importShare";
+import { blockRows, hasWeightRow, listSep, weightPhrases, type ShelfRead } from "../importRows";
+import { buildImportPayload, listJoin, pctText, type ImportMarketView, type ImportPayload } from "../importShare";
 import type { ShelfMarketRead, ShelfWindow } from "../overview";
 
 /**
@@ -108,7 +108,10 @@ describe("the rows below the hairline, on today's answer", () => {
   it("sets row C as the fold wrote it — its label, the growths, the unit-value tail, then the shares — in every block", () => {
     for (const m of payload.markets) {
       const w = blockRows(m, READ)!.weight!;
-      expect(w).toEqual({ label: WEIGHT_ROW_LABEL, text: m.weight!.text, tail: UNIT_VALUE_NOT_PRICE, shares: m.weight!.shares });
+      expect(w).toMatchObject({ label: WEIGHT_ROW_LABEL, text: m.weight!.text, tail: UNIT_VALUE_NOT_PRICE, shares: m.weight!.shares });
+      // Cut into phrases, the sentences are the fold's, character for character.
+      expect(w.textPhrases.map((p) => p.text).join("")).toBe(m.weight!.text);
+      expect(w.sharesPhrases.map((p) => p.text).join("")).toBe(m.weight!.shares);
       // Row C stands with the shelf loading or failed, as row B does.
       for (const s of OTHER_STATES) expect(blockRows(m, s)!.weight).toEqual(w);
     }
@@ -117,6 +120,34 @@ describe("the rows below the hairline, on today's answer", () => {
     // A block with row C alone still has its hairline.
     const only = { ...payload.markets[0], fell: [] } as ImportMarketView;
     expect(blockRows(only, { state: "failed" })).toMatchObject({ fell: null, amazon: null, weight: { label: WEIGHT_ROW_LABEL } });
+  });
+
+  it("keeps each of row C's figure groups whole — a window, a measure with its growth, a parenthesis — as rows B and D keep theirs", () => {
+    const whole = (m: ImportMarketView) => {
+      const w = blockRows(m, READ)!.weight!;
+      return [...w.textPhrases, ...w.sharesPhrases].filter((p) => p.whole).map((p) => p.text);
+    };
+    const [jp, eu, us] = payload.markets;
+    expect(whole(jp)).toEqual(["12 months to Aug 2026", "value +9.2%", "weight +15.1%", "value per kg −5.1%", "(all other origins −6.7%)", "(44.6% by value)"]);
+    expect(whole(eu)).toEqual(["12 months to Jul 2026", "value +50.4%", "weight +59.4%", "value per kg −5.7%", "(all other non-EU origins −3.2%)", "(25.1% by value)"]);
+    expect(whole(us)).toHaveLength(6);
+    // The words between are free to wrap: none holds a growth figure, and the one share in them is Korea's by weight, a word of its own.
+    for (const m of payload.markets) {
+      const w = blockRows(m, READ)!.weight!;
+      const free = [...w.textPhrases, ...w.sharesPhrases].filter((x) => !x.whole).map((x) => x.text);
+      for (const t of free) expect(t, m.reporter).not.toMatch(/[+−]\d/);
+      expect(free.join("|").match(/\d+\.\d%/g), m.reporter).toEqual([pctText(m.weight!.kgShare)]);
+    }
+    // A wording the code has never seen is laid out as written — never dropped.
+    expect(weightPhrases("Odd text, no figures.")).toEqual([{ text: "Odd text, no figures.", whole: false }]);
+  });
+
+  it("tells the Method whether any block has row C — before the weights, none does, and the Method stays as it was", () => {
+    expect(hasWeightRow(payload.markets)).toBe(true);
+    expect(hasWeightRow(payload.markets.map((m) => ({ ...m, weight: null })))).toBe(false);
+    expect(hasWeightRow(step1.markets)).toBe(false);
+    expect(hasWeightRow([])).toBe(false);
+    expect(hasWeightRow([{ ...payload.markets[0], weight: null }, payload.markets[2]])).toBe(true);
   });
 
   it("keeps row B while the shelf is loading or failed, and has no row D then — the failed line is the header's, once", () => {

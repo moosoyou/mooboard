@@ -386,7 +386,7 @@ describe("the fixture gate", () => {
   });
 });
 
-/* ── Weight (row C): each source's kilograms, from the same files and calls ── */
+/* ── Weight (row C): each source's kilograms, from the same files, and the US's from a second call ── */
 
 /** One origin's kilograms over a calendar year, summed from parsed cells (null if any cell has none). */
 function kgOf(cells: ImportCell[], partner: string, year: number): number | null {
@@ -551,9 +551,17 @@ describe("weight — Census API (US): HS10, from Jan 2020, checked against the H
     expect(m.cells.filter((c) => c.period === "2025-06").every((c) => c.kg === null)).toBe(true);
     expect(m.cells.filter((c) => c.period !== "2025-06").every((c) => typeof c.kg === "number")).toBe(true);
     expect(m.cells.map((c) => c.value)).toEqual(v.cells.map((c) => c.value));
-    // An HS10 answer without a month the HS4 answer has: that month too.
+    expect([m.unsummed, m.missing]).toEqual([[], []]);
+  });
+
+  it("leaves a month the HS10 answer lacks with no kg field at all — so its stored weight is kept, never wiped — and names it apart", () => {
+    const v = hs4(2025);
+    const w = parseCensusHs10(hs10(2025), 2025);
+    if (!w.ok) throw new Error(w.reason);
     const lacking = withCensusKg(v.cells, v.published, { ...w.weights, months: w.weights.months.filter((p) => p !== "2025-12") });
-    expect(lacking.unmatched).toEqual(["2025-12"]);
+    expect([lacking.unmatched, lacking.unsummed, lacking.missing]).toEqual([[], [], ["2025-12"]]);
+    expect(lacking.cells.filter((c) => c.period === "2025-12").every((c) => !("kg" in c))).toBe(true);
+    expect(lacking.cells.filter((c) => c.period !== "2025-12").every((c) => typeof c.kg === "number")).toBe(true);
   });
 
   it("has no weight before Jan 2020 — the API answers 0 kg there while still reading KG — and never calls it a failed month", () => {
@@ -582,7 +590,7 @@ describe("weight — Census API (US): HS10, from Jan 2020, checked against the H
     expect([...CENSUS_HS10_COLUMNS]).toEqual(["CTY_CODE", "GEN_CIF_MO", "GEN_QY1_MO", "UNIT_QY1", "I_COMMODITY", "COMM_LVL", "SUMMARY_LVL", "time"]);
   });
 
-  it("answers layout_changed — never a guess — on another unit, a line outside 3304, a grouping, a stray column, or weights that do not add up", () => {
+  it("answers layout_changed — never a guess — on another unit, a line outside 3304, a grouping or a stray column", () => {
     const rows = rowsOf(2025);
     const lc = { ok: false, status: "layout_changed" };
     const bad = (rs: Row[]) => parseCensusHs10(JSON.stringify(rs), 2025);
@@ -592,9 +600,22 @@ describe("weight — Census API (US): HS10, from Jan 2020, checked against the H
     expect(bad([[...rows[0].slice(0, 8), "CTY_NAME", rows[0][8]], ...rows.slice(1).map((r) => [...r.slice(0, 8), "X", r[8]])])).toMatchObject(lc);
     expect(bad([...rows, rows[5]])).toMatchObject(lc);
     expect(bad(rows.map((r, i) => (i === 7 ? [r[0], r[1], "12.5", ...r.slice(3)] : r)))).toMatchObject(lc);
-    // Korea's lines dropped from one month: the countries' kilograms no longer add up to the total's.
-    expect(bad(rows.filter((r) => !(r[0] === CENSUS_KOREA && r[8] === "2025-06")))).toMatchObject({ ...lc, reason: expect.stringMatching(/^2025-06: the countries' HS10 weights add up to/) });
     expect(parseCensusHs10(hs10(2025), 2024)).toMatchObject(lc);
     expect(parseCensusHs10("<html><title>Invalid Key</title></html>", 2025)).toMatchObject(lc);
+  });
+
+  it("gives a month whose countries' kilograms do not add up to the total's no weight for any code — and only that month: the rest of the year keeps its own", () => {
+    // Korea's lines dropped from Jun 2025: the countries' kilograms no longer add up to the total's.
+    const p = parseCensusHs10(JSON.stringify(rowsOf(2025).filter((r) => !(r[0] === CENSUS_KOREA && r[8] === "2025-06"))), 2025);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.weights.unsummed).toEqual(["2025-06"]);
+    const whole = parseCensusHs10(hs10(2025), 2025);
+    if (!whole.ok) throw new Error(whole.reason);
+    expect(whole.weights.unsummed).toEqual([]);
+    const v = hs4(2025);
+    const m = withCensusKg(v.cells, v.published, p.weights);
+    expect([m.unmatched, m.unsummed, m.missing]).toEqual([[], ["2025-06"], []]);
+    expect(m.cells.filter((c) => c.period === "2025-06").every((c) => c.kg === null)).toBe(true);
+    expect(m.cells.filter((c) => c.period !== "2025-06").every((c) => typeof c.kg === "number")).toBe(true);
   });
 });

@@ -31,8 +31,13 @@ export const maxDuration = 300;
  * it, Japan's weight comes from the same file and the EU-27's from the same
  * Comext call (two indicators), and the US's from one more call per year, at
  * HS10 — 4 Census calls a run, 8 in June and July, far inside the key's 500 a
- * day (importRefresh.ts). A US month whose HS10 values do not add up to its
- * HS4 values is written with no weight and the run says `partial` (200).
+ * day (importRefresh.ts). The weight never holds up a value: a US month whose
+ * HS10 figures do not add up to its HS4 values is written with no weight, and
+ * one the HS10 answer lacks keeps its stored weight — `partial` (200); an
+ * HS10 answer in a layout the parser does not know, or with no month while the
+ * HS4 call has some, is `layout_changed` (502) whatever else the run wrote,
+ * and every year's values are still written, each row keeping its stored
+ * weight.
  *
  * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
  * reported `not_configured` and not called; before
@@ -57,7 +62,10 @@ export const maxDuration = 300;
  * source that is not set up — the US without its key or SQL — is not tried;
  * nothing new could be recorded; each run row says why), or when a source's file no longer has
  * the layout its parser knows (`layout_changed`: the last bank is kept, and
- * the cron goes red so a maintainer looks), or when the Census API refuses
+ * the cron goes red so a maintainer looks — the US's weight call at HS10
+ * included: an answer its parser does not know, or none while the value call
+ * has months, turns the US run `layout_changed` even when the run wrote
+ * values, which keep their stored weight), or when the Census API refuses
  * the key or the query (`refused`: the Invalid Key page, an HTTP 400
  * "error: unknown variable" — the same answer would come next week, so the
  * cron goes red rather than leave the US block quietly stale); 500 when the
