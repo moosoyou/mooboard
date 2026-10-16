@@ -669,7 +669,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
   limits: [
-    `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never named as it, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.`,
+    `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never the one named, however large its bar; when it added at least as much as the named destination (to 0.1pp), the sentence gives its pp beside it.`,
     `The Overview's year to date gives up to ${YTD_ADDED_MOST} named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than ${YTD_ADDED_MOST} given.`,
     `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} before, as the Overview does — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
     "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",

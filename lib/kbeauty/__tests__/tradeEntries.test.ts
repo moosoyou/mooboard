@@ -284,6 +284,8 @@ describe("on the chapters main added: the year to date, what each market buys, t
     const panel = read("ExportsPanel.tsx");
     for (const v of ["ExportsSeasonal", "ExportsYtd", "ExportsMix", "ExportsMarketMap"]) expect(panel, v).toMatch(new RegExp(`<${v} [^>]*entries=\\{(entries|worldEntries)\\}`));
     expect(read("ExportsMix.tsx")).toMatch(/is against a World mix that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
+    // Mix shift's cards print a share and its change against the 12 months a year earlier: the line names both, as the year-to-date one does.
+    expect(read("ExportsMixShift.tsx")).toMatch(/Every share, and every change in share, over 12 months that include \{monthLabel\(e\.period\)\} is of a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
     // The year-to-date line names which figures read a World total holding it (ytdWorldReads), from both windows.
     expect(read("ExportsYtd.tsx")).toMatch(/const inWorld = ytdWorldReads\(entries, cube\.key, end, t\.window\.len\);/);
     expect(read("ExportsYtd.tsx")).toMatch(/here is read against a World total that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
@@ -343,7 +345,9 @@ describe("a year on: only the earlier window holds it", () => {
     const panel = read("OverviewPanel.tsx");
     expect(panel).toMatch(/const \{ top, residual \} = ytdAddedMost\(t\);/);
     expect(panel).toMatch(/const residualMarks = \[\.\.\.new Set\(\[\.\.\.windowLetters\(entriesOn\(data\.entries, "all", "total", "ROW"\), wEnd, t\.window\.len, 12\), \.\.\.contribution\]\)\]\.sort\(\);/);
-    expect(panel).toMatch(/\(Rest of world, a residual of many countries, <span className="num">\{formatPp\(residual\.contribution\)\}<\/span>\n\s+<Mark letters=\{residualMarks\} entries=\{entries\} \/>\)/);
+    // Its gloss is given once on the tile (the breadth line, the Limit): here it is "(Rest of world +6.5pp)".
+    expect(panel).toMatch(/\(Rest of world <span className="num">\{formatPp\(residual\.contribution\)\}<\/span>\n\s+<Mark letters=\{residualMarks\} entries=\{entries\} \/>\)/);
+    expect(panel).not.toMatch(/\(Rest of world, a residual of many countries, <span/);
     expect(panel).toMatch(/· named destinations that added most:\{" "\}/);
     // The tile lists what the bracket letters.
     expect(panel).toMatch(/\.\.\.\(ytd\?\.residual \? ytd\.residualMarks : \[\]\)/);
