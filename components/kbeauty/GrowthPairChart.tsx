@@ -16,7 +16,9 @@ import {
   type HistoryMeasure,
 } from "@/lib/kbeauty/companyHistoryView";
 import { monthsSoFarLabel } from "@/lib/kbeauty/tradePeriods";
+import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { MOVEMENT_TONE, moveText } from "@/lib/kbeauty/signal";
+import { EntryList, Mark, Marked } from "./EntryMarks";
 import { Swatch, useWidth } from "./ExportsBits";
 
 /**
@@ -36,6 +38,10 @@ import { Swatch, useWidth } from "./ExportsBits";
  *
  * The readout above shows the hovered (tapped, arrow-keyed) quarter, and the
  * newest compared one otherwise; every value is also in "Show the numbers".
+ * The running quarter's exports figure, and its legend line, carry the letter
+ * of a single-month entry its months hold (`entries`, the payload's; neutral
+ * ink, lower case, apart from the upper-case event letters), and the entry's
+ * words are listed once under the legend.
  */
 
 const TOP = 16;
@@ -53,11 +59,13 @@ export function GrowthPairChart({
   line,
   measure,
   domain,
+  entries,
 }: {
   fold: CompanyHistoryFold;
   line: HistoryLineFold;
   measure: HistoryMeasure;
   domain: string[];
+  entries: readonly EntryMark[];
 }) {
   const model = useMemo(() => chartModel(line, measure, domain), [line, measure, domain]);
   const [ref, w] = useWidth<HTMLDivElement>();
@@ -77,7 +85,7 @@ export function GrowthPairChart({
 
   return (
     <div className="min-w-0">
-      <Readout fold={fold} line={line} model={model} k={focus} measure={measure} hovered={hover != null} />
+      <Readout fold={fold} line={line} model={model} k={focus} measure={measure} hovered={hover != null} entries={entries} />
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && model.slots.length > 0 && (
           <Plot
@@ -95,7 +103,8 @@ export function GrowthPairChart({
           />
         )}
       </div>
-      <Legend line={line} model={model} withShare={withShare} />
+      <Legend line={line} model={model} withShare={withShare} entries={entries} />
+      <EntryList entries={entries.filter((e) => model.running?.letters.includes(e.letter))} className="mt-1" />
     </div>
   );
 }
@@ -369,7 +378,23 @@ function Plot({
   );
 }
 
-function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHistoryFold; line: HistoryLineFold; model: ChartModel; k: number; measure: HistoryMeasure; hovered: boolean }) {
+function Readout({
+  fold,
+  line,
+  model,
+  k,
+  measure,
+  hovered,
+  entries,
+}: {
+  fold: CompanyHistoryFold;
+  line: HistoryLineFold;
+  model: ChartModel;
+  k: number;
+  measure: HistoryMeasure;
+  hovered: boolean;
+  entries: readonly EntryMark[];
+}) {
   const s = model.slots[k];
   if (!s) return null;
   const r = model.running && model.running.index === k && !s.point ? runningText(model.running) : null;
@@ -382,7 +407,9 @@ function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHist
         {!hovered && <span className="font-normal text-text-faint"> · newest shown</span>}
       </b>
       {r ? (
-        <span className="text-text-dim">{r.text}</span>
+        <span className="text-text-dim">
+          <Marked text={r.text} entries={entries} />
+        </span>
       ) : (
         ro.parts.map((p, i) => (
           <span key={i} className={p.tone === "diff" ? `font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}` : p.tone === "faint" ? "text-text-faint" : "text-text"}>
@@ -399,7 +426,7 @@ function Readout({ fold, line, model, k, measure, hovered }: { fold: CompanyHist
   );
 }
 
-function Legend({ line, model, withShare }: { line: HistoryLineFold; model: ChartModel; withShare: boolean }) {
+function Legend({ line, model, withShare, entries }: { line: HistoryLineFold; model: ChartModel; withShare: boolean; entries: readonly EntryMark[] }) {
   const any = (f: (s: ChartModel["slots"][number]) => boolean) => model.slots.some(f);
   return (
     <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
@@ -421,6 +448,7 @@ function Legend({ line, model, withShare }: { line: HistoryLineFold; model: Char
         <span>
           <i aria-hidden className="mr-1 inline-block size-2 rounded-full border border-dashed border-faint-mark align-middle" />
           exports, {monthsSoFarLabel(model.running.to, model.running.label).text}
+          <Mark letters={model.running.letters} entries={entries} />
         </span>
       )}
       {withShare && model.share.length > 0 && <span>bottom strip: the line’s share of revenue by year</span>}

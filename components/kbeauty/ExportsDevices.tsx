@@ -6,7 +6,7 @@ import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatMeasure, headline, type Measure } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
-import { DeltaText, SectionHeader, Tile } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, ShiftNote, Tile } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 
 /**
@@ -50,6 +50,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
               {h.mom.pct != null && (
                 <p>
                   <DeltaText d={h.mom} label="MoM" />
+                  <MomBand band={h.momBand} period={h.period} />
                 </p>
               )}
             </Tile>
@@ -58,13 +59,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
                 <p>against {formatMeasure(h.yoy.prior, measure)} a year earlier</p>
                 {h.shift && (
                   <p className="text-caution">
-                    Calendar-shifted: {h.shift.note}
-                    {h.pair?.pct != null && (
-                      <>
-                        {" "}
-                        Combined: <DeltaText d={h.pair} />
-                      </>
-                    )}
+                    Calendar-shifted: <ShiftNote note={h.shift.note} pair={h.pair} />
                   </p>
                 )}
               </Tile>
@@ -111,7 +106,7 @@ export function ExportsDevices({ devices, periods, view, measure }: { devices: D
                   </tbody>
                 </table>
                 <p className="mt-2 text-micro text-text-faint">
-                  Countries are read one by one only for the named destinations; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve
+                  This ranks the named destinations’ countries only; a large buyer outside them sits in Rest of world and cannot appear here. Share is of World for the line, same twelve
                   months. {SMALL_BASE_RULE} Hubs (Hong Kong, the Netherlands, Poland, the UAE, Singapore) take goods bound elsewhere; a hub’s rank is not its demand.
                 </p>
               </div>

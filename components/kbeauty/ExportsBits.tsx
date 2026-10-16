@@ -1,15 +1,18 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { movementOf } from "@/lib/kbeauty/trade";
+import { movementOf, type MomBandRead } from "@/lib/kbeauty/trade";
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import type { Delta } from "@/lib/kbeauty/tradeView";
 import { movementText } from "@/lib/kbeauty/signal";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
+import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { Mark } from "./EntryMarks";
 
 /**
  * Small pieces the Exports tab's panels share: a measured width for the
- * charts, a signed change, a toggle group and a section header.
+ * charts, a signed change, a MoM's seasonal band, a toggle group and a
+ * section header.
  */
 
 /**
@@ -53,6 +56,21 @@ export function DeltaText({ d, label, className = "" }: { d: Delta; label?: stri
       {label ? <span className="text-text-faint">{label} </span> : null}
       {formatPct(d.pct)}
     </span>
+  );
+}
+
+/**
+ * A calendar-shift note with the figure it points to folded in, once both
+ * months of the festival's pair are out: "… read the Jan–Feb combined YoY:
+ * +18.2%." — one clause, never the note and then the figure again. The note
+ * alone until then.
+ */
+export function ShiftNote({ note, pair }: { note: string; pair?: Delta | null }) {
+  if (pair?.pct == null) return <>{note}</>;
+  return (
+    <>
+      {note.replace(/\.$/, "")}: <DeltaText d={pair} />.
+    </>
   );
 }
 
@@ -112,6 +130,26 @@ export function Tile({ label, value, children }: { label: React.ReactNode; value
   );
 }
 
+const pctSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
+
+/**
+ * The band a raw MoM is shown against (trade.ts momBand): " · Aug’s MoM over
+ * the prior 5 years: −12.0% to +8.7%" — after a tile's MoM, on every series
+ * whose headline has one, so no MoM stands without it where it can be read.
+ */
+/** `marks`: each end's letters, by the month it is the MoM of (tradeView.headlineMarks bandMin / bandMax). */
+export function MomBand({ band, period, marks, entries }: { band: MomBandRead | null; period: Period; marks?: { min: string[]; max: string[] }; entries?: readonly { letter: string; text: string | null }[] }) {
+  if (!band) return null;
+  return (
+    <span className="num">
+      {" "}
+      · {shortMonth(period)}’s MoM over the prior {band.n} years: {pctSigned(band.min)}
+      <Mark letters={marks?.min} entries={entries} /> to {pctSigned(band.max)}
+      <Mark letters={marks?.max} entries={entries} />
+    </span>
+  );
+}
+
 /** Short destination names for narrow label columns; the full name is always the tooltip. */
 export const SHORT_DEST: Record<SeriesKey, string> = {
   WORLD: "World",
@@ -124,6 +162,6 @@ export const SHORT_DEST: Record<SeriesKey, string> = {
   EU27: "EU-27",
   UK: "UK",
   ME: "Middle East",
-  RUCA: "Russia & CA",
+  RUCA: "Russia & C. Asia",
   ROW: "Rest of world",
 };

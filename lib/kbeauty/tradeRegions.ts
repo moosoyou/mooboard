@@ -50,6 +50,11 @@ export interface Region {
 
 export const WORLD = "WORLD";
 
+/** "the United States", "the EU-27", but "China", "ASEAN-10" — a destination's name inside a sentence. */
+export function theName(label: string): string {
+  return /^(United |EU-|Middle )/.test(label) ? `the ${label}` : label;
+}
+
 export const REGIONS: Region[] = [
   { key: "US", label: "United States", members: [{ iso2: "US", name: "United States" }] },
   { key: "CN", label: "China", members: [{ iso2: "CN", name: "China" }] },
@@ -149,7 +154,7 @@ export const REGIONS: Region[] = [
 export const REST_OF_WORLD = {
   key: "ROW" as const,
   label: "Rest of world",
-  note: "World minus every named destination. Shown only when World and every named country were read for the month.",
+  note: "World minus every named destination. Shown only when World and every country of the named destinations were read for the month.",
 };
 
 export const WORLD_SERIES = { key: "WORLD" as const, label: "World" };
@@ -197,7 +202,7 @@ export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): st
 export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
 
 /**
- * Countries read for the By country tables and NOTHING else: they are in no
+ * Countries read for By country and the market map, NOTHING else: in no
  * region, so they stay inside Rest of world (World minus the regions'
  * members) exactly as before they were read, and they never hold the board
  * month (`boardMonth` waits only for the regions' members). Switzerland,
@@ -213,6 +218,18 @@ export const EXTRA_PARTNERS: RegionMember[] = [
   { iso2: "IN", name: "India" },
   { iso2: "MN", name: "Mongolia" },
 ];
+
+/**
+ * "Inside Rest of world, only Switzerland, …, India and Mongolia are read one
+ * by one" — the market map's note and the Reference's, from EXTRA_PARTNERS
+ * so they cannot drift from what is read; null when there are none.
+ */
+export function extraPartnersText(): string | null {
+  const names = EXTRA_PARTNERS.map((m) => m.name);
+  if (!names.length) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${list} ${names.length === 1 ? "is" : "are"}`;
+}
 
 /** Every country the cron and the backfill read: the regions' members, then the extras. */
 export const READ_PARTNERS: string[] = [...new Set([...NAMED_PARTNERS, ...EXTRA_PARTNERS.map((m) => m.iso2)])];
@@ -263,7 +280,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read for this table only and stay inside Rest of world everywhere else.",
+    note: "Switzerland, Norway and Türkiye are read for By country and the market map only, and stay inside Rest of world everywhere else.",
   },
   {
     key: "apac",
@@ -278,7 +295,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India, Australia and New Zealand are read for this table only and stay inside Rest of world everywhere else. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India, Australia and New Zealand are read for By country and the market map only, and stay inside Rest of world everywhere else. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

@@ -18,6 +18,8 @@ import {
   DEFAULT_EXPORTS_VIEW,
   DEFAULT_HISTORY_COMPANY,
   DEFAULT_SHELF_VIEW,
+  navFade,
+  navScrollBy,
   parseMaintFlag,
   visibleTabs,
   type BoardTab,
@@ -197,19 +199,37 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
   // At 375px the strip scrolls, and a tab opened from an Overview tile link
   // (Companies, the last) can be the active one while sitting off-screen.
   // Scroll the STRIP only — not scrollIntoView, which would also move the
-  // page vertically when the header is out of view.
+  // page vertically when the header is out of view — and clear of the fades
+  // (navScrollBy), so the active tab is never the one fading out.
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = navRef.current;
     const btn = nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!nav || !btn) return;
-    const n = nav.getBoundingClientRect();
-    const b = btn.getBoundingClientRect();
-    // Clear of the end padding too, which the phone strip's fade sits over.
-    const end = n.right - (parseFloat(getComputedStyle(nav).paddingRight) || 0);
-    if (b.left < n.left) nav.scrollLeft -= n.left - b.left;
-    else if (b.right > end) nav.scrollLeft += b.right - end;
+    nav.scrollLeft += navScrollBy(nav.getBoundingClientRect(), btn.getBoundingClientRect());
   }, [tab]);
+
+  // Which ends of the strip have more tabs past them, for the fade that says
+  // it scrolls (navFade): at 390px "Companies" sat clipped to "COMP" beside
+  // the Reference button with nothing to say there was more.
+  const [navEdges, setNavEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const read = () => {
+      const left = nav.scrollLeft > 1;
+      const right = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1;
+      setNavEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+    };
+    read();
+    nav.addEventListener("scroll", read, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    ro?.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", read);
+      ro?.disconnect();
+    };
+  }, [tabs.length]);
 
   const api = useMemo<ReferenceApi>(() => {
     const idx = universeIndex(KBEAUTY_COMPANIES);
@@ -238,15 +258,9 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
           {/* The tabs scroll on a narrow screen; the Reference button sits
               outside the scroller so it is always reachable at 375px. Four
               tabs and the button need ~480px at desktop spacing, so a phone
-              gets tighter spacing — enough for the last tab to show its first
-              letters as the cue that the strip scrolls. */}
-          {/* Below sm the strip's right edge fades, so the cut tab reads as more to scroll ("COMI" against Reference
-              read as clipped); the end padding lets the last tab scroll clear of the fade. */}
-          <nav
-            ref={navRef}
-            aria-label="K-Beauty tabs"
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-sm:pr-4 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]"
-          >
+              gets tighter spacing, and an end with more tabs past it fades
+              out (navFade) as the cue that the strip scrolls. */}
+          <nav ref={navRef} aria-label="K-Beauty tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" style={navFade(navEdges)}>
             {tabs.map((t) => (
               <a
                 key={t.id}

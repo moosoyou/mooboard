@@ -295,7 +295,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "all",
     label: "All cosmetics",
     note:
-      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of MOTIE's cosmetics item (MTI 2273). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
+      "The 33-line export basket of the Korea Cosmetic Industry Institute (KCII). In 2025 these codes summed to within about $1mn of the cosmetics export item of Korea's trade ministry, MOTIE (MTI 2273, the ministry's own product code). That is our inference from the totals, not a checked code list. MOTIE's day-1 monthly figure is preliminary, so a month here may not tie to it exactly.",
     inferred: false,
     buckets: [
       SKINCARE,
@@ -321,7 +321,7 @@ export const BASES: Record<BasisKey, Basis> = {
     key: "hs3304",
     label: "HS 3304",
     note:
-      "The basket's HS heading 3304 lines only: beauty, make-up and skin-care preparations, including sunscreens and nail products (baby powder, 3304912000, is not in the basket). Perfume, hair, sheet masks and other 3307 lines, and soap are left out.",
+      "The basket's HS heading 3304 lines only: beauty, make-up and skin-care preparations, including sunscreens and nail products (baby powder, 3304912000, is not in the basket). Perfume, hair, sheet masks and other 3307 lines, and soap and skin washes such as foam cleansers (3401) are left out.",
     inferred: false,
     buckets: [SKINCARE, FUNCTIONAL, MAKEUP_BUCKET],
   },
@@ -357,9 +357,36 @@ export const BASES: Record<BasisKey, Basis> = {
 
 export const BASIS_KEYS: BasisKey[] = ["all", "hs3304", "mfds"];
 
+/**
+ * A line's name in a note: its All cosmetics bucket's label when the line is
+ * that bucket on its own ("Functional & sun care"), otherwise its English
+ * customs title without the parenthesis ("Shampoo").
+ */
+export function lineName(hs10: string): string {
+  const alone = BASES.all.buckets.find((b) => b.codes.length === 1 && b.codes[0] === hs10);
+  if (alone) return alone.label;
+  return (lineOf(hs10)?.titleEn ?? hs10).replace(/\s*\(.*$/, "");
+}
+
 /** Every code a basis counts, across its buckets. */
 export function basisCodes(basis: BasisKey): string[] {
   return BASES[basis].buckets.flatMap((b) => b.codes);
+}
+
+/**
+ * The first month a comparison's earlier window may start in, for a series
+ * that changes definition at `at`: January of the split's settledYear where
+ * exporters took years to move — "2022-01" for the Oct 2019 sheet-mask line —
+ * otherwise `at` itself (a membership change, the 2002 skin-wash line). The
+ * Monthly fold (trade.ts `compare`) withholds a change whose earlier window
+ * starts before it and whose window reaches `at`, the rule the long run reads
+ * by the year (tradeLongRun.settledYearOf): a reclassification exporters were
+ * still moving to is never read as a change in the market.
+ */
+export function settledFrom(at: Period): Period {
+  const year = CODE_SPLITS.find((x) => x.period === at)?.settledYear;
+  const from = year != null ? `${year}-01` : at;
+  return from > at ? from : at;
 }
 
 /**

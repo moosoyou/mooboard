@@ -13,7 +13,9 @@ type LinkProps = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => 
  * Cmd/Ctrl-click opens it in a new tab and a plain click moves in place. The
  * views themselves own their scrolling and their data: the long run is
  * fetched only when it is opened, and its label says "Since {year}" from the
- * year the payload holds once it has been read ("Long run" before).
+ * year the bank holds — read from the record line's small request on any
+ * view, or the long run's own payload — and "Long run" only while neither is
+ * in (useLongRunFirstYear).
  */
 export function ExportsViews({ view, viewLink, children }: { view: ExportsView; viewLink: (v: ExportsView) => LinkProps; children: ReactNode }) {
   const views = exportsViews(useLongRunFirstYear());

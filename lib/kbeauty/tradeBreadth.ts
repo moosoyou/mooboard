@@ -1,8 +1,9 @@
 import { BASES, type BasisKey } from "./tradeCodes";
+import { entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
 import { UNWEIGHED_MAX, movementOf, perKg, windowSum, type BasisCube, type BucketOrTotal, type CellSeries, type Movement } from "./trade";
 import { deltaOf, ppMovement, type Why } from "./tradeView";
 import { REGION_KEYS, seriesLabel, type SeriesKey } from "./tradeRegions";
-import type { Period } from "./tradePeriods";
+import { addMonths, type Period } from "./tradePeriods";
 import { formatPp } from "./tradeFormat";
 
 /**
@@ -28,7 +29,8 @@ import { formatPp } from "./tradeFormat";
  *    where weight is reported for (almost) every dollar. The identity
  *    (1 + value) = (1 + kg)(1 + $/kg) is exact and is the only decomposition.
  *
- * No score, no ranking beyond "the largest contributing bloc", no adjective.
+ * No score, no ranking beyond "the named destination contributing most" (never
+ * Rest of world, which the count compares too, so never "the largest"), no adjective.
  */
 
 // ─── Slots ──────────────────────────────────────────────────────────────────
@@ -187,8 +189,9 @@ export function latestBreadth(series: BreadthMonth[]): BreadthMonth | null {
 
 /**
  * The count chart's months: from the first month with a reading (Sheet masks'
- * first comparable month is Dec 2020, after the Oct 2019 code split), so a
- * category never opens on a run of gaps.
+ * first comparable month is Mar 2023, the first whose year-earlier window
+ * starts on the settled line after the Oct 2019 code split), so a category
+ * never opens on a run of gaps.
  */
 export function breadthChartMonths(series: BreadthMonth[]): BreadthMonth[] {
   const first = series.findIndex(hasBreadthReading);
@@ -304,6 +307,34 @@ function contributionsCore(cube: BasisCube, periods: Period[], end: number, len:
     residualShare: W! > 0 ? r / W! : null,
     largest,
   };
+}
+
+/** The letters on the contribution sentence's figures: World's change, Rest of world's pp and the named destination's (tradeNotes.windowLetters). */
+export interface ContributionMarks {
+  world: string[];
+  residual: string[];
+  /** The named destination's pp: its own series' windows, and World's year-earlier window (`base`) it is pp of. */
+  largest: string[];
+  /**
+   * World's year-earlier window: every slot's pp is of it, so a named
+   * destination's moves with what it holds though its own series does not —
+   * the Who added it card says so once, under its bars.
+   */
+  base: string[];
+}
+
+/**
+ * Which entries each figure of a contribution reading holds — over its window
+ * and the year-earlier one, on the series it is read from. The residual is
+ * computed from World less the blocs, so it holds what Rest of world holds.
+ * Every pp is of World's year-earlier window, so the named destination's
+ * carries what that window holds too (a year on: "+3.1pp[c]").
+ */
+export function contributionMarks(c: Pick<Contributions, "period" | "len" | "largest">, entries: readonly EntryMark[] | null | undefined, basis: BasisKey, bucket: BucketOrTotal): ContributionMarks {
+  const on = (dest: SeriesKey) => windowLetters(entriesOn(entries, basis, bucket, dest), c.period, c.len, 12);
+  const base = windowLetters(entriesOn(entries, basis, bucket, "WORLD"), addMonths(c.period, -12), c.len);
+  const largest = c.largest && c.largest.key !== RESIDUAL ? [...new Set([...on(c.largest.key), ...base])].sort() : [];
+  return { world: on("WORLD"), residual: on("ROW"), largest, base };
 }
 
 /**

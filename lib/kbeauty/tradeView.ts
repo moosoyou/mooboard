@@ -20,13 +20,15 @@ import {
   type Comparison,
   type DestinationInfo,
   type GridWindow,
+  type MomBandRead,
   type Movement,
   type Revision,
   type View,
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatMnFixed, formatPct, formatPerKg, formatUsd } from "./tradeFormat";
-import { monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
+import { windowLetters } from "./tradeNotes";
+import { addMonths, monthLabel, periodMonth, periodYear, quarterKey, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
 
 /**
@@ -60,7 +62,7 @@ export type Why = "small_base" | "break" | "no_prior" | "unread" | "no_weight" |
  */
 export const WHY_TEXT: Record<Why, string> = {
   small_base: "small base — the prior period averages under $1mn a month, so no % is shown",
-  break: "not comparable — the series' definition changes between the two periods",
+  break: "not comparable — the series' definition changes between the two periods, or had not settled by the earlier one",
   no_prior: "no prior-year figure on the axis",
   unread: "not every member was read for one of the two periods",
   no_weight: "no weight reported, so no unit value",
@@ -134,6 +136,8 @@ export interface ChartPoint {
   /** Monthly view only: YoY of the 3-month window. */
   yoy3mma: Delta | null;
   shift: CalendarShift | null;
+  /** Shifted, in US dollars: the festival's two months combined, YoY — the figure the shift's note says to read (pairDelta). */
+  pair: Delta | null;
   /** The R mark: monthly view, US dollars only — never in $ per kg, whose
    *  revision is not what the mark measures. */
   revised: Revision | null;
@@ -185,6 +189,7 @@ export function chartPoints(s: CellSeries, periods: Period[], view: View, measur
       pop: view === "annual" ? null : vp.complete ? deltaOf(s, periods, vp.end, vp.len, vp.len, measure) : { pct: null, why: "incomplete" },
       yoy3mma: monthly && vp.complete ? deltaOf(s, periods, vp.end, 3, 12, measure) : null,
       shift: vp.shift,
+      pair: vp.shift && measure === "usd" ? pairDelta(s, periods, vp.shift) : null,
       revised: measure === "usd" ? vp.revised : null,
       missing: vp.missing,
       note: firstNote(s, start, vp.end),
@@ -269,7 +274,7 @@ export interface Headline {
   perKg: number | null;
   mom: Delta;
   /** The same calendar month's MoM range over up to five prior years (USD only). */
-  momBand: { min: number; max: number; n: number } | null;
+  momBand: MomBandRead | null;
   yoy: WindowFigure;
   yoy3mma: Delta;
   /** The three months behind `yoy3mma` split a festival's pair (Sep, Jan). */
@@ -332,6 +337,84 @@ export function headline(s: CellSeries, periods: Period[], measure: Measure): He
     t12m: figure(s, periods, i, 12, measure),
     shift,
     pair: measure === "usd" ? pair : null,
+  };
+}
+
+// ─── Entry letters ──────────────────────────────────────────────────────────
+
+/** A lettered entry as a figure reads it: its letter and its month. */
+type Lettered = { letter: string; period: Period };
+
+/**
+ * The letters on the headline's figures (tradeNotes.windowLetters): each
+ * carries the entries in its window and, for a change, in its earlier window.
+ * `entries` are those on the series (tradeNotes.entriesOn). Every figure
+ * carries its own, a change beside its value too: a YoY moved by the entry
+ * never reads as clean beside a lettered 3-month YoY.
+ */
+export interface HeadlineMarks {
+  /** The month's value (and its tonnes). */
+  value: string[];
+  mom: string[];
+  yoy: string[];
+  /** The YoY tile's "against $X in <month a year earlier>": that month's value. */
+  yoyPrior: string[];
+  yoy3: string[];
+  qtd: string[];
+  /** The quarter to date tile's "$X vs $Y in <the same months a year earlier>": each value by its own months. */
+  qtdValue: string[];
+  qtdPrior: string[];
+  /** The year to date's and the trailing 12 months' values, and their YoYs. */
+  ytdValue: string[];
+  ytd: string[];
+  t12mValue: string[];
+  t12m: string[];
+  /** The MoM band's ends, each by the month it is the MoM of and the month before. */
+  bandMin: string[];
+  bandMax: string[];
+}
+
+export function headlineMarks(h: Headline, entries: readonly Lettered[]): HeadlineMarks {
+  const w = (len: number, lag = 0) => windowLetters(entries, h.period, len, lag);
+  const end = (at: Period | undefined) => (at ? windowLetters(entries, at, 1, 1) : []);
+  return {
+    bandMin: end(h.momBand?.minAt),
+    bandMax: end(h.momBand?.maxAt),
+    value: w(1),
+    mom: w(1, 1),
+    yoy: w(1, 12),
+    yoyPrior: windowLetters(entries, addMonths(h.period, -12), 1),
+    yoy3: w(3, 12),
+    qtd: w(h.qtd.months, 12),
+    qtdValue: w(h.qtd.months),
+    qtdPrior: windowLetters(entries, addMonths(h.period, -12), h.qtd.months),
+    ytdValue: w(h.ytd.months),
+    ytd: w(h.ytd.months, 12),
+    t12mValue: w(12),
+    t12m: w(12, 12),
+  };
+}
+
+/**
+ * The letters on a chart point's figures, in its readout: the value by its
+ * own window; its period-on-period change, its YoY and its 3-month YoY by
+ * their windows and earlier windows — so the year after an entry's carries it
+ * on its YoY alone, whose base holds it.
+ */
+export interface PointMarks {
+  value: string[];
+  pop: string[];
+  yoy: string[];
+  yoy3: string[];
+}
+
+export function pointMarks(p: Pick<ChartPoint, "end" | "len">, periods: Period[], entries: readonly Lettered[]): PointMarks {
+  const end = periods[p.end];
+  return {
+    value: windowLetters(entries, end, p.len),
+    pop: windowLetters(entries, end, p.len, p.len),
+    yoy: windowLetters(entries, end, p.len, 12),
+    yoy3: windowLetters(entries, end, 3, 12),
   };
 }
 

@@ -38,7 +38,10 @@ import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { kstStamp, type TradeStatus } from "./trade";
 import { contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
+import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
+import { theName } from "./tradeRegions";
+import { nowcastMarks, quarterBeforeLetters } from "./companyEntries";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -97,15 +100,20 @@ export function slots(delta: number): string {
 
 const EXPORTS_LIMIT = "FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands";
 
-/** The Exports tile's sentence: the World total, the YoY rates that exist, and the highest and lowest destination only over the complete set. */
+/**
+ * The Exports tile's sentence: the World total, the YoY rates that exist, and
+ * the highest and lowest destination only over the complete set — each figure
+ * that holds a lettered entry carries its letter (d.marks, markText's form).
+ */
 export function demandText(d: DemandRead): ReadsAs {
   const { lede } = d;
   const h = lede.world;
+  const m = d.marks;
   const mon = shortMonth(lede.period);
   const from = shortMonth(addMonths(lede.period, -2));
-  let text = `Korean cosmetics exports were ${formatUsd(h.usd)} in ${monthLabel(lede.period)}`;
-  if (h.yoy.delta.pct != null) text += `, ${formatPct(h.yoy.delta.pct)} YoY`;
-  if (h.yoy3mma.pct != null) text += `; ${from}–${mon} ${formatPct(h.yoy3mma.pct)} on a year earlier`;
+  let text = `Korean cosmetics exports were ${formatUsd(h.usd)}${markText(m?.world.value)} in ${monthLabel(lede.period)}`;
+  if (h.yoy.delta.pct != null) text += `, ${formatPct(h.yoy.delta.pct)}${markText(m?.world.yoy)} YoY`;
+  if (h.yoy3mma.pct != null) text += `; ${from}–${mon} ${formatPct(h.yoy3mma.pct)}${markText(m?.world.yoy3)} on a year earlier`;
   text += ".";
   const shift = h.yoy.delta.pct != null ? (h.shift ?? (h.yoy3mma.pct != null ? h.shift3 : null)) : h.yoy3mma.pct != null ? h.shift3 : null;
   if (shift) {
@@ -113,30 +121,32 @@ export function demandText(d: DemandRead): ReadsAs {
   }
   // Named only when EVERY destination has a 3-month YoY (exportsLede): a ranking over an incomplete set is not a fact.
   if (lede.fastest && lede.weakest) {
-    text += ` Of the ${lede.of} destinations, ${lede.fastest.label} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}), ${lede.weakest.label} the lowest (${formatPct(lede.weakest.pct)}).`;
+    // "the United Kingdom", as the breadth line names a single country.
+    text += ` Of the ${lede.of} destinations, ${theName(lede.fastest.label)} had the highest 3-month YoY (${formatPct(lede.fastest.pct)}${markText(m?.fastest)}), ${theName(lede.weakest.label)} the lowest (${formatPct(lede.weakest.pct)}${markText(m?.weakest)}).`;
   }
   return { text, limit: `${EXPORTS_LIMIT}. ${BLOCS_LIMIT}` };
 }
 
 /** Release 2: the Exports tile's limit names what a "destination" is. */
-export const BLOCS_LIMIT = "Destinations are blocs; Rest of world is a residual.";
+export const BLOCS_LIMIT = "Destinations are countries or blocs of countries; Rest of world is a residual.";
 
 /**
  * The Exports tile's one line under its stats — the Exports tab's breadth
  * count in the same words ("Rose in 10 of 11 destinations compared (3-month
- * YoY); largest contributing bloc …"), only for a month with a complete
- * reading (every bloc read, not thin), and the largest contributor only when
- * the contributions can be drawn. Null otherwise.
+ * YoY); the named destination contributing most: …"), only for a month with a
+ * complete reading (every destination read, not thin), and that contributor
+ * only when the contributions can be drawn. Null otherwise.
  */
 export function breadthLine(d: DemandRead | null): string | null {
   const b = d?.breadth;
   if (!d || !b || !hasBreadthReading(b)) return null;
   const c = d.contributions ?? null;
-  // Rest of world is never the named bloc; its pp follows only when its bar is at least as long (residualBeside).
+  // Rest of world is never the named destination; its pp follows only when its bar is at least as long (residualBeside).
   const rw = contributionsDrawn(c) ? residualBeside(c) : null;
+  const m = d.marks?.contributions;
   const largest =
     contributionsDrawn(c) && c.largest && c.world.pct != null
-      ? `; largest contributing bloc ${c.largest.label}, ${formatPp(c.largest.pp)} of World's ${formatPct(c.world.pct)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)})` : ""}`
+      ? `; the named destination contributing most: ${theName(c.largest.label)}, ${formatPp(c.largest.pp)}${markText(m?.largest)} of World's ${formatPct(c.world.pct)}${markText(m?.world)}${rw ? ` (Rest of world, a residual of many countries, ${formatPp(rw.pp)}${markText(m?.residual)})` : ""}`
       : "";
   const phrase = breadthCountPhrase(b);
   return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} (3-month YoY)${largest}.`;
@@ -403,8 +413,12 @@ export function exportsChangeLines(d: DemandRead | null, status: TradeStatus | n
   const prevEx = prev?.exports;
   const isNew = prevEx ? p > prevEx.latest : releaseDateOf(p) > kstIsoDate(sinceIso);
   if (isNew) {
-    const rates = [h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)} YoY` : null, h.yoy3mma.pct != null ? `${formatPct(h.yoy3mma.pct)} on the 3-month measure` : null].filter(Boolean);
-    return [{ source: "exports", text: `Korea Customs: ${monthLabel(p)} is in — ${formatUsd(h.usd)}${rates.length ? `, ${rates.join(", ")}` : ""}.` }];
+    const m = d.marks?.world;
+    const rates = [
+      h.yoy.delta.pct != null ? `${formatPct(h.yoy.delta.pct)}${markText(m?.yoy)} YoY` : null,
+      h.yoy3mma.pct != null ? `${formatPct(h.yoy3mma.pct)}${markText(m?.yoy3)} on the 3-month measure` : null,
+    ].filter(Boolean);
+    return [{ source: "exports", text: `Korea Customs: ${monthLabel(p)} is in — ${formatUsd(h.usd)}${markText(m?.value)}${rates.length ? `, ${rates.join(", ")}` : ""}.` }];
   }
   const next = status?.next;
   return [{ source: "exports", text: `Korea Customs: no new month${next ? `; ${monthLabel(next.period)} ${next.overdue ? "was due" : "is due"} ≈ ${dayMonthLabel(next.approxDate)}` : ""}.` }];
@@ -530,8 +544,11 @@ export function quarterMethodLine(c: CompaniesPayload): string {
       // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
       when ??= now.period;
       const was = e.quarterBefore?.quarter === q ? e.quarterBefore.marketGrowth : null;
-      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}`);
-      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)} → ${formatPct(now.value)}`);
+      // A figure that holds a lettered entry carries its letter, as on the Companies tab (companyEntries.ts).
+      const nowMark = markText(nowcastMarks(e, c.entries)?.value);
+      const wasMark = was == null ? "" : markText(quarterBeforeLetters(e.record, q, board, c.entries));
+      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}${nowMark}`);
+      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)}${wasMark} → ${formatPct(now.value)}${nowMark}`);
     }
   }
   const list = [moved.length ? andList(moved) : "", shown.length ? `now shown: ${andList(shown)}` : ""].filter(Boolean).join("; ");

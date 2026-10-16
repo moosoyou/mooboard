@@ -559,15 +559,21 @@ describe("the K-beauty board's text shades", () => {
     expect(cell).not.toContain("text-text-faint");
   });
 
-  it("writes an Exports chapter's question in dim on its panel-2/60 header, and draws the market map's trails in the faint mark shade", () => {
+  it("writes an Exports chapter's question in dim on its panel-2/60 header, and draws the market map's trails in dim, a series shade", () => {
     const p2 = blend(tok(light, "panel-2"), tok(light, "panel"), 0.6);
     expect(ratio(tok(kbLight, "text-faint"), p2)).toBeLessThan(4.5);
     expect(ratio(tok(light, "text-dim"), p2)).toBeGreaterThanOrEqual(4.5);
     const panel = fs.readFileSync(path.join(COMPONENTS, "ExportsPanel.tsx"), "utf8");
     expect(panel).toMatch(/bg-panel-2\/60 px-4 pb-1\.5 pt-3">[\s\S]{0,300}<p className="text-label text-text-dim">\{question\}<\/p>/);
+    // Main's Exports audit (8289929) draws the trails a data series carries in dim at 0.9, as Share of imports draws its
+    // grey origins: no faint shade, text or mark, on either. Dim at 0.9 holds 3:1 on the panel in both themes.
     const map = fs.readFileSync(path.join(COMPONENTS, "ExportsMarketMap.tsx"), "utf8");
-    expect(map).toContain('className={strong ? "stroke-text" : "stroke-faint-mark"}');
-    expect(map).toContain('className={strong ? "fill-text" : "fill-faint-mark"}');
+    expect(map).toContain('className={strong ? "stroke-text" : "stroke-text-dim"} strokeOpacity={strong ? 0.8 : 0.9}');
+    expect(map).toContain('className={strong ? "fill-text" : "fill-text-dim"} fillOpacity={strong ? 0.8 : 0.9}');
+    for (const theme of [light, dark]) expect(ratio(blend(tok(theme, "text-dim"), tok(theme, "panel"), 0.9), tok(theme, "panel"))).toBeGreaterThanOrEqual(3);
+    const shares = fs.readFileSync(path.join(COMPONENTS, "ImportSharePanel.tsx"), "utf8");
+    // Its axis and year labels are text, in faint; no line, dot or swatch is.
+    expect(shares).not.toMatch(/stroke-(text-faint|faint-mark)\b|fill-faint-mark\b/);
   });
 
   it("never draws SVG text at reduced opacity: a calendar-year label fades with its line no more", () => {

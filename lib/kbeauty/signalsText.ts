@@ -5,8 +5,10 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
+import { markText } from "./tradeNotes";
 import { dayMonthLabel, monthLabel } from "./tradePeriods";
-import { BREADTH_WINDOW, RESIDUAL, contributionsDrawn, hasBreadthReading, type BreadthMonth, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
+import { theName } from "./tradeRegions";
+import { BREADTH_WINDOW, RESIDUAL, contributionsDrawn, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions, type SlotClass, type UnitValueRow, type UnitValueSplit } from "./tradeBreadth";
 import { UNIVERSE_REVIEWED_ON } from "./universe";
 import type { Movement } from "./trade";
 
@@ -164,7 +166,7 @@ function windowWords(b: { period: string }): string {
 
 /** The section's limit: what the count and the bars are, once. */
 export function breadthLimit(): string {
-  return "Directions and pp of Korea-reported shipments by destination bloc, not sell-through; Rest of world is one residual (World minus every named country); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; a count is not a size.";
+  return "Directions and pp of Korea-reported shipments by destination, not sell-through; Rest of world is one residual (World minus every named destination); Hong Kong, the Netherlands, Poland, the UAE and Singapore forward goods elsewhere; a count is not a size.";
 }
 
 /**
@@ -178,13 +180,17 @@ export function breadthCountPhrase(b: BreadthMonth): string {
 }
 
 /**
- * The section's sentence: how many blocs rose, and the largest contributing
- * bloc when the rule allows one (never the residual) — only for a month with
- * a complete reading (`hasBreadthReading`); null otherwise. The count is
+ * The section's sentence: how many destinations rose, and the named
+ * destination contributing most when the rule allows one — only for a month with
+ * a complete reading (`hasBreadthReading`); null otherwise. "Named": Rest of
+ * world, a residual, is never it, and is counted among the destinations, so
+ * the sentence says so rather than call its pick the largest. The count is
  * always the 3-month YoY; the contributor clause is over the window of `c` —
  * the toggle's 3 or 12 months — and says which when it is not the count's.
+ * `marks` letter each figure of that clause that holds an entry
+ * (contributionMarks), in markText's form.
  */
-export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalText | null {
+export function breadthText(b: BreadthMonth, c?: Contributions | null, marks?: ContributionMarks | null): SignalText | null {
   if (!hasBreadthReading(b)) return null;
   const limit = breadthLimit();
   let text = `In ${windowWords(b)} against a year earlier, exports ${breadthCountPhrase(b)}`;
@@ -194,18 +200,19 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null): SignalTe
   text += more.length ? `, ${andList(more)}.` : ".";
   if (contributionsDrawn(c ?? null) && c!.largest && c!.world.pct != null) {
     const rw = residualBeside(c);
-    const over = c!.len === BREADTH_WINDOW ? "The largest contributing bloc was" : `Over the ${c!.len} months to ${monthLabel(c!.period)}, the largest contributing bloc was`;
-    text += ` ${over} ${c!.largest.label}, ${formatPp(c!.largest.pp)} of World's ${formatPct(c!.world.pct)}${rw ? `; Rest of world, every country outside the named blocs taken together, added ${formatPp(rw.pp)}` : ""}.`;
+    const over = c!.len === BREADTH_WINDOW ? "The named destination contributing most was" : `Over the ${c!.len} months to ${monthLabel(c!.period)}, the named destination contributing most was`;
+    text += ` ${over} ${theName(c!.largest.label)}, ${formatPp(c!.largest.pp)}${markText(marks?.largest)} of World's ${formatPct(c!.world.pct)}${markText(marks?.world)}${rw ? `; Rest of world, every country outside the named destinations taken together, added ${formatPp(rw.pp)}${markText(marks?.residual)}` : ""}.`;
   }
   return { text, limit };
 }
 
 /**
- * Rest of world beside the named bloc. The residual is never named as the
- * largest contributor — it is several dozen countries, not a bloc — but when
- * its bar is at least as long as the named bloc's, as printed (to 0.1pp), the
- * sentence gives its pp too, so "the largest bloc" never reads as "most of
- * the growth" (live, Aug 2026: United States and Rest of world both +10.3pp).
+ * Rest of world beside the named destination. The residual is never the
+ * named destination contributing most — it is several dozen countries, not a
+ * destination — but when its bar is at least as long as the named one's, as
+ * printed (to 0.1pp), the sentence gives its pp too, so the named one never
+ * reads as "most of the growth" (live, Aug 2026: United States and Rest of
+ * world both +10.3pp).
  */
 export function residualBeside(c?: Contributions | null): { pp: number } | null {
   if (!c?.largest) return null;
@@ -215,17 +222,22 @@ export function residualBeside(c?: Contributions | null): { pp: number } | null 
   return tenths(r.pp) >= tenths(c.largest.pp) ? { pp: r.pp } : null;
 }
 
-/** Under the contribution bars: the identity the bars keep. */
-export function contributionsFooter(c: Contributions): string | null {
+/** Under the contribution bars: the identity the bars keep — World's change lettered as in the sentence (`world`, contributionMarks). */
+export function contributionsFooter(c: Contributions, world?: readonly string[]): string | null {
   if (c.state !== "ok" || c.world.pct == null) return null;
-  return `World ${formatPct(c.world.pct)} = the sum of the bars`;
+  return `World ${formatPct(c.world.pct)}${markText(world)} = the sum of the bars`;
 }
 
-/** A matrix dot's tooltip: "United States Aug 2026: 3-month YoY +20.0% ($1.21bn vs $1.01bn)" — directions only. */
-export function slotTooltip(s: BreadthMonth["slots"][number], period: string): string | null {
+/**
+ * A matrix dot's tooltip and readout: "United States Aug 2026: 3-month YoY
+ * +20.0% ($1.21bn vs $1.01bn)" — directions only. `letters`: the entries its
+ * windows hold, after the destination's name as on its contribution bar
+ * ("Rest of world[c] Aug 2026: …").
+ */
+export function slotTooltip(s: BreadthMonth["slots"][number], period: string, letters?: readonly string[]): string | null {
   if (s.pct == null || (s.cls !== "up" && s.cls !== "down" && s.cls !== "flat")) return null;
   const sums = s.value != null && s.prior != null ? ` (${formatUsd(s.value)} vs ${formatUsd(s.prior)})` : "";
-  return `${s.label} ${monthLabel(period)}: 3-month YoY ${formatPct(s.pct)}${sums}`;
+  return `${s.label}${markText(letters)} ${monthLabel(period)}: 3-month YoY ${formatPct(s.pct)}${sums}`;
 }
 
 // ─── R2.3 Who holds the K-beauty shelf ──────────────────────────────────────
@@ -275,23 +287,25 @@ export function unitTone(r: UnitValueRow): { value: Tone } {
   return { value };
 }
 
-/** The identity in words, for a row's tooltip: "+40.0% = kg +28.0% × $/kg +9.4%". */
-export function unitIdentityText(r: UnitValueRow): string {
-  if (r.v == null || r.k == null || r.p == null) return r.label;
-  return `${r.label}: ${formatPct(r.v)} = kg ${formatPct(r.k)} × $/kg ${formatPct(r.p)} (${formatTonnes(r.kg.cur)} against ${formatTonnes(r.kg.prior)})`;
+/** The identity in words, for a row's tooltip: "+40.0% = kg +28.0% × $/kg +9.4%"; `letters` after the name, as on the row. */
+export function unitIdentityText(r: UnitValueRow, letters?: readonly string[]): string {
+  const name = `${r.label}${markText(letters)}`;
+  if (r.v == null || r.k == null || r.p == null) return name;
+  return `${name}: ${formatPct(r.v)} = kg ${formatPct(r.k)} × $/kg ${formatPct(r.p)} (${formatTonnes(r.kg.cur)} against ${formatTonnes(r.kg.prior)})`;
 }
 
 /**
  * World's identity, in one sentence — only when World has a split. The
  * destinations drawn are exactly those with one; which are left out, and why,
- * is stated in the Reference.
+ * is stated in the Reference. `marks`: the entries World's two windows hold,
+ * lettered after its name — every figure in the sentence is World's.
  */
-export function unitValueText(u: UnitValueSplit, bucketLabel: string): SignalText | null {
+export function unitValueText(u: UnitValueSplit, bucketLabel: string, marks?: readonly string[]): SignalText | null {
   const w = u.rows[0];
   if (u.state !== "ok" || !w || w.v == null || w.k == null || w.p == null) return null;
   const span = `${u.len} months to ${monthLabel(u.period)}`;
   return {
-    text: `World ${bucketLabel}, ${span} against a year earlier: value ${formatPct(w.v)} = kilograms ${formatPct(w.k)} × dollars per kilogram ${formatPct(w.p)}.`,
+    text: `World ${bucketLabel}${markText(marks)}, ${span} against a year earlier: value ${formatPct(w.v)} = kilograms ${formatPct(w.k)} × dollars per kilogram ${formatPct(w.p)}.`,
     limit: UNIT_VALUE_LIMIT,
   };
 }

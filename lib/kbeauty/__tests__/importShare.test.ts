@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
-import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, windowKey } from "../importChart";
+import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, stepPoint, windowKey } from "../importChart";
 import { CENSUS_NOTICE } from "../importRules";
 import {
   IMPORT_FIXTURE_BANNER,
@@ -101,7 +101,7 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(jp.title).toBe("Japan · imports by country of origin, all origins");
     expect(jp.text.figure).toBe("44.6% of Japan's make-up and skin-care imports · 12 months to Aug 2026");
     expect(jp.text.rank).toBe("1st of all origins");
-    expect(jp.text.change).toBe("+1.3 pts of share on the 12 months to Aug 2025 (43.3%)");
+    expect(jp.text.change).toBe("+1.3pp of share on the 12 months to Aug 2025 (43.3%)");
     expect(jp.text.tone).toBe("up");
     expect(jp.text.readsAs).toEqual([
       "Ahead of France (23.1%).",
@@ -112,7 +112,7 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(eu.subLine).toBe("EU members such as France and Italy are not in this count.");
     expect(eu.text.figure).toBe("25.1% of EU make-up and skin-care imports from outside the EU · 12 months to Jul 2026");
     expect(eu.text.rank).toBe("1st of non-EU origins");
-    expect(eu.text.change).toBe("+6.7 pts of share on the 12 months to Jul 2025 (18.4%)");
+    expect(eu.text.change).toBe("+6.7pp of share on the 12 months to Jul 2025 (18.4%)");
     expect(eu.text.readsAs).toEqual([
       "Ahead of China (20.3%).",
       "Largest in 2025 and in the latest 12 months (4th in 2024).",
@@ -172,7 +172,7 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
     expect(us.subLine).toBeNull();
     expect(us.text.figure).toBe("27.1% of US make-up and skin-care imports · 12 months to Aug 2026");
     expect(us.text.rank).toBe("1st of all origins");
-    expect(us.text.change).toBe("+2.9 pts of share on the 12 months to Aug 2025 (24.2%)");
+    expect(us.text.change).toBe("+2.9pp of share on the 12 months to Aug 2025 (24.2%)");
     expect(us.text.tone).toBe("up");
     expect(us.text.readsAs).toEqual([
       "Ahead of Canada (14.9%).",
@@ -208,18 +208,21 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
 describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
   // Every field of both views, as main 6188b5c built them from the same captured files (written before the US was added).
   const before = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
+  // The one label the audit fixes changed since main 6188b5c: a change in share reads "+2.9pp", the board's unit for a
+  // difference of shares, where main printed "+2.9 pts". Read back in main's words, every field must still be main's.
+  const asMain = (x: unknown) => JSON.parse(JSON.stringify(x).replace(/(\d)pp of share on /g, "$1 pts of share on "));
 
   it("builds the same Japan and EU-27 views, field for field, as before the US was added", () => {
     expect(before.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
-    expect(JSON.parse(JSON.stringify(jp))).toEqual(before[0]);
-    expect(JSON.parse(JSON.stringify(eu))).toEqual(before[1]);
+    expect(asMain(jp)).toEqual(before[0]);
+    expect(asMain(eu)).toEqual(before[1]);
     // No source line on either: only a source whose terms ask for one carries it.
     expect("notice" in jp || "notice" in eu).toBe(false);
   });
 
   it("with or without the US rows beside them", () => {
     const alone = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "fixture", provisioned: false });
-    expect(JSON.parse(JSON.stringify(alone.markets))).toEqual(before);
+    expect(asMain(alone.markets)).toEqual(before);
   });
 
   it("draws the same Japan and EU-27 charts, to the pixel, at every width checked — the US's wider first rank widens only its own margin", () => {
@@ -295,7 +298,7 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
       for (const end of ends) {
         const e = sweep.markets[rep][end];
         const v = buildMarketView(marketDecl(rep), rows.filter((r) => r.period <= end))!;
-        expect(digest(canon(JSON.parse(JSON.stringify(v)))), `${rep} to ${end}: the view`).toBe(e.view);
+        expect(digest(canon(asMain(v))), `${rep} to ${end}: the view`).toBe(e.view);
         const [digits, norank, nomonth] = [widths(e.digits), widths(e.norank), widths(e.nomonth)];
         const same: string[] = [];
         const fixed: string[] = [];
@@ -426,7 +429,7 @@ describe("the rules", () => {
     expect(v.latest.end).toBe("2027-12");
     expect(v.newest).toBe("2028-06");
     // 18 of 42 (42.857%, printed 42.9%) against 12 of 36 (33.333%, printed 33.3%): the printed shares differ by 9.6.
-    expect(v.text.change).toBe("+9.6 pts of share on the 12 months to Dec 2026 (33.3%)");
+    expect(v.text.change).toBe("+9.6pp of share on the 12 months to Dec 2026 (33.3%)");
     const across = buildMarketView(JP, jpRows("2027-01", "2028-12", () => ({ "103": 1, "210": 2 })))!;
     expect(across.latest.end).toBe("2028-12");
     expect(across.prior).toBeNull();
@@ -450,7 +453,7 @@ describe("the rules", () => {
 
   it("counts an EU month only when its stored parts add up to EXT_EU27_2020 — a month written in part never moves a share", () => {
     const EU = marketDecl("EU27");
-    // The failure the writer once allowed: Jul 2026 stored without its KR row read 22.4% (+4.0 pts) instead of 25.1% (+6.7).
+    // The failure the writer once allowed: Jul 2026 stored without its KR row read 22.4% (+4.0pp) instead of 25.1% (+6.7).
     const partial = importFixtureRows().filter((r) => !(r.reporter === "EU27" && r.partner === "KR" && r.period === "2026-07"));
     const v = buildMarketView(EU, partial)!;
     expect(v.newest).toBe("2026-06");
@@ -494,7 +497,7 @@ describe("the rules", () => {
 
   it("reads a falling share in red, with a true minus", () => {
     const v = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => ({ "103": p < "2025-01" ? 50 : 40, "210": 30, "105": 30 })))!;
-    expect(v.text.change).toMatch(/^−\d+\.\d pts of share on the 12 months to Dec 2024 \(45\.5%\)$/);
+    expect(v.text.change).toMatch(/^−\d+\.\dpp of share on the 12 months to Dec 2024 \(45\.5%\)$/);
     expect(v.text.tone).toBe("down");
     expect(v.text.readsAs).toContain("A falling share means imports from Korea grew more slowly, or fell more, than imports from all other origins combined.");
   });
@@ -547,22 +550,22 @@ describe("templates", () => {
   it("change: 0.0 is unchanged; signs are printed", () => {
     expect(changeText({ korea: 0.4004 }, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
     expect(changeText({ korea: 0.3996 }, { end: "2025-08", korea: 0.4 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
-    expect(changeText({ korea: 0.4455 }, { end: "2025-08", korea: 0.4327 })).toEqual({ text: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
-    expect(changeText({ korea: 0.179 }, { end: "2025-07", korea: 0.2 }).text).toBe("−2.1 pts of share on the 12 months to Jul 2025 (20.0%)");
+    expect(changeText({ korea: 0.4455 }, { end: "2025-08", korea: 0.4327 })).toEqual({ text: "+1.3pp of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
+    expect(changeText({ korea: 0.179 }, { end: "2025-07", korea: 0.2 }).text).toBe("−2.1pp of share on the 12 months to Jul 2025 (20.0%)");
   });
 
   it("change: the points are the difference of the two PRINTED shares, so the clause never contradicts them", () => {
     // 44.551% and 43.349% print as 44.6% and 43.3%: +1.3, not the +1.2 their raw difference (1.202) rounds to.
-    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.43349 })).toEqual({ text: "+1.3 pts of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
+    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.43349 })).toEqual({ text: "+1.3pp of share on the 12 months to Aug 2025 (43.3%)", tone: "up" });
     // Both print 44.6%: unchanged, in grey — never "+0.1" (raw 0.098).
     expect(changeText({ korea: 0.44649 }, { end: "2025-08", korea: 0.44551 })).toEqual({ text: "Unchanged from a year earlier", tone: "flat" });
     // 44.6% against 44.5%: +0.1 — never "Unchanged" (raw 0.002).
-    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.44549 })).toEqual({ text: "+0.1 pts of share on the 12 months to Aug 2025 (44.5%)", tone: "up" });
-    expect(changeText({ korea: 0.44549 }, { end: "2025-08", korea: 0.44551 })).toEqual({ text: "−0.1 pts of share on the 12 months to Aug 2025 (44.6%)", tone: "down" });
+    expect(changeText({ korea: 0.44551 }, { end: "2025-08", korea: 0.44549 })).toEqual({ text: "+0.1pp of share on the 12 months to Aug 2025 (44.5%)", tone: "up" });
+    expect(changeText({ korea: 0.44549 }, { end: "2025-08", korea: 0.44551 })).toEqual({ text: "−0.1pp of share on the 12 months to Aug 2025 (44.6%)", tone: "down" });
     // Float error never leaks into the printed points.
     for (let a = 0; a < 1000; a += 7) for (const b of [0, 3, 499, 998]) {
       const { text } = changeText({ korea: a / 1000 }, { end: "2025-08", korea: b / 1000 });
-      expect(text, `${a} vs ${b}`).toMatch(/^(Unchanged from a year earlier|[+−]\d+\.\d pts of share on the 12 months to Aug 2025 \(\d+\.\d%\))$/);
+      expect(text, `${a} vs ${b}`).toMatch(/^(Unchanged from a year earlier|[+−]\d+\.\dpp of share on the 12 months to Aug 2025 \(\d+\.\d%\))$/);
     }
   });
 
@@ -570,7 +573,7 @@ describe("templates", () => {
     // Korea 44.551% of the latest window, 43.349% of the one a year earlier.
     const v = buildMarketView(JP, jpRows("2024-09", "2026-08", (p) => (p <= "2025-08" ? { "103": 43349, "210": 56651 } : { "103": 44551, "210": 55449 })))!;
     expect(v.text.figure).toMatch(/^44\.6% /);
-    expect(v.text.change).toBe("+1.3 pts of share on the 12 months to Aug 2025 (43.3%)");
+    expect(v.text.change).toBe("+1.3pp of share on the 12 months to Aug 2025 (43.3%)");
     const flat = buildMarketView(JP, jpRows("2024-09", "2026-08", (p) => (p <= "2025-08" ? { "103": 44551, "210": 55449 } : { "103": 44649, "210": 55351 })))!;
     expect(flat.text.change).toBe("Unchanged from a year earlier");
     expect(flat.text.tone).toBe("flat");
@@ -811,10 +814,35 @@ describe("the chart", () => {
     expect(importChartLayout(eu, 900)!.windowRank!.title).toBe("12 months to Jul 2026: Korea 1st");
   });
 
-  it("names each chart by the importer's own imports, as its figure line does", () => {
-    expect(chartLabel(jp)).toBe("Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months");
-    expect(chartLabel(eu)).toBe("Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months");
-    expect(chartLabel(us)).toBe("Korea's share of US make-up and skin-care imports by calendar year, and the latest 12 months");
+  it("names each chart by the importer's own imports, as its figure line does, and says how to read it from the keyboard", () => {
+    expect(chartLabel(jp)).toBe(
+      "Korea's share of Japan's make-up and skin-care imports by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.",
+    );
+    expect(chartLabel(eu)).toBe(
+      "Korea's share of EU make-up and skin-care imports from outside the EU by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.",
+    );
+    expect(chartLabel(us)).toBe("Korea's share of US make-up and skin-care imports by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.");
+    // The chart takes focus and steps with the arrow keys, as the Exports charts do; the live readout reads each point.
+    const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ImportSharePanel.tsx"), "utf8");
+    expect(panel).toMatch(/aria-label=\{chartLabel\(m\)\}\s*tabIndex=\{0\}\s*onKeyDown=\{onKey\}/);
+  });
+
+  it("steps the arrow keys along the axis: each window where it sits among the years, stopping at either end", () => {
+    for (const w of [320, 390, 900]) {
+      const geo = importChartLayout(jp, w)!;
+      const latest = geo.points.length - 1;
+      const seen = [latest];
+      for (let k = 0; k < geo.points.length; k++) seen.push(stepPoint(geo, seen[seen.length - 1], -1));
+      const left = [...new Set(seen)];
+      // Every point once, right to left on the axis, then held at the first year.
+      expect(left).toHaveLength(geo.points.length);
+      for (let k = 1; k < left.length; k++) expect(geo.points[left[k]].x).toBeLessThan(geo.points[left[k - 1]].x);
+      expect(seen[seen.length - 1]).toBe(0);
+      expect(stepPoint(geo, latest, 1)).toBe(latest);
+      // From the latest window, one step left is the last calendar year — 2025, before the window to Aug 2025.
+      expect(geo.points[stepPoint(geo, latest, -1)].point.label).toBe("2025");
+      expect(geo.points[stepPoint(geo, stepPoint(geo, latest, -1), -1)].point).toBe(jp.prior);
+    }
   });
 
   it("keys the grey lines: chosen in the latest 12 months, the same in every year; the rank counts every origin", () => {

@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 import type { CellSeries } from "@/lib/kbeauty/trade";
 import type { Period } from "@/lib/kbeauty/tradePeriods";
+import { windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { formatMeasure, formatTick, niceTicks, seasonLines, spreadLabels, type Measure, type SeasonLine } from "@/lib/kbeauty/tradeView";
 import { cumulativeLines } from "@/lib/kbeauty/tradeCountries";
 import { DeltaText, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBits";
+import { Mark } from "./EntryMarks";
 
 /**
  * The seasonal overlay: one Jan-Dec line per year, so a month is read against
@@ -25,6 +27,11 @@ import { DeltaText, SectionHeader, Swatch, Toggle, useWidth } from "./ExportsBit
  * year-to-date curve. A year's line stops at its first month not read (a
  * running total cannot step over a hole), and the readout puts this year's
  * total against last year's at the same month.
+ *
+ * A value that holds a lettered entry (`entries`, those on this series) —
+ * the month itself, or in the running total any month from January to it —
+ * carries its letter after its value in the readout, and so does the
+ * running-total YoY when either year's months hold one.
  */
 
 const H = 220;
@@ -51,6 +58,7 @@ export function ExportsSeasonal({
   label,
   subject,
   initial = "cumulative",
+  entries = [],
 }: {
   series: CellSeries;
   periods: Period[];
@@ -59,6 +67,7 @@ export function ExportsSeasonal({
   /** What is drawn, after the chart's own name: "World · All cosmetics". */
   subject: string;
   initial?: "cumulative" | "monthly";
+  entries?: readonly EntryMark[];
 }) {
   const [mode, setMode] = useState<"cumulative" | "monthly">(initial);
   const cumulative = mode === "cumulative";
@@ -108,9 +117,10 @@ export function ExportsSeasonal({
           .map((l) => (
             <span key={l.year} className={l.current ? "font-semibold text-text" : "text-text-dim"}>
               <span className="text-text-faint">{l.year}</span> {formatMeasure(l.values[month], measure)}
+              <Mark letters={windowLetters(entries, monthOf(l.year, month), cumulative ? month + 1 : 1)} entries={entries} />
             </span>
           ))}
-        {cumulative && <CumulativeYoY lines={lines} month={month} />}
+        {cumulative && <CumulativeYoY lines={lines} month={month} entries={entries} />}
       </p>
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && <Plot lines={lines} past={past} w={w} measure={measure} month={month} hovered={hover} setHover={setHover} label={label} />}
@@ -260,8 +270,13 @@ function Plot({
   );
 }
 
-/** This year's Jan-to-month total against last year's — only when both are read. */
-function CumulativeYoY({ lines, month }: { lines: SeasonLine[]; month: number }) {
+/** "2026-08" — a year's month on the overlay, as an entry's period reads it. */
+function monthOf(year: number, month: number): Period {
+  return `${year}-${String(month + 1).padStart(2, "0")}` as Period;
+}
+
+/** This year's Jan-to-month total against last year's — only when both are read; lettered when either year's months hold an entry. */
+function CumulativeYoY({ lines, month, entries }: { lines: SeasonLine[]; month: number; entries: readonly EntryMark[] }) {
   const cur = lines.find((l) => l.current);
   const prev = cur ? lines.find((l) => l.year === cur.year - 1) : undefined;
   const a = cur?.values[month];
@@ -270,6 +285,7 @@ function CumulativeYoY({ lines, month }: { lines: SeasonLine[]; month: number })
   return (
     <span className="text-text-faint">
       Jan–{MONTHS[month]} {cur!.year} vs {prev!.year} <DeltaText className="font-semibold" d={{ pct: a / b - 1, why: null }} />
+      <Mark letters={windowLetters(entries, monthOf(cur!.year, month), month + 1, 12)} entries={entries} />
     </span>
   );
 }

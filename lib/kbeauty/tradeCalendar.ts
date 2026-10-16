@@ -259,8 +259,8 @@ export function calendarShift(end: Period, len = 1): CalendarShift | null {
       pair,
       note:
         diff < 0
-          ? `${festival} took ${prior[festival]} working days in this period last year and ${now[festival]} this year — YoY is flattered; read the ${monthName(pair[0])}-${monthName(pair[1])} combined YoY.`
-          : `${festival} took ${now[festival]} working days in this period this year against ${prior[festival]} last year — YoY is understated; read the ${monthName(pair[0])}-${monthName(pair[1])} combined YoY.`,
+          ? `${festival} took ${prior[festival]} working days in this period last year and ${now[festival]} this year — YoY is flattered; read the ${monthName(pair[0])}–${monthName(pair[1])} combined YoY.`
+          : `${festival} took ${now[festival]} working days in this period this year against ${prior[festival]} last year — YoY is understated; read the ${monthName(pair[0])}–${monthName(pair[1])} combined YoY.`,
     };
   }
   return best;

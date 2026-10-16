@@ -10,6 +10,9 @@ import { UNIT_VALUE_LEGEND, UNIT_VALUE_LIMIT, unitIdentityText, unitTone, unitVa
 import { SHORT_DEST, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { AboutLink } from "./ReferenceLinks";
 import { TONE_TEXT } from "./SignalBits";
+import { Mark, Marked, plainMarks } from "./EntryMarks";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 
 /**
  * Volume and unit value (Release 2, R2.4) — inside one category, is a bloc's
@@ -28,6 +31,11 @@ import { TONE_TEXT } from "./SignalBits";
  * value change sits at the right in the movement colours (grey within ±1%),
  * the $/kg level faint beneath it. A destination with no split is left out —
  * the row's only job is the split — and so is the section when World has none.
+ *
+ * A row whose two windows hold a lettered entry (`entries`: World and Rest of
+ * world, in the bucket holding its line) carries the letter after its name,
+ * and World's sentence after "World {bucket}" — every figure in either is
+ * that series'.
  */
 
 const { lo: LO, hi: HI, ticks: TICKS } = UNIT_AXIS;
@@ -37,7 +45,7 @@ const MONO = "var(--font-mono), monospace";
 /** Hong Kong is a re-export hub: its kilograms and $/kg describe goods passing through. */
 const FOOTNOTED = new Set(["HK"]);
 
-export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: Period[] }) {
+export function ExportsUnitValue({ cube, periods, entries }: { cube: BasisCube; periods: Period[]; entries: readonly EntryMark[] }) {
   const [pickedBucket, setBucket] = useState<UnitValueBucket>("skincare");
   const [pickedLen, setLen] = useState<3 | 12>(12);
   const [table, setTable] = useState(false);
@@ -57,7 +65,9 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
   const len: 3 | 12 = has(bucket, pickedLen) ? pickedLen : (offered.find((o) => o.b === bucket)?.l ?? pickedLen);
   const u = useMemo(() => (end >= 0 ? unitValueSplit(cube, periods, end, len, bucket) : null), [cube, periods, end, len, bucket]);
   const labelOf = (b: string) => cube.buckets.find((x) => x.key === b)?.label ?? b;
-  const text = u ? unitValueText(u, labelOf(bucket)) : null;
+  // A row's letters: the entries in its window or the year-earlier one, on its own series.
+  const lettersOf = (key: SeriesKey) => (u ? windowLetters(entriesOn(entries, cube.key, bucket, key), u.period, len, 12) : []);
+  const text = u ? unitValueText(u, labelOf(bucket), lettersOf("WORLD")) : null;
   const rows = u ? u.rows.filter((r) => r.k != null && r.p != null) : [];
 
   // Another basis, or World with no split: nothing complete to draw.
@@ -88,12 +98,16 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
               ).filter((o) => has(bucket, o.key === "3" ? 3 : 12))}
             />
           </div>
-          {text && <p className="max-w-[120ch] text-data leading-snug text-text">{text.text}</p>}
+          {text && (
+            <p className="max-w-[120ch] text-data leading-snug text-text">
+              <Marked text={text.text} entries={entries} />
+            </p>
+          )}
           <div className="mt-3 max-w-[900px] rounded-lg border border-border bg-panel p-3">
             <p className="mb-1 text-micro text-text-faint">
               {labelOf(bucket)} · {len} months to {monthLabel(u.period)} against a year earlier · {UNIT_VALUE_LEGEND}
             </p>
-            <DotPlot rows={rows} />
+            <DotPlot rows={rows} lettersOf={lettersOf} entries={entries} />
             <p className="mt-1.5 text-micro text-text-faint">
               † Hong Kong is largely a re-export hub: its kilograms and dollars per kilogram describe goods passing through, not Hong Kong demand. Faint beneath each value: dollars per
               kilogram over the window. Where the two changes meet, the ring is drawn around the dot.
@@ -101,7 +115,7 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
             <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">
               {table ? "Hide the table" : "Show as a table"}
             </button>
-            {table && <UnitTable rows={rows} />}
+            {table && <UnitTable rows={rows} lettersOf={lettersOf} entries={entries} />}
           </div>
           <p className="mt-3 max-w-[120ch] text-label leading-snug text-text-faint">
             <span className="font-semibold text-text-dim">Limit.</span> {UNIT_VALUE_LIMIT} <AboutLink entry="signals" />
@@ -113,7 +127,7 @@ export function ExportsUnitValue({ cube, periods }: { cube: BasisCube; periods: 
 
 const ANCHOR_CLASS = { start: "", middle: "-translate-x-1/2", end: "-translate-x-full" } as const;
 
-function DotPlot({ rows }: { rows: UnitValueRow[] }) {
+function DotPlot({ rows, lettersOf, entries }: { rows: UnitValueRow[]; lettersOf: (key: SeriesKey) => string[]; entries: readonly EntryMark[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const pw = w ?? 0;
   const x = (v: number) => unitAxisX(v, pw);
@@ -132,22 +146,41 @@ function DotPlot({ rows }: { rows: UnitValueRow[] }) {
       </div>
       <span className="text-right text-micro text-text-faint">Value</span>
       {rows.map((r, i) => (
-        <Row key={r.key} r={r} first={i === 0} x={x} pw={pw} />
+        <Row key={r.key} r={r} first={i === 0} x={x} pw={pw} letters={lettersOf(r.key)} entries={entries} />
       ))}
     </div>
   );
 }
 
-function Row({ r, first, x, pw }: { r: UnitValueRow; first: boolean; x: (v: number) => number; pw: number }) {
+function Row({
+  r,
+  first,
+  x,
+  pw,
+  letters,
+  entries,
+}: {
+  r: UnitValueRow;
+  first: boolean;
+  x: (v: number) => number;
+  pw: number;
+  letters: string[];
+  entries: readonly EntryMark[];
+}) {
   const tone = unitTone(r);
-  const title = unitIdentityText(r);
+  // Its letters read as words in a tooltip: "Rest of world (c): …".
+  const title = plainMarks(unitIdentityText(r, letters));
   const border = first ? "border-b border-border-strong" : "";
   return (
     <>
       <span title={title} className={`flex h-full min-w-0 items-center text-label leading-tight ${first ? "font-semibold text-text" : "text-text-dim"} ${border}`}>
-        <span className="sm:hidden">{SHORT_DEST[r.key]}</span>
-        <span className="hidden sm:inline">{r.label}</span>
-        {FOOTNOTED.has(r.key) && <span className="text-text-faint">†</span>}
+        {/* One inline run, so the letter sits as a superscript inside the flex cell. */}
+        <span>
+          <span className="sm:hidden">{SHORT_DEST[r.key]}</span>
+          <span className="hidden sm:inline">{r.label}</span>
+          {FOOTNOTED.has(r.key) && <span className="text-text-faint">†</span>}
+          <Mark letters={letters} entries={entries} />
+        </span>
       </span>
       <div className={`min-w-0 ${border}`} title={title}>
         {pw > 0 && r.k != null && r.p != null && (
@@ -209,7 +242,7 @@ function Dot({ v, x, pw, filled, around = false }: { v: number; x: (v: number) =
   );
 }
 
-function UnitTable({ rows }: { rows: UnitValueRow[] }) {
+function UnitTable({ rows, lettersOf, entries }: { rows: UnitValueRow[]; lettersOf: (key: SeriesKey) => string[]; entries: readonly EntryMark[] }) {
   return (
     <div className="mt-1 overflow-x-auto">
       <table className="w-full min-w-[520px] border-collapse text-micro">
@@ -226,7 +259,10 @@ function UnitTable({ rows }: { rows: UnitValueRow[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-border/50">
-              <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">{r.label}</th>
+              <th scope="row" className="py-0.5 pr-2 text-left font-normal text-text-dim">
+                {r.label}
+                <Mark letters={lettersOf(r.key)} entries={entries} />
+              </th>
               <td className={`num py-0.5 pr-2 text-right ${TONE_TEXT[unitTone(r).value]}`}>{formatPct(r.v)}</td>
               <td className="num py-0.5 pr-2 text-right text-text">{formatPct(r.k)}</td>
               <td className="num py-0.5 pr-2 text-right text-text">{formatPct(r.p)}</td>

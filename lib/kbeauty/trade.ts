@@ -6,7 +6,9 @@ import {
   DEVICE_PANEL,
   definitionBreaks,
   lineExists,
+  lineName,
   lineOf,
+  settledFrom,
   type BasisKey,
   type BucketKey,
 } from "./tradeCodes";
@@ -45,6 +47,8 @@ import {
   type SeriesKey,
 } from "./tradeRegions";
 import { CYCLE_REREAD_MONTHS, cycleWindow, releaseCycleState, storedByKind, type StoredByKind } from "./tradeCycle";
+import { formatPerKg, formatUsd } from "./tradeFormat";
+import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, RESIDUAL_ENTRIES, type EntryMark } from "./tradeNotes";
 import type { TradeCell, TradeRunRow, TradeVintage } from "./tradeTypes";
 
 /**
@@ -252,7 +256,7 @@ export interface CellSeries {
   settled?: Record<number, number | null>;
   notes?: Record<number, string>;
   undefinedBefore?: Period;
-  /** Months at which the series' definition changes; a comparison across one is withheld. */
+  /** Months at which the series' definition changes; a comparison across one — or whose earlier window starts before it settled (tradeCodes.settledFrom) — is withheld. */
   breaks?: Period[];
   /**
    * Sparse: dollars inside `value[i]` shipped with NO weight reported — member
@@ -362,6 +366,12 @@ export interface TradePayload {
   destinations: DestinationInfo[];
   /** The headline tiles per basis (World total), pre-computed for the first paint. */
   tiles: Record<BasisKey, Tiles | null>;
+  /**
+   * The declared entries inside Rest of world the stored month still carries
+   * (residualEntries), worded from the cells: every figure that holds one is
+   * lettered, and the words listed once. Empty when none does.
+   */
+  entries: EntryMark[];
   /** What the last monthly-cycle run stored, by kind (the feed line, ?maint=1); null when not read or it does not add up. */
   lastRunStored?: StoredByKind | null;
   /** Set (false) only when the trade tables do not exist yet and no key is
@@ -523,6 +533,63 @@ export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[]
     if (u > 0.5) setSparse(s, "unweighed", i, Math.round(u));
   });
   return s;
+}
+
+/** Rest of world under one line in one month — World's cell less every named destination's — or null unless all were read. */
+function residualCell(idx: Index, hs10: string, p: Period): { value: number; kg: number } | null {
+  const world = sumMembers(idx, [WORLD], [hs10], p);
+  const named = sumMembers(idx, namedPartnersAt(p), [hs10], p);
+  if (!world || !named || world.read < world.of || named.read < named.of) return null;
+  return { value: world.value - named.value, kg: world.kg - named.kg };
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const n = s.length;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+};
+
+/**
+ * The declared entries inside Rest of world (tradeNotes.RESIDUAL_ENTRIES)
+ * that the stored month still carries, worded from the cells — "Aug 2026:
+ * Skin-care preparations (3304991000) and Functional & sun care (3304999000)
+ * to Canada, inside Rest of world. Rest of world under those lines: $122mn at
+ * $72.0/kg and $73.3mn at $58.0/kg, against $29.8–33.7/kg and $34.0–43.4/kg
+ * in the 11 months before."
+ *
+ * Each line is read as Rest of world reads it (World less every named
+ * destination), that month and in each of the ENTRY_PRIOR_MONTHS before; a
+ * line with any of those months not read, or with no weight, is not worded.
+ * The entry is returned only when a line carries its signature — dollars per
+ * kilogram that month at least ENTRY_SIGNATURE times the median of the months
+ * before — so a month Korea Customs restates drops it, letter and words.
+ * Nothing is adjusted: the figures are the stored ones, and the entry stays in
+ * every sum.
+ */
+export function residualEntries(idx: Index): EntryMark[] {
+  const out: EntryMark[] = [];
+  for (const e of RESIDUAL_ENTRIES) {
+    const before = periodRange(addMonths(e.period, -ENTRY_PRIOR_MONTHS), addMonths(e.period, -1));
+    const rows = e.lines.flatMap((hs10) => {
+      const now = residualCell(idx, hs10, e.period);
+      const prior = before.map((p) => residualCell(idx, hs10, p));
+      if (!now || !(now.kg > 0) || prior.some((c) => !c || !(c.kg > 0))) return [];
+      const perKgs = prior.map((c) => c!.value / c!.kg);
+      const perKg = now.value / now.kg;
+      return [{ hs10, value: now.value, perKg, lo: Math.min(...perKgs), hi: Math.max(...perKgs), ratio: perKg / median(perKgs) }];
+    });
+    if (!rows.some((r) => r.ratio >= ENTRY_SIGNATURE)) continue;
+    // "$29.8–33.7/kg": one unit for the range.
+    const range = (lo: number, hi: number) => (formatPerKg(lo) === formatPerKg(hi) ? formatPerKg(lo) : `${formatPerKg(lo).replace("/kg", "")}–${formatPerKg(hi).slice(1)}`);
+    const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+    const one = rows.length === 1;
+    const text =
+      `${monthLabel(e.period)}: ${and(rows.map((r) => `${lineName(r.hs10)} (${r.hs10})`))} to ${e.partnerName}, inside Rest of world. ` +
+      `Rest of world under ${one ? "that line" : "those lines"}: ${and(rows.map((r) => `${formatUsd(r.value)} at ${formatPerKg(r.perKg)}`))}, ` +
+      `against ${and(rows.map((r) => range(r.lo, r.hi)))} in the ${ENTRY_PRIOR_MONTHS} months before.`;
+    out.push({ id: e.id, letter: e.letter, period: e.period, partner: e.partner, lines: [...e.lines], text, source: e.source });
+  }
+  return out;
 }
 
 function seriesFor(idx: Index, periods: Period[], key: SeriesKey, codes: string[]): CellSeries {
@@ -739,6 +806,7 @@ export function buildTradePayload(input: BuildInput): TradePayload {
       { key: "ROW", label: REST_OF_WORLD.label, note: REST_OF_WORLD.note, members: [] },
     ],
     tiles,
+    entries: residualEntries(idx),
     lastRunStored: status.lastRun && input.storedRows ? storedByKind(status.lastRun, input.storedRows, input.cells) : null,
   };
 }
@@ -893,8 +961,19 @@ export interface Comparison {
   pct: number | null;
   /** The prior base averages under SMALL_BASE_USD a month — value shown, % withheld. */
   smallBase: boolean;
-  /** The two windows straddle a definition change — % withheld. */
+  /** The two windows straddle a definition change, or the earlier one starts before it settled — % withheld. */
   broken: boolean;
+}
+
+/**
+ * Whether a change whose earlier window starts at `from` and whose window ends
+ * at `to` crosses one of the series' definition changes before it settled:
+ * the earlier window starts before the change's settled month (settledFrom —
+ * Jan 2022 for a series holding one side of the Oct 2019 sheet-mask split,
+ * the change itself otherwise) and the window reaches the change.
+ */
+function unsettled(s: CellSeries, from: Period, to: Period): boolean {
+  return !!s.breaks?.some((b) => from < settledFrom(b) && b <= to);
 }
 
 /** The window of `len` months ending at `end` against the same window `lag` months earlier. */
@@ -903,7 +982,7 @@ export function compare(s: CellSeries, periods: Period[], end: number, len: numb
   const prior = windowSum(s, end - lag, len);
   const out: Comparison = { value: cur.value, prior: prior.value, pct: null, smallBase: false, broken: false };
   const priorStart = end - lag - len + 1;
-  if (priorStart >= 0 && s.breaks?.some((b) => periods[priorStart] < b && b <= periods[end])) {
+  if (priorStart >= 0 && unsettled(s, periods[priorStart], periods[end])) {
     out.broken = true;
     return out;
   }
@@ -961,7 +1040,7 @@ function partRead(s: CellSeries, i: number): boolean {
 /** A one-month YoY of `cur` on `prior`, under compare's guards (definition break, small base). */
 function yoyOf(s: CellSeries, periods: Period[], i: number, cur: number | null, prior: number | null): number | null {
   if (cur == null || prior == null || i - 12 < 0) return null;
-  if (s.breaks?.some((b) => periods[i - 12] < b && b <= periods[i])) return null;
+  if (unsettled(s, periods[i - 12], periods[i])) return null;
   if (prior < SMALL_BASE_USD) return null;
   return cur / prior - 1;
 }
@@ -1055,15 +1134,27 @@ export function monthMetrics(s: CellSeries, periods: Period[], i: number): Month
  * Raw MoM is mostly seasonality, so it is only ever shown against this band:
  * the min-max of the same calendar month's MoM over up to `years` prior years.
  * Null with fewer than three prior years — two points are not a band.
+ * `minAt` / `maxAt`: the month each end is the MoM of (the newest, on a tie),
+ * so a view can letter an end by the two months it reads.
  */
-export function momBand(s: CellSeries, periods: Period[], i: number, years = 5): { min: number; max: number; n: number } | null {
-  const xs: number[] = [];
+export interface MomBandRead {
+  min: number;
+  max: number;
+  n: number;
+  minAt: Period;
+  maxAt: Period;
+}
+
+export function momBand(s: CellSeries, periods: Period[], i: number, years = 5): MomBandRead | null {
+  const xs: { pct: number; at: Period }[] = [];
   for (let y = 1; y <= years; y++) {
     const pct = compare(s, periods, i - 12 * y, 1, 1).pct;
-    if (pct != null) xs.push(pct);
+    if (pct != null) xs.push({ pct, at: periods[i - 12 * y] });
   }
   if (xs.length < 3) return null;
-  return { min: Math.min(...xs), max: Math.max(...xs), n: xs.length };
+  const lo = xs.reduce((a, b) => (b.pct < a.pct ? b : a));
+  const hi = xs.reduce((a, b) => (b.pct > a.pct ? b : a));
+  return { min: lo.pct, max: hi.pct, n: xs.length, minAt: lo.at, maxAt: hi.at };
 }
 
 /** Index of the newest month with a value, or -1. */

@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import { REVISION_LEGEND, movementOf, type CellSeries, type View } from "@/lib/kbeauty/trade";
 import { formatPerKg, formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { periodMonth, periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, revisionText, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
+import { MONTHLY_BARS, chartPoints, formatMeasure, formatTick, niceTicks, periodKeyLabel, pointMarks, revisionText, type ChartPoint, type Measure } from "@/lib/kbeauty/tradeView";
+import { windowLetters } from "@/lib/kbeauty/tradeNotes";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { unitValueOffered } from "@/lib/kbeauty/tradeBreadth";
 import { chartFlags } from "@/lib/kbeauty/tradeLongRun";
-import { DeltaText, Swatch, useWidth } from "./ExportsBits";
+import { DeltaText, ShiftNote, Swatch, useWidth } from "./ExportsBits";
+import { Mark } from "./EntryMarks";
 
 /**
  * One export series as the tab draws it: grey bars (value, or $/kg), a
@@ -37,16 +39,24 @@ import { DeltaText, Swatch, useWidth } from "./ExportsBits";
  *    progress (the year-to-date lives in the lede). C stays and R does not
  *    (chartFlags, tradeLongRun.ts, says why: R measures a year against the
  *    board's own first read, which only the newest months can differ from);
- *  · `events` — neutral letters in the flag lane (a, b: single-month entries
- *    the view lists under the chart);
  *  · `volume={false}` — dollars only in the readout, no tonnes or $ per kg.
+ *
+ * `entries` — the lettered single-month entries in this series (the long
+ * run's a and b, the Monthly view's c; tradeNotes.ts): in the readout after
+ * each figure that holds one (tradeView.pointMarks) — the period's value, and
+ * a change whose earlier window holds it, as the year after an entry's YoY
+ * does — and, on the long run's charts only (`completeOnly`), a neutral letter
+ * in the flag lane over the period that holds one. The Monthly view's lane
+ * carries the amber C and R, and a lowercase c beside an amber C reads as one
+ * mark at 8px, so its letters stay with the figures. The view lists their
+ * words (`entriesWhere`).
  */
 
-/** A letter in the flag lane at the point keyed `key` ("2004"). */
-export interface ChartEvent {
-  key: string;
+/** A lettered entry as the chart reads it: its letter, its month and its words. */
+export interface ChartEntry {
   letter: string;
-  title?: string;
+  period: Period;
+  text: string | null;
 }
 
 const FLAG = 14;
@@ -65,7 +75,8 @@ export function ExportsSeriesChart({
   barsHeight = 150,
   lines = Infinity,
   completeOnly = false,
-  events,
+  entries,
+  entriesWhere = "listed below",
   volume = true,
 }: {
   series: CellSeries;
@@ -78,7 +89,9 @@ export function ExportsSeriesChart({
   /** The series' customs lines: its $ per kg is printed only when `unitValueOffered` (a pooled one is mostly mix). */
   lines?: number;
   completeOnly?: boolean;
-  events?: ChartEvent[];
+  entries?: readonly ChartEntry[];
+  /** Where the view lists the entries' words, for the legend. */
+  entriesWhere?: string;
   volume?: boolean;
 }) {
   const pts = useMemo(() => {
@@ -98,7 +111,9 @@ export function ExportsSeriesChart({
 
   return (
     <div className="min-w-0">
-      {shown && <Readout p={shown} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} completeOnly={completeOnly} volume={volume} />}
+      {shown && (
+        <Readout p={shown} periods={periods} view={view} measure={measure} hovered={hover != null} perKgShown={unitValueOffered(lines)} completeOnly={completeOnly} volume={volume} entries={entries} />
+      )}
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && pts.length > 0 && (
           <Plot
@@ -113,11 +128,12 @@ export function ExportsSeriesChart({
             setHover={setHover}
             label={label}
             completeOnly={completeOnly}
-            events={events}
+            periods={periods}
+            entries={entries}
           />
         )}
       </div>
-      <Legend pts={pts} view={view} measure={measure} completeOnly={completeOnly} events={events} />
+      <Legend pts={pts} periods={periods} view={view} measure={measure} completeOnly={completeOnly} entries={entries} entriesWhere={entriesWhere} />
     </div>
   );
 }
@@ -134,7 +150,8 @@ function Plot({
   setHover,
   label,
   completeOnly,
-  events,
+  periods,
+  entries,
 }: {
   pts: ChartPoint[];
   w: number;
@@ -147,7 +164,8 @@ function Plot({
   setHover: (k: number | null) => void;
   label: string;
   completeOnly: boolean;
-  events?: ChartEvent[];
+  periods: Period[];
+  entries?: readonly ChartEntry[];
 }) {
   const n = pts.length;
   const plotW = Math.max(40, w - PADL - PADR);
@@ -256,16 +274,16 @@ function Plot({
       {line && <path d={line} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
 
       {/* flags: C calendar-shifted, R revised — caution, in a lane of their own;
-          an event's letter in neutral ink beside them */}
+          on the long run, an entry's letter in neutral ink beside them, over the period that holds it */}
       {pts.map((p, k) => {
         const fl = chartFlags(p, completeOnly);
         const f = `${fl.shift ? "C" : ""}${fl.revised ? "R" : ""}`;
-        const ev = events?.filter((e) => e.key === p.key) ?? [];
+        const ev = entries && completeOnly ? windowLetters(entries, periods[p.end], p.len) : [];
         if (!f && !ev.length) return null;
-        const letters = ev.map((e) => e.letter).join("");
+        const letters = ev.join("");
         return (
           <text key={`f${p.key}`} x={cx(k)} y={FLAG - 4} fontSize={8} fontWeight={700} textAnchor="middle" fontFamily={mono}>
-            {ev.length > 0 && <title>{ev.map((e) => e.title ?? e.letter).join("\n")}</title>}
+            {ev.length > 0 && <title>{ev.map((l) => entries?.find((e) => e.letter === l)?.text ?? l).join("\n")}</title>}
             {letters && <tspan className="fill-text-dim">{letters}</tspan>}
             {f && <tspan className="fill-caution">{letters ? ` ${f}` : f}</tspan>}
           </text>
@@ -328,22 +346,27 @@ function periodOf(p: ChartPoint): Period {
 
 function Readout({
   p,
+  periods,
   view,
   measure,
   hovered,
   perKgShown,
   completeOnly,
   volume,
+  entries,
 }: {
   p: ChartPoint;
+  periods: Period[];
   view: View;
   measure: Measure;
   hovered: boolean;
   perKgShown: boolean;
   completeOnly: boolean;
   volume: boolean;
+  entries?: readonly ChartEntry[];
 }) {
   const pop = view === "monthly" ? "MoM" : "QoQ";
+  const mk = entries?.length ? pointMarks(p, periods, entries) : null;
   // Each clause only when its figure is there — never a "—" — and $/kg only for a series of at most two lines.
   const side =
     measure === "usd"
@@ -358,22 +381,70 @@ function Readout({
       </b>
       {p.value != null && (
         <>
-          <span className="font-semibold text-text">{formatMeasure(p.value, measure)}</span>
-          {p.pop && <DeltaText d={p.pop} label={pop} />}
-          <DeltaText d={p.yoy} label="YoY" />
-          {p.yoy3mma && <DeltaText d={p.yoy3mma} label="3‑mo YoY" />}
-          {volume && sideText && <span className="text-text-faint">{sideText}</span>}
+          <span className="font-semibold text-text">
+            {formatMeasure(p.value, measure)}
+            <Mark letters={mk?.value} entries={entries} />
+          </span>
+          {p.pop && p.pop.pct != null && (
+            <span>
+              <DeltaText d={p.pop} label={pop} />
+              <Mark letters={mk?.pop} entries={entries} />
+            </span>
+          )}
+          {p.yoy.pct != null && (
+            <span>
+              <DeltaText d={p.yoy} label="YoY" />
+              <Mark letters={mk?.yoy} entries={entries} />
+            </span>
+          )}
+          {p.yoy3mma && p.yoy3mma.pct != null && (
+            <span>
+              <DeltaText d={p.yoy3mma} label="3‑mo YoY" />
+              <Mark letters={mk?.yoy3} entries={entries} />
+            </span>
+          )}
+          {volume && sideText && (
+            <span className="text-text-faint">
+              {sideText}
+              {/* The period's tonnes and $ per kg hold what its value holds. */}
+              <Mark letters={mk?.value} entries={entries} />
+            </span>
+          )}
         </>
       )}
-      {p.shift && <span className="text-caution">calendar-shifted · {p.shift.note}</span>}
+      {p.shift && chartFlags(p, completeOnly).shift && (
+        <span className="text-caution">
+          {/* The figure the note points to, folded into it once both months are out. */}
+          calendar-shifted · <ShiftNote note={p.shift.note} pair={p.pair} />
+        </span>
+      )}
       {/* Its own line: the clause is long, and at phone width it must not split the figures above it. */}
       {p.revised && chartFlags(p, completeOnly).revised && <span className="basis-full text-caution">{revisionText(p.revised)}</span>}
     </p>
   );
 }
 
-function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[]; view: View; measure: Measure; completeOnly: boolean; events?: ChartEvent[] }) {
+function Legend({
+  pts,
+  periods,
+  view,
+  measure,
+  completeOnly,
+  entries,
+  entriesWhere,
+}: {
+  pts: ChartPoint[];
+  periods: Period[];
+  view: View;
+  measure: Measure;
+  completeOnly: boolean;
+  entries?: readonly ChartEntry[];
+  entriesWhere: string;
+}) {
   const any = (f: (p: ChartPoint) => boolean) => pts.some(f);
+  // The letters a drawn period holds — the legend names only what the chart shows: by letter where the lane draws
+  // them (the long run), in words where they sit only after the readout's figures (the Monthly view).
+  const lettered = entries ? [...new Set(pts.flatMap((p) => windowLetters(entries, periods[p.end], p.len, 12)))].sort() : [];
   const unit = view === "monthly" ? "Monthly" : view === "quarterly" ? "Quarterly" : "Annual";
   return (
     <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
@@ -393,8 +464,18 @@ function Legend({ pts, view, measure, completeOnly, events }: { pts: ChartPoint[
         down · <Swatch kind="bar" className={MOVEMENT_TONE.flat.swatch} />
         {MOVEMENT_TONE.flat.label}
       </span>
-      {events && events.some((e) => pts.some((p) => p.key === e.key)) && <span>{events.map((e) => e.letter).join(", ")}: single-month entries, listed below</span>}
-      {any((p) => !!p.shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
+      {lettered.length > 0 &&
+        (completeOnly ? (
+          <span>
+            {lettered.join(", ")}: single-month entr{lettered.length === 1 ? "y" : "ies"}, {entriesWhere}
+          </span>
+        ) : (
+          // "lower case": this view's lane flags a calendar shift with an amber capital C.
+          <span>
+            {lettered.join(", ")} (lower case) after a figure: a single-month entr{lettered.length === 1 ? "y" : "ies"} it holds, {entriesWhere}
+          </span>
+        ))}
+      {any((p) => chartFlags(p, completeOnly).shift) && <span className="text-caution">C calendar-shifted (Seollal/Chuseok moved month vs last year)</span>}
       {any((p) => chartFlags(p, completeOnly).revised) && <span className="text-caution">R {REVISION_LEGEND}</span>}
     </p>
   );
