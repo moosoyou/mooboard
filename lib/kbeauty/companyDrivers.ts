@@ -48,9 +48,9 @@ import type { SeriesKey } from "./tradeRegions";
  *                own country mix stands in for the company's. Flagged on
  *                screen: an unweighted China + Japan sum is China-heavy
  *                whatever the company's own split is.
- *  · proxy       where the line's sales finally go abroad is not disclosed —
- *                an ODM sells to brand owners who export onward, or its own
- *                export share is not given — so it is compared to a stand-in
+ *  · proxy       where the line's sales finally go is not disclosed — an
+ *                ODM sells mostly to brand owners, who do any exporting, or
+ *                its own export share is not given — so it is compared to a stand-in
  *                (an ODM's Korea entity against World exports).
  *  · none        no export comparison.
  *
@@ -111,7 +111,7 @@ export const MAPPING_NOTE: Record<LineMapping, string> = {
   approximate: "The line is one export region plus minor countries that cannot be isolated; compared to that region alone.",
   partial: "The line is part of a wider export region (one or a few of its members); compared to the whole region.",
   composite: "The line spans several export regions in undisclosed proportions; they are summed, so the sum's own country mix stands in for the company's.",
-  proxy: "Where the line's sales finally go abroad is not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given); compared to a stand-in series.",
+  proxy: "Where the line's sales finally go is not disclosed (an ODM sells mostly to brand owners, who do any exporting; or its own export share is not given); compared to a stand-in series.",
   none: "No export comparison.",
 };
 

@@ -137,7 +137,7 @@ export const HISTORY_LINK_CLASSES: readonly { id: "shipment" | "market" | "proxy
   },
   {
     id: "proxy",
-    text: "Where the line's sales finally go abroad is not disclosed — most of it goes to Korean brand owners who do the exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
+    text: "Where the line's sales finally go is not disclosed — an ODM sells mostly to brand owners, who do any exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
   },
   { id: "none", text: "No export comparison." },
 ];

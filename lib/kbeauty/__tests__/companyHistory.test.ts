@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import type { Comparator, CompanyHistoryRecord, HistorySeries, WorldOnlyComparator } from "../companyHistory/types";
 import { COMPANY_DRIVERS } from "../companyDrivers";
-import { BANNED_WORDS, HISTORY_COMPANIES, addQuarters, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
+import { BANNED_WORDS, HISTORY_COMPANIES, LINK_NOTE, addQuarters, mappingNoteFor, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
 
 /**
  * Data integrity of the declared ten-year histories (TEST_PLAN 7): every
@@ -197,6 +197,20 @@ describe("declared histories: words that stay true", () => {
     for (const t of [...texts(KM), ...(KM.notShown ?? []), ...KM.sources.map((x) => x.what)].filter((x) => !allowed.includes(x))) {
       expect(t, t.slice(0, 80)).not.toMatch(/located|domicile|ship-to|customer location/i);
     }
+  });
+
+  it("Kolmar: the link and mapping notes its block shows make no location or exporting claim either (CO-7)", () => {
+    // The proxy link's definition sat directly under the Korea parent's revenue saying "most of it goes to Korean brand
+    // owners who do the exporting": the claim the record's own limit had dropped, since the filing names neither where
+    // the customers are nor that they export. The block prints LINK_NOTE[link] and mappingNoteFor(comparator).
+    const shown = KM.series
+      .filter((s) => s.compared && s.comparator.link !== "none")
+      .flatMap((s) => [LINK_NOTE[s.comparator.link], mappingNoteFor(s.comparator) ?? ""]);
+    expect(shown).toContain(LINK_NOTE.proxy);
+    for (const t of shown) expect(t, t.slice(0, 80)).not.toMatch(/korean brand owners|do the exporting|export onward|located|domicile|ship-to/i);
+    expect(LINK_NOTE.proxy).toBe(
+      "Where the line's sales finally go is not disclosed — an ODM sells mostly to brand owners, who do any exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
+    );
   });
 
   it("Kolmar: the limit's 92% is the parent's H1 2026, the period it holds for, not Kolmar's revenue or every quarter", () => {

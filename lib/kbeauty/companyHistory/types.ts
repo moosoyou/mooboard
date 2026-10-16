@@ -49,9 +49,9 @@ export type HistoryBasis = "parent_separate" | "dart_consolidated" | "ir" | "pre
  *              sales to the company's own overseas subsidiaries);
  *  · market    the whole group's revenue in a region, set against Korea's
  *              exports INTO that region (it includes output made abroad);
- *  · proxy     where the sales finally go abroad is not disclosed (an ODM
- *              sells to Korean brand owners who do the exporting), so the
- *              line is set against a stand-in: total cosmetics exports;
+ *  · proxy     where the sales finally go is not disclosed (an ODM sells
+ *              mostly to brand owners, who do any exporting), so the line
+ *              is set against a stand-in: total cosmetics exports;
  *  · none      no export comparison.
  */
 export type LinkClass = "shipment" | "market" | "proxy" | "none";

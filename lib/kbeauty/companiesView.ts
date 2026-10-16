@@ -799,7 +799,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
       : []),
     "Export-linked: overseas lines Korean exports can feed, as the revenue table declares them — mapped to an export region or exported with no comparator.",
     ...(hasProxy
-      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
+      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells mostly to brand owners, who do any exporting; or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),
     elim.length
       ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis the comparison weights by (the identity's "Covers" is the ${d.prior.label} share).`
