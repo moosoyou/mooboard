@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { companiesEntries, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
-import { nowcastCell } from "../companiesView";
+import { nowcastCell, nowcastCellOf } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import type { PointKey } from "../companyHistory/types";
@@ -119,7 +119,25 @@ describe("the quarter not yet filed is lettered where a line reads World or Rest
     expect(companiesEntries(RESTATED.companies, RESTATED.entries)).toEqual([]);
     expect(companiesEntries(P.companies, P.entries).map((e) => e.letter)).toEqual(["c"]);
     // A payload cached before the field existed.
+    expect(companiesEntries(P.companies, undefined)).toEqual([]);
     expect(nowcastMarks(P.companies[0], undefined)).toBeNull();
+  });
+
+  it("lists only what a shown quarter letters: a quarter left out beside a blank filed comparison names no entry", () => {
+    // LG H&H's quarter is left out while its filed comparison compares no line (companiesView.nowcastCellOf); were
+    // it the only one holding c, the tab's list would name an entry no figure on it carries.
+    const shown = P.companies.filter((e) => nowcastCellOf(e) != null);
+    const hidden = P.companies.filter((e) => nowcastCellOf(e) == null && nowcastMarks(e, P.entries)?.value.length);
+    expect(companiesEntries(shown, P.entries).map((e) => e.letter)).toEqual(["c"]);
+    expect(companiesEntries(hidden, P.entries)).toEqual([]);
+    // The same quarter, lettered, with its filed comparison blanked: dropped from the list.
+    const km = P.companies.find((e) => e.companyId === "kolmar-korea")!;
+    expect(nowcastMarks(km, P.entries)?.value).toEqual(["c"]);
+    expect(companiesEntries([km], P.entries).map((e) => e.letter)).toEqual(["c"]);
+    const blank = { ...km, fold: { ...km.fold, mix: km.fold.mix ? { ...km.fold.mix, comparedLines: 0 } : null } };
+    expect(nowcastCellOf(blank)).toBeNull();
+    expect(nowcastMarks(blank, P.entries)?.value).toEqual(["c"]);
+    expect(companiesEntries([blank], P.entries)).toEqual([]);
   });
 
   it("reads the months and the same months a year earlier, and only a category holding a line", () => {
