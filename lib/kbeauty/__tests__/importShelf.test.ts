@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { NO_TURNOVER, WINDOW_OK_DAYS, type MarketEvent } from "../history";
 import { IMPORT_AMAZON_STORES } from "../importRules";
 import { IMPORT_MARKETS } from "../importShare";
-import { AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLines, amazonTurnoverSentence, daySpan } from "../importShelf";
+import { AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLevelParts, amazonLines, amazonTurnoverSentence, daySpan } from "../importShelf";
 import { SHELF_STALE_DAYS, shelfMarkets, type ShelfMarketRead, type ShelfWindow } from "../overview";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
@@ -80,15 +80,31 @@ describe("a store's line", () => {
     }
   });
 
-  it("is left out for a store with no read, one whose newest read is 3 days or more behind, or one with too few days read in its window", () => {
+  it("is left out only for a store with no read, or one whose newest read is 3 days or more behind", () => {
     expect(SHELF_STALE_DAYS).toBe(3);
     expect(amazonLines("US", [read("US", { latest: false })], [])).toEqual([]);
     expect(amazonLines("US", [read("US", { lag: SHELF_STALE_DAYS })], [])).toEqual([]);
     expect(amazonLines("US", [read("US", { lag: SHELF_STALE_DAYS - 1 })], [])).toHaveLength(1);
-    expect(amazonLines("US", [read("US", { days: WINDOW_OK_DAYS - 1 })], [])).toEqual([]);
-    expect(amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], [])).toHaveLength(1);
     // A market missing from the read altogether: no line, and the block's other stores stand.
     expect(amazonLines("EU27", [read("DE"), read("ES")], []).map((l) => l.market)).toEqual(["DE", "ES"]);
+    // A market the page code maps to no store (one a newer answer adds): no line, never a throw.
+    expect(amazonLines("AU" as never, ALL, [])).toEqual([]);
+  });
+
+  it("keeps a thin week's level — the mean over the days read, their number named — and leaves out only its change, as the Overview does", () => {
+    // Japan on 16 Oct: read on 9, 10 and 15 Oct of 9–15 Oct — the Overview withholds the change ("thin"); the level stands.
+    const thin = read("JP", { k: 12.7, days: WINDOW_OK_DAYS - 1, bare: 13, why: "thin" });
+    const [jp] = amazonLines("JP", [{ ...thin, change: { ...thin.change, now: win("2026-10-09", "2026-10-15", 12.7, 3, 13) } }], []);
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day (9–15 Oct, 3 of 7 days read)");
+    expect(amazonLevelParts(jp)).toEqual({ lead: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day", when: "9–15 Oct", read: "3 of 7 days read" });
+    expect(amazonChange(jp)).toBeNull();
+    // One day read is still a reading of that day, and says so; every day read names no count.
+    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct, 1 of 7 days read)");
+    expect(amazonLevelParts(amazonLines("US", [read("US")], [])[0]).read).toBeNull();
+    // Four days or more: the change may show; the count is still named under seven.
+    const [four] = amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], []);
+    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct, 4 of 7 days read)");
+    expect(amazonChange(four)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
   });
 
   it("writes its window in the board's date style", () => {
@@ -173,10 +189,13 @@ describe("the view", () => {
   it("reads the Overview's node through the Overview's own cached request, and prints a failed read as such", () => {
     expect(panel).toMatch(/const history = useShelfHistory\(SHELF_NODE\);/);
     expect(panel).toMatch(/history\.data \? shelfMarkets\(history\.data\) : null/);
-    expect(panel).toContain("Amazon reads could not be loaded.");
+    // A failed read is said once, under the header, never once per block.
+    expect(panel).toContain("Amazon reads could not be loaded, so no block shows its On Amazon row.");
+    expect(panel.match(/could not be loaded, so no block/g)).toHaveLength(1);
+    expect(panel.slice(panel.indexOf("function BlockRows("), panel.indexOf("function ShareChart("))).not.toMatch(/could not be loaded|failed/);
     // Its change in the Overview's movement tones; the turnover label in its usual dim line, its term linked.
     expect(panel).toMatch(/<span className=\{`num \$\{MOVEMENT_TONE\[l\.direction!\]\.text\}`\}>\{c\.value\}<\/span>/);
-    expect(panel).toMatch(/<TurnoverTerm text=\{turnover\} \/>/);
+    expect(panel).toMatch(/<TurnoverTerm text=\{amazon\.turnover\} \/>/);
     // Rows B and D: no blue and no amber (only the dev fixture's banner, above the view, is amber); row B neutral.
     const rows = panel.slice(panel.indexOf("function BlockRows("), panel.indexOf("function ShareChart("));
     expect(rows.length).toBeGreaterThan(500);

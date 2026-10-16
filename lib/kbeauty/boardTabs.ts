@@ -150,7 +150,8 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
       : { id: "history", label: `Since ${firstYear}`, title: `Complete calendar years from ${firstYear}: ${what}` },
     {
       id: "import-share",
-      label: "Korea's share",
+      // A curly apostrophe, as the view's own heading prints it; the tooltip below is plain text.
+      label: "Korea’s share",
       title:
         "Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics; and K-brands' Amazon top-100 slots in those markets, from the board's own read",
     },

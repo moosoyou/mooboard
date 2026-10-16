@@ -1,9 +1,9 @@
-import { NO_TURNOVER, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type TurnoverLabel } from "./history";
+import { NO_TURNOVER, spansTurnover, type MarketEvent, type TurnoverLabel } from "./history";
 import { turnoverSentence, type TurnoverReading } from "./historyText";
 import { IMPORT_AMAZON_STORES } from "./importRules";
 import type { ImportReporter } from "./importSource";
 import { MARKET_LABEL } from "./marketplaces";
-import { MARKET_NAME, SHELF_LOOKBACK_DAYS, SHELF_STALE_DAYS, shelfDirection, type Direction, type ShelfMarketRead } from "./overview";
+import { MARKET_NAME, SHELF_LOOKBACK_DAYS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS, shelfDirection, type Direction, type ShelfMarketRead } from "./overview";
 import { slots } from "./overviewText";
 import { dayMonthLabel } from "./tradePeriods";
 
@@ -19,9 +19,11 @@ import { dayMonthLabel } from "./tradePeriods";
  * of the shelf, never a sum across stores (the EU-27's three stores are three
  * lines). Nothing here is set against an import figure.
  *
- * WHAT A LINE SAYS: the mean of attributed K-brand slots a day over the
- * SHELF_WINDOW_DAYS days to the store's newest read day — a floor (≥) while
- * untitled slots remain — and, where the Overview's 30-day change passes its
+ * WHAT A LINE SAYS: the mean of attributed K-brand slots a day over the days
+ * read in the SHELF_WINDOW_DAYS days to the store's newest read day — a floor
+ * (≥) while untitled slots remain, and with the number of days read named
+ * when it is fewer than SHELF_WINDOW_DAYS (a mean over 3 days says so; a
+ * failed day is never a zero) — and, where the Overview's 30-day change passes its
  * gates (`overview.shelfChange`), that change, in the Overview's words and
  * tones. A reading that spans a market-wide turnover, or includes days within
  * 5 weeks after one, is labelled as everywhere else on the board
@@ -30,10 +32,12 @@ import { dayMonthLabel } from "./tradePeriods";
  *
  * LEFT OUT, NOT CAVEATED (fact only): a store with no read; one whose newest
  * read is SHELF_STALE_DAYS or more behind the ladder's newest day (the
- * Companies lanes' stale rule); one with fewer than WINDOW_OK_DAYS of the
- * window's days read (the Overview's top-owner rule); the change wherever the
- * Overview leaves it blank. Japan's change opens once its earlier window
- * starts on or after its declared first day on the node (20 Sep 2026).
+ * Companies lanes' stale rule); the change wherever the Overview leaves it
+ * blank — which includes a window with fewer than WINDOW_OK_DAYS days read, so
+ * a thin week keeps its level, with its days counted, and loses only the
+ * change (the spec's rule: Japan, read about every other day, keeps its line).
+ * Japan's change opens once its earlier window starts on or after its declared
+ * first day on the node (20 Sep 2026).
  */
 
 export { IMPORT_AMAZON_STORES };
@@ -51,6 +55,8 @@ export interface AmazonLine {
   k: number;
   floor: boolean;
   window: { from: string; to: string };
+  /** Days read in the window (1 to SHELF_WINDOW_DAYS): the mean is over these, and the line names them when fewer than all. */
+  days: number;
   /** The 30-day change, where its gates pass; null otherwise (left out). */
   delta: number | null;
   direction: Direction | null;
@@ -66,11 +72,13 @@ export function daySpan(w: { from: string; to: string }): string {
 /** One line per store of `reporter`'s market that passes the gates, in the declared store order. */
 export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMarketRead[], events: readonly MarketEvent[] | null | undefined): AmazonLine[] {
   const out: AmazonLine[] = [];
-  for (const market of IMPORT_AMAZON_STORES[reporter]) {
+  // A market the page code maps to no store (one a newer answer adds) has no line, rather than a throw.
+  for (const market of IMPORT_AMAZON_STORES[reporter] ?? []) {
     const m = markets.find((x) => x.market === market);
     if (!m?.latest || m.lagDays >= SHELF_STALE_DAYS) continue;
     const now = m.change.now;
-    if (now.k == null || now.days < WINDOW_OK_DAYS) continue;
+    // A store read within SHELF_STALE_DAYS has its newest read day inside the window: at least one day, so a mean.
+    if (now.k == null || now.days < 1) continue;
     const delta = m.change.why == null ? m.change.delta : null;
     out.push({
       market,
@@ -79,6 +87,7 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
       k: now.k,
       floor: (now.bare ?? 0) > 0,
       window: { from: now.from, to: now.to },
+      days: now.days,
       delta,
       direction: shelfDirection(delta),
       turnovers: delta != null ? (m.turnovers ?? NO_TURNOVER) : spansTurnover([now], events, market),
@@ -87,9 +96,23 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
   return out;
 }
 
-/** "Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (10–16 Oct)" — the change is its own clause (`amazonChange`), toned on the board. */
+/**
+ * The level in its three parts, so the view keeps the window and the days read
+ * each on one line: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day",
+ * "9–15 Oct", and "3 of 7 days read" (null when every day was read).
+ */
+export function amazonLevelParts(l: AmazonLine): { lead: string; when: string; read: string | null } {
+  return {
+    lead: `${l.store}, Beauty top 100: ${l.floor ? "≥" : ""}${l.k.toFixed(1)} K-brand slots a day`,
+    when: daySpan(l.window),
+    read: l.days < SHELF_WINDOW_DAYS ? `${l.days} of ${SHELF_WINDOW_DAYS} days read` : null,
+  };
+}
+
+/** "Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (10–16 Oct)" · "… (9–15 Oct, 3 of 7 days read)" — the change is its own clause (`amazonChange`), toned on the board. */
 export function amazonLevel(l: AmazonLine): string {
-  return `${l.store}, Beauty top 100: ${l.floor ? "≥" : ""}${l.k.toFixed(1)} K-brand slots a day (${daySpan(l.window)})`;
+  const p = amazonLevelParts(l);
+  return `${p.lead} (${p.when}${p.read ? `, ${p.read}` : ""})`;
 }
 
 /** The change clause after the level: the figure ("+2.1", the Overview's form) and its words; null when left out. */

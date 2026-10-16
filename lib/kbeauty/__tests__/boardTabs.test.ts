@@ -97,9 +97,9 @@ describe("the Exports tab's views", () => {
     // Korea's share keeps the address and the place in the switch Share of imports had.
     expect(EXPORTS_VIEWS.map((v) => v.id)).toEqual(["monthly", "history", "import-share"]);
     // Before the long run's payload is read: no year claimed.
-    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run", "Korea's share"]);
-    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017", "Korea's share"]);
-    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002", "Korea's share"]);
+    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run", "Korea’s share"]);
+    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017", "Korea’s share"]);
+    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002", "Korea’s share"]);
     expect(LONG_RUN_FROM.slice(0, 4)).toBe("2002");
     expect(DEFAULT_EXPORTS_VIEW).toBe("monthly");
   });

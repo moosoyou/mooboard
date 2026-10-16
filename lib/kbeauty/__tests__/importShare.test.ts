@@ -918,12 +918,12 @@ describe("Korea's share — row A's long run, from the captured files", () => {
 
 describe("Korea's share — row B, the shares that fell, from the captured files", () => {
   it("Japan: the US, France and the UK, over 2015–2025 and over the latest 12 months", () => {
-    expect(jp.text.fellLabel).toBe("Shares that fell");
-    expect(jp.fell.map((f) => f.text)).toEqual([
+    expect(jp.text.fellLabel).toBe("Shares that fell most");
+    expect(jp.fell!.map((f) => f.text)).toEqual([
       "2015 to 2025: the US 19.8% → 7.9% (−11.9pp), France 33.3% → 23.7% (−9.6pp) and the UK 6.7% → 2.2% (−4.5pp).",
       "12 months to Aug 2026 against a year earlier: the US 8.3% → 6.7% (−1.6pp), France 23.9% → 23.1% (−0.8pp) and the UK 2.3% → 1.9% (−0.4pp).",
     ]);
-    expect(jp.fell.map((f) => [f.span, f.from, f.to])).toEqual([
+    expect(jp.fell!.map((f) => [f.span, f.from, f.to])).toEqual([
       ["long", "2015", "2025"],
       ["year", "12 months to Aug 2025", "12 months to Aug 2026"],
     ]);
@@ -933,24 +933,24 @@ describe("Korea's share — row B, the shares that fell, from the captured files
   });
 
   it("the EU-27: non-EU origins only — the US, Switzerland and the UK", () => {
-    expect(eu.text.fellLabel).toBe("Non-EU shares that fell");
-    expect(eu.fell.map((f) => f.text)).toEqual([
+    expect(eu.text.fellLabel).toBe("Non-EU shares that fell most");
+    expect(eu.fell!.map((f) => f.text)).toEqual([
       "2021 to 2025: the US 27.8% → 19.4% (−8.4pp), Switzerland 14.4% → 8.9% (−5.5pp) and the UK 15.8% → 13.9% (−1.9pp).",
       "12 months to Jul 2026 against a year earlier: the US 20.3% → 16.9% (−3.4pp), the UK 14.8% → 12.9% (−1.9pp) and Switzerland 9.1% → 7.8% (−1.3pp).",
     ]);
     expect(eu.text.fellReadsAs).toBe(fellReadsAs("imports from all other non-EU origins combined"));
     // No member, no special code and no aggregate is ever named: France and Italy are not in this count.
     const EU = marketDecl("EU27");
-    for (const f of eu.fell) for (const i of f.items) expect(EU.kind(i.code), i.code).toBe("origin");
-    expect(eu.fell.flatMap((f) => f.items.map((i) => i.name))).not.toEqual(expect.arrayContaining(["France"]));
+    for (const f of eu.fell!) for (const i of f.items) expect(EU.kind(i.code), i.code).toBe("origin");
+    expect(eu.fell!.flatMap((f) => f.items.map((i) => i.name))).not.toEqual(expect.arrayContaining(["France"]));
   });
 
   it("the US: China, Canada and France since 2010 — and a printed tie at the cut names both (Italy and China, −0.6)", () => {
-    expect(us.fell.map((f) => f.text)).toEqual([
+    expect(us.fell!.map((f) => f.text)).toEqual([
       "2010 to 2025: China 18.6% → 8.1% (−10.5pp), Canada 20.8% → 14.5% (−6.3pp) and France 18.0% → 13.7% (−4.3pp).",
       "12 months to Aug 2026 against a year earlier: France 14.7% → 12.3% (−2.4pp), Sweden 2.2% → 0.4% (−1.8pp), Italy 11.6% → 11.0% (−0.6pp) and China 8.6% → 8.0% (−0.6pp).",
     ]);
-    const cut = us.fell[1].items;
+    const cut = us.fell![1].items;
     expect(cut).toHaveLength(FELL_MAX + 1);
     expect(cut.slice(-2).map((i) => [i.name, i.pp])).toEqual([
       ["Italy", -0.6],
@@ -960,7 +960,7 @@ describe("Korea's share — row B, the shares that fell, from the captured files
 
   it("names who the figures say fell — computed over every origin, never assumed — and never Korea", () => {
     for (const m of [jp, eu, us]) {
-      for (const f of m.fell) {
+      for (const f of m.fell!) {
         expect(f.items.length).toBeGreaterThan(0);
         expect(f.items.map((i) => i.code)).not.toContain(marketDecl(m.reporter).korea);
         for (const i of f.items) {
@@ -971,7 +971,7 @@ describe("Korea's share — row B, the shares that fell, from the captured files
         expect([...f.items].sort((a, b) => a.pp - b.pp).map((i) => i.code)).toEqual(f.items.map((i) => i.code));
       }
       // Never a verdict on who lost to whom.
-      const words = [...m.fell.map((f) => f.text), m.text.fellReadsAs ?? ""].join(" ");
+      const words = [...m.fell!.map((f) => f.text), m.text.fellReadsAs ?? ""].join(" ");
       expect(words).not.toMatch(/took share|at the expense|displac|lost to|Korea gained|price|premium|demand|penetration/i);
     }
   });
@@ -979,17 +979,17 @@ describe("Korea's share — row B, the shares that fell, from the captured files
   it("the rules, on synthetic rows: never Korea or a special code, an origin gone reads 0.0%, no fall under 0.1pp", () => {
     // Korea and Japan's special code 702 both fall; neither is ever named — 702 counts in the total, never ranked or named.
     const special = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 40, "210": 20, "304": 20, "702": 20 } : { "103": 30, "210": 40, "304": 20, "702": 10 })))!;
-    expect(special.fell.flatMap((f) => f.items.map((i) => i.code))).toEqual([]);
+    expect(special.fell!.flatMap((f) => f.items.map((i) => i.code))).toEqual([]);
     // An origin with no row at the later end: its share is 0.0%.
     const gone = buildMarketView(JP, jpRows("2024-01", "2025-12", (p): Record<string, number> => (p < "2025-01" ? { "103": 50, "210": 30, "304": 20 } : { "103": 70, "210": 30 })))!;
-    expect(gone.fell[0].text).toBe("2024 to 2025: the US 20.0% → 0.0% (−20.0pp).");
+    expect(gone.fell![0].text).toBe("2024 to 2025: the US 20.0% → 0.0% (−20.0pp).");
     // A fall that prints 0.0 is not named; with no fall in either span, the row and its sentence are left out.
     const none = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 5000, "210": 3002, "304": 1998 } : { "103": 5000, "210": 3000, "304": 2000 })))!;
     expect(none.fell).toEqual([]);
     expect(none.text.fellReadsAs).toBeNull();
     // A fall of exactly 0.1pp, printed, is named.
     const tenth = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 500, "210": 301, "304": 199 } : { "103": 501, "210": 300, "304": 199 })))!;
-    expect(tenth.fell[0].text).toBe("2024 to 2025: France 30.1% → 30.0% (−0.1pp).");
+    expect(tenth.fell![0].text).toBe("2024 to 2025: France 30.1% → 30.0% (−0.1pp).");
   });
 
   it("cuts at three unless the fourth prints the same fall as the third", () => {
@@ -997,14 +997,14 @@ describe("Korea's share — row B, the shares that fell, from the captured files
     const base = { "103": 1000, "210": 1000, "304": 1000, "105": 1000, "113": 1000, "118": 1000 };
     // Falls of 3, 2, 1 and 1 points (of 6,000 → 6,000): the fourth ties with the third.
     const tie = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => at(p, base, { "103": 1420, "210": 820, "304": 880, "105": 940, "113": 940, "118": 1000 })))!;
-    expect(tie.fell[0].items.map((i) => [i.name, i.pp])).toEqual([
+    expect(tie.fell![0].items.map((i) => [i.name, i.pp])).toEqual([
       ["France", -3],
       ["US", -2],
       ["China", -1],
       ["Malaysia", -1],
     ]);
     const cut = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => at(p, base, { "103": 1426, "210": 820, "304": 880, "105": 940, "113": 946, "118": 988 })))!;
-    expect(cut.fell[0].items).toHaveLength(FELL_MAX);
+    expect(cut.fell![0].items).toHaveLength(FELL_MAX);
   });
 
   it("states the latest-year span only where Korea's change is shown — the same like-for-like gate", () => {
@@ -1015,8 +1015,8 @@ describe("Korea's share — row B, the shares that fell, from the captured files
     expect(v.latest.end).toBe("2026-06");
     expect(v.prior).toBeNull();
     expect(v.years.map((y) => y.label)).toEqual(["2023", "2024"]);
-    expect(v.fell.map((f) => [f.span, f.from, f.to])).toEqual([["long", "2023", "2024"]]);
-    expect(v.fell[0].text).toBe("2023 to 2024: France 50.0% → 25.0% (−25.0pp).");
+    expect(v.fell!.map((f) => [f.span, f.from, f.to])).toEqual([["long", "2023", "2024"]]);
+    expect(v.fell![0].text).toBe("2023 to 2024: France 50.0% → 25.0% (−25.0pp).");
     // Across HS 2028 the latest window has no year-earlier one, and its segment no two years: no row at all.
     const across = buildMarketView(JP, jpRows("2027-01", "2028-12", (p) => (p < "2028-01" ? { "103": 1, "210": 2 } : { "103": 2, "210": 1 })))!;
     expect(across.prior).toBeNull();

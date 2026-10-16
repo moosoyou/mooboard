@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { MarketEvent } from "@/lib/kbeauty/history";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
 import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
-import { AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLines, amazonTurnoverSentence } from "@/lib/kbeauty/importShelf";
-import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets, type ShelfMarketRead } from "@/lib/kbeauty/overview";
+import { blockRows, listSep, type ShelfRead } from "@/lib/kbeauty/importRows";
+import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
+import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets } from "@/lib/kbeauty/overview";
 import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
@@ -27,8 +27,8 @@ import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
  * One block per market, in a fixed order (Japan, the EU-27, then the US): no
  * total and no ranking across markets. Each block is row A (Korea's share: the
  * figure, rank, change and long run, beside the chart), then, below a
- * hairline, row B (the other origins' shares that fell, neutral) and row D
- * (On Amazon). Hue only for movement — the change in share
+ * hairline, row B (the other origins' shares that fell most, neutral) and row D
+ * (On Amazon), as importRows.blockRows decides them. Hue only for movement — the change in share
  * in green or red, grey when it prints 0.0, and the Amazon 30-day change in the
  * Overview's tones — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
@@ -60,9 +60,6 @@ export function ImportSharePanel() {
   );
 }
 
-/** The shelf read row D needs, as one state: still loading, failed (one line in each block), or read. */
-type ShelfRead = { state: "pending" } | { state: "failed" } | { state: "read"; markets: ShelfMarketRead[]; events: MarketEvent[] };
-
 function Board({ data }: { data: ImportPayload }) {
   // The Overview's node and read (the same cache entry): row D's Amazon lines.
   const history = useShelfHistory(SHELF_NODE);
@@ -78,8 +75,7 @@ function Board({ data }: { data: ImportPayload }) {
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
-          Korean-origin goods: made in Korea, not necessarily a Korean brand — Korean-made goods for foreign brands count; K-brands made abroad do not. The Amazon rows
-          count K-brands, wherever made.
+          Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
@@ -88,6 +84,8 @@ function Board({ data }: { data: ImportPayload }) {
           Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US. Not reconciled
           with Korea’s export figures, and never divided by them.
         </p>
+        {/* A failed load, not an empty fact: said once, here, for every block's On Amazon row; the import rows below still stand. */}
+        {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its On Amazon row.</p>}
       </header>
       {data.markets.length === 0 ? (
         <div className="max-w-[90ch] px-4 py-6">
@@ -168,44 +166,57 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
 }
 
 /**
- * Below a hairline: row B, the other origins' shares that fell (neutral — a
- * loss for another origin is neither good nor bad here), then row D, On
+ * Below a hairline: row B, the other origins' shares that fell most (neutral —
+ * a loss for another origin is neither good nor bad here), then row D, On
  * Amazon. A row with nothing complete to say is left out, and with neither
- * the hairline goes too.
+ * the hairline goes too (importRows.blockRows, which also leaves row B out on
+ * an answer cached before it). Each origin's fall, each window and each
+ * days-read count is kept on one line.
  */
 function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
-  const amazon = shelf.state === "read" ? amazonLines(m.reporter, shelf.markets, shelf.events) : [];
-  const failed = shelf.state === "failed";
-  if (!m.fell.length && !amazon.length && !failed) return null;
-  const turnover = amazonTurnoverSentence(amazon);
+  const rows = blockRows(m, shelf);
+  if (!rows) return null;
+  const { fell, amazon } = rows;
   return (
     <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3 [&>*]:max-w-[110ch]">
-      {m.fell.length > 0 && (
+      {fell && (
         <div>
-          <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{m.text.fellLabel}</p>
-          {m.fell.map((f) => (
-            <p key={f.span} className="mt-0.5 text-label leading-snug text-text-dim">
-              {f.text}
+          <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{fell.label}</p>
+          {fell.spans.map((f) => (
+            <p key={f.key} className="mt-0.5 text-label leading-snug text-text-dim">
+              {f.head}:{" "}
+              {f.items.map((item, i) => (
+                <span key={item}>
+                  {listSep(i, f.items.length)}
+                  <span className="whitespace-nowrap">{item}</span>
+                </span>
+              ))}
+              .
             </p>
           ))}
-          {m.text.fellReadsAs && (
+          {fell.readsAs && (
             <p className="mt-1 text-label leading-snug text-text-dim">
               <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Reads as</b>
-              {m.text.fellReadsAs}
+              {fell.readsAs}
             </p>
           )}
         </div>
       )}
-      {(amazon.length > 0 || failed) && (
+      {amazon && (
         <div>
           <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{AMAZON_ROW_LABEL}</p>
-          {/* A failed load, not an empty fact: the import rows above still stand. */}
-          {failed && <p className="mt-0.5 text-label leading-snug text-text-dim">Amazon reads could not be loaded.</p>}
-          {amazon.map((l) => {
+          {amazon.lines.map((l) => {
+            const level = amazonLevelParts(l);
             const c = amazonChange(l);
             return (
               <p key={l.market} className="mt-0.5 text-label leading-snug text-text-dim">
-                {amazonLevel(l)}
+                {level.lead} (<span className="whitespace-nowrap">{level.when}</span>
+                {level.read && (
+                  <>
+                    , <span className="whitespace-nowrap">{level.read}</span>
+                  </>
+                )}
+                )
                 {c && (
                   <>
                     {" · "}
@@ -217,9 +228,9 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
               </p>
             );
           })}
-          {turnover && (
+          {amazon.turnover && (
             <p className="mt-1 text-label leading-snug text-text-dim">
-              <TurnoverTerm text={turnover} />
+              <TurnoverTerm text={amazon.turnover} />
             </p>
           )}
         </div>
@@ -415,15 +426,15 @@ function Method() {
             run; the chart’s readout gives each year’s change on the year before, in pp of the printed shares.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Shares that fell</b> The other origins whose printed share fell most, over the long run’s two years and over the
+            <b className="font-medium text-text-dim">Shares that fell most</b> The other origins whose printed share fell most, over the long run’s two years and over the
             latest 12 months against the same months a year earlier (shown only where Korea’s change is): up to {FELL_MAX}, more only where a printed tie falls at the
             cut, and no fall under {FELL_MIN_PP.toFixed(1)}pp. EU members are never in the EU-27’s count.
           </p>
           <p>
             <b className="font-medium text-text-dim">Amazon</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
             Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read in the{" "}
-            {SHELF_WINDOW_DAYS} days to the store’s newest read day (a floor, ≥, while some slots carry no title), and its change on the {SHELF_WINDOW_DAYS} days ending{" "}
-            {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not sales.
+            {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥, while some slots carry no title), and its change on the{" "}
+            {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not sales.
           </p>
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in
