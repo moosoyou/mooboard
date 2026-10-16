@@ -467,6 +467,18 @@ describe("shares, mix shift and the grid", () => {
     expect(mix.map((m) => m.key)).not.toContain("WORLD");
   });
 
+  it("leaves out a destination the payload does not carry — a cached response from before it was added — instead of throwing", () => {
+    // The Australia release: a response cached before it, without series.AU, met page code that lists AU.
+    const { AU: _au, ...series } = cube.series;
+    const older = { ...cube, series: series as typeof cube.series };
+    const mix = mixShift(older, payload.periods);
+    expect(mix.map((m) => m.key)).toEqual(mixShift(cube, payload.periods).map((m) => m.key).filter((k) => k !== "AU"));
+    for (const m of mix) expect(m.share).toEqual(mixShift(cube, payload.periods).find((x) => x.key === m.key)!.share);
+    // No World, no shares at all.
+    const { WORLD: _w, ...noWorld } = cube.series;
+    expect(mixShift({ ...cube, series: noWorld as typeof cube.series }, payload.periods)).toEqual([]);
+  });
+
   it("builds destination × bucket cells with value and YoY together", () => {
     const w = gridWindow(cube.series.WORLD.total!, payload.periods, "monthly")!;
     expect(w.label).toBe("Aug 2026");

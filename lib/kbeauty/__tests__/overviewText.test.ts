@@ -584,8 +584,10 @@ describe("what changed since you last looked", () => {
       delete before.method;
       const lines = companiesChangeLines(FULL, { companies: before });
       expect(lines).toHaveLength(1);
-      expect(lines[0].text).toMatch(
-        /^Method \(from 7 Oct 2026\): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix — 3Q26 · Jul–Aug 2026 \(2 of 3 months\): APR Corp [+−]\d+\.\d% → [+−]\d+\.\d%, /,
+      // The method alone: APR's, d'Alba's, VT's and Amorepacific's compared lines name Australia, a destination since 16 Oct, so
+      // their old-rule figures are not ones any reader saw (the figures, on the day's own destinations: quarterNotYetFiled.test).
+      expect(lines[0].text).toBe(
+        "Method (from 7 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix.",
       );
       // The snapshot this visit stores carries the key: the next visit has no such line.
       expect(full.method).toBe("2026-10-07");

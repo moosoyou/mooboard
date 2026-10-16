@@ -1474,13 +1474,18 @@ export function shareAt(dest: CellSeries, world: CellSeries, end: number, len = 
  * by default, so one lumpy month does not read as a shift. The US-China
  * crossover is the story this exists to show; stacked areas would need a hue
  * per destination, which this board does not spend.
+ *
+ * Only the destinations the cube carries: a payload built before a
+ * destination was added (a cached response meeting newer page code) has no
+ * series for it, and that destination is left out rather than read — as
+ * `gridAt` does.
  */
 export function mixShift(cube: BasisCube, periods: Period[], bucket: BucketOrTotal = "total", len = 12): { key: SeriesKey; share: (number | null)[] }[] {
-  const world = cube.series.WORLD[bucket];
+  const world = cube.series.WORLD?.[bucket];
   if (!world) return [];
-  return SERIES_ORDER.filter((k) => k !== "WORLD").map((key) => {
-    const s = cube.series[key][bucket]!;
-    return { key, share: periods.map((_, i) => shareAt(s, world, i, len).share) };
+  return SERIES_ORDER.filter((k) => k !== "WORLD").flatMap((key) => {
+    const s = cube.series[key]?.[bucket];
+    return s ? [{ key, share: periods.map((_, i) => shareAt(s, world, i, len).share) }] : [];
   });
 }
 

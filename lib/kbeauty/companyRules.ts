@@ -49,13 +49,15 @@ export const WEAK_LINK_RULE =
 export const QUARTER_METHOD_FROM = "2026-10-07";
 
 /**
- * The quarter the board month was in on QUARTER_METHOD_FROM ("2026-Q3": Aug
- * or Sep 2026). The one-time "What changed" line states before → after
- * figures only while the board month is still in it; after that the old
- * rule's figure would be one no reader ever saw, so the line states the
- * method alone (overviewText.ts `quarterMethodLine`).
+ * The board month on QUARTER_METHOD_FROM ("2026-08"), and its quarter
+ * ("2026-Q3"). The one-time "What changed" line states before → after
+ * figures only while the board month is still that month: the old rule was
+ * retired with Aug on the board, so its reading of any later month (Jul–Sep,
+ * once Sep is read) is one no reader ever saw, and the line states the method
+ * alone (overviewText.ts `quarterMethodLine`).
  */
-export const QUARTER_METHOD_QUARTER = quarterKey(expectedLatest(new Date(`${QUARTER_METHOD_FROM}T12:00:00+09:00`)));
+export const QUARTER_METHOD_MONTH = expectedLatest(new Date(`${QUARTER_METHOD_FROM}T12:00:00+09:00`));
+export const QUARTER_METHOD_QUARTER = quarterKey(QUARTER_METHOD_MONTH);
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-10-13" → "13 Oct 2026". */
