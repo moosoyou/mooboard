@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildTradePayload, compare, countrySeries, lastShown, windowSum, type CellSeries } from "../trade";
 import { YTD_ADDED_MOST, contributionPp, countryTable, cumulativeLines, sumSeries, ytdAddedMost, ytdTable, type YtdRow, type YtdTable } from "../tradeCountries";
 import { periodRange } from "../tradePeriods";
 import { COUNTRY_CUBE_PARTNERS, COUNTRY_MARKETS, COUNTRY_TABLE_PARTNERS, EXTRA_PARTNERS, NAMED_PARTNERS, READ_PARTNERS, REGIONS, WORLD, extraPartnersText } from "../tradeRegions";
 import { syntheticRuns, syntheticTradeCells } from "../fixtures/tradeSynthetic";
+import { ABOUT_THE_DATA } from "../aboutData";
 
 const THROUGH = "2026-09";
 const NOW = new Date("2026-10-16T00:00:00Z");
@@ -24,21 +27,63 @@ describe("the extra partners", () => {
     expect(without.bases.all.series.ROW).toEqual(payload.bases.all.series.ROW);
     expect(without.bases.all.series.WORLD).toEqual(payload.bases.all.series.WORLD);
   });
+
+  it("no longer hold Australia: a destination of its own after the UK, held fixed over all history, still read and still in the Oceania group", () => {
+    expect(REGIONS.map((r) => r.key)).toEqual(["US", "CN", "JP", "HK", "TW", "ASEAN", "EU27", "UK", "AU", "ME", "RUCA"]);
+    const au = REGIONS.find((r) => r.key === "AU")!;
+    expect(au.members).toEqual([{ iso2: "AU", name: "Australia" }]);
+    expect(au.members.every((m) => !m.since && !m.until)).toBe(true);
+    expect(EXTRA_PARTNERS.map((m) => m.iso2)).not.toContain("AU");
+    expect(READ_PARTNERS.filter((p) => p === "AU")).toHaveLength(1);
+    expect(COUNTRY_MARKETS.find((m) => m.key === "apac")!.groups.find((g) => g.key === "OC")!.members).toEqual(["AU", "NZ"]);
+    // Rest of world leaves Australia out in every month: dropping its cells leaves Rest of world unread, never larger.
+    const noAu = buildTradePayload({ cells: cells.filter((c) => c.partner !== "AU"), runs: syntheticRuns(THROUGH), now: NOW, keyConfigured: true, source: "banked" });
+    expect(noAu.status.latestBanked).toBeNull();
+  });
+});
+
+describe("the extras, named where the board says which countries inside Rest of world are plotted", () => {
+  it("lists every extra partner, in declared order, from EXTRA_PARTNERS — Australia no longer among them", () => {
+    expect(extraPartnersText()).toBe("Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are");
+    const names = EXTRA_PARTNERS.map((m) => m.name);
+    expect(extraPartnersText()).toBe(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`);
+  });
+
+  it("the market map's note names them, and no longer says no country in Rest of world is plotted", () => {
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsMarketMap.tsx"), "utf8");
+    expect(src).toContain("{INSIDE_ROW}");
+    expect(src).toContain("Of the countries inside Rest of world, only ${extras} read one by one, so no other is plotted.");
+    // The Reference's market-map line names the same countries, from the same list, in the same words.
+    const customs = ABOUT_THE_DATA.find((x) => x.id === "customs")!;
+    expect(customs.leavesOut.find((l) => l.startsWith("The market map leaves off"))).toMatch(
+      /; of the countries inside Rest of world, only Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are read one by one, so no other is on it\.$/,
+    );
+    // By country's notes use the same verb.
+    for (const m of COUNTRY_MARKETS) expect(m.note ?? "").not.toMatch(/country by country/);
+    expect(src).not.toMatch(/counted only in its total, so they are not plotted one by one/);
+    // The market map plots the cube: every extra partner is in it.
+    for (const m of EXTRA_PARTNERS) expect(COUNTRY_CUBE_PARTNERS).toContain(m.iso2);
+  });
 });
 
 describe("the extras, named where the board says which countries inside Rest of world are read", () => {
   it("lists every extra partner, in declared order, from EXTRA_PARTNERS", () => {
-    // Today: "Switzerland, Norway, Türkiye, Australia, New Zealand, India and Mongolia are".
+    // Today: "Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are" (Australia is a destination of its own).
     expect(extraPartnersText()).toMatch(/^Switzerland, Norway, Türkiye, .+ and Mongolia are$/);
     const names = EXTRA_PARTNERS.map((m) => m.name);
     expect(extraPartnersText()).toBe(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`);
   });
 
-  it("the By country notes say the extras are read for By country and the market map, nothing else", () => {
+  it("the By country notes say the extras are read one by one but are not destinations, so wherever destinations are shown they are inside Rest of world", () => {
     const notes = COUNTRY_MARKETS.map((m) => m.note ?? "").join(" ");
     for (const m of EXTRA_PARTNERS) expect(notes).toContain(m.name);
     expect(notes).not.toMatch(/for this table only/);
-    for (const m of COUNTRY_MARKETS) expect(m.note).toMatch(/are read for By country and the market map only, and stay inside Rest of world everywhere else\./);
+    // Not "for By country and the market map only": the Overview's lines drawn from By country read them too.
+    expect(notes).not.toMatch(/for By country and the market map only/);
+    for (const m of COUNTRY_MARKETS) expect(m.note).toMatch(/are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world\./);
+    // "Every destination view" is not a term the board defines.
+    expect(notes).not.toMatch(/every destination view/);
+    expect(APAC.note).toContain("Australia is a destination of its own.");
   });
 });
 

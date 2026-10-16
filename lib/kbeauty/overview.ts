@@ -10,7 +10,7 @@ import { brandMovements, poolablePair, shelfLede, type BrandMovement, type Shelf
 import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
 import { deltaOf, exportsLede, headlineMarks, type HeadlineMarks, type Lede, type Why } from "./tradeView";
-import { breadthAt, contributionMarks, contributions, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions } from "./tradeBreadth";
+import { BLOCK_SLOTS_KEY, breadthAt, contributionMarks, contributions, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions } from "./tradeBreadth";
 import { MARK_SPLIT, entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
 import { recordMarks, recordsLine, type TradeRecords } from "./tradeRecords";
 import { dayMonthLabel, type Period } from "./tradePeriods";
@@ -984,15 +984,18 @@ export interface OverviewSnapshot {
    * many slots were unread (so a change of denominator can say whether unread
    * blocs moved it). Optional: records stored before it existed still parse
    * (VISIT_KEY stays v1) and simply have no breadth to compare.
+   * `k`: the slots the count was over (BLOCK_SLOTS_KEY). A record stored
+   * before it (before Australia joined the destinations) has none,
+   * so its count, over other slots, is never compared with today's.
    */
-  breadth?: { period: Period; n: number; m: number; u?: number };
+  breadth?: { period: Period; n: number; m: number; u?: number; k?: string };
 }
 
 /** A stored breadth snapshot, or null for anything that is not one (absent, an older record, corrupt). */
-export function snapBreadth(s: OverviewSnapshot | null | undefined): Required<Pick<NonNullable<OverviewSnapshot["breadth"]>, "period" | "n" | "m">> & { u?: number } | null {
+export function snapBreadth(s: OverviewSnapshot | null | undefined): Required<Pick<NonNullable<OverviewSnapshot["breadth"]>, "period" | "n" | "m">> & { u?: number; k?: string } | null {
   const b = s?.breadth;
   if (!b || typeof b.period !== "string" || !Number.isInteger(b.n) || !Number.isInteger(b.m)) return null;
-  return { period: b.period, n: b.n, m: b.m, ...(Number.isInteger(b.u) ? { u: b.u } : {}) };
+  return { period: b.period, n: b.n, m: b.m, ...(Number.isInteger(b.u) ? { u: b.u } : {}), ...(typeof b.k === "string" ? { k: b.k } : {}) };
 }
 
 export type SinceKind = "last_visit" | "default" | "no_storage";
@@ -1078,7 +1081,7 @@ export function snapshotOf(parts: { demand?: DemandRead | null; companies?: Comp
   if (parts.demand) out.exports = { latest: parts.demand.lede.period, withheld: [] };
   const b = parts.demand?.breadth;
   // Only a complete reading is remembered, so a change is only ever read between two complete readings.
-  if (b && hasBreadthReading(b)) out.breadth = { period: b.period, n: b.up, m: b.of, u: 0 };
+  if (b && hasBreadthReading(b)) out.breadth = { period: b.period, n: b.up, m: b.of, u: 0, k: BLOCK_SLOTS_KEY };
   if (parts.companies) {
     const r = companiesRead(parts.companies);
     out.companies = {

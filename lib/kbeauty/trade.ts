@@ -136,8 +136,38 @@ export function releaseLabel(release: Period): string {
 /** How Korea Customs releases and the board keeps its figures — the Method's source paragraph and the Reference's cadence. */
 export const RELEASE_CADENCE = `Korea Customs releases each month around the 15th of the next, and each release can update earlier months; the board re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release, shows the latest figure and stores each earlier one.`;
 
-/** Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD). */
-export const EARLIEST_HELD_NOTE = `For months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first.`;
+/**
+ * Destinations named after the initial load (tradeRegions `firstRead`):
+ * every month of each was first read on one day, from one later release —
+ * Australia, 15 Oct 2026, the mid-Oct 2026 release.
+ */
+const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Region["firstRead"]> } => r.firstRead != null);
+
+/** "A", "A and B", "A, B and C". */
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/**
+ * Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD,
+ * and a late-read destination's own), in one sentence: the exception sits in
+ * it, so the rule is never stated wider than it holds. The day a late-read
+ * destination was read is HISTORY_READ_TEXT's (tradeLongRun), which the long
+ * run's Method sets right before this.
+ *
+ * "The named destinations", not "the destinations": Rest of world (World
+ * minus them) is one of the destinations the face counts, and its earliest
+ * figure for those months is no single release's (REVISION_SCOPE). A
+ * late-read destination is set apart in the first clause ("other than
+ * Australia's"), as its own clause then says.
+ *
+ * Scoped to World and the destinations, the only series that carry an R: the
+ * countries read one by one for By country and the market map alone
+ * (tradeRegions EXTRA_PARTNERS — Switzerland, Norway, Türkiye, New Zealand,
+ * India, Mongolia) were first read by the 15 Oct 2026 backfills, from the
+ * mid-Oct 2026 release, and carry no R (the country cube holds values only).
+ */
+export const EARLIEST_HELD_NOTE = `For World's and the named destinations' months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}${LATE_READ.length ? `, other than ${andList(LATE_READ.map((r) => `${r.label}'s`))}` : ""}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first${LATE_READ.map(
+  (r) => `; for ${r.label}'s months before ${monthLabel(addMonths(r.firstRead.release, -1))}, it is the ${releaseLabel(r.firstRead.release)} release, the first the board read of ${r.label}`,
+).join("")}.`;
 
 const pctText = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 
@@ -159,7 +189,25 @@ export const REVISION_RULE = `A revision of ${pctText(REVISION_FLAG)} or less, o
  * prove (tradeCycle.ts, NOT DETECTABLE).
  */
 export const REVISION_SCOPE =
-  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none.";
+  "R is set on monthly charts in US dollars only — not on a quarter or a year, each a sum of its months, and not in $ per kg. Rest of world and the blocs, each a sum of separately read destinations, carry an R only as of the last release cycle whose monthly runs all finished with no failed re-read, and none before such a cycle is on record; while a newer cycle is part-read, a month it has already changed carries none." +
+  // Rest of world is World minus the named destinations, each at its earliest
+  // figure: a late-read destination's earliest figure is its first release's,
+  // later than World's for the months before it, so their difference is no
+  // release's figure and Rest of world has none to be revised from
+  // (`restOfWorldSeries`, `lateReadApart`): every month before the one that
+  // release printed first.
+  // World's earliest figure for a month before EARLIEST_RELEASE_HELD's is that
+  // release, and for a later month its own first release: over the months
+  // named here (to the one before `data`, which the release in month `data`
+  // printed first) that is one release or a run of them, named either way.
+  LATE_READ.map((r) => {
+    const data = addMonths(r.firstRead.release, -1);
+    const worlds =
+      data > EARLIEST_RELEASE_HELD
+        ? `the ${releaseLabel(EARLIEST_RELEASE_HELD)} to ${releaseLabel(data)} releases`
+        : `the ${releaseLabel(EARLIEST_RELEASE_HELD)} release`;
+    return ` Rest of world carries no R for any month to ${monthLabel(addMonths(data, -1))}: for those months ${r.label}'s earliest figure is from the ${releaseLabel(r.firstRead.release)} release, World's and the other destinations' from ${worlds}, so Rest of world's earliest figure (World's minus the destinations') comes from no single release.`;
+  }).join("");
 
 /**
  * Inside ±1% a YoY is "flat" — grey, not green or red: a rate that small is
@@ -269,6 +317,12 @@ export interface CellSeries {
    * unit-value guard (UNWEIGHED_MAX); value and kg are unchanged by it.
    */
   unweighed?: Record<number, number>;
+  /**
+   * A late-read destination's first release (tradeRegions `firstRead.release`):
+   * the earliest figure held for each of its months is from that release or a
+   * later one, so its R mark names no earlier release (`releaseHeld`).
+   */
+  heldFrom?: Period;
 }
 
 export type BucketOrTotal = BucketKey | "total";
@@ -506,6 +560,12 @@ export function destinationSeries(
  * the 53 banked partners, country-level weightless value in the 3- and
  * 12-month windows to Aug 2026 was at most 0.00002% of World's in each of the
  * three unit-value buckets.
+ *
+ * ITS EARLIEST FIGURE IS LEFT OUT WHERE THE RELEASES DIFFER (`lateReadApart`):
+ * a destination read late holds its months from its first release on, World
+ * and the others from earlier ones, so World's earliest figure minus theirs is
+ * no release's figure, and a revision measured from it would hold the late
+ * destination's own. Those months carry no `first`, so no R (REVISION_SCOPE).
  */
 export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[], regions: Region[] = REGIONS): CellSeries {
   const s: CellSeries = { ...emptySeries(periods.length), ...seriesMeta(codes, regions.flatMap(compositionChanges)) };
@@ -528,7 +588,7 @@ export function restOfWorldSeries(idx: Index, periods: Period[], codes: string[]
     s.value[i] = Math.max(0, Math.round(v));
     s.kg[i] = Math.max(0, Math.round(k));
     const f = world.first - named.first;
-    if (Math.abs(f - v) > 0.5) setSparse(s, "first", i, Math.round(f));
+    if (Math.abs(f - v) > 0.5 && !lateReadApart(p, regions)) setSparse(s, "first", i, Math.round(f));
     const u = Math.min(s.value[i]!, world.unweighed + named.unweighed);
     if (u > 0.5) setSparse(s, "unweighed", i, Math.round(u));
   });
@@ -556,7 +616,8 @@ const median = (xs: number[]) => {
  * to Canada, inside Rest of world. Rest of world under those lines: $…mn at
  * $…/kg and $…mn at $…/kg, against $…–…/kg and $…–…/kg in the 11 months
  * before." The figures are the stored cells' at each read, so a restatement
- * moves them (tradeEntries.test pins the words on a fixture).
+ * moves them, as does a destination named out of Rest of world (Australia,
+ * from its firstRead.named day); tradeEntries.test pins the words on a fixture.
  *
  * Each line is read as Rest of world reads it (World less every named
  * destination), that month and in each of the ENTRY_PRIOR_MONTHS before; a
@@ -597,7 +658,14 @@ function seriesFor(idx: Index, periods: Period[], key: SeriesKey, codes: string[
   if (key === "ROW") return restOfWorldSeries(idx, periods, codes);
   if (key === "WORLD") return destinationSeries(idx, periods, codes, () => [WORLD]);
   const region = REGIONS.find((r) => r.key === key)!;
-  return destinationSeries(idx, periods, codes, (p) => membersAt(region, p), compositionChanges(region));
+  return withHeldFrom(destinationSeries(idx, periods, codes, (p) => membersAt(region, p), compositionChanges(region)), region.members.map((m) => m.iso2));
+}
+
+/** `s` with `heldFrom` set when any of `iso2s` is a late-read destination's (its R mark then names that release, never an earlier one). */
+function withHeldFrom(s: CellSeries, iso2s: string[]): CellSeries {
+  const floor = lateReadFloor(iso2s);
+  if (floor) s.heldFrom = floor;
+  return s;
 }
 
 const SERIES_ORDER: SeriesKey[] = ["WORLD", ...REGIONS.map((r) => r.key), "ROW"];
@@ -673,7 +741,7 @@ function deviceCube(idx: Index, periods: Period[], m: SettleMode = { mode: "late
   const series = {} as Record<SeriesKey, CellSeries>;
   for (const key of SERIES_ORDER) series[key] = settle(seriesFor(idx, periods, key, codes), periods, key, codes, m);
   const partners: Record<string, CellSeries> = {};
-  for (const iso2 of NAMED_PARTNERS) partners[iso2] = destinationSeries(idx, periods, codes, () => [iso2]);
+  for (const iso2 of NAMED_PARTNERS) partners[iso2] = withHeldFrom(destinationSeries(idx, periods, codes, () => [iso2]), [iso2]);
   return { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, series, partners };
 }
 
@@ -712,11 +780,11 @@ function countryCube(idx: Index, periods: Period[]): CountryCube {
  * month means the newest month on the axis is always read in full; a hole in
  * an older month stays a plain gap.
  */
-export function boardMonth(idx: Index): Period | null {
+export function boardMonth(idx: Index, regions: Region[] = REGIONS): Period | null {
   const months = [...(idx.get(WORLD)?.keys() ?? [])].sort().reverse();
   const codes = [...COSMETICS_CODES, DEVICE_LINE.hs10];
   for (const p of months) {
-    const members = [WORLD, ...namedPartnersAt(p)];
+    const members = [WORLD, ...namedPartnersAt(p, regions)];
     const sum = sumMembers(idx, members, codes, p);
     if (sum && sum.read === sum.of) return p;
   }
@@ -1023,14 +1091,37 @@ export interface Revision {
   firstYoY: number | null;
   /** The month's YoY on `latest`, the one drawn; null where no YoY is shown. */
   latestYoY: number | null;
-  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release): the month's own first release only from Aug 2026 (releaseHeld). */
+  /** The release that printed `first` ("2026-09" = Korea Customs' mid-Sep 2026 release): the month's own first release only from Aug 2026, or from a late-read destination's first release (releaseHeld). */
   release: Period;
 }
 
-/** The release whose figure is the earliest the store holds for `period`: its own first release (the month after), or the release the initial load read. */
-export function releaseHeld(period: Period): Period {
+/**
+ * The release whose figure is the earliest the store holds for `period`: its
+ * own first release (the month after), or the release the initial load read —
+ * or, for a destination read later (`heldFrom`, its `firstRead.release`), that
+ * release, whichever is latest.
+ */
+export function releaseHeld(period: Period, heldFrom?: Period): Period {
   const own = addMonths(period, 1);
-  return own > EARLIEST_RELEASE_HELD ? own : EARLIEST_RELEASE_HELD;
+  const floor = heldFrom && heldFrom > EARLIEST_RELEASE_HELD ? heldFrom : EARLIEST_RELEASE_HELD;
+  return own > floor ? own : floor;
+}
+
+/**
+ * Whether month `period` of Rest of world subtracts a destination whose
+ * earliest figure for it is from a later release than World's (`regions`, the
+ * ones subtracted, with a `firstRead.release` after `releaseHeld(period)`).
+ */
+function lateReadApart(period: Period, regions: Region[]): boolean {
+  const held = releaseHeld(period);
+  return regions.some((r) => r.firstRead != null && r.firstRead.release > held);
+}
+
+/** The latest `firstRead.release` among the regions that count `iso2s` (undefined when none was read late). */
+function lateReadFloor(iso2s: string[]): Period | undefined {
+  let floor: Period | undefined;
+  for (const r of LATE_READ) if (r.members.some((m) => iso2s.includes(m.iso2)) && (!floor || r.firstRead.release > floor)) floor = r.firstRead.release;
+  return floor;
 }
 
 /** Whether month `i` of a sum is part-read — moved by a cycle not yet complete, or not readable (CellSeries.settled). */
@@ -1079,7 +1170,7 @@ export function revisionAt(s: CellSeries, periods: Period[], i: number): Revisio
   const material = (pct == null || overRevisionBar(pct)) && Math.abs(delta) >= REVISION_MIN_USD;
   const flipped = firstYoY != null && latestYoY != null && movementOf(firstYoY) !== movementOf(latestYoY);
   if (!material && !flipped) return null;
-  return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i]) };
+  return { first, latest, delta, pct, firstYoY, latestYoY, release: releaseHeld(periods[i], s.heldFrom) };
 }
 
 /**

@@ -74,9 +74,9 @@ describe("direction classes — the fold's ±1% band", () => {
     expect(cls.CN).toBe("flat");
     expect(cls.TW).toBe("down");
     expect(b.slots.map((s) => s.key)).toEqual(BLOCK_SLOTS);
-    expect(BLOCK_SLOTS).toHaveLength(11);
-    expect(b.of).toBe(11);
-    expect(b.up).toBe(8); // JP + the seven at +10%
+    expect(BLOCK_SLOTS).toHaveLength(12);
+    expect(b.of).toBe(12);
+    expect(b.up).toBe(9); // JP + the eight at +10%
     expect(b.down).toBe(1);
     expect(b.flat).toBe(2);
     expect(b.state).toBe("ok");
@@ -96,7 +96,7 @@ describe("withheld slots leave the denominator and are named — never counted a
     expect(me.missing).toEqual([9, 10]);
     expect(b.unread).toEqual(["ME"]);
     expect(b.down).toBe(0);
-    expect(b.of).toBe(10);
+    expect(b.of).toBe(11);
   });
 
   it("a small base is named and out of the denominator", () => {
@@ -104,27 +104,27 @@ describe("withheld slots leave the denominator and are named — never counted a
     const b = breadthAt(handCube({}, { RUCA: tiny }), PERIODS, END);
     expect(b.slots.find((s) => s.key === "RUCA")!.cls).toBe("small_base");
     expect(b.smallBase).toEqual(["RUCA"]);
-    expect(b.of).toBe(10);
-    expect(b.readable).toBe(11);
+    expect(b.of).toBe(11);
+    expect(b.readable).toBe(12);
   });
 
   it("a definition break reads 'not comparable' (break), out of the denominator", () => {
     const b = breadthAt(handCube({}, { HK: (s) => ({ ...s, breaks: ["2026-02"] }) }), PERIODS, END);
     expect(b.slots.find((s) => s.key === "HK")!.cls).toBe("break");
     expect(b.broken).toEqual(["HK"]);
-    expect(b.of).toBe(10);
+    expect(b.of).toBe(11);
   });
 
   it("Russia & Central Asia and Israel not read inside the window: ME, RUCA and Rest of world out — and the month has no reading", () => {
     // Older months (Jun–Jul) inside the 3-month window to the board month (Aug, read in full).
     const skip = (partner: string, hs10: string, period: Period) =>
       period >= "2026-06" && period <= "2026-07" && (partner === "RU" || (partner === "IL" && hs10.startsWith("3305")));
-    const { cube, periods, end } = foldCube({ US: 1.4, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ME: 1.2, RUCA: 1.2, ROW: 1.3 }, skip);
+    const { cube, periods, end } = foldCube({ US: 1.4, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, AU: 1.6, ME: 1.2, RUCA: 1.2, ROW: 1.3 }, skip);
     expect(periods[end]).toBe("2026-08");
     const b = breadthAt(cube, periods, end);
     expect(b.unread).toEqual(["ME", "RUCA", "ROW"]);
-    expect(b.of).toBe(8);
-    expect(b.up).toBe(7);
+    expect(b.of).toBe(9);
+    expect(b.up).toBe(8);
     expect(b.down).toBe(1);
     expect(b.slots.find((s) => s.key === "TW")!.pct).toBeCloseTo(-0.07, 10);
     // A count over an incomplete set is not a reading: a gap in the chart, no sentence.
@@ -132,11 +132,11 @@ describe("withheld slots leave the denominator and are named — never counted a
     expect(latestBreadth([b])).toBeNull();
   });
 
-  it("with only Russia not read, Rest of world goes with it: 'of 9', and no reading", () => {
+  it("with only Russia not read, Rest of world goes with it: 'of 10', and no reading", () => {
     const { cube, periods, end } = foldCube({ US: 1.4 }, (partner, _hs, period) => partner === "RU" && period === "2026-07");
     const b = breadthAt(cube, periods, end);
     expect(b.unread).toEqual(["RUCA", "ROW"]);
-    expect(b.of).toBe(9);
+    expect(b.of).toBe(10);
     expect(hasBreadthReading(b)).toBe(false);
   });
 
@@ -150,7 +150,7 @@ describe("withheld slots leave the denominator and are named — never counted a
 
   it(`a thin month: fewer than ${MIN_READABLE_SLOTS} readable slots`, () => {
     const unread = (s: CellSeries): CellSeries => ({ ...s, value: s.value.map((v, i) => (i >= END - 2 ? null : v)), missing: { [END]: [0, 1] } });
-    const over = Object.fromEntries(["CN", "JP", "HK", "TW", "ASEAN", "EU27"].map((k) => [k, unread])) as Partial<Record<SeriesKey, (s: CellSeries) => CellSeries>>;
+    const over = Object.fromEntries(["CN", "JP", "HK", "TW", "ASEAN", "EU27", "UK"].map((k) => [k, unread])) as Partial<Record<SeriesKey, (s: CellSeries) => CellSeries>>;
     const b = breadthAt(handCube({}, over), PERIODS, END);
     expect(b.readable).toBe(5);
     expect(b.thin).toBe(true);
@@ -390,7 +390,7 @@ describe("volume and unit value — kilograms × dollars per kilogram, inside on
 });
 
 describe("slots follow the declared regions", () => {
-  it("are the ten blocs in tradeRegions order, then Rest of world", () => {
+  it("are the eleven blocs in tradeRegions order, then Rest of world", () => {
     expect(BLOCK_SLOTS).toEqual([...REGIONS.map((r) => r.key), "ROW"]);
   });
 });

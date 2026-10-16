@@ -167,7 +167,7 @@ export function breadthLimit(): string {
 
 /**
  * The count, in the words the Exports sentence and the Overview's Exports
- * line share: "rose in 10 of 11 destinations compared". "Compared" is the
+ * line share: "rose in 10 of 12 destinations compared". "Compared" is the
  * honest denominator — a bloc left out by rule (a small base, a definition
  * change) is not in it.
  */

@@ -33,9 +33,10 @@ import {
   type TradeStatus,
 } from "./trade";
 import { calendarShift, type CalendarShift } from "./tradeCalendar";
+import { CYCLE_REREAD_MONTHS } from "./tradeCycle";
 import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { addMonths, monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
-import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
+import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type Region, type RegionKey, type SeriesKey } from "./tradeRegions";
 import { TRADE_NOTES, markText, type EntryMark, type TradeNote } from "./tradeNotes";
 import { crossover } from "./tradeView";
 import type { TradeCell, TradeRunRow } from "./tradeTypes";
@@ -129,18 +130,51 @@ export interface LongRunPayload {
  * What the history fill read — LONG_RUN_FROM to the month before
  * CUSTOMS_BANK_FROM, Jan 2002 to Aug 2016 — and the KST days it read them:
  * every such figure in the store was first stored on 6–9 Oct 2026 (its
- * first_seen). Korea Customs released nothing between its mid-Sep 2026
- * release and the 15 Oct one, so what it served on those days was that
- * release — EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read:
- * one release is the earliest figure held for every month before Aug 2026.
- * The monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS
- * (tradeCycle.ts), so those months stay as Korea Customs served them then —
- * what the view's Method and the Reference say, in HISTORY_READ_TEXT.
+ * first_seen), except Australia's, read with the rest of its history on
+ * 15 Oct 2026, before it became a destination (its Region `firstRead`).
+ * Korea Customs released nothing between its mid-Sep 2026 release and the
+ * 15 Oct one, so what it served on those days was that release —
+ * EARLIEST_RELEASE_HELD, the one the initial load of 1–5 Oct read: one
+ * release is the earliest figure held for every month before Aug 2026. The
+ * monthly cycle re-reads only the latest CYCLE_REREAD_MONTHS (tradeCycle.ts),
+ * so those months stay as Korea Customs served them then — what the view's
+ * Method and the Reference say, in HISTORY_READ_TEXT.
  */
 export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FROM, -1), on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD } as const;
 
-/** "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release" — the Method's and the Reference's one wording. */
-export const HISTORY_READ_TEXT = `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release`;
+/** Destinations named after the history fill (tradeRegions `firstRead`): each had its whole history read on its own day. */
+const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Region["firstRead"]> } => r.firstRead != null);
+
+/**
+ * The last month of a late-read destination that no monthly cycle re-reads:
+ * the month before the re-read window of the release it was first read from
+ * (that release's newest month and the CYCLE_REREAD_MONTHS − 1 before it).
+ * Its later months are re-read at each release while in the window, so the
+ * day of its first read stays true only up to this month — Aug 2025 for
+ * Australia (read 15 Oct 2026 from the mid-Oct release, whose window is
+ * Sep 2025 to Sep 2026).
+ */
+export const lastNeverReread = (release: Period): Period => addMonths(release, -1 - CYCLE_REREAD_MONTHS);
+
+/** "A", "A and B", "A, B and C". */
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/**
+ * "Jan 2002 to Aug 2016, other than Australia's: read 6–9 Oct 2026, as served
+ * since Korea Customs' mid-Sep 2026 release; Australia's, Jan 2002 to Aug
+ * 2025: read 15 Oct 2026, as served since Korea Customs' mid-Oct 2026
+ * release" — the Method's and the Reference's one wording, in a sentence
+ * about the months older than the CYCLE_REREAD_MONTHS re-read at each
+ * release. A late-read destination's span ends at `lastNeverReread`: its
+ * newer months were in its first release's window and are re-read, so from
+ * the next release on they were last read on a later day than its first.
+ */
+export const HISTORY_READ_TEXT =
+  `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}${LATE_READ.length ? `, other than ${andList(LATE_READ.map((r) => `${r.label}'s`))}` : ""}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release` +
+  LATE_READ.map(
+    (r) =>
+      `; ${r.label}'s, ${monthLabel(HISTORY_READ.from)} to ${monthLabel(lastNeverReread(r.firstRead.release))}: read ${r.firstRead.on}, as served since Korea Customs' ${releaseLabel(r.firstRead.release)} release`,
+  ).join("");
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */
 export const MASK_SHARE_MONTHS: Period[] = ["2019-10", "2019-12", "2021-10", "2021-11", "2021-12"];
@@ -563,7 +597,7 @@ export interface GrowthTable {
 
 /**
  * Rows in declared order, never sorted: World and the basis's buckets, then
- * the ten destinations and Rest of world. The periods are anchored on the
+ * the eleven destinations and Rest of world. The periods are anchored on the
  * World total's first complete year, so every row shares the columns.
  */
 export function growthTable(basis: LongRunBasis, periods: Period[], destinations: DestinationInfo[]): GrowthTable | null {
@@ -715,8 +749,8 @@ export interface LargestRun {
 }
 
 /**
- * The largest of the ten named destinations, year by year, as runs. A year
- * counts only when World and all ten are drawn for it; Rest of world is a
+ * The largest of the eleven named destinations, year by year, as runs. A year
+ * counts only when World and every named destination are drawn for it; Rest of world is a
  * residual of many countries and is never a candidate. A tie goes to the
  * destination declared first.
  */

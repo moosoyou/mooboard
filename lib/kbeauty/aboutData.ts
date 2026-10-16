@@ -1,6 +1,6 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
-import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EARLIEST_RELEASE_HELD, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX, releaseLabel } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
@@ -18,7 +18,7 @@ import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
 import { addMonths, monthLabel } from "./tradePeriods";
 import { ENTRY_PRIOR_MONTHS, ENTRY_SIGNATURE, RESIDUAL_ENTRIES } from "./tradeNotes";
-import { extraPartnersText } from "./tradeRegions";
+import { REGIONS, extraPartnersText } from "./tradeRegions";
 import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
@@ -157,6 +157,8 @@ const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 
 /** The Exports section's omissions, from the constants that decide them. */
 const EXPORTS_LEAVES_OUT: string[] = (() => {
+  // The countries inside Rest of world on the market map, as its note names them (ExportsMarketMap INSIDE_ROW).
+  const extras = extraPartnersText();
   const out: string[] = [
     "The newest month on the board is the board month — the newest in which World and every named partner is read for every cosmetics line and the device line. A month whose partners are not all read yet is not on the board; an older month with a partner not read is a plain gap, never a zero.",
     `A change on a base averaging under $${SMALL_BASE_USD / 1e6}mn a month is left blank; the value stays.`,
@@ -187,7 +189,7 @@ const EXPORTS_LEAVES_OUT: string[] = (() => {
     "Quarterly and annual charts show closed periods only: the one in progress is not drawn; the quarter to date states its months.",
     "The device panel's top destinations are left out when any named country was not read for a month of the twelve.",
     "Year to date by destination, By country and the market map sum the monthly rows: a destination, country or group with a month not read in a window shows nothing for that window, and Rest of world nothing with it; a summed row (Other EU-27, a group, a market's total) shows nothing when any of its countries is not read.",
-    `The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); ${extraPartnersText() ? `inside Rest of world only ${extraPartnersText()} read one by one (for the map and By country), so no other country in Rest of world is on it` : "countries inside Rest of world are counted only in its total, so none is on it"}.`,
+    `The market map leaves off a country without a complete 24 months, and one whose 12 months to a year earlier averaged under the small-base bar (named under the plot); ${extras ? `of the countries inside Rest of world, only ${extras} read one by one, so no other is on it` : "countries inside Rest of world are counted only in its total, so none is on it"}.`,
     "What each market buys shows no index for a destination with a month not read in either 12-month window, and no year-earlier arrow for a category the destination took none of a year earlier.",
     REVISION_RULE,
     REVISION_SCOPE,
@@ -426,7 +428,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       ...RESIDUAL_ENTRIES.map(residualEntrySentence),
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
-      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.`,
+      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}${REGIONS.filter((r) => r.firstRead).map((r) => ` (${r.label}'s, before ${monthLabel(addMonths(r.firstRead!.release, -1))})`).join("")}, the earliest figure the board holds is the first release the board read it from (${releaseLabel(EARLIEST_RELEASE_HELD)}${REGIONS.filter((r) => r.firstRead).map((r) => `; ${r.label}'s, ${releaseLabel(r.firstRead!.release)}`).join("")}), not a first print.`,
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
   },

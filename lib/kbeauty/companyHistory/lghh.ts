@@ -688,7 +688,8 @@ const OTHER_ASIA: Comparator = {
   mapping: "composite",
   regions: ["TW", "ASEAN"],
   // History verifier: Other Asia may also hold Hong Kong, India and Oceania (REACH Asia/Oceania rights from 2016).
-  outside: "Hong Kong and India (placement not disclosed) and Oceania, in Rest of world",
+  // "May": so Australia, now a destination of its own, is not added either.
+  outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
 };
 
 const LINES: { line: string; label: string; comparator: Comparator; compared: boolean; note: string; notCompared?: string }[] = [

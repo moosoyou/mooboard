@@ -70,7 +70,7 @@ import { EntryList, Mark, Marked } from "./EntryMarks";
  * toggle never refetches.
  *
  * One clause reads months, not years: on All cosmetics, United States vs
- * China says which of the two has been the largest of the ten destinations in
+ * China says which of the two has been the largest of the named destinations in
  * every 12-month total from which window to the newest (lib/kbeauty/
  * tradeRecords.ts, folded here from this view's own payload — the same fold
  * the record line's route runs). Whom it passed is left to the header when
@@ -141,7 +141,7 @@ function Board({ data }: { data: LongRunPayload }) {
         <p className="text-sm font-semibold text-text">No complete year of exports is stored yet.</p>
         <p className="mt-2 text-data text-text-dim">
           This view shows Korean cosmetics exports from Korea Customs in complete calendar years, from {monthLabel(LONG_RUN_FROM)} at the earliest — World, the categories and
-          the ten destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
+          the named destinations, growth by five-year period, and home beauty devices. Nothing is estimated or filled in.
         </p>
         {SHOW_SETUP && <p className="mt-2 text-label text-text-faint">{data.status.message}</p>}
       </div>
@@ -428,6 +428,7 @@ function YearSpark({
   top,
   marks,
   foot,
+  className = "",
 }: {
   label: string;
   title?: string;
@@ -435,6 +436,8 @@ function YearSpark({
   top: number;
   marks: SparkMark[];
   foot: React.ReactNode;
+  /** Extra grid classes, e.g. a span for a card alone on its row. */
+  className?: string;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHoverAt] = useState<number | null>(null);
@@ -463,7 +466,7 @@ function YearSpark({
   const at = hover ?? latestIdx;
   const step = n > 1 && w ? (w - 2 * PAD) / (n - 1) : 0;
   return (
-    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={title}>
+    <div className={`row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5 ${className}`} title={title}>
       <div className="flex items-baseline justify-between gap-2">
         <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{label}</b>
         <span className="num whitespace-nowrap text-data font-semibold text-text">
@@ -584,7 +587,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
         <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} largest={largest} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {others.map((d) => {
+          {others.map((d, i) => {
             const xs = share.get(d.key)?.shares ?? [];
             const m = shareMarks(xs)!;
             const top = m.high.share! * 1.15;
@@ -596,6 +599,8 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
                 key={d.key}
                 label={d.label}
                 title={tip || undefined}
+                // The last card, alone on its row of three, spans it rather than leaving two empty cells.
+                className={i === others.length - 1 && others.length % 3 === 1 ? "sm:col-span-3" : ""}
                 shares={xs}
                 top={top}
                 marks={marks}
@@ -624,7 +629,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
   );
 }
 
-/** `largest`: which of the two has been the largest of the ten on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
+/** `largest`: which of the two has been the largest of the named destinations on 12-month totals, and from which window to the newest (All cosmetics only) — one line under the title. */
 function UsVsChina({
   us,
   cn,
@@ -829,7 +834,7 @@ function Method({
             year; the last period runs to the latest complete year, and becomes a full five years when that year completes. {GROWTH_RULE}
           </p>
           <p>
-            <b className="font-medium text-text-dim">Largest destination</b> The largest of the ten named destinations in each complete year in which all ten were read. Rest of world,
+            <b className="font-medium text-text-dim">Largest destination</b> The largest named destination in each complete year in which every named destination was read. Rest of world,
             a residual of many countries, never counts; a tie goes to the destination listed first.
           </p>
           {entries.length > 0 && (

@@ -31,7 +31,7 @@ import { recordOnBoard } from "../companyDriversArchive";
 import type { HistoryEvent } from "../companyHistory/types";
 import { PERIOD_IDS, computeEquityIndex, type DailyBar, type EquityIndexResult, type MemberIn } from "../equityIndex";
 import { BASES } from "../tradeCodes";
-import { NAMED_PARTNERS } from "../tradeRegions";
+import { NAMED_PARTNERS, regionByKey, regionsOn } from "../tradeRegions";
 import type { TradeVintage } from "../tradeTypes";
 import { BASE, H1_25, H1_26, ROW_BASE, fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
@@ -685,6 +685,47 @@ describe("nowcastAsOf — a past day's reading from banked vintages", () => {
     expect(n4.note).not.toMatch(/banked/);
     // The next day the partners are in, and the quarter is there.
     expect(nowcastAsOf(d, v, "2026-10-05")!.state).toBe("ok");
+  });
+
+  it("rebuilds a day before a destination was named on the regions then on the board (Australia, first read 15 Oct 2026, on the board from its `named` day)", () => {
+    // Live: every Australia cell, Jan 2002 on, was first seen on 15 Oct 2026; everything else earlier. Until it went
+    // live (`firstRead.named`, the deploy day) Australia was inside Rest of world: the board month did not wait for
+    // it, and a line naming it compared what the board then named.
+    const named = regionByKey("AU").firstRead!.named;
+    const eve = new Date(Date.parse(`${named}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    expect(named > "2026-10-15").toBe(true);
+    const g = { region: { JP: 1.4, AU: 1.6, ME: 1.3, ROW: 1.1 } };
+    const au = syntheticCells("2025-01", "2026-08", g).map((c) => ({
+      partner: c.partner,
+      hs10: c.hs10,
+      period: c.period,
+      value: c.value,
+      qty: c.qty,
+      firstSeen: c.partner === "AU" ? "2026-10-15" : "2026-10-01",
+    }));
+    const rec = testDriver([line("apac", ["JP", "AU"], 100_000, 100_000), line("other", ["AU", "ME", "ROW"], 100_000, 100_000)]);
+    const before = nowcastAsOf(rec, au, "2026-10-10")!;
+    expect(before.state).toBe("ok");
+    expect(before.monthsIn).toEqual(["2026-07", "2026-08"]);
+    expect(before.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP"], ["ME", "ROW"]]);
+    expect(before.lines[0].market.growth).toBeCloseTo(0.4, 12);
+    // Rest of world then held Australia: (ME 10 × 1.3 + ROW 5 × 1.1 + AU 1 × 1.6) ÷ (10 + 5 + 1) − 1.
+    expect(before.lines[1].market.growth).toBeCloseTo((13 + 5.5 + 1.6) / 16 - 1, 12);
+    // From 15 Oct, the day it was read, to the eve of `named`: banked, but the board still held it inside Rest of
+    // world — read as that day's board.
+    for (const day of ["2026-10-15", eve]) {
+      const read = nowcastAsOf(rec, au, day)!;
+      expect(read.lines.map((l) => l.regions.map((r) => r.key)), day).toEqual([["JP"], ["ME", "ROW"]]);
+      expect(read.lines.map((l) => l.market.growth), day).toEqual(before.lines.map((l) => l.market.growth));
+      expect(regionsOn(day).map((r) => r.key), day).not.toContain("AU");
+    }
+    expect(regionsOn(named).map((r) => r.key)).toContain("AU");
+    // From `named`: Australia is its own destination; the line that sums Rest of world keeps its sum.
+    const after = nowcastAsOf(rec, au, named)!;
+    expect(after.state).toBe("ok");
+    expect(after.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP", "AU"], ["AU", "ME", "ROW"]]);
+    expect(after.lines[0].market.growth).toBeCloseTo(0.5, 12);
+    expect(after.lines[1].market.growth).toBeCloseTo(before.lines[1].market.growth!, 12);
   });
 
   it("reads the months the reconstruction needs, with the year before", () => {

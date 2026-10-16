@@ -161,6 +161,7 @@ export const SHORT_DEST: Record<SeriesKey, string> = {
   ASEAN: "ASEAN-10",
   EU27: "EU-27",
   UK: "UK",
+  AU: "Australia",
   ME: "Middle East",
   RUCA: "Russia & C. Asia",
   ROW: "Rest of world",
