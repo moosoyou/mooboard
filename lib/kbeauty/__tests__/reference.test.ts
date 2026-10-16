@@ -506,10 +506,10 @@ describe("About the data", () => {
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
-    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; every Australia month, read 15 Oct 2026, as served since the mid-Oct 2026 release)");
+    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016, other than Australia's: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, Jan 2002 to Aug 2025: read 15 Oct 2026, as served since Korea Customs' mid-Oct 2026 release)");
     // One answer with the cadence's earliest figure held: the history read is that release, not a figure of its own.
     expect(customs.cadence).toContain("the earliest figure the board holds is Korea Customs' mid-Sep 2026 release");
-    expect(all).toContain("The long run marks no revision: for every month before Aug 2026 (Australia's, before Sep 2026), the earliest figure the board holds is the release it was read from, not a first print.");
+    expect(all).toContain("The long run marks no revision: for every month before Aug 2026 (Australia's, before Sep 2026), the earliest figure the board holds is the first release the board read it from (mid-Sep 2026; Australia's, mid-Oct 2026), not a first print.");
     expect(all).not.toMatch(/a year loaded with the history/);
     expect(all).not.toMatch(/that load\b|when the history was loaded/);
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.

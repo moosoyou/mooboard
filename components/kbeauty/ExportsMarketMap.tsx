@@ -39,8 +39,8 @@ import { Mark } from "./EntryMarks";
  * Which countries inside Rest of world are on the map: only the extras read
  * one by one (tradeRegions.EXTRA_PARTNERS), named from that list so the note
  * follows it — the Reference's market-map line says the same from the same
- * list. They are not destinations, so every destination view keeps them
- * inside Rest of world (By country's notes say so).
+ * list. They are not destinations: wherever destinations are shown, they
+ * are inside Rest of world (By country's notes say so).
  */
 const extras = extraPartnersText();
 export const INSIDE_ROW = extras

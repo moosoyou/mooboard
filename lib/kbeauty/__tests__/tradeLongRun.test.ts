@@ -9,6 +9,7 @@ import {
   GROWTH_RULE,
   HISTORY_READ,
   HISTORY_READ_TEXT,
+  lastNeverReread,
   annualOf,
   annualShares,
   axisYears,
@@ -62,6 +63,7 @@ import { recordsOf } from "../tradeRecords";
 import { chartPoints } from "../tradeView";
 import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS } from "../tradeRegions";
+import { cycleWindow } from "../tradeCycle";
 import type { TradeCell } from "../tradeTypes";
 
 /**
@@ -787,8 +789,15 @@ describe("the long-run view's face", () => {
     expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD });
     // The history read and the earliest figure held are one release, said one way in the Method and the Reference.
     expect(HISTORY_READ_TEXT).toBe(
-      "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; every Australia month, read 15 Oct 2026, as served since the mid-Oct 2026 release",
+      "Jan 2002 to Aug 2016, other than Australia's: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, Jan 2002 to Aug 2025: read 15 Oct 2026, as served since Korea Customs' mid-Oct 2026 release",
     );
+    // A late-read destination's read day holds only for months no cycle re-reads: those before its first release's window.
+    // Australia was read from the mid-Oct 2026 release, whose cycle re-reads Sep 2025 to Sep 2026; from the mid-Dec release on,
+    // Oct 2025 and later were last read by a cycle, not on 15 Oct.
+    expect(lastNeverReread("2026-10")).toBe("2025-08");
+    expect(cycleWindow(addMonths("2026-10", -1))[0]).toBe(addMonths(lastNeverReread("2026-10"), 1));
+    for (const r of REGIONS.filter((x) => x.firstRead))
+      expect(cycleWindow(addMonths(r.firstRead!.release, -1))[0], r.key).toBe(addMonths(lastNeverReread(r.firstRead!.release), 1));
     expect(code).toMatch(/\(\$\{HISTORY_READ_TEXT\}\)/);
     expect(code).toMatch(/is not known\. \{EARLIEST_HELD_NOTE\} So\s+this view marks no revision\./);
     expect(src).not.toMatch(/that\s+load\b|when the history was loaded/);

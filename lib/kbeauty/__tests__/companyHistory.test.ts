@@ -452,11 +452,11 @@ describe("declared histories: corrections present as overrides", () => {
     // The IR line that names Australia among its countries compares with it.
     const apac = byId(AP, "amorepacific.ir.other_asia").comparator;
     expect(apac.link !== "none" && [apac.regions, apac.outside]).toEqual([["JP", "ASEAN", "AU"], "India (Rest of world)"]);
-    // Other says where the rest of Oceania sits, then Australia's place, one sentence each.
+    // Other lists Australia (its own destination) and the Rest of world countries outside it, then says Australia's booking is not stated.
     for (const id of ["amorepacific.dart.other", "amorepacific.parent.other"]) {
       const c = byId(AP, id).comparator;
       expect(c.link !== "none" && c.outside, id).toBe(
-        "Latin America, Africa and Oceania other than Australia (Rest of world). Australia is a destination of its own; whether it or the Middle East is booked here or in Asia is not stated",
+        "Australia (a destination of its own) and Latin America, Africa and the rest of Oceania (Rest of world); whether Australia or the Middle East is booked here or in Asia is not stated",
       );
     }
     // LG H&H Other Asia: the placement fact first, then where each country sits — the same on the driver and in the 10-year record.

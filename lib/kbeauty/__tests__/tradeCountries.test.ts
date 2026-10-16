@@ -74,13 +74,15 @@ describe("the extras, named where the board says which countries inside Rest of 
     expect(extraPartnersText()).toBe(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`);
   });
 
-  it("the By country notes say the extras are read one by one but are not destinations, so every destination view keeps them inside Rest of world", () => {
+  it("the By country notes say the extras are read one by one but are not destinations, so wherever destinations are shown they are inside Rest of world", () => {
     const notes = COUNTRY_MARKETS.map((m) => m.note ?? "").join(" ");
     for (const m of EXTRA_PARTNERS) expect(notes).toContain(m.name);
     expect(notes).not.toMatch(/for this table only/);
     // Not "for By country and the market map only": the Overview's lines drawn from By country read them too.
     expect(notes).not.toMatch(/for By country and the market map only/);
-    for (const m of COUNTRY_MARKETS) expect(m.note).toMatch(/are read one by one but are not destinations: they stay inside Rest of world in every destination view\./);
+    for (const m of COUNTRY_MARKETS) expect(m.note).toMatch(/are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world\./);
+    // "Every destination view" is not a term the board defines.
+    expect(notes).not.toMatch(/every destination view/);
     expect(APAC.note).toContain("Australia is a destination of its own.");
   });
 });

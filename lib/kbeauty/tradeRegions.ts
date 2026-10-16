@@ -319,7 +319,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read one by one but are not destinations: they stay inside Rest of world in every destination view.",
+    note: "Switzerland, Norway and Türkiye are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world.",
   },
   {
     key: "apac",
@@ -334,7 +334,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India and New Zealand are read one by one but are not destinations: they stay inside Rest of world in every destination view. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

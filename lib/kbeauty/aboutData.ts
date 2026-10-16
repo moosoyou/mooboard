@@ -1,6 +1,6 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
 import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
-import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EARLIEST_RELEASE_HELD, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX } from "./trade";
+import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EARLIEST_RELEASE_HELD, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX, releaseLabel } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
 import { CROSS_MARKETS, FLAT_SLOTS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "./overview";
@@ -428,7 +428,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       ...RESIDUAL_ENTRIES.map(residualEntrySentence),
       "Home beauty devices are not chained to their pre-2007 code (8543891020, the same title): no Korea Customs ten-digit link table between the two was found.",
       "Not counted: a few small rows Korea Customs filed under six-digit codes only, in Jul–Dec 2016, which are in no ten-digit line. 3307902000 (scented sachets, never in the basket) was deleted in Jan 2022; by the code structure such goods can only fall in 3307909000 from then, and no break is declared for it.",
-      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}${REGIONS.filter((r) => r.firstRead).map((r) => ` (${r.label}'s, before ${monthLabel(addMonths(r.firstRead!.release, -1))})`).join("")}, the earliest figure the board holds is the release it was read from, not a first print.`,
+      `Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (${HISTORY_READ_TEXT}), and whether Korea Customs restates months that old is not known. The long run marks no revision: for every month before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}${REGIONS.filter((r) => r.firstRead).map((r) => ` (${r.label}'s, before ${monthLabel(addMonths(r.firstRead!.release, -1))})`).join("")}, the earliest figure the board holds is the first release the board read it from (${releaseLabel(EARLIEST_RELEASE_HELD)}${REGIONS.filter((r) => r.firstRead).map((r) => `; ${r.label}'s, ${releaseLabel(r.firstRead!.release)}`).join("")}), not a first print.`,
     ],
     leavesOut: EXPORTS_LEAVES_OUT,
   },
