@@ -53,12 +53,15 @@ export interface WeightView {
 /**
  * Row C's figure groups, each kept on one line as row B keeps each origin's
  * fall and row D each window: a window ("12 months to Aug 2026"), a measure
- * with its growth ("value +9.2%", "weight +15.1%", "value per kg −5.1%") and
- * anything in parentheses ("(all other non-EU origins −3.2%)", "(44.6% by
- * value)"). Found in the fold's sentence rather than rebuilt from its numbers,
- * so an answer cached at the edge, whatever its wording, is laid out as written.
+ * with its growth ("value +9.2%", "weight +15.1%") and anything in parentheses
+ * ("(44.6% by value)") — value per kg WITH the comparison after it ("value per
+ * kg −5.1% (all other origins −6.7%)"), so Korea's change and the one it is
+ * set beside are never split across lines. Found in the fold's sentence
+ * rather than rebuilt from its numbers, so an answer cached at the edge,
+ * whatever its wording, is laid out as written. The longest, "value per kg
+ * −5.7% (all other non-EU origins −3.2%)", fits one line at 320 px.
  */
-const WEIGHT_GROUPS = /12 months to [A-Z][a-z]{2} \d{4}|\([^()]*\)|(?:value per kg|value|weight) [+−-]?\d+(?:\.\d+)?%/g;
+const WEIGHT_GROUPS = /12 months to [A-Z][a-z]{2} \d{4}|value per kg [+−-]?\d+(?:\.\d+)?%(?: \([^()]*\))?|\([^()]*\)|(?:value|weight) [+−-]?\d+(?:\.\d+)?%/g;
 
 /** A sentence of row C as phrases: its figure groups whole, the words between free to wrap. Joined, the sentence as given. */
 export function weightPhrases(text: string): Phrase[] {

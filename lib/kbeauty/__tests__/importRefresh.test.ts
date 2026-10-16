@@ -778,6 +778,103 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     expect(us.filter((o) => o.period === "2026-07").every((o) => typeof o.kg === "number")).toBe(true);
   });
 
+  it("US: a month the HS10 answer weighs at 0 kg — as the API answers every month before 2020 — has no weight, never 0 kg: partial, named; Korea's alone at 0 kg leaves Korea without one", async () => {
+    const rows = JSON.parse(readImportFixture(censusHs10FixtureName(2026))) as string[][];
+    // Every line of Aug 2026 at 0 kg, the unit still KG: the sum checks pass on zeros, the CIF values are untouched.
+    const zero = rows.map((r, k) => (k > 0 && r[8] === "2026-08" ? [r[0], r[1], "0", ...r.slice(3)] : r));
+    const store = kgStore(true);
+    const r = await run(store, fakeWeb({ ...routes(true), [censusHs10Url(2026, KEY)]: ok(JSON.stringify(zero)) }), { jpYears: [], eu: false });
+    expect(r.sources[0].status).toBe("partial");
+    expect(r.sources[0].note).toContain("2026: no weight for 2026-08 — the HS10 answer gives the total 0 kg against a value");
+    const us = () => [...store.obs.values()].filter((o) => o.source === "census");
+    expect(us().filter((o) => o.period === "2026-08").every((o) => o.kg === null)).toBe(true);
+    expect(us().filter((o) => o.period === "2026-07").every((o) => typeof o.kg === "number" && o.kg > 0)).toBe(true);
+    expect(us().find((o) => o.partner === "5800" && o.period === "2026-08")!.value).toBe(222_774_111);
+    // Only Korea's Aug lines at 0 kg, the total less by as much (so the countries still add up): no weight for Korea there.
+    const krKg = rows.filter((x) => x[0] === "5800" && x[8] === "2026-08").reduce((a, x) => a + Number(x[2]), 0);
+    let cut = krKg;
+    const korea = rows.map((x, k) => {
+      if (k === 0 || x[8] !== "2026-08") return x;
+      if (x[0] === "5800") return [x[0], x[1], "0", ...x.slice(3)];
+      if (x[0] === "-" && cut > 0) {
+        const take = Math.min(cut, Number(x[2]));
+        cut -= take;
+        return [x[0], x[1], String(Number(x[2]) - take), ...x.slice(3)];
+      }
+      return x;
+    });
+    const r2 = await run(store, fakeWeb({ ...routes(true), [censusHs10Url(2026, KEY)]: ok(JSON.stringify(korea)) }), { jpYears: [], eu: false });
+    expect(r2.sources[0].status).toBe("partial");
+    expect(r2.sources[0].note).toContain("2026: no weight for Korea in 2026-08 — the HS10 answer gives it 0 kg against a value");
+    expect(store.obs.get("census|US|5800|2026-08")!.kg).toBeNull();
+    expect(store.obs.get("census|US|-|2026-08")!.kg).toBeGreaterThan(0);
+  });
+
+  it("US: an HS10 answer in which no month passes is a changed answer, not twelve bad months — layout_changed, and every row keeps its stored weight", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const before = new Map([...store.obs.entries()].map(([k, o]) => [k, o.kg]));
+    const rows = JSON.parse(readImportFixture(censusHs10FixtureName(2026))) as string[][];
+    for (const bent of [
+      // Every month at 0 kg, as before 2020.
+      rows.map((r, k) => (k > 0 ? [r[0], r[1], "0", ...r.slice(3)] : r)),
+      // Every month's CIF values off the HS4 values.
+      rows.map((r, k) => (k > 0 && r[0] === "5800" && r[1] !== "0" ? [r[0], String(Number(r[1]) + 500_000), ...r.slice(2)] : r)),
+    ]) {
+      const r = await run(store, fakeWeb({ ...routes(true), [censusHs10Url(2026, KEY)]: ok(JSON.stringify(bent)) }), { jpYears: [], eu: false });
+      expect(r.sources[0].status).toBe("layout_changed");
+      expect(r.sources[0].note).toMatch(/2026 weight: no month of the HS10 answer passes \(2026-01, .*2026-08: .*\) — each row keeps its stored weight/);
+      // 2025, read whole, is named; 2026 is read again next run.
+      expect(r.sources[0].files).toEqual(["census:2025@2025-12"]);
+      for (const [k, kg] of before) expect(store.obs.get(k)!.kg, k).toBe(kg);
+    }
+  });
+
+  it("US: once the run has used its HS10 budget (the cron's 200 s), no further HS10 call — the year's values are written with the stored weight, and it is read again next run", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const kgAug = store.obs.get("census|US|5800|2026-08")!.kg;
+    for (const k of [...store.obs.keys()]) if (k.endsWith("|2026-08")) store.obs.delete(k);
+    // Each call takes 120 s: the 2025 HS10 call starts at 120 s, inside 200; the 2026 one would start at 360 s.
+    let t = 0;
+    const web = fakeWeb(routes(true));
+    const slow = async (url: string) => {
+      t += 120_000;
+      return web.fetchText(url);
+    };
+    const r = await run(store, web, { jpYears: [], eu: false, fetchText: slow, clock: () => t, kgBudgetMs: 200_000 });
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusHs10Url(2025, KEY), censusUrl(2026, KEY)]);
+    expect(r.sources[0].status).toBe("partial");
+    expect(r.sources[0].note).toContain("2026 weight: not asked — the run had used 360 s, past its 200 s for HS10 calls");
+    expect(r.sources[0].files).toEqual(["census:2025@2025-12"]);
+    // Aug 2026's values are banked, with no weight yet (none was stored); the next run reads the year again.
+    expect(store.obs.get("census|US|5800|2026-08")).toMatchObject({ value: 222_774_111 });
+    expect(store.obs.get("census|US|5800|2026-08")!.kg ?? null).toBeNull();
+    const again = await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    expect(again.sources[0].status).toBe("ok");
+    expect(store.obs.get("census|US|5800|2026-08")!.kg).toBe(kgAug);
+    // Without a budget (the backfill), every HS10 call is made, however long the run.
+    t = 0;
+    const web2 = fakeWeb(routes(true));
+    await run(kgStore(true), web2, { jpYears: [], eu: false, fetchText: async (url: string) => ((t += 120_000), web2.fetchText(url)), clock: () => t });
+    expect(web2.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusHs10Url(2025, KEY), censusUrl(2026, KEY), censusHs10Url(2026, KEY)]);
+  });
+
+  it("EU-27: a month whose weights no longer add up to EXT_EU27_2020's is written with no weight and its values — partial, named — never refused whole", async () => {
+    const dropKr = readImportFixture(COMEXT_QTY_FIXTURE)
+      .split(/\r?\n/)
+      .filter((l) => !/,KR,3304,1,QUANTITY_IN_100KG,2024-06,/.test(l))
+      .join("\n");
+    const store = kgStore(true);
+    const r = await run(store, fakeWeb({ ...routes(true), [comextUrl(undefined, { kg: true })]: ok(dropKr) }), { jpYears: [], usYears: [] });
+    expect(r.sources[0]).toMatchObject({ source: "comext", status: "partial", newestPeriod: "2026-07" });
+    expect(r.sources[0].note).toContain("no weight for 2024-06 — the partners' weights do not add up to EXT_EU27_2020's");
+    const eu = [...store.obs.values()].filter((o) => o.source === "comext");
+    expect(eu.filter((o) => o.period === "2024-06").every((o) => o.kg === null)).toBe(true);
+    expect(eu.find((o) => o.partner === "KR" && o.period === "2024-06")!.value).toBeGreaterThan(0);
+    expect(eu.find((o) => o.partner === "KR" && o.period === "2024-07")!.kg).toBeGreaterThan(0);
+  });
+
   it("US: no HS10 call for a year before 2020 — every month stored with no weight", async () => {
     const store = kgStore(true);
     const web = fakeWeb({ [censusUrl(2019, KEY)]: census(2019) });

@@ -12,6 +12,7 @@ import {
   behindText,
   buildImportPayload,
   buildMarketView,
+  censusSourceLine,
   changeText,
   fellText,
   firstWholeYear,
@@ -184,8 +185,13 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
       "Largest every year since 2024 (2nd in 2023, behind France).",
       "A rising share means imports from Korea grew faster, or fell less, than imports from all other origins combined.",
     ]);
-    // Census figures, unaltered; the shares are Mooboard's arithmetic on them — the line says which is which.
-    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`);
+    // Census figures, unaltered; the shares — and, with row C, its growth rates — are Mooboard's arithmetic on them: the line says which is which.
+    expect(us.weight).not.toBeNull();
+    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares and growth rates computed by Mooboard. ${CENSUS_NOTICE}`);
+    // Without row C (before the kg column, or its weights), the line is step 1's, word for word.
+    const unweighed = buildMarketView(marketDecl("US"), censusFixtureRows().map(({ kg: _kg, ...r }) => r))!;
+    expect(unweighed.weight).toBeNull();
+    expect(unweighed.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`);
     expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
   });
 
@@ -1105,6 +1111,29 @@ describe("Korea's share — row C, value and weight, from the captured files", (
     expect(at(without((r) => r.partner === "103" && r.period === "2024-09"), "JP").text).toEqual(jp.text);
   });
 
+  it("is left out when Korea or the denominator weighs 0 kg against a value — 0 kg is no weight (the US API's answer where it has none), whichever source stored it", () => {
+    const rows = importFixtureRows();
+    const zero = (pred: (r: ImportObs) => boolean) => buildImportPayload({ rows: rows.map((r) => (pred(r) ? { ...r, kg: 0 } : r)), now: new Date(), source: "fixture", provisioned: false });
+    const at = (p: ReturnType<typeof zero>, rep: string) => p.markets.find((m) => m.reporter === rep)!;
+    // The zero-kg Aug 2026 answer as the parser once stored it: every US row of the month at 0 kg — row C left out, not misread.
+    expect(at(zero((r) => r.reporter === "US" && r.period === "2026-08"), "US").weight).toBeNull();
+    // Korea's alone at 0 kg (the total less by as much, so the countries still add up): left out, not a share by weight of 17.5%.
+    const krAug = rows.find((r) => r.reporter === "US" && r.partner === "5800" && r.period === "2026-08")!.kg!;
+    const korea = buildImportPayload({
+      rows: rows.map((r) => (r.reporter !== "US" || r.period !== "2026-08" ? r : r.partner === "5800" ? { ...r, kg: 0 } : r.partner === "-" ? { ...r, kg: r.kg! - krAug } : r)),
+      now: new Date(),
+      source: "fixture",
+      provisioned: false,
+    });
+    expect(at(korea, "US").weight).toBeNull();
+    // The same rule for every source: Korea at 0 kg in Japan, the EU-27's aggregate at 0 kg.
+    expect(at(zero((r) => r.reporter === "JP" && r.partner === "103" && r.period === "2026-08"), "JP").weight).toBeNull();
+    expect(at(zero((r) => r.reporter === "EU27" && r.period === "2026-07"), "EU27").weight).toBeNull();
+    // Another origin's 0 kg against a value (Japan's few, below one kilogram after rounding) still counts as 0: row C stands.
+    expect(at(zero((r) => r.reporter === "JP" && r.partner === "105" && r.period === "2026-08"), "JP").weight).not.toBeNull();
+    expect(rows.filter((r) => r.value > 0 && r.kg === 0).every((r) => r.reporter === "JP" && r.partner !== "103")).toBe(true);
+  });
+
   it("is left out when an aggregate's parts no longer weigh what it does — a month written in part never moves row C", () => {
     const rows = importFixtureRows().map((r) => (r.reporter === "EU27" && r.partner === "CN" && r.period === "2026-03" ? { ...r, kg: r.kg! * 2 } : r));
     expect(buildImportPayload({ rows, now: new Date(), source: "fixture", provisioned: false }).markets.find((m) => m.reporter === "EU27")!.weight).toBeNull();
@@ -1137,12 +1166,14 @@ describe("Korea's share — row C, value and weight, from the captured files", (
     expect(buildMarketView(marketDecl("US"), censusFixtureRows().filter((r) => r.period <= "2025-11"))!.weight).toBeNull();
   });
 
-  it("before the kg column (a bank with no weight at all): no row C, and every other field of every block exactly as with it", () => {
+  it("before the kg column (a bank with no weight at all): no row C, and every other field of every block exactly as with it — the US source line naming shares alone", () => {
     const bare = importFixtureRows().map(({ kg: _kg, ...r }) => r);
     const p = buildImportPayload({ rows: bare, now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
     expect(p.markets.map((m) => m.weight)).toEqual([null, null, null]);
-    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : v)));
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : k === "notice" ? v.replace("shares and growth rates computed", "shares computed") : v)));
     expect(strip(p)).toEqual(strip(payload));
+    expect(p.markets[2].notice).toBe(censusSourceLine(false));
+    expect(payload.markets[2].notice).toBe(censusSourceLine(true));
   });
 
   it("templates: one decimal, signed, a true minus; shares at the printed precision", () => {

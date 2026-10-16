@@ -105,7 +105,7 @@ export function censusFixtureRows(root = process.cwd()): ImportObs[] {
     const hs10 = (CENSUS_HS10_FIXTURE_YEARS as readonly number[]).includes(y) ? parseCensusHs10(readImportFixture(censusHs10FixtureName(y), root), y) : null;
     if (hs10 && !hs10.ok) throw new Error(`census HS10 fixture ${y}: ${hs10.reason}`);
     const merged = withCensusKg(parsed.cells, parsed.published, hs10 ? hs10.weights : null);
-    const gaps = [...merged.unmatched, ...merged.unsummed, ...merged.missing];
+    const gaps = [...merged.unmatched, ...merged.unsummed, ...merged.missing, ...merged.zeroKg];
     if (gaps.length) throw new Error(`census HS10 fixture ${y}: no weight for ${gaps.join(", ")}`);
     for (const c of merged.cells) rows.push({ reporter: "US", ...c });
   }

@@ -122,15 +122,21 @@ describe("the rows below the hairline, on today's answer", () => {
     expect(blockRows(only, { state: "failed" })).toMatchObject({ fell: null, amazon: null, weight: { label: WEIGHT_ROW_LABEL } });
   });
 
-  it("keeps each of row C's figure groups whole — a window, a measure with its growth, a parenthesis — as rows B and D keep theirs", () => {
+  it("keeps each of row C's figure groups whole — a window, a measure with its growth, a parenthesis, value per kg with the change it is set beside — as rows B and D keep theirs", () => {
     const whole = (m: ImportMarketView) => {
       const w = blockRows(m, READ)!.weight!;
       return [...w.textPhrases, ...w.sharesPhrases].filter((p) => p.whole).map((p) => p.text);
     };
     const [jp, eu, us] = payload.markets;
-    expect(whole(jp)).toEqual(["12 months to Aug 2026", "value +9.2%", "weight +15.1%", "value per kg −5.1%", "(all other origins −6.7%)", "(44.6% by value)"]);
-    expect(whole(eu)).toEqual(["12 months to Jul 2026", "value +50.4%", "weight +59.4%", "value per kg −5.7%", "(all other non-EU origins −3.2%)", "(25.1% by value)"]);
-    expect(whole(us)).toHaveLength(6);
+    expect(whole(jp)).toEqual(["12 months to Aug 2026", "value +9.2%", "weight +15.1%", "value per kg −5.1% (all other origins −6.7%)", "(44.6% by value)"]);
+    expect(whole(eu)).toEqual(["12 months to Jul 2026", "value +50.4%", "weight +59.4%", "value per kg −5.7% (all other non-EU origins −3.2%)", "(25.1% by value)"]);
+    expect(whole(us)).toEqual(["12 months to Aug 2026", "value +10.6%", "weight +37.1%", "value per kg −19.3% (all other origins −12.3%)", "(27.1% by value)"]);
+    // Korea's value-per-kg change never wraps away from the change it is compared with; a parenthesis elsewhere stands alone.
+    expect(weightPhrases("value per kg +1.0% (all other origins −2.0%).").map((p) => [p.text, p.whole])).toEqual([
+      ["value per kg +1.0% (all other origins −2.0%)", true],
+      [".", false],
+    ]);
+    expect(weightPhrases("value per kg +1.0%, then (all other origins −2.0%)").filter((p) => p.whole).map((p) => p.text)).toEqual(["value per kg +1.0%", "(all other origins −2.0%)"]);
     // The words between are free to wrap: none holds a growth figure, and the one share in them is Korea's by weight, a word of its own.
     for (const m of payload.markets) {
       const w = blockRows(m, READ)!.weight!;

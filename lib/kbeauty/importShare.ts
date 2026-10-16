@@ -117,10 +117,20 @@ export interface MarketDecl {
   otherOrigins: string;
   /**
    * The block's source line, where the source's terms ask for one to be shown
-   * with its figures (the US: the Census Bureau's required notice). Absent for
+   * with its figures (the US: the Census Bureau's required notice) — given
+   * whether the block has row C, so it names what Mooboard computed. Absent for
    * Japan and the EU-27, whose blocks carry none.
    */
-  notice?: string;
+  notice?: (growthRates: boolean) => string;
+}
+
+/**
+ * The US block's source line: the Census Bureau's figures, unaltered, then what
+ * Mooboard computed from them — shares, and growth rates where the block has
+ * row C — then the notice the API's terms require, word for word.
+ */
+export function censusSourceLine(growthRates: boolean): string {
+  return `Source: US Census Bureau, general imports at CIF value; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard. ${CENSUS_NOTICE}`;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [
@@ -183,7 +193,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     fellLabel: "Shares that fell most",
     weightOf: "imports",
     otherOrigins: "all other origins",
-    notice: `Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`,
+    notice: censusSourceLine,
   },
 ];
 
@@ -245,7 +255,11 @@ interface MonthCell {
  * weight leaves the month without one; the EU-27 and the US: the aggregate's,
  * kept only when the parts' weights add up to it within the same tolerance as
  * their values) and Korea's. A row restated to nothing (value 0) weighs
- * nothing, whatever its kg.
+ * nothing, whatever its kg. But Korea or the denominator weighing 0 kg against
+ * a value has NO weight (null): 0 kg is the US API's answer where it has no
+ * quantity (before Jan 2020), never a weight, whichever source stored it — so
+ * row C is left out rather than read on it. (Japan's few value-with-0-kg rows,
+ * below one kilogram after rounding, are other origins', and count as 0.)
  */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
@@ -272,12 +286,12 @@ function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
       c.kgParts += kg ?? 0;
     }
     if (kind === "origin") c.byOrigin.set(r.partner, (c.byOrigin.get(r.partner) ?? 0) + r.value);
-    if (r.partner === decl.korea) c.koreaKg = kg;
+    if (r.partner === decl.korea) c.koreaKg = r.value > 0 && kg === 0 ? null : kg;
   }
   const d = decl.denominator;
   for (const [p, c] of out) {
     if (!(c.total > 0) || (d !== "sum" && Math.abs(c.parts - c.total) > c.total * d.tolerance)) out.delete(p);
-    else if (d !== "sum" && c.kg !== null && Math.abs(c.kgParts - c.kg) > c.kg * d.tolerance) c.kg = null;
+    else if (c.kg === 0 || (d !== "sum" && c.kg !== null && Math.abs(c.kgParts - c.kg) > c.kg * d.tolerance)) c.kg = null;
   }
   return out;
 }
@@ -750,7 +764,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     reporter: decl.reporter,
     title: decl.title,
     subLine: decl.subLine,
-    ...(decl.notice ? { notice: decl.notice } : {}),
+    ...(decl.notice ? { notice: decl.notice(weight !== null) } : {}),
     latest: latestPt,
     prior: priorPt,
     change,

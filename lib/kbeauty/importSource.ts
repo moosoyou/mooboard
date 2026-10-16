@@ -323,10 +323,13 @@ function kgFrom100(x: number): number {
  * (368 cells since 2021, €0.03mn in all, read 2026-10-15), has none: null,
  * never 0. And the banked parts' weights (none counting 0) must add up to
  * EXT_EU27_2020's within the same tolerance, as their values do (they do, to
- * 1e-7, in every month to Jul 2026). Without `kg` a quantity row is
- * layout_changed: it was not asked for.
+ * 1e-7, in every month to Jul 2026). A month whose weights do not is named in
+ * `kgUnsummed` and has NO weight for any partner (null) — its values stand,
+ * and every other month keeps its weight: the weight never holds up a value,
+ * as the US's HS10 check never does (importRefresh: the run is `partial`).
+ * Without `kg` a quantity row is layout_changed: it was not asked for.
  */
-export function parseComextCsv(csvText: string, opts: ParseOptions = {}): ParseResult & { lastUpdate?: string } {
+export function parseComextCsv(csvText: string, opts: ParseOptions = {}): ParseResult & { lastUpdate?: string; kgUnsummed?: Period[] } {
   const kg = opts.kg === true;
   const lines = csvText.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length > 0);
   if (!lines.length) return { ok: false, status: "layout_changed", reason: "the answer is empty" };
@@ -379,22 +382,23 @@ export function parseComextCsv(csvText: string, opts: ParseOptions = {}): ParseR
   const out = values.filter((c) => kept.has(c.period));
   if (!kg) return { ok: true, cells: out, published, lastUpdate };
   if (!qty.size) return { ok: false, status: "layout_changed", reason: `no ${COMEXT_QUANTITY} row in an answer asked for weight` };
-  // The weights' own sum check, month by month, as the values': the parts (a partner with no quantity counting none) against EXT_EU27_2020's.
-  for (const p of published) {
+  // The weights' own sum check, month by month, as the values': the parts (a partner with no quantity counting none) against
+  // EXT_EU27_2020's. A month that fails it has no weight; the values, and the other months' weights, stand.
+  const kgUnsummed = published.filter((p) => {
     const e = qty.get(`${COMEXT_EXTRA}|${p}`) ?? 0;
     const s = qtyParts.get(p) ?? 0;
-    if (Math.abs(s - e) > e * COMEXT_SUM_TOLERANCE) {
-      return { ok: false, status: "layout_changed", reason: `${p}: the partners' weights add up to ${s} kg, EXT_EU27_2020's is ${e}` };
-    }
-  }
+    return Math.abs(s - e) > e * COMEXT_SUM_TOLERANCE;
+  });
+  const unweighed = new Set(kgUnsummed);
   return {
     ok: true,
     cells: out.map((c) => {
-      const q = qty.get(`${c.partner}|${c.period}`);
+      const q = unweighed.has(c.period) ? undefined : qty.get(`${c.partner}|${c.period}`);
       return { ...c, kg: q != null && q > 0 ? q : null };
     }),
     published,
     lastUpdate,
+    kgUnsummed,
   };
 }
 
@@ -635,8 +639,7 @@ export function parseCensusHs10(jsonText: string, year: number): CensusHs10Resul
  * 2024–2026 (the answers of 2026-10-12 and -16). Each published month is then
  * one of:
  *
- *  · weighed — every cell gets its kilograms (0 for a code the HS10 answer
- *    lacks that month);
+ *  · weighed — every cell gets its kilograms (but see 0 kg, below);
  *  · `unmatched` — its HS10 CIF values do not add up to its HS4 values — or
  *    `unsummed` — its countries' kilograms do not add up to the total's
  *    (parseCensusHs10): NO weight for any code (null), never a weight from a
@@ -644,17 +647,26 @@ export function parseCensusHs10(jsonText: string, year: number): CensusHs10Resul
  *  · `missing` — the HS10 answer has no figure for it at all: its cells carry
  *    no kg field, so each row KEEPS the weight already stored (importRefresh's
  *    planImportWrites). An answer that lacks a month says nothing about it —
- *    unlike one whose figures disagree — so it never wipes a stored weight.
+ *    unlike one whose figures disagree — so it never wipes a stored weight;
+ *  · `zeroKg` — its total has a value and 0 kg, as the API answers every month
+ *    before US_KG_FROM (still reading KG): NO weight for any code (null), never
+ *    0 kg — 0 is not "unknown" (spec §5.1), and the sum checks pass on zeros.
  *
- * A month before US_KG_FROM has no weight either, by rule: the API answers
- * 0 kg there. `weights` null: no HS10 answer for this year (a year before
- * US_KG_FROM is never asked) — every cell's weight is null.
+ * 0 kg: within a weighed month, a code with a value and 0 kg has no weight (null),
+ * the rest of the month keeping its own; where that code is Korea's, the
+ * month is named in `zeroKg` too, since row C then has no weight for it. (No
+ * country-month of 2024–2026 has a value without kilograms.)
+ *
+ * `weighed`: the months that kept a weight. A month before US_KG_FROM has no
+ * weight either, by rule: the API answers 0 kg there. `weights` null: no HS10
+ * answer for this year (a year before US_KG_FROM is never asked) — every
+ * cell's weight is null.
  */
 export function withCensusKg(
   cells: ImportCell[],
   published: Period[],
   weights: CensusWeights | null,
-): { cells: ImportCell[]; unmatched: Period[]; unsummed: Period[]; missing: Period[] } {
+): { cells: ImportCell[]; weighed: Period[]; unmatched: Period[]; unsummed: Period[]; missing: Period[]; zeroKg: Period[] } {
   const byMonth = new Map<Period, ImportCell[]>();
   for (const c of cells) {
     const m = byMonth.get(c.period);
@@ -664,7 +676,13 @@ export function withCensusKg(
   const unmatched: Period[] = [];
   const unsummed: Period[] = [];
   const missing: Period[] = [];
+  const zeroKg: Period[] = [];
   const weighed = new Set<Period>();
+  /** A code's kilograms in a weighed month: null where it has a value and none (0 kg is no weight, never "unknown"). */
+  const kgOf = (c: ImportCell): number | null => {
+    const k = weights!.kg.get(`${c.partner}|${c.period}`) ?? 0;
+    return c.value > 0 && !(k > 0) ? null : k;
+  };
   if (weights) {
     const answered = new Set(weights.months);
     const badKg = new Set(weights.unsummed ?? []);
@@ -683,16 +701,28 @@ export function withCensusKg(
       let ok = true;
       for (const c of month) if (Math.abs((weights.cif.get(`${c.partner}|${p}`) ?? 0) - c.value) > c.value * CENSUS_SUM_TOLERANCE) ok = false;
       for (const [k, v] of weights.cif) if (v > 0 && k.endsWith(`|${p}`) && !hs4.has(k.slice(0, k.length - p.length - 1))) ok = false;
-      if (ok) weighed.add(p);
-      else unmatched.push(p);
+      if (!ok) {
+        unmatched.push(p);
+        continue;
+      }
+      // A month with a value and no kilograms: the API's answer before US_KG_FROM — no weight, not 0 kg, for any code.
+      if (!((weights.kg.get(`${CENSUS_TOTAL}|${p}`) ?? 0) > 0)) {
+        zeroKg.push(p);
+        continue;
+      }
+      weighed.add(p);
+      const korea = month.find((c) => c.partner === CENSUS_KOREA);
+      if (korea && kgOf(korea) === null) zeroKg.push(p);
     }
   }
   const keep = new Set(missing);
   // In the cells' own order, each with its weight, none (null), or — a month the answer lacks — no kg field at all.
   return {
-    cells: cells.map((c) => (keep.has(c.period) ? { partner: c.partner, period: c.period, value: c.value } : { ...c, kg: weighed.has(c.period) ? (weights!.kg.get(`${c.partner}|${c.period}`) ?? 0) : null })),
+    cells: cells.map((c) => (keep.has(c.period) ? { partner: c.partner, period: c.period, value: c.value } : { ...c, kg: weighed.has(c.period) ? kgOf(c) : null })),
+    weighed: [...weighed],
     unmatched,
     unsummed,
     missing,
+    zeroKg,
   };
 }

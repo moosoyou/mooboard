@@ -478,17 +478,33 @@ describe("weight — Comext (EU-27): QUANTITY_IN_100KG beside VALUE_IN_EUROS, in
     expect(none.some((c) => c.partner === "KR" || c.partner === COMEXT_EXTRA)).toBe(false);
   });
 
-  it("answers layout_changed on a third indicator, on weights that no longer add up to EXT_EU27_2020's, or on no quantity at all", () => {
+  it("answers layout_changed on a third indicator or on no quantity at all — the wrong set of indicators", () => {
     const lc = { ok: false, status: "layout_changed" };
     const lines = qty.split(/\r?\n/);
     const stray = [...lines.filter(Boolean), "ESTAT:DS-045409(1.0),15/09/26 11:00:00,M,EU27_2020,KR,3304,1,SUPPLEMENTARY_QUANTITY,2026-07,1000"].join("\n");
     expect(parseComextCsv(stray, { kg: true })).toMatchObject(lc);
-    const dropKr = lines.filter((l) => !/,KR,3304,1,QUANTITY_IN_100KG,2024-06,/.test(l)).join("\n");
-    expect(parseComextCsv(dropKr, { kg: true })).toMatchObject({ ...lc, reason: expect.stringMatching(/^2024-06: the partners' weights add up to/) });
     const valueOnly = lines.filter((l) => !l.includes(",QUANTITY_IN_100KG,")).join("\n");
     expect(parseComextCsv(valueOnly, { kg: true })).toMatchObject(lc);
     // Not asked for weight, the two-indicator answer is not the one asked for.
     expect(parseComextCsv(qty)).toMatchObject(lc);
+  });
+
+  it("gives a month whose weights no longer add up to EXT_EU27_2020's no weight for any partner — and names it; its values and every other month's weight stand", () => {
+    const whole = parseComextCsv(qty, { kg: true });
+    if (!whole.ok) throw new Error(whole.reason);
+    expect(whole.kgUnsummed).toEqual([]);
+    // Korea's quantity row for Jun 2024 dropped: the partners' weights no longer add up to the aggregate's.
+    const dropKr = qty
+      .split(/\r?\n/)
+      .filter((l) => !/,KR,3304,1,QUANTITY_IN_100KG,2024-06,/.test(l))
+      .join("\n");
+    const p = parseComextCsv(dropKr, { kg: true });
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.kgUnsummed).toEqual(["2024-06"]);
+    expect(p.cells.filter((c) => c.period === "2024-06").every((c) => c.kg === null)).toBe(true);
+    expect(p.cells.map((c) => c.value)).toEqual(whole.cells.map((c) => c.value));
+    expect(p.published).toEqual(whole.published);
+    expect(p.cells.filter((c) => c.period !== "2024-06")).toEqual(whole.cells.filter((c) => c.period !== "2024-06"));
   });
 });
 
@@ -617,5 +633,48 @@ describe("weight — Census API (US): HS10, from Jan 2020, checked against the H
     expect([m.unmatched, m.unsummed, m.missing]).toEqual([[], ["2025-06"], []]);
     expect(m.cells.filter((c) => c.period === "2025-06").every((c) => c.kg === null)).toBe(true);
     expect(m.cells.filter((c) => c.period !== "2025-06").every((c) => typeof c.kg === "number")).toBe(true);
+  });
+
+  it("gives a month answered with 0 kg against its values — as the API answers every month before 2020 — no weight, never 0 kg; Korea's alone at 0 kg leaves only Korea without one", () => {
+    const v = hs4(2026);
+    const rows = rowsOf(2026);
+    // Every line of Aug 2026 at 0 kg, the unit still KG: the parser's checks pass on zeros (0 against 0).
+    const zero = parseCensusHs10(JSON.stringify(rows.map((r, k) => (k > 0 && r[8] === "2026-08" ? [r[0], r[1], "0", ...r.slice(3)] : r))), 2026);
+    if (!zero.ok) throw new Error(zero.reason);
+    expect(zero.weights.unsummed).toEqual([]);
+    const m = withCensusKg(v.cells, v.published, zero.weights);
+    expect([m.unmatched, m.unsummed, m.missing, m.zeroKg]).toEqual([[], [], [], ["2026-08"]]);
+    expect(m.weighed).not.toContain("2026-08");
+    expect(m.weighed).toHaveLength(7);
+    expect(m.cells.filter((c) => c.period === "2026-08").every((c) => c.kg === null)).toBe(true);
+    expect(m.cells.filter((c) => c.period !== "2026-08").every((c) => typeof c.kg === "number" && c.kg > 0)).toBe(true);
+    expect(m.cells.map((c) => c.value)).toEqual(v.cells.map((c) => c.value));
+    // Only Korea's Aug lines at 0 kg, the total less by as much: the countries still add up, and Korea alone has no weight.
+    let cut = rows.filter((r) => r[0] === CENSUS_KOREA && r[8] === "2026-08").reduce((a, r) => a + Number(r[2]), 0);
+    const korea = rows.map((r, k) => {
+      if (k === 0 || r[8] !== "2026-08") return r;
+      if (r[0] === CENSUS_KOREA) return [r[0], r[1], "0", ...r.slice(3)];
+      if (r[0] === "-" && cut > 0) {
+        const take = Math.min(cut, Number(r[2]));
+        cut -= take;
+        return [r[0], r[1], String(Number(r[2]) - take), ...r.slice(3)];
+      }
+      return r;
+    });
+    const k = parseCensusHs10(JSON.stringify(korea), 2026);
+    if (!k.ok) throw new Error(k.reason);
+    expect(k.weights.unsummed).toEqual([]);
+    const mk = withCensusKg(v.cells, v.published, k.weights);
+    expect(mk.zeroKg).toEqual(["2026-08"]);
+    expect(mk.weighed).toContain("2026-08");
+    const aug = mk.cells.filter((c) => c.period === "2026-08");
+    expect(aug.find((c) => c.partner === CENSUS_KOREA)).toMatchObject({ value: 222_774_111, kg: null });
+    expect(aug.filter((c) => c.partner !== CENSUS_KOREA).every((c) => typeof c.kg === "number" && c.kg > 0)).toBe(true);
+    // As captured, no country-month of 2024–2026 has a value without kilograms.
+    for (const y of CENSUS_HS10_FIXTURE_YEARS) {
+      const w = parseCensusHs10(hs10(y), y);
+      if (!w.ok) throw new Error(w.reason);
+      expect(withCensusKg(hs4(y).cells, hs4(y).published, w.weights).zeroKg, String(y)).toEqual([]);
+    }
   });
 });

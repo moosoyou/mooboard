@@ -571,8 +571,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
       fellReadsAs("the other imports in that importer's total"),
       UNIT_VALUE_LIMIT,
-      // The Census Bureau's API answers 0 kg, still reading KG, for every month before Jan 2020 (importRules.US_KG_FROM).
-      `US weight is published from ${monthLabel(US_KG_FROM)} (the API reports zero before then).`,
+      // The Census Bureau's API answers 0 kg, still reading KG, for every month before Jan 2020; why, from CBP (importRules.US_KG_FROM).
+      `US weight is published from ${monthLabel(US_KG_FROM)}, when the US tariff schedule gave HS 3304's lines a unit of quantity, kilograms, where they had none (CBP publication 0866-0319); the API reports zero before then.`,
       "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
       relatedPartySentence(),
     ],
@@ -613,7 +613,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
       // Pinned to the fold's rule (importShare.weightRow) and US_KG_FROM by reference.test.ts.
       `${WEIGHT_ROW_LABEL}: a market's row is left out unless Korea's change in share is shown and every month of both 12-month windows has a weight for Korea and for the total — so for the US it starts with the 12 months to ${monthLabel(addMonths(US_KG_FROM, 23))}, its weight starting in ${monthLabel(US_KG_FROM)}.`,
-      "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products.",
+      "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products, and between markets different currencies and valuation bases.",
     ],
     notice: CENSUS_NOTICE,
   },

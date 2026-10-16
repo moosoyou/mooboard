@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runImportRefresh, scheduledJpYears, scheduledUsYears } from "@/lib/kbeauty/importRefresh";
+import { KG_CALL_BUDGET_MS, runImportRefresh, scheduledJpYears, scheduledUsYears } from "@/lib/kbeauty/importRefresh";
 import { importTablesReady, supabaseImportStore } from "@/lib/kbeauty/importStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~2 MB with weight; ~15 s) and two to four Census answers (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. */
+/**
+ * Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~2 MB with weight; ~15 s) and two to four Census answers
+ * (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. The worst case is
+ * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout would add 90 s more — so no HS10
+ * call is made once the run has used KG_CALL_BUDGET_MS (200 s); that year keeps its stored weight and is read next run.
+ */
 export const maxDuration = 300;
 
 /**
@@ -98,6 +103,7 @@ export async function GET(req: NextRequest) {
       eu: true,
       usYears: scheduledUsYears(new Date()),
       censusKey: process.env.CENSUS_API_KEY || undefined,
+      kgBudgetMs: KG_CALL_BUDGET_MS,
       dry,
       log: (line) => console.log(`[kbeauty-imports] ${line}`),
     });

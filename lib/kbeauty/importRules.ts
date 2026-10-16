@@ -45,7 +45,7 @@ import type { Period } from "./tradePeriods";
  *
  * And in weight (row C's US windows straddle 29 Aug 2025), checked on the
  * HS10 answers of 2026-10-16: Korea's kilograms ran +42%, +4%, +22% and +23%
- * on a year earlier in May–Aug 2025 and +13%, +49%, +22% and +17% in Sep–Dec
+ * on a year earlier in May–Aug 2025 and +13%, +48%, +22% and +17% in Sep–Dec
  * 2025; all countries' −6%, +3%, +4% and +11%, then +4%, +12%, +2% and +10% —
  * no step at 2 May or 29 Aug 2025. 10 Mar 2016 is before the US weight
  * (US_KG_FROM), so the Threshold line's "no step" is the value's there.
@@ -119,8 +119,12 @@ export function fellReadsAs(otherImports: string): string {
  * for every month before (checked on the research's HS10 answer for 2015 and
  * on Korea's own series for 2016–2024, read 2026-10-15 — the other countries'
  * 2016–2019 months were not read), so those months are stored with no weight,
- * never 0. Why the API has none before 2020 is not stated by the Census
- * Bureau in anything read, so the Reference says only that it reports zero.
+ * never 0. Why: from 1 Jan 2020 the US tariff schedule's unit of quantity for
+ * all seven ten-digit lines under 3304 (3304.10.00.00 to 3304.99.50.00)
+ * changed from "X" (none) to kg — CBP OPA publication 0866-0319, "TFTEA
+ * Harmonized Tariff Schedule Unit of Quantity Change: New Units of Quantity
+ * for Duty-Free Statistical Suffixes", effective 01/01/2020, page 1 of 33
+ * (read 2026-10-16, a downloaded copy of the PDF). The Reference names it.
  */
 export const US_KG_FROM: Period = "2020-01";
 
@@ -132,19 +136,24 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
 
 /**
  * The Reference's limit on value per kg — what moves it, and what row C sets
- * beside what. Never displayed, these shares of Korea's value under HS
- * 3304.99 ("other"):
- *  · the US, its residual line 3304.99.50: 74% of customs value in 2025 and
- *    Jan–Aug 2026 (the research's GEN_VAL, read 2026-10-15); on the board's own
- *    CIF answers at HS10 (2026-10-16), 74.2% in 2024, 75.0% in 2025 and 75.2%
- *    in Jan–Aug 2026;
- *  · the EU, its one line 33049900: 87–88% in 2025 and Jan–Jul 2026 (Comext
- *    CN8, the research, read 2026-10-15);
- *  · Japan, whose 3304.99 is two lines (330499010, 330499090): 70.3% in 2025
- *    and 76.9% in Jan–Aug 2026 (69.2% in 2024), the e-Stat files — no single
- *    line holds most of it (38.7% in 2025 for the larger).
- * A change of mix between the US's lines moved Korea's unit value there by
- * 5.5 points in a year; within one line it cannot be seen at all.
+ * beside what. Korea's value under HS 3304.99 ("other"), as shares of its HS
+ * 3304 value — the Reference prints 2025's, a whole year that stays true as
+ * the windows move:
+ *  · the US, two lines — 3304.99.10 (petroleum jelly put up for retail sale)
+ *    and the residual 3304.99.50: together 78.8% in 2024, 77.9% in 2025 and
+ *    82.0% in Jan–Aug 2026, 3304.99.50 alone 74.2%, 75.0% and 75.2%, on the
+ *    board's own CIF answers at HS10 (2026-10-16); on customs value (GEN_VAL,
+ *    the research's answers of 2026-10-15) 78.6%, 77.7% and 81.9%, and 73.9%,
+ *    74.9% and 75.2%;
+ *  · the EU, its one line 33049900: 87.1% in 2024, 88.5% in 2025 and 92.6% in
+ *    Jan–Jul 2026 (Comext CN8, the research's answer of 2026-10-15);
+ *  · Japan, two lines (330499010, 330499090): 69.1% in 2024, 70.3% in 2025 and
+ *    76.9% in Jan–Aug 2026, the e-Stat files — no single line holds most of it
+ *    (38.7% in 2025 for the larger).
+ * (The research's "74%" and "87–88%" — quantities.md §4 — are the BASE periods
+ * of its comparisons, 2024 and Jan–Jul 2025, not 2025 and 2026.) A change of
+ * mix between the US's lines moved Korea's unit value there by 5.5 points in a
+ * year; within one line it cannot be seen at all.
  *
  * What row C compares: Korea's change in value per kg beside that of all
  * other origins combined — two changes, one market, the same windows — and
@@ -153,7 +162,7 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
  * Never a level, one named origin, or another market.
  */
 export const UNIT_VALUE_LIMIT =
-  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' — in one line in the US and the EU (74–88%), in two in Japan (70–77%) — so a change of mix inside them cannot be seen. No level is printed: Korea's change is set only beside that of all other origins combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
+  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. No level is printed: Korea's change is set only beside that of all other origins combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

@@ -501,16 +501,21 @@ function Method({ weighed }: { weighed: boolean }) {
             cut, and no fall under {FELL_MIN_PP.toFixed(1)}pp. EU members are never in the EU-27’s count.
           </p>
           {weighed && (
-            <p id={METHOD_WEIGHT_ID} tabIndex={-1}>
+            <p
+              id={METHOD_WEIGHT_ID}
+              tabIndex={-1}
+              className="rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-accent-2"
+            >
               <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from each
               importer’s own value and weight in kilograms: Japan’s from the same e-Stat files, the EU-27’s from the same Comext call (quantity in hundreds of
               kilograms), the US’s from the Census Bureau’s figures by ten-digit line, which carry weight from {monthLabel(US_KG_FROM)} — so a US change is
               first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Value per kg divides value by weight, for Korea and for all other
               origins combined (the importer’s total less Korea). {UNIT_VALUE_NOT_PRICE} It moves with the mix of products inside HS 3304 as well as with
-              prices, so no level is printed: Korea’s change is set only beside that of all other origins combined, in the same market over the same months,
-              never beside one named origin or another market; and its share by weight beside its share by value says only whether its goods carry more or
-              less value per kg than that market’s imports as a whole. The row is left out unless every month of both windows has a weight for Korea and for
-              the total.
+              prices. No level is printed, since a level beside another origin’s or market’s would compare different products: Korea’s change is set only
+              beside that of all other origins combined, in the same market over the same months, never beside one named origin or another market; and its
+              share by weight beside its share by value says only whether its goods carry more or less value per kg than that market’s imports as a whole.
+              The row is shown only where Korea’s change in share is, and is left out unless every month of both windows has a weight for Korea and for the
+              total.
             </p>
           )}
           <p>
