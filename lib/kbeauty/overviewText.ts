@@ -141,7 +141,7 @@ export function breadthLine(d: DemandRead | null): string | null {
   const b = d?.breadth;
   if (!d || !b || !hasBreadthReading(b)) return null;
   const c = d.contributions ?? null;
-  // Rest of world is never the named destination; its pp follows only when its bar is at least as long (residualBeside).
+  // Rest of world is never the named destination; its pp follows only when it added at least as much, to 0.1pp (residualBeside).
   const rw = contributionsDrawn(c) ? residualBeside(c) : null;
   const m = d.marks?.contributions;
   const largest =

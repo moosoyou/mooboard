@@ -31,9 +31,10 @@ import { Mark } from "./EntryMarks";
  * under it, so a middle destination's change cannot be read at all.
  *
  * A lettered entry (`entries`) moves every share whose 12 months hold it,
- * through World: one line under the header says so, once, instead of a
- * letter on every card; only a destination that itself holds it (Rest of
- * world) is lettered, on its share.
+ * through World, and every change in share against such a share: one line
+ * under the header says so, once, instead of a letter on every card; only a
+ * destination that itself holds it (Rest of world) is lettered, on its share
+ * and its change.
  */
 
 const H = SHARE_LINES_H;
@@ -59,7 +60,7 @@ export function ExportsMixShift({ cube, periods, destinations, entries }: { cube
       </SectionHeader>
       {inWorld.map((e) => (
         <p key={e.id} className="-mt-2 mb-3 max-w-[120ch] text-label text-text-faint">
-          Every share over 12 months that include {monthLabel(e.period)} is of a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
+          Every share, and every change in share, over 12 months that include {monthLabel(e.period)} is of a World total that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
         </p>
       ))}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">

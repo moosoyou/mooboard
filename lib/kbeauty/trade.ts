@@ -553,9 +553,10 @@ const median = (xs: number[]) => {
  * The declared entries inside Rest of world (tradeNotes.RESIDUAL_ENTRIES)
  * that the stored month still carries, worded from the cells — "Aug 2026:
  * Skin-care preparations (3304991000) and Functional & sun care (3304999000)
- * to Canada, inside Rest of world. Rest of world under those lines: $122mn at
- * $72.0/kg and $73.3mn at $58.0/kg, against $29.8–33.7/kg and $34.0–43.4/kg
- * in the 11 months before."
+ * to Canada, inside Rest of world. Rest of world under those lines: $…mn at
+ * $…/kg and $…mn at $…/kg, against $…–…/kg and $…–…/kg in the 11 months
+ * before." The figures are the stored cells' at each read, so a restatement
+ * moves them (tradeEntries.test pins the words on a fixture).
  *
  * Each line is read as Rest of world reads it (World less every named
  * destination), that month and in each of the ENTRY_PRIOR_MONTHS before; a
