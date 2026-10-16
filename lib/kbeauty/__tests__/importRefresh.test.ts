@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { COMEXT_FIXTURE, censusFixtureName, estatFixtureName, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, COMEXT_QTY_FIXTURE, censusFixtureName, censusHs10FixtureName, estatFixtureName, readImportFixture } from "../fixtures/importFixture";
 import { OBS_WRITE_ROWS, censusYearFinal, failureReason, monthChunks, planImportWrites, runImportRefresh, scheduledJpYears, scheduledUsYears, storeRefusesUs, yearsStatus, type FetchAnswer, type ImportObsRow, type ImportRunRow, type ImportStore } from "../importRefresh";
-import { IMPORT_CALL_GAP_MS, IMPORT_USER_AGENT, censusUrl, comextUrl, estatFileUrl, estatListingUrl } from "../importSource";
+import { IMPORT_CALL_GAP_MS, IMPORT_USER_AGENT, censusHs10Url, censusUrl, comextUrl, estatFileUrl, estatListingUrl } from "../importSource";
 
 /**
  * The refresh the cron and the backfill share, against the captured files
@@ -553,5 +553,235 @@ describe("the US (Census API)", () => {
     const month = Array.from({ length: 121 }, (_, k): ImportObsRow => ({ source: "census", reporter: "US", partner: k === 0 ? "-" : String(1000 + k), hs: "3304", period: "2025-12", value: 1, currency: "USD" }));
     const chunks = monthChunks([...month, ...month.map((r) => ({ ...r, period: "2026-01" }))], 200);
     expect(chunks.map((c) => c.length)).toEqual([121, 121]);
+  });
+});
+
+/* ── Weight: the kg column, in either order with the owner's SQL ── */
+
+/**
+ * The memory store with a kg column that exists (`column.on`) or not yet: before
+ * scripts/kbeauty-imports-koreas-share.sql, a row carrying a kg field is refused,
+ * as PostgREST refuses a column it does not know (PGRST204), and reads carry none.
+ */
+function kgStore(on: boolean) {
+  const s = memoryStore();
+  const column = { on };
+  return Object.assign(s, {
+    column,
+    kgStored: async () => column.on,
+    readMonths: async (q: { source: string; reporter: string; periods: string[]; kg?: boolean }) =>
+      [...s.obs.values()]
+        .filter((r) => r.source === q.source && r.reporter === q.reporter && q.periods.includes(r.period))
+        .map((r) => (q.kg && column.on ? { partner: r.partner, period: r.period, value: r.value, kg: r.kg ?? null } : { partner: r.partner, period: r.period, value: r.value })),
+    upsertObs: async (rows: ImportObsRow[]) => {
+      if (!column.on && rows.some((r) => "kg" in r)) throw new Error("kb_import_obs upsert failed: Could not find the 'kg' column of 'kb_import_obs' in the schema cache");
+      s.upserts++;
+      for (const r of rows) s.obs.set(`${r.source}|${r.reporter}|${r.partner}|${r.period}`, r);
+    },
+  });
+}
+
+describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-imports-koreas-share.sql", () => {
+  const ok = (text: string): FetchAnswer => ({ status: 200, text });
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+  const NOW = new Date("2026-10-16T00:00:00Z");
+  const census = (y: number) => ok(readImportFixture(censusFixtureName(y)));
+  const hs10 = (y: number) => ok(readImportFixture(censusHs10FixtureName(y)));
+  const routes = (kg: boolean): Record<string, FetchAnswer> => ({
+    [estatListingUrl(2026)]: ok(listing(2026, "000040507878")),
+    [estatFileUrl("000040507878")]: ok(readImportFixture(estatFixtureName(2026))),
+    [comextUrl()]: ok(readImportFixture(COMEXT_FIXTURE)),
+    ...(kg ? { [comextUrl(undefined, { kg: true })]: ok(readImportFixture(COMEXT_QTY_FIXTURE)) } : {}),
+    [censusUrl(2025, KEY)]: census(2025),
+    [censusUrl(2026, KEY)]: census(2026),
+    [censusHs10Url(2025, KEY)]: hs10(2025),
+    [censusHs10Url(2026, KEY)]: hs10(2026),
+  });
+  const run = (store: ImportStore, web: ReturnType<typeof fakeWeb>, extra: Partial<Parameters<typeof runImportRefresh>[0]> = {}) =>
+    runImportRefresh({ store, jpYears: [2026], eu: true, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, ...extra });
+
+  it("before the SQL: the run is main's — the same calls, no HS10 call, and no row carries a kg field", async () => {
+    const store = kgStore(false);
+    const web = fakeWeb(routes(false));
+    const r = await run(store, web);
+    expect(r.storeError).toBeUndefined();
+    expect(r.kg).toBe(false);
+    expect(web.calls.map((c) => c.url)).toEqual([estatListingUrl(2026), estatFileUrl("000040507878"), comextUrl(), censusUrl(2025, KEY), censusUrl(2026, KEY)]);
+    expect(r.sources.map((x) => [x.source, x.status])).toEqual([
+      ["estat", "ok"],
+      ["comext", "ok"],
+      ["census", "ok"],
+    ]);
+    expect([...store.obs.values()].some((o) => "kg" in o)).toBe(false);
+    // A store with no kg probe at all (an older store) is the same: no weight.
+    const plain = memoryStore();
+    const r2 = await run(plain, fakeWeb(routes(false)));
+    expect(r2.kg).toBe(false);
+    expect([...plain.obs.values()]).toEqual([...store.obs.values()]);
+  });
+
+  it("before the SQL: a 3304 line in another unit cannot stop Japan's value — the unit is checked only when weight is read", async () => {
+    const [head, ...rest] = readImportFixture(estatFixtureName(2026)).split("\n");
+    const i = rest.findIndex((l) => l.startsWith("2,2026,'3304"));
+    const p = rest[i].split(",");
+    const file = [head, ...rest.map((l, k) => (k === i ? [...p.slice(0, 5), "NO", ...p.slice(6)].join(",") : l))].join("\n");
+    const web = fakeWeb({ ...routes(false), [estatFileUrl("000040507878")]: ok(file) });
+    const before = await run(kgStore(false), web, { eu: false, usYears: [] });
+    expect(before.sources[0].status).toBe("ok");
+    const after = await run(kgStore(true), fakeWeb({ ...routes(true), [estatFileUrl("000040507878")]: ok(file) }), { eu: false, usYears: [] });
+    expect(after.sources[0]).toMatchObject({ status: "layout_changed", note: expect.stringContaining("units") });
+  });
+
+  it("after the SQL: weight from the same file and the same Comext call, one HS10 call per US year — and a re-read with nothing new writes nothing", async () => {
+    const store = kgStore(true);
+    const web = fakeWeb(routes(true));
+    const r = await run(store, web);
+    expect(r.kg).toBe(true);
+    expect(web.calls.map((c) => c.url)).toEqual([
+      estatListingUrl(2026),
+      estatFileUrl("000040507878"),
+      comextUrl(undefined, { kg: true }),
+      censusUrl(2025, KEY),
+      censusHs10Url(2025, KEY),
+      censusUrl(2026, KEY),
+      censusHs10Url(2026, KEY),
+    ]);
+    expect(r.sources.map((x) => [x.source, x.status, x.newestPeriod])).toEqual([
+      ["estat", "ok", "2026-08"],
+      ["comext", "ok", "2026-07"],
+      ["census", "ok", "2026-08"],
+    ]);
+    // Two calls a year to one host, the gap apart.
+    const us = web.calls.slice(3).map((c) => c.at);
+    for (let k = 1; k < us.length; k++) expect(us[k] - us[k - 1]).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS - 100);
+    const at = (source: string, partner: string, period: string) => [...store.obs.values()].find((o) => o.source === source && o.partner === partner && o.period === period)!;
+    expect(at("estat", "103", "2026-08").kg).toBeGreaterThan(0);
+    expect(at("comext", "KR", "2025-12").kg).toBeGreaterThan(0);
+    expect(at("census", "5800", "2025-12")).toMatchObject({ value: 147_688_372, kg: expect.any(Number) });
+    expect([...store.obs.values()].every((o) => "kg" in o)).toBe(true);
+    expect(r.sources[2].files).toEqual(["census:2025@2025-12", "census:2026@2026-08"]);
+    const again = await run(store, fakeWeb(routes(true)));
+    expect(again.upserted).toBe(0);
+    expect(again.sources.map((x) => x.status)).toEqual(["up_to_date", "up_to_date", "up_to_date"]);
+  });
+
+  it("null against a number is a change: the first read after the SQL writes every row it reads, with the values unchanged", async () => {
+    const store = kgStore(false);
+    await run(store, fakeWeb(routes(false)), { jpYears: [] });
+    const before = new Map([...store.obs.entries()].map(([k, o]) => [k, o.value]));
+    store.column.on = true;
+    const r = await run(store, fakeWeb(routes(true)), { jpYears: [] });
+    // Every row but those still without a weight: the EU-27's 368 cells with a value and no quantity stay null, as stored.
+    expect(r.sources.map((x) => x.unchanged)).toEqual([368, 0]);
+    expect(r.toWrite).toBe(before.size - 368);
+    for (const [k, o] of store.obs) expect([k, o.value]).toEqual([k, before.get(k)]);
+    // The rows not rewritten are those 368, whose stored weight (the column's null) is already what the answer says.
+    expect([...store.obs.values()].filter((o) => !("kg" in o)).map((o) => o.source)).toEqual(Array(368).fill("comext"));
+  });
+
+  it("US: a month whose HS10 CIF values do not add up to its HS4 values gets no weight for any country, the run is partial and names it — the values are written", async () => {
+    const rows = JSON.parse(readImportFixture(censusHs10FixtureName(2025))) as string[][];
+    const i = rows.findIndex((r) => r[0] === "5800" && r[8] === "2025-06" && r[1] !== "0");
+    // $500,000 on Korea's ~$150mn June: well past CENSUS_SUM_TOLERANCE (1e-4).
+    const bent = rows.map((r, k) => (k === i ? [r[0], String(Number(r[1]) + 500_000), ...r.slice(2)] : r));
+    const store = kgStore(true);
+    const web = fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: ok(JSON.stringify(bent)) });
+    const r = await run(store, web, { jpYears: [], eu: false });
+    expect(r.sources[0].status).toBe("partial");
+    expect(r.sources[0].note).toContain("2025: no weight for 2025-06 — the HS10 CIF values do not add up to the HS4 values");
+    const us = [...store.obs.values()];
+    expect(us.filter((o) => o.period === "2025-06").every((o) => o.kg === null)).toBe(true);
+    expect(us.filter((o) => o.period === "2025-05").every((o) => typeof o.kg === "number")).toBe(true);
+    expect(us.find((o) => o.partner === "5800" && o.period === "2025-06")!.value).toBeGreaterThan(0);
+    // Read again with nothing new: still partial, for the same month — never quietly up to date.
+    const again = await run(store, fakeWeb({ ...routes(true), [censusHs10Url(2025, KEY)]: ok(JSON.stringify(bent)) }), { jpYears: [], eu: false });
+    expect([again.sources[0].status, again.upserted]).toEqual(["partial", 0]);
+  });
+
+  it("US: an HS10 call that fails never holds up the values — they are written with the weight already stored, the year is not named as read, and the failure is the outcome", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { jpYears: [], eu: false });
+    const kgBefore = store.obs.get("census|US|5800|2025-12")!.kg;
+    const revised = { ...census(2025), text: census(2025).text.replace("147688372", "147688373") };
+    for (const [answer, status] of [
+      [{ status: 503, text: "" }, "throttled"],
+      [ok('[["CTY_CODE","GEN_CIF_MO"]]'), "partial"],
+    ] as const) {
+      const web = fakeWeb({ ...routes(true), [censusUrl(2025, KEY)]: revised, [censusHs10Url(2025, KEY)]: answer });
+      const r = await run(store, web, { jpYears: [], eu: false });
+      expect(r.sources[0].status, String(answer.status)).toBe(status);
+      expect(store.obs.get("census|US|5800|2025-12")).toMatchObject({ value: 147_688_373, kg: kgBefore });
+      expect(r.sources[0].files).not.toContain("census:2025@2025-12");
+      expect(r.sources[0].note).toMatch(/^2025 weight: /);
+      store.obs.get("census|US|5800|2025-12")!.value = 147_688_372;
+    }
+  });
+
+  it("US: no HS10 call for a year before 2020 — every month stored with no weight", async () => {
+    const store = kgStore(true);
+    const web = fakeWeb({ [censusUrl(2019, KEY)]: census(2019) });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2019], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2019, KEY)]);
+    expect(r.sources[0].status).toBe("ok");
+    expect([...store.obs.values()].every((o) => o.kg === null)).toBe(true);
+  });
+
+  it("the US weight alone (the backfill's --kg): the HS10 call only, checked against the stored values, which are not changed", async () => {
+    const store = kgStore(false);
+    const values = fakeWeb({ [censusUrl(2025, KEY)]: census(2025), [censusUrl(2026, KEY)]: census(2026) });
+    await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: values.fetchText, sleep: values.sleep });
+    const stored = new Map([...store.obs.entries()].map(([k, o]) => [k, o.value]));
+    // Before the SQL: nothing to write weight into — not configured, and no call.
+    const early = fakeWeb(routes(true));
+    const r0 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, usKgOnly: true, force: true, fetchText: early.fetchText, sleep: early.sleep });
+    expect(early.calls).toEqual([]);
+    expect(r0.sources[0]).toMatchObject({ status: "not_configured", note: expect.stringContaining("scripts/kbeauty-imports-koreas-share.sql") });
+    store.column.on = true;
+    const web = fakeWeb(routes(true));
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2019, 2025, 2026], censusKey: KEY, now: NOW, usKgOnly: true, force: true, fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls.map((c) => c.url)).toEqual([censusHs10Url(2025, KEY), censusHs10Url(2026, KEY)]);
+    expect(r.sources[0].status).toBe("ok");
+    expect(r.toWrite).toBe(stored.size);
+    for (const [k, o] of store.obs) {
+      expect(o.value).toBe(stored.get(k));
+      expect(typeof o.kg, k).toBe("number");
+    }
+  });
+});
+
+describe("planImportWrites — with weight", () => {
+  const base = { source: "census" as const, reporter: "US" as const, hs: "3304" as const, currency: "USD" as const };
+  it("writes a key whose weight differs — null against a number included — keeps the stored weight where none is given, and weighs a dropped origin's zero by its month", () => {
+    const plan = planImportWrites(
+      base,
+      [
+        { partner: "5800", period: "2026-01", value: 10, kg: 2 },
+        { partner: "4279", period: "2026-01", value: 7, kg: 1 },
+        { partner: "1220", period: "2026-01", value: 5, kg: 3 },
+        { partner: "5700", period: "2026-02", value: 4 },
+      ],
+      ["2026-01", "2026-02"],
+      [
+        { partner: "5800", period: "2026-01", value: 10, kg: 2 },
+        { partner: "4279", period: "2026-01", value: 7, kg: null },
+        { partner: "1220", period: "2026-01", value: 5 },
+        { partner: "5700", period: "2026-02", value: 3, kg: 9 },
+        { partner: "4120", period: "2026-01", value: 2, kg: 1 },
+        { partner: "4120", period: "2026-02", value: 2, kg: 1 },
+      ],
+      { kg: true },
+    );
+    expect(plan.unchanged).toBe(1);
+    expect(plan.rows.map((r) => [r.partner, r.period, r.value, r.kg])).toEqual([
+      ["1220", "2026-01", 5, 3],
+      ["4120", "2026-01", 0, 0],
+      ["4279", "2026-01", 7, 1],
+      ["4120", "2026-02", 0, null],
+      ["5700", "2026-02", 4, 9],
+    ]);
+    // Without weight: no row carries the field at all — PostgREST would refuse it before the SQL.
+    const plain = planImportWrites(base, [{ partner: "5800", period: "2026-01", value: 11, kg: 2 }], ["2026-01"], [{ partner: "4120", period: "2026-01", value: 2 }]);
+    expect(plain.rows.some((r) => "kg" in r)).toBe(false);
+    expect(yearsStatus(["skipped", "kg_partial" as never])).toBe("partial");
   });
 });

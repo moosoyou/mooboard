@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, gainedOnYearBefore, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, stepPoint, windowKey } from "../importChart";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, fellReadsAs } from "../importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, US_KG_FROM, fellReadsAs } from "../importRules";
 import {
   IMPORT_FIXTURE_BANNER,
   IMPORT_MARKETS,
@@ -23,6 +23,8 @@ import {
   ordinal,
   rankText,
   streakText,
+  weightSharesText,
+  weightText,
   type ImportMarketView,
   type ImportObs,
   type ImportPoint,
@@ -214,8 +216,9 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
   // The one label the audit fixes changed since main 6188b5c: a change in share reads "+2.9pp", the board's unit for a
   // difference of shares, where main printed "+2.9 pts". Read back in main's words, every field must still be main's.
   // Korea's share (step 1) ADDED the long run and row B (`fell`, `text.longRun`, `text.fellLabel`, `text.fellReadsAs`),
-  // pinned in their own describe below: without them, every field main had is main's, number for number.
-  const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs"]);
+  // and step 2 row C (`weight`), each pinned in its own describe below: without them, every field main had is main's,
+  // number for number — weight changes no share, rank or sentence that was there before.
+  const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs", "weight"]);
   const asMain = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (ADDED.has(k) ? undefined : v)).replace(/(\d)pp of share on /g, "$1 pts of share on "));
 
   it("builds the same Japan and EU-27 views, field for field, as before the US was added", () => {
@@ -1033,5 +1036,119 @@ describe("Korea's share — row B, the shares that fell, from the captured files
   it("carries shares and points only — no value, no currency, nothing from Korea's side", () => {
     const json = JSON.stringify(payload);
     expect(json).not.toMatch(/"value"|USD|\$|kcs|customs|penetration|headroom/i);
+  });
+});
+
+describe("Korea's share — row C, value and weight, from the captured files", () => {
+  const GROWTH = /^Imports from Korea, 12 months to [A-Z][a-z]{2} \d{4} against a year earlier: value [+−]\d+\.\d%, weight [+−]\d+\.\d%, value per kg [+−]\d+\.\d% \(all other (non-EU )?origins [+−]\d+\.\d%\)\.$/;
+
+  it("Japan, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.1%, value per kg −5.1% (all other origins −6.7%); 42.8% by weight, 44.6% by value", () => {
+    expect(jp.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.1%, value per kg −5.1% (all other origins −6.7%).");
+    expect(jp.weight!.shares).toBe("By weight, Korea is 42.8% of imports (44.6% by value).");
+    // By value it is row A's own figure, to the digit.
+    expect(jp.text.figure.startsWith("44.6%")).toBe(true);
+  });
+
+  it("the EU-27, 12 months to Jul 2026: value +50.4%, weight +59.4%, value per kg −5.7% (all other non-EU origins −3.2%); 18.3% by weight, 25.1% by value", () => {
+    expect(eu.weight!.text).toBe("Imports from Korea, 12 months to Jul 2026 against a year earlier: value +50.4%, weight +59.4%, value per kg −5.7% (all other non-EU origins −3.2%).");
+    expect(eu.weight!.shares).toBe("By weight, Korea is 18.3% of imports from outside the EU (25.1% by value).");
+  });
+
+  it("the US on CIF, 12 months to Aug 2026: value +10.6%, weight +37.1%, value per kg −19.3% (all other origins −12.3%) — within a point of the research's customs-value +10.3% / +37.1% / −19.5%", () => {
+    expect(us.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value +10.6%, weight +37.1%, value per kg −19.3% (all other origins −12.3%).");
+    expect(us.weight!.shares).toBe("By weight, Korea is 19.0% of imports (27.1% by value).");
+    for (const [got, research] of [
+      [us.weight!.valueGrowth, 0.103],
+      [us.weight!.kgGrowth, 0.371],
+      [us.weight!.perKgGrowth, -0.195],
+    ]) expect(Math.abs(got - research)).toBeLessThan(0.01);
+  });
+
+  it("prints growth rates and shares only — no level in any currency, and never 'price' but in 'not a price'", () => {
+    for (const m of payload.markets) {
+      const w = m.weight!;
+      expect(w.text).toMatch(GROWTH);
+      expect(Object.keys(w).sort()).toEqual(["kgGrowth", "kgShare", "othersPerKgGrowth", "perKgGrowth", "shares", "span", "text", "valueGrowth"]);
+      for (const t of [w.text, w.shares]) expect(t).not.toMatch(/price|premium|repric|discount|tariff|transfer|¥|€|\$|JPY|EUR|USD|\/kg|per kg [^−+]/i);
+      expect(w.kgShare).toBeLessThan(1);
+    }
+    expect(JSON.stringify(payload)).not.toMatch(/"kg"|"value"/);
+  });
+
+  it("is computed from the same months as row A: the growths follow from the stored rows, every other origin combined as the denominator less Korea", () => {
+    const rows = importFixtureRows().filter((r) => r.reporter === "JP");
+    const sum = (from: string, to: string, f: (r: ImportObs) => number, korea: boolean) =>
+      rows.filter((r) => r.period >= from && r.period <= to && (r.partner === "103") === korea).reduce((a, r) => a + f(r), 0);
+    const [kv1, kk1, kv0, kk0] = [sum("2025-09", "2026-08", (r) => r.value, true), sum("2025-09", "2026-08", (r) => r.kg!, true), sum("2024-09", "2025-08", (r) => r.value, true), sum("2024-09", "2025-08", (r) => r.kg!, true)];
+    const [ov1, ok1, ov0, ok0] = [sum("2025-09", "2026-08", (r) => r.value, false), sum("2025-09", "2026-08", (r) => r.kg!, false), sum("2024-09", "2025-08", (r) => r.value, false), sum("2024-09", "2025-08", (r) => r.kg!, false)];
+    expect(jp.weight!.valueGrowth).toBeCloseTo(kv1 / kv0 - 1, 12);
+    expect(jp.weight!.kgGrowth).toBeCloseTo(kk1 / kk0 - 1, 12);
+    expect(jp.weight!.perKgGrowth).toBeCloseTo(kv1 / kk1 / (kv0 / kk0) - 1, 12);
+    expect(jp.weight!.othersPerKgGrowth).toBeCloseTo(ov1 / ok1 / (ov0 / ok0) - 1, 12);
+    expect(jp.weight!.kgShare).toBeCloseTo(kk1 / (kk1 + ok1), 12);
+  });
+
+  it("is left out when any one of the 24 months has no weight — Korea's, or the denominator's", () => {
+    const rows = importFixtureRows();
+    const without = (pred: (r: ImportObs) => boolean) => buildImportPayload({ rows: rows.map((r) => (pred(r) ? { ...r, kg: null } : r)), now: new Date(), source: "fixture", provisioned: false });
+    const at = (p: ReturnType<typeof without>, rep: string) => p.markets.find((m) => m.reporter === rep)!;
+    // Korea's, in the oldest month of the year-earlier window.
+    expect(at(without((r) => r.partner === "103" && r.period === "2024-09"), "JP").weight).toBeNull();
+    // Japan sums every row: one other origin without a weight leaves the month's denominator without one.
+    expect(at(without((r) => r.reporter === "JP" && r.partner === "105" && r.period === "2026-08"), "JP").weight).toBeNull();
+    // The EU-27's and the US's denominator is the aggregate's own weight.
+    expect(at(without((r) => r.partner === "EXT_EU27_2020" && r.period === "2025-01"), "EU27").weight).toBeNull();
+    expect(at(without((r) => r.reporter === "US" && r.partner === "-" && r.period === "2025-03"), "US").weight).toBeNull();
+    // A month outside both windows changes nothing.
+    expect(at(without((r) => r.partner === "103" && r.period === "2024-08"), "JP").weight).toEqual(jp.weight);
+    // Row A, B and the chart stand in every case.
+    expect(at(without((r) => r.partner === "103" && r.period === "2024-09"), "JP").text).toEqual(jp.text);
+  });
+
+  it("is left out when an aggregate's parts no longer weigh what it does — a month written in part never moves row C", () => {
+    const rows = importFixtureRows().map((r) => (r.reporter === "EU27" && r.partner === "CN" && r.period === "2026-03" ? { ...r, kg: r.kg! * 2 } : r));
+    expect(buildImportPayload({ rows, now: new Date(), source: "fixture", provisioned: false }).markets.find((m) => m.reporter === "EU27")!.weight).toBeNull();
+  });
+
+  it("a row restated to nothing weighs nothing, whatever its kg", () => {
+    // Japan sums every row: a zero row stored with no weight (an origin a file dropped) must not leave the month without one.
+    const rows = importFixtureRows().map((r) => (r.reporter === "JP" && r.partner === "105" && r.period === "2026-08" ? { ...r, value: 0, kg: null } : r));
+    expect(buildImportPayload({ rows, now: new Date(), source: "fixture", provisioned: false }).markets[0].weight).not.toBeNull();
+  });
+
+  it("is left out wherever row A's change is not shown — the same like-for-like gate", () => {
+    const rows = importFixtureRows().filter((r) => r.reporter === "JP" && r.period <= "2015-12");
+    const v = buildMarketView(marketDecl("JP"), rows)!;
+    expect(v.prior).toBeNull();
+    expect(v.weight).toBeNull();
+  });
+
+  it("the US: weight from Jan 2020, so the first window with row C is the 12 months to Dec 2021", () => {
+    expect(US_KG_FROM).toBe("2020-01");
+    // The captured US answers with a weight on every month from Jan 2020 (as the backfilled bank has), none before.
+    const rows = censusFixtureRows().map((r) => ({ ...r, kg: r.period >= US_KG_FROM ? r.value / 20 : null }));
+    const at = (end: string) => buildMarketView(marketDecl("US"), rows.filter((r) => r.period <= end))!;
+    expect(at("2021-11").weight).toBeNull();
+    expect(at("2021-11").prior).not.toBeNull();
+    expect(at("2021-12").weight!.span).toBe("12 months to Dec 2021");
+    // The captured fixture itself has HS10 answers for 2024–2026 only: its first window with row C ends in Dec 2025.
+    expect(us.weight!.span).toBe("12 months to Aug 2026");
+    expect(buildMarketView(marketDecl("US"), censusFixtureRows().filter((r) => r.period <= "2025-12"))!.weight!.span).toBe("12 months to Dec 2025");
+    expect(buildMarketView(marketDecl("US"), censusFixtureRows().filter((r) => r.period <= "2025-11"))!.weight).toBeNull();
+  });
+
+  it("before the kg column (a bank with no weight at all): no row C, and every other field of every block exactly as with it", () => {
+    const bare = importFixtureRows().map(({ kg: _kg, ...r }) => r);
+    const p = buildImportPayload({ rows: bare, now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(p.markets.map((m) => m.weight)).toEqual([null, null, null]);
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : v)));
+    expect(strip(p)).toEqual(strip(payload));
+  });
+
+  it("templates: one decimal, signed, a true minus; shares at the printed precision", () => {
+    expect(weightText({ span: "12 months to Aug 2026", valueGrowth: 0.0924, kgGrowth: 0.15, perKgGrowth: -0.0506, othersPerKgGrowth: -0.00004 }, "all other origins")).toBe(
+      "Imports from Korea, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.0%, value per kg −5.1% (all other origins 0.0%).",
+    );
+    expect(weightSharesText(0.42834, 0.44553, "imports")).toBe("By weight, Korea is 42.8% of imports (44.6% by value).");
   });
 });

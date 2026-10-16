@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { COMEXT_FIXTURE, censusFixtureName, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, readImportFixture } from "../fixtures/importFixture";
 import { importBackfillFailed, overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
 import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
-import { censusUrl, comextUrl } from "../importSource";
+import { censusHs10Url, censusUrl, comextUrl } from "../importSource";
 
 /**
  * The backfill's run (scripts/backfill-kb-imports.mjs is a shell around it):
@@ -148,5 +148,61 @@ describe("runImportBackfill", () => {
     expect(script).toMatch(/censusKey,\n\s*log: \(line\) => console\.log\(`\[\$\{new Date\(\)\.toISOString\(\)\.slice\(11, 19\)\}\] \$\{m\.source\.redactKey\(line, censusKey\)\}`\)/);
     expect(script).toContain("console.log(m.source.redactKey(JSON.stringify(summary, null, 2), censusKey));");
     expect(script).not.toMatch(/console\.(log|error)\([^)]*CENSUS_API_KEY\)/);
+  });
+});
+
+describe("runImportBackfill — weight", () => {
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+  /** A store holding the US values with no weight, whose kg column exists (`on`) or not yet. */
+  function usStore(on: boolean) {
+    const banked = censusFixtureRows().filter((r) => r.period >= "2025-01").map(({ kg: _kg, ...r }) => r);
+    const store = {
+      ...spyStore(banked),
+      readMonths: vi.fn(async (q: { reporter: string; periods: string[]; kg?: boolean }) =>
+        banked.filter((r) => r.reporter === q.reporter && q.periods.includes(r.period)).map((r) => ({ partner: r.partner, period: r.period, value: r.value, ...(q.kg && on ? { kg: null } : {}) })),
+      ),
+      kgStored: vi.fn(async () => on),
+    } satisfies ImportStore;
+    return { store, banked };
+  }
+  const fetchText = vi.fn(async (url: string): Promise<FetchAnswer> => {
+    for (const y of [2025, 2026]) if (url === censusHs10Url(y, KEY)) return { status: 200, text: readImportFixture(censusHs10FixtureName(y)) };
+    return { status: 404, text: "" };
+  });
+  const kgRun = (dry: boolean) => ({ dry, force: true, jpYears: [], eu: false, usYears: [2025, 2026], maxCalls: 60, kgOnly: true });
+
+  it("--only us --kg --dry: the HS10 call alone, a year at a time — every stored US row would gain its weight, its value unchanged", async () => {
+    const { store, banked } = usStore(true);
+    fetchText.mockClear();
+    const r = await runImportBackfill({ run: kgRun(true), ready: true, store, readAll: async () => banked, censusKey: KEY, fetchText, sleep: async () => {} });
+    expect(fetchText.mock.calls.map(([u]) => u)).toEqual([censusHs10Url(2025, KEY), censusHs10Url(2026, KEY)]);
+    expect(r.summary.sources.map((x) => [x.source, x.status, x.toWrite])).toEqual([["census", "ok", banked.length]]);
+    expect(store.upsertObs).not.toHaveBeenCalled();
+    const after = await r.bankAfter();
+    expect(after.map((x) => x.value)).toEqual(banked.map((x) => x.value));
+    expect(after.every((x) => typeof x.kg === "number")).toBe(true);
+    expect(after.filter((x) => x.partner === "5800" && x.period.startsWith("2025-")).reduce((a, x) => a + x.kg!, 0)).toBe(70_080_202);
+  });
+
+  it("before the SQL: --kg makes no call, says why, and fails the real run; a plain run says weight was not read", async () => {
+    const { store, banked } = usStore(false);
+    fetchText.mockClear();
+    const r = await runImportBackfill({ run: kgRun(false), ready: true, store, readAll: async () => banked, censusKey: KEY, fetchText, sleep: async () => {} });
+    expect(fetchText).not.toHaveBeenCalled();
+    expect(r.summary.sources[0]).toMatchObject({ status: "not_configured", note: expect.stringContaining("scripts/kbeauty-imports-koreas-share.sql") });
+    expect(importBackfillFailed(r.summary, { dry: false, censusKey: KEY })).toBe(true);
+    expect(r.closing).toContain("Weight not read: kb_import_obs has no kg column yet — run scripts/kbeauty-imports-koreas-share.sql.");
+  });
+
+  it("overlays a planned row's weight with its value; a plan made before the SQL carries none", () => {
+    const banked: ImportObs[] = [{ reporter: "US", partner: "5800", period: "2026-01", value: 5, kg: 2 }];
+    const planned: ImportObsRow[] = [
+      { source: "census", reporter: "US", partner: "5800", hs: "3304", period: "2026-01", value: 6, currency: "USD", kg: 3 },
+      { source: "census", reporter: "US", partner: "5700", hs: "3304", period: "2026-01", value: 1, currency: "USD" },
+    ];
+    expect(overlayImportRows(banked, planned)).toEqual([
+      { reporter: "US", partner: "5800", period: "2026-01", value: 6, kg: 3 },
+      { reporter: "US", partner: "5700", period: "2026-01", value: 1 },
+    ]);
   });
 });

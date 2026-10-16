@@ -1,4 +1,5 @@
-import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, censusKind, comextBanked } from "./importCodes";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, censusKind, comextBanked } from "./importCodes";
+import { US_KG_FROM } from "./importRules";
 import { makePeriod, type Period } from "./tradePeriods";
 
 /**
@@ -16,15 +17,24 @@ import { makePeriod, type Period } from "./tradePeriods";
  *    Provisional", "Jan-Dec:Revised", "2015/12. … Jan-Dec:Fixed").
  *  · EU-27 — Eurostat Comext, dataset DS-045409 (EU trade since 2002 by HS2-4-6
  *    and CN8), one SDMX call: reporter EU27_2020, product 3304, flow 1
- *    (imports), indicator VALUE_IN_EUROS, every partner, monthly.
+ *    (imports), indicator VALUE_IN_EUROS — and QUANTITY_IN_100KG beside it
+ *    when weight is asked for — every partner, monthly.
  *  · US — the Census Bureau's international trade API, dataset
  *    timeseries/intltrade/imports/hs, one call per calendar year: HS4 3304,
  *    general imports at CIF value (GEN_CIF_MO), every country of origin and
- *    the total (SUMMARY_LVL=DET), monthly from Jan 2010.
+ *    the total (SUMMARY_LVL=DET), monthly from Jan 2010; and, for weight, a
+ *    second call per year from 2020 at HS10 (the API has no quantity at HS4).
  *
  * WHAT A PARSER RETURNS. The 3304 value per origin and month, for the months
  * the file says are PUBLISHED, in the importer's own currency (yen; euros;
- * dollars). Nothing else is kept: no quantities, no other heading.
+ * dollars) — and, when weight is asked for (`kg: true`), its kilograms from
+ * the same file or call: a number, or null where the importer publishes none
+ * (the US before Jan 2020; a Comext cell with a value and no quantity). No
+ * other heading and no other quantity is kept. Without `kg` a parser reads
+ * and checks exactly what it did before weight was added, and its cells
+ * carry no `kg` at all: the refresh asks for weight only once the store has
+ * its kg column (scripts/kbeauty-imports-koreas-share.sql), so until then a
+ * quantity column can never stop a value from being read.
  *
  * LAYOUT CHANGES ARE LOUD. A parser that does not find exactly the columns it
  * was written against, a value that is not a number, or (Comext) a month whose
@@ -57,6 +67,17 @@ export interface ImportCell {
   partner: string;
   period: Period;
   value: number;
+  /**
+   * Its weight in kilograms, from the same file or call; null where the
+   * importer publishes none. ABSENT when weight was not asked for — the
+   * writer then keeps whatever the store holds (importRefresh.planImportWrites).
+   */
+  kg?: number | null;
+}
+
+/** What a parser is asked for: weight (kilograms) beside the value, or the value alone (the default, as before weight was kept). */
+export interface ParseOptions {
+  kg?: boolean;
 }
 
 export type ParseResult =
@@ -152,6 +173,8 @@ export function pickEstatFile(entries: EstatEntry[]): EstatEntry | null {
 export const ESTAT_HS_PREFIX = "3304";
 /** The file's values are in thousands of yen. */
 export const ESTAT_VALUE_UNIT = 1000;
+/** The unit every 3304 line's second quantity must be in: kilograms (its first quantity unit is blank). */
+export const ESTAT_KG_UNIT = "KG";
 
 /** Split one CSV line. The e-Stat files quote nothing but the HS code ('330410000'), and never with a comma inside. */
 function cells(line: string): string[] {
@@ -170,8 +193,15 @@ function cells(line: string): string[] {
  *    until the month is out.
  *  · 3304 is summed by prefix over the nine-digit lines, per origin, for the
  *    published months only; values are thousands of yen, returned in yen.
+ *
+ * WITH `kg`: the twelve Quantity2-(month) columns too, and Unit1 and Unit2,
+ * or the layout has changed; every 3304 line must read Unit2 KG with Unit1
+ * blank — a line in another unit would add, say, pieces to kilograms, so it
+ * is layout_changed, never summed. Kilograms are summed by the same prefix,
+ * per origin and published month, as published: a 0 beside a value means
+ * under one unit after rounding (Japan Customs' usage notes), and is kept.
  */
-export function parseEstatCsv(csvText: string, year: number): ParseResult {
+export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions = {}): ParseResult {
   const lines = csvText.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length > 0);
   if (!lines.length) return { ok: false, status: "layout_changed", reason: "the file is empty" };
   const head = cells(lines[0]);
@@ -191,8 +221,21 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
   if (monthCol.size !== 12) {
     return { ok: false, status: "layout_changed", reason: `found ${monthCol.size} monthly value columns, not 12` };
   }
+  const kg = opts.kg === true;
+  const qtyCol = new Map<number, number>();
+  const iUnit1 = col("Unit1");
+  const iUnit2 = col("Unit2");
+  if (kg) {
+    head.forEach((h, i) => {
+      const m = /^Quantity2-(Jan|Feb|Mar|Ap[rl]|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.exec(h);
+      if (m) qtyCol.set(MONTH_INDEX[m[1]], i);
+    });
+    if (qtyCol.size !== 12) return { ok: false, status: "layout_changed", reason: `found ${qtyCol.size} monthly Quantity2 columns, not 12` };
+    if (iUnit1 < 0 || iUnit2 < 0) return { ok: false, status: "layout_changed", reason: "expected columns Unit1 and Unit2 for the weight" };
+  }
   const sectionTotal = new Array<number>(13).fill(0);
   const sums = new Map<string, number[]>();
+  const kgSums = new Map<string, number[]>();
   for (let n = 1; n < lines.length; n++) {
     const r = cells(lines[n]);
     if (r.length < head.length) return { ok: false, status: "layout_changed", reason: `line ${n + 1} has ${r.length} fields, the header ${head.length}` };
@@ -201,9 +244,17 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
     const hs = r[iHs].replace(/'/g, "");
     const country = r[iCountry];
     let row: number[] | null = null;
+    let kgRow: number[] | null = null;
     if (hs.startsWith(ESTAT_HS_PREFIX)) {
       row = sums.get(country) ?? new Array<number>(13).fill(0);
       sums.set(country, row);
+      if (kg) {
+        if (r[iUnit2] !== ESTAT_KG_UNIT || r[iUnit1] !== "") {
+          return { ok: false, status: "layout_changed", reason: `line ${n + 1} (${hs}): units "${r[iUnit1]}"/"${r[iUnit2]}", not a blank Unit1 and Unit2 ${ESTAT_KG_UNIT}` };
+        }
+        kgRow = kgSums.get(country) ?? new Array<number>(13).fill(0);
+        kgSums.set(country, kgRow);
+      }
     }
     for (let m = 1; m <= 12; m++) {
       const raw = r[monthCol.get(m)!];
@@ -211,6 +262,12 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
       if (!Number.isFinite(v) || v < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: value "${raw}" is not a non-negative number` };
       sectionTotal[m] += v;
       if (row) row[m] += v;
+      if (kgRow) {
+        const rawKg = r[qtyCol.get(m)!];
+        const q = rawKg === "" ? 0 : Number(rawKg);
+        if (!Number.isFinite(q) || q < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: quantity "${rawKg}" is not a non-negative number` };
+        kgRow[m] += q;
+      }
     }
   }
   const published: Period[] = [];
@@ -222,8 +279,9 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
   const out: ImportCell[] = [];
   for (const [partner, row] of sums) {
     for (const p of published) {
-      const v = row[Number(p.slice(5))];
-      if (v > 0) out.push({ partner, period: p, value: v * ESTAT_VALUE_UNIT });
+      const m = Number(p.slice(5));
+      const v = row[m];
+      if (v > 0) out.push(kg ? { partner, period: p, value: v * ESTAT_VALUE_UNIT, kg: kgSums.get(partner)![m] } : { partner, period: p, value: v * ESTAT_VALUE_UNIT });
     }
   }
   if (published.length && !out.length) return { ok: false, status: "layout_changed", reason: `no ${ESTAT_HS_PREFIX} line in a file with ${published.length} published months` };
@@ -235,11 +293,21 @@ export function parseEstatCsv(csvText: string, year: number): ParseResult {
 /** The like-for-like start of the EU series (EU27_2020 from the first month after the Brexit transition), and of the one call. */
 export const COMEXT_FROM: Period = "2021-01";
 
-export function comextUrl(startPeriod: Period = COMEXT_FROM): string {
-  return `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/M.EU27_2020..3304.1.VALUE_IN_EUROS?startPeriod=${startPeriod}&format=SDMX-CSV`;
+/** The one Comext call: every partner's value, and with `kg` its weight beside it (two indicators, one answer of ~2 MB). */
+export function comextUrl(startPeriod: Period = COMEXT_FROM, opts: ParseOptions = {}): string {
+  const indicators = opts.kg ? `${COMEXT_VALUE}+${COMEXT_QUANTITY}` : COMEXT_VALUE;
+  return `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/M.EU27_2020..3304.1.${indicators}?startPeriod=${startPeriod}&format=SDMX-CSV`;
 }
 
 const COMEXT_HEADER = ["DATAFLOW", "LAST UPDATE", "freq", "reporter", "partner", "product", "flow", "indicators", "TIME_PERIOD", "OBS_VALUE"];
+const COMEXT_VALUE = "VALUE_IN_EUROS";
+/** Comext's weight indicator, in hundreds of kilograms to two decimals: kg = OBS_VALUE × 100. */
+const COMEXT_QUANTITY = "QUANTITY_IN_100KG";
+
+/** Kilograms from hundreds of kilograms, without binary-fraction noise (2.45 × 100 is 245.00000000000003). */
+function kgFrom100(x: number): number {
+  return Math.round(x * 100 * 1e6) / 1e6;
+}
 
 /**
  * Parse the Comext answer (SDMX-CSV 1.0). Keeps extra-EU partners only
@@ -247,34 +315,56 @@ const COMEXT_HEADER = ["DATAFLOW", "LAST UPDATE", "freq", "reporter", "partner",
  * origin and the extra-EU special codes. A month is PUBLISHED when its
  * EXT_EU27_2020 value is positive; for each, the banked parts must add up to
  * it within COMEXT_SUM_TOLERANCE.
+ *
+ * WITH `kg`: the answer must hold exactly the two indicators asked for —
+ * VALUE_IN_EUROS and QUANTITY_IN_100KG; any other is layout_changed — paired
+ * per partner and month. A cell's weight is its quantity × 100; a partner-month
+ * with a value and no quantity row, or a quantity of 0 beside a positive value
+ * (368 cells since 2021, €0.03mn in all, read 2026-10-15), has none: null,
+ * never 0. And the banked parts' weights (none counting 0) must add up to
+ * EXT_EU27_2020's within the same tolerance, as their values do (they do, to
+ * 1e-7, in every month to Jul 2026). Without `kg` a quantity row is
+ * layout_changed: it was not asked for.
  */
-export function parseComextCsv(csvText: string): ParseResult & { lastUpdate?: string } {
+export function parseComextCsv(csvText: string, opts: ParseOptions = {}): ParseResult & { lastUpdate?: string } {
+  const kg = opts.kg === true;
   const lines = csvText.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length > 0);
   if (!lines.length) return { ok: false, status: "layout_changed", reason: "the answer is empty" };
   const head = cells(lines[0]);
   if (head.join(",") !== COMEXT_HEADER.join(",")) return { ok: false, status: "layout_changed", reason: `unexpected header: ${head.join(",")}` };
-  const out: ImportCell[] = [];
+  const values: ImportCell[] = [];
   const ext = new Map<Period, number>();
   const parts = new Map<Period, number>();
+  /** Banked partners' kilograms, "partner|period" → kg (a quantity row's, as published), and per month the parts' sum. */
+  const qty = new Map<string, number>();
+  const qtyParts = new Map<Period, number>();
   let lastUpdate: string | undefined;
   for (let n = 1; n < lines.length; n++) {
     const r = cells(lines[n]);
     if (r.length !== COMEXT_HEADER.length) return { ok: false, status: "layout_changed", reason: `line ${n + 1} has ${r.length} fields` };
     const [, upd, freq, reporter, partner, product, flow, indicator, period, raw] = r;
-    if (freq !== "M" || reporter !== "EU27_2020" || product !== "3304" || flow !== "1" || indicator !== "VALUE_IN_EUROS") {
-      return { ok: false, status: "layout_changed", reason: `line ${n + 1} is not EU27_2020 monthly 3304 imports in euros: ${r.slice(2, 8).join(",")}` };
+    const isQty = kg && indicator === COMEXT_QUANTITY;
+    if (freq !== "M" || reporter !== "EU27_2020" || product !== "3304" || flow !== "1" || (indicator !== COMEXT_VALUE && !isQty)) {
+      return { ok: false, status: "layout_changed", reason: `line ${n + 1} is not EU27_2020 monthly 3304 imports in euros${kg ? " or 100 kg" : ""}: ${r.slice(2, 8).join(",")}` };
     }
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: period "${period}"` };
     const v = raw === "" ? 0 : Number(raw);
-    if (!Number.isFinite(v) || v < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: value "${raw}" is not a non-negative number` };
+    if (!Number.isFinite(v) || v < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: ${isQty ? "quantity" : "value"} "${raw}" is not a non-negative number` };
     lastUpdate ??= upd;
     if (COMEXT_UK_SPLIT.has(partner) && v > 0) {
       return { ok: false, status: "layout_changed", reason: `${partner} appears (${period}): the UK's split codes overlap GB, so the ranks would need a declared rule first` };
     }
     if (!comextBanked(partner)) continue;
+    const key = `${partner}|${period}`;
+    if (isQty) {
+      if (qty.has(key)) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: ${partner} has two quantity rows for ${period}` };
+      qty.set(key, kgFrom100(v));
+      if (partner !== COMEXT_EXTRA) qtyParts.set(period, (qtyParts.get(period) ?? 0) + kgFrom100(v));
+      continue;
+    }
     if (partner === COMEXT_EXTRA) ext.set(period, v);
     else parts.set(period, (parts.get(period) ?? 0) + v);
-    if (v > 0) out.push({ partner, period, value: v });
+    if (v > 0) values.push({ partner, period, value: v });
   }
   const published = [...ext.entries()].filter(([, v]) => v > 0).map(([p]) => p).sort();
   for (const p of published) {
@@ -286,7 +376,26 @@ export function parseComextCsv(csvText: string): ParseResult & { lastUpdate?: st
   }
   if (!published.length) return { ok: false, status: "layout_changed", reason: "no month with an EXT_EU27_2020 value" };
   const kept = new Set(published);
-  return { ok: true, cells: out.filter((c) => kept.has(c.period)), published, lastUpdate };
+  const out = values.filter((c) => kept.has(c.period));
+  if (!kg) return { ok: true, cells: out, published, lastUpdate };
+  if (!qty.size) return { ok: false, status: "layout_changed", reason: `no ${COMEXT_QUANTITY} row in an answer asked for weight` };
+  // The weights' own sum check, month by month, as the values': the parts (a partner with no quantity counting none) against EXT_EU27_2020's.
+  for (const p of published) {
+    const e = qty.get(`${COMEXT_EXTRA}|${p}`) ?? 0;
+    const s = qtyParts.get(p) ?? 0;
+    if (Math.abs(s - e) > e * COMEXT_SUM_TOLERANCE) {
+      return { ok: false, status: "layout_changed", reason: `${p}: the partners' weights add up to ${s} kg, EXT_EU27_2020's is ${e}` };
+    }
+  }
+  return {
+    ok: true,
+    cells: out.map((c) => {
+      const q = qty.get(`${c.partner}|${c.period}`);
+      return { ...c, kg: q != null && q > 0 ? q : null };
+    }),
+    published,
+    lastUpdate,
+  };
 }
 
 /* ── US: Census Bureau API ──────────────────────────────────────────── */
@@ -408,3 +517,143 @@ export function parseCensusJson(jsonText: string, year: number): ParseResult {
   return { ok: true, cells: cells.filter((c) => kept.has(c.period)), published };
 }
 
+
+/* ── US weight: the Census Bureau API at HS10 ───────────────────────── */
+
+/**
+ * The weight call for one calendar year: every HS10 line under 3304
+ * (I_COMMODITY=3304*: 3304.10.0000, .20.0000, .30.0000, .91.0010, .91.0050,
+ * .99.1000 petroleum jelly put up for retail sale, .99.5000 other), general
+ * imports at CIF value and the first quantity with its unit, every country of
+ * origin and the total, every published month of `year`. The API has weight
+ * only at this level: at HS4 it answers GEN_QY1_MO 0 with UNIT_QY1 "-"
+ * (verified 2026-10-15). The key last, as in `censusUrl`.
+ */
+export function censusHs10Url(year: number, key: string): string {
+  return `${CENSUS_API}?get=CTY_CODE,GEN_CIF_MO,GEN_QY1_MO,UNIT_QY1,I_COMMODITY&I_COMMODITY=3304*&COMM_LVL=HS10&SUMMARY_LVL=DET&time=from+${year}-01+to+${year}-12&key=${encodeURIComponent(key)}`;
+}
+
+/**
+ * The columns of an HS10 answer, found by NAME. A variable both asked for and
+ * given as a predicate is echoed twice — I_COMMODITY here (the 2026-10-16
+ * answers: CTY_CODE, GEN_CIF_MO, GEN_QY1_MO, UNIT_QY1, I_COMMODITY,
+ * I_COMMODITY, COMM_LVL, SUMMARY_LVL, time), and CTY_CODE when a call names a
+ * country — so a column may appear twice, only with the same value on every
+ * row; no other column may appear.
+ */
+export const CENSUS_HS10_COLUMNS = ["CTY_CODE", "GEN_CIF_MO", "GEN_QY1_MO", "UNIT_QY1", "I_COMMODITY", "COMM_LVL", "SUMMARY_LVL", "time"] as const;
+
+/** The unit every HS10 line under 3304 must read. */
+export const CENSUS_KG_UNIT = "KG";
+
+/** One year's HS10 answer, summed over the lines to each country (and the total) and month: "code|period" → CIF dollars, kilograms. */
+export interface CensusWeights {
+  /** The months whose total has a CIF value, Jan first. */
+  months: Period[];
+  cif: Map<string, number>;
+  kg: Map<string, number>;
+}
+
+export type CensusHs10Result = { ok: true; weights: CensusWeights } | { ok: false; status: "layout_changed"; reason: string };
+
+/**
+ * Parse one year's HS10 answer. Every row: an HS10 line under 3304, COMM_LVL
+ * HS10, SUMMARY_LVL DET, a month of `year`, UNIT_QY1 KG, whole numbers; the
+ * total or a country, never a grouping; one row per code, line and month.
+ * The lines are summed to each code and month, and in every month the
+ * countries' kilograms must add up to the total's within CENSUS_SUM_TOLERANCE
+ * (they do to the kilogram in every month of 2024–2026). Anything else is
+ * layout_changed: a unit or a line the parser does not know would add the
+ * wrong thing to Korea's weight.
+ */
+export function parseCensusHs10(jsonText: string, year: number): CensusHs10Result {
+  const bad = (reason: string): CensusHs10Result => ({ ok: false, status: "layout_changed", reason });
+  let rows: unknown;
+  try {
+    rows = JSON.parse(jsonText);
+  } catch {
+    return bad("the HS10 answer is not JSON");
+  }
+  if (!Array.isArray(rows) || !rows.length || !Array.isArray(rows[0])) return bad("the HS10 answer is not an array of rows");
+  const head = (rows[0] as unknown[]).map(String);
+  const known = new Set<string>(CENSUS_HS10_COLUMNS);
+  const stray = head.filter((h) => !known.has(h));
+  const missing = CENSUS_HS10_COLUMNS.filter((c) => !head.includes(c));
+  if (stray.length || missing.length) return bad(`unexpected HS10 header: ${head.join(",")}`);
+  const at = (name: (typeof CENSUS_HS10_COLUMNS)[number]) => head.indexOf(name);
+  // Each column's other positions, if echoed: their value must equal the first's on every row.
+  const echoes = head.map((h, i) => [i, head.indexOf(h)] as const).filter(([i, first]) => i !== first);
+  const cif = new Map<string, number>();
+  const kg = new Map<string, number>();
+  const seen = new Set<string>();
+  for (let n = 1; n < rows.length; n++) {
+    const r = rows[n] as unknown[];
+    if (!Array.isArray(r) || r.length !== head.length || r.some((x) => typeof x !== "string")) return bad(`HS10 row ${n + 1} is not ${head.length} strings`);
+    const s = r as string[];
+    for (const [i, first] of echoes) if (s[i] !== s[first]) return bad(`HS10 row ${n + 1}: ${head[i]} is echoed as "${s[i]}", not "${s[first]}"`);
+    const code = s[at("CTY_CODE")];
+    const line = s[at("I_COMMODITY")];
+    const time = s[at("time")];
+    if (!/^3304\d{6}$/.test(line) || s[at("COMM_LVL")] !== "HS10" || s[at("SUMMARY_LVL")] !== "DET") return bad(`HS10 row ${n + 1} is not an HS10 line under 3304, detail: ${line},${s[at("COMM_LVL")]},${s[at("SUMMARY_LVL")]}`);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(time) || !time.startsWith(`${year}-`)) return bad(`HS10 row ${n + 1}: month "${time}" is not in ${year}`);
+    if (censusKind(code) === "grouping") return bad(`HS10 row ${n + 1}: "${code}" is neither a country nor the total`);
+    if (s[at("UNIT_QY1")] !== CENSUS_KG_UNIT) return bad(`HS10 row ${n + 1} (${line}): unit "${s[at("UNIT_QY1")]}", not ${CENSUS_KG_UNIT}`);
+    const rawCif = s[at("GEN_CIF_MO")];
+    const rawKg = s[at("GEN_QY1_MO")];
+    if (!/^\d+$/.test(rawCif) || !/^\d+$/.test(rawKg)) return bad(`HS10 row ${n + 1}: "${rawCif}" or "${rawKg}" is not a non-negative whole number`);
+    const k = `${code}|${line}|${time}`;
+    if (seen.has(k)) return bad(`HS10 row ${n + 1}: ${code} ${line} appears twice for ${time}`);
+    seen.add(k);
+    const key = `${code}|${time}`;
+    cif.set(key, (cif.get(key) ?? 0) + Number(rawCif));
+    kg.set(key, (kg.get(key) ?? 0) + Number(rawKg));
+  }
+  const months = [...cif.entries()].filter(([k, v]) => k.startsWith(`${CENSUS_TOTAL}|`) && v > 0).map(([k]) => k.slice(CENSUS_TOTAL.length + 1)).sort();
+  for (const p of months) {
+    const total = kg.get(`${CENSUS_TOTAL}|${p}`) ?? 0;
+    let parts = 0;
+    for (const [k, v] of kg) if (k.endsWith(`|${p}`) && !k.startsWith(`${CENSUS_TOTAL}|`)) parts += v;
+    if (Math.abs(parts - total) > total * CENSUS_SUM_TOLERANCE) return bad(`${p}: the countries' HS10 weights add up to ${parts} kg, the total's is ${total}`);
+  }
+  return { ok: true, weights: { months, cif, kg } };
+}
+
+/**
+ * The HS4 cells of one year with their weight from the HS10 answer — the
+ * INTEGRITY CHECK first, month by month: for every code the month lists (the
+ * total and each country), the sum of its HS10 CIF values must equal its HS4
+ * CIF value within CENSUS_SUM_TOLERANCE, and no code may have HS10 value the
+ * HS4 month lacks. They agree to the dollar in every country-month of
+ * 2024–2026 (the answers of 2026-10-12 and -16). A month that fails, or that
+ * the HS10 answer lacks, has NO weight for any code — never a weight from a
+ * different set of lines — and is named in `unmatched`; the value is never
+ * touched. A month before US_KG_FROM has no weight either, by rule: the API
+ * answers 0 kg there.
+ *
+ * `weights` null: no HS10 answer for this year (a year before US_KG_FROM is
+ * never asked) — every cell's weight is null.
+ */
+export function withCensusKg(cells: ImportCell[], published: Period[], weights: CensusWeights | null): { cells: ImportCell[]; unmatched: Period[] } {
+  const byMonth = new Map<Period, ImportCell[]>();
+  for (const c of cells) {
+    const m = byMonth.get(c.period);
+    if (m) m.push(c);
+    else byMonth.set(c.period, [c]);
+  }
+  const unmatched: Period[] = [];
+  const weighed = new Set<Period>();
+  if (weights) {
+    for (const p of published) {
+      if (p < US_KG_FROM) continue;
+      const month = byMonth.get(p) ?? [];
+      const hs4 = new Set(month.map((c) => c.partner));
+      let ok = weights.months.includes(p);
+      for (const c of month) if (Math.abs((weights.cif.get(`${c.partner}|${p}`) ?? 0) - c.value) > c.value * CENSUS_SUM_TOLERANCE) ok = false;
+      for (const [k, v] of weights.cif) if (v > 0 && k.endsWith(`|${p}`) && !hs4.has(k.slice(0, k.length - p.length - 1))) ok = false;
+      if (ok) weighed.add(p);
+      else unmatched.push(p);
+    }
+  }
+  // In the cells' own order, each with its weight or none.
+  return { cells: cells.map((c) => ({ ...c, kg: weighed.has(c.period) ? (weights!.kg.get(`${c.partner}|${c.period}`) ?? 0) : null })), unmatched };
+}

@@ -104,6 +104,34 @@ export function fellReadsAs(otherImports: string): string {
 }
 
 /**
+ * Value and weight (importShare.ts, row C): weight is the kilograms each
+ * importer publishes beside the value, from the same file or call — Japan's
+ * Quantity2 (KG) in the e-Stat files, Comext's QUANTITY_IN_100KG, and the
+ * Census Bureau's GEN_QY1_MO (KG), which its API serves only at HS10. The US
+ * series has weight from Jan 2020: the API answers 0 kg, still reading KG,
+ * for every month before (checked on the 2015 and 2016–2024 answers of
+ * 2026-10-15), so those months are stored with no weight, never 0.
+ */
+export const US_KG_FROM: Period = "2020-01";
+
+/** Row C's label: its two measures, never "price" (the row's change in value per kg is a unit value). */
+export const WEIGHT_ROW_LABEL = "Value and weight";
+
+/** Row C's dim tail, after its first sentence, and the Method's: what value per kg is, in the fewest words. */
+export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price.";
+
+/**
+ * The Reference's limit on value per kg. "Most of Korea's value sits in one
+ * 'other' line": HS 3304.99's residual line held 74% of Korea's value in the
+ * US (3304.99.50, Jan–Aug 2026 and 2025, Census API HS10) and 87–88% in the
+ * EU (33049900, 2025 and Jan–Jul 2026, Comext CN8) — read 2026-10-15, never
+ * displayed. A change of mix between the five lines moved Korea's US unit
+ * value by 5.5 points in a year; within that line it cannot be seen at all.
+ */
+export const UNIT_VALUE_LIMIT =
+  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits in one 'other' line (74–88% in the US and the EU), so a change of mix inside it cannot be seen. It is compared only for one origin in one market over time — never across origins or markets.";
+
+/**
  * What HS 3304 is not — the view's line under its header and the Reference's
  * measures print this one sentence, so "make-up and skin-care" is never read
  * as all cosmetics.

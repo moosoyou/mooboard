@@ -59,6 +59,28 @@ describe("read route", () => {
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
   });
 
+  it("before scripts/kbeauty-imports-koreas-share.sql (a bank with no weight): 200, every block, cached as ever — and no Value and weight row", async () => {
+    const withKg = await (async () => {
+      store.readAllImportObs.mockResolvedValue(importFixtureRows());
+      return (await read()).json();
+    })();
+    store.readAllImportObs.mockResolvedValue(importFixtureRows().map(({ kg: _kg, ...r }) => r));
+    const res = await read();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    const body = await res.json();
+    expect(body.provisioned).toBe(true);
+    expect(body.markets.map((m: { reporter: string; weight: unknown }) => [m.reporter, m.weight])).toEqual([
+      ["JP", null],
+      ["EU27", null],
+      ["US", null],
+    ]);
+    // Every value figure, rank and sentence as with weight.
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" || k === "generatedAt" ? undefined : v)));
+    expect(strip(body)).toEqual(strip(withKg));
+    expect(withKg.markets.every((m: { weight: unknown }) => m.weight)).toBe(true);
+  });
+
   describe("the US preview (KB_IMPORTS_US_FIXTURE=1, never on Vercel)", () => {
     const jpEu = () => importFixtureRows().filter((r) => r.reporter !== "US");
 

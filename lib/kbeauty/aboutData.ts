@@ -23,7 +23,7 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, fellReadsAs } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -523,6 +523,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries). ` +
       "Long-run share: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. " +
       `Shares that fell most: the other origins whose printed share fell most over the same two years as the long-run share and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
+      `${WEIGHT_ROW_LABEL}: imports from Korea over the latest 12 months against the same months a year earlier — the growth of their value, of their weight and of their value per kg, the same value-per-kg growth for all other origins combined (the importer's total less Korea), and Korea's share by weight beside its share by value. ` +
+      "Weight is the kilograms each importer publishes beside the value, from the same files and calls: Japan's e-Stat files, the EU-27's Comext call (quantity in hundreds of kilograms) and, for the US, the Census Bureau's figures by ten-digit line, summed to HS 3304. " +
       `Amazon top 100: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — ${importStoresSentence()} — each store on its own line: the mean over the days read in the ${SHELF_WINDOW_DAYS} days to its newest read day, with their number when fewer.`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
@@ -568,6 +570,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
       fellReadsAs("the other imports in that importer's total"),
+      UNIT_VALUE_LIMIT,
+      // The Census Bureau's API answers 0 kg, still reading KG, for every month before Jan 2020 (importRules.US_KG_FROM).
+      `US weight is published from ${monthLabel(US_KG_FROM)} (the API reports zero before then).`,
       "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
       relatedPartySentence(),
     ],
@@ -606,6 +611,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Korean ODMs' direct exports as one national figure: Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25, so a total would be incomplete; Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.",
       "A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.",
       `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
+      // Pinned to the fold's rule (importShare.weightRow) and US_KG_FROM by reference.test.ts.
+      `${WEIGHT_ROW_LABEL}: a market's row is left out unless Korea's change in share is shown and every month of both 12-month windows has a weight for Korea and for the total — so for the US it starts with the 12 months to ${monthLabel(addMonths(US_KG_FROM, 23))}, its weight starting in ${monthLabel(US_KG_FROM)}.`,
+      "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products.",
     ],
     notice: CENSUS_NOTICE,
   },

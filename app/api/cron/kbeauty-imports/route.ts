@@ -4,7 +4,7 @@ import { importTablesReady, supabaseImportStore } from "@/lib/kbeauty/importStor
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~15 s) and two to four Census answers (~70 kB each), 2 s apart per host; 300 s is margin. */
+/** Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~2 MB with weight; ~15 s) and two to four Census answers (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. */
 export const maxDuration = 300;
 
 /**
@@ -25,6 +25,14 @@ export const maxDuration = 300;
  * release day, about five weeks after the month), and in June and July two
  * more, for the three years its annual revision recompiles
  * (scheduledUsYears): 2 calls a run, 4 in June and July.
+ *
+ * WEIGHT ONCE THE STORE HAS ITS kg COLUMN (scripts/kbeauty-imports-koreas-share.sql).
+ * Until then a run is exactly what it was: the same calls, values only. After
+ * it, Japan's weight comes from the same file and the EU-27's from the same
+ * Comext call (two indicators), and the US's from one more call per year, at
+ * HS10 — 4 Census calls a run, 8 in June and July, far inside the key's 500 a
+ * day (importRefresh.ts). A US month whose HS10 values do not add up to its
+ * HS4 values is written with no weight and the run says `partial` (200).
  *
  * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
  * reported `not_configured` and not called; before

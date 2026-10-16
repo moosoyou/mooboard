@@ -12,6 +12,12 @@ import type { ImportObs } from "./importShare";
  * would be after this run" is the bank as read, overlaid with the planned
  * writes the refresh reports (`onPlan`) — nothing is absorbed by a store that
  * pretends to write.
+ *
+ * WEIGHT FOLLOWS THE STORE. Like the cron, a backfill reads and writes weight
+ * only once kb_import_obs has its kg column (scripts/kbeauty-imports-koreas-share.sql);
+ * --dry asks the same store, so it predicts what the real run would write.
+ * `kgOnly` (--kg) is the US's HS10 call alone, for weight, against the values
+ * already stored.
  */
 
 export interface ImportBackfillRun {
@@ -22,6 +28,8 @@ export interface ImportBackfillRun {
   /** The US calendar years (one Census call each); absent or empty: no US. */
   usYears?: number[];
   maxCalls: number;
+  /** The US weight alone: the HS10 call per year, no HS4 call, no value changed (--kg). */
+  kgOnly?: boolean;
 }
 
 const SOURCE_LABEL = { estat: "Japan", comext: "EU-27", census: "US" } as const;
@@ -42,6 +50,7 @@ export function readOnlyImportStore(base: ImportStore | null): ImportStore {
   return {
     readMonths: async (q) => (base ? base.readMonths(q) : []),
     readRuns: async (limit) => (base ? base.readRuns(limit) : []),
+    kgStored: async () => (base?.kgStored ? base.kgStored() : false),
     upsertObs: refuse,
     putRun: refuse,
   };
@@ -49,10 +58,13 @@ export function readOnlyImportStore(base: ImportStore | null): ImportStore {
 
 const key = (r: { reporter: string; partner: string; period: string }) => `${r.reporter}|${r.partner}|${r.period}`;
 
-/** The bank overlaid with planned writes: a planned row replaces the banked value of its key. */
+/** The bank overlaid with planned writes: a planned row replaces the banked value of its key — and its weight, when the row carries one. */
 export function overlayImportRows(banked: ImportObs[], planned: ImportObsRow[]): ImportObs[] {
   const merged = new Map<string, ImportObs>(banked.map((r) => [key(r), r]));
-  for (const r of planned) merged.set(key(r), { reporter: r.reporter, partner: r.partner, period: r.period, value: r.value });
+  for (const r of planned) {
+    const obs: ImportObs = { reporter: r.reporter, partner: r.partner, period: r.period, value: r.value };
+    merged.set(key(r), "kg" in r ? { ...obs, kg: r.kg ?? null } : obs);
+  }
   return [...merged.values()];
 }
 
@@ -92,6 +104,7 @@ export async function runImportBackfill(o: {
     dry: run.dry,
     force: run.force,
     maxCalls: run.maxCalls,
+    usKgOnly: run.kgOnly === true,
     onPlan: (rows) => void planned.push(...rows),
     fetchText: o.fetchText,
     sleep: o.sleep,
@@ -101,9 +114,11 @@ export async function runImportBackfill(o: {
   const bySource = summary.sources.map((s) => `${SOURCE_LABEL[s.source]} ${n(s.toWrite)}`).join(", ");
   // A source that is not set up says why, after the counts: no key, or the US SQL not run.
   const unset = summary.sources.filter((s) => s.status === "not_configured").map((s) => ` ${SOURCE_LABEL[s.source]} not set up: ${s.note}.`).join("");
+  // A store that can hold weight but has no kg column yet: the run read values only, as the cron does, and says so.
+  const noWeight = o.ready && o.store.kgStored && !summary.kg && !summary.storeError ? " Weight not read: kb_import_obs has no kg column yet — run scripts/kbeauty-imports-koreas-share.sql." : "";
   const closing = run.dry
-    ? `DRY RUN — nothing was written. ${n(summary.toWrite)} rows differ from the bank and would be written${bySource ? ` (${bySource})` : ""}${o.ready ? "" : "; the tables do not exist yet, so every row was compared with an empty bank"}.${unset}`
-    : `${n(summary.upserted)} rows written${bySource ? ` (${bySource})` : ""}; ${summary.runsRecorded} run row${summary.runsRecorded === 1 ? "" : "s"} recorded.${unset}`;
+    ? `DRY RUN — nothing was written. ${n(summary.toWrite)} rows differ from the bank and would be written${bySource ? ` (${bySource})` : ""}${o.ready ? "" : "; the tables do not exist yet, so every row was compared with an empty bank"}.${unset}${noWeight}`
+    : `${n(summary.upserted)} rows written${bySource ? ` (${bySource})` : ""}; ${summary.runsRecorded} run row${summary.runsRecorded === 1 ? "" : "s"} recorded.${unset}${noWeight}`;
   return {
     summary,
     bankAfter: run.dry ? async () => overlayImportRows(o.ready ? await o.readAll() : [], planned) : o.readAll,

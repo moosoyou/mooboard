@@ -1,21 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { CENSUS_FIXTURE_YEARS, COMEXT_FIXTURE, censusFixtureName, estatFixtureName, IMPORT_FIXTURE_YEARS, importsFixtureEnabled, importsUsFixtureEnabled, readImportFixture } from "../fixtures/importFixture";
+import {
+  CENSUS_FIXTURE_YEARS,
+  CENSUS_HS10_FIXTURE_YEARS,
+  COMEXT_FIXTURE,
+  COMEXT_QTY_FIXTURE,
+  censusFixtureName,
+  censusHs10FixtureName,
+  estatFixtureName,
+  IMPORT_FIXTURE_YEARS,
+  importsFixtureEnabled,
+  importsUsFixtureEnabled,
+  readImportFixture,
+} from "../fixtures/importFixture";
 import { CENSUS_COUNTRIES, CENSUS_KOREA, CENSUS_TOTAL, COMEXT_EXTRA, EU27_MEMBERS, MOF_COUNTRIES, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextBanked, comextKind, comextName, mofName } from "../importCodes";
+import { US_KG_FROM } from "../importRules";
 import {
   CENSUS_HEADER,
+  CENSUS_HS10_COLUMNS,
   ESTAT_TITLE,
+  censusHs10Url,
   censusKeyRefused,
   censusQueryRefused,
   censusUrl,
   comextUrl,
   estatFileUrl,
   estatListingUrl,
+  parseCensusHs10,
   parseCensusJson,
   parseComextCsv,
   parseEstatCsv,
   parseEstatListing,
   pickEstatFile,
   redactKey,
+  withCensusKg,
+  type ImportCell,
 } from "../importSource";
 
 /**
@@ -226,6 +244,7 @@ describe("Comext (EU-27, DS-045409)", () => {
     const xu = [...lines.filter(Boolean), "ESTAT:DS-045409(1.0),15/09/26 11:00:00,M,EU27_2020,XU,3304,1,VALUE_IN_EUROS,2026-07,1000"].join("\n");
     expect(parseComextCsv(xu)).toMatchObject({ ok: false, status: "layout_changed" });
     expect(parseComextCsv(csv.replace("OBS_VALUE", "VALUE"))).toMatchObject({ ok: false, status: "layout_changed" });
+    // Not asked for weight, a quantity row is not part of the answer asked for (the value-only call the refresh makes until the kg column exists).
     expect(parseComextCsv(csv.replace(",VALUE_IN_EUROS,2021-01,", ",QUANTITY_IN_100KG,2021-01,"))).toMatchObject({ ok: false, status: "layout_changed" });
   });
 });
@@ -364,5 +383,218 @@ describe("the fixture gate", () => {
     }
     expect(importsUsFixtureEnabled({ NODE_ENV: "production" })).toBe(false);
     expect(importsUsFixtureEnabled({ KB_IMPORTS_US_FIXTURE: "true" })).toBe(false);
+  });
+});
+
+/* ── Weight (row C): each source's kilograms, from the same files and calls ── */
+
+/** One origin's kilograms over a calendar year, summed from parsed cells (null if any cell has none). */
+function kgOf(cells: ImportCell[], partner: string, year: number): number | null {
+  let sum = 0;
+  for (const c of cells) {
+    if (c.partner !== partner || !c.period.startsWith(`${year}-`)) continue;
+    if (c.kg == null) return null;
+    sum += c.kg;
+  }
+  return sum;
+}
+
+describe("weight — e-Stat (Japan): Quantity2, in KG on every 3304 line", () => {
+  it("sums the kilograms by the 3304 prefix, as the value: Korea 3.60mn kg in 2015, 20.33mn kg in 2025 (the research's figures)", () => {
+    const p15 = parseEstatCsv(estat(2015), 2015, { kg: true });
+    const p25 = parseEstatCsv(estat(2025), 2025, { kg: true });
+    if (!p15.ok || !p25.ok) throw new Error("parse");
+    expect(kgOf(p15.cells, MOF_KOREA, 2015)).toBe(3_603_090);
+    expect(kgOf(p25.cells, MOF_KOREA, 2025)).toBe(20_326_657);
+    // An independent read, plain string work: Korea's Quantity2 in Aug 2025 over the 3304 lines.
+    expect(p25.cells.find((c) => c.partner === MOF_KOREA && c.period === "2025-08")!.kg).toBe(rawSum(estat(2025), MOF_KOREA, "Quantity2-Aug"));
+    // Every year's file, 2015-2026 (April "Apl" in 2015-16), parses with weight on every cell.
+    for (const y of IMPORT_FIXTURE_YEARS) {
+      const p = parseEstatCsv(estat(y), y, { kg: true });
+      expect(p.ok, String(y)).toBe(true);
+      if (p.ok) for (const c of p.cells) expect(typeof c.kg, `${y} ${c.partner} ${c.period}`).toBe("number");
+    }
+  });
+
+  it("gives the same values with weight as without — and without, no cell carries a kg at all", () => {
+    for (const y of [2015, 2025, 2026]) {
+      const a = parseEstatCsv(estat(y), y);
+      const b = parseEstatCsv(estat(y), y, { kg: true });
+      if (!a.ok || !b.ok) throw new Error(String(y));
+      expect(a.cells.some((c) => "kg" in c)).toBe(false);
+      expect(b.cells.map(({ kg: _kg, ...c }) => c)).toEqual(a.cells);
+      expect(b.published).toEqual(a.published);
+    }
+  });
+
+  it("answers layout_changed when a 3304 line is in another unit, or the quantity columns move — and only when weight is asked for", () => {
+    const [head, ...rest] = estat(2026).split("\n");
+    const korea3304 = rest.findIndex((l) => l.startsWith("2,2026,'3304") && l.split(",")[3] === MOF_KOREA);
+    expect(korea3304).toBeGreaterThan(-1);
+    const withLine = (line: string) => [head, ...rest.map((l, i) => (i === korea3304 ? line : l))].join("\n");
+    const parts = rest[korea3304].split(",");
+    const unit2 = [...parts.slice(0, 5), "NO", ...parts.slice(6)].join(",");
+    const unit1 = [...parts.slice(0, 4), "DZ", ...parts.slice(5)].join(",");
+    for (const bad of [unit2, unit1]) {
+      expect(parseEstatCsv(withLine(bad), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed", reason: expect.stringContaining("units") });
+      // Not asked for weight: the value is read exactly as before weight was kept.
+      expect(parseEstatCsv(withLine(bad), 2026)).toMatchObject({ ok: true });
+    }
+    // Another heading's line in another unit is not 3304's business.
+    const other = rest.findIndex((l) => !l.includes("'3304"));
+    const op = rest[other].split(",");
+    const otherUnit = [head, ...rest.map((l, i) => (i === other ? [...op.slice(0, 5), "NO", ...op.slice(6)].join(",") : l))].join("\n");
+    expect(parseEstatCsv(otherUnit, 2026, { kg: true })).toMatchObject({ ok: true });
+    expect(parseEstatCsv([head.replace("Quantity2-Mar", "Quantity2-March"), ...rest].join("\n"), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed", reason: expect.stringContaining("Quantity2") });
+    const q = [...parts];
+    q[head.split(",").indexOf("Quantity2-Jan")] = "n/a";
+    expect(parseEstatCsv(withLine(q.join(",")), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed" });
+  });
+});
+
+describe("weight — Comext (EU-27): QUANTITY_IN_100KG beside VALUE_IN_EUROS, in the one call", () => {
+  const qty = readImportFixture(COMEXT_QTY_FIXTURE);
+
+  it("asks for both indicators in the one call when weight is asked for, and for the value alone otherwise", () => {
+    expect(comextUrl(undefined, { kg: true })).toBe(
+      "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/M.EU27_2020..3304.1.VALUE_IN_EUROS+QUANTITY_IN_100KG?startPeriod=2021-01&format=SDMX-CSV",
+    );
+    expect(comextUrl()).toBe(comextUrl("2021-01", { kg: false }));
+  });
+
+  it("pairs each partner-month's value with its quantity × 100: Korea 29.83mn kg in 2025; the values are the value-only answer's, cell for cell", () => {
+    const p = parseComextCsv(qty, { kg: true });
+    const v = parseComextCsv(readImportFixture(COMEXT_FIXTURE));
+    if (!p.ok || !v.ok) throw new Error("parse");
+    expect(kgOf(p.cells, "KR", 2025)).toBe(29_828_384);
+    expect(p.cells.map(({ kg: _kg, ...c }) => c)).toEqual(v.cells);
+    expect(p.published).toEqual(v.published);
+    // 2.45 hundred kg is 245 kg, not 245.00000000000003.
+    expect(p.cells.find((c) => c.partner === "AD" && c.period === "2021-01")!.kg).toBe(245);
+    // A value with a quantity of 0 has no weight: null, never 0 (368 cells, €0.03mn in all).
+    const none = p.cells.filter((c) => c.kg === null);
+    expect(none).toHaveLength(368);
+    expect(Math.round(none.reduce((a, c) => a + c.value, 0))).toBe(31_247);
+    expect(none.some((c) => c.partner === "KR" || c.partner === COMEXT_EXTRA)).toBe(false);
+  });
+
+  it("answers layout_changed on a third indicator, on weights that no longer add up to EXT_EU27_2020's, or on no quantity at all", () => {
+    const lc = { ok: false, status: "layout_changed" };
+    const lines = qty.split(/\r?\n/);
+    const stray = [...lines.filter(Boolean), "ESTAT:DS-045409(1.0),15/09/26 11:00:00,M,EU27_2020,KR,3304,1,SUPPLEMENTARY_QUANTITY,2026-07,1000"].join("\n");
+    expect(parseComextCsv(stray, { kg: true })).toMatchObject(lc);
+    const dropKr = lines.filter((l) => !/,KR,3304,1,QUANTITY_IN_100KG,2024-06,/.test(l)).join("\n");
+    expect(parseComextCsv(dropKr, { kg: true })).toMatchObject({ ...lc, reason: expect.stringMatching(/^2024-06: the partners' weights add up to/) });
+    const valueOnly = lines.filter((l) => !l.includes(",QUANTITY_IN_100KG,")).join("\n");
+    expect(parseComextCsv(valueOnly, { kg: true })).toMatchObject(lc);
+    // Not asked for weight, the two-indicator answer is not the one asked for.
+    expect(parseComextCsv(qty)).toMatchObject(lc);
+  });
+});
+
+describe("weight — Census API (US): HS10, from Jan 2020, checked against the HS4 values", () => {
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+  const hs10 = (y: number) => readImportFixture(censusHs10FixtureName(y));
+  type Row = string[];
+  const rowsOf = (y: number) => JSON.parse(hs10(y)) as Row[];
+  const hs4 = (y: number) => {
+    const p = parseCensusJson(readImportFixture(censusFixtureName(y)), y);
+    if (!p.ok) throw new Error(p.reason);
+    return p;
+  };
+
+  it("asks for every HS10 line under 3304, CIF value and the first quantity with its unit, the key last", () => {
+    expect(censusHs10Url(2025, KEY)).toBe(
+      `https://api.census.gov/data/timeseries/intltrade/imports/hs?get=CTY_CODE,GEN_CIF_MO,GEN_QY1_MO,UNIT_QY1,I_COMMODITY&I_COMMODITY=3304*&COMM_LVL=HS10&SUMMARY_LVL=DET&time=from+2025-01+to+2025-12&key=${KEY}`,
+    );
+    expect(redactKey(censusHs10Url(2025, KEY))).toBe(censusHs10Url(2025, "REDACTED"));
+    // As served: I_COMMODITY asked for and echoed as a predicate, so twice. No answer carries a key.
+    for (const y of CENSUS_HS10_FIXTURE_YEARS) {
+      expect(rowsOf(y)[0], String(y)).toEqual(["CTY_CODE", "GEN_CIF_MO", "GEN_QY1_MO", "UNIT_QY1", "I_COMMODITY", "I_COMMODITY", "COMM_LVL", "SUMMARY_LVL", "time"]);
+      expect(hs10(y)).not.toMatch(/key=/i);
+    }
+    expect(new Set(rowsOf(2025).slice(1).map((r) => r[4]))).toEqual(new Set(["3304100000", "3304200000", "3304300000", "3304910010", "3304910050", "3304991000", "3304995000"]));
+  });
+
+  it("sums the seven lines to each country and month: Korea 60.74mn kg in 2024, 70.08mn kg in 2025, 62.19mn kg in Jan–Aug 2026", () => {
+    const kr = (y: number) => {
+      const p = parseCensusHs10(hs10(y), y);
+      if (!p.ok) throw new Error(p.reason);
+      return p.weights.months.reduce((a, m) => a + (p.weights.kg.get(`${CENSUS_KOREA}|${m}`) ?? 0), 0);
+    };
+    expect([kr(2024), kr(2025), kr(2026)]).toEqual([60_735_815, 70_080_202, 62_194_595]);
+    const p = parseCensusHs10(hs10(2026), 2026);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.weights.months).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08"]);
+  });
+
+  it("matches the HS4 values to the dollar in every country-month of 2024–2026, so every month has its weight", () => {
+    for (const y of CENSUS_HS10_FIXTURE_YEARS) {
+      const v = hs4(y);
+      const w = parseCensusHs10(hs10(y), y);
+      if (!w.ok) throw new Error(w.reason);
+      const m = withCensusKg(v.cells, v.published, w.weights);
+      expect(m.unmatched, String(y)).toEqual([]);
+      expect(m.cells.map(({ kg: _kg, ...c }) => c)).toEqual(v.cells);
+      for (const c of m.cells) expect(typeof c.kg, `${y} ${c.partner} ${c.period}`).toBe("number");
+    }
+  });
+
+  it("gives a month whose HS10 CIF values do not add up to the HS4 value no weight for any country — and names it; the value is untouched", () => {
+    const v = hs4(2025);
+    const w = parseCensusHs10(hs10(2025), 2025);
+    if (!w.ok) throw new Error(w.reason);
+    const cif = new Map(w.weights.cif);
+    cif.set(`${CENSUS_KOREA}|2025-06`, cif.get(`${CENSUS_KOREA}|2025-06`)! + 50_000);
+    const m = withCensusKg(v.cells, v.published, { ...w.weights, cif });
+    expect(m.unmatched).toEqual(["2025-06"]);
+    expect(m.cells.filter((c) => c.period === "2025-06").every((c) => c.kg === null)).toBe(true);
+    expect(m.cells.filter((c) => c.period !== "2025-06").every((c) => typeof c.kg === "number")).toBe(true);
+    expect(m.cells.map((c) => c.value)).toEqual(v.cells.map((c) => c.value));
+    // An HS10 answer without a month the HS4 answer has: that month too.
+    const lacking = withCensusKg(v.cells, v.published, { ...w.weights, months: w.weights.months.filter((p) => p !== "2025-12") });
+    expect(lacking.unmatched).toEqual(["2025-12"]);
+  });
+
+  it("has no weight before Jan 2020 — the API answers 0 kg there while still reading KG — and never calls it a failed month", () => {
+    expect(US_KG_FROM).toBe("2020-01");
+    const v = hs4(2019);
+    const none = withCensusKg(v.cells, v.published, null);
+    expect(none.unmatched).toEqual([]);
+    expect(none.cells.every((c) => c.kg === null)).toBe(true);
+    // Even handed weights for a year before it, a month before Jan 2020 takes none.
+    const w = parseCensusHs10(hs10(2025), 2025);
+    if (!w.ok) throw new Error(w.reason);
+    expect(withCensusKg(v.cells, v.published, w.weights).cells.every((c) => c.kg === null)).toBe(true);
+  });
+
+  it("reads the columns by name: CTY_CODE echoed twice (a call naming a country) is accepted; an echo that disagrees is not", () => {
+    const rows = rowsOf(2025);
+    const head = rows[0];
+    // As the research's call with CTY_CODE=5800 answered: CTY_CODE again before time.
+    const twice = [[...head.slice(0, 8), "CTY_CODE", head[8]], ...rows.slice(1).map((r) => [...r.slice(0, 8), r[0], r[8]])];
+    const a = parseCensusHs10(JSON.stringify(twice), 2025);
+    const b = parseCensusHs10(hs10(2025), 2025);
+    if (!a.ok || !b.ok) throw new Error("parse");
+    expect(a.weights).toEqual(b.weights);
+    const disagree = twice.map((r, i) => (i === 3 ? [...r.slice(0, 8), "9999", r[9]] : r));
+    expect(parseCensusHs10(JSON.stringify(disagree), 2025)).toMatchObject({ ok: false, status: "layout_changed", reason: expect.stringContaining("echoed") });
+    expect([...CENSUS_HS10_COLUMNS]).toEqual(["CTY_CODE", "GEN_CIF_MO", "GEN_QY1_MO", "UNIT_QY1", "I_COMMODITY", "COMM_LVL", "SUMMARY_LVL", "time"]);
+  });
+
+  it("answers layout_changed — never a guess — on another unit, a line outside 3304, a grouping, a stray column, or weights that do not add up", () => {
+    const rows = rowsOf(2025);
+    const lc = { ok: false, status: "layout_changed" };
+    const bad = (rs: Row[]) => parseCensusHs10(JSON.stringify(rs), 2025);
+    expect(bad(rows.map((r, i) => (i === 1 ? [...r.slice(0, 3), "NO", ...r.slice(4)] : r)))).toMatchObject({ ...lc, reason: expect.stringContaining('unit "NO"') });
+    expect(bad(rows.map((r, i) => (i === 1 ? [...r.slice(0, 4), "3305100000", "3305100000", ...r.slice(6)] : r)))).toMatchObject(lc);
+    expect(bad([...rows, ["0003", "1", "1", "KG", "3304995000", "3304995000", "HS10", "DET", "2025-12"]])).toMatchObject(lc);
+    expect(bad([[...rows[0].slice(0, 8), "CTY_NAME", rows[0][8]], ...rows.slice(1).map((r) => [...r.slice(0, 8), "X", r[8]])])).toMatchObject(lc);
+    expect(bad([...rows, rows[5]])).toMatchObject(lc);
+    expect(bad(rows.map((r, i) => (i === 7 ? [r[0], r[1], "12.5", ...r.slice(3)] : r)))).toMatchObject(lc);
+    // Korea's lines dropped from one month: the countries' kilograms no longer add up to the total's.
+    expect(bad(rows.filter((r) => !(r[0] === CENSUS_KOREA && r[8] === "2025-06")))).toMatchObject({ ...lc, reason: expect.stringMatching(/^2025-06: the countries' HS10 weights add up to/) });
+    expect(parseCensusHs10(hs10(2025), 2024)).toMatchObject(lc);
+    expect(parseCensusHs10("<html><title>Invalid Key</title></html>", 2025)).toMatchObject(lc);
   });
 });

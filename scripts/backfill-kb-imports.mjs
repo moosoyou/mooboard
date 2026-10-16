@@ -30,6 +30,20 @@
  * `--only us --dry` works today: it reads every year from the Census API,
  * writes nothing, and prints the US headline as the bank would give it.
  *
+ * WEIGHT, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it adds
+ * kb_import_obs.kg). Before it every run reads and writes values only, as
+ * the cron does, and the closing line says so. After it, each re-read writes
+ * the weight beside the value — a row whose value is unchanged is written when
+ * its weight is new — so the bank's weights are filled in once, each with
+ * --dry first:
+ *
+ *   npm run backfill:kb-imports -- --only jp --force      Japan 2015 → this year, ~24 calls (every file re-read)
+ *   npm run backfill:kb-imports -- --only eu              the EU-27: the one Comext call, now with weight
+ *   npm run backfill:kb-imports -- --only us --from 2020 --force --kg
+ *                                                 the US weight alone: one HS10 call a year, 2020 → this
+ *                                                 year (7 calls), checked against the stored values,
+ *                                                 which are not changed; before 2020 none is published
+ *
  * --dry         every call is made and parsed, and compared with the bank if the
  *               tables exist; nothing is written (not even a run row). The
  *               summary says so: "dry": true, "upserted": 0, and "toWrite" for
@@ -41,6 +55,7 @@
  * --only jp|eu|us  one source.
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
+ * --kg          with --only us: the HS10 call alone, for weight (no HS4 call).
  *
  * THE KEY IS NEVER PRINTED. It is read from CENSUS_API_KEY, sent only in the
  * Census API's query string, and cut out of every note and log line
@@ -99,13 +114,14 @@ async function loadModules() {
 }
 
 function parseArgs(argv) {
-  const out = { dry: false, force: false, verify: false, fixture: false };
+  const out = { dry: false, force: false, verify: false, fixture: false, kg: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry") out.dry = true;
     else if (a === "--force") out.force = true;
     else if (a === "--verify") out.verify = true;
     else if (a === "--fixture") out.fixture = true;
+    else if (a === "--kg") out.kg = true;
     else if (a === "--from") out.from = Number(argv[++i]);
     else if (a === "--until") out.until = Number(argv[++i]);
     else if (a === "--only") out.only = argv[++i];
@@ -133,6 +149,10 @@ function printHeadlines(m, rows, label) {
     console.log(`    others (fixed): ${v.others.map((o, k) => `${o.name} ${pct(v.latest.others[k])}`).join(", ")}`);
     console.log(`    years: ${v.years.map((y) => `${y.label} ${pct(y.korea)} (${y.rank.n})`).join(" · ")}`);
     console.log(`    rank trail: ${v.years.map((y) => y.rank.n).join(" ")} | ${v.latest.rank.n}`);
+    console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : "left out (a month of either window has no weight)"}`);
+    // The kilograms behind it, for checking against the sources' own totals: printed here only, never on the view.
+    const kgYears = m.share.koreaKgYears(m.share.marketDecl(v.reporter), rows);
+    console.log(`    Korea's kg by year (of the total): ${kgYears.length ? kgYears.map((y) => `${y.year} ${(y.korea / 1e6).toFixed(2)}mn of ${(y.total / 1e6).toFixed(2)}mn`).join(" · ") : "none stored"}`);
   }
 }
 
@@ -153,6 +173,10 @@ async function main() {
   const kstYear = new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
   if (args.only && !["jp", "eu", "us"].includes(args.only)) {
     console.error(`--only must be jp, eu or us, got ${args.only}`);
+    process.exit(2);
+  }
+  if (args.kg && args.only !== "us") {
+    console.error("--kg is the US weight alone: pass it with --only us.");
     process.exit(2);
   }
   // Each source's first like-for-like year, from the rules the fold uses.
@@ -201,6 +225,7 @@ async function main() {
       eu: !args.only || args.only === "eu",
       usYears: wantUs ? yearsFrom(US_FIRST) : [],
       maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
+      kgOnly: args.kg,
     },
     ready,
     store: m.store.supabaseImportStore,

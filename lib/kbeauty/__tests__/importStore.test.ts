@@ -15,8 +15,10 @@ import { createClient } from "@supabase/supabase-js";
 type Answer = { status: number; body?: string };
 const fake = vi.hoisted(() => ({
   configured: true,
-  answer: (_table: string, _method: string): { status: number; body?: string } => ({ status: 200, body: "[]" }),
+  answer: (_table: string, _method: string, _url: URL): { status: number; body?: string } => ({ status: 200, body: "[]" }),
   requests: [] as { table: string; method: string }[],
+  /** Each request's URL, as sent. */
+  urls: [] as URL[],
   /** Each write's rows, as sent. */
   bodies: [] as { partner: string; period: string }[][],
 }));
@@ -32,8 +34,9 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
               const table = url.pathname.split("/").pop()!;
               const method = init?.method ?? "GET";
               fake.requests.push({ table, method });
+              fake.urls.push(url);
               if (method === "POST") fake.bodies.push(JSON.parse(String(init?.body)));
-              const a = fake.answer(table, method);
+              const a = fake.answer(table, method, url);
               // A HEAD answer never has a body, as on the wire.
               return new Response(method === "HEAD" ? null : (a.body ?? null), { status: a.status, headers: { "content-type": "application/json" } });
             },
@@ -42,7 +45,7 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
       : null,
 }));
 
-const { importTablesReady, supabaseImportStore } = await import("../importStore.supabase");
+const { importTablesReady, kgColumnMissing, readImportObs, supabaseImportStore } = await import("../importStore.supabase");
 
 const PGRST205 = (table: string) =>
   JSON.stringify({ code: "PGRST205", details: null, hint: null, message: `Could not find the table 'public.${table}' in the schema cache` });
@@ -50,6 +53,7 @@ const PGRST205 = (table: string) =>
 beforeEach(() => {
   fake.configured = true;
   fake.requests = [];
+  fake.urls = [];
   fake.bodies = [];
   fake.answer = () => ({ status: 200, body: "[]" });
 });
@@ -129,5 +133,86 @@ describe("upsertObs", () => {
     // Jan and Feb went whole, in one statement; Mar went whole in the one that failed — never part of a month in each.
     expect(months).toEqual(["2026-01,2026-02 400", "2026-03 200"]);
     for (const b of fake.bodies) expect(b.filter((r) => r.partner === "EXT_EU27_2020")).toHaveLength(new Set(b.map((r) => r.period)).size);
+  });
+});
+
+describe("the kg column — either order with scripts/kbeauty-imports-koreas-share.sql", () => {
+  /** Postgres's answer, through PostgREST, to a select naming a column the table does not have yet. */
+  const NO_KG = { status: 400, body: JSON.stringify({ code: "42703", details: null, hint: null, message: "column kb_import_obs.kg does not exist" }) };
+  const ROWS = [
+    { reporter: "JP", partner: "103", period: "2026-08", value: 12_000_000, kg: 1_500 },
+    { reporter: "JP", partner: "105", period: "2026-08", value: 4_000_000, kg: null },
+  ];
+  /** A table with or without kg: a select naming it fails without it; the rows come back with only the columns asked for. */
+  const table = (hasKg: boolean) => (_t: string, method: string, url: URL) => {
+    const cols = (url.searchParams.get("select") ?? "").split(",");
+    if (method === "GET" && cols.includes("kg") && !hasKg) return NO_KG;
+    return { status: 200, body: JSON.stringify(ROWS.map((r) => Object.fromEntries(cols.map((c) => [c, r[c as keyof typeof r]])))) };
+  };
+
+  it("tells the kg column's absence from anything else", () => {
+    expect(kgColumnMissing("kb_import_obs read failed: column kb_import_obs.kg does not exist")).toBe(true);
+    expect(kgColumnMissing("Could not find the 'kg' column of 'kb_import_obs' in the schema cache")).toBe(true);
+    expect(kgColumnMissing('column "kg" does not exist')).toBe(true);
+    expect(kgColumnMissing("column kb_import_obs.kgs does not exist")).toBe(false);
+    expect(kgColumnMissing('relation "public.kb_import_obs" does not exist')).toBe(false);
+    expect(kgColumnMissing("permission denied for table kb_import_obs")).toBe(false);
+  });
+
+  it("before the SQL, the read route's read asks for kg, meets 42703, and reads again without it — rows with no kg, never a failure or 'not provisioned'", async () => {
+    fake.answer = table(false);
+    const rows = await readImportObs("JP");
+    expect(rows).toEqual([
+      { reporter: "JP", partner: "103", period: "2026-08", value: 12_000_000 },
+      { reporter: "JP", partner: "105", period: "2026-08", value: 4_000_000 },
+    ]);
+    expect(rows.some((r) => "kg" in r)).toBe(false);
+    expect(fake.urls.map((u) => u.searchParams.get("select"))).toEqual(["reporter,partner,period,value,kg", "reporter,partner,period,value"]);
+  });
+
+  it("after the SQL, one read with kg: a number, or null where none is stored", async () => {
+    fake.answer = table(true);
+    const rows = await readImportObs("JP");
+    expect(rows.map((r) => r.kg)).toEqual([1_500, null]);
+    expect(fake.urls).toHaveLength(1);
+  });
+
+  it("any other failure is still loud", async () => {
+    fake.answer = () => ({ status: 500, body: JSON.stringify({ code: "XX000", message: "the store is down" }) });
+    await expect(readImportObs("JP")).rejects.toThrow(/the store is down/);
+  });
+
+  it("the writer's month read: with kg once it exists, without it before — and never asks for it unless told to", async () => {
+    fake.answer = table(false);
+    expect(await supabaseImportStore.readMonths({ source: "estat", reporter: "JP", periods: ["2026-08"], kg: true })).toEqual([
+      { partner: "103", period: "2026-08", value: 12_000_000 },
+      { partner: "105", period: "2026-08", value: 4_000_000 },
+    ]);
+    fake.urls = [];
+    await supabaseImportStore.readMonths({ source: "estat", reporter: "JP", periods: ["2026-08"] });
+    expect(fake.urls.map((u) => u.searchParams.get("select"))).toEqual(["reporter,partner,period,value"]);
+    fake.answer = table(true);
+    expect((await supabaseImportStore.readMonths({ source: "estat", reporter: "JP", periods: ["2026-08"], kg: true })).map((r) => r.kg)).toEqual([1_500, null]);
+  });
+
+  it("kgStored: false before the SQL, true after, loud on anything else — by a GET of the column alone", async () => {
+    fake.answer = table(false);
+    await expect(supabaseImportStore.kgStored!()).resolves.toBe(false);
+    expect(fake.requests.map((r) => r.method)).toEqual(["GET"]);
+    expect(fake.urls[0].searchParams.get("select")).toBe("kg");
+    fake.answer = table(true);
+    await expect(supabaseImportStore.kgStored!()).resolves.toBe(true);
+    fake.answer = () => ({ status: 403, body: JSON.stringify({ code: "42501", message: "permission denied for table kb_import_obs" }) });
+    await expect(supabaseImportStore.kgStored!()).rejects.toThrow(/kb_import_obs kg probe failed/);
+  });
+
+  it("writes kg only when the rows carry it — a row without it names no kg column, so PostgREST cannot refuse it before the SQL", async () => {
+    fake.answer = () => ({ status: 201, body: "" });
+    const row = { source: "estat" as const, reporter: "JP" as const, partner: "103", hs: "3304" as const, period: "2026-08", value: 1, currency: "JPY" as const };
+    await supabaseImportStore.upsertObs([row]);
+    await supabaseImportStore.upsertObs([{ ...row, kg: 2 }]);
+    const columns = fake.urls.map((u) => u.searchParams.get("columns") ?? "");
+    expect(columns[0]).not.toContain("kg");
+    expect(columns[1]).toContain('"kg"');
   });
 });

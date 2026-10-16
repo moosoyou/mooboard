@@ -3,7 +3,7 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import { missingSchema, pageAll } from "./storePaging";
 import type { ImportObs } from "./importShare";
-import { monthChunks, type ImportObsRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
+import { monthChunks, type BankedObs, type ImportObsRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
 import type { ImportReporter, ImportSourceId } from "./importSource";
 import type { Period } from "./tradePeriods";
 
@@ -11,7 +11,8 @@ import type { Period } from "./tradePeriods";
  * Supabase store for the import-share view. Tables are created out-of-band by
  * scripts/kbeauty-imports.sql, and opened to the US (source 'census',
  * reporter 'US', currency 'USD') by scripts/kbeauty-imports-us.sql (the repo
- * convention: lib/kbeauty/tradeStore.supabase.ts).
+ * convention: lib/kbeauty/tradeStore.supabase.ts); kb_import_obs gains its
+ * kg column (weight, nullable) from scripts/kbeauty-imports-koreas-share.sql.
  *
  *  kb_import_obs   the LATEST value per (source, reporter, partner, hs,
  *                  period) — upserted, so a re-statement replaces the value.
@@ -24,6 +25,15 @@ import type { Period } from "./tradePeriods";
  * Every read THROWS on failure, so the route can answer an uncached 500, and a
  * missing table throws a message `missingSchema` recognises, so the cron and
  * the route can say "not configured" instead.
+ *
+ * THE kg COLUMN IS OPTIONAL, IN EITHER ORDER. Code that reads weight can be
+ * deployed before the owner runs scripts/kbeauty-imports-koreas-share.sql.
+ * A read that asks for kg and meets Postgres's "column kb_import_obs.kg does
+ * not exist" (42703) reads again without it — never a 500, and never the
+ * "not provisioned" that `missingSchema` would make of that message, which
+ * would empty the view — and its rows carry no kg, so the view leaves the
+ * Value and weight row out. The refresh asks `kgStored` once per run, and
+ * until the column exists writes rows with no kg field at all.
  */
 
 const SQL_HINT = "run scripts/kbeauty-imports.sql";
@@ -79,29 +89,61 @@ export async function importTablesReady(): Promise<boolean> {
 /** Pages one reporter's read may take: the largest, the US, is ~15 pages of 1,000 rows today; this is the backstop. */
 const MAX_OBS_PAGES = 60;
 
-type ObsRecord = { reporter: string; partner: string; period: string; value: unknown };
+type ObsRecord = { reporter: string; partner: string; period: string; value: unknown; kg?: unknown };
+
+/**
+ * Postgres's answer to a select naming kg before scripts/kbeauty-imports-koreas-share.sql
+ * ("column kb_import_obs.kg does not exist", code 42703 — PostgREST passes it
+ * through on a read), or PostgREST's own to a write carrying it (PGRST204,
+ * "Could not find the 'kg' column of 'kb_import_obs' in the schema cache").
+ * Only the kg column: any other missing column or table is not this.
+ */
+export function kgColumnMissing(message: string): boolean {
+  return /\bcolumn\s+"?(?:[\w]+\.)?"?kg"?\s+does not exist|could not find the 'kg' column/i.test(message);
+}
+
+const OBS_COLUMNS = "reporter,partner,period,value";
 
 function toObs(r: ObsRecord): ImportObs {
   const value = Number(r.value);
   if (!Number.isFinite(value) || value < 0) throw new Error(`kb_import_obs: unexpected value for ${r.reporter} ${r.partner} ${r.period}: ${JSON.stringify(r.value)}`);
-  return { reporter: r.reporter as ImportReporter, partner: r.partner, period: r.period, value };
+  const obs: ImportObs = { reporter: r.reporter as ImportReporter, partner: r.partner, period: r.period, value };
+  // No kg key at all on a read without the column: the fold reads that as no weight, as it does a null.
+  if (r.kg === undefined) return obs;
+  if (r.kg === null) return { ...obs, kg: null };
+  const kg = Number(r.kg);
+  if (!Number.isFinite(kg) || kg < 0) throw new Error(`kb_import_obs: unexpected kg for ${r.reporter} ${r.partner} ${r.period}: ${JSON.stringify(r.kg)}`);
+  return { ...obs, kg };
 }
 
-/** Every banked row of one reporter, paged on the primary key's order so offset paging can neither repeat nor drop a row. */
+/**
+ * A paged select, with kg when asked for — and, when the column is not there
+ * yet, the same select without it: rows with no kg, not a failure.
+ */
+async function pageObs(label: string, kg: boolean, run: (columns: string) => Parameters<typeof pageAll<ObsRecord>>[1]): Promise<ObsRecord[]> {
+  if (kg) {
+    try {
+      return await pageAll<ObsRecord>(label, run(`${OBS_COLUMNS},kg`), MAX_OBS_PAGES);
+    } catch (e) {
+      if (!kgColumnMissing(e instanceof Error ? e.message : String(e))) throw e;
+    }
+  }
+  return pageAll<ObsRecord>(label, run(OBS_COLUMNS), MAX_OBS_PAGES);
+}
+
+/** Every banked row of one reporter, paged on the primary key's order so offset paging can neither repeat nor drop a row — with its weight once the kg column exists. */
 export async function readImportObs(reporter: ImportReporter): Promise<ImportObs[]> {
-  const rows = await pageAll<ObsRecord>(
-    "kb_import_obs read",
-    (from, to) =>
-      db()
-        .from("kb_import_obs")
-        .select("reporter,partner,period,value", { count: "exact" })
-        .eq("reporter", reporter)
-        .eq("hs", "3304")
-        .order("source", { ascending: true })
-        .order("partner", { ascending: true })
-        .order("period", { ascending: true })
-        .range(from, to),
-    MAX_OBS_PAGES,
+  const rows = await pageObs("kb_import_obs read", true, (columns) => (from, to) =>
+    db()
+      .from("kb_import_obs")
+      .select(columns, { count: "exact" })
+      .eq("reporter", reporter)
+      .eq("hs", "3304")
+      .order("source", { ascending: true })
+      .order("partner", { ascending: true })
+      .order("period", { ascending: true })
+      .range(from, to)
+      .overrideTypes<ObsRecord[], { merge: false }>(),
   ).catch((e: unknown) => {
     const message = e instanceof Error ? e.message : String(e);
     throw missingSchema(message) ? new Error(`${message} — import tables not provisioned: ${SQL_HINT}`) : e;
@@ -115,27 +157,44 @@ export async function readAllImportObs(): Promise<ImportObs[]> {
   return [...jp, ...eu, ...us];
 }
 
-/** The banked value of every key in these months, for the writer's comparison. */
-async function readMonths(q: { source: ImportSourceId; reporter: ImportReporter; periods: Period[] }): Promise<{ partner: string; period: Period; value: number }[]> {
+/** The banked value of every key in these months — and its weight, with `kg` — for the writer's comparison. */
+async function readMonths(q: { source: ImportSourceId; reporter: ImportReporter; periods: Period[]; kg?: boolean }): Promise<BankedObs[]> {
   if (!q.periods.length) return [];
-  const rows = await pageAll<ObsRecord>(
-    "kb_import_obs month read",
-    (from, to) =>
-      db()
-        .from("kb_import_obs")
-        .select("reporter,partner,period,value", { count: "exact" })
-        .eq("source", q.source)
-        .eq("reporter", q.reporter)
-        .eq("hs", "3304")
-        .in("period", q.periods)
-        .order("partner", { ascending: true })
-        .order("period", { ascending: true })
-        .range(from, to),
-    MAX_OBS_PAGES,
+  const rows = await pageObs("kb_import_obs month read", q.kg === true, (columns) => (from, to) =>
+    db()
+      .from("kb_import_obs")
+      .select(columns, { count: "exact" })
+      .eq("source", q.source)
+      .eq("reporter", q.reporter)
+      .eq("hs", "3304")
+      .in("period", q.periods)
+      .order("partner", { ascending: true })
+      .order("period", { ascending: true })
+      .range(from, to)
+      .overrideTypes<ObsRecord[], { merge: false }>(),
   ).catch((e: unknown) => {
     throw storeError("kb_import_obs month read", e instanceof Error ? e.message : String(e));
   });
-  return rows.map((r) => ({ partner: r.partner, period: r.period, value: toObs(r).value }));
+  return rows.map((r) => {
+    const o = toObs(r);
+    return o.kg === undefined ? { partner: o.partner, period: o.period, value: o.value } : { partner: o.partner, period: o.period, value: o.value, kg: o.kg };
+  });
+}
+
+/**
+ * Whether kb_import_obs has its kg column — one GET of that column alone
+ * (never a HEAD: see importTablesReady). False on Postgres's "column … kg
+ * does not exist"; anything else that is not an answer throws, as a store
+ * failure.
+ */
+async function kgStored(): Promise<boolean> {
+  const { data, error, status } = await db().from("kb_import_obs").select("kg").limit(1);
+  if (error) {
+    if (kgColumnMissing(error.message)) return false;
+    throw storeError("kb_import_obs kg probe", error.message);
+  }
+  if (!Array.isArray(data)) throw storeError("kb_import_obs kg probe", `unexpected answer (HTTP ${status})`);
+  return true;
 }
 
 /**
@@ -185,4 +244,4 @@ async function readRuns(limit = 50): Promise<ImportRunRow[]> {
 }
 
 /** The store as the refresh uses it — an interface, so the cron's tests and the backfill run the same code against a fake. */
-export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns };
+export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns, kgStored };

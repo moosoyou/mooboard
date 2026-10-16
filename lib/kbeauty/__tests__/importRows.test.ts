@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { importFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "../importChart";
+import { UNIT_VALUE_NOT_PRICE, WEIGHT_ROW_LABEL } from "../importRules";
 import { blockRows, listSep, type ShelfRead } from "../importRows";
 import { buildImportPayload, listJoin, type ImportMarketView, type ImportPayload } from "../importShare";
 import type { ShelfMarketRead, ShelfWindow } from "../overview";
@@ -30,25 +31,28 @@ const READ: ShelfRead = { state: "read", markets: ["US", "UK", "DE", "FR", "ES",
 const OTHER_STATES: ShelfRead[] = [{ state: "pending" }, { state: "failed" }];
 
 const payload = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
-/** The same answer as an older release served it: without the four fields Korea's share added. */
-const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs"]);
+/** The same answer as an older release served it: without the fields Korea's share added (step 1's four, and step 2's row C). */
+const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs", "weight"]);
 const older = JSON.parse(JSON.stringify(payload, (k, v) => (ADDED.has(k) ? undefined : v))) as ImportPayload;
+/** As step 1's release served it: rows A, B and D, without row C's `weight`. */
+const step1 = JSON.parse(JSON.stringify(payload, (k, v) => (k === "weight" ? undefined : v))) as ImportPayload;
 /** Main 6188b5c's Japan and EU-27 views, as that release built them — written long before Korea's share. */
 const main6188 = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
 
 describe("an answer cached before Korea's share", () => {
   it("has none of the new fields — the case the page must survive", () => {
     for (const m of [...older.markets, ...main6188]) {
-      expect("fell" in m, m.reporter).toBe(false);
+      expect("fell" in m || "weight" in m, m.reporter).toBe(false);
       expect("longRun" in m.text || "fellLabel" in m.text || "fellReadsAs" in m.text, m.reporter).toBe(false);
     }
     expect(older.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
   });
 
-  it("leaves row B out and keeps row D — never throws, in any shelf state", () => {
+  it("leaves rows B and C out and keeps row D — never throws, in any shelf state", () => {
     for (const m of [...older.markets, ...main6188]) {
       const rows = blockRows(m, READ)!;
       expect(rows.fell, m.reporter).toBeNull();
+      expect(rows.weight, m.reporter).toBeNull();
       expect(rows.amazon!.lines.length, m.reporter).toBe(m.reporter === "EU27" ? 3 : 1);
       for (const s of OTHER_STATES) expect(blockRows(m, s), `${m.reporter} ${s.state}`).toBeNull();
     }
@@ -70,6 +74,24 @@ describe("an answer cached before Korea's share", () => {
   });
 });
 
+describe("an answer cached before row C (Korea's share step 1)", () => {
+  it("has rows B and D and no row C — never throws, in any shelf state", () => {
+    for (const m of step1.markets) {
+      expect("weight" in m, m.reporter).toBe(false);
+      const rows = blockRows(m, READ)!;
+      expect(rows.weight, m.reporter).toBeNull();
+      expect(rows.fell, m.reporter).not.toBeNull();
+      expect(rows.amazon, m.reporter).not.toBeNull();
+      for (const s of OTHER_STATES) expect(blockRows(m, s)!.weight, `${m.reporter} ${s.state}`).toBeNull();
+    }
+  });
+
+  it("leaves out a row C it cannot read, rather than throw", () => {
+    const odd = { ...payload.markets[0], weight: { span: "12 months to Aug 2026" } } as unknown as ImportMarketView;
+    expect(blockRows(odd, READ)!.weight).toBeNull();
+  });
+});
+
 describe("the rows below the hairline, on today's answer", () => {
   it("sets row B as the fold wrote it — head, then each origin's fall on a line of its own", () => {
     for (const m of payload.markets) {
@@ -81,6 +103,20 @@ describe("the rows below the hairline, on today's answer", () => {
       for (const f of rows.fell!.spans) expect(`${f.items.map((x, i) => `${listSep(i, f.items.length)}${x}`).join("")}`).toBe(listJoin(f.items));
     }
     expect(blockRows(payload.markets[0], READ)!.fell!.spans[0].items).toEqual(["the US 19.8% → 7.9% (−11.9pp)", "France 33.3% → 23.7% (−9.6pp)", "the UK 6.7% → 2.2% (−4.5pp)"]);
+  });
+
+  it("sets row C as the fold wrote it — its label, the growths, the unit-value tail, then the shares — in every block", () => {
+    for (const m of payload.markets) {
+      const w = blockRows(m, READ)!.weight!;
+      expect(w).toEqual({ label: WEIGHT_ROW_LABEL, text: m.weight!.text, tail: UNIT_VALUE_NOT_PRICE, shares: m.weight!.shares });
+      // Row C stands with the shelf loading or failed, as row B does.
+      for (const s of OTHER_STATES) expect(blockRows(m, s)!.weight).toEqual(w);
+    }
+    expect(WEIGHT_ROW_LABEL).toBe("Value and weight");
+    expect(UNIT_VALUE_NOT_PRICE).toBe("Value per kg is a unit value, not a price.");
+    // A block with row C alone still has its hairline.
+    const only = { ...payload.markets[0], fell: [] } as ImportMarketView;
+    expect(blockRows(only, { state: "failed" })).toMatchObject({ fell: null, amazon: null, weight: { label: WEIGHT_ROW_LABEL } });
   });
 
   it("keeps row B while the shelf is loading or failed, and has no row D then — the failed line is the header's, once", () => {

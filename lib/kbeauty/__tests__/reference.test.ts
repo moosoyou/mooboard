@@ -40,10 +40,10 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, fellReadsAs } from "../importRules";
-import { IMPORT_MARKETS, buildImportPayload } from "../importShare";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
+import { IMPORT_MARKETS, buildImportPayload, buildMarketView, marketDecl } from "../importShare";
 import { AMAZON_ROW_LABEL } from "../importShelf";
-import { importFixtureRows } from "../fixtures/importFixture";
+import { censusFixtureRows, importFixtureRows } from "../fixtures/importFixture";
 import { SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "../overview";
 import { WINDOW_OK_DAYS } from "../history";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -752,6 +752,57 @@ describe("About the data", () => {
     expect(amazon.leavesOut.join(" ")).toContain(`a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon,`);
     // And the Amazon entry names this view among what it feeds.
     expect(amazon.feeds).toContain("Exports — Korea's share (its Amazon top 100 rows)");
+  });
+
+  it("states row C — value and weight — once: what it measures, its two limits and what it leaves out, from the constants and the fold that decide them", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    expect(WEIGHT_ROW_LABEL).toBe("Value and weight");
+    expect(imports.measures).toContain(
+      "Value and weight: imports from Korea over the latest 12 months against the same months a year earlier — the growth of their value, of their weight and of their value per kg, the same value-per-kg growth for all other origins combined (the importer's total less Korea), and Korea's share by weight beside its share by value. ",
+    );
+    expect(imports.measures).toContain(
+      "Weight is the kilograms each importer publishes beside the value, from the same files and calls: Japan's e-Stat files, the EU-27's Comext call (quantity in hundreds of kilograms) and, for the US, the Census Bureau's figures by ten-digit line, summed to HS 3304. ",
+    );
+    // A unit value, not a price: what moves it, and the one comparison it is made for.
+    expect(UNIT_VALUE_LIMIT).toBe(
+      "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits in one 'other' line (74–88% in the US and the EU), so a change of mix inside it cannot be seen. It is compared only for one origin in one market over time — never across origins or markets.",
+    );
+    expect(imports.limits).toContain(UNIT_VALUE_LIMIT);
+    expect(read("lib/kbeauty/importRules.ts")).toMatch(/held 74% of Korea's value in the\s+\* US \(3304\.99\.50/);
+    // The US's weight starts in Jan 2020, as the parser's rule has it.
+    expect(US_KG_FROM).toBe("2020-01");
+    expect(imports.limits).toContain("US weight is published from Jan 2020 (the API reports zero before then).");
+    // The omission, pinned to the fold: on the US answers with weight from US_KG_FROM, the first window with row C ends 23 months later.
+    const left = imports.leavesOut.find((l) => l.startsWith("Value and weight:"))!;
+    expect(left).toBe(
+      "Value and weight: a market's row is left out unless Korea's change in share is shown and every month of both 12-month windows has a weight for Korea and for the total — so for the US it starts with the 12 months to Dec 2021, its weight starting in Jan 2020.",
+    );
+    const us = censusFixtureRows().map((r) => ({ ...r, kg: r.period >= US_KG_FROM ? r.value / 20 : null }));
+    expect(buildMarketView(marketDecl("US"), us.filter((r) => r.period <= "2021-12"))!.weight!.span).toBe("12 months to Dec 2021");
+    expect(buildMarketView(marketDecl("US"), us.filter((r) => r.period <= "2021-11"))!.weight).toBeNull();
+    // No level, said once — and the payload has none.
+    expect(imports.leavesOut).toContain(
+      "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products.",
+    );
+    const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(view.markets.every((m) => m.weight)).toBe(true);
+    expect(JSON.stringify(view.markets.map((m) => m.weight))).not.toMatch(/"kg"|"value"|¥|€|\$/);
+    // "Price" only to say what value per kg is not; never premium, repricing, discounting, tariffs or transfer prices.
+    const weightLines = [imports.measures, UNIT_VALUE_LIMIT, left, ...imports.leavesOut.filter((l) => l.startsWith("A value or a value per kg"))];
+    for (const t of weightLines) expect(t.replace(/not a price|as well as with prices/g, "")).not.toMatch(/\bpric|premium|repric|discount|tariff|transfer/i);
+    // The view's Method says the same, in a paragraph of its own that row C's tail opens — never "Weight" alone, which this
+    // view's Method once kept out (no Korean export figure, not even as a weight).
+    const panel = read("components/kbeauty/ImportSharePanel.tsx");
+    expect(panel).toContain('<p id={METHOD_WEIGHT_ID}>\n            <b className="font-medium text-text-dim">Value and weight</b>');
+    expect(panel).toContain("{UNIT_VALUE_NOT_PRICE}");
+    expect(panel).toMatch(/<MethodLink to=\{METHOD_WEIGHT_ID\}>\{weight\.tail\}<\/MethodLink>/);
+    expect(panel).toContain("<details id={METHOD_ID}>");
+    expect(panel).not.toMatch(/>Weight</);
+    expect(panel.replace(/\s+/g, " ")).toContain("which carry weight from {monthLabel(US_KG_FROM)} — so a US change is first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}.");
+    expect(UNIT_VALUE_NOT_PRICE).toBe("Value per kg is a unit value, not a price.");
+    // Row C in the row text's own tone, no hue: neither movementText nor a tone class in its block.
+    const rowC = panel.slice(panel.indexOf("{weight && ("), panel.indexOf("{amazon && ("));
+    expect(rowC).not.toMatch(/movementText|MOVEMENT_TONE|text-up|text-down|caution|tradable/);
   });
 
   it("states the US related-party share as one fact line — three shares from the Census Bureau's file, their basis, and no reading of them", () => {
