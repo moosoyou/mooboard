@@ -1457,11 +1457,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "verified",
     channelMateriality: "not_applicable",
     channelNote:
-      "TWO DIFFERENT RELATIONS, and only one is brand-scoped. Its Mizon DISTRIBUTION rights cover six " +
-      "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which this " +
-      "board reads, so Mizon's Spanish slots are not distribution revenue for 054220. Its 18.90% EQUITY " +
-      "stake is in PFD the company and therefore does move with all three PFD brands, Spain included, " +
-      "though only through equity-method net income rather than revenue.",
+      "Two different relations, and only one is brand-scoped. Its Mizon distribution rights cover six " +
+      "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which is an " +
+      "Amazon marketplace this board reads, so any Mizon slot on this board's shelf is not distribution " +
+      "revenue for 054220. Its 18.90% equity stake is in PFD the company, so it moves with all three PFD " +
+      "brands, though only through equity-method net income rather than revenue.",
     source: "https://kind.krx.co.kr",
     revenueNote:
       "Primarily a power-systems and IT company; cosmetics is a diversification, not the business. Acquired " +
@@ -1549,7 +1549,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         note:
           "A MINORITY, NON-CONSOLIDATING stake: PFD is not Vitzrosys's subsidiary and PFD revenue does not " +
           "enter 054220's top line. Vitzrosys separately distributes Mizon in six APAC markets (Indonesia, " +
-          "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which this board reads.",
+          "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which is an Amazon marketplace this board reads.",
       },
     ],
   },
