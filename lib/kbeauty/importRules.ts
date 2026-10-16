@@ -74,7 +74,7 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
 export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
 
 /**
- * The Amazon stores each import block's On Amazon row reads (importShelf.ts):
+ * The Amazon stores each import block's Amazon top 100 row reads (importShelf.ts):
  * the market's own stores — the EU-27's three, each on its own line, never
  * summed. Amazon UK stays on the Shelf tab: the UK has no import block.
  */

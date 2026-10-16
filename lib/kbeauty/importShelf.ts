@@ -1,5 +1,5 @@
 import { NO_TURNOVER, spansTurnover, type MarketEvent, type TurnoverLabel } from "./history";
-import { turnoverSentence, type TurnoverReading } from "./historyText";
+import { turnoverText, type TurnoverSubject } from "./historyText";
 import { IMPORT_AMAZON_STORES } from "./importRules";
 import type { ImportReporter } from "./importSource";
 import { MARKET_LABEL } from "./marketplaces";
@@ -8,7 +8,7 @@ import { slots } from "./overviewText";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
- * Korea's share · row D — On Amazon: K-brand slots in Amazon's Beauty top 100
+ * Korea's share · row D — Amazon top 100: K-brand slots in Amazon's Beauty top 100
  * for the stores of each market whose import block is shown, from the board's
  * own daily read (the Overview's node and its read, `overview.shelfMarkets`).
  * Pure and client-safe: the shelf read in, one line per store out.
@@ -27,8 +27,11 @@ import { dayMonthLabel } from "./tradePeriods";
  * gates (`overview.shelfChange`), that change, in the Overview's words and
  * tones. A reading that spans a market-wide turnover, or includes days within
  * 5 weeks after one, is labelled as everywhere else on the board
- * (`history.spansTurnover`, `historyText.turnoverText`): the level's own
- * window, or both windows where the change is shown.
+ * (`history.spansTurnover`, `historyText.turnoverText`), each reading by its
+ * own days: the level by its own window, and the change, where it is shown,
+ * by both of its windows (the Overview's label for it) — never the change's
+ * label worded as the level's, whose days can all fall after the date the
+ * change spans.
  *
  * LEFT OUT, NOT CAVEATED (fact only): a store with no read; one whose newest
  * read is SHELF_STALE_DAYS or more behind the ladder's newest day (the
@@ -42,8 +45,12 @@ import { dayMonthLabel } from "./tradePeriods";
 
 export { IMPORT_AMAZON_STORES };
 
-/** Row D's label: the basis, said where the row begins. */
-export const AMAZON_ROW_LABEL = "On Amazon · K-brands, wherever made (the board's own daily read)";
+/**
+ * Row D's label: the basis, said where the row begins. Not "On Amazon": that
+ * is Companies' On Amazon · last 30 days, whose rules (a lane read on 14 days
+ * or more of its 30) are not this row's, and the Reference names it bare.
+ */
+export const AMAZON_ROW_LABEL = "Amazon top 100 · K-brands, wherever made (the board's own daily read)";
 
 export interface AmazonLine {
   market: string;
@@ -60,8 +67,10 @@ export interface AmazonLine {
   /** The 30-day change, where its gates pass; null otherwise (left out). */
   delta: number | null;
   direction: Direction | null;
-  /** What the line's reading spans: both windows where the change is shown, else the level's own. */
-  turnovers: TurnoverLabel;
+  /** The level's own label: what its window spans (`spansTurnover([now])`). */
+  levelTurnovers: TurnoverLabel;
+  /** The change's own label, where the change is shown (the Overview's, from both its windows); null with no change. */
+  changeTurnovers: TurnoverLabel | null;
 }
 
 /** "5–11 Oct", "29 Sep – 5 Oct": a window in the board's date style. */
@@ -90,7 +99,8 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
       days: now.days,
       delta,
       direction: shelfDirection(delta),
-      turnovers: delta != null ? (m.turnovers ?? NO_TURNOVER) : spansTurnover([now], events, market),
+      levelTurnovers: spansTurnover([now], events, market),
+      changeTurnovers: delta != null ? (m.turnovers ?? NO_TURNOVER) : null,
     });
   }
   return out;
@@ -124,8 +134,30 @@ export function amazonChange(l: AmazonLine): { value: string; words: string } | 
   return l.delta == null ? null : { value: slots(l.delta), words: `vs ${SHELF_LOOKBACK_DAYS} days earlier` };
 }
 
-/** The row's one turnover sentence, under its lines: every line shown, the date named once (historyText.turnoverText). */
+/** The readings the turnover sentence names: each change by the Overview's own name for it, each level by its measure. */
+export const AMAZON_CHANGE_SUBJECT: TurnoverSubject = [`the ${SHELF_LOOKBACK_DAYS}-day change`, `the ${SHELF_LOOKBACK_DAYS}-day changes`];
+export const AMAZON_LEVEL_SUBJECT: TurnoverSubject = [`the ${SHELF_WINDOW_DAYS}-day mean`, `the ${SHELF_WINDOW_DAYS}-day means`];
+
+/**
+ * The row's one turnover sentence, under its lines: the changes first, by
+ * their own label, then the levels, by theirs (historyText.turnoverText) —
+ * "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the
+ * 7-day means include days within 5 weeks after that of 8 Oct." A store is
+ * named wherever its reading is not labelled as every line's is, so a change
+ * shown on one line of three names its store. Null when nothing is labelled.
+ */
 export function amazonTurnoverSentence(lines: readonly AmazonLine[]): string | null {
-  const spans: TurnoverReading[] = lines.map((l) => ({ who: l.name, ...l.turnovers }));
-  return turnoverSentence(spans, spans.length, ["the Amazon reading", "the Amazon readings"]);
+  const change = turnoverText(
+    lines.flatMap((l) => (l.changeTurnovers ? [{ who: l.name, ...l.changeTurnovers }] : [])),
+    lines.length,
+    AMAZON_CHANGE_SUBJECT,
+  );
+  const level = turnoverText(
+    lines.map((l) => ({ who: l.name, ...l.levelTurnovers })),
+    lines.length,
+    AMAZON_LEVEL_SUBJECT,
+  );
+  // The second clause points back to the first's term, as turnoverText's own later clauses do ("that of 8 Oct").
+  const t = change && level ? `${change}; ${level.replace(/the market-wide turnover(s?) of/, (_, s: string) => (s ? "those of" : "that of"))}` : (change ?? level);
+  return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }

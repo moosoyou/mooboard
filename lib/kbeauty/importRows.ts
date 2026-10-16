@@ -5,7 +5,7 @@ import type { ShelfMarketRead } from "./overview";
 
 /**
  * Korea's share · what each block shows below its hairline: row B (the other
- * origins' shares that fell most) and row D (On Amazon), decided here, pure,
+ * origins' shares that fell most) and row D (Amazon top 100), decided here, pure,
  * so the component only lays them out and a test can feed it any answer.
  *
  * TOLERANT OF AN OLDER ANSWER. /api/kbeauty/imports is held at the edge for up

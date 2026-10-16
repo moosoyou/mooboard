@@ -29,7 +29,7 @@ import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
  * total and no ranking across markets. Each block is row A (Korea's share: the
  * figure, rank, change and long run, beside the chart), then, below a
  * hairline, row B (the other origins' shares that fell most, neutral) and row D
- * (On Amazon), as importRows.blockRows decides them. Hue only for movement — the change in share
+ * (Amazon top 100), as importRows.blockRows decides them. Hue only for movement — the change in share
  * in green or red, grey when it prints 0.0, and the Amazon 30-day change in the
  * Overview's tones — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
@@ -45,7 +45,7 @@ const SHOW_SETUP = process.env.NODE_ENV !== "production";
 export function ImportSharePanel() {
   const q = useImports();
   // Row D's read — the Overview's node and read, the same cache entry — asked for beside the import shares, at mount, so
-  // the On Amazon rows do not wait a round trip behind them and push the blocks down after they have drawn.
+  // the Amazon top 100 rows do not wait a round trip behind them and push the blocks down after they have drawn.
   const history = useShelfHistory(SHELF_NODE);
   return (
     <div className="relative h-full overflow-y-auto">
@@ -86,8 +86,8 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
           Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US. Not reconciled
           with Korea’s export figures, and never divided by them.
         </p>
-        {/* A failed load, not an empty fact: said once, here, for every block's On Amazon row; the import rows below still stand. */}
-        {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its On Amazon row.</p>}
+        {/* A failed load, not an empty fact: said once, here, for every block's Amazon top 100 row; the import rows below still stand. */}
+        {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its Amazon top 100 row.</p>}
       </header>
       {data.markets.length === 0 ? (
         <div className="max-w-[90ch] px-4 py-6">
@@ -144,10 +144,11 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
               </>
             )}
           </p>
-          {/* The long run: the first and the newest calendar year drawn — two facts, never a rate or a ceiling. */}
+          {/* The long-run share: the first and the newest calendar year drawn — two facts, never a rate or a ceiling. Not "Long run",
+              the name of Exports' Korea Customs view since 2002. */}
           {m.text.longRun && (
             <p className="mt-1 max-w-[60ch] text-label leading-snug text-text-dim">
-              <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Long run</b>
+              <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Long-run share</b>
               {m.text.longRun}
             </p>
           )}
@@ -169,8 +170,8 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
 
 /**
  * Below a hairline: row B, the other origins' shares that fell most (neutral —
- * a loss for another origin is neither good nor bad here), then row D, On
- * Amazon. A row with nothing complete to say is left out, and with neither
+ * a loss for another origin is neither good nor bad here), then row D, Amazon
+ * top 100. A row with nothing complete to say is left out, and with neither
  * the hairline goes too (importRows.blockRows, which also leaves row B out on
  * an answer cached before it). Each origin's fall, each window and each
  * days-read count is kept on one line.
@@ -196,9 +197,10 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
               .
             </p>
           ))}
+          {/* Its label at the row heading's size, never above it. */}
           {fell.readsAs && (
             <p className="mt-1 text-label leading-snug text-text-dim">
-              <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Reads as</b>
+              <b className="mr-1 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</b>
               {fell.readsAs}
             </p>
           )}
@@ -223,7 +225,8 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
                   <>
                     {" · "}
                     <span className="whitespace-nowrap">
-                      <span className={`num ${MOVEMENT_TONE[l.direction!].text}`}>{c.value}</span> {c.words}
+                      {/* One face across the line, as row A's change: the tone alone sets the change apart. */}
+                      <span className={MOVEMENT_TONE[l.direction!].text}>{c.value}</span> {c.words}
                     </span>
                   </>
                 )}
@@ -424,16 +427,16 @@ function Method() {
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Long run</b> Korea’s share and rank in the first and the newest calendar year drawn, both in one like-for-like
+            <b className="font-medium text-text-dim">Long-run share</b> Korea’s share and rank in the first and the newest calendar year drawn, both in one like-for-like
             run; the chart’s readout gives each year’s change on the year before, in pp of the printed shares.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Shares that fell most</b> The other origins whose printed share fell most, over the long run’s two years and over the
-            latest 12 months against the same months a year earlier (shown only where Korea’s change is): up to {FELL_MAX}, more only where a printed tie falls at the
+            <b className="font-medium text-text-dim">Shares that fell most</b> The other origins whose printed share fell most, over the same two years as the long-run
+            share and over the latest 12 months against the same months a year earlier (shown only where Korea’s change is): up to {FELL_MAX}, more only where a printed tie falls at the
             cut, and no fall under {FELL_MIN_PP.toFixed(1)}pp. EU members are never in the EU-27’s count.
           </p>
           <p>
-            <b className="font-medium text-text-dim">Amazon</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
+            <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
             Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read in the{" "}
             {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥, while some slots carry no title), and its change on the{" "}
             {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not sales.

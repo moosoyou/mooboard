@@ -444,7 +444,7 @@ export function relatedPartySentence(r: typeof US_RELATED_PARTY = US_RELATED_PAR
   return (
     `The share of each origin's US imports traded between related parties (related through, among other ties, 5% or more of the voting shares, as importers flag each entry), from the Census Bureau's related-party trade data: ` +
     `perfumes, make-up and toiletries (NAICS ${r.naics}, imports for consumption at customs value), ${r.year}: ${sharePct(r.korea)} of imports from Korea, ${sharePct(r.france)} of those from France and ${sharePct(r.all)} of those from all countries. ` +
-    `Annual; shares computed by Mooboard. HS 3304 is about ${ko}% of Korea's NAICS ${r.naics} and about ${fr}% of France's, where perfume (HS 3303) is about ${frPerfume}%; NAICS ${r.naics} is not the HS 3304 series above and is never combined with it.`
+    `Annual; shares computed by Mooboard. On the same customs-value basis, HS 3304 is about ${ko}% of Korea's NAICS ${r.naics} and about ${fr}% of France's, where perfume (HS 3303) is about ${frPerfume}%; NAICS ${r.naics} is not the HS 3304 series above and is never combined with it.`
   );
 }
 
@@ -463,7 +463,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     id: "amazon",
     name: "Amazon best-seller ladders",
     feeds:
-      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
+      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); " +
       "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
@@ -521,9 +521,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries). ` +
-      "The long run: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. " +
-      `Shares that fell most: the other origins whose printed share fell most over the long run's two years and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
-      `On Amazon: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — ${importStoresSentence()} — each store on its own line: the mean over the days read in the ${SHELF_WINDOW_DAYS} days to its newest read day, with their number when fewer.`,
+      "Long-run share: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. " +
+      `Shares that fell most: the other origins whose printed share fell most over the same two years as the long-run share and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
+      `Amazon top 100: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — ${importStoresSentence()} — each store on its own line: the mean over the days read in the ${SHELF_WINDOW_DAYS} days to its newest read day, with their number when fewer.`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
@@ -574,7 +574,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     leavesOut: [
       // HMRC holds each import's country of origin (a declaration field) but publishes by dispatch: the monthly statistics,
       // the interactive tables, the bulk files and the API; its one origin release (2024, chapter level) was ad hoc.
-      "The United Kingdom: HMRC's trade statistics credit imports to the country they were dispatched from, not where they were made, so Korean-made goods sent on from EU warehouses count as EU trade and a UK share would understate Korea.",
+      "The United Kingdom: HMRC's trade statistics credit imports to the country they were dispatched from, not where they were made, so Korean-made goods sent on from EU warehouses count as EU trade, and a UK figure by dispatch is not Korea's share of goods made in Korea.",
       "Hong Kong: a re-export hub.",
       "China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.",
       // The test the board applies to every source (importSource.ts): a public
@@ -605,7 +605,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // Pinned to Cosmax's declaration (companyHistory/cosmax.ts: the export line ends at 2Q25) by reference.test.ts.
       "Korean ODMs' direct exports as one national figure: Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25, so a total would be incomplete; Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.",
       "A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.",
-      `On Amazon: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
+      `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
     ],
     notice: CENSUS_NOTICE,
   },

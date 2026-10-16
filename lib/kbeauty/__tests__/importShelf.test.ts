@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import { NO_TURNOVER, WINDOW_OK_DAYS, type MarketEvent } from "../history";
 import { IMPORT_AMAZON_STORES } from "../importRules";
 import { IMPORT_MARKETS } from "../importShare";
-import { AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLevelParts, amazonLines, amazonTurnoverSentence, daySpan } from "../importShelf";
+import { AMAZON_CHANGE_SUBJECT, AMAZON_LEVEL_SUBJECT, AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLevelParts, amazonLines, amazonTurnoverSentence, daySpan } from "../importShelf";
 import { SHELF_STALE_DAYS, shelfMarkets, type ShelfMarketRead, type ShelfWindow } from "../overview";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
 /**
- * Korea's share · row D — On Amazon. The lines are the Overview's own shelf
+ * Korea's share · row D — Amazon top 100. The lines are the Overview's own shelf
  * read (`shelfMarkets`), store by store for each import block's market:
  * nothing new is computed, and nothing is set against an import figure. The
  * ledgers in the second half are real `buildHistory` folds (shelfFixtures.ts),
@@ -49,8 +49,10 @@ describe("which stores each import block reads", () => {
     expect(amazonLines("US", ALL, []).map((l) => l.store)).toEqual(["Amazon US"]);
   });
 
-  it("labels the row by its basis: K-brands, wherever made, from the board's own read", () => {
-    expect(AMAZON_ROW_LABEL).toBe("On Amazon · K-brands, wherever made (the board's own daily read)");
+  it("labels the row by its basis: K-brands, wherever made, from the board's own read — never \"On Amazon\", Companies' block with rules of its own", () => {
+    expect(AMAZON_ROW_LABEL).toBe("Amazon top 100 · K-brands, wherever made (the board's own daily read)");
+    // The Reference's bare "On Amazon" is Companies' On Amazon · last 30 days (its 14-days-in-30 lane rule): not this row.
+    expect(AMAZON_ROW_LABEL).not.toMatch(/^On Amazon/);
   });
 });
 
@@ -114,23 +116,48 @@ describe("a store's line", () => {
 });
 
 describe("the sale label", () => {
-  it("labels a change by both its windows, and a level alone by its own window — as everywhere on the board", () => {
-    // The change spans 8 Oct (its windows run 10 Sep – 16 Oct): the read's own label.
+  it("labels the level by its own window, and the change, where shown, by both of its windows — each by its own days", () => {
+    // The change spans 8 Oct (its windows run 10 Sep – 16 Oct): the Overview's own label for it. Its level, 10–16 Oct,
+    // falls wholly after 8 Oct: within 5 weeks after it — a label of its own, never the change's.
     const [withChange] = amazonLines("US", [read("US")], [ev("2026-10-08")]);
-    expect(withChange.turnovers).toEqual({ dates: ["2026-10-08"], after: null });
-    // A level alone, 10–16 Oct: within 5 weeks after 8 Oct.
+    expect(withChange.changeTurnovers).toEqual({ dates: ["2026-10-08"], after: null });
+    expect(withChange.levelTurnovers).toEqual({ dates: [], after: "2026-10-08" });
+    // A level alone: its own window's label, and no change to label.
     const [level] = amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-08")]);
-    expect(level.turnovers).toEqual({ dates: [], after: "2026-10-08" });
+    expect(level.levelTurnovers).toEqual({ dates: [], after: "2026-10-08" });
+    expect(level.changeTurnovers).toBeNull();
+    // A turnover inside the level's own window: the level spans it.
+    expect(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")])[0].levelTurnovers).toEqual({ dates: ["2026-10-12"], after: null });
     // Japan runs its own sale calendar: never labelled.
     const [jp] = amazonLines("JP", [read("JP", { why: "not_collected" })], [ev("2026-10-08")]);
-    expect(jp.turnovers).toEqual(NO_TURNOVER);
+    expect(jp.levelTurnovers).toEqual(NO_TURNOVER);
+    expect(jp.changeTurnovers).toBeNull();
   });
 
-  it("says it once under the row, the date named once", () => {
+  it("says it once under the row: the changes by their name, then the levels by theirs, so no label is worded as another reading's", () => {
+    expect(AMAZON_CHANGE_SUBJECT).toEqual(["the 30-day change", "the 30-day changes"]);
+    expect(AMAZON_LEVEL_SUBJECT).toEqual(["the 7-day mean", "the 7-day means"]);
     const events = [ev("2026-10-08")];
-    expect(amazonTurnoverSentence(amazonLines("EU27", ALL, events))).toBe("The Amazon readings span the market-wide turnover of 8 Oct.");
-    expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The Amazon reading includes days within 5 weeks after the market-wide turnover of 8 Oct.");
+    // Every store with a change: one clause each, the later pointing back to the first's term.
+    expect(amazonTurnoverSentence(amazonLines("EU27", ALL, events))).toBe(
+      "The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+    );
+    // The EU-27 on 16 Oct: Germany's change shown, France's and Spain's withheld. The change names its store, and
+    // Germany's own level keeps its label beside France's and Spain's — never "the Amazon reading in Germany spans 8 Oct"
+    // under a 9–15 Oct level that falls wholly after it.
+    const de16 = [read("DE"), read("FR", { why: "thin" }), read("ES", { why: "thin" })];
+    expect(amazonTurnoverSentence(amazonLines("EU27", de16, events))).toBe(
+      "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+    );
+    // One store: no name needed.
+    expect(amazonTurnoverSentence(amazonLines("US", [read("US")], events))).toBe(
+      "The 30-day change spans the market-wide turnover of 8 Oct; the 7-day mean includes days within 5 weeks after that of 8 Oct.",
+    );
+    expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The 7-day mean includes days within 5 weeks after the market-wide turnover of 8 Oct.");
+    expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")]))).toBe("The 7-day mean spans the market-wide turnover of 12 Oct.");
     expect(amazonTurnoverSentence(amazonLines("JP", [read("JP", { why: "not_collected" })], events))).toBeNull();
+    // Japan with a change: the Overview never labels its change (its own sale calendar), nor is its level labelled.
+    expect(amazonTurnoverSentence(amazonLines("JP", [{ ...read("JP"), turnovers: NO_TURNOVER }], events))).toBeNull();
     expect(amazonTurnoverSentence([])).toBeNull();
   });
 });
@@ -158,7 +185,12 @@ describe("on the Overview's own read of a real ledger", () => {
       "Amazon France, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
       "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
     ]);
-    expect(amazonTurnoverSentence(eu)).toBe("The Amazon readings span the market-wide turnover of 8 Oct.");
+    expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.");
+    // Each label is the fold's own: the change's the Overview's, the level's from its own window.
+    for (const l of eu) {
+      expect(l.changeTurnovers).toEqual(ms.find((x) => x.market === l.market)!.turnovers);
+      expect(l.levelTurnovers).toEqual({ dates: [], after: "2026-10-08" });
+    }
     const [jp] = amazonLines("JP", ms, h.marketEvents);
     expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(jp)).toBeNull();
@@ -190,11 +222,13 @@ describe("the view", () => {
     expect(panel).toMatch(/const history = useShelfHistory\(SHELF_NODE\);/);
     expect(panel).toMatch(/history\.data \? shelfMarkets\(history\.data\) : null/);
     // A failed read is said once, under the header, never once per block.
-    expect(panel).toContain("Amazon reads could not be loaded, so no block shows its On Amazon row.");
+    expect(panel).toContain("Amazon reads could not be loaded, so no block shows its Amazon top 100 row.");
     expect(panel.match(/could not be loaded, so no block/g)).toHaveLength(1);
     expect(panel.slice(panel.indexOf("function BlockRows("), panel.indexOf("function ShareChart("))).not.toMatch(/could not be loaded|failed/);
-    // Its change in the Overview's movement tones; the turnover label in its usual dim line, its term linked.
-    expect(panel).toMatch(/<span className=\{`num \$\{MOVEMENT_TONE\[l\.direction!\]\.text\}`\}>\{c\.value\}<\/span>/);
+    // Its change in the Overview's movement tones, in the line's own face (as row A's change: no monospace figure beside a
+    // proportional level); the turnover label in its usual dim line, its term linked.
+    expect(panel).toMatch(/<span className=\{MOVEMENT_TONE\[l\.direction!\]\.text\}>\{c\.value\}<\/span>/);
+    expect(panel).not.toMatch(/`num \$\{MOVEMENT_TONE/);
     expect(panel).toMatch(/<TurnoverTerm text=\{amazon\.turnover\} \/>/);
     // Rows B and D: no blue and no amber (only the dev fixture's banner, above the view, is amber); row B neutral.
     const rows = panel.slice(panel.indexOf("function BlockRows("), panel.indexOf("function ShareChart("));
