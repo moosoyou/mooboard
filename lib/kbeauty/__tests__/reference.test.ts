@@ -749,6 +749,8 @@ describe("About the data", () => {
     // The limit: the filing of the quarter brings its own base, so its market figure can differ with no restatement.
     expect(QUARTER_LIMIT).toContain("When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months.");
     expect(QUARTER_LIMIT).not.toMatch(/restate/);
+    // One compared line has no weights: the limit says what it is weighed by in that case too.
+    expect(QUARTER_LIMIT).toContain("weighed by the base period of the filed comparison beside it (one compared line: its comparator alone).");
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))

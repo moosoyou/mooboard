@@ -72,4 +72,4 @@ export const QUARTER_METHOD_NOTE = `From ${dayLabel(QUARTER_METHOD_FROM)}, the q
  * needed. The closing negation is fixed wording (a test asserts it).
  */
 export const QUARTER_LIMIT =
-  "The quarter not yet filed is market growth for the months published, weighed by the base period of the filed comparison beside it. When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months. A market reading, not a revenue estimate.";
+  "The quarter not yet filed is market growth for the months published, weighed by the base period of the filed comparison beside it (one compared line: its comparator alone). When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months. A market reading, not a revenue estimate.";

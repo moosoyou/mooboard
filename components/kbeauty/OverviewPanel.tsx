@@ -216,7 +216,7 @@ export function OverviewPanel({
         <h2 className="text-sm font-semibold text-text">Overview</h2>
         <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-dim">
           What each source says, on its own clock and as-of date. Every “Reads as” line is a fixed template with its limit. Sources are not netted into a score; only the
-          Companies tile combines two (exports weighted by each company’s filed revenue mix), under the rule printed on that tab — there is no composite score.
+          Companies tile combines two (exports weighted by each company’s filed revenue mix, or its one comparator), under the rule printed on that tab — there is no composite score.
         </p>
       </header>
 

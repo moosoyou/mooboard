@@ -336,6 +336,9 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(panel).not.toMatch(/Market growth at its mix|weighted like the filed comparison|market growth at each company’s mix/);
     // The customs entry's "Read on" names the same column the same way.
     expect(ABOUT_THE_DATA.find((s) => s.id === "customs")!.feeds).toContain("Companies (each company's market growth, at its mix or its one comparator);");
+    // So does the Overview's intro, which describes the Companies tile's two sources.
+    const overview = readFileSync(join(__dirname, "../../../components/kbeauty/OverviewPanel.tsx"), "utf8");
+    expect(overview).toContain("Companies tile combines two (exports weighted by each company’s filed revenue mix, or its one comparator), under the rule printed on that tab");
   });
 
   it("says 'all 3 months' once the quarter is read in full", () => {
@@ -438,7 +441,9 @@ describe("the driver card's sentence", () => {
   it("states the method's identity in the tab header", () => {
     expect(COMPANIES_LEDE).toMatch(/market growth at its mix/);
     expect(COMPANIES_LEDE).toMatch(/outgrowth, the difference in percentage points/);
-    expect(COMPANIES_IDENTITY).toBe("Compared revenue growth = market growth at its mix + outgrowth");
+    // The identity sits above the four one-comparator ODM rows too, which have no mix: it names none.
+    expect(COMPANIES_IDENTITY).toBe("Compared revenue growth = market growth + outgrowth");
+    expect(COMPANIES_IDENTITY).not.toMatch(/mix|weight/);
   });
 });
 
@@ -700,6 +705,29 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     }
     // Cosmax, Cosmecca, Kolmar Korea and C&C International carry an elimination or adjustment line.
     expect(elims).toBeGreaterThanOrEqual(4);
+  });
+
+  it("calls the bracket a weighting basis only where the comparison has a mix — one compared line has no weights", () => {
+    // The tooltip read "the basis the comparison weights by" on Cosmax, Kolmar Korea, C&C and Genic, whose
+    // comparison is one line set against its comparator alone. It keys on the number of lines, as the cells do.
+    const one: string[] = [];
+    for (const d of COMPANY_DRIVERS) {
+      if (d.regionalSplit === "not_disclosed") continue;
+      const fold = companiesPayload().companies.find((c) => c.companyId === d.companyId)!.fold;
+      if (!fold.mix?.comparedLines) continue;
+      const title = concentrationRows(d, fold).region!.title;
+      if (fold.lines.filter((l) => l.compared).length === 1) {
+        one.push(d.companyId);
+        expect(title, d.companyId).not.toMatch(/weights by|weighted|mix/);
+        expect(title, d.companyId).toMatch(/the (basis|period) of the identity's "Covers"/);
+      } else {
+        expect(title, d.companyId).toMatch(/the (basis|period) the comparison weights by/);
+      }
+    }
+    expect(one).toEqual(expect.arrayContaining(["cosmax", "kolmar-korea"]));
+    expect(concentrationRows(driverById("cosmax")!, companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold).region!.title).toContain(
+      `in brackets their share of H1 2026 and H1 2025 revenue after eliminations, the basis of the identity's "Covers" (its H1 2025 share).`,
+    );
   });
 
   it("reads export-linked from each line's own flag, as the revenue table does — Silicon2's Canada and Other countries count", () => {

@@ -526,7 +526,9 @@ export function odmNote(f: CompanyFold): string {
 }
 
 /** The identity, as the tab header states it. */
-export const COMPANIES_IDENTITY = "Compared revenue growth = market growth at its mix + outgrowth";
+// Above every row, the four one-comparator ODM rows included: they have no mix, so the identity names none (the
+// lede says what market growth is for each kind of row).
+export const COMPANIES_IDENTITY = "Compared revenue growth = market growth + outgrowth";
 
 /** One sentence of method for the tab header. */
 export const COMPANIES_LEDE =
@@ -761,6 +763,7 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   const proxy = shareOf((l) => l.mapping === "proxy");
   // Only with a line compared: "compared 0%" beside a company with none this period says nothing the card does not.
   const mix = fold?.mix && fold.mix.comparedLines > 0 ? fold.mix : null;
+  const oneLine = fold != null && oneLineMarket(fold.lines.filter((l) => l.compared)) != null;
   const compared = mix ? (elim.length ? mixBar(fold!, "current").comparedShare : mix.coverage.current) : null;
   // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads —
   // and, beside a before-eliminations share, the current period's on that basis too, so both periods compare.
@@ -801,9 +804,15 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
     ...(hasProxy
       ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells mostly to brand owners, who do any exporting; or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),
+    // One compared line has no mix and so no weights (Cosmax, Kolmar Korea, C&C, Genic): the bracket is only the
+    // identity's "Covers". The wording keys on the number of lines, as the cells do (oneLineMarket).
     elim.length
-      ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis the comparison weights by (the identity's "Covers" is the ${d.prior.label} share).`
-      : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
+      ? oneLine
+        ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis of the identity's "Covers" (its ${d.prior.label} share).`
+        : `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis the comparison weights by (the identity's "Covers" is the ${d.prior.label} share).`
+      : oneLine
+        ? `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period of the identity's "Covers".`
+        : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
   ];
   return {
     text: parts.join(" · "),
