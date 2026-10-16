@@ -404,7 +404,9 @@ describe("a year on: only the earlier window holds it", () => {
     const c = contributions(cube, q.periods, end, 3);
     expect(c.largest?.key).toBe("EU27");
     const m = contributionMarks(c, q.entries, "all", "total");
-    expect(m).toEqual({ world: ["c"], residual: ["c"], largest: ["c"], base: ["c"] });
+    // The ticks (Jun–Aug 2026 against Jun–Aug 2025): Rest of world's holds c, which its row already carries; World's Jun–Aug 2025 does not.
+    expect(m).toEqual({ world: ["c"], residual: ["c"], largest: ["c"], base: ["c"], ghostResidual: ["c"], ghostBase: [] });
+    expect(lettersBeyond(m.ghostResidual, m.residual)).toEqual([]);
     const b = breadthAt(cube, q.periods, end);
     const t = breadthText(b, c, m)!;
     expect(t.text).toMatch(/The named destination contributing most was the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]\.$/);
@@ -422,6 +424,33 @@ describe("a year on: only the earlier window holds it", () => {
     expect(breadthLine(d)).toMatch(/; the named destination contributing most: the EU-27, \+\d+\.\dpp\[c\] of World's [+−]\d+\.\d%\[c\]/);
     expect(strip(breadthLine(d))).toBe(breadthLine(demandRead(cube, q.periods, q.destinations)!));
     expect(d.marks!.entries.map((e) => e.letter)).toEqual(["c"]);
+  });
+
+  it("Who added it at Aug 2028: no bar holds c, the ticks do — Rest of world's tick cell and tooltip carry it, and one line says every tick is pp of a World holding it", () => {
+    const { q } = at("2028-08", "2028-09-20T00:00:00Z");
+    expect(q.entries.map((e) => e.letter)).toEqual(["c"]);
+    const cube = q.bases.all;
+    const end = q.periods.indexOf("2028-08");
+    for (const len of [3, 12] as const) {
+      const c = contributions(cube, q.periods, end, len);
+      // The tick is drawn: the same reading a year earlier exists.
+      expect(c.ghost.RESIDUAL, `${len}`).not.toBeNull();
+      const m = contributionMarks(c, q.entries, "all", "total");
+      // The bars read the windows to Aug 2028 and Aug 2027 (World's year-earlier one): none holds Aug 2026.
+      expect([m.world, m.residual, m.base], `${len}`).toEqual([[], [], []]);
+      // The ticks read the windows to Aug 2027 and Aug 2026 (World's two years earlier): both hold it.
+      expect([m.ghostResidual, m.ghostBase], `${len}`).toEqual([["c"], ["c"]]);
+      expect(lettersBeyond(m.ghostResidual, m.residual)).toEqual(["c"]);
+    }
+    // Over 3 months to Nov 2028 the ticks' windows (Sep–Nov 2027 and 2026) are past it.
+    const nov = contributionMarks({ period: "2028-11", len: 3, largest: null }, q.entries, "all", "total");
+    expect([nov.ghostResidual, nov.ghostBase]).toEqual([[], []]);
+    const card = read("ExportsBreadth.tsx");
+    expect(card).toMatch(/return key === RESIDUAL && marks \? lettersBeyond\(marks\.ghostResidual, marks\.residual\) : undefined;/);
+    expect(card).toMatch(/\{formatPp\(c\.ghost\[s\.key\] \?\? null, 2\)\}\n\s+\{c\.ghost\[s\.key\] != null && <Mark letters=\{ghostLetters\(marks, s\.key\)\} entries=\{entries\} \/>\}/);
+    expect(card).toMatch(/; the same months a year earlier \$\{formatPp\(ghost, 2\)\}\$\{plainMarks\(markText\(ghostLetters\)\)\}/);
+    expect(card).toMatch(/const inGhostBase = entries\.filter\(\(e\) => marks\?\.ghostBase\.includes\(e\.letter\) && !marks\.base\.includes\(e\.letter\)\);/);
+    expect(card).toMatch(/Every tick for the same months a year earlier is pp of a World window two years earlier that holds <b[^>]*>\{e\.letter\}<\/b>, listed at the top of the tab\./);
   });
 
   it("the Overview's record line two years on letters a benchmark month it names, as the Exports lede does, and the tile lists it", () => {
