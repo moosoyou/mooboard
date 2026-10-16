@@ -496,6 +496,12 @@ describe("the K-beauty board's text shades", () => {
       expect(src, f).not.toMatch(/text-text-faint\/\d/);
     }
     expect(MOVEMENT_TONE.flat).toMatchObject({ text: "text-text-dim", fill: "fill-faint-mark", swatch: "bg-faint-mark" });
+    // On a full panel-2 the mark is under 3:1; the one faint mark that crosses one — a ShareBar's prior tick over its
+    // track — is ringed in the panel, so every edge it shows sits on the panel.
+    for (const [theme, kbBlock] of [[light, kbLight], [dark, kb]] as const) expect(ratio(tok(kbBlock, "faint-mark"), tok(theme, "panel-2"))).toBeLessThan(3);
+    const bits = fs.readFileSync(path.join(COMPONENTS, "SignalBits.tsx"), "utf8");
+    expect(bits).toContain('className={`relative block h-1.5 rounded-full bg-panel-2 ${className}`}');
+    expect(bits).toContain("rounded-sm bg-faint-mark ring-1 ring-panel");
   });
 
   it("writes a brand chip's secondary text in dim on the chip's own fills, where faint falls under 4.5:1", () => {
