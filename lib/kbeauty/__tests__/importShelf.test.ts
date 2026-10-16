@@ -57,12 +57,12 @@ describe("which stores each import block reads", () => {
 describe("a store's line", () => {
   it("is the 7-day mean of K-brand slots, a floor while slots are untitled, and the Overview's 30-day change in its own words", () => {
     const [de] = amazonLines("EU27", [read("DE", { k: 17.3, then: 15.2, bare: 1.4 })], []);
-    expect(amazonLevel(de)).toBe("Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (10–16 Oct)");
+    expect(amazonLevel(de)).toBe("Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(de)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
     expect(de.direction).toBe("up");
     const [us] = amazonLines("US", [read("US", { k: 20, then: 20.4 })], []);
     // No untitled slot: no floor mark. A move under one slot is flat.
-    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: 20.0 K-brand slots a day (10–16 Oct)");
+    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: 20.0 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(us)).toEqual({ value: "−0.4", words: "vs 30 days earlier" });
     expect(us.direction).toBe("flat");
     // Never a percent of the shelf, never a sum across stores.
@@ -76,7 +76,7 @@ describe("a store's line", () => {
       const [l] = amazonLines("US", [read("US", { why })], []);
       expect(l.delta, why).toBeNull();
       expect(amazonChange(l), why).toBeNull();
-      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct)");
+      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
     }
   });
 
@@ -95,15 +95,15 @@ describe("a store's line", () => {
     // Japan on 16 Oct: read on 9, 10 and 15 Oct of 9–15 Oct — the Overview withholds the change ("thin"); the level stands.
     const thin = read("JP", { k: 12.7, days: WINDOW_OK_DAYS - 1, bare: 13, why: "thin" });
     const [jp] = amazonLines("JP", [{ ...thin, change: { ...thin.change, now: win("2026-10-09", "2026-10-15", 12.7, 3, 13) } }], []);
-    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day (9–15 Oct, 3 of 7 days read)");
-    expect(amazonLevelParts(jp)).toEqual({ lead: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day", when: "9–15 Oct", read: "3 of 7 days read" });
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day (7-day mean, 9–15 Oct, 3 of 7 days read)");
+    expect(amazonLevelParts(jp)).toEqual({ lead: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day", mean: "7-day mean", when: "9–15 Oct", read: "3 of 7 days read" });
     expect(amazonChange(jp)).toBeNull();
     // One day read is still a reading of that day, and says so; every day read names no count.
-    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct, 1 of 7 days read)");
+    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 1 of 7 days read)");
     expect(amazonLevelParts(amazonLines("US", [read("US")], [])[0]).read).toBeNull();
     // Four days or more: the change may show; the count is still named under seven.
     const [four] = amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], []);
-    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct, 4 of 7 days read)");
+    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 4 of 7 days read)");
     expect(amazonChange(four)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
   });
 
@@ -154,13 +154,13 @@ describe("on the Overview's own read of a real ledger", () => {
     const ms = shelfMarkets(h);
     const eu = amazonLines("EU27", ms, h.marketEvents);
     expect(eu.map((l) => `${amazonLevel(l)}${amazonChange(l) ? ` · ${amazonChange(l)!.value} ${amazonChange(l)!.words}` : ""}`)).toEqual([
-      "Amazon Germany, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon France, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon Germany, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon France, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
     ]);
     expect(amazonTurnoverSentence(eu)).toBe("The Amazon readings span the market-wide turnover of 8 Oct.");
     const [jp] = amazonLines("JP", ms, h.marketEvents);
-    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct)");
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(jp)).toBeNull();
     // Every number is the Overview's: the level its window's mean, the change its 30-day change.
     for (const l of [...eu, jp]) {
@@ -201,5 +201,18 @@ describe("the view", () => {
     expect(rows.length).toBeGreaterThan(500);
     expect(rows).not.toMatch(/tradable|caution|accent|text-up|text-down/);
     expect(rows.match(/MOVEMENT_TONE/g)).toHaveLength(1);
+  });
+
+  it("asks for the shelf read beside the import shares, at mount — the On Amazon rows never wait a round trip behind them", () => {
+    // Asked inside Board, the request left only once the import shares had answered, and row D pushed the blocks down
+    // 0.7–0.9s after they had drawn (a cold load at 390px: 268px). Both requests start together now.
+    const top = panel.slice(panel.indexOf("export function ImportSharePanel("), panel.indexOf("function Board("));
+    expect(top).toMatch(/const q = useImports\(\);\n(\s*\/\/[^\n]*\n)*\s*const history = useShelfHistory\(SHELF_NODE\);/);
+    expect(top).toMatch(/<Board data=\{q\.data\} history=\{history\} \/>/);
+    expect(panel.slice(panel.indexOf("function Board("))).not.toMatch(/useShelfHistory\(/);
+  });
+
+  it("names the measure beside each level — a 7-day mean, never read as the Overview's latest-day count", () => {
+    expect(panel).toMatch(/\{level\.lead\} \(<span className="whitespace-nowrap">\{level\.mean\}<\/span>, <span className="whitespace-nowrap">\{level\.when\}<\/span>/);
   });
 });

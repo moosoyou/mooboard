@@ -20,7 +20,8 @@ import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
  * component only lays them out), and, under each market's import rows, the
  * K-brand slots on that market's Amazon stores (lib/kbeauty/importShelf.ts, on
  * the Overview's own shelf read — the same cached request). Its own request,
- * made only when the view is opened; the Monthly view's Basis and View filters
+ * made only when the view is opened, and the shelf read's beside it, both at
+ * mount (neither waits on the other); the Monthly view's Basis and View filters
  * and its Korea Customs status strip are not on this view, because none of
  * them applies, and no Korean export figure is on it.
  *
@@ -43,6 +44,9 @@ const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
 export function ImportSharePanel() {
   const q = useImports();
+  // Row D's read — the Overview's node and read, the same cache entry — asked for beside the import shares, at mount, so
+  // the On Amazon rows do not wait a round trip behind them and push the blocks down after they have drawn.
+  const history = useShelfHistory(SHELF_NODE);
   return (
     <div className="relative h-full overflow-y-auto">
       {q.isPending ? (
@@ -54,15 +58,13 @@ export function ImportSharePanel() {
           {SHOW_SETUP && q.error instanceof ImportsError && <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>}
         </div>
       ) : (
-        <Board data={q.data} />
+        <Board data={q.data} history={history} />
       )}
     </div>
   );
 }
 
-function Board({ data }: { data: ImportPayload }) {
-  // The Overview's node and read (the same cache entry): row D's Amazon lines.
-  const history = useShelfHistory(SHELF_NODE);
+function Board({ data, history }: { data: ImportPayload; history: ReturnType<typeof useShelfHistory> }) {
   const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
   // A read in hand is shown (a failed refetch keeps it); only no read at all is a failed load.
   const shelf: ShelfRead = markets && history.data ? { state: "read", markets, events: history.data.marketEvents } : history.isPending ? { state: "pending" } : { state: "failed" };
@@ -210,7 +212,7 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
             const c = amazonChange(l);
             return (
               <p key={l.market} className="mt-0.5 text-label leading-snug text-text-dim">
-                {level.lead} (<span className="whitespace-nowrap">{level.when}</span>
+                {level.lead} (<span className="whitespace-nowrap">{level.mean}</span>, <span className="whitespace-nowrap">{level.when}</span>
                 {level.read && (
                   <>
                     , <span className="whitespace-nowrap">{level.read}</span>

@@ -714,11 +714,15 @@ describe("About the data", () => {
     expect(panel).toContain("Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.");
     expect(panel).toContain("Not reconciled with Korea’s export figures, and never divided by them.");
     expect(panel).toContain("Amazon Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US.");
-    // What a falling share means: the block's own Reads-as sentence, word for word (Japan's and the US's).
-    const fell = fellReadsAs("imports from all other origins combined");
+    // What a falling share means: the blocks' own Reads-as sentence, with no block's denominator — Japan's and the US's
+    // ("all other origins") and the EU-27's ("all other non-EU origins") differ, and the one Reference line covers all three.
+    const fell = fellReadsAs("the other imports in that importer's total");
+    expect(fell).toBe("A falling share means that origin's imports grew more slowly, or fell more, than the other imports in that importer's total; it does not show where buyers switched.");
     expect(imports.limits).toContain(fell);
+    expect(imports.limits.join(" ")).not.toMatch(/that origin's imports[^.;]*all other (non-EU )?origins/);
     const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
-    expect(view.markets.find((m) => m.reporter === "JP")!.text.fellReadsAs).toBe(fell);
+    expect(view.markets.find((m) => m.reporter === "JP")!.text.fellReadsAs).toBe(fellReadsAs("imports from all other origins combined"));
+    expect(view.markets.find((m) => m.reporter === "EU27")!.text.fellReadsAs).toBe(fellReadsAs("imports from all other non-EU origins combined"));
     expect(fell).not.toMatch(/took share|at the expense|displac|lost to/i);
     expect(imports.limits).toContain(
       "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
@@ -741,14 +745,19 @@ describe("About the data", () => {
     expect((US_RELATED_PARTY.korea.related / US_RELATED_PARTY.korea.total) * 100).toBeCloseTo(6.52, 2);
     expect((US_RELATED_PARTY.france.related / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(54.6, 1);
     expect((US_RELATED_PARTY.all.related / US_RELATED_PARTY.all.total) * 100).toBeCloseTo(37.51, 2);
-    // HS 3304 is 89.7% of Korea's NAICS 325620 (customs value, 2025): "about 90%".
-    expect((US_RELATED_PARTY.hs3304Korea / US_RELATED_PARTY.korea.total) * 100).toBeCloseTo(89.75, 2);
+    // Each origin's mix inside NAICS 325620 (Census API imports/hs, CON_VAL_YR, 2025): Korea's HS 3304 is 89.7% ("about
+    // 90%"); France's is 28.1% ("about 30%") and its perfume (HS 3303) 69.7% ("about 70%") — so France's 54.6% is not
+    // set beside Korea's as if the two lines held the same goods.
+    expect(US_RELATED_PARTY.mix).toEqual({ korea: { hs3304: 1_798_710_386 }, france: { hs3304: 992_530_909, hs3303: 2_463_759_516 } });
+    expect((US_RELATED_PARTY.mix.korea.hs3304 / US_RELATED_PARTY.korea.total) * 100).toBeCloseTo(89.75, 2);
+    expect((US_RELATED_PARTY.mix.france.hs3304 / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(28.06, 2);
+    expect((US_RELATED_PARTY.mix.france.hs3303 / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(69.66, 2);
     const line = relatedPartySentence();
     expect(imports.limits).toContain(line);
     // It leads with the measure and names each share's own denominator — the imports FROM that origin — so no figure
     // reads as an origin's share of all related-party imports (Korea's would be 2.2%, France's 33.0%).
     expect(line).toBe(
-      "The share of each origin's US imports traded between related parties (related through, among other ties, 5% or more of the voting shares, as importers flag each entry), from the Census Bureau's related-party trade data: perfumes, make-up and toiletries (NAICS 325620, imports for consumption at customs value), 2025: 6.5% of imports from Korea, 54.6% of those from France and 37.5% of those from all countries. Annual; shares computed by Mooboard. For Korea, HS 3304 is about 90% of NAICS 325620, which is not the HS 3304 series above and is never combined with it.",
+      "The share of each origin's US imports traded between related parties (related through, among other ties, 5% or more of the voting shares, as importers flag each entry), from the Census Bureau's related-party trade data: perfumes, make-up and toiletries (NAICS 325620, imports for consumption at customs value), 2025: 6.5% of imports from Korea, 54.6% of those from France and 37.5% of those from all countries. Annual; shares computed by Mooboard. HS 3304 is about 90% of Korea's NAICS 325620 and about 30% of France's, where perfume (HS 3303) is about 70%; NAICS 325620 is not the HS 3304 series above and is never combined with it.",
     );
     expect((US_RELATED_PARTY.korea.related / US_RELATED_PARTY.all.related) * 100).toBeCloseTo(2.23, 2);
     expect(line).not.toMatch(/2\.2%|33\.0%/);

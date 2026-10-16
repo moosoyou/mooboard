@@ -97,22 +97,26 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
 }
 
 /**
- * The level in its three parts, so the view keeps the window and the days read
- * each on one line: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day",
- * "9–15 Oct", and "3 of 7 days read" (null when every day was read).
+ * The level in its parts, so the view keeps the measure, the window and the
+ * days read each on one line: "Amazon Japan, Beauty top 100: ≥12.7 K-brand
+ * slots a day", "7-day mean", "9–15 Oct", and "3 of 7 days read" (null when
+ * every day was read). The measure is named beside the figure, as the
+ * Overview's Top owner cell names its own ("7-day mean"), so this mean is never
+ * read as the Overview's latest-day count of the same store.
  */
-export function amazonLevelParts(l: AmazonLine): { lead: string; when: string; read: string | null } {
+export function amazonLevelParts(l: AmazonLine): { lead: string; mean: string; when: string; read: string | null } {
   return {
     lead: `${l.store}, Beauty top 100: ${l.floor ? "≥" : ""}${l.k.toFixed(1)} K-brand slots a day`,
+    mean: `${SHELF_WINDOW_DAYS}-day mean`,
     when: daySpan(l.window),
     read: l.days < SHELF_WINDOW_DAYS ? `${l.days} of ${SHELF_WINDOW_DAYS} days read` : null,
   };
 }
 
-/** "Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (10–16 Oct)" · "… (9–15 Oct, 3 of 7 days read)" — the change is its own clause (`amazonChange`), toned on the board. */
+/** "Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct)" · "… (7-day mean, 9–15 Oct, 3 of 7 days read)" — the change is its own clause (`amazonChange`), toned on the board. */
 export function amazonLevel(l: AmazonLine): string {
   const p = amazonLevelParts(l);
-  return `${p.lead} (${p.when}${p.read ? `, ${p.read}` : ""})`;
+  return `${p.lead} (${p.mean}, ${p.when}${p.read ? `, ${p.read}` : ""})`;
 }
 
 /** The change clause after the level: the figure ("+2.1", the Overview's form) and its words; null when left out. */

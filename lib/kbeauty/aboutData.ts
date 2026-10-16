@@ -403,9 +403,13 @@ const AMAZON_LEAVES_OUT: string[] = [
  * related share is a floor (Korea's not reported: $397,359 in 2025). Only the
  * three shares are printed, never a value and never a reading of them.
  *
- * `hs3304Korea`: Korea's HS 3304 imports for consumption in 2025 at customs
- * value (Census API imports/hs, CON_VAL_YR at 2025-12, read 2026-10-16) — what
- * "about 90%" is computed from. Next refresh: the 2026 report, about July 2027.
+ * `mix`: each named origin's 2025 imports for consumption at customs value by
+ * HS heading (Census API imports/hs, CON_VAL_YR at 2025-12, COMM_LVL HS4, read
+ * 2026-10-16: Korea CTY_CODE 5800, France 4279) — what each "about" in the
+ * line is computed from, so the two origins set side by side are each given
+ * their own product mix. HS 3303–3307 sum to 100.35% of Korea's NAICS 325620
+ * and 100.21% of France's, so the concordance holds. Next refresh: the 2026
+ * report, about July 2027.
  */
 export const US_RELATED_PARTY = {
   year: 2025,
@@ -413,24 +417,34 @@ export const US_RELATED_PARTY = {
   korea: { total: 2_004_142_160, related: 130_580_402 },
   france: { total: 3_536_677_933, related: 1_931_143_118 },
   all: { total: 15_609_999_808, related: 5_855_652_148 },
-  hs3304Korea: 1_798_710_386,
+  mix: {
+    korea: { hs3304: 1_798_710_386 },
+    france: { hs3304: 992_530_909, hs3303: 2_463_759_516 },
+  },
 } as const;
 
 /** "6.5%" — a related share to one decimal. */
 const sharePct = (x: { total: number; related: number }) => `${(Math.round((x.related / x.total) * 1000) / 10).toFixed(1)}%`;
 
+/** "90" — a part of an origin's NAICS total to the nearest ten percent, the precision "about" carries. */
+const aboutPct = (part: number, total: number) => Math.round((part / total) * 10) * 10;
+
 /**
  * The related-party fact line: three shares, their basis, and what the line is
  * not. It leads with the measure and names each share's own denominator — the
  * imports FROM that origin — so no figure reads as an origin's share of all
- * related-party imports (Korea's would be 2.2%, not 6.5%).
+ * related-party imports (Korea's would be 2.2%, not 6.5%). Korea and France
+ * each get their product mix inside NAICS 325620 (France's is mostly perfume),
+ * as facts, with no reading of either.
  */
 export function relatedPartySentence(r: typeof US_RELATED_PARTY = US_RELATED_PARTY): string {
-  const hs = Math.round((r.hs3304Korea / r.korea.total) * 10) * 10;
+  const ko = aboutPct(r.mix.korea.hs3304, r.korea.total);
+  const fr = aboutPct(r.mix.france.hs3304, r.france.total);
+  const frPerfume = aboutPct(r.mix.france.hs3303, r.france.total);
   return (
     `The share of each origin's US imports traded between related parties (related through, among other ties, 5% or more of the voting shares, as importers flag each entry), from the Census Bureau's related-party trade data: ` +
     `perfumes, make-up and toiletries (NAICS ${r.naics}, imports for consumption at customs value), ${r.year}: ${sharePct(r.korea)} of imports from Korea, ${sharePct(r.france)} of those from France and ${sharePct(r.all)} of those from all countries. ` +
-    `Annual; shares computed by Mooboard. For Korea, HS 3304 is about ${hs}% of NAICS ${r.naics}, which is not the HS 3304 series above and is never combined with it.`
+    `Annual; shares computed by Mooboard. HS 3304 is about ${ko}% of Korea's NAICS ${r.naics} and about ${fr}% of France's, where perfume (HS 3303) is about ${frPerfume}%; NAICS ${r.naics} is not the HS 3304 series above and is never combined with it.`
   );
 }
 
@@ -552,7 +566,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // stated, and the dates named.
       "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
-      fellReadsAs("imports from all other origins combined"),
+      // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
+      fellReadsAs("the other imports in that importer's total"),
       "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
       relatedPartySentence(),
     ],
