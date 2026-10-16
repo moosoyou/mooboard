@@ -154,16 +154,16 @@ describe("R2.1 On Amazon · last 30 days", () => {
 
 describe("R2.2 Breadth and concentration", () => {
   it("reads n of m compared and the named destination contributing most under the rule — every destination read", () => {
-    const p = payload({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 });
+    const p = payload({ US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, AU: 1.4, ROW: 1.3 });
     const end = p.periods.length - 1;
     const b = breadthAt(p.bases.all, p.periods, end);
     const c = contributions(p.bases.all, p.periods, end, 3);
     expect(breadthText(b, c)!.text).toMatch(
-      /^In the 3 months to Aug 2026 against a year earlier, exports rose in 8 of 11 destinations compared, fell in 1 and moved less than ±1% in 2\. The named destination contributing most was the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/,
+      /^In the 3 months to Aug 2026 against a year earlier, exports rose in 9 of 12 destinations compared, fell in 1 and moved less than ±1% in 2\. The named destination contributing most was the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/,
     );
     expect(breadthText(b, c)!.limit).toBe(breadthLimit());
     // Without drawn contributions the sentence is the count alone.
-    expect(breadthText(b)!.text).toBe("In the 3 months to Aug 2026 against a year earlier, exports rose in 8 of 11 destinations compared, fell in 1 and moved less than ±1% in 2.");
+    expect(breadthText(b)!.text).toBe("In the 3 months to Aug 2026 against a year earlier, exports rose in 9 of 12 destinations compared, fell in 1 and moved less than ±1% in 2.");
     const all = payload({ US: 3.0, UK: 1.2 });
     const c2 = contributions(all.bases.all, all.periods, end, 3);
     expect(contributionsFooter(c2)).toMatch(/^World \+\d+\.\d% = the sum of the bars$/);

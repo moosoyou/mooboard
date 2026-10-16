@@ -431,7 +431,10 @@ describe("About the data", () => {
     // The release cadence and the earliest figure held, from the constants the readout uses.
     expect(customs.cadence).toContain(RELEASE_CADENCE);
     expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
-    expect(EARLIEST_HELD_NOTE).toBe("For months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first.");
+    expect(EARLIEST_HELD_NOTE).toBe(
+      "For World's and the named destinations' months before Aug 2026, other than Australia's, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
+        "for Australia's months before Sep 2026, it is the mid-Oct 2026 release, the first the board read of Australia.",
+    );
     expect(CYCLE_REREAD_MONTHS).toBe(13);
     expect(RELEASE_CADENCE).toContain(`re-reads the latest ${CYCLE_REREAD_MONTHS} months at every release`);
     // MOTIE's 1st-of-month figure: a guardrail, so Method and the Reference Limits read the same words.
@@ -507,10 +510,10 @@ describe("About the data", () => {
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
-    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release)");
+    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016, other than Australia's: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, Jan 2002 to Aug 2025: read 15 Oct 2026, as served since Korea Customs' mid-Oct 2026 release)");
     // One answer with the cadence's earliest figure held: the history read is that release, not a figure of its own.
     expect(customs.cadence).toContain("the earliest figure the board holds is Korea Customs' mid-Sep 2026 release");
-    expect(all).toContain("The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is that release, not a first print.");
+    expect(all).toContain("The long run marks no revision: for every month before Aug 2026 (Australia's, before Sep 2026), the earliest figure the board holds is the first release the board read it from (mid-Sep 2026; Australia's, mid-Oct 2026), not a first print.");
     expect(all).not.toMatch(/a year loaded with the history/);
     expect(all).not.toMatch(/that load\b|when the history was loaded/);
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.
@@ -866,7 +869,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
 
   it("reads every threshold from the constant that decides it — the gates in the leaves-out list of the source they gate", () => {
     expect(DERIVED_SIGNALS.id).toBe("signals");
-    for (const s of ["above +1%", "$1mn a month", "11 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "7 days to the newest read day", "last 30 days"]) {
+    for (const s of ["above +1%", "$1mn a month", "12 destination slots", "at most 2 customs lines", "75% residency", "25% or less", "7 days to the newest read day", "last 30 days"]) {
       expect(all, s).toContain(s);
     }
     // What a reading leaves out is stated once, with the source it gates (Korea Customs, Amazon).
@@ -887,11 +890,12 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
 
   it("says which countries inside Rest of world the market map plots — every extra partner, from EXTRA_PARTNERS", () => {
     const line = ABOUT_THE_DATA.flatMap((x) => x.leavesOut ?? []).find((l) => l.startsWith("The market map leaves off"))!;
-    // Today: "… inside Rest of world only Switzerland, Norway, Türkiye, Australia, New Zealand, India and Mongolia are read one by one …".
-    expect(line).toMatch(/; inside Rest of world only Switzerland, Norway, Türkiye, .+ and Mongolia are read one by one \(for the map and By country\), so no other country in Rest of world is on it\.$/);
+    // Today: "… of the countries inside Rest of world, only Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are read one by one …" (Australia is a destination of its own).
+    expect(line).toMatch(/; of the countries inside Rest of world, only Switzerland, Norway, Türkiye, .+ and Mongolia are read one by one, so no other is on it\.$/);
     for (const m of EXTRA_PARTNERS) expect(line).toContain(m.name);
+    expect(line).not.toContain("Australia");
     const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsMarketMap.tsx"), "utf8");
-    expect(src).toMatch(/`Inside Rest of world, only \$\{extras\} read one by one \(for this map and By country\), so no other country in it is plotted\.`/);
+    expect(src).toMatch(/`Of the countries inside Rest of world, only \$\{extras\} read one by one, so no other is plotted\.`/);
     expect(src).not.toMatch(/Countries in Rest of world are counted only in its total, so they are not plotted one by one/);
   });
 
@@ -935,7 +939,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       // A window it skips none of can be a benchmark the line names: that month carries the letter too.
       "An entry inside Rest of world (lettered c; see Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter, and so does a month the line names whose window holds it (\"last this high in\", \"below its peak\", \"back to\").",
       // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
-      "The largest destination (the long run's United States vs China) is the largest of the ten named on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
+      "The largest destination (the long run's United States vs China) is the largest of the named destinations on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {
       expect(RECORDS_RULE, s).toContain(s);
     }

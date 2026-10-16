@@ -27,7 +27,7 @@ import type { Period } from "./tradePeriods";
  * member — never a sum of unnamed countries, which are not read at all.
  */
 
-export type RegionKey = "US" | "CN" | "JP" | "HK" | "TW" | "ASEAN" | "EU27" | "UK" | "ME" | "RUCA";
+export type RegionKey = "US" | "CN" | "JP" | "HK" | "TW" | "ASEAN" | "EU27" | "UK" | "AU" | "ME" | "RUCA";
 /** Series keys: the named regions, plus World and Rest of world. */
 export type SeriesKey = RegionKey | "WORLD" | "ROW";
 
@@ -46,6 +46,21 @@ export interface Region {
   /** Why the region is drawn this way, where it is not obvious — neutral footnote text. */
   note?: string;
   members: RegionMember[];
+  /**
+   * A destination named after the initial load: the KST day every one of its
+   * months was first read, and the Korea Customs release that served them (by
+   * the month it came out in). Its earliest figure for every month older than
+   * that release's own month is that release, not the one the other
+   * destinations' history was read from (trade.ts EARLIEST_RELEASE_HELD).
+   * `named` is the first KST day the board showed it as a destination of its
+   * own — the day the change went live, which can be later than the read:
+   * before it the region was not on the board, and its countries were inside
+   * Rest of world (`regionsOn`). It MUST be the KST day the change deploys
+   * (main deploys on push): set it when merging. firstReadNamed.test.ts holds
+   * it to the KST day of the --no-ff merge that brings the region into main,
+   * and, until that merge is on origin/main, to today.
+   */
+  firstRead?: { on: string; release: Period; named: string };
 }
 
 export const WORLD = "WORLD";
@@ -118,6 +133,15 @@ export const REGIONS: Region[] = [
     ],
   },
   { key: "UK", label: "United Kingdom", members: [{ iso2: "GB", name: "United Kingdom" }] },
+  // Read from Jan 2002 on 15 Oct 2026 (kb_trade_run backfills of that day,
+  // every cosmetics line and the device line for every month World has) and
+  // on the board from `named`, the KST day the change went live (15 Oct's
+  // board still held it inside Rest of world): held fixed across all history
+  // like every region, so Rest of world leaves it out in every month and no
+  // composition break is declared. `named` must be the KST day this change is
+  // deployed — change it here, and only here, if the merge is not on 16 Oct
+  // (firstReadNamed.test.ts checks it against the merge).
+  { key: "AU", label: "Australia", members: [{ iso2: "AU", name: "Australia" }], firstRead: { on: "15 Oct 2026", release: "2026-10", named: "2026-10-16" } },
   {
     key: "ME",
     label: "Middle East",
@@ -162,6 +186,19 @@ export const WORLD_SERIES = { key: "WORLD" as const, label: "World" };
 export const REGION_KEYS: RegionKey[] = REGIONS.map((r) => r.key);
 export const SERIES_KEYS: SeriesKey[] = ["WORLD", ...REGION_KEYS, "ROW"];
 
+/**
+ * The regions on the board at the end of KST day `day`: every region, less
+ * one named after it (`firstRead.named` later than `day`), whose countries
+ * were then inside Rest of world. A past day's reading is rebuilt on these
+ * (companyFold `nowcastAsOf`): the store holds no cell of such a region from
+ * before its first read, so requiring it would leave that day with no board
+ * month, and folding it out of Rest of world would not be what the board read
+ * — nor on the day it was read but not yet shown.
+ */
+export function regionsOn(day: string, regions: Region[] = REGIONS): Region[] {
+  return regions.filter((r) => !r.firstRead || r.firstRead.named <= day);
+}
+
 export function regionByKey(key: RegionKey): Region {
   const r = REGIONS.find((x) => x.key === key);
   if (!r) throw new Error(`unknown region: ${key}`);
@@ -202,27 +239,29 @@ export function namedPartnersAt(period: Period, regions: Region[] = REGIONS): st
 export const NAMED_PARTNERS: string[] = [...new Set(REGIONS.flatMap((r) => r.members.map((m) => m.iso2)))];
 
 /**
- * Countries read for By country and the market map, NOTHING else: in no
- * region, so they stay inside Rest of world (World minus the regions'
+ * Countries read one by one for By country, the market map and the Overview
+ * lines drawn from them, NOTHING else: in no region, so they stay inside Rest
+ * of world (World minus the regions'
  * members) exactly as before they were read, and they never hold the board
  * month (`boardMonth` waits only for the regions' members). Switzerland,
- * Norway and Türkiye read from 2026-10-15; Australia, New Zealand, India and
- * Mongolia from 2026-10-16; each backfilled from 2016-09.
+ * Norway, Türkiye, New Zealand, India and Mongolia were first read on
+ * 2026-10-15 (the bank's first_seen), each backfilled from 2016-09.
+ * (Australia, read the same day, is a destination of its own: see REGIONS.)
  */
 export const EXTRA_PARTNERS: RegionMember[] = [
   { iso2: "CH", name: "Switzerland" },
   { iso2: "NO", name: "Norway" },
   { iso2: "TR", name: "Türkiye" },
-  { iso2: "AU", name: "Australia" },
   { iso2: "NZ", name: "New Zealand" },
   { iso2: "IN", name: "India" },
   { iso2: "MN", name: "Mongolia" },
 ];
 
 /**
- * "Inside Rest of world, only Switzerland, …, India and Mongolia are read one
- * by one" — the market map's note and the Reference's, from EXTRA_PARTNERS
- * so they cannot drift from what is read; null when there are none.
+ * "Switzerland, …, India and Mongolia are" — for "of the countries inside Rest
+ * of world, only … read one by one": the market map's note (INSIDE_ROW) and
+ * the Reference's market-map line, from EXTRA_PARTNERS so they cannot drift
+ * from what is read; null when there are none.
  */
 export function extraPartnersText(): string | null {
   const names = EXTRA_PARTNERS.map((m) => m.name);
@@ -280,7 +319,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["NL", "PL"],
     hubNote:
       "Netherlands and Poland: logistics and fulfilment hubs. Korea Customs records the country goods are declared to, so stock shipped to a warehouse there counts there, wherever in Europe it is sold.",
-    note: "Switzerland, Norway and Türkiye are read for By country and the market map only, and stay inside Rest of world everywhere else.",
+    note: "Switzerland, Norway and Türkiye are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world.",
   },
   {
     key: "apac",
@@ -295,7 +334,7 @@ export const COUNTRY_MARKETS: CountryMarket[] = [
     hubs: ["HK", "SG"],
     hubNote:
       "Hong Kong and Singapore: re-export and regional hubs. Korea Customs records the country goods are declared to, so what is re-exported from there counts there, wherever it is sold.",
-    note: "Mongolia, India, Australia and New Zealand are read for By country and the market map only, and stay inside Rest of world everywhere else. Russia and Central Asia are read as one block (see its note).",
+    note: "Mongolia, India and New Zealand are read one by one but are not destinations: wherever destinations are shown, they are inside Rest of world. Australia is a destination of its own. Russia and Central Asia are read as one block (see its note).",
   },
 ];
 

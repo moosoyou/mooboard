@@ -36,7 +36,7 @@ import type { ShelfCapture } from "./shelf";
 import { describeMovement } from "./shelfLede";
 import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { kstStamp, type TradeStatus } from "./trade";
-import { contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
+import { BLOCK_SLOTS_KEY, contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
@@ -61,7 +61,7 @@ import { nowcastMarks, quarterBeforeLetters } from "./companyEntries";
  *  · FACTS ONLY (2026-10-05). A sentence carries only complete clauses: a
  *    figure whose inputs are incomplete is left out, never named as withheld
  *    and never caveated. A ranking is stated only over a complete set ("Of the
- *    11 destinations"). What the board leaves out, and why, is stated once, in
+ *    12 destinations"). What the board leaves out, and why, is stated once, in
  *    the Reference.
  *  · Thresholds are stated where they decide a word (the ±1% and under-1-slot
  *    flat bands, the 0.0pp split), read from the constants that decide them,
@@ -132,7 +132,7 @@ export const BLOCS_LIMIT = "Destinations are countries or blocs of countries; Re
 
 /**
  * The Exports tile's one line under its stats — the Exports tab's breadth
- * count in the same words ("Rose in 10 of 11 destinations compared (3-month
+ * count in the same words ("Rose in 10 of 12 destinations compared (3-month
  * YoY); the named destination contributing most: …"), only for a month with a
  * complete reading (every destination read, not thin), and that contributor
  * only when the contributions can be drawn. Null otherwise.
@@ -578,14 +578,16 @@ export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewS
 }
 
 /**
- * "Destinations rising (3-month YoY): 7 of 8 → 9 of 11 since your last visit
+ * "Destinations rising (3-month YoY): 7 of 8 → 9 of 12 since your last visit
  * (Aug 2026)" — only between two complete readings (every bloc read both
- * times), and only when the month or the count moved.
+ * times) over the same slots (a count stored before Australia joined is over
+ * other slots, and is not compared), and only when the month or the count
+ * moved.
  */
 export function breadthChangeLines(d: DemandRead | null, prev: OverviewSnapshot | null): ChangeLine[] {
   const b = d?.breadth;
   const was = snapBreadth(prev);
-  if (!b || !hasBreadthReading(b) || !was || was.u !== 0) return [];
+  if (!b || !hasBreadthReading(b) || !was || was.u !== 0 || was.k !== BLOCK_SLOTS_KEY) return [];
   if (was.period === b.period && was.n === b.up && was.m === b.of) return [];
   const when = was.period === b.period ? monthLabel(b.period) : `${monthLabel(was.period)} → ${monthLabel(b.period)}`;
   return [{ source: "exports", text: `Destinations rising (3-month YoY): ${was.n} of ${was.m} → ${b.up} of ${b.of} compared, since your last visit (${when}).` }];

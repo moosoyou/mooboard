@@ -517,9 +517,30 @@ describe("declared histories: corrections present as overrides", () => {
     const parent = AP.views.find((v) => v.basis === "parent_separate")!;
     expect(parent.chip).toBe("Parent-company revenue by region · basis not stated in the filing");
     expect(parent.chip).not.toMatch(/shipment/i);
-    // Australia is never claimed for Asia.
+    // Australia is never claimed for Asia — not even now it is a destination of its own.
     const asia = byId(AP, "amorepacific.dart.asia").comparator;
     expect(asia.link !== "none" && asia.outside).toMatch(/not stated/);
+    for (const id of ["amorepacific.dart.asia", "amorepacific.parent.asia", "amorepacific.dart.other", "amorepacific.parent.other"]) {
+      const c = byId(AP, id).comparator;
+      expect(c.link !== "none" && c.regions, id).not.toContain("AU");
+    }
+    // The IR line that names Australia among its countries compares with it.
+    const apac = byId(AP, "amorepacific.ir.other_asia").comparator;
+    expect(apac.link !== "none" && [apac.regions, apac.outside]).toEqual([["JP", "ASEAN", "AU"], "India (Rest of world)"]);
+    // Other lists Australia (its own destination) and the Rest of world countries outside it, then says Australia's booking is not stated.
+    for (const id of ["amorepacific.dart.other", "amorepacific.parent.other"]) {
+      const c = byId(AP, id).comparator;
+      expect(c.link !== "none" && c.outside, id).toBe(
+        "Australia (a destination of its own) and Latin America, Africa and the rest of Oceania (Rest of world); whether Australia or the Middle East is booked here or in Asia is not stated",
+      );
+    }
+    // LG H&H Other Asia: the placement fact first, then where each country sits — the same on the driver and in the 10-year record.
+    const other = byId(LG, "lghh.dart.other_asia").comparator;
+    const lgDriver = COMPANY_DRIVERS.flatMap((d) => d.lines).find((l) => l.historySeries === "lghh.dart.other_asia")!;
+    expect(other.link !== "none" && other.outside).toBe(
+      "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
+    );
+    expect(lgDriver.outside).toBe(other.link !== "none" ? other.outside : null);
   });
 
   it("Amorepacific, retry corrections: intra-group share, Osulloc dated, Goutal in Korea noted, IR cross-border", () => {

@@ -141,7 +141,7 @@ describe("readTradeCellsPooled", () => {
     expect(pooledGroupSize(5000)).toBe(1);
   });
 
-  it("reads World and every named partner from 2002 in twenty groups of three, six at a time, every row once", async () => {
+  it("reads World and every named partner from 2002 in twenty-one groups of at most three, six at a time, every row once", async () => {
     let inFlight = 0;
     let most = 0;
     fake.respond = async (c) => {
@@ -157,9 +157,9 @@ describe("readTradeCellsPooled", () => {
     const stats = { rows: 0, groups: 0 };
     const cells = await readTradeCellsPooled({ since: "2002-01", until: "2026-08" }, stats);
     const calls = fake.calls as Call[];
-    expect(calls).toHaveLength(20);
-    expect(stats).toEqual({ rows: 60 * 296, groups: 20 });
-    expect(cells).toHaveLength(60 * 296);
+    expect(calls).toHaveLength(21);
+    expect(stats).toEqual({ rows: 61 * 296, groups: 21 });
+    expect(cells).toHaveLength(61 * 296);
     expect(most).toBeLessThanOrEqual(POOLED_READS);
     expect(most).toBe(6);
     const asked = calls.flatMap((c) => c.in.partner as string[]);

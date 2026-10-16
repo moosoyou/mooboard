@@ -11,7 +11,7 @@ import { RESIDUAL_ENTRIES, entriesOn, markText, windowLetters, type EntryMark, t
  * The record line — where the newest export reading sits in the whole stored
  * history ("Since 2002, to Aug 2026: …"): a fold over the long run's cube
  * (tradeLongRun.ts), on the All cosmetics basis, for World and each of the
- * eleven destinations. Pure, and run in two places on the same read: on the
+ * twelve destinations (Rest of world among them). Pure, and run in two places on the same read: on the
  * server for /api/kbeauty/trade-records (the Monthly lede and the Overview's
  * Exports tile, ~3KB), and in the browser by the long-run view on the payload
  * it already holds. No new data, so it recomputes with every month Korea
@@ -25,7 +25,7 @@ import { RESIDUAL_ENTRIES, entriesOn, markText, windowLetters, type EntryMark, t
  *    first (Jan–Mar 2003): "last this high (low) in <month>", or above (below)
  *    every earlier one;
  *  · how many months in a row the 3-month YoY has been above zero;
- *  · and, across the ten named destinations, which is the largest on 12-month
+ *  · and, across the eleven named destinations, which is the largest on 12-month
  *    totals, from which window, whom it passed, and when it last was before
  *    that — on windows from LEVEL_BASIS_FROM only.
  * Counts and clauses only — never a badge, a colour or a score. A window is
@@ -103,7 +103,7 @@ export const RECORDS_RULE =
   `"Last this high (low) in <month>" names the latest window at least as high (low), only when it is ${SINCE_MIN_MONTHS} months or more back; otherwise a ${LEVEL_MONTHS}-month total gives how far it is below its highest window ("N% below its <month> peak"). ` +
   `Before ${periodYear(LEVEL_BASIS_FROM)} the board's totals run above the most-cited ones, so a ${LEVEL_MONTHS}-month window starting before ${monthLabel(LEVEL_BASIS_FROM)} can keep a reading from being a record but is never named: a record holds on either count, and no "last this high in", "below its peak" or "before that" names such a window. ` +
   `A run — the months in a row whose ${GROWTH_MONTHS}-month YoY, as printed, is above zero; a month with no YoY, or touching one of the two entries to China, ends it — is named from ${RUN_MIN_MONTHS} months. ` +
-  `The largest destination (the long run's United States vs China) is the largest of the ten named on ${LEVEL_MONTHS}-month totals, in windows from ${windowLabel(LEVEL_BASIS_FROM, LEVEL_MONTHS)} on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.`;
+  `The largest destination (the long run's United States vs China) is the largest of the named destinations on ${LEVEL_MONTHS}-month totals, in windows from ${windowLabel(LEVEL_BASIS_FROM, LEVEL_MONTHS)} on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.`;
 
 // ─── Windows ────────────────────────────────────────────────────────────────
 
@@ -322,7 +322,7 @@ export interface TradeRecords {
   /** The newest month: every reading is to it. */
   end: Period;
   world: SeriesRecords;
-  /** The ten named destinations and Rest of world, in the board's order. */
+  /** The eleven named destinations and Rest of world, in the board's order. */
   destinations: SeriesRecords[];
   /** Destinations at a record 12-month total — only when every destination's 12-month total to the newest month counts. */
   atRecord: { count: number; of: number } | null;
@@ -330,7 +330,7 @@ export interface TradeRecords {
 }
 
 /**
- * The largest of the ten named destinations on 12-month totals, as a run
+ * The largest of the eleven named destinations on 12-month totals, as a run
  * reaching the newest month — read on windows from LEVEL_BASIS_FROM only, so
  * "from", "passed" and "before that" never rest on a pre-2020 window. A
  * window is read only when every named destination's is (rankedWindows'
@@ -507,8 +507,8 @@ export function growthClause(g: GrowthReading | null, run: SeriesRecords["run"],
 
 /**
  * The one line under the Monthly lede and in the Overview's Exports tile:
- * "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 8
- * of 11 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above
+ * "Since 2002, to Aug 2026: World 12-month total $13.71bn, a record, as for 9
+ * of 12 destinations; 3-month YoY +43.3%, last this high in Jul 2018, above
  * zero for 38 months in a row." Records are one count, never badges, and
  * "record" is said once: the count joins World's own record, or stands as its
  * own clause when World's total is not one. (A World record "back to <month>"

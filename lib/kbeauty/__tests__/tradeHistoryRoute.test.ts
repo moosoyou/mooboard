@@ -52,7 +52,7 @@ describe("trade-history route", () => {
     expect(body.periods.at(-1)).toBe(expectedLatest(new Date()));
     expect(Object.keys(body.bases)).toEqual(["all", "hs3304", "mfds"]);
     expect(Object.keys(body.bases.all.world)).toEqual(["skincare", "functional", "makeup", "sheet_masks", "other", "total"]);
-    expect(Object.keys(body.bases.all.destinations)).toEqual(["US", "CN", "JP", "HK", "TW", "ASEAN", "EU27", "UK", "ME", "RUCA", "ROW"]);
+    expect(Object.keys(body.bases.all.destinations)).toEqual(["US", "CN", "JP", "HK", "TW", "ASEAN", "EU27", "UK", "AU", "ME", "RUCA", "ROW"]);
     // Lean: dollars only, no kilograms.
     expect(body.bases.all.world.total.kg).toEqual([]);
     expect(body.bases.all.world.total.value).toHaveLength(body.periods.length);
@@ -140,7 +140,7 @@ describe("trade-records route", () => {
     expect(Object.keys(records)).toEqual(["from", "firstYear", "end", "world", "destinations", "atRecord", "largest"]);
     expect(records.from).toBe("2002-01");
     expect(records.end).toBe(expectedLatest(new Date()));
-    expect(records.destinations).toHaveLength(11);
+    expect(records.destinations).toHaveLength(12);
     // It folds the All cosmetics basis alone, and reads exactly what the long-run view reads off the whole payload.
     const whole = await (await read()).json();
     expect(records).toEqual(JSON.parse(JSON.stringify(recordsOf(whole))));

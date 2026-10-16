@@ -85,7 +85,12 @@ export const TRADE_NOTES: readonly TradeNote[] = [
  * stored cells (2026-10-11) Rest of world's 3304991000 stood at 2.25 times its
  * median — no other month since 2003 passes 1.6 — and its 3304999000 at 1.47
  * (a line whose Rest of world has passed 2 before, in 2003–2008): the
- * signature is read on either line, and the note words both.
+ * signature is read on either line, and the note words both. Those ratios
+ * are with Australia inside Rest of world. With Australia a destination of
+ * its own (from its tradeRegions `firstRead.named` day) they are 2.45 and
+ * 1.64 on the stored cells of 16 Oct 2026; on 3304991000 no other month since
+ * 2003 passes 1.9 (Feb 2014, 1.84), and the functional line still passed 2
+ * only in 2003–2008.
  *
  * WHERE IT IS LETTERED (tradeNotes.windowLetters, read by each view): every
  * value or change whose window — or, for a change, whose earlier window —

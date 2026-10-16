@@ -55,8 +55,9 @@ import type { SeriesKey } from "./tradeRegions";
  *  · none        no export comparison.
  *
  * REST OF WORLD IS SUMMED ONLY WHERE IT IS MOST OF THE LINE. Rest of world is
- * World minus every named region — Canada, Latin America, India, Oceania,
- * Africa, Türkiye, non-EU Europe — and it is a large block. The research rows
+ * World minus every named region — Canada, Latin America, India, Oceania
+ * other than Australia, Africa, Türkiye, non-EU Europe — and it is a large
+ * block. The research rows
  * added it to every composite that held one minor non-named country (Canada
  * inside "North America", Norway inside "Europe"), which would have made a
  * North America comparator mostly NOT North America. So it is summed only
@@ -66,6 +67,11 @@ import type { SeriesKey } from "./tradeRegions";
  * the Middle East, Latin America), VT "Other overseas" (Southeast Asia,
  * Mongolia, India, the Middle East, Latin America, Oceania, Canada, Mexico) —
  * and each is compared with the named regions it lists plus Rest of world.
+ * Australia was inside Rest of world until it became a destination of its
+ * own (read 15 Oct 2026; on the board from its tradeRegions `firstRead.named`
+ * day), so each of the three has it added beside Rest of world to keep its
+ * sum unchanged. Only d'Alba and VT name Australia or Oceania; APR's deck
+ * names neither.
  * None discloses how much of the line falls in Rest of world, so the sum's
  * own mix stands in (they are flagged composite). Everywhere else the
  * uncompared remainder is named in `outside`. The second pass applied the
@@ -780,9 +786,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         current: 61_741,
         prior: 14_529,
         mapping: "composite",
-        regions: ["ME", "ROW"],
+        regions: ["AU", "ME", "ROW"],
         exportLinked: true,
-        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia.",
+        note: "The deck names the Middle East and Latin America as the expansion regions here; no country amounts. Russia & Central Asia is not mapped because the deck never places Russia. Australia is compared only because it sat in Rest of world before it became a destination of its own; the deck does not name it.",
       },
     ],
     categories: {
@@ -939,7 +945,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: [],
         exportLinked: true,
         derived: "Factsheet North America (USA + Canada) less DART United States",
-        note: "No comparison: Canada sits in Rest of world, a residual (Latin America, India, Africa, Oceania, Türkiye) that does not represent it.",
+        note: "No comparison: Canada sits in Rest of world, a residual (Latin America, India, Africa, Oceania other than Australia, Türkiye) that does not represent it.",
       },
       {
         id: "others",
@@ -947,7 +953,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         current: 10_175,
         prior: 2_233,
         mapping: "composite",
-        regions: ["ME", "RUCA", "ROW"],
+        regions: ["AU", "ME", "RUCA", "ROW"],
         exportLinked: true,
         derived: "Factsheet 1Q + 2Q, management accounting",
         note: "Australia, India, CIS, the Middle East and Latin America, per the company's call notes.",
@@ -1134,7 +1140,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         current: 19_762.6,
         prior: 16_776.1,
         mapping: "composite",
-        regions: ["ASEAN", "ME", "ROW"],
+        regions: ["ASEAN", "AU", "ME", "ROW"],
         exportLinked: true,
         derived: "10% / 9% of total revenue (deck pie), scaled to the exact IR overseas total (÷66% / ÷67%)",
         note: "Southeast Asia, Mongolia, India, the Middle East (2Q26 growth +546% disclosed), Latin America and Oceania — and Canada and Mexico, which the deck's North America group lists but its pie leaves out of 'United States'.",
@@ -1449,7 +1455,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "composite",
         regions: ["EU27", "UK", "RUCA"],
         exportLinked: true,
-        outside: "Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world",
+        outside: "Australia, a destination of its own; New Zealand and the rest of Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world",
         note: "Europe including Russia, on the 2024 convention (an inference that it still holds).",
       },
     ],
@@ -1727,10 +1733,10 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         current: 287_800,
         prior: 245_700,
         mapping: "composite",
-        regions: ["JP", "ASEAN"],
+        regions: ["JP", "ASEAN", "AU"],
         exportLinked: true,
         historySeries: "amorepacific.ir.other_asia",
-        outside: "India and Australia, in Rest of world",
+        outside: "India, in Rest of world",
         note: "Prior restated by the company (Japan revenue-recognition change from Q3 2025). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia.",
       },
       {
@@ -1847,7 +1853,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["TW", "ASEAN"],
         exportLinked: true,
         historySeries: "lghh.dart.other_asia",
-        outside: "Hong Kong (placement not disclosed) and other Asia such as India, in Rest of world",
+        outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
         note: "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally.",
       },
       {

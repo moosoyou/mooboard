@@ -67,8 +67,17 @@ export function ExportsMixShift({ cube, periods, destinations, entries }: { cube
         <Headline us={us} cn={cn} periods={periods} usLabel={label("US")} cnLabel={label("CN")} />
         {others.length > 0 && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {others.map((d) => (
-              <Multiple key={d.key} dest={d} share={mix.get(d.key) ?? []} cube={cube} periods={periods} entries={entriesOn(entries, cube.key, "total", d.key)} />
+            {others.map((d, i) => (
+              <Multiple
+                key={d.key}
+                dest={d}
+                share={mix.get(d.key) ?? []}
+                cube={cube}
+                periods={periods}
+                entries={entriesOn(entries, cube.key, "total", d.key)}
+                // The last card, alone on its row of three (sm to lg), spans it rather than leaving two empty cells — as the long run's destination mix does.
+                className={i === others.length - 1 && others.length % 3 === 1 ? "sm:col-span-3 lg:col-span-1" : ""}
+              />
             ))}
           </div>
         )}
@@ -160,7 +169,22 @@ function Headline({ us, cn, periods, usLabel, cnLabel }: { us: (number | null)[]
  * rows of its grid (subgrid), so a two-line title lowers every chart in that
  * row alike — as the long run's YearSpark does.
  */
-function Multiple({ dest, share, cube, periods, entries }: { dest: DestinationInfo; share: (number | null)[]; cube: BasisCube; periods: Period[]; entries: EntryMark[] }) {
+function Multiple({
+  dest,
+  share,
+  cube,
+  periods,
+  entries,
+  className = "",
+}: {
+  dest: DestinationInfo;
+  share: (number | null)[];
+  cube: BasisCube;
+  periods: Period[];
+  entries: EntryMark[];
+  /** Extra grid classes, e.g. a span for a card alone on its row. */
+  className?: string;
+}) {
   const li = lastIndex(share);
   const end = periods.length - 1;
   const s = cube.series[dest.key]?.total;
@@ -190,7 +214,7 @@ function Multiple({ dest, share, cube, periods, entries }: { dest: DestinationIn
   const tip = [dest.note, dest.members.length > 1 ? `${dest.members.length} countries: ${dest.members.map((m) => m.name).join(", ")}` : ""].filter(Boolean).join("\n\n");
 
   return (
-    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={tip || undefined}>
+    <div className={`row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5 ${className}`} title={tip || undefined}>
       <div className="flex items-baseline justify-between gap-2">
         <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{dest.label}</b>
         <span className="num whitespace-nowrap text-data font-semibold text-text">
