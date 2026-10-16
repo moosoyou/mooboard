@@ -321,6 +321,14 @@ export interface ContributionMarks {
    * the Who added it card says so once, under its bars.
    */
   base: string[];
+  /**
+   * The year-before ticks (`Contributions.ghost`): the same reading a year
+   * earlier. Rest of world's holds what its own windows a year and two years
+   * earlier hold, on its tick's table cell and tooltip; every tick is pp of
+   * World's window two years earlier (`ghostBase`), said once under the bars.
+   */
+  ghostResidual: string[];
+  ghostBase: string[];
 }
 
 /**
@@ -328,13 +336,18 @@ export interface ContributionMarks {
  * and the year-earlier one, on the series it is read from. The residual is
  * computed from World less the blocs, so it holds what Rest of world holds.
  * Every pp is of World's year-earlier window, so the named destination's
- * carries what that window holds too (a year on: "+3.1pp[c]").
+ * carries what that window holds too (a year on: "+3.1pp[c]"). The
+ * year-before ticks are the same reading a year earlier, so they hold an
+ * entry a year later than the bars do (two years on, from Aug 2028 for c).
  */
 export function contributionMarks(c: Pick<Contributions, "period" | "len" | "largest">, entries: readonly EntryMark[] | null | undefined, basis: BasisKey, bucket: BucketOrTotal): ContributionMarks {
   const on = (dest: SeriesKey) => windowLetters(entriesOn(entries, basis, bucket, dest), c.period, c.len, 12);
   const base = windowLetters(entriesOn(entries, basis, bucket, "WORLD"), addMonths(c.period, -12), c.len);
   const largest = c.largest && c.largest.key !== RESIDUAL ? [...new Set([...on(c.largest.key), ...base])].sort() : [];
-  return { world: on("WORLD"), residual: on("ROW"), largest, base };
+  // The ticks are the same reading a year earlier: Rest of world's windows a year and two years back, over World's two years back.
+  const ghostResidual = windowLetters(entriesOn(entries, basis, bucket, "ROW"), addMonths(c.period, -12), c.len, 12);
+  const ghostBase = windowLetters(entriesOn(entries, basis, bucket, "WORLD"), addMonths(c.period, -24), c.len);
+  return { world: on("WORLD"), residual: on("ROW"), largest, base, ghostResidual, ghostBase };
 }
 
 /**
