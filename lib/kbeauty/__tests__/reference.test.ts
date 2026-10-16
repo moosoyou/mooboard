@@ -802,7 +802,7 @@ describe("About the data", () => {
     // The two gaps no public figure sizes — the survey's coverage, and producer prices against border values — named,
     // not the consumption tax, which can be taken out; and no threshold number METI's own pages did not confirm.
     expect(supply).toBe(
-      "A share of Japan's total supply (production plus imports, less exports): Japan's production statistics for cosmetics cover only makers above a staff threshold and value sales at producer prices, tax included, while trade is valued at the border; neither the coverage gap nor the price-stage gap can be sized from public figures, so the ratio cannot be pinned down.",
+      "A share of Japan's total supply (production plus imports, less exports): METI's monthly production survey for cosmetics covers only makers above a staff threshold and values sales at producer prices, tax included, while trade is valued at the border; the board has no source that sizes either gap, so the ratio cannot be pinned down.",
     );
     const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
     expect(JSON.stringify(view)).not.toMatch(/supply|production|METI/i);

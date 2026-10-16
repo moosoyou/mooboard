@@ -601,7 +601,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // pages could not be read to confirm its definitions. The staff threshold (30 or more) is from a prefecture's survey
       // guide and the valuation (selling price, consumption tax included) from e-Stat's definitions, so the line names
       // neither number; the tax itself can be taken out, so the line names the gaps that cannot. No figure is kept or shown.
-      "A share of Japan's total supply (production plus imports, less exports): Japan's production statistics for cosmetics cover only makers above a staff threshold and value sales at producer prices, tax included, while trade is valued at the border; neither the coverage gap nor the price-stage gap can be sized from public figures, so the ratio cannot be pinned down.",
+      "A share of Japan's total supply (production plus imports, less exports): METI's monthly production survey for cosmetics covers only makers above a staff threshold and values sales at producer prices, tax included, while trade is valued at the border; the board has no source that sizes either gap, so the ratio cannot be pinned down.",
       // Pinned to Cosmax's declaration (companyHistory/cosmax.ts: the export line ends at 2Q25) by reference.test.ts.
       "Korean ODMs' direct exports as one national figure: Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25, so a total would be incomplete; Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.",
       "A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.",
