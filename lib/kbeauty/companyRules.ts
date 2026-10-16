@@ -49,13 +49,15 @@ export const WEAK_LINK_RULE =
 export const QUARTER_METHOD_FROM = "2026-10-07";
 
 /**
- * The quarter the board month was in on QUARTER_METHOD_FROM ("2026-Q3": Aug
- * or Sep 2026). The one-time "What changed" line states before → after
- * figures only while the board month is still in it; after that the old
- * rule's figure would be one no reader ever saw, so the line states the
- * method alone (overviewText.ts `quarterMethodLine`).
+ * The board month on QUARTER_METHOD_FROM ("2026-08"), and its quarter
+ * ("2026-Q3"). The one-time "What changed" line states before → after
+ * figures only while the board month is still that month: the old rule was
+ * retired with Aug on the board, so its reading of any later month (Jul–Sep,
+ * once Sep is read) is one no reader ever saw, and the line states the method
+ * alone (overviewText.ts `quarterMethodLine`).
  */
-export const QUARTER_METHOD_QUARTER = quarterKey(expectedLatest(new Date(`${QUARTER_METHOD_FROM}T12:00:00+09:00`)));
+export const QUARTER_METHOD_MONTH = expectedLatest(new Date(`${QUARTER_METHOD_FROM}T12:00:00+09:00`));
+export const QUARTER_METHOD_QUARTER = quarterKey(QUARTER_METHOD_MONTH);
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-10-13" → "13 Oct 2026". */
@@ -72,4 +74,4 @@ export const QUARTER_METHOD_NOTE = `From ${dayLabel(QUARTER_METHOD_FROM)}, the q
  * needed. The closing negation is fixed wording (a test asserts it).
  */
 export const QUARTER_LIMIT =
-  "The quarter not yet filed is market growth for the months published, weighed by the base period of the filed comparison beside it. When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months. A market reading, not a revenue estimate.";
+  "The quarter not yet filed is market growth for the months published, weighed by the base period of the filed comparison beside it (one compared line: its comparator alone). When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months. A market reading, not a revenue estimate.";

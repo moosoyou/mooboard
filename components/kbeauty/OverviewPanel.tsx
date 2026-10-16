@@ -216,7 +216,7 @@ export function OverviewPanel({
         <h2 className="text-sm font-semibold text-text">Overview</h2>
         <p className="mt-0.5 max-w-[120ch] text-label leading-snug text-text-dim">
           What each source says, on its own clock and as-of date. Every “Reads as” line is a fixed template with its limit. Sources are not netted into a score; only the
-          Companies tile combines two (exports weighted by each company’s filed revenue mix), under the rule printed on that tab — there is no composite score.
+          Companies tile combines two (exports weighted by each company’s filed revenue mix, or its one comparator), under the rule printed on that tab — there is no composite score.
         </p>
       </header>
 
@@ -501,7 +501,7 @@ function DemandBars({ months, entries }: { months: { period: string; value: numb
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-10 w-full" role="img" aria-label={`World cosmetics exports by month, ${monthLabel(months[0].period)} to ${monthLabel(months[months.length - 1].period)}`}>
         {months.map((m, i) =>
           m.value == null ? null : (
-            <rect key={m.period} x={i * bw + bw * 0.15} width={bw * 0.7} y={H - (m.value / max) * H} height={(m.value / max) * H} className={i === months.length - 1 ? "fill-text" : "fill-text-faint/50"}>
+            <rect key={m.period} x={i * bw + bw * 0.15} width={bw * 0.7} y={H - (m.value / max) * H} height={(m.value / max) * H} className={i === months.length - 1 ? "fill-text" : "fill-faint-mark/50"}>
               <title>{`${monthLabel(m.period)}: ${formatUsd(m.value)}${plainMarks(markText(windowLetters(entries, m.period, 1)))}`}</title>
             </rect>
           ),
@@ -905,8 +905,8 @@ function StocksFigures({ s }: { s: StocksRead }) {
         <figure>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-14 w-full" role="img" aria-label="K-beauty equal-weight line against KOSPI and KOSDAQ, last year, rebased to 100">
             <line x1={0} x2={W} y1={geo.y100} y2={geo.y100} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-            {geo.paths[1] && <path d={geo.paths[1]} fill="none" className="stroke-text-faint" strokeWidth={1.2} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-            {geo.paths[2] && <path d={geo.paths[2]} fill="none" className="stroke-text-faint" strokeWidth={1.2} strokeDasharray="1 2.5" vectorEffect="non-scaling-stroke" />}
+            {geo.paths[1] && <path d={geo.paths[1]} fill="none" className="stroke-faint-mark" strokeWidth={1.2} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+            {geo.paths[2] && <path d={geo.paths[2]} fill="none" className="stroke-faint-mark" strokeWidth={1.2} strokeDasharray="1 2.5" vectorEffect="non-scaling-stroke" />}
             {geo.paths[0] && <path d={geo.paths[0]} fill="none" className="stroke-text" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />}
           </svg>
           <figcaption className="mt-0.5 flex flex-wrap gap-x-3 text-micro text-text-faint">
@@ -915,12 +915,12 @@ function StocksFigures({ s }: { s: StocksRead }) {
             </span>
             {s.spark.kospi && (
               <span>
-                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />KOSPI
+                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dashed border-faint-mark align-middle" />KOSPI
               </span>
             )}
             {s.spark.kosdaq && (
               <span>
-                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dotted border-text-faint align-middle" />KOSDAQ
+                <i aria-hidden className="mr-1 inline-block w-3 border-t border-dotted border-faint-mark align-middle" />KOSDAQ
               </span>
             )}
             <span>1Y, rebased to 100</span>

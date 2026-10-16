@@ -25,10 +25,10 @@ export const TONE_TEXT: Record<Tone, string> = {
 export const TONE_FILL: Record<Tone, string> = {
   tradable: "fill-tradable-mark",
   caution: "fill-caution-mark",
-  up: "fill-up",
-  down: "fill-down",
-  flat: "fill-text-faint",
-  neutral: "fill-text-faint",
+  up: "fill-up-mark",
+  down: "fill-down-mark",
+  flat: "fill-faint-mark",
+  neutral: "fill-faint-mark",
 };
 
 /**
@@ -42,7 +42,9 @@ export function ShareBar({ share, prior, tradable = false, label, className = ""
   return (
     <span role="img" aria-label={label} title={label} className={`relative block h-1.5 rounded-full bg-panel-2 ${className}`}>
       {share != null && <i className={`absolute inset-y-0 left-0 block rounded-full ${tradable ? "bg-tradable-mark" : "bg-text-dim"}`} style={{ width: pct(share) }} />}
-      {prior != null && <i aria-hidden className="absolute -top-0.5 block h-2.5 w-0.5 -translate-x-1/2 rounded-sm bg-text-faint" style={{ left: pct(prior) }} />}
+      {/* The tick crosses the panel-2 track (and the dim bar), where faint-mark falls under 3:1; a 1px ring of the panel
+          keeps every edge of it on the shade it was measured against (≥ 3:1), and its own shade apart from the dim bar. */}
+      {prior != null && <i aria-hidden className="absolute -top-0.5 block h-2.5 w-0.5 -translate-x-1/2 rounded-sm bg-faint-mark ring-1 ring-panel" style={{ left: pct(prior) }} />}
     </span>
   );
 }

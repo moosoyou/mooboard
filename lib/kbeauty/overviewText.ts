@@ -1,6 +1,6 @@
-import { WORLD_ONLY, andList, mixCell, nowcastCell, stop } from "./companiesView";
-import type { CompaniesPayload, CompanyEntry } from "./companyFold";
-import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
+import { andList, mixCell, nowcastCellOf, stop } from "./companiesView";
+import { isCompared, type CompaniesPayload, type CompanyEntry } from "./companyFold";
+import { QUARTER_METHOD_FROM, QUARTER_METHOD_MONTH, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type ShelfHistory, type TurnoverLabel } from "./history";
 import { COMPARISON, PAIR, turnoverSentence, turnoverText } from "./historyText";
@@ -39,8 +39,8 @@ import { kstStamp, type TradeStatus } from "./trade";
 import { BLOCK_SLOTS_KEY, contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
-import { addMonths, dayMonthLabel, monthLabel, quarterKey, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
-import { theName } from "./tradeRegions";
+import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
+import { WORLD, regionsOn, theName, type SeriesKey } from "./tradeRegions";
 import { nowcastMarks, quarterBeforeLetters } from "./companyEntries";
 
 /**
@@ -154,7 +154,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them and the untitled-slot means differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
@@ -297,8 +297,8 @@ export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs 
 
 /**
  * The Companies tile's sentence: of the companies compared with their markets,
- * how many had compared revenue growth above and below market growth at their
- * mix (split at 0.0pp as printed). Only the companies compared — which are
+ * how many had compared revenue growth above and below their market's growth
+ * (at its mix, or its one comparator; split at 0.0pp as printed). Only the companies compared — which are
  * not, and why, is stated in the Reference. Null when none is compared.
  */
 export function companiesText(r: CompaniesRead): ReadsAs | null {
@@ -307,7 +307,7 @@ export function companiesText(r: CompaniesRead): ReadsAs | null {
   // Split by the sign of outgrowth only, so the wording must not say "grew": a name whose revenue fell less than
   // its market is "above".
   const text =
-    `Of the ${cmp.length} companies compared with their markets, ${r.faster.length} had compared revenue growth above market growth at their mix, ${r.slower.length} below` +
+    `Of the ${cmp.length} companies compared with their markets, ${r.faster.length} had compared revenue growth above their market's growth, ${r.slower.length} below` +
     (r.level.length ? `, ${r.level.length} level to one decimal` : "") +
     ".";
   const periods = new Map<string, string[]>();
@@ -511,23 +511,39 @@ export function filingLine(e: CompanyEntry): string {
   if (f.total.krw.growth != null) parts.push(`total revenue KRW ${formatPct(f.total.krw.growth)}`);
   const c = mixCell(e);
   if (c.state === "ok") {
-    parts.push(c.weights === WORLD_ONLY ? `${WORLD_ONLY} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
+    // One compared line has no mix: its comparator names the figure ("World cosmetics exports +26.8%").
+    parts.push(c.oneLine ? `${c.weights} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
     parts.push(`outgrowth ${formatPp(c.outgrowthPp)}`);
   }
   return stop(`${f.name} filed ${f.current.label}${parts.length ? `: ${parts.join("; ")}` : ""}`);
 }
 
+/** World, Rest of world and the destinations on the board on QUARTER_METHOD_FROM. */
+const METHOD_DAY_SERIES = new Set<SeriesKey>([WORLD, "ROW", ...regionsOn(QUARTER_METHOD_FROM).map((r) => r.key)]);
+
+/**
+ * Whether a name's quarter reads only destinations that were on the board on
+ * QUARTER_METHOD_FROM — on the filed comparison's lines (the old rule's) and
+ * the quarter's own. A line that names one added later (Australia, from 16 Oct
+ * 2026) is not the comparator any reader saw under the old rule.
+ */
+const readsMethodDaySeries = (e: CompanyEntry) =>
+  e.record.lines.filter(isCompared).every((l) => l.regions.every((k) => METHOD_DAY_SERIES.has(k))) &&
+  (e.nowcast?.lines ?? []).every((l) => l.regions.every((r) => METHOD_DAY_SERIES.has(r.key)));
+
 /**
  * The one-time line for the quarter-not-yet-filed method change: the rename
- * and the rule, dated. While the board month is still in the quarter it was in
- * when the change shipped (QUARTER_METHOD_QUARTER), the line also gives that
+ * and the rule, dated. While the board month is still the one it was when the
+ * change shipped (QUARTER_METHOD_MONTH, Aug 2026), the line also gives its
  * quarter's figures under the old rule and the new, under that quarter's own
  * heading — only for the names whose cell reads THAT quarter (a name whose
  * card has moved past it reads a later quarter, and is left out), only where
  * the printed figure moved, and "now shown" only for a name the old rule had
- * no reading for in that quarter. Once the board month has left that quarter,
- * or no name has a reading in it, the sentence alone: an old-rule figure for
- * another quarter is one the board never showed.
+ * no reading for in that quarter. The sentence alone once the board month has
+ * moved on (the old rule never read a later month on the board), when no name
+ * has a reading in that quarter, or when any of those names reads a
+ * destination added after the change (`readsMethodDaySeries`): an old-rule
+ * figure the board never showed is never printed.
  */
 export function quarterMethodLine(c: CompaniesPayload): string {
   const q = QUARTER_METHOD_QUARTER;
@@ -535,10 +551,10 @@ export function quarterMethodLine(c: CompaniesPayload): string {
   const moved: string[] = [];
   const shown: string[] = [];
   let when: string | null = null;
-  if (board && quarterKey(board) === q) {
-    for (const e of c.companies) {
-      if (e.nowcast?.quarter !== q) continue;
-      const now = nowcastCell(e.nowcast);
+  const read = board === QUARTER_METHOD_MONTH ? c.companies.filter((e) => e.nowcast?.quarter === q && nowcastCellOf(e)) : [];
+  if (board && read.every(readsMethodDaySeries)) {
+    for (const e of read) {
+      const now = nowcastCellOf(e);
       if (!now) continue;
       // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
       when ??= now.period;

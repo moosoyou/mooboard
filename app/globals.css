@@ -30,9 +30,12 @@
   --text: #f4f4f2;
   --text-dim: #a3a3a3;
   --text-faint: #5c5c5c;
+  --faint-mark: #5c5c5c;
   --up: #3fce8f;
+  --up-mark: #3fce8f;
   --up-bg: rgba(63, 206, 143, 0.14);
   --down: #f0555f;
+  --down-mark: #f0555f;
   --down-bg: rgba(240, 85, 95, 0.14);
   --accent: #c9c9c9;
   --accent-2: #d4d4d4;
@@ -57,9 +60,12 @@
   --text: #211513;
   --text-dim: #705b54;
   --text-faint: #a58e84;
+  --faint-mark: #a58e84;
   --up: #0f9d6b;
+  --up-mark: #0f9d6b;
   --up-bg: rgba(15, 157, 107, 0.12);
   --down: #d6402f;
+  --down-mark: #d6402f;
   --down-bg: rgba(214, 64, 47, 0.12);
   --accent: #b76b59;
   --accent-2: #c58a4e;
@@ -77,6 +83,58 @@
   --caution-tint: rgba(192, 132, 0, 0.12);
 }
 
+/* THE K-BEAUTY BOARD'S TEXT SHADES — scoped to its root and its Reference
+ * drawer (`data-board="kbeauty"`, both), so no other board changes.
+ *
+ * Measured on the board's own panels (WCAG 2.x): light-mode --up #0f9d6b read
+ * 3.35:1 on #fffaf7 and --down #d6402f 4.37:1 — under the 4.5:1 the header
+ * above promises a text shade — and --text-faint, which carries Limit lines,
+ * axis labels and sub-headers, 2.98:1 light and 2.93:1 dark. Here up and down
+ * get darker TEXT shades in light mode, as tradable and caution already have;
+ * their marks (bars, dots, arrows, strips) keep the shades above through
+ * `-mark`. Faint TEXT is lifted in both themes and stays a step below
+ * --text-dim; in light mode it also clears 4.5:1 on --bg and on the panel-2
+ * tints the board lays under text (an open driver card at 20%, a lede strip
+ * at 40%). On a full --panel-2 (a selected row, a sticky header, a
+ * highlighted brand chip) and on a chip's own tint, text reads in dim.
+ *
+ *                     --panel  --panel-2  --bg   panel-2/20  panel-2/40
+ *   light up    #08704c  5.91    4.92     5.48      5.71        5.49
+ *   light down  #b5321f  5.89    4.91     5.47      5.70        5.47
+ *   light faint #806a62  4.88    4.07     4.53      4.72        4.53
+ *   dark faint  #808080  4.95    4.58     5.32      4.89        4.82
+ *
+ * FAINT MARKS ARE NOT FAINT TEXT. Lifted for text, light faint sits 5.3 from
+ * --text-dim (OKLab ΔE ×100) where the global shade sat 17.5, so marks drawn
+ * in both — a ShareBar and its prior tick, Rank arrows' "where it was" ring
+ * beside the "now" bar — would merge. Strokes, fills and swatches in faint take --faint-mark: near
+ * the global faint, nudged to clear 3:1 on the panel, ≥ 15 from dim.
+ *   light #a08980  3.17:1 on --panel, ΔE 15.8 from dim (any CVD alike: both grey)
+ *   dark  #606060  3.11:1 on --panel, ΔE 22.6 from dim
+ *
+ * THE TRADE-OFF, measured (OKLab ΔE ×100; Machado 2009 CVD at full severity).
+ * The darker light up/down text keeps 25.3 apart under normal vision, but for
+ * a deuteranope up sits 1.1 from dim (was 12.4) and 8.9 from down; for a
+ * protanope down sits 2.4 from caution (was 5.3) and up 4.4 from dim — too
+ * close for colour alone to separate them for those readers. What does: an up
+ * or down figure is printed with its sign (+/−) or beside a word (new,
+ * climbing, falling, dropped), and caution is always words. The marks, where
+ * colour alone carries meaning, keep the measured global shades. Text shades
+ * that keep ≥ 15 apart for every reader are still to be chosen.
+ *
+ * Pinned by lib/kbeauty/__tests__/signal.test.ts. */
+[data-board="kbeauty"] {
+  --text-faint: #808080;
+  --faint-mark: #606060;
+}
+
+[data-theme="light"] [data-board="kbeauty"] {
+  --up: #08704c;
+  --down: #b5321f;
+  --text-faint: #806a62;
+  --faint-mark: #a08980;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-panel: var(--panel);
@@ -86,8 +144,11 @@
   --color-text: var(--text);
   --color-text-dim: var(--text-dim);
   --color-text-faint: var(--text-faint);
+  --color-faint-mark: var(--faint-mark);
   --color-up: var(--up);
+  --color-up-mark: var(--up-mark);
   --color-down: var(--down);
+  --color-down-mark: var(--down-mark);
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
   --color-accent-3: var(--accent-3);

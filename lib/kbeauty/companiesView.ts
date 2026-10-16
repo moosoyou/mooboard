@@ -237,8 +237,10 @@ export interface MixCell {
   /** Market growth at mix, fractional. */
   marketGrowth: number | null;
   outgrowthPp: number | null;
-  /** "at H1 2025 mix"; "World cosmetics exports" for a one-line World comparison (`WORLD_ONLY`), which has no mix. */
+  /** "at H1 2025 mix"; for ONE compared line, which has no mix, its comparator (`oneLineMarket`): "World cosmetics exports". */
   weights: string | null;
+  /** One compared line: `weights` names the comparator, and no mix is claimed anywhere. */
+  oneLine: boolean;
   /** Tooltip: the current-weight note, when it applies. */
   title: string;
 }
@@ -272,8 +274,12 @@ export interface NowcastCell {
   head: string;
   count: string;
   value: number;
-  /** "weights 2Q25"; "World cosmetics exports" for a one-line World comparison, which has no mix. */
+  /** "weights 2Q25"; for ONE line, which has no mix, its comparator (`oneLineMarket`): "World cosmetics exports". */
   weights: string;
+  /** What the figure is: "its markets", or for one line its comparator — "World cosmetics exports +38.9%". */
+  market: string;
+  /** One line: `weights` already names the comparator, so a line leading with `market` does not repeat it. */
+  oneLine: boolean;
   /** The quarter reads other lines than the filed comparison (the register on each window): the cell carries an ⓘ, and its tooltip names the lines. */
   linesDiffer: boolean;
   /**
@@ -283,7 +289,7 @@ export interface NowcastCell {
   covers: string | null;
   /** The card's lead below lg: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)". */
   lead: string;
-  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ). */
+  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ); for one line "…: World cosmetics exports +38.9%". */
   line: string;
   /** Tooltip: the lines covered, their weights and each one's market, then the fold's note. */
   title: string;
@@ -336,14 +342,19 @@ export function comparedGrowthLabel(e: CompanyEntry): string {
 }
 
 /**
- * A comparison on ONE line against Korea's total cosmetics exports to the
- * World — the single-line ODMs (Cosmax, Kolmar Korea, C&C, Genic) — has no
- * mix to name: its market figure is World cosmetics exports, and the cells
- * say so instead of "at H1 2025 mix". Cosmecca, with two lines, keeps its mix.
+ * A comparison on ONE line has no mix to name, whatever it is set against:
+ * its market figure is that line's comparator, and the cells name it instead
+ * of "at H1 2025 mix" or "weights 2Q25". Against Korea's total cosmetics
+ * exports to the World — the single-line ODMs (Cosmax, Kolmar Korea, C&C,
+ * Genic) — it is WORLD_ONLY; any other single line reads "exports to China".
+ * Cosmecca, with two lines, keeps its mix. The wording keys on the NUMBER of
+ * lines everywhere (`oneLineMarket`); WORLD_ONLY only names the comparator.
  */
 export const WORLD_ONLY = "World cosmetics exports";
-export function worldOnly(lines: { regions: { key: string }[] }[]): boolean {
-  return lines.length === 1 && lines[0].regions.length === 1 && lines[0].regions[0].key === WORLD;
+export function oneLineMarket(lines: readonly { regions: readonly { key: string; label: string }[] }[]): string | null {
+  if (lines.length !== 1) return null;
+  const r = lines[0].regions;
+  return r.length === 1 && r[0].key === WORLD ? WORLD_ONLY : `exports to ${regionsPhrase([...r])}`;
 }
 
 /** Market growth at mix and outgrowth — only when every term is complete; otherwise a blank cell. */
@@ -351,10 +362,10 @@ export function mixCell(e: CompanyEntry): MixCell {
   const f = e.fold;
   const m = f.mix;
   if (!m || !m.comparedLines || m.marketGrowth == null || m.outgrowthPp == null) {
-    return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" };
+    return { state: "none", marketGrowth: null, outgrowthPp: null, weights: null, oneLine: false, title: "" };
   }
-  const weights = worldOnly(f.lines.filter((l) => l.compared)) ? WORLD_ONLY : `at ${f.prior.label} mix`;
-  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights, title: m.currentWeights.note ?? "" };
+  const one = oneLineMarket(f.lines.filter((l) => l.compared));
+  return { state: "ok", marketGrowth: m.marketGrowth, outgrowthPp: m.outgrowthPp, weights: one ?? `at ${f.prior.label} mix`, oneLine: one != null, title: m.currentWeights.note ?? "" };
 }
 
 /**
@@ -368,8 +379,14 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
   const so = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1], n.label);
   const head = `${n.label} · ${so.range}`;
   const period = `${head} (${so.of})`;
-  const weights = worldOnly(n.lines) ? WORLD_ONLY : `weights ${n.base}`;
-  const covered = n.lines.map((l) => `${shortLineLabel(l.label)} ${Math.round(l.weight * 100)}% (${formatPct(l.market.growth)})`).join(" · ");
+  const oneMarket = oneLineMarket(n.lines);
+  const weights = oneMarket ?? `weights ${n.base}`;
+  const market = oneMarket ?? "its markets";
+  // A weight is a share of THESE lines' base revenue, never of total revenue: "China 68% of H1 2025" sat on the
+  // card beside the line table's "China 10%" (of total revenue) for the same line. One line needs no weight.
+  const one = oneMarket != null;
+  const covered = n.lines.map((l) => `${shortLineLabel(l.label)}${one ? "" : ` ${Math.round(l.weight * 100)}%`} (${formatPct(l.market.growth)})`).join(" · ");
+  const coveredHead = one ? "Line covered" : `Lines covered, each weighted by its share of these lines' ${n.base} revenue`;
   const differ = n.linesDiffer
     ? " These are not the filed comparison's lines: a declared acquisition, disposal or exit touches one comparison's window and not the other (the 10-year register)."
     : "";
@@ -381,11 +398,13 @@ export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
     count: so.of,
     value: n.marketGrowth,
     weights,
+    market,
+    oneLine: one,
     linesDiffer: n.linesDiffer,
     covers,
     lead,
-    line: `${lead}: its markets ${formatPct(n.marketGrowth)} · ${weights}${covers ? ` · ${covers}` : ""}`,
-    title: `Lines covered, by ${n.weightsLabel}: ${covered}.${differ}\n${n.note}`,
+    line: `${lead}: ${market} ${formatPct(n.marketGrowth)}${one ? "" : ` · ${weights}`}${covers ? ` · ${covers}` : ""}`,
+    title: `${coveredHead}: ${covered}.${differ}\n${n.note}`,
   };
 }
 
@@ -416,8 +435,20 @@ export function tabHasCaution(companies: CompanyEntry[]): boolean {
   return companies.some((e) => rowCautions(e).length > 0 || e.fold.lines.some((l) => l.mapping === "composite") || !!e.stock.spark?.startNote?.caution);
 }
 
+/**
+ * The quarter not yet filed as a company's row and card show it: only beside
+ * a filed comparison that compares a line. LG H&H's compares none while LG
+ * Pra.L sits in its window, and its quarter — read on two other lines, a small
+ * share of revenue — stood beside that blank comparison under a header naming
+ * the filed comparison's weighting: a weak comparison, left out rather than
+ * caveated (the Reference says so). iFamily SC has none for want of a split.
+ */
+export function nowcastCellOf(e: CompanyEntry): NowcastCell | null {
+  return (e.fold.mix?.comparedLines ?? 0) > 0 ? nowcastCell(e.nowcast) : null;
+}
+
 export function rowModel(e: CompanyEntry): RowModel {
-  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCell(e.nowcast), cautions: rowCautions(e) };
+  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCellOf(e), cautions: rowCautions(e) };
 }
 
 /** The excess for one period id, or null. */
@@ -495,7 +526,9 @@ export function odmNote(f: CompanyFold): string {
 }
 
 /** The identity, as the tab header states it. */
-export const COMPANIES_IDENTITY = "Compared revenue growth = market growth at its mix + outgrowth";
+// Above every row, the four one-comparator ODM rows included: they have no mix, so the identity names none (the
+// lede says what market growth is for each kind of row).
+export const COMPANIES_IDENTITY = "Compared revenue growth = market growth + outgrowth";
 
 /** One sentence of method for the tab header. */
 export const COMPANIES_LEDE =
@@ -705,8 +738,13 @@ export function customerLine(c: CustomerConcentration): ConcentrationLine | null
  * (`fold.mix.coverage.prior`, of reported revenue): on the bar's gross basis it
  * read "H1 2025 55%" beside Cosmax's "Covers 65% of H1 2025 revenue" — two
  * H1 2025 compared shares on one card. Where the line's own shares are before
- * eliminations, the bracket says its basis in the identity's own words
- * ("65% of H1 2025 revenue"), so the two bases are never read as one.
+ * eliminations, the bracket gives BOTH periods on the identity's basis, in its
+ * own words, and names that basis on its face ("after eliminations: 64% of H1
+ * 2026 revenue, 65% of H1 2025"): Cosmax's "compared 56% (65% of H1 2025
+ * revenue)" set a before-eliminations share beside an after-eliminations one,
+ * so coverage seemed to fall 9pp when it fell 1pp — and Kolmar Korea's line
+ * table read 44% → 49% beside it. With the basis only in the tooltip, two
+ * H1 2026 compared shares (56%, 64%) stood side by side unexplained.
  */
 export function regionLine(d: CompanyDriver, fold: CompanyFold | null): ConcentrationLine | null {
   if (d.regionalSplit === "not_disclosed") return null;
@@ -725,8 +763,10 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
   const proxy = shareOf((l) => l.mapping === "proxy");
   // Only with a line compared: "compared 0%" beside a company with none this period says nothing the card does not.
   const mix = fold?.mix && fold.mix.comparedLines > 0 ? fold.mix : null;
+  const oneLine = fold != null && oneLineMarket(fold.lines.filter((l) => l.compared)) != null;
   const compared = mix ? (elim.length ? mixBar(fold!, "current").comparedShare : mix.coverage.current) : null;
-  // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads.
+  // The identity's coverage, whatever the line's own basis: the bracket must read what "Covers x%" reads —
+  // and, beside a before-eliminations share, the current period's on that basis too, so both periods compare.
   const comparedPrior = mix ? mix.coverage.prior : null;
   const pct0 = (x: number) => `${Math.round(x * 100)}%`;
   const head = d.kind === "odm" ? "Largest disclosed line" : "Largest region line";
@@ -739,7 +779,11 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
     ...(compared != null
       ? [
           `compared ${pct0(compared)}${
-            comparedPrior == null ? "" : elim.length ? ` (${pct0(comparedPrior)} of ${d.prior.label} revenue)` : ` (${d.prior.label} ${pct0(comparedPrior)})`
+            comparedPrior == null
+              ? ""
+              : elim.length
+                ? ` (after eliminations: ${pct0(mix!.coverage.current)} of ${d.current.label} revenue, ${pct0(comparedPrior)} of ${d.prior.label})`
+                : ` (${d.prior.label} ${pct0(comparedPrior)})`
           }`,
         ]
       : []),
@@ -758,11 +802,17 @@ export function regionLine(d: CompanyDriver, fold: CompanyFold | null): Concentr
       : []),
     "Export-linked: overseas lines Korean exports can feed, as the revenue table declares them — mapped to an export region or exported with no comparator.",
     ...(hasProxy
-      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
+      ? ["Compared via a proxy: lines whose export destinations are not disclosed (an ODM sells mostly to brand owners, who do any exporting; or its own export share is not given), compared with a stand-in series; not counted as export-linked."]
       : []),
+    // One compared line has no mix and so no weights (Cosmax, Kolmar Korea, C&C, Genic): the bracket is only the
+    // identity's "Covers". The wording keys on the number of lines, as the cells do (oneLineMarket).
     elim.length
-      ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.prior.label} revenue after eliminations, the period and basis the comparison weights by (the identity's "Covers").`
-      : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
+      ? oneLine
+        ? `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis of the identity's "Covers" (its ${d.prior.label} share).`
+        : `Compared: lines in the market comparison, ${d.current.label}, before eliminations as the bar draws them; in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations, the basis the comparison weights by (the identity's "Covers" is the ${d.prior.label} share).`
+      : oneLine
+        ? `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period of the identity's "Covers".`
+        : `Compared: lines in the market comparison, ${d.current.label}; in brackets ${d.prior.label}, the period the comparison weights by (the identity's "Covers").`,
   ];
   return {
     text: parts.join(" · "),

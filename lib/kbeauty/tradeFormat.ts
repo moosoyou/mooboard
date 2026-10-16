@@ -58,6 +58,13 @@ export function formatPct(p: number | null | undefined, digits = 1): string {
   return `${x > 0 ? "+" : "−"}${s}%`;
 }
 
+/** A change already in percent (a quote's changePct: 1.23 is +1.23%): "+1.23%" · "−0.45%" · "0.00%", with formatPct's true minus. */
+export function formatPctUnits(pct: number, digits = 2): string {
+  const s = Math.abs(pct).toFixed(digits);
+  if (Number(s) === 0) return `${(0).toFixed(digits)}%`;
+  return `${pct > 0 ? "+" : "−"}${s}%`;
+}
+
 /** Percentage-point change: "+1.4pp" · "−0.8pp". */
 export function formatPp(pp: number | null | undefined, digits = 1): string {
   if (pp == null || !Number.isFinite(pp)) return "—";

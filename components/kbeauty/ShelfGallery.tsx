@@ -178,7 +178,8 @@ export function ShelfGallery({
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            <span className="num text-data text-text-faint">{all.length}</span>
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
+            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>{all.length}</span>
           </button>
           {roster.map((r) => {
             const { ticker } = exposureOf(r.res);
@@ -324,7 +325,7 @@ export function ShelfGallery({
                     {group.market}
                     {ownDates(group.market) && <span className="num font-normal normal-case tracking-normal"> · {ownDates(group.market)!.full}</span>}
                   </span>
-                  <span className="num text-label text-text-faint">
+                  <span className="num text-label text-text-dim">
                     {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
                   </span>
                 </h3>
@@ -389,7 +390,7 @@ export function ShelfGallery({
                             className="h-10 w-10 shrink-0 rounded bg-white object-contain p-0.5 max-[359px]:hidden sm:h-14 sm:w-14"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-faint max-[359px]:hidden sm:h-14 sm:w-14">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-panel-2 text-meta text-text-dim max-[359px]:hidden sm:h-14 sm:w-14">
                             no image
                           </span>
                         )}

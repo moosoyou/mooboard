@@ -140,10 +140,10 @@ describe("Release 2 sections — hues", () => {
       ["neutral", "text-text-faint"],
       ["tradable", "fill-tradable-mark"],
       ["caution", "fill-caution-mark"],
-      ["up", "fill-up"],
-      ["down", "fill-down"],
-      ["flat", "fill-text-faint"],
-      ["neutral", "fill-text-faint"],
+      ["up", "fill-up-mark"],
+      ["down", "fill-down-mark"],
+      ["flat", "fill-faint-mark"],
+      ["neutral", "fill-faint-mark"],
     ]) {
       expect(s, `${tone} → ${cls}`).toMatch(new RegExp(`\\b${tone}: "${cls}"`));
     }

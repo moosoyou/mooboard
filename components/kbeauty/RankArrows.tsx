@@ -201,7 +201,8 @@ export function RankArrows({
             className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            <span className="num text-data text-text-faint">
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
+            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
               {moves.filter((m) => m.kind !== "flat").length}
             </span>
           </button>
@@ -292,7 +293,7 @@ export function RankArrows({
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
             <span className="flex items-center gap-1">
-              <span aria-hidden className="inline-block size-1.5 rounded-full border border-text-faint bg-bg" />
+              <span aria-hidden className="inline-block size-1.5 rounded-full border border-faint-mark bg-bg" />
               where it was
             </span>
             <span className="flex items-center gap-1">
@@ -424,12 +425,12 @@ function ArrowTrack({ move, className = "" }: { move: Move; className?: string }
   const pct = (r: number) => ((r - 0.5) / DEPTH) * 100;
   const color =
     move.kind === "up"
-      ? "var(--up)"
+      ? "var(--up-mark)"
       : move.kind === "down" || move.kind === "exit"
-        ? "var(--down)"
+        ? "var(--down-mark)"
         : move.kind === "new"
-          ? "var(--up)"
-          : "var(--text-faint)";
+          ? "var(--up-mark)"
+          : "var(--faint-mark)";
 
   const label =
     move.kind === "new"

@@ -2,17 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA } from "../aboutData";
-import { nowcastCell, rowModel } from "../companiesView";
+import { nowcastCell, nowcastCellOf, rowModel } from "../companiesView";
 import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
 import { COMPANY_DRIVERS_ARCHIVE, recordOnBoard } from "../companyDriversArchive";
-import { COMPANIES_METHOD, buildCompaniesPayload, marketContext, quarterAfter, spanKey, type CompaniesPayload, type CompanyEntry } from "../companyFold";
+import { COMPANIES_METHOD, buildCompaniesPayload, marketContext, quarterAfter, recordOnRegions, spanKey, type CompaniesPayload, type CompanyEntry } from "../companyFold";
 import type { CompanyDriver } from "../companyDrivers";
-import { QUARTER_METHOD_FROM, QUARTER_METHOD_QUARTER } from "../companyRules";
+import { QUARTER_METHOD_FROM, QUARTER_METHOD_MONTH, QUARTER_METHOD_QUARTER } from "../companyRules";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { companiesRead, snapshotOf } from "../overview";
 import { companiesChangeLines, companiesText, filingLine, quarterMethodLine } from "../overviewText";
 import type { FxAverage } from "../fx";
 import { formatPct } from "../tradeFormat";
+import { regionsOn, type Region } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
 import { fxAt, syntheticCells } from "./companyFixtures";
 import LIVE from "./data/customs-jul-aug-2026.json";
@@ -25,7 +26,9 @@ import LIVE from "./data/customs-jul-aug-2026.json";
  * 2026-10-06 (Jul–Aug 2025 and Jul–Aug 2026, every partner and line: the
  * board month is Aug 2026), Australia from the same view as read 2026-10-15
  * (a destination of its own from the day that change deployed), so the
- * before/after figures stated to the user are the ones the code produces.
+ * before/after figures stated to the user are the ones the code produces —
+ * read on the destinations of the day the method changed (`THEN`: Australia
+ * inside Rest of world) and on today's.
  */
 
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
@@ -44,14 +47,14 @@ function liveCells(): TradeCell[] {
   return out;
 }
 
-function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = COMPANY_DRIVERS): CompaniesPayload {
+function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = COMPANY_DRIVERS, regions?: Region[]): CompaniesPayload {
   const fx = new Map(FX);
   for (const d of drivers) for (const sp of [d.current, d.prior]) if (!fx.has(spanKey(sp))) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
     drivers,
     exports: cells
-      ? { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false }
+      ? { ctx: marketContext(cells, { regions }), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false }
       : { ctx: null, source: "unavailable", banner: null, state: "failed", message: "store down", behind: true, readFailed: true, unavailable: "store down" },
     fx,
     prices: { result: null, failed: [] },
@@ -60,6 +63,13 @@ function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = COMPANY
 }
 
 const LIVE_PAYLOAD = payloadOn(liveCells());
+/** The same read on the destinations of the day the method changed (7 Oct): Australia inside Rest of world, as every reader then saw it. */
+const THEN = regionsOn(QUARTER_METHOD_FROM);
+const THEN_PAYLOAD = payloadOn(
+  liveCells(),
+  COMPANY_DRIVERS.map((d) => recordOnRegions(d, THEN)),
+  THEN,
+);
 const SYNTH_PAYLOAD = payloadOn(
   syntheticCells("2025-01", "2026-08", { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } }),
 );
@@ -69,16 +79,7 @@ const METHOD_LEAD =
   "Method (from 7 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix";
 
 describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => {
-  /** [before, after] as printed; null where there was, or is, no cell. */
-  /**
-   * One of these moved when Australia became a destination of its own: the
-   * line that names it among its countries took it into its comparator —
-   * Amorepacific's Other Asia / Japan & APAC (before +26.3% → +28.0%, after
-   * +23.8% → +25.4%). APR, d'Alba and VT, whose "other" lines sum Rest of
-   * world, took Australia beside it, so their sums — and these figures — are
-   * the ones the user was given. Manyo's Other (Europe including Russia; no
-   * filing places Australia there) keeps its comparator, and its figures.
-   */
+  /** [before, after] as printed on the day the method changed; null where there was, or is, no cell. */
   const PINNED: Record<string, [string | null, string | null]> = {
     apr: ["+75.2%", "+54.0%"],
     "dalba-global": ["+52.5%", "+41.5%"],
@@ -87,7 +88,7 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     "ifamily-sc": [null, null],
     manyo: ["+40.3%", "+43.4%"],
     silicon2: ["+85.8%", "+75.6%"],
-    amorepacific: ["+28.0%", "+25.4%"],
+    amorepacific: ["+26.3%", "+23.8%"],
     "lg-hnh": [null, "+12.3%"],
     cosmax: ["+44.3%", "+44.3%"],
     "kolmar-korea": ["+44.3%", "+44.3%"],
@@ -104,14 +105,16 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     }
   });
 
-  it("moves each company's cell from the latest disclosed mix to the filed comparison's base mix — every cell kept, LG H&H gains one", () => {
-    const got = Object.fromEntries(
-      LIVE_PAYLOAD.companies.map((e) => {
+  const printed = (p: CompaniesPayload) =>
+    Object.fromEntries(
+      p.companies.map((e) => {
         const now = nowcastCell(e.nowcast);
         return [e.companyId, [e.quarterBefore ? formatPct(e.quarterBefore.marketGrowth) : null, now ? formatPct(now.value) : null]];
       }),
     );
-    expect(got).toEqual(PINNED);
+
+  it("moves each company's cell from the latest disclosed mix to the filed comparison's base mix — every cell kept, LG H&H gains one", () => {
+    expect(printed(THEN_PAYLOAD)).toEqual(PINNED);
     // To four decimals of a percent, the figures the user was given.
     const g = (id: string) => [by(LIVE_PAYLOAD, id).quarterBefore?.marketGrowth ?? null, by(LIVE_PAYLOAD, id).nowcast!.marketGrowth];
     expect(g("apr")[0]).toBeCloseTo(0.752063, 6);
@@ -120,6 +123,20 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect(g("vt")[1]).toBeCloseTo(0.485725, 6);
     expect(g("silicon2")[1]).toBeCloseTo(0.755587, 6);
     expect(g("lg-hnh")[1]).toBeCloseTo(0.122688, 6);
+  });
+
+  /**
+   * One name's comparator moved when Australia became a destination of its
+   * own (16 Oct): the line that names it among its countries took it in —
+   * Amorepacific's Other Asia / Japan & APAC, +23.8% → +25.4% on the new rule
+   * (+26.3% → +28.0% on the old one, which no reader saw with Australia in).
+   * APR, d'Alba and VT, whose "other" lines sum Rest of world, took Australia
+   * beside it, so their sums — and figures — are unchanged; Manyo's Other
+   * (Europe including Russia; no filing places Australia there) keeps its
+   * comparator, and its figures.
+   */
+  it("on today's destinations: only Amorepacific's figures move", () => {
+    expect(printed(LIVE_PAYLOAD)).toEqual({ ...PINNED, amorepacific: ["+28.0%", "+25.4%"] });
   });
 
   it("is the base mix in the categories too: d'Alba's +42.4% weighed its categories by the latest split; at the H1 2025 split it is +41.5%", () => {
@@ -132,15 +149,25 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect(skin.weight).toBeCloseTo(decl.find((x) => x.id === "skincare_sun")!.weight!.prior / base, 12);
   });
 
-  it("states the change once — the rename too — with those numbers", () => {
-    expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(
+  it("states the change once — the rename too — with the numbers of the day it shipped", () => {
+    expect(QUARTER_METHOD_MONTH).toBe("2026-08");
+    expect(quarterMethodLine(THEN_PAYLOAD)).toBe(
       `${METHOD_LEAD} — ` +
         "3Q26 · Jul–Aug 2026 (2 of 3 months): APR Corp +75.2% → +54.0%, d'Alba Global +52.5% → +41.5%, VT Co. +56.2% → +48.6%, CLIO Cosmetics +13.3% → +12.5%, Manyo Factory +40.3% → +43.4%, " +
-        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +28.0% → +25.4% and Cosmecca Korea +44.6% → +44.9%; now shown: LG H&H +12.3%.",
+        // LG H&H's +12.3% is not on the board — its filed comparison compares no line — so it is never "now shown".
+        "Silicon2 +85.8% → +75.6%, Amorepacific Corp +26.3% → +23.8% and Cosmecca Korea +44.6% → +44.9%.",
     );
+    const before = { ...snapshotOf({ companies: THEN_PAYLOAD }).companies! };
+    delete before.method;
+    expect(companiesChangeLines(THEN_PAYLOAD, { companies: before }).map((l) => l.text)).toEqual([quarterMethodLine(THEN_PAYLOAD)]);
+  });
+
+  it("states the method alone once a compared line reads a destination added after it — never Amorepacific's +28.0%, which no reader saw", () => {
+    // The same Jul–Aug read on today's destinations: Amorepacific's Japan & APAC has taken Australia in.
+    expect(quarterMethodLine(LIVE_PAYLOAD)).toBe(`${METHOD_LEAD}.`);
     const before = { ...snapshotOf({ companies: LIVE_PAYLOAD }).companies! };
     delete before.method;
-    expect(companiesChangeLines(LIVE_PAYLOAD, { companies: before }).map((l) => l.text)).toEqual([quarterMethodLine(LIVE_PAYLOAD)]);
+    expect(companiesChangeLines(LIVE_PAYLOAD, { companies: before }).map((l) => l.text)).toEqual([`${METHOD_LEAD}.`]);
   });
 
   it("prints APR's cell as the plan's mockup does", () => {
@@ -148,6 +175,25 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect([c.period, formatPct(c.value), c.weights]).toEqual(["3Q26 · Jul–Aug 2026 (2 of 3 months)", "+54.0%", "weights 2Q25"]);
     expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25");
     expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.weights).toBe("World cosmetics exports");
+    // One line leads with its comparator, as the table names it, and does not repeat it.
+    expect(nowcastCell(by(LIVE_PAYLOAD, "cosmax").nowcast)!.line).toMatch(/^3Q26 not yet filed · Jul–Aug 2026 \(2 of 3 months\): World cosmetics exports [+−]\d+\.\d%$/);
+  });
+
+  it("keys the one-line wording on the NUMBER of lines: a single line that is not the World names its comparator and claims no mix", () => {
+    // No company compares one non-World line today; a filed comparison or quarter could leave one with a single regional line.
+    const drivers = COMPANY_DRIVERS.map((d) =>
+      d.companyId !== "cosmax" ? d : { ...d, lines: d.lines.map((l) => (l.id === "parent" ? { ...l, regions: ["CN" as const], mapping: "direct" as const } : l)) },
+    );
+    const e = by(payloadOn(liveCells(), drivers), "cosmax");
+    expect(e.fold.mix!.comparedLines).toBe(1);
+    const c = nowcastCell(e.nowcast)!;
+    expect([c.weights, c.market, c.oneLine]).toEqual(["exports to China", "exports to China", true]);
+    expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): exports to China ${formatPct(c.value)}`);
+    expect(c.title).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
+    expect(e.nowcast!.note).toBe(
+      "3Q26, Jul–Aug 2026 (2 of 3 months): exports to China against Jul–Aug 2025, the filed comparison's own comparator. A market reading, not a revenue estimate.",
+    );
+    // The H1 cells are not in this Jul–Aug bank; the filed comparison's cells are pinned in companiesView.test.
   });
 });
 
@@ -176,15 +222,26 @@ describe("the one-time method line once the cards and the board month move on", 
     expect(quarterMethodLine(through("2026-10", COMPANY_DRIVERS))).toBe(`${METHOD_LEAD}.`);
   });
 
-  it("board month Sep 2026, APR on 3Q26: only the names read on 3Q26, under its heading — APR's cell has moved on, and is never 'now shown'", () => {
-    const p = through("2026-09");
+  it("board month Aug 2026, APR on 3Q26: only the names read on 3Q26, under its heading — APR's cell has moved on, and is never 'now shown'", () => {
+    // On the destinations of the day the method changed, as the board then read them.
+    const p = payloadOn(
+      syntheticCells("2025-01", "2026-08", GROWTH),
+      APR_ON_3Q.map((d) => recordOnRegions(d, THEN)),
+      THEN,
+    );
     expect(by(p, "apr").nowcast!.quarter).toBe("2026-Q4");
     const line = quarterMethodLine(p);
-    expect(line.startsWith(`${METHOD_LEAD} — 3Q26 · Jul–Sep 2026 (all 3 months): `), line).toBe(true);
+    expect(line.startsWith(`${METHOD_LEAD} — 3Q26 · Jul–Aug 2026 (2 of 3 months): `), line).toBe(true);
     expect(line).not.toContain("APR");
     expect(line).toMatch(/d'Alba Global [+−]\d+\.\d% → [+−]\d+\.\d%/);
-    // LG H&H had no reading under the old rule for 3Q26: the one name newly shown.
-    expect(line).toMatch(/; now shown: LG H&H [+−]\d+\.\d%\.$/);
+    // LG H&H had no reading under the old rule for 3Q26, and has none on the board now: never "now shown".
+    expect(line).not.toMatch(/now shown|LG H&H/);
+  });
+
+  it("board month Sep 2026: the method alone — the old rule was retired with Aug on the board, so no reader saw its Jul–Sep figure", () => {
+    expect(quarterMethodLine(through("2026-09"))).toBe(`${METHOD_LEAD}.`);
+    // Not even on the destinations of the day it changed.
+    expect(quarterMethodLine(payloadOn(syntheticCells("2025-01", "2026-09", GROWTH), APR_ON_3Q.map((d) => recordOnRegions(d, THEN)), THEN))).toBe(`${METHOD_LEAD}.`);
   });
 
   it("with no customs read: the method alone, still once", () => {
@@ -211,7 +268,15 @@ describe("which lines and weights", () => {
     expect(n).toBe(12);
   });
 
-  it("gives LG H&H a cell — China and Other Asia, the 10-year view's compared lines — and iFamily SC none", () => {
+  /**
+   * The fold still reads LG H&H's quarter on China and Other Asia (the 10-year
+   * view's compared lines, kept for the record and its archive), but the board
+   * leaves the cell blank: its filed comparison compares no line, and a
+   * reading on two other lines — a small share of revenue — beside that blank
+   * comparison, under a header naming its weighting, is the weak comparison
+   * the fact-only rule drops rather than caveats.
+   */
+  it("reads LG H&H's quarter on China and Other Asia but shows no cell beside its blank filed comparison — and iFamily SC none", () => {
     const lg = by(LIVE_PAYLOAD, "lg-hnh");
     expect(lg.fold.mix!.comparedLines).toBe(0);
     expect(lg.nowcast!.lines.map((l) => [l.id, Number(l.weight.toFixed(4))])).toEqual([
@@ -221,14 +286,19 @@ describe("which lines and weights", () => {
     const c = nowcastCell(lg.nowcast)!;
     expect(c.weights).toBe("weights H1 2025");
     expect(c.linesDiffer).toBe(true);
-    expect(c.title).toMatch(/^Lines covered, by H1 2025 revenue shares: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
+    // A weight is a share of these lines' base revenue, never "68% of H1 2025" beside the line table's share of total revenue.
+    expect(c.title).toMatch(/^Lines covered, each weighted by its share of these lines' H1 2025 revenue: China 68% \(\+13\.4%\) · Other Asia 32% \(\+9\.7%\)\. These are not the filed comparison's lines/);
     // A phone has no tooltip: the card names the lines instead of a bare glyph.
     expect(c.covers).toBe("China and Other Asia lines");
     expect(c.line).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +12.3% · weights H1 2025 · China and Other Asia lines");
     // Its filed comparison compares no line, so the note claims only the shared base period, not the same weighting.
     expect(lg.nowcast!.note).toContain("weighted by H1 2025 revenue shares, the filed comparison's base period.");
     expect(lg.nowcast!.note).not.toContain("as the filed comparison beside it is");
+    // On the board: no cell, no card line, no tooltip.
+    expect(nowcastCellOf(lg)).toBeNull();
+    expect(rowModel(lg).nowcast).toBeNull();
     expect(nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast)!.covers).toBeNull();
+    expect(nowcastCellOf(by(LIVE_PAYLOAD, "apr"))).toEqual(nowcastCell(by(LIVE_PAYLOAD, "apr").nowcast));
     expect(nowcastCell(by(LIVE_PAYLOAD, "ifamily-sc").nowcast)).toBeNull();
     expect(by(LIVE_PAYLOAD, "ifamily-sc").nowcast!.state).toBe("not_disclosed");
   });
@@ -342,7 +412,7 @@ describe("words", () => {
     texts.push(...COMPANIES_METHOD, rev.measures, rev.cadence, ...rev.limits, ...(rev.leavesOut ?? []));
     const panel = jsxText("CompaniesPanel.tsx");
     // The scan reaches the headers: the two groups and the column.
-    for (const h of ["Last filing", "Not yet filed", "Quarter not yet filed", "its markets, YoY · weighted like the filed comparison"]) expect(panel.some((t) => t.includes(h)), h).toBe(true);
+    for (const h of ["Last filing", "Not yet filed", "Quarter not yet filed", "its markets, YoY"]) expect(panel.some((t) => t.includes(h)), h).toBe(true);
     texts.push(...panel, ...jsxText("OverviewPanel.tsx"));
     expect(texts.length).toBeGreaterThan(200);
     for (const t of texts) expect(affirmative(t), t).toBeNull();

@@ -181,9 +181,9 @@ export const READ_COVERAGE_WARN = 0.8;
 export type MovementKey = "up" | "down" | "flat";
 
 export const MOVEMENT_TONE: Record<MovementKey, { text: string; tint: string; fill: string; swatch: string; label: string }> = {
-  up: { text: "text-up", tint: "bg-up/[0.14]", fill: "fill-up", swatch: "bg-up", label: "up" },
-  down: { text: "text-down", tint: "bg-down/[0.14]", fill: "fill-down", swatch: "bg-down", label: "down" },
-  flat: { text: "text-text-dim", tint: "bg-text/[0.07]", fill: "fill-text-faint", swatch: "bg-text-faint", label: "flat, within ±1%" },
+  up: { text: "text-up", tint: "bg-up-mark/[0.14]", fill: "fill-up-mark", swatch: "bg-up-mark", label: "up" },
+  down: { text: "text-down", tint: "bg-down-mark/[0.14]", fill: "fill-down-mark", swatch: "bg-down-mark", label: "down" },
+  flat: { text: "text-text-dim", tint: "bg-text/[0.07]", fill: "fill-faint-mark", swatch: "bg-faint-mark", label: "flat, within ±1%" },
 };
 
 /** The text shade for a change, neutral when there is none to show. */

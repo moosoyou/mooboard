@@ -639,10 +639,14 @@ function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["reads
   // countries, d'Alba's Canada) is outside these numbers, so the label must
   // name the set the number is about. The limit says how much it covers.
   const who = odm ? `${driver.name}'s Korea-entity revenue` : `${driver.name}'s compared revenue (the lines with an export comparator)`;
-  const where = odm ? odmComparator(driver) : "Korea's exports to those lines' regions in its categories";
+  // ONE compared line has no mix to name, whatever its comparator (companiesView.oneLineMarket): the comparator
+  // alone says what it is — "Korea's total cosmetics exports to the World", "Korea's exports to China in its categories".
+  const cmp = driver.lines.filter(isCompared);
+  const one = cmp.length === 1;
+  const where = odm ? odmComparator(driver) : one ? `Korea's exports to ${regionsInSentence(cmp[0].regions)} in its categories` : "Korea's exports to those lines' regions in its categories";
   const text =
     `${who} ${moved(mix.company.usd.growth)} in USD (${driver.current.label} against ${driver.prior.label}); ` +
-    `${where}, at its ${driver.prior.label} mix, ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
+    `${where}${one ? "" : `, at its ${driver.prior.label} mix,`} ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
   const composite = mix.compositeShare > 0 ? ` ${Math.round(mix.compositeShare * 100)}% of it maps to several export regions summed in undisclosed proportions.` : "";
   // APR's devices sit inside every regional line but have no export
   // comparator: say how much of the business the categories cover.
@@ -932,6 +936,12 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: Nowcast
   }));
   const bad = lines.filter((l) => l.market.withheld);
   const gaps = bad.map((l) => `${l.label}: ${l.market.withheld!.text}${(l.market.withheld!.gaps ?? []).map((g) => ` ${g}.`).join("")}`);
+  // ONE line has no weights to name (companiesView.oneLineMarket): "weighted by H1 2025 revenue shares" beside the
+  // card's "World cosmetics exports" claimed a mix that does not exist. Against the World (an ODM's Korea entity),
+  // the note names the comparator; any other single line, its regions.
+  const one = picked.length === 1;
+  const world = one && picked[0].line.regions.length === 1 && picked[0].line.regions[0] === WORLD;
+  const comparator = world ? "Korea's total cosmetics exports to the World" : `exports to ${one ? regionsInSentence(picked[0].line.regions) : "the compared lines' regions"}`;
   return {
     ...base,
     linesDiffer,
@@ -941,10 +951,12 @@ export function nowcast(driver: CompanyDriver, ctx: MarketContext, opts: Nowcast
     lines,
     state: bad.length ? "partial" : "ok",
     gaps,
-    note:
-      `${label}, ${soFar.range} (${soFar.of}): exports to the compared lines' regions against ${soFar.priorRange}, ` +
-      // On other lines than the filed comparison's (linesDiffer), only the base period is shared, not the weighting itself.
-      `weighted by ${driver.prior.label} revenue shares, ${linesDiffer ? "the filed comparison's base period" : "as the filed comparison beside it is"}. A market reading, not a revenue estimate.`,
+    note: one
+      ? // One line: no weighting to state. On the filed comparison's own line it is that comparison's comparator.
+        `${label}, ${soFar.range} (${soFar.of}): ${comparator} against ${soFar.priorRange}${linesDiffer ? "" : ", the filed comparison's own comparator"}. A market reading, not a revenue estimate.`
+      : `${label}, ${soFar.range} (${soFar.of}): ${comparator} against ${soFar.priorRange}, ` +
+        // On other lines than the filed comparison's (linesDiffer), only the base period is shared, not the weighting itself.
+        `weighted by ${driver.prior.label} revenue shares, ${linesDiffer ? "the filed comparison's base period" : "as the filed comparison beside it is"}. A market reading, not a revenue estimate.`,
   };
 }
 

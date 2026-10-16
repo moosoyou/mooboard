@@ -48,9 +48,9 @@ import type { SeriesKey } from "./tradeRegions";
  *                own country mix stands in for the company's. Flagged on
  *                screen: an unweighted China + Japan sum is China-heavy
  *                whatever the company's own split is.
- *  · proxy       where the line's sales finally go abroad is not disclosed —
- *                an ODM sells to brand owners who export onward, or its own
- *                export share is not given — so it is compared to a stand-in
+ *  · proxy       where the line's sales finally go is not disclosed — an
+ *                ODM sells mostly to brand owners, who do any exporting, or
+ *                its own export share is not given — so it is compared to a stand-in
  *                (an ODM's Korea entity against World exports).
  *  · none        no export comparison.
  *
@@ -117,7 +117,7 @@ export const MAPPING_NOTE: Record<LineMapping, string> = {
   approximate: "The line is one export region plus minor countries that cannot be isolated; compared to that region alone.",
   partial: "The line is part of a wider export region (one or a few of its members); compared to the whole region.",
   composite: "The line spans several export regions in undisclosed proportions; they are summed, so the sum's own country mix stands in for the company's.",
-  proxy: "Where the line's sales finally go abroad is not disclosed (an ODM sells to brand owners who export onward, or its own export share is not given); compared to a stand-in series.",
+  proxy: "Where the line's sales finally go is not disclosed (an ODM sells mostly to brand owners, who do any exporting; or its own export share is not given); compared to a stand-in series.",
   none: "No export comparison.",
 };
 
@@ -442,6 +442,7 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
       "One customer, V사, at the ratio the note prints (0.1160 against 0.1920); the derived checks on the filing's own revenue are 11.57% and 19.24%, so the printed ratios are shown as stated.",
       "The H1 2025 report also listed a second customer, Q사, at 10.5% of H1 2025 revenue; the H1 2026 comparative omits it, and whether it fell below 10% in H1 2026 is not stated.",
       "Parent basis (separate note 4): V사 14.3% against 22.0%, as printed.",
+      "V사's amounts match, to the ₩10mn, the parent's sales to VT JAPAN (separate note 27: ₩28.45bn and ₩40.79bn) — a 20.3% associate through 3Q25 and a 100% subsidiary since, so consolidated figures now eliminate those sales. If V사 were VT JAPAN, the H1 2026 consolidated note would be listing a sale it eliminates; the filing does not say which it is.",
     ],
     sources: [
       { what: "V사 ₩28,449,937k, ratio 0.1160 (H1 2026) and ₩40,785,876k, ratio 0.1920 (H1 2025)", url: dart("20260813001156"), where: "H1 2026 half-year report: consolidated note 4 (부문정보, 주요 고객); separate note 4" },
@@ -2068,7 +2069,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         regions: ["WORLD"],
         exportLinked: true,
         historySeries: "kolmar-korea.parent.revenue",
-        note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which moves to an affiliate on a planned 2026-11-02, breaking the series from November. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
+        note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which the board approved transferring to an affiliate with 2026-11-02 as the planned closing date, breaking the series from then. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
       },
       {
         id: "wuxi",
@@ -2302,7 +2303,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (about 27.97%). Makeup is 98% of parent revenue.",
+        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (H1 2025: about 28.0%). Makeup is 98% of parent revenue.",
       },
       {
         id: "shanghai",

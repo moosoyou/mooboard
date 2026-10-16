@@ -32,7 +32,8 @@ export function NotFoundBody() {
   if (!path || !(lower === KBEAUTY_BASE || lower.startsWith(`${KBEAUTY_BASE}/`))) return <NextNotFound />;
   const fixed = lower !== path && KNOWN.has(lower) ? lower : null;
   return (
-    <main className="flex flex-1 items-center justify-center bg-bg px-4 py-16 text-text">
+    // data-board: the board's own text shades (globals.css), as on the board.
+    <main data-board="kbeauty" className="flex flex-1 items-center justify-center bg-bg px-4 py-16 text-text">
       <div className="max-w-md">
         <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">K-Beauty · 404</p>
         <h1 className="mt-1 text-lg font-semibold">This page is not on the board.</h1>

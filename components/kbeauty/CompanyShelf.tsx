@@ -2,10 +2,9 @@
 
 import { useMemo } from "react";
 import type { CompanyEntry } from "@/lib/kbeauty/companyFold";
-import { COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
+import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
 import { turnoverSentence } from "@/lib/kbeauty/historyText";
 import { productUrl } from "@/lib/kbeauty/marketplaces";
-import { ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { slots } from "@/lib/kbeauty/overviewText";
 import { companyShelfText, laneChangeTone, laneSpanText } from "@/lib/kbeauty/signalsText";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
@@ -35,9 +34,6 @@ import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
  * only where it passes its gates. Share, Durable and "≤" are defined in the
  * Reference, with the gates.
  */
-
-/** The two ladders the read covers (Beauty and Facial skin care), as the limit line says. */
-const COMPANY_SHELF_NODES = [ROOT_NODE_KEY, "beauty/face"] as const;
 
 const FOLD_TITLE = "On Amazon · last 30 days";
 

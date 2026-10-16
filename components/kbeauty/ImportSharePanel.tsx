@@ -22,7 +22,7 @@ import { AboutLink } from "./ReferenceLinks";
  * in green or red, grey when it prints 0.0 — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
  * country colour — both in the dim grey, which holds 3:1 on the panel in
- * either theme (the faint grey, under it, is for labels, never a series). No blue (nothing here is
+ * either theme (the faint grey, a step below it, is for labels, never a series). No blue (nothing here is
  * a ticker), no amber (nothing here is a caution about a complete fact). A
  * market without a full 12 published months has no block; what the view
  * leaves out is listed once, in Reference.

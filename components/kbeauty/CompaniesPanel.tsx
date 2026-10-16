@@ -26,7 +26,8 @@ import {
   rowModel,
   tabHasCaution,
   concentrationRows,
-  nowcastCell,
+  nowcastCellOf,
+  mixCell,
   sparkGeometry,
   usdMn,
   type MarketCell,
@@ -197,7 +198,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
       {/* lg and up: the table. */}
       <div className="hidden px-4 pb-4 lg:block">
         <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Companies: revenue growth against market growth at each company’s mix, and each share price against its own index</caption>
+          <caption className="sr-only">Companies: compared revenue growth against its market’s growth, and each share price against its own index</caption>
           <colgroup span={3} />
           <colgroup span={3} />
           <colgroup span={1} />
@@ -227,8 +228,8 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
                 <span className="block font-normal normal-case tracking-normal">USD, YoY · its period · share of revenue</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
-                Market growth at its mix
-                <span className="block font-normal normal-case tracking-normal">exports, same months</span>
+                Market growth
+                <span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
                 Outgrowth
@@ -236,7 +237,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
               </th>
               <th scope="col" className="py-2 font-semibold">
                 Quarter not yet filed
-                <span className="block font-normal normal-case tracking-normal">its markets, YoY · weighted like the filed comparison</span>
+                <span className="block font-normal normal-case tracking-normal">its markets, YoY</span>
               </th>
             </tr>
           </thead>
@@ -307,12 +308,12 @@ function Legend({ data }: { data: CompaniesPayload }) {
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-micro text-text-faint">
       <span>
         <i className="mr-1 inline-block h-0.5 w-3 bg-text align-middle" />
-        stock <i className="mx-1 inline-block w-3 border-t border-dashed border-text-faint align-middle" />
+        stock <i className="mx-1 inline-block w-3 border-t border-dashed border-faint-mark align-middle" />
         its index, both 100 on {data.prices.spark ? niceDate(data.prices.spark.from) : "the 1Y start"}
       </span>
       <span>
         <i className="mr-1 inline-block size-2.5 align-middle" style={{ background: "color-mix(in srgb, var(--text) 60%, transparent)" }} />
-        compared <i className="ml-1.5 mr-1 inline-block size-2.5 border border-text-faint align-middle" />
+        compared <i className="ml-1.5 mr-1 inline-block size-2.5 border border-faint-mark align-middle" />
         not compared (domestic, overseas plants, no export region)
       </span>
       <span>
@@ -527,7 +528,7 @@ function Spark({ e, dates, w = 112, h = 34 }: { e: CompanyEntry; dates: string[]
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="block shrink-0 overflow-visible" role="img" aria-label={label}>
       <title>{label}</title>
       <line x1={0} x2={w} y1={geo.y100} y2={geo.y100} stroke="var(--chart-grid)" strokeWidth={1} />
-      {geo.index && <path d={geo.index} fill="none" className="stroke-text-faint" strokeWidth={1} strokeDasharray="2.5 2" />}
+      {geo.index && <path d={geo.index} fill="none" className="stroke-faint-mark" strokeWidth={1} strokeDasharray="2.5 2" />}
       <path d={geo.stock} fill="none" className="stroke-text" strokeWidth={1.3} strokeLinejoin="round" />
       {geo.end.stockY != null && <circle cx={geo.end.x} cy={geo.end.stockY} r={1.8} className="fill-text" />}
     </svg>
@@ -571,7 +572,7 @@ function MixBarView({ bar, compact = false }: { bar: MixBarModel; compact?: bool
         {bar.segments.map((s) => (
           <span
             key={s.id}
-            className={`h-full shrink-0 ${s.compared ? "" : "border border-text-faint"}`}
+            className={`h-full shrink-0 ${s.compared ? "" : "border border-faint-mark"}`}
             style={{
               width: `${s.share * 100}%`,
               ...(s.opacity != null ? { background: `color-mix(in srgb, var(--text) ${Math.round(s.opacity * 100)}%, transparent)` } : {}),
@@ -617,7 +618,7 @@ function CompanyCard(p: RowProps) {
         {row.mix.state === "ok" && (
           <>
             <div>
-              <span className="block text-micro text-text-faint">Market at its mix</span>
+              <span className="block text-micro text-text-faint">{row.mix.oneLine ? "Market" : "Market at its mix"}</span>
               <MixValue row={row} />
             </div>
             <div>
@@ -629,8 +630,10 @@ function CompanyCard(p: RowProps) {
       </div>
       {row.nowcast && (
         <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
-          {row.nowcast.lead}: its markets <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span>
-          <NowcastMark e={e} /> · {row.nowcast.weights}
+          {/* One line leads with its comparator ("World cosmetics exports"), as the table cell names it, and does not repeat it. */}
+          {row.nowcast.lead}: {row.nowcast.market} <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span>
+          <NowcastMark e={e} />
+          {!row.nowcast.oneLine && <> · {row.nowcast.weights}</>}
           {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
           {row.nowcast.covers && <> · {row.nowcast.covers}</>}
         </p>
@@ -729,7 +732,7 @@ function DriverCard({
   const odm = r.kind === "odm";
   const fxLines = [fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].filter((t): t is { text: string } => t != null);
   const conc = concentrationRows(r, f);
-  const nowcastShown = nowcastCell(e.nowcast) != null;
+  const nowcastShown = nowcastCellOf(e) != null;
   const stockShown = stockDetailShown(e);
   const secondaryShown = f.secondary?.mix?.marketGrowth != null && f.secondary.mix.outgrowthPp != null;
   return (
@@ -867,6 +870,7 @@ function Identity({ e }: { e: CompanyEntry }) {
   const m = f.mix;
   const t = f.total;
   const complete = !!m && m.comparedLines > 0 && m.company.usd.growth != null && m.marketGrowth != null && m.outgrowthPp != null;
+  const cell = mixCell(e);
   const usd = t.usd.prior != null && t.usd.current != null && t.usd.growth != null;
   return (
     <div className="rounded border border-border bg-panel px-3 py-2">
@@ -878,7 +882,8 @@ function Identity({ e }: { e: CompanyEntry }) {
           </span>
           <span className="text-text-faint">=</span>
           <span>
-            <span className="text-text-faint">market growth at its {f.prior.label} mix </span>
+            {/* One compared line has no mix to name: the table's own words, its comparator (oneLineMarket). */}
+            <span className="text-text-faint">{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}</span>
             <span className="num font-semibold text-text">{pct(m!.marketGrowth)}</span>
           </span>
           <span className="text-text-faint">+</span>
@@ -891,7 +896,8 @@ function Identity({ e }: { e: CompanyEntry }) {
       <p className={`${complete ? "mt-1 " : ""}text-label text-text-faint`}>
         {complete && (
           <>
-            Over the {m!.comparedLines} compared line{m!.comparedLines === 1 ? "" : "s"}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue, weighted by {m!.weightsLabel}.{" "}
+            Over {m!.comparedLines === 1 ? "its one compared line" : `the ${m!.comparedLines} compared lines`}, {Math.round(m!.coverage.prior * 100)}% of {f.prior.label} revenue
+            {m!.comparedLines > 1 && <>, weighted by {m!.weightsLabel}</>}.{" "}
           </>
         )}
         {usd ? (
@@ -912,6 +918,7 @@ function Identity({ e }: { e: CompanyEntry }) {
 
 function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof contributionTotals> }) {
   const f = e.fold;
+  const oneLine = f.mix?.comparedLines === 1;
   return (
     <div className="mt-2">
       {/* md and up: a table. */}
@@ -943,7 +950,8 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
           {totals && (
             <tr className="border-t-2 border-border-strong align-top font-semibold">
               <td className="py-1 pr-2 text-text" colSpan={3}>
-                Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span>
+                {/* One compared line (an ODM's Korea entity) has no weights to name, as its identity and sentence say. */}
+                {oneLine ? "The compared line" : <>Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span></>}
               </td>
               <td className="num py-1 pr-2 text-right text-text">{pct(totals.companyPp! / 100)}</td>
               <td className="num py-1 pr-2 text-right">{pct(totals.marketPp! / 100)}</td>
@@ -965,7 +973,7 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
         ))}
         {totals && (
           <li className="rounded border border-border-strong p-2 text-label">
-            <p className="font-semibold text-text">Compared lines together</p>
+            <p className="font-semibold text-text">{oneLine ? "The compared line" : "Compared lines together"}</p>
             <p className="num mt-0.5 text-text-dim">
               company {pct(totals.companyPp! / 100)} · market {pct(totals.marketPp! / 100)} · outgrowth <PpText v={totals.outgrowthPp} />
             </p>
@@ -1090,18 +1098,21 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   );
 }
 
-/** The quarter not yet filed, for the months published — shown only when complete (`nowcastCell`): the figure, the fold's note, each line's weight and market. */
+/** The quarter not yet filed, for the months published — shown only when complete and beside a filed comparison (`nowcastCellOf`): the figure, the fold's note, each line's weight and market. */
 function NowcastDetail({ e }: { e: CompanyEntry }) {
   const n = e.nowcast;
-  const cell = nowcastCell(n);
+  const cell = nowcastCellOf(e);
   if (!n || !cell) return null;
+  // A weight is a share of these lines' base revenue, not of total revenue (the line table's share): said once, above the list.
+  const weighted = n.lines.length > 1;
   return (
     <div className="text-label leading-snug">
       <p className="text-text">
-        {cell.period}: its markets <span className="num font-semibold">{pct(cell.value)}</span>
+        {cell.period}: {cell.market} <span className="num font-semibold">{pct(cell.value)}</span>
         <NowcastMark e={e} />
       </p>
       <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
+      {weighted && <p className="mt-1 text-micro text-text-faint">Weight: each line&rsquo;s share of these lines&rsquo; {n.base} revenue.</p>}
       {n.lines.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {n.lines.map((l) => {
@@ -1109,7 +1120,8 @@ function NowcastDetail({ e }: { e: CompanyEntry }) {
             return (
               <li key={l.id} className="flex justify-between gap-2 text-micro">
                 <span className="min-w-0 text-text-dim">
-                  {l.label} <span className="text-text-faint">· {Math.round(l.weight * 100)}% of {n.base}</span>
+                  {l.label}
+                  {weighted && <span className="text-text-faint"> · weight {Math.round(l.weight * 100)}%</span>}
                 </span>
                 <span>
                   <MarketText c={c} />

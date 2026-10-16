@@ -13,7 +13,7 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint, HistorySeries, 
  *
  *  · parent revenue, 2016Q1–2026Q2 (the default line), set against Korea's
  *    total cosmetics exports to the World as a stand-in (most of it goes to
- *    Korean brand owners, who export onward to undisclosed destinations);
+ *    Korean brand owners, who do any exporting, to undisclosed destinations);
  *  · parent direct exports (국외매출액; 기타 국가 from FY2024), 2016Q1 and
  *    2017Q1–2025Q2, set against the same World total: goods leaving Korea,
  *    including sales to Cosmax's own overseas subsidiaries. Not disclosed for
@@ -158,7 +158,7 @@ const ODM_SERIES: (HistorySeries & { comparator: WorldOnlyComparator })[] = [
     comparator: { link: "proxy", mapping: "proxy", regions: ["WORLD"] },
     buckets: ALL,
     compared: true,
-    note: "Cosmax Inc.'s separate revenue: sales to Korean brand owners (who do the exporting) plus its own direct exports. Equals the IR deck's Korea row from 2021.",
+    note: "Cosmax Inc.'s separate revenue: sales to Korean brand owners (who do any exporting) plus its own direct exports. Equals the IR deck's Korea row from 2021.",
     throughQuarter: "2026-Q2",
     points: PARENT_REVENUE,
     anchors: PARENT_REVENUE_ANCHORS,

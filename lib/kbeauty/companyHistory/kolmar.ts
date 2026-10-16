@@ -20,9 +20,11 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint, HistorySeries, 
  *    comparative restated), 2017Q3–2026Q2 with an H1 2017 year-to-date
  *    anchor (the default line),
  *    set against Korea's total cosmetics exports to the World as a stand-in:
- *    more than 92% of it goes to Korea-located brand owners, who export;
+ *    in H1 2026 more than 92% of it was in the Korea line (3Q18, 3Q25 and
+ *    1Q26 under 92%), sold to brand owners, who do any exporting;
  *    toothpaste is outside it to 3Q19 and inside it from 4Q19 (the 2020
- *    restatement), and leaves again on 2026-11-02;
+ *    restatement), and is to leave again on 2026-11-02, the planned closing
+ *    date of its transfer;
  *  · parent sales to customers outside Korea, the same span, set against the
  *    same World total (3–7% of parent revenue; includes sales to Kolmar's own
  *    plants abroad);
@@ -182,7 +184,7 @@ const ODM_SERIES: (HistorySeries & { comparator: WorldOnlyComparator })[] = [
     comparator: { link: "proxy", mapping: "proxy", regions: ["WORLD"] },
     buckets: ALL,
     compared: true,
-    note: "The parent's cosmetics revenue: the total of its customer-location lines (Korea + outside Korea) as printed; it includes rental income and, from 4Q19, toothpaste (HS 3306, outside the cosmetics basket, size not disclosed).",
+    note: "The parent's cosmetics revenue: the total of its geographic lines (Korea + outside Korea) as printed; it includes rental income and, from 4Q19, toothpaste (HS 3306, outside the cosmetics basket, size not disclosed).",
     throughQuarter: "2026-Q2",
     points: PARENT_REVENUE,
     anchors: PARENT_REVENUE_ANCHORS,
@@ -196,7 +198,7 @@ const ODM_SERIES: (HistorySeries & { comparator: WorldOnlyComparator })[] = [
     comparator: { link: "shipment", mapping: "composite", regions: ["WORLD"] },
     buckets: ALL,
     compared: true,
-    // Release 3 data audit (2026-10-02): the record's limit ("more than 92% … goes to Korea-located brand owners")
+    // Release 3 data audit (2026-10-02): the record's limit ("more than 92% … in the parent's Korea line")
     // describes the revenue line, not this one; the line carries its own.
     limit:
       "The line is Kolmar Korea's own sales to customers outside Korea (the filing does not state whether by customer domicile or ship-to), including sales to its own plants abroad; it is set against Korea's cosmetics exports to the World, which count every Korean exporter.",
@@ -215,7 +217,7 @@ const ODM_SERIES: (HistorySeries & { comparator: WorldOnlyComparator })[] = [
     buckets: ALL,
     compared: false,
     notCompared: "China (parent): not compared — 46–96% of it is sales to Kolmar's own Beijing and Wuxi plants (separate related-party notes, 2018–2026), so it would chart Kolmar's internal supply, not demand.",
-    note: "Customers located in China, as the parent's note prints them; inside the outside-Korea line.",
+    note: "China, as the parent's geographic note prints it; inside the outside-Korea line.",
     throughQuarter: "2026-Q2",
     points: PARENT_CHINA,
   },
@@ -229,7 +231,10 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
   defaultBasis: "parent_separate",
   header:
     "The ODM rule: the Korea parent is set against Korea's total cosmetics exports to the World. Whether its geographic split follows customer domicile or ship-to is never stated.",
-  limit: "More than 92% of Kolmar's revenue goes to Korea-located brand owners, who do the exporting; its link to customs data is indirect by construction.",
+  // Release 3 audit round 3 (2026-10-16): "More than 92% of Kolmar's revenue is in the parent's Korea line" read as
+  // the consolidated revenue (the parent is under half of it) and as every quarter (3Q18 88.7%, 3Q25 91.2%, 1Q26 91.9%
+  // Korea); and the filing does not say the Korea line's customers export. H1 2026: ₩55.6bn abroad of ₩773.4bn.
+  limit: "In H1 2026 more than 92% of the parent's revenue was in its Korea line, sold to brand owners, who do any exporting; its link to customs data is indirect by construction.",
   views: [
     {
       basis: "parent_separate",
@@ -257,7 +262,7 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       effect: "withhold",
       withholds: { from: "2019-Q4", to: "2020-Q3" },
       label: "Toothpaste moved into parent cosmetics (restated from 9M19)",
-      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all Korea-located customers). The line excludes it to 3Q19 and includes it from 4Q19, so no comparison spans the boundary.",
+      text: "Toothpaste moved from the parent's pharma division into cosmetics in Aug 2020, with 9M19 to H1 2020 restated (FY2019 +₩23.4bn, almost all in the Korea line). The line excludes it to 3Q19 and includes it from 4Q19, so no comparison spans the boundary.",
       size: "Restatement deltas: 9M19 +₩16.5bn, FY2019 +₩23.4bn, 1Q20 +₩6.7bn, H1 2020 +₩13.5bn (toothpaste revenue itself is never disclosed)",
       source: `${DART("20201116002013")} II footnote 주3; ${DART("20210318001200")} separate note 27`,
     },
@@ -327,24 +332,30 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       kind: "future",
       effect: "withhold",
       withholds: { from: "2026-Q4", to: "2027-Q4" },
-      label: "Toothpaste leaves the parent on 2026-11-02",
-      text: "The toothpaste business transfers to the affiliate Kolmar Orals on 2026-11-02 (board approval 2026-03-11): the reverse of the 2020 change.",
+      // Date-neutral: "Planned: … leaves … on 2026-11-02" would be false the day after, until someone edits the record.
+      // OVERRIDE (audit round 3, 2026-10-16): the board resolved on 2026-10-01 (the filing's item 5, 이사회 의결일),
+      // not 2026-03-11, which no filing cited here gives; item 6 calls 2026-11-02 the expected closing date (거래종결
+      // 예정일), which may change. The lists print the event's date (2 Nov 2026) beside the label, so the label says what
+      // that date is — the planned closing — and dates the approval itself: "Board-approved …" beside 2 Nov read as the
+      // day of the approval.
+      label: "Toothpaste transfer to Kolmar Orals (closing planned; board-approved 2026-10-01)",
+      text: "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
       size: "Transfer value ₩14,135mn; the business's revenue is not disclosed",
       source: DART("20261001000180") + " (특수관계인에대한영업양도, 2026-10-01)",
     },
   ],
   windows: [],
   notShown: [
-    "Not compared: parent China (mostly Kolmar's own plants), parent US to 2Q25 (its intra-group share is unknown, mostly under ₩3bn a quarter), France from 4Q24 (a customer-domicile line with three year-on-year points), and the plant lines (Wuxi, Beijing, US, Canada: local production).",
+    "Not compared: parent China (mostly Kolmar's own plants), parent US to 2Q25 (its intra-group share is unknown, mostly under ₩3bn a quarter), France from 4Q24 (a line with three year-on-year points), and the plant lines (Wuxi, Beijing, US, Canada: local production).",
   ],
   notes: [
     "The old 'Other' column was mostly France from about 2H23 (60% of FY2024, 74% of H1 2025); it is never spread across Asian destinations.",
-    "The business section's broad export column (2016Q1–2023Q3) is about twice the customer-location total and another definition: never spliced.",
+    "The business section's broad export column (2016Q1–2023Q3) is about twice the geographic note's total and another definition: never spliced.",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
   reviewed: "2026-10-03",
   sources: [
-    { what: "Parent geographic note (customer location), 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
+    { what: "Parent geographic note, 2017–2026", url: DART("20260814002721"), where: "H1 2026 half-year report, separate note 23 (each period's report)" },
     { what: "Toothpaste restatement", url: DART("20201116002013"), where: "9M 2020 report, II footnote 주3" },
     { what: "Toothpaste transfer to Kolmar Orals", url: DART("20261001000180"), where: "특수관계인에대한영업양도, 2026-10-01" },
   ],

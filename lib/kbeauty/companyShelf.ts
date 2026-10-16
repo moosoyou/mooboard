@@ -1,7 +1,7 @@
 import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
-import { NODES, nodeByKey } from "./nodes";
+import { NODES, ROOT_NODE_KEY, nodeByKey } from "./nodes";
 import { MARKET_NAME, SHELF_STALE_DAYS, addDays, shelfDirection, type Direction } from "./overview";
 import { READ_COVERAGE_WARN } from "./signal";
 import { dayMonthLabel } from "./tradePeriods";
@@ -38,6 +38,15 @@ import { dayMonthLabel } from "./tradePeriods";
  */
 
 export const COMPANY_SHELF_WINDOW_DAYS = 30;
+
+/**
+ * The ladders On Amazon reads: Beauty and Facial skin care, the two read in
+ * every market. Japan's Makeup ladder is not one of them, so a company whose
+ * only slots are there (LG H&H's VDL, Manyo Factory's ma:nyo) "held no
+ * K-brand slot" on THESE ladders — the card names them, never "the Amazon
+ * ladders" as if they were all.
+ */
+export const COMPANY_SHELF_NODES = [ROOT_NODE_KEY, "beauty/face"] as const;
 
 export interface CompanyRef {
   companyId: string;
@@ -356,4 +365,14 @@ export function largestLane(r: CompanyShelfRead): LaneRead | null {
   let best: LaneRead | null = null;
   for (const l of r.lanes) if (l.state === "shown" && l.meanSlots != null && (!best || l.meanSlots > best.meanSlots!)) best = l;
   return best;
+}
+
+/**
+ * Slots on these ladders in the window, but on no lane read on enough days to
+ * show (MIN_HISTORY_DAYS in the 30): the card leaves its On Amazon block out
+ * entirely, and the Reference names the company so "unread" is never taken for
+ * "absent" (VT Co. and iFamily SC, whose only lanes are Japan's, in October 2026).
+ */
+export function onAmazonLeftOut(r: CompanyShelfRead): boolean {
+  return !r.none && !r.lanes.some((l) => l.state === "shown");
 }

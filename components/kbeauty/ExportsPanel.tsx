@@ -343,7 +343,8 @@ function Chapter({ id, title, question, children }: { id: string; title: string;
     <div id={`exports-ch-${id}`} className="scroll-mt-2">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border-strong bg-panel-2/60 px-4 pb-1.5 pt-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-text">{title}</h2>
-        <p className="text-label text-text-faint">{question}</p>
+        {/* Dim, not faint: on the header's panel-2/60 light faint reads 4.39:1. */}
+        <p className="text-label text-text-dim">{question}</p>
       </header>
       {children}
     </div>

@@ -26,6 +26,8 @@ import {
 } from "../reference";
 import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
+import { COMPANY_SHELF_NODES, nodeShortLabel } from "../companyShelf";
+import { formatPctUnits } from "../tradeFormat";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { COMPANIES_METHOD } from "../companyFold";
@@ -391,16 +393,16 @@ describe("About the data", () => {
   });
 
   it("states the market-wide turnover rule once, among the Limits: what one is, that it adjusts and withholds nothing by itself while the gates still apply, which readings are labelled, and the limit of a label by date", () => {
-    const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
+    const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
     expect(everywhere.filter((t) => t === MARKET_WIDE_TURNOVER_RULE)).toHaveLength(1);
     // Not under "What the board leaves out": the rule leaves nothing out, and its "gates below" are that list.
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
     expect(amazon.limits).toContain(MARKET_WIDE_TURNOVER_RULE);
     expect(amazon.leavesOut).not.toContain(MARKET_WIDE_TURNOVER_RULE);
-    expect(amazon.leavesOut[0]).toMatch(/the untitled-slot means differ by less than 2\.5; otherwise the cell is blank/);
+    expect(amazon.leavesOut[0]).toMatch(/the two windows' mean untitled slots a day differ by less than 2\.5; otherwise the cell is blank/);
     expect(MARKET_WIDE_TURNOVER_RULE).toBe(
       "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. " +
-        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose untitled-slot means then differ by 2.5 or more is blank). " +
+        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by 2.5 or more is blank). " +
         "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
         "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. " +
         "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
@@ -466,7 +468,7 @@ describe("About the data", () => {
 
   it("never calls the stored customs figures a 'bank' anywhere in the Reference", () => {
     for (const src of ABOUT_THE_DATA) {
-      const text = [src.name, src.feeds, src.measures, src.cadence, ...src.limits, ...src.leavesOut].join(" ");
+      const text = [src.name, src.feeds, src.measures, ...(src.readings ?? []), src.cadence, ...src.limits, ...src.leavesOut].join(" ");
       // The Bank of Korea is a bank.
       expect(text, src.id).not.toMatch(/\bbank\b(?! of Korea)/i);
     }
@@ -497,12 +499,14 @@ describe("About the data", () => {
     expect(customs.limits.join(" ")).not.toContain("one unbroken run of complete calendar years");
     expect(all).toContain("complete calendar years, from Jan 2002 at the earliest");
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
-    // A split names every basis' bucket that holds one side of it, each once.
-    expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
+    // A split names every basis' bucket that holds one side of it, each once. "ex3402.20" is said in words, and
+    // the 2002 split names no breadth gap: the breadth count starts in Nov 2017, so no view could show one.
+    expect(all).toContain("got a customs line of its own in Jan 2002 (from part of subheading 3402.20, outside the basket): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS).");
     // The Monthly view compares a series holding one side of the sheet-mask split only once the move had settled, as the long run does.
     expect(all).toContain(
-      "got a customs line of its own in Oct 2019 (out of 3307909000): a change whose window reaches it and whose earlier window starts before Jan 2022, while exporters were still moving to the new line, is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Feb 2023.",
+      "got a customs line of its own in Oct 2019 (from 3307909000): a change whose window reaches it and whose earlier window starts before Jan 2022, while exporters were still moving to the new line, is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Feb 2023.",
     );
+    expect(all).not.toMatch(/\bex3402|no month from Jan 2002/);
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
@@ -633,7 +637,7 @@ describe("About the data", () => {
     expect(omitted[3]).toBe("Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.");
     expect(read("lib/kbeauty/importSource.ts").replace(/\s*\n\s*\*\s*/g, " ")).toContain("No scraping of an interactive page: each is a public file or a public API answer.");
     // No member count: Timor-Leste joined in Oct 2025, and a count would date.
-    expect(omitted[4]).toBe("ASEAN: its members each publish their own trade statistics; none is read yet.");
+    expect(omitted[4]).toBe("ASEAN: its members each publish their own trade statistics; none is read.");
   });
 
   it("states the US source as the Census Bureau's terms ask — its notice word for word, in the Reference, the Method and the US block", () => {
@@ -683,7 +687,7 @@ describe("About the data", () => {
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
     for (const s of ABOUT_THE_DATA) {
-      for (const text of [s.name, s.feeds, s.measures, s.cadence, ...s.limits, ...(s.leavesOut ?? []), ...(s.notice ? [s.notice] : [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
+      for (const text of [s.name, s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...(s.leavesOut ?? []), ...(s.notice ? [s.notice] : [])]) expect(text, s.id).not.toMatch(/\{[A-Za-z_][\w.]*\}|\$\{/);
     }
   });
 
@@ -748,6 +752,8 @@ describe("About the data", () => {
     // The limit: the filing of the quarter brings its own base, so its market figure can differ with no restatement.
     expect(QUARTER_LIMIT).toContain("When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months.");
     expect(QUARTER_LIMIT).not.toMatch(/restate/);
+    // One compared line has no weights: the limit says what it is weighed by in that case too.
+    expect(QUARTER_LIMIT).toContain("weighed by the base period of the filed comparison beside it (one compared line: its comparator alone).");
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
@@ -758,6 +764,10 @@ describe("About the data", () => {
     expect(rev.cadence).toContain("filed on DART on 11–14 August 2026, about six weeks after the half ended");
     expect(COMPANY_DRIVERS.filter((d) => d.confidence === "likely").map((d) => d.companyId)).toEqual(["vt"]);
     expect(rev.limits.join(" ")).toContain("from rounded shares for VT");
+    // Three figures each rounded to 0.1 can be off by at most 0.15, so by 0.1 as printed (Silicon2: +53.4% = +56.3% − 3.0pp).
+    expect(rev.limits).toContain(
+      "Each of the identity's three figures (compared revenue growth, market growth, outgrowth) is rounded on its own, so as printed they add up only to within 0.1.",
+    );
     expect(COMPANY_DRIVERS.filter((d) => d.regionalSplit === "not_disclosed").map((d) => d.companyId)).toEqual(["ifamily-sc"]);
     expect(rev.limits.join(" ")).toContain("iFamily SC discloses no regional split");
     // The one ODM line not compared with the World is the one the text names.
@@ -824,7 +834,7 @@ describe("About the data", () => {
   });
 
   it("makes no composite score and no forecast", () => {
-    const all = ABOUT_THE_DATA.map((s) => [s.measures, s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
+    const all = ABOUT_THE_DATA.map((s) => [s.measures, ...(s.readings ?? []), s.cadence, ...s.limits].join(" ")).join(" ").toLowerCase();
     expect(all).not.toMatch(/\bscore\b|forecast|predict/);
   });
 });
@@ -834,7 +844,7 @@ describe("About the data", () => {
 import * as overviewTextModule from "../overviewText";
 
 describe("About the data — the exports-and-shelf rows carry no verdict", () => {
-  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, x.cadence, ...x.limits, ...x.leavesOut]);
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
 
   it("drops the removed agree/diverge verdict everywhere: no rule text, no export", () => {
     // ("agree" stays in the customs entry, about MFDS's published totals: a statement of fact, not the verdict.)
@@ -854,8 +864,8 @@ import { bannedIn } from "../signalsText";
 import { RECORDS_RULE } from "../tradeRecords";
 
 describe("About the data — Derived signals (Release 2; each section's \"How this is counted\" link opens it)", () => {
-  const all = [DERIVED_SIGNALS.measures, DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
-  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.measures, x.cadence, x.feeds, ...x.limits, ...(x.leavesOut ?? [])]).join(" ");
+  const all = [DERIVED_SIGNALS.measures, ...(DERIVED_SIGNALS.readings ?? []), DERIVED_SIGNALS.cadence, DERIVED_SIGNALS.feeds, ...DERIVED_SIGNALS.limits, ...(DERIVED_SIGNALS.leavesOut ?? [])].join(" ");
+  const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.measures, ...(x.readings ?? []), x.cadence, x.feeds, ...x.limits, ...(x.leavesOut ?? [])]).join(" ");
 
   it("reads every threshold from the constant that decides it — the gates in the leaves-out list of the source they gate", () => {
     expect(DERIVED_SIGNALS.id).toBe("signals");
@@ -894,8 +904,15 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     expect(all).toContain("the owner scorecard beside it compares the last 7 read days");
   });
 
+  it("lists its readings one bullet each under one measures sentence, in the order of the sections they feed", () => {
+    expect(DERIVED_SIGNALS.measures).toBe("Readings of the data above, recomputed at every read; nothing new is fetched.");
+    expect(DERIVED_SIGNALS.readings!.map((r) => r.split(/:| \(/)[0])).toEqual(["Breadth", "Contributions", "Volume and unit value", "The record line", "Who holds the K-beauty shelf", "On Amazon · last 30 days", "Concentration"]);
+    // The drawer prints them as a list under Measures.
+    expect(read("components/kbeauty/ReferenceDrawer.tsx")).toMatch(/\{s\.readings && \(\s*<ul className="mt-0\.5 list-disc space-y-0\.5 pl-4">/);
+  });
+
   it("states the record line's ranking rule once, every number from its constant, and what it leaves out", () => {
-    expect(DERIVED_SIGNALS.measures).toContain(RECORDS_RULE);
+    expect(DERIVED_SIGNALS.readings).toContain(RECORDS_RULE);
     expect(everywhere.split(RECORDS_RULE)).toHaveLength(2);
     for (const s of [
       "The record line (\"Since 2002, to <month>: …\", under the Monthly lede): on the All cosmetics basis, for World and each destination,",
@@ -978,5 +995,188 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     // Closing and reopening from the header keeps where the reader was.
     const reopened = referenceReducer(referenceReducer(s, { type: "close" }), { type: "open" });
     expect(reopened).toEqual(s);
+  });
+});
+
+// ─── The 2026-10-11 production audit ────────────────────────────────────────
+
+import { dayChangeHeader, quoteMarket, quoteSession } from "../reference";
+import { UNIVERSE_CHANGES } from "../universe";
+
+describe("the map's day change carries its session", () => {
+  // 2026-10-08 06:30:15 UTC = 15:30 KST, the KRX close; 2026-10-09 20:00 UTC = 16:00 in New York.
+  const KRX_CLOSE = Date.UTC(2026, 9, 8, 6, 30, 15) / 1000;
+  const NY_CLOSE = Date.UTC(2026, 9, 9, 20, 0, 0) / 1000;
+
+  it("dates each quote in its exchange's own time zone", () => {
+    expect(quoteMarket("090430.KS")).toBe("KRX");
+    expect(quoteMarket("439090.KQ")).toBe("KRX");
+    expect(quoteMarket("EL")).toBe("US");
+    expect(quoteSession("090430.KS", KRX_CLOSE)).toBe("8 Oct");
+    expect(quoteSession("EL", NY_CLOSE)).toBe("9 Oct");
+    // 23:30 UTC on 8 Oct is already 9 Oct in Seoul, still 8 Oct in New York.
+    const late = Date.UTC(2026, 9, 8, 23, 30) / 1000;
+    expect(quoteSession("090430.KS", late)).toBe("9 Oct");
+    expect(quoteSession("EL", late)).toBe("8 Oct");
+    expect(quoteSession("EL", 0)).toBeNull();
+  });
+
+  it("says over the list what the percentages are, one session per market, and nothing with no dated quote", () => {
+    expect(dayChangeHeader([{ symbol: "090430.KS", t: KRX_CLOSE }, { symbol: "278470.KS", t: KRX_CLOSE }, { symbol: "EL", t: NY_CLOSE }, { symbol: "X.KQ", t: 0 }])).toBe(
+      "Day change, latest session against the one before: KRX 8 Oct · US 9 Oct. Quotes may be delayed.",
+    );
+    expect(dayChangeHeader([{ symbol: "EL", t: 0 }])).toBeNull();
+  });
+
+  it("prints it on the map: the line over the list, the session on a profile, and a title on every figure", () => {
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    const rows = read("components/kbeauty/UniverseRows.tsx");
+    expect(drawer).toMatch(/\{dayChange && <p className="mt-1 text-label text-text-faint">\{dayChange\}<\/p>\}/);
+    expect(drawer.match(/changeSession=\{[^}]*sessionBy\.get\([^)]*\)/g)).toHaveLength(2);
+    // A failed quote (zeros, t 0) prints no change, never "0.00%" under the session header.
+    expect(drawer).toContain("const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);");
+    expect(drawer).toContain("const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);");
+    expect(rows).toMatch(/title=\{changeSession \? `Day change, \$\{changeSession\} session` : "Day change"\}/);
+    expect(rows).toMatch(/\{profile && changeSession && <span className="num block text-micro text-text-faint">day · \{changeSession\}<\/span>\}/);
+  });
+});
+
+describe("the map's dates name every change", () => {
+  it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
+    // Each is dated by the day it reaches main, not by its branch commits: the 13 Oct cut and the 16 Oct rewording
+    // reach the board in one merge, so they are one change.
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16"]);
+    // Each reads as an action, with its verb.
+    for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).toMatch(/^(added|cut|changed|reworded|removed|moved) /);
+    const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
+    // The date first: "…; brand names the board never matches, by rule on 2026-10-07" read as if the rule were dated.
+    for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; on ${x.on}, ${x.what}`);
+    expect(filings.cadence).toContain("; on 2026-10-07, added brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches; on 2026-10-16, cut ");
+    // Boosters' channel was 'minor' on main and is withdrawn to unassessed, not "left" so — and never "back": it had
+    // never been unassessed.
+    expect(UNIVERSE_CHANGES[1].what).toContain("changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed");
+    expect(UNIVERSE_CHANGES.map((x) => x.what).join(" ")).not.toMatch(/\bback to\b/);
+    expect(UNIVERSE_CHANGES[1].what).toBe(
+      "cut the channel and brand notes to the reason for each, with no shelf fact written by hand, reworded Vitzrosys's PFD stake note, and changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed",
+    );
+    // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
+    for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    expect(drawer).toMatch(/\{lastChange && <> · <span className="whitespace-nowrap">last change \{lastChange\.on\}<\/span><\/>\}/);
+    // A date never breaks across lines: each dated part of the header is one unbreakable span.
+    expect(drawer).toContain('<span className="whitespace-nowrap">full review {UNIVERSE_REVIEWED_ON}</span>');
+    expect(drawer).toMatch(/<span className="whitespace-nowrap">\{UNIVERSE_REVERIFIED\.reread \+ UNIVERSE_REVERIFIED\.spotChecked\} rows updated \{UNIVERSE_REVERIFIED\.on\}<\/span>/);
+    expect(drawer).toMatch(/UNIVERSE_CHANGES\.map\(\(x\) => ` \$\{x\.on\}: \$\{x\.what\}\.`\)/);
+  });
+});
+
+describe("About the data — the audit's wording", () => {
+  const entry = (id: string) => ABOUT_THE_DATA.find((s) => s.id === id)!;
+  const text = (id: string) => {
+    const s = entry(id);
+    return [s.feeds, s.measures, ...(s.readings ?? []), s.cadence, ...s.limits, ...s.leavesOut].join(" ");
+  };
+
+  it("names every market Amazon refuses often, not Japan alone", () => {
+    const limit = entry("amazon").limits.find((l) => l.includes("automated-access check"))!;
+    expect(limit).toContain("most often in Japan, often in France and Germany too");
+    expect(limit).not.toMatch(/^Amazon Japan often/);
+  });
+
+  it("says plainly what Who holds compares — not 'as the Overview does', whose change reaches back 30 days", () => {
+    expect(text("signals")).toContain("the 7 days to the newest read day against the 7 days before them");
+    expect(text("signals")).not.toContain("as the Overview does");
+  });
+
+  it("names Finnhub for the map's one US ticker", () => {
+    expect(entry("yahoo").measures).toContain("Finnhub's for its one US ticker (The Estée Lauder Companies, EL; Yahoo's where Finnhub has none)");
+  });
+
+  it("gives the reader a reason for each import market left out, not plumbing", () => {
+    const out = entry("imports").leavesOut;
+    // The United States is read (the Census Bureau), so it has no line; no "yet" for Taiwan or ASEAN, none of whose collection is planned.
+    expect(out.join(" ")).not.toMatch(/United States|not collected yet|none is read yet/);
+    expect(out).toContain("China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.");
+    expect(out).toContain("ASEAN: its members each publish their own trade statistics; none is read.");
+    // Whether a source needs a key is the project's choice, not a reason a reader can use.
+    expect(out.join(" ")).not.toMatch(/API key|compliant automated|keyless/);
+  });
+
+  it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {
+    // The exception companyShelf applies: a day the listing was credited to another owner is not counted (`elsewhere`).
+    expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner)");
+    // No static pointer to the live list of listed owners with no slot: that list appears only once every ladder is
+    // read, and only when it names someone, so a sentence pointing at it could point at nothing. The list says what it is.
+    expect(text("amazon")).toContain(
+      "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings.",
+    );
+    for (const s of ABOUT_THE_DATA) expect([s.feeds, ...s.leavesOut].join(" "), s.id).not.toMatch(/named below|listed below|is below/);
+    expect(text("amazon")).toContain("the two windows' mean untitled slots a day differ by less than 2.5");
+  });
+
+  it("pins the round-3 wording: what Amazon feeds, a profile with no channel row, an unread quote", () => {
+    expect(entry("amazon").feeds).toBe(
+      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
+        "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
+    );
+    expect(entry("filings").leavesOut.join(" ")).toMatch(/^A relation that .* A company whose Amazon channel has not been assessed shows no channel row, and so no shelf line, on its profile \(\d+ companies\)\.$/);
+    // ReferenceDrawer passes only quotes that were read (t > 0, price > 0); a row without one prints no change.
+    expect(entry("yahoo").leavesOut).toContain("A listed ticker whose quote was not read prints no day change on the map.");
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    expect(drawer).toContain("const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);");
+    expect(drawer).toContain("const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);");
+  });
+
+  it("dates the Beauty coverage line by the ladder's first and last days read, and scopes the left-out line to the card's two ladders", () => {
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    const cov = drawer.slice(drawer.indexOf("function ShelfCoverage()"));
+    expect(cov).toContain("const [from, to] = [readFrom(beauty), readTo(beauty)];");
+    expect(cov).toContain("if (!from) return null;");
+    expect(cov).toMatch(/On the Beauty ladder, \{shelfDay\(from, to\)\} to \{dayMonthLabel\(to\)\}: mapped K-brands hold/);
+    expect(cov).not.toMatch(/h\.window\.(first|last)/);
+    // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.
+    expect(cov).toMatch(/their only slots on the \{andList\(COMPANY_SHELF_NODES\.map\(nodeShortLabel\)\)\} ladders in\s+that window are on lanes read on fewer than \{MIN_HISTORY_DAYS\} of its days\./);
+    expect(COMPANY_SHELF_NODES.map(nodeShortLabel)).toEqual(["Beauty", "Facial skin care"]);
+  });
+
+  it("prints the map's day change with the board's true minus, coloured by the figure as printed", () => {
+    const rows = read("components/kbeauty/UniverseRows.tsx");
+    expect(rows).toContain("{formatPctUnits(change)}");
+    expect(rows).not.toMatch(/change\.toFixed\(2\)/);
+    expect(formatPctUnits(-1.234)).toBe("−1.23%");
+    expect(formatPctUnits(2.5)).toBe("+2.50%");
+    expect(formatPctUnits(-0.001)).toBe("0.00%");
+    expect(formatPctUnits(0)).toBe("0.00%");
+  });
+
+  it("says a company with no filed compared line has no quarter not yet filed either", () => {
+    const rev = entry("revenue").leavesOut.join(" ");
+    expect(rev).toContain("shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.");
+    expect(rev).not.toMatch(/LG H&H: the LG Pra\.L acquisition of June 2025 sits inside/);
+  });
+});
+
+describe("the Amazon entry's live lines read every ladder", () => {
+  const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+
+  it("builds the absent owners, the held ladders and each profile's shelf line from all of NODES, once all are read", () => {
+    expect(drawer).toMatch(/const LADDER_KEYS = NODES\.map\(\(n\) => n\.key\);/);
+    expect(drawer).toMatch(/queries\.every\(\(q\) => q\.data\) \? LADDER_KEYS\.map/);
+    expect(drawer).toMatch(/absentListedOwners\(KBEAUTY_COMPANIES, ladders\)/);
+    expect(drawer).toMatch(/heldLaddersLine\(ladders\)/);
+    expect(drawer).toMatch(/presenceLine\(companyId, ladders, children\)/);
+    // A subsidiary mapped as a row of its own (Amorepacific Corp under Holdings) is named as left out of the line.
+    expect(drawer).toContain("KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn)");
+    // "all markets" from the Beauty ladder alone named owners holding slots on the other two.
+    expect(drawer).not.toMatch(/on any observed day, all markets/);
+    expect(drawer).not.toMatch(/useShelfHistory\(SHELF_NODE\)/);
+  });
+
+  it("puts the live line under a profile's channel note, for a company with brands", () => {
+    expect(drawer).toMatch(/\{c\.brands\.length > 0 && <ShelfPresence companyId=\{c\.id\} \/>\}/);
+  });
+
+  it("names the companies whose On Amazon block is left out, from the card's own ladders and rule", () => {
+    expect(drawer).toMatch(/onAmazonLeftOut\(companyShelf\(\{ \[COMPANY_SHELF_NODES\[0\]\]: root, \[COMPANY_SHELF_NODES\[1\]\]: face \}/);
   });
 });

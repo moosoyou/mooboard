@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import { formatPctUnits } from "@/lib/kbeauty/tradeFormat";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type { BrandOwnership, ChannelMateriality, Company, Confidence, IpoState } from "@/lib/kbeauty/types";
@@ -82,7 +83,7 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   },
   unassessed: {
     label: "shelf unassessed",
-    cls: "border-border/50 text-text-faint/70",
+    cls: "border-border/50 text-text-faint",
     title: "Nobody has judged this company's Amazon exposure yet — read absence as unknown, not as weak.",
   },
 };
@@ -100,7 +101,7 @@ export function listingChip(company: Company): { label: string; cls: string } | 
           : company.ipoState === "exploring"
             ? // Reported, not filed: dashed like a pending listing, but
               // neutral — it has not earned the tradable hue.
-              "border-dashed border-text-faint text-text-dim"
+              "border-dashed border-faint-mark text-text-dim"
             : EXPRESSION_CHIP.none_private.cls,
   };
 }
@@ -137,6 +138,7 @@ export function OwnerRow({
   today,
   stale,
   change,
+  changeSession,
   coverage,
   onSelect,
   onOpen,
@@ -152,6 +154,8 @@ export function OwnerRow({
   stale: boolean;
   /** Day change in percent, when a quote was read. */
   change?: number;
+  /** The session that change belongs to ("8 Oct", reference.quoteSession): the profile prints it, the list names it once above. */
+  changeSession?: string | null;
   /** Silicon2's ranked brands, drawn with a slightly stronger chip. */
   coverage: Set<string>;
   onSelect?: (symbol: string) => void;
@@ -301,7 +305,7 @@ export function OwnerRow({
                 <NotedLine
                   key={`${rt.companyId}-${rt.relation}-${rt.from ?? ""}-${rt.to ?? ""}`}
                   note={rt.note}
-                  className={`mt-0.5 text-label ${ended ? "text-text-faint/80" : "text-text-dim"}`}
+                  className={`mt-0.5 text-label ${ended ? "text-text-faint" : "text-text-dim"}`}
                 >
                   {ended && (
                     <span className="mr-1 rounded border border-border px-1 text-meta uppercase tracking-wider text-text-faint">ended</span>
@@ -335,10 +339,17 @@ export function OwnerRow({
 
         <div className="shrink-0 text-right">
           {change != null ? (
-            <span className={`num text-data ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-text-dim"}`}>
-              {change > 0 ? "+" : ""}
-              {change.toFixed(2)}%
-            </span>
+            <>
+              <span
+                title={changeSession ? `Day change, ${changeSession} session` : "Day change"}
+                className={`num text-data ${formatPctUnits(change).startsWith("+") ? "text-up" : formatPctUnits(change).startsWith("−") ? "text-down" : "text-text-dim"}`}
+              >
+                <span className="sr-only">Day change{changeSession ? `, ${changeSession} session` : ""}: </span>
+                {formatPctUnits(change)}
+              </span>
+              {/* The list says the session once, above it; a profile stands alone, so it says it here. */}
+              {profile && changeSession && <span className="num block text-micro text-text-faint">day · {changeSession}</span>}
+            </>
           ) : (
             <span className="text-data text-text-faint">—</span>
           )}
@@ -473,6 +484,9 @@ export function BrandChip({ b, inCoverage, highlighted = false }: { b: BrandOwne
   const detail = [b.stakePct != null ? `${b.stakePct}%` : null, b.consolidated === false ? "equity-method" : null, b.from ? `since ${b.from}` : null]
     .filter(Boolean)
     .join(" · ");
+  // Faint text clears 4.5:1 on the panel, not on a chip's own fill: 4.07:1 on the highlighted chip's
+  // panel-2 and 4.43:1 on the in-coverage tint in light mode. On either, the secondary text reads in dim.
+  const sub = highlighted || inCoverage ? "text-text-dim" : "text-text-faint";
 
   return (
     <li
@@ -485,15 +499,15 @@ export function BrandChip({ b, inCoverage, highlighted = false }: { b: BrandOwne
     >
       <span aria-hidden className={`size-1 rounded-full ${CONFIDENCE_DOT[b.confidence]}`} />
       <span className="font-semibold text-text">{b.brand}</span>
-      {b.brandKo && <span className="text-text-faint">{b.brandKo}</span>}
-      {detail && <span className="num text-text-faint">{detail}</span>}
+      {b.brandKo && <span className={sub}>{b.brandKo}</span>}
+      {detail && <span className={`num ${sub}`}>{detail}</span>}
       {b.source && (
         <a
           href={b.source}
           target="_blank"
           rel="noreferrer noopener"
           onClick={(e) => e.stopPropagation()}
-          className="text-text-faint underline decoration-dotted hover:text-text-dim"
+          className={`${sub} underline decoration-dotted hover:text-text-dim`}
         >
           src
         </a>

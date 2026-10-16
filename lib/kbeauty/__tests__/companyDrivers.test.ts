@@ -645,6 +645,6 @@ describe("customer concentration, as filed (Release 2)", () => {
     const manyo = driverById("manyo")!.caveats.join(" ");
     expect(manyo).toMatch(/20\.64% of H1 2026 revenue against 18\.09%/);
     expect(manyo).not.toMatch(/fell below the 10% disclosure threshold/);
-    expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 24\.5% of revenue \(about 27\.97%\)/);
+    expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 24\.5% of revenue \(H1 2025: about 28\.0%\)/);
   });
 });

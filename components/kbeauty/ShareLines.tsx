@@ -135,7 +135,7 @@ export function ShareLines({ a, b, first, end, w, at, flipAt, aLabel, bLabel, aS
           </text>
         </g>
       ))}
-      {flipAt != null && flipAt >= first && <line x1={x(flipAt)} x2={x(flipAt)} y1={TOP} y2={TOP + plotH} className="stroke-text-faint" strokeWidth={1} />}
+      {flipAt != null && flipAt >= first && <line x1={x(flipAt)} x2={x(flipAt)} y1={TOP} y2={TOP + plotH} className="stroke-faint-mark" strokeWidth={1} />}
       <line x1={x(at)} x2={x(at)} y1={TOP} y2={TOP + plotH} className="stroke-border-strong" strokeWidth={1} />
       <path d={path(b)} fill="none" className="stroke-text-dim" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       <path d={path(a)} fill="none" className="stroke-text" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

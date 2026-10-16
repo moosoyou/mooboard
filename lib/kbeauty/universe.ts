@@ -48,6 +48,28 @@ export const UNIVERSE_REVIEWED_ON = "2026-09-20";
  */
 export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 4 } as const;
 
+/**
+ * Changes to the map after the October pass that were not row re-reads, oldest
+ * first — the Search header's "last change" is the newest, and the DART entry's
+ * cadence lists each, its date first ("on 2026-10-07, added brand rights by …"). The header stopped at 2026-09-30 while the 7 Oct rules
+ * (and the Reference sentences built from them) were already on the board.
+ *
+ * Each is dated by the day it reached main (main deploys on merge), not by its
+ * branch commits: the 13 Oct cut and the 16 Oct rewording reach the board
+ * together, in one merge, so they are one change. Whoever merges this on a
+ * later day moves that date to the merge day.
+ */
+export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
+  // Merged to main in 874fb6e (2026-10-07).
+  { on: "2026-10-07", what: "added brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches" },
+  // ready/kbeauty-audit-cr. Boosters' label was 'minor' from its first entry in the map (4996471): "back to unassessed"
+  // said it had been unassessed before.
+  {
+    on: "2026-10-16",
+    what: "cut the channel and brand notes to the reason for each, with no shelf fact written by hand, reworded Vitzrosys's PFD stake note, and changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed",
+  },
+];
+
 export const KBEAUTY_COMPANIES: Company[] = [
   // ═══ LISTED BRAND OWNERS ═════════════════════════════════════════════════
   {
@@ -79,7 +101,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "medicube holds 60+ listings across all six marketplaces; the densest read on the board.",
+      "Most of its revenue is exports, and Amazon is one of the shelves it sells on abroad.",
     brands: [
       { brand: "medicube", brandJa: "メディキューブ", brandKo: "메디큐브", aliases: ["medicube AGE-R", "AGE-R", "에이지알"], confidence: "verified" },
       { brand: "APRILSKIN", brandJa: "エイプリルスキン", brandKo: "에이프릴스킨", confidence: "verified" },
@@ -174,7 +196,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "d'Alba charted every observed Spanish day at best rank #1, and holds Germany too.",
+      "Most of its sales are exports, and Amazon is one of the shelves it sells on abroad.",
     brands: [
       { brand: "d'Alba", brandJa: "ダルバ", brandKo: "달바", aliases: ["dalba", "d'alba Piedmont"], confidence: "verified" },
       {
@@ -188,7 +210,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         note:
           "Launched 2024-09. The filings use the name two ways: the home-beauty-device brand (Allthera " +
           "Double Shot; device sales 0.8% of H1 2026 revenue) AND a higher-priced d'Alba line whose " +
-          "skincare SKUs carry a 'Signature' ingredient set — so it can title skincare listings as well as " +
+          "skincare SKUs carry a 'Signature' ingredient set — so it can name skincare products as well as " +
           "devices. KIPRIS class 03 'd'Alba Signature' in Korean (달바 시그니처), reg. 40-2460293, is held by " +
           "d'Alba Global (주식회사 달바글로벌).",
       },
@@ -250,9 +272,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "its top line. A view of 002790 that omits this chain silently drops every brand below it.",
     },
     channelMateriality: "minor",
+    // "Volume runs through China" had gone stale too: H1 2026 Greater China is
+    // a tenth of revenue, below the Americas, while Korea (domestic 39%,
+    // duty-free and cross-border 13% — the revenue note) is about half.
+    // "Booked in Korea", not "sold in Korea": cross-border sales go to buyers abroad. "Its", not "the
+    // group's": on the opco's profile "the group" read as the holdco.
     channelNote:
-      "Only COSRX has ever charted, and only in Germany. The group's volume runs through China, " +
-      "duty-free and Olive Young, so an empty Amazon row here is the wrong channel, not weakness.",
+      "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
+      "channels this shelf cannot see: its Amazon slots read one part of the business, not the whole of it.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -363,7 +390,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
     channelNote:
-      "Reaches the shelf only through the opco and Innisfree's Japanese slots; the holdco's own read is indirect.",
+      "A holding company: it reaches the shelf through the opco it consolidates and its own subsidiaries' " +
+      "brands, so its read is indirect.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -414,8 +442,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // Covers the Viva Wave option window (~Oct–Nov 2026) and the Q3 report.
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
+    // "Its cosmetics volume runs through China, duty-free and Olive Young" was the
+    // claim baca908 struck from Amorepacific's note, and it is as stale here: its
+    // own driver card puts North America (12% of H1 2026 revenue) above China
+    // (10%). What the filings show instead: Beauty 49.1% of H1 2026 revenue (the
+    // revenue note), Korea 65.9% (the geographic table, duty-free included).
+    // "Beauty", not "cosmetics": from FY2026 the segment also holds Dr.Groot (hair care), Euthymol
+    // (toothpaste, outside the cosmetics basket) and Physiogel — the revenue note's re-map.
     channelNote:
-      "Not one of its fifteen brands has charted in 57 observed days. Its volume is China, duty-free and Olive Young; the Amazon ladder is the wrong lens for this ticker.",
+      "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
+      "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
+      "duty-free included: its Amazon slots read a small part of the business, and the shelf is the wrong " +
+      "lens for this ticker.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -750,7 +788,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // judgement nobody has made yet — so the honest default stands until then.
     channelMateriality: "unassessed",
     channelNote:
-      "MISSHA charts in the banked ladders. The P&L's route to market changed in 2026: on 2025-12-11 the " +
+      "The P&L's route to market changed in 2026: on 2025-12-11 the " +
       "board resolved to close every directly-operated store and exit duty-free (25.4% of FY2024 revenue), " +
       "and named export and overseas online as the growth channels, with Amazon and TikTok Shop by name. " +
       "H1 2026 separate sales were 69.8% export, through 100% subsidiaries in Japan, the US, China and " +
@@ -816,7 +854,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "VT Cosmetics charts on both Japanese ladders — the market that made this ticker visible at all.",
+      "Cosmetics is nearly all of its revenue and most of its sales are abroad, with Amazon one of its " +
+      "shelves there.",
     brands: [
       {
         brand: "VT Cosmetics", brandJa: "ブイティコスメテックス", brandKo: "브이티", aliases: ["VT", "Reedle Shot", "리들샷", "VTCOSMETICS"], consolidated: true, confidence: "verified",
@@ -851,14 +890,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "change of control and no M&A in the 2025-26 filings.",
     reviewBy: "2026-12-31",
     channelMateriality: "material",
-    // "Begins collecting today" was written on 2026-09-20 and had become a
-    // false present tense; the caveat itself still holds (see the JP lane's
-    // banked-day count in the longevity notes).
+    // First judged on a one-day probe of Japan's Makeup ladder (2026-09-20).
+    // Where rom&nd holds slots is the profile's live line now (shelfPresence.ts),
+    // not prose here: the note says only why the label was given.
+    // It does split exports from domestic sales (exports 62.7% of H1 2026), so
+    // "no regional split" read as if it split nothing: what it withholds is where.
     channelNote:
-      "rom&nd charts on the Japanese makeup ladder and nowhere in the West. THIS RESTS ON A ONE-DAY PROBE, " +
-      "not on banked history: the JP makeup node began collecting on 2026-09-20 and Amazon.co.jp's " +
-      "bot-check has kept it thin since, so the judgement should be re-read once a few weeks of that " +
-      "ladder exist.",
+      "Cosmetics is nearly all of its sales, most of them exported, and rom&nd is sold on Amazon; it does " +
+      "not disclose where its exports go, so how large a part of the business Amazon is cannot be measured.",
     brands: [
       {
         brand: "rom&nd", brandJa: "ロムアンド", brandKo: "롬앤", aliases: ["romand"], confidence: "verified",
@@ -1080,9 +1119,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "verified",
     channelMateriality: "material",
     channelNote:
-      "Centellian 24 held a top-30 Spanish and US slot on 24 of 30 observed days, and the company is " +
-      "expanding offline in Japan and the US — so the Amazon ladder is a real read here, unlike most " +
-      "pharma issuers.",
+      "The cosmetics arm (Centellian 24) is about 30% of consolidated revenue (1Q26) and is expanding " +
+      "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a real read here, unlike " +
+      "for most pharma issuers.",
     source: "https://www.dkpharm.co.kr/m/esg/esg_result3.php",
     revenueNote:
       "KOSDAQ since 2007-05; never KOSPI. The cosmetics arm is now the largest division — 1Q26 Healthcare " +
@@ -1126,7 +1165,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "likely",
     channelMateriality: "unassessed",
     channelNote:
-      "No Rejuran listing has charted on a banked ladder. Read this as unproven rather than absent: " +
+      "Read any absence of Rejuran as unproven: " +
       "until the brand key was corrected the matcher was looking for the two consecutive words " +
       "'Rejuran Cosmetic', which no product title carries, so the shelf could not have found it.",
     revenueNote:
@@ -1147,7 +1186,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         confidence: "likely",
         note:
           "The cosmetics line only. The PDRN/PN injectable sold under the same name is a prescription " +
-          "device that does not appear on a consumer beauty ladder, so a shelf hit here is cosmetics.",
+          "device, outside consumer beauty, so a shelf hit here is cosmetics.",
       },
     ],
   },
@@ -1160,7 +1199,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "likely",
     channelMateriality: "unassessed",
-    channelNote: "None of its brands has charted on a banked ladder.",
     parent: {
       companyId: "its-hanbul",
       stakePct: 41.11,
@@ -1228,7 +1266,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "likely",
     channelMateriality: "unassessed",
-    channelNote: "It's Skin has not charted on a banked ladder.",
     reviewBy: "2026-12-31",
     brands: [
       {
@@ -1250,7 +1287,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "uncertain",
     channelMateriality: "unassessed",
-    channelNote: "Neogen Dermalogy has not charted on a banked ladder.",
     revenueNote: "Brand link established from secondaries only — not filing-read.",
     reviewBy: "2026-12-31",
     brands: [{ brand: "Neogen Dermalogy", brandKo: "네오젠 더마로지", aliases: ["Neogen"], confidence: "uncertain" }],
@@ -1265,7 +1301,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "likely",
     channelMateriality: "unassessed",
     channelNote:
-      "AGE 20's has not charted on a banked ladder. LUNA cannot be counted either way — its name is "
+      "LUNA cannot be counted either way — its name is "
       + "declared unmatchable (FOREO's device carries the same word), so the shelf is blind to it by "
       + "design rather than reporting an absence.",
     revenueNote:
@@ -1302,7 +1338,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "unassessed",
-    channelNote: "Dr.Jart+ has not charted on a banked ladder.",
     source: "https://www.sec.gov/Archives/edgar/data/0001001250/000100125026000041/el-20260630.htm",
     revenueNote:
       "A US-LISTED expression of a Korean brand, and the only one in this map. Estée Lauder owns 100% " +
@@ -1329,7 +1364,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "likely",
     channelMateriality: "unassessed",
-    channelNote: "Cell Fusion C has not charted on a banked ladder; whether Amazon is a channel for it is not established.",
+    channelNote: "Whether Amazon is a channel for Cell Fusion C is not established.",
     source: "https://cellfusionc.co.kr/shopinfo/company.html",
     revenueNote:
       "KOSDAQ since 1997. Cosmetics reaches this ticker through subsidiary CMS Lab (씨엠에스랩), which owns the " +
@@ -1484,11 +1519,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "verified",
     channelMateriality: "minor",
     channelNote:
-      "Erborian charts steadily in Spain and France — 12 distinct listings in the banked cache — so the " +
-      "channel is real, but it is one Korean-founded line inside a multi-brand French group whose other " +
-      "names dwarf it, and materiality is a question about the CHANNEL, not about tradability. " +
-      "Separately, and for a different reason, there is nothing to trade: the group went private off HKEX " +
-      "in October 2024.",
+      "Erborian's Amazon channel is real, but it is one Korean-founded line inside a multi-brand French " +
+      "group whose other names dwarf it; materiality is a question about the channel, not about " +
+      "tradability. Separately, there is nothing to trade: the group went private off HKEX in October 2024.",
     source: "https://group.loccitane.com/group/who-we-are",
     revenueNote:
       "KOREAN-FOUNDED, FOREIGN-OWNED — the reason Erborian kept surfacing in the unmapped queue. L'Occitane " +
@@ -1504,7 +1537,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         brand: "Erborian",
         confidence: "verified",
         from: "2012-07-01",
-        note: "Korean-inspired French house; charting 27 of 30 observed days in ES/FR at best rank #13.",
+        note: "Korean-inspired French house.",
       },
     ],
   },
@@ -1518,7 +1551,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "Mizon charted 14 of 30 observed days in Spain at best rank #14 — a large share of a small company.",
+    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so the shelf weighs more for it than for a large group.",
     source: "https://mizon.pfdbrand.com/about-us",
     revenueNote:
       "Small: whole-company revenue ₩27.3bn with ₩2.99bn OP. UNIT TRAP — several English summaries render " +
@@ -1563,7 +1596,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "Charted 15 of 30 observed days across four marketplaces — broad for a single-brand company.",
+    channelNote: "A single-brand company that sells abroad, with Amazon among its shelves.",
     source: "https://arencia.com/",
     // "RUNS ITS OWN PLANT ('Fresh House')" WAS FALSE, and it was the reason
     // this row carried no read-through. On all 19 product pages checked on
@@ -1642,8 +1675,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ipoState: "none",
     tier: "brand_owner",
     confidence: "verified",
-    channelMateriality: "minor",
-    channelNote: "EQQUALBERRY appeared on the US facial-skin-care ladder in Sept 2026; too new to read as more than a debut.",
+    // WAS 'minor', on "too new to read as more than a debut" (Sept 2026). That
+    // premise has lapsed — by 2026-10-11 EQQUALBERRY had held a US Facial skin
+    // care slot on all 22 banked days — and choosing a new value is a human judgement
+    // nobody has made yet, so the honest default stands until then (as for
+    // Able C&C).
+    channelMateriality: "unassessed",
     source: "https://eqqualberry.com/",
     revenueNote:
       "Korean brand aggregator founded Jul 2019, CEO Choi Yun-ho, biz reg 182-88-01269. ₩12bn Series A " +
@@ -1663,7 +1700,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "likely",
     channelMateriality: "material",
-    channelNote: "JIYU debuted on the US facial-skin-care ladder in Sept 2026; Amazon is its primary channel.",
+    channelNote: "Amazon is the primary channel for its one brand, JIYU.",
     source: "https://jiyuskin.com/policies/terms-of-service",
     revenueNote:
       "Missouri-registered and Missouri-governed, with a Seoul Gangnam operating address; named as the store " +
@@ -1688,7 +1725,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through — which is exactly why an Amazon ladder cannot see it. Here so the board can say that " +
+      "through — which is exactly why the Amazon shelf cannot see it. Here so the board can say that " +
       "out loud rather than leaving the retail tier empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
@@ -1718,7 +1755,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "NOONI charted in the US during QA; Amazon and US mass retail are its route to market.",
+    channelNote: "Amazon and US mass retail are NOONI's route to market.",
     source: "https://tnnews.co.kr/archives/292976",
     revenueNote:
       "Korean brand builder, CEO 하형석; NOONI is an in-house brand with no separate entity or disclosed " +
@@ -1751,7 +1788,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // established'.
     confidence: "verified",
     channelMateriality: "unassessed",
-    channelNote: "Has not charted on a banked ladder; its shelf presence is unestablished.",
     // Goodai's FY2025 연결감사보고서 (삼덕회계법인, filed 2026-04-13): note 1.2
     // subsidiary table, note 42 (the acquisition), the subsidiary summary and
     // the goodwill table.
@@ -1811,7 +1847,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "unassessed",
-    channelNote: "Mediheal has not charted on a banked ladder; its Amazon presence is unestablished.",
     // L&P's FY2025 연결감사보고서 (삼일회계법인, filed 2026-04-20): note 34 (the
     // Manyo sale), the FVOCI table (its stake in the buyer), FY2025 figures.
     // Replaces a press source and the FY2023 figures it carried.
@@ -1846,7 +1881,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "Charted 11 of 30 observed days in Germany; a direct-to-Amazon brand.",
+    channelNote: "A direct-to-Amazon brand.",
     source: "https://www.getrael.com/",
     revenueNote:
       "US-DOMICILED, NOT A KOREAN ISSUER — mapped so the queue stops re-surfacing it, and flagged so nobody " +
@@ -1895,7 +1930,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "Beauty of Joseon charts in the UK and Germany; TIRTIR on the Japanese makeup ladder.",
+      "Its brands, Beauty of Joseon and TIRTIR among them, sell abroad with Amazon among their shelves.",
     brands: [
       { brand: "Beauty of Joseon", brandJa: "ビューティーオブジョソン", brandKo: "조선미녀", aliases: ["beautyofjoseon"], confidence: "verified" },
       {
@@ -2079,7 +2114,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "Holdings (TSE) are on separate tracks.",
     },
     channelMateriality: "material",
-    channelNote: "SKIN1004 charts on the Japanese facial-skin-care ladder; Amazon is a real channel for it.",
+    channelNote: "Amazon is a real channel for SKIN1004.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "SKIN1004", aliases: ["skin1004"], confidence: "verified" },
@@ -2126,7 +2161,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "Anua leads the Japanese ladders and holds the US; Amazon is a primary channel.",
+      "Amazon is a primary channel for Anua.",
     brands: [
       { brand: "Anua", brandJa: "アヌア", brandKo: "아누아", confidence: "verified" },
       // fromlabs.kr's seller of record is 주식회사 더파운더즈 (the anua.kr BRN,
@@ -2198,7 +2233,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "Biodance's Bio-Collagen mask charted in five of five markets on every observed day.",
+      "A single-brand company whose Biodance masks sell abroad, with Amazon among their shelves.",
     brands: [
       {
         brand: "Biodance", brandJa: "バイオダンス", brandKo: "바이오던스", aliases: ["BIODANCE"], confidence: "verified",
@@ -2525,7 +2560,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "likely",
     channelMateriality: "material",
-    channelNote: "Purito charted 22 observed days in Germany; Amazon is a real channel for it.",
+    channelNote: "Amazon is a real channel for Purito.",
     source: "https://dealsite.co.kr/articles/139656",
     revenueNote:
       "CEO 조인제. 100% held by PE firm Coston Asia through the SPC 코스톤네이처홀딩스 (Coston Nature Holdings) " +
@@ -2585,7 +2620,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "unassessed",
-    channelNote: "I'm From has not charted on a banked ladder; its Amazon presence is unestablished.",
     source: "https://imfrom.co.kr/shopinfo/company.html",
     // THE ROW HAD NO PARENT while the re-verified leegeeham row said Leegeehaam
     // consolidates it. Both companies' FY2025 audits (two different auditors)
@@ -2836,7 +2870,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — Biodance's slots are Genic's customer's demand, not Genic's revenue.",
+      // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
+      // the note carries that qualifier rather than stating the link as a fact.
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
     brands: [],
   },
   {
@@ -2925,7 +2961,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-10-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "Company IR says it EXITED Amazon's low-margin fulfilment business and its Amazon contribution is ~zero; the filings never name Amazon, but fulfilment fell to 1.60% of H1 2026 revenue. Its top-10 book is a different lens, never an Amazon read-through.",
+      "Company IR says it exited Amazon's low-margin fulfilment business and its Amazon contribution is about zero; the filings never name Amazon, but fulfilment fell to 1.60% of H1 2026 revenue. Its top-10 book is a different lens, never an Amazon read-through.",
     brands: [],
   },
 
@@ -3277,7 +3313,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "Dr.Althea charted in four markets, though never durably.",
+      "Its lead brand, Dr.Althea, sells abroad with Amazon among its shelves.",
     brands: [
       {
         brand: "Dr.Althea", brandJa: "ドクターエルシア", brandKo: "닥터엘시아", aliases: ["Dr Althea"], confidence: "verified",
@@ -3332,7 +3368,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "material",
     channelNote:
-      "celimax charted every observed day in four markets.",
+      "A single-brand company whose celimax sells abroad, with Amazon among its shelves.",
     brands: [{ brand: "celimax", brandJa: "セリマックス", brandKo: "셀리맥스", confidence: "verified" }],
   },
 
@@ -3363,14 +3399,13 @@ export const KBEAUTY_COMPANIES: Company[] = [
       { brand: "LAKA", brandKo: "라카", confidence: "unresolved", note: "Sold out of Goodai, completed Aug 2025; new owner not established" },
       {
         brand: "Dr.Melaxin", brandKo: "닥터멜락신", confidence: "unresolved",
-        note: "Found charting live at US #77 (Collagen Multi Balm Stick) during QA — parent not yet established",
+        note: "Parent not yet established.",
       },
       {
         brand: "MEDITHERAPY", brandKo: "메디테라피", confidence: "unresolved",
         note:
-          "Charts in the US top 100 (Retinal Skin Booster). Note: its name contains the substring " +
-          "'thera', which is exactly what produced a false 'Hera' match before word-boundary " +
-          "attribution — it is a REAL and distinct brand, not a parsing artefact.",
+          "Its name contains the substring 'thera', which is exactly what produced a false 'Hera' match " +
+          "before word-boundary attribution — it is a real and distinct brand, not a parsing artefact.",
       },
     ],
   },

@@ -3,22 +3,30 @@
 import { useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuotesAll } from "@/lib/hooks";
-import { KBEAUTY_COMPANIES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
+import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
 import { eraCovers, staleCompanies } from "@/lib/kbeauty/bridge";
 import { silicon2Universe } from "@/lib/kbeauty/silicon2Ranking";
 import { todayIso } from "@/lib/kbeauty/localDate";
 import { ABOUT_THE_DATA, LEAVES_OUT_HEADING } from "@/lib/kbeauty/aboutData";
 import { useCompanies } from "@/lib/kbeauty/useCompanies";
-import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
+import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, nodeShortLabel, onAmazonLeftOut } from "@/lib/kbeauty/companyShelf";
+import { andList } from "@/lib/kbeauty/companiesView";
+import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
+import { NODES } from "@/lib/kbeauty/nodes";
+import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
+import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import {
   byTier,
   companySources,
+  dayChangeHeader,
   focusWrap,
   mapGroups,
   mapTotals,
   ownedCompanies,
   ownerChain,
+  quoteSession,
   REFERENCE_SECTIONS,
   reviewPast,
   searchMap,
@@ -162,12 +170,18 @@ function Dialog({
   // Chunked, not truncated: the map passed the quote endpoint's 30-symbol
   // ceiling the day it reached 34 listed issuers.
   const quotesQ = useQuotesAll(tickers);
-  const quoteBy = useMemo(() => new Map((quotesQ.data ?? []).map((q) => [q.symbol, q.changePct])), [quotesQ.data]);
+  // Only a quote that was read: a failed one comes back as zeros (providers.emptyQuote, t 0), and its "0.00%" sat under
+  // the day-change header as if it were a session's change. Unread, the row prints no change.
+  const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);
+  const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);
+  // The session each day change belongs to ("8 Oct"), printed with it: a bare % on a Sunday was Thursday's.
+  const sessionBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, quoteSession(q.symbol, q.t)])), [readQuotes]);
 
-  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers, historyLink };
+  const ctx: SectionCtx = { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy, quotesQ, tickers, historyLink };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    // data-board: the K-beauty board's own text shades (globals.css) reach the drawer, which is portalled out of the board.
+    <div data-board="kbeauty" className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/60" onClick={close} aria-hidden />
       <aside
         ref={panelRef}
@@ -230,6 +244,7 @@ interface SectionCtx {
   stale: Set<string>;
   coverage: Set<string>;
   quoteBy: Map<string, number>;
+  sessionBy: Map<string, string | null>;
   quotesQ: ReturnType<typeof useQuotesAll>;
   tickers: string[];
   historyLink?: (id: HistoryCompanyId) => LinkProps;
@@ -238,7 +253,7 @@ interface SectionCtx {
 /* ── Company profile ──────────────────────────────────────────────── */
 
 function Profile({ ctx }: { ctx: SectionCtx }) {
-  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy } = ctx;
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy } = ctx;
   const headingId = useId();
   // From the map's own list, not the search groups: a brand that opened on
   // the owner true when it charted can land on a company with no CURRENT
@@ -288,6 +303,7 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
         today={today}
         stale={stale.has(c.id)}
         change={c.ticker ? quoteBy.get(c.ticker) : undefined}
+        changeSession={c.ticker ? sessionBy.get(c.ticker) : undefined}
         coverage={coverage}
         onSelect={onSelect}
         profile
@@ -374,6 +390,8 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
             <dd className="text-text-dim">
               {materiality.label}
               <span className="block text-label text-text-faint">{c.channelNote ?? materiality.title}</span>
+              {/* What the shelf shows, read live — the note above says only why the label was given. */}
+              {c.brands.length > 0 && <ShelfPresence companyId={c.id} />}
             </dd>
           </>
         )}
@@ -411,8 +429,10 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
 /* ── Search the map ───────────────────────────────────────────────── */
 
 function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTMLInputElement | null> }) {
-  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, quotesQ, tickers } = ctx;
+  const { state, dispatch, onSelect, today, groups, stale, coverage, quoteBy, sessionBy, quotesQ, tickers } = ctx;
   const totals = useMemo(() => mapTotals(groups), [groups]);
+  const dayChange = useMemo(() => dayChangeHeader(quotesQ.data ?? []), [quotesQ.data]);
+  const lastChange = UNIVERSE_CHANGES[UNIVERSE_CHANGES.length - 1];
   const hits = useMemo(() => searchMap(groups, state.query, state.filter), [groups, state.query, state.filter]);
   const tiers = useMemo(() => byTier(hits), [hits]);
   const narrowed = state.query.trim() !== "" || state.filter !== "all";
@@ -428,10 +448,15 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
       <div className="border-b border-border px-4 py-3">
         <p
           className="text-label uppercase tracking-wider text-text-faint"
-          title={`${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.`}
+          title={
+            `${UNIVERSE_REVERIFIED.reread} rows re-read against primary sources and ${UNIVERSE_REVERIFIED.spotChecked} more corrected on specific facts from primary filings, by ${UNIVERSE_REVERIFIED.on}; the other rows date from the ${UNIVERSE_REVIEWED_ON} full review.` +
+            UNIVERSE_CHANGES.map((x) => ` ${x.on}: ${x.what}.`).join("")
+          }
         >
-          {totals.companies} companies · {totals.brands} brands · full review {UNIVERSE_REVIEWED_ON} ·{" "}
-          {UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}
+          {/* Each dated part keeps its date on one line: at 390px "last change 2026-10-12" broke inside the date. */}
+          {totals.companies} companies · {totals.brands} brands · <span className="whitespace-nowrap">full review {UNIVERSE_REVIEWED_ON}</span> ·{" "}
+          <span className="whitespace-nowrap">{UNIVERSE_REVERIFIED.reread + UNIVERSE_REVERIFIED.spotChecked} rows updated {UNIVERSE_REVERIFIED.on}</span>
+          {lastChange && <> · <span className="whitespace-nowrap">last change {lastChange.on}</span></>}
         </p>
         <label className="mt-2 block">
           <span className="sr-only">Search companies, brands and tickers</span>
@@ -462,6 +487,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
         <p className="mt-2 text-label text-text-faint">
           Grouped by <b className="text-text-dim">owner</b>, brands nested underneath. A name opens its profile; a ticker opens its price chart.
         </p>
+        {dayChange && <p className="mt-1 text-label text-text-faint">{dayChange}</p>}
         {stale.size > 0 && <p className="mt-1 text-label text-caution">{`${stale.size} mapping${stale.size === 1 ? "" : "s"} past review date — confidence downgraded.`}</p>}
       </div>
 
@@ -478,7 +504,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
         <section key={tier} className="mt-1">
           <h3 className="sticky top-0 z-[1] border-y border-border bg-panel-2 px-4 py-1 text-label font-semibold uppercase tracking-wider text-text-dim">
             {TIER_LABEL[tier]}
-            <span className="num ml-2 font-normal text-text-faint">{list.length}</span>
+            <span className="num ml-2 font-normal">{list.length}</span>
           </h3>
           {list.map((h) => (
             <OwnerRow
@@ -488,6 +514,7 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
               today={today}
               stale={stale.has(h.company.id)}
               change={h.company.ticker ? quoteBy.get(h.company.ticker) : undefined}
+              changeSession={h.company.ticker ? sessionBy.get(h.company.ticker) : undefined}
               coverage={coverage}
               onSelect={onSelect}
               onOpen={(id) => dispatch({ type: "show_company", companyId: id })}
@@ -518,7 +545,16 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
             <dl className="mt-2 space-y-2 text-data">
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Measures</dt>
-                <dd className="mt-0.5 text-text-dim">{s.measures}</dd>
+                <dd className="mt-0.5 text-text-dim">
+                  {s.measures}
+                  {s.readings && (
+                    <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                      {s.readings.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Cadence and lag</dt>
@@ -586,32 +622,86 @@ function NotCompared({ companyId }: { companyId: string }) {
   );
 }
 
+/** Every ladder the board reads, in declared order (Beauty, Facial skin care, Makeup). */
+const LADDER_KEYS = NODES.map((n) => n.key);
+
+/**
+ * Every ladder's history — the Shelf tab's own queries — named by its short
+ * label, once ALL of them are loaded: null before, and null if any read
+ * failed, so a line built from them never names an owner absent while
+ * another ladder's slots are still missing.
+ */
+function useLadders(): { ladders: LadderHistory[] | null; queries: ReturnType<typeof useShelfHistories> } {
+  const queries = useShelfHistories(LADDER_KEYS);
+  const ladders = queries.every((q) => q.data) ? LADDER_KEYS.map((key, i) => ({ label: nodeShortLabel(key), history: queries[i].data! })) : null;
+  return { ladders, queries };
+}
+
+/**
+ * A profile's live shelf line (shelfPresence.presenceLine), across every
+ * ladder; nothing until all are read. A subsidiary that is a row of its own
+ * holds its slots under its own id, so the line names it as left out.
+ */
+function ShelfPresence({ companyId }: { companyId: string }) {
+  const { ladders } = useLadders();
+  const children = useMemo(() => KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn), [companyId]);
+  const line = ladders ? presenceLine(companyId, ladders, children) : null;
+  if (!line) return null;
+  return <span className="mt-0.5 block text-label text-text-dim">{line}</span>;
+}
+
 /**
  * The Amazon entry's live coverage facts, which the Shelf · History view no
- * longer prints on its face: the attributed share of banked slot-days, the
- * untitled share by rank band, and the listed owners with no attributed slot
- * in the window (a floor, not proof of absence). Read from the Beauty ladder's
- * history (the Shelf tab's own query); nothing while it is not loaded.
+ * longer prints on its face: the attributed share of banked slot-days and
+ * the untitled share by rank band (the Beauty ladder, as soon as it is
+ * read); then, once every ladder is read, the listed owners with no
+ * attributed slot on ANY of them (a floor, not proof of absence), the
+ * ladders History holds back, and the companies whose On Amazon block is
+ * left out because their only lanes were read too few days.
  * (Each market-wide turnover is dated on its own card in Shelf · History; the
  * rule is in the Amazon entry, once.)
  */
 function ShelfCoverage() {
-  const q = useShelfHistory(SHELF_NODE);
-  const h = q.data;
+  const { ladders, queries } = useLadders();
+  const companiesQ = useCompanies();
+  const at = (key: string) => queries[LADDER_KEYS.indexOf(key)]?.data;
+  const h = at(SHELF_NODE);
   if (!h || !h.window.dates.length) return null;
-  const present = new Set(h.owners.map((o) => o.id));
-  const absent = KBEAUTY_COMPANIES.filter((c) => c.listed && (c.tier === "brand_owner" || c.tier === "conglomerate") && !present.has(c.id));
+  const absent = ladders ? absentListedOwners(KBEAUTY_COMPANIES, ladders) : [];
+  const held = ladders ? heldLaddersLine(ladders) : null;
+  // The On Amazon block reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), as the card does.
+  const [root, face] = COMPANY_SHELF_NODES.map(at);
+  const leftOut =
+    root && face && companiesQ.data
+      ? companiesQ.data.companies
+          .filter((e) => e.record.kind !== "odm" && e.record.kind !== "distributor")
+          .filter((e) => onAmazonLeftOut(companyShelf({ [COMPANY_SHELF_NODES[0]]: root, [COMPANY_SHELF_NODES[1]]: face }, { companyId: e.companyId, ticker: e.record.ticker })))
+          .map((e) => e.fold.name)
+      : [];
   const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
+  // Its days are the days READ, as the absent-owner line's below: a window end can be a day every lane failed on.
+  const beauty = [{ label: "Beauty", history: h }];
+  const [from, to] = [readFrom(beauty), readTo(beauty)];
+  if (!from) return null;
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {h.window.first} to {h.window.last}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>
-      {absent.length > 0 && (
+      {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
+      {ladders && absent.length > 0 && (
         <li>
-          Listed owners with no attributed slot on any observed day, all markets, in the window (a floor, not proof of absence): {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
+          Listed owners with no attributed slot on any ladder, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
+          {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
+        </li>
+      )}
+      {held && <li>{held}</li>}
+      {leftOut.length > 0 && (
+        <li>
+          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} ladders in
+          that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
         </li>
       )}
     </ul>

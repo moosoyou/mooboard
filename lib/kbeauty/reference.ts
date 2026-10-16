@@ -219,6 +219,55 @@ export function reviewPast(company: Company, today: string): boolean {
   return !!company.reviewBy && company.reviewBy < today;
 }
 
+/* ── The map's day change ────────────────────────────────────────────── */
+
+/** "KRX" for a Korean listing (.KS, .KQ); "US" for the map's one US listing (EL). */
+export function quoteMarket(symbol: string): "KRX" | "US" {
+  return /\.(KS|KQ)$/i.test(symbol) ? "KRX" : "US";
+}
+
+/**
+ * The session a quote's day change belongs to: the date of its last update in
+ * its exchange's own time zone (Seoul for KRX, New York for a US listing),
+ * as "8 Oct". The map printed a bare "−1.88%" beside each listed company; on
+ * a Sunday that was Thursday's KRX close against Wednesday's, and nothing
+ * said so. Null when the quote carries no time (no quote was read).
+ */
+export function quoteSession(symbol: string, t: number | null | undefined): string | null {
+  if (!t) return null;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: quoteMarket(symbol) === "KRX" ? "Asia/Seoul" : "America/New_York",
+    day: "numeric",
+    month: "short",
+  }).formatToParts(new Date(t * 1000));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("day")} ${part("month")}`;
+}
+
+/**
+ * The line over the map's list that says what its percentages are: "Day
+ * change, latest session against the one before: KRX 8 Oct · US 9 Oct".
+ * One date per market — or each date, where quotes in one market disagree.
+ * Null with no dated quote.
+ */
+export function dayChangeHeader(quotes: readonly { symbol: string; t?: number | null }[]): string | null {
+  // market → session label → its latest update, so a market's dates print oldest first.
+  const by = new Map<string, Map<string, number>>();
+  for (const q of quotes) {
+    const s = quoteSession(q.symbol, q.t);
+    if (!s) continue;
+    const m = by.get(quoteMarket(q.symbol)) ?? new Map<string, number>();
+    m.set(s, Math.max(m.get(s) ?? 0, q.t!));
+    by.set(quoteMarket(q.symbol), m);
+  }
+  if (!by.size) return null;
+  const order = ["KRX", "US"];
+  const parts = [...by.entries()]
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([m, s]) => `${m} ${[...s.entries()].sort((a, b) => a[1] - b[1]).map(([d]) => d).join(", ")}`);
+  return `Day change, latest session against the one before: ${parts.join(" · ")}. Quotes may be delayed.`;
+}
+
 /* ── Opening the drawer ──────────────────────────────────────────────── */
 
 export type ReferenceSection = "profile" | "search" | "about";

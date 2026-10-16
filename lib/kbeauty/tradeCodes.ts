@@ -58,7 +58,7 @@ export interface HsLine {
  * destination share one axis.
  *
  * WHY 2002-01. 3401300000 (skin-washing liquids and creams, below) was created
- * on 2002-01-01 at HS2002, carved from part of HS 3402.20 — a heading outside
+ * on 2002-01-01 at HS2002, carved from part of HS 3402.20 — a subheading outside
  * the basket whose 2001 lines (3402201000/2000/9000: detergents, cleaners,
  * other) held no separable skin-wash line (KCS UNI-PASS yearly HSK tables
  * 2001/2002; WCO 1996→2002 correlation table I). It cannot be bridged, so the
@@ -220,7 +220,7 @@ export const CODE_SPLITS: CodeSplit[] = [
     period: "2002-01",
     from: "ex3402.20 (outside the basket)",
     to: "3401300000",
-    note: "Skin-washing liquids and creams got their own line (3401300000) at HS2002, from part of 3402.20, a heading outside the basket; before 2002 they were not counted.",
+    note: "Skin-washing liquids and creams got their own line (3401300000) at HS2002, from part of subheading 3402.20, outside the basket; before 2002 they were not counted.",
     goods: "skin-washing liquids and creams",
   },
   {

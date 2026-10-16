@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { companiesEntries, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
-import { nowcastCell } from "../companiesView";
+import { nowcastCell, nowcastCellOf } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import type { PointKey } from "../companyHistory/types";
-import { buildCompaniesPayload, marketContext, quarterMonths, spanKey, type CompaniesPayload } from "../companyFold";
+import { buildCompaniesPayload, marketContext, quarterMonths, recordOnRegions, spanKey, type CompaniesPayload } from "../companyFold";
+import { QUARTER_METHOD_FROM } from "../companyRules";
 import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type CompanyHistoryFold } from "../companyHistoryFold";
 import { chartDomain, chartModel, runningText } from "../companyHistoryView";
 import { quarterMethodLine } from "../overviewText";
 import { residualEntries } from "../trade";
 import { MARK_SPLIT, RESIDUAL_ENTRIES, entryReadSpan, type EntryMark } from "../tradeNotes";
 import { makePeriod, periodRange } from "../tradePeriods";
-import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
+import { NAMED_PARTNERS, WORLD, regionsOn, type Region } from "../tradeRegions";
 import type { FxAverage } from "../fx";
 import type { TradeCell } from "../tradeTypes";
 import { fxAt, syntheticCells } from "./companyFixtures";
@@ -34,13 +35,13 @@ function cellsWith(extra: number, kg: number): TradeCell[] {
   );
 }
 
-function payloadOn(cells: TradeCell[], entryCells?: TradeCell[]): CompaniesPayload {
+function payloadOn(cells: TradeCell[], entryCells?: TradeCell[], regions?: Region[]): CompaniesPayload {
   const fx = new Map<string, FxAverage>();
   for (const d of COMPANY_DRIVERS) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
-    drivers: COMPANY_DRIVERS,
-    exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+    drivers: regions ? COMPANY_DRIVERS.map((d) => recordOnRegions(d, regions)) : COMPANY_DRIVERS,
+    exports: { ctx: marketContext(cells, { regions }), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
     entryCells,
     fx,
     prices: { result: null, failed: [] },
@@ -119,7 +120,25 @@ describe("the quarter not yet filed is lettered where a line reads World or Rest
     expect(companiesEntries(RESTATED.companies, RESTATED.entries)).toEqual([]);
     expect(companiesEntries(P.companies, P.entries).map((e) => e.letter)).toEqual(["c"]);
     // A payload cached before the field existed.
+    expect(companiesEntries(P.companies, undefined)).toEqual([]);
     expect(nowcastMarks(P.companies[0], undefined)).toBeNull();
+  });
+
+  it("lists only what a shown quarter letters: a quarter left out beside a blank filed comparison names no entry", () => {
+    // LG H&H's quarter is left out while its filed comparison compares no line (companiesView.nowcastCellOf); were
+    // it the only one holding c, the tab's list would name an entry no figure on it carries.
+    const shown = P.companies.filter((e) => nowcastCellOf(e) != null);
+    const hidden = P.companies.filter((e) => nowcastCellOf(e) == null && nowcastMarks(e, P.entries)?.value.length);
+    expect(companiesEntries(shown, P.entries).map((e) => e.letter)).toEqual(["c"]);
+    expect(companiesEntries(hidden, P.entries)).toEqual([]);
+    // The same quarter, lettered, with its filed comparison blanked: dropped from the list.
+    const km = P.companies.find((e) => e.companyId === "kolmar-korea")!;
+    expect(nowcastMarks(km, P.entries)?.value).toEqual(["c"]);
+    expect(companiesEntries([km], P.entries).map((e) => e.letter)).toEqual(["c"]);
+    const blank = { ...km, fold: { ...km.fold, mix: km.fold.mix ? { ...km.fold.mix, comparedLines: 0 } : null } };
+    expect(nowcastCellOf(blank)).toBeNull();
+    expect(nowcastMarks(blank, P.entries)?.value).toEqual(["c"]);
+    expect(companiesEntries([blank], P.entries)).toEqual([]);
   });
 
   it("reads the months and the same months a year earlier, and only a category holding a line", () => {
@@ -137,9 +156,12 @@ describe("the quarter not yet filed is lettered where a line reads World or Rest
       const a = nowcastCell(e.nowcast);
       if (a) expect(a.value).toBe(e.nowcast!.marketGrowth);
     }
-    const line = quarterMethodLine(P);
+    // The line gives figures only on the destinations of the day the method changed (Australia inside Rest of world).
+    const then = payloadOn(cellsWith(20_000_000, 50_000), undefined, regionsOn(QUARTER_METHOD_FROM));
+    expect(then.entries.map((e) => e.letter)).toEqual(["c"]);
+    const line = quarterMethodLine(then);
     expect(line).toMatch(/APR Corp [+−]\d+\.\d%\[c\] → [+−]\d+\.\d%\[c\]/);
-    expect(strip(line)).toBe(quarterMethodLine({ ...P, entries: [] }));
+    expect(strip(line)).toBe(quarterMethodLine({ ...then, entries: [] }));
     const apr = P.companies.find((e) => e.companyId === "apr")!;
     expect(quarterBeforeLetters(apr.record, "2026-Q3", "2026-08", P.entries)).toEqual(["c"]);
   });

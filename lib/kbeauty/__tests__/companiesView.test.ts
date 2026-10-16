@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ABOUT_THE_DATA } from "../aboutData";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
 import {
@@ -33,6 +36,7 @@ import {
 import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
 import type { FxAverage } from "../fx";
 import { KBEAUTY_COMPANIES } from "../universe";
+import { filingLine } from "../overviewText";
 import { fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
 /**
@@ -228,7 +232,7 @@ describe("the row", () => {
 
   it("leaves the mix and outgrowth blank — no count of lines read, no amber — when a market is not fully read", () => {
     const e = by(PARTIAL, "silicon2");
-    expect(mixCell(e)).toEqual({ state: "none", marketGrowth: null, outgrowthPp: null, weights: null, title: "" });
+    expect(mixCell(e)).toEqual({ state: "none", marketGrowth: null, outgrowthPp: null, weights: null, oneLine: false, title: "" });
     // The company's own growth is still there: it is complete.
     expect(rowModel(e).companyGrowth.usd).not.toBeNull();
   });
@@ -261,15 +265,80 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(c.value).toBe(n.marketGrowth);
     expect(c.lead).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)");
     expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets ${pct(n.marketGrowth)} · weights 2Q25`);
-    // The tooltip names every line it covers, with its base weight and market, then the fold's note.
-    expect(c.title).toMatch(/^Lines covered, by 2Q25 revenue shares: North America \d+% \([+−]\d+\.\d%\) · /);
+    // The tooltip names every line it covers, with its weight — a share of THESE lines' base revenue, which
+    // live read 41% for North America beside the line table's 31% of total revenue — and market, then the fold's note.
+    expect(c.title).toMatch(/^Lines covered, each weighted by its share of these lines' 2Q25 revenue: North America \d+% \([+−]\d+\.\d%\) · /);
+    expect(c.title).not.toMatch(/\d+% of 2Q25/);
     expect(c.title).toMatch(/A market reading, not a revenue estimate\.$/);
     expect(nowcastCell(by(FULL, "dalba-global").nowcast)!.weights).toBe("weights H1 2025");
   });
 
   it("reads 'World cosmetics exports' for a one-line ODM — no mix to name — and keeps Cosmecca's", () => {
-    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(nowcastCell(by(FULL, id).nowcast)!.weights, id).toBe("World cosmetics exports");
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
+      const c = nowcastCell(by(FULL, id).nowcast)!;
+      expect(c.weights, id).toBe("World cosmetics exports");
+      // One line: no weight to print — a "100%" says nothing.
+      expect(c.title, id).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
+      expect(c.title, id).not.toMatch(/100%/);
+      // Nor does the card's note under it name regions or a weighting: the World is the comparator, as in the identity.
+      expect(by(FULL, id).nowcast!.note, id).toBe(
+        "3Q26, Jul–Aug 2026 (2 of 3 months): Korea's total cosmetics exports to the World against Jul–Aug 2025, the filed comparison's own comparator. A market reading, not a revenue estimate.",
+      );
+    }
+    // Cosmecca compares two lines: its note keeps the weighting.
+    expect(by(FULL, "cosmecca").nowcast!.note).toContain("weighted by H1 2025 revenue shares, as the filed comparison beside it is.");
+    // The card's line table names one compared line as such, with no "(H1 2025 weights)" — desktop and phone alike.
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(by(FULL, id).fold.mix!.comparedLines, id).toBe(1);
+    const panel = readFileSync(join(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
+    expect(panel).toContain("const oneLine = f.mix?.comparedLines === 1;");
+    expect(panel.match(/oneLine \? "The compared line" : /g)).toHaveLength(2);
     expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
+    // The World one-liner's line leads with its comparator, once — never "its markets … · World cosmetics exports".
+    const cosmax = nowcastCell(by(FULL, "cosmax").nowcast)!;
+    expect(cosmax).toMatchObject({ market: "World cosmetics exports", oneLine: true });
+    expect(cosmax.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): World cosmetics exports ${pct(cosmax.value)}`);
+    expect(nowcastCell(by(FULL, "apr").nowcast)).toMatchObject({ market: "its markets", oneLine: false });
+    expect(mixCell(by(FULL, "cosmax")).oneLine).toBe(true);
+    expect(mixCell(by(FULL, "cosmecca")).oneLine).toBe(false);
+  });
+
+  it("keys the one-line wording on the NUMBER of compared lines, never on the World: one regional line names its comparator", () => {
+    const drivers = COMPANY_DRIVERS.map((d) =>
+      d.companyId !== "cosmax" ? d : { ...d, lines: d.lines.map((l) => (l.id === "parent" ? { ...l, regions: ["US" as const], mapping: "direct" as const } : l)) },
+    );
+    const ctx = marketContext(syntheticCells("2025-01", "2026-08", GROWTH));
+    const p = buildCompaniesPayload({
+      now: NOW,
+      drivers,
+      exports: { ctx, source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+      fx: fxMap(),
+      prices: { result: PRICES, failed: [] },
+    });
+    const e = by(p, "cosmax");
+    expect(e.fold.mix!.comparedLines).toBe(1);
+    // The mix cell, the quarter's cell and its tooltip all agree: one line, no mix, no weight.
+    expect(mixCell(e)).toMatchObject({ state: "ok", weights: "exports to the United States", oneLine: true });
+    const n = nowcastCell(e.nowcast)!;
+    expect(n).toMatchObject({ weights: "exports to the United States", market: "exports to the United States", oneLine: true });
+    expect(n.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): exports to the United States ${pct(n.value)}`);
+    expect(n.title).toMatch(/^Line covered: /);
+    expect(e.nowcast!.note).not.toMatch(/weighted/);
+    expect(readsAs(e)!.text).not.toMatch(/mix/);
+    expect(filingLine(e)).toMatch(/; exports to the United States [+−]\d+\.\d%; outgrowth /);
+    // The card's identity and line table key on the count too (CompaniesPanel).
+    const panel = readFileSync(join(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
+    expect(panel).not.toMatch(/WORLD_ONLY/);
+    expect(panel).toContain("{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}");
+    expect(panel).toContain('{row.mix.oneLine ? "Market" : "Market at its mix"}');
+    // The table's headers sit above one-line rows too: no "at its mix" header, no "weighted" sub-label.
+    expect(panel).toMatch(/Market growth\s*<span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months<\/span>/);
+    expect(panel).toMatch(/Quarter not yet filed\s*<span className="block font-normal normal-case tracking-normal">its markets, YoY<\/span>/);
+    expect(panel).not.toMatch(/Market growth at its mix|weighted like the filed comparison|market growth at each company’s mix/);
+    // The customs entry's "Read on" names the same column the same way.
+    expect(ABOUT_THE_DATA.find((s) => s.id === "customs")!.feeds).toContain("Companies (each company's market growth, at its mix or its one comparator);");
+    // So does the Overview's intro, which describes the Companies tile's two sources.
+    const overview = readFileSync(join(__dirname, "../../../components/kbeauty/OverviewPanel.tsx"), "utf8");
+    expect(overview).toContain("Companies tile combines two (exports weighted by each company’s filed revenue mix, or its one comparator), under the rule printed on that tab");
   });
 
   it("says 'all 3 months' once the quarter is read in full", () => {
@@ -372,7 +441,9 @@ describe("the driver card's sentence", () => {
   it("states the method's identity in the tab header", () => {
     expect(COMPANIES_LEDE).toMatch(/market growth at its mix/);
     expect(COMPANIES_LEDE).toMatch(/outgrowth, the difference in percentage points/);
-    expect(COMPANIES_IDENTITY).toBe("Compared revenue growth = market growth at its mix + outgrowth");
+    // The identity sits above the four one-comparator ODM rows too, which have no mix: it names none.
+    expect(COMPANIES_IDENTITY).toBe("Compared revenue growth = market growth + outgrowth");
+    expect(COMPANIES_IDENTITY).not.toMatch(/mix|weight/);
   });
 });
 
@@ -580,7 +651,7 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     const cosmax = driverById("cosmax")!;
     const parent = cosmax.lines.find((l) => l.id === "parent")!;
     expect(Math.round((parent.current / cosmax.total.current) * 100)).toBe(64);
-    expect(rows("cosmax").region!.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(65% of H1 2025 revenue\)$/);
+    expect(rows("cosmax").region!.text).toMatch(/^Largest disclosed line: Korea parent 56% of H1 2026 revenue before eliminations \(H1 2025 55%\) · H1 2026: compared via a proxy 56% · compared 56% \(after eliminations: 64% of H1 2026 revenue, 65% of H1 2025\)$/);
     expect(rows("kolmar-korea").region!.text).toMatch(/^Largest disclosed line: Korea parent 47% of H1 2026 revenue before eliminations /);
     let checked = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -608,7 +679,11 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
   it("brackets the identity's own 'Covers x%' on every card — an ODM with an elimination line included", () => {
     // Live, Cosmax read "compared 56% (H1 2025 55%)" — the bar's gross basis — beside "Covers 65% of H1 2025
     // revenue" and the table's "Korea entity · 65% of H1 2025 revenue": two H1 2025 compared shares, 10pp apart.
-    expect(rows("cosmax").region!.text).toContain(" · compared 56% (65% of H1 2025 revenue)");
+    // Then "compared 56% (65% of H1 2025 revenue)": a before-eliminations share beside an after-eliminations one,
+    // so coverage seemed to fall 9pp. The bracket now gives both periods on the identity's basis (64%, 65%).
+    expect(rows("cosmax").region!.text).toContain(" · compared 56% (after eliminations: 64% of H1 2026 revenue, 65% of H1 2025)");
+    // Kolmar Korea's line table reads the parent 44% → 49%; the bracket says the same, not "47% (44% …)".
+    expect(rows("kolmar-korea").region!.text).toMatch(/ · compared \d+% \(after eliminations: 49% of H1 2026 revenue, 44% of H1 2025\)$/);
     expect(companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold.readsAs!.limit).toContain("Covers 65% of H1 2025 revenue.");
     let elims = 0;
     for (const d of COMPANY_DRIVERS) {
@@ -619,9 +694,10 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
       expect(fold.readsAs!.limit, d.companyId).toContain(`Covers ${covers}% of ${d.prior.label} revenue.`);
       const r = concentrationRows(d, fold).region!;
       if (d.lines.some((l) => l.current < 0)) {
-        // The line's own shares are before eliminations; the bracket says its basis in the identity's words.
-        expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(${covers}% of ${d.prior.label} revenue\\)$`));
-        expect(r.title, d.companyId).toContain(`in brackets their share of ${d.prior.label} revenue after eliminations`);
+        // The line's own shares are before eliminations; the bracket gives both periods on the identity's basis, in its words.
+        const now = Math.round(fold.mix.coverage.current * 100);
+        expect(r.text, d.companyId).toMatch(new RegExp(` · compared \\d+% \\(after eliminations: ${now}% of ${d.current.label} revenue, ${covers}% of ${d.prior.label}\\)$`));
+        expect(r.title, d.companyId).toContain(`in brackets their share of ${d.current.label} and ${d.prior.label} revenue after eliminations`);
         elims++;
       } else {
         expect(r.text, d.companyId).toMatch(new RegExp(` · compared ${Math.round(fold.mix.coverage.current * 100)}% \\(${d.prior.label} ${covers}%\\)$`));
@@ -629,6 +705,29 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     }
     // Cosmax, Cosmecca, Kolmar Korea and C&C International carry an elimination or adjustment line.
     expect(elims).toBeGreaterThanOrEqual(4);
+  });
+
+  it("calls the bracket a weighting basis only where the comparison has a mix — one compared line has no weights", () => {
+    // The tooltip read "the basis the comparison weights by" on Cosmax, Kolmar Korea, C&C and Genic, whose
+    // comparison is one line set against its comparator alone. It keys on the number of lines, as the cells do.
+    const one: string[] = [];
+    for (const d of COMPANY_DRIVERS) {
+      if (d.regionalSplit === "not_disclosed") continue;
+      const fold = companiesPayload().companies.find((c) => c.companyId === d.companyId)!.fold;
+      if (!fold.mix?.comparedLines) continue;
+      const title = concentrationRows(d, fold).region!.title;
+      if (fold.lines.filter((l) => l.compared).length === 1) {
+        one.push(d.companyId);
+        expect(title, d.companyId).not.toMatch(/weights by|weighted|mix/);
+        expect(title, d.companyId).toMatch(/the (basis|period) of the identity's "Covers"/);
+      } else {
+        expect(title, d.companyId).toMatch(/the (basis|period) the comparison weights by/);
+      }
+    }
+    expect(one).toEqual(expect.arrayContaining(["cosmax", "kolmar-korea"]));
+    expect(concentrationRows(driverById("cosmax")!, companiesPayload().companies.find((c) => c.companyId === "cosmax")!.fold).region!.title).toContain(
+      `in brackets their share of H1 2026 and H1 2025 revenue after eliminations, the basis of the identity's "Covers" (its H1 2025 share).`,
+    );
   });
 
   it("reads export-linked from each line's own flag, as the revenue table does — Silicon2's Canada and Other countries count", () => {
@@ -642,8 +741,8 @@ describe("concentration as filed — the driver card's block (neutral by rule)",
     expect(regionLine(s2, null)!.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98%");
     expect(rows("silicon2").region!.text).toBe("Largest region line: EU 33% of H1 2026 revenue (H1 2025 29%) · H1 2026: export-linked 98% · compared 72% (H1 2025 67%)");
     // d'Alba's Canada (₩8.8bn) is the same case: 72%, beside 70% compared.
-    // Its shares are before eliminations, so the bracket names its basis: the identity's "Covers 59% of H1 2025 revenue".
-    expect(rows("dalba-global").region!.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(59% of H1 2025 revenue\)$/);
+    // Its shares are before eliminations, so the bracket gives both periods on the identity's basis ("Covers 59% of H1 2025 revenue").
+    expect(rows("dalba-global").region!.text).toMatch(/ · H1 2026: export-linked 72% · compared 70% \(after eliminations: 70% of H1 2026 revenue, 59% of H1 2025\)$/);
   });
 
   it("never prints an export-linked share below the compared share for a company whose lines are regions", () => {

@@ -33,6 +33,14 @@ describe("every listed company is judged, exactly once", () => {
     for (const m of BASKET_MEMBERS) expect(m.reason.length, m.companyId).toBeGreaterThan(30);
     for (const x of BASKET_EXCLUSIONS) expect(x.reason.length, x.companyId).toBeGreaterThan(30);
   });
+
+  it("states no shelf fact by hand in a reason or caveat: the shelf reads those live, and hand-written ones go stale", () => {
+    // APR's "60+ listings across all six Amazon marketplaces" and VT's "charts on both Japanese ladders"; rom&nd's
+    // "seen on the Japanese makeup ladder" went first. The universe's notes follow the same rule (universe.test); "#n"
+    // is left out here, where it is a filing's own ranking (Cosmax, "Global #1 cosmetics ODM").
+    const SHELF_FACT = /\bchart(?:s|ed|ing)?\b|\bladders?\b|\bobserved\b|\bbest rank\b|\blistings?\b|\bprobe\b|\b(?:two|three|four|five|six|both|all|every) (?:\w+ )?(?:markets|marketplaces)\b/i;
+    for (const m of BASKET_MEMBERS) for (const t of [m.reason, m.caveat ?? ""]) expect(t, m.companyId).not.toMatch(SHELF_FACT);
+  });
 });
 
 describe("members", () => {

@@ -1,3 +1,4 @@
+import { nowcastCellOf } from "./companiesView";
 import type { CategoryBasis, CompanyDriver } from "./companyDrivers";
 import { isCompared, quarterMonths, type CompanyEntry } from "./companyFold";
 import type { BucketKey } from "./tradeCodes";
@@ -68,8 +69,13 @@ export function quarterBeforeLetters(record: CompanyDriver, quarter: string, boa
   return readingLetters(entries, [...new Set(record.lines.filter(isCompared).flatMap((l) => l.regions))], record.categories, months);
 }
 
-/** The entries a Companies payload letters anywhere, for the tab's one list. */
-export function companiesEntries(companies: readonly Pick<CompanyEntry, "nowcast" | "record">[], entries: readonly EntryMark[] | null | undefined): EntryMark[] {
-  const used = new Set(companies.flatMap((e) => nowcastMarks(e, entries)?.value ?? []));
+/**
+ * The entries a Companies payload letters anywhere, for the tab's one list:
+ * only from the quarters the tab shows (companiesView.nowcastCellOf). A
+ * quarter left out — LG H&H's beside its blank filed comparison — letters
+ * nothing, so the list never names an entry no figure on the tab holds.
+ */
+export function companiesEntries(companies: readonly CompanyEntry[], entries: readonly EntryMark[] | null | undefined): EntryMark[] {
+  const used = new Set(companies.filter((e) => nowcastCellOf(e) != null).flatMap((e) => nowcastMarks(e, entries)?.value ?? []));
   return (entries ?? []).filter((x) => used.has(x.letter));
 }

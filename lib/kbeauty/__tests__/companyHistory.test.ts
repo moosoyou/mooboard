@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import type { Comparator, CompanyHistoryRecord, HistorySeries, WorldOnlyComparator } from "../companyHistory/types";
 import { COMPANY_DRIVERS } from "../companyDrivers";
-import { BANNED_WORDS, HISTORY_COMPANIES, addQuarters, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
+import { eventDate, eventHeadline } from "../companyHistoryView";
+import { BANNED_WORDS, HISTORY_COMPANIES, LINK_NOTE, addQuarters, mappingNoteFor, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
 
 /**
  * Data integrity of the declared ten-year histories (TEST_PLAN 7): every
@@ -187,6 +188,80 @@ describe("declared histories: words that stay true", () => {
       const all = "series" in r ? texts(r as CompanyHistoryRecord) : [r.header, ...r.notes];
       for (const t of all) expect(t, t.slice(0, 80)).not.toMatch(/backfill|backfill day|waits on/i);
     }
+  });
+
+  it("claim no basis for Kolmar's geographic split, which the filings never state (CO-7)", () => {
+    // The header and chip say the basis is never stated; "customers located in China", "Korea-located customers" and
+    // "a customer-domicile line" said otherwise beside them. Only the two sentences that SAY it is not stated name it.
+    const allowed = [KM.header, byId(KM, "kolmar-korea.parent.abroad").limit ?? ""];
+    expect(KM.header).toMatch(/never stated/);
+    for (const t of [...texts(KM), ...(KM.notShown ?? []), ...KM.sources.map((x) => x.what)].filter((x) => !allowed.includes(x))) {
+      expect(t, t.slice(0, 80)).not.toMatch(/located|domicile|ship-to|customer location/i);
+    }
+  });
+
+  it("Kolmar: the link and mapping notes its block shows make no location or exporting claim either (CO-7)", () => {
+    // The proxy link's definition sat directly under the Korea parent's revenue saying "most of it goes to Korean brand
+    // owners who do the exporting": the claim the record's own limit had dropped, since the filing names neither where
+    // the customers are nor that they export. The block prints LINK_NOTE[link] and mappingNoteFor(comparator).
+    const shown = KM.series
+      .filter((s) => s.compared && s.comparator.link !== "none")
+      .flatMap((s) => [LINK_NOTE[s.comparator.link], mappingNoteFor(s.comparator) ?? ""]);
+    expect(shown).toContain(LINK_NOTE.proxy);
+    for (const t of shown) expect(t, t.slice(0, 80)).not.toMatch(/korean brand owners|do the exporting|export onward|located|domicile|ship-to/i);
+    expect(LINK_NOTE.proxy).toBe(
+      "Where the line's sales finally go is not disclosed — an ODM sells mostly to brand owners, who do any exporting — so it is set against Korea's total cosmetics exports as a stand-in.",
+    );
+  });
+
+  it("Cosmax: no text its block shows says the brand owners do the exporting — only that they do any", () => {
+    // The revenue line's note said "sales to Korean brand owners (who do the exporting)" directly beside the proxy
+    // definition, which makes no exporting claim ("who do any exporting"): the filing says neither that they export
+    // nor where to.
+    const shown = [
+      ...texts(CX),
+      ...CX.series
+        .filter((s) => s.compared && s.comparator.link !== "none")
+        .flatMap((s) => [LINK_NOTE[s.comparator.link], mappingNoteFor(s.comparator) ?? ""]),
+    ];
+    for (const t of shown) expect(t, t.slice(0, 80)).not.toMatch(/do the exporting|export onward|who export\b/i);
+    expect(byId(CX, "cosmax.parent.revenue").note).toBe(
+      "Cosmax Inc.'s separate revenue: sales to Korean brand owners (who do any exporting) plus its own direct exports. Equals the IR deck's Korea row from 2021.",
+    );
+  });
+
+  it("Kolmar: the limit's 92% is the parent's H1 2026, the period it holds for, not Kolmar's revenue or every quarter", () => {
+    // The consolidated Kolmar is mostly not the parent (₩773bn of ₩1.59tn in H1 2026), and 3Q18 (88.7%), 3Q25 (91.2%)
+    // and 1Q26 (91.9%) were under 92% Korea; nor does the filing say the Korea line's customers export.
+    expect(KM.limit).toBe(
+      "In H1 2026 more than 92% of the parent's revenue was in its Korea line, sold to brand owners, who do any exporting; its link to customs data is indirect by construction.",
+    );
+    const krw = (id: string) => new Map([...pts(byId(KM, id))].map(([q, p]) => [q, p.krwMn!]));
+    const rev = krw("kolmar-korea.parent.revenue");
+    const abroad = krw("kolmar-korea.parent.abroad");
+    const h1 = (m: Map<string, number>) => m.get("2026-Q1")! + m.get("2026-Q2")!;
+    expect(1 - h1(abroad) / h1(rev)).toBeGreaterThan(0.92);
+    const under = [...rev.keys()].filter((q) => abroad.has(q) && 1 - abroad.get(q)! / rev.get(q)! < 0.92);
+    expect(under).toEqual(["2018-Q3", "2025-Q3", "2026-Q1"]);
+  });
+
+  it("Kolmar: the toothpaste transfer is dated by its filing — board resolution 2026-10-01, planned closing 2026-11-02", () => {
+    // DART 20261001000180, item 5 이사회 의결일 2026.10.01; item 2 가. 양도일자 2026.11.02, which item 6 calls the
+    // expected closing date. 2026-03-11 is in no filing the record cites.
+    const e = KM.events.find((x) => x.id === "kolmar-toothpaste-out")!;
+    expect(e.text).toBe(
+      "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
+    );
+    expect(e.source).toContain("20261001000180");
+    // The break lists print the event's date beside its label: the label says that date is the planned closing.
+    expect(e.date).toEqual({ from: "2026-11-02", to: "2026-11-02" });
+    expect(e.label).toBe("Toothpaste transfer to Kolmar Orals (closing planned; board-approved 2026-10-01)");
+    expect(`${eventDate(e)} · ${eventHeadline(e)}`).toBe("2 Nov 2026 · Toothpaste transfer to Kolmar Orals (closing planned; board-approved 1 Oct 2026)");
+    for (const t of texts(KM)) expect(t, t.slice(0, 80)).not.toMatch(/2026-03-11|11 Mar 2026/);
+  });
+
+  it("word a planned event's label so it stays true once its date has passed", () => {
+    for (const r of COMPANY_HISTORIES) for (const e of r.events.filter((x) => x.kind === "future")) expect(e.label, e.id).not.toMatch(/^Planned:/);
   });
 
   it("say where each Cosmax revenue quarter comes from as the points are tagged: fourth quarters are never printed", () => {

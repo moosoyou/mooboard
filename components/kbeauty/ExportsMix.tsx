@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { lastShown, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
-import { MIX_LEAN, mixTable, type MixCell } from "@/lib/kbeauty/tradeMix";
+import { MIX_LEAN, mixSubTone, mixTable, mixTint, type MixCell } from "@/lib/kbeauty/tradeMix";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
@@ -107,7 +107,7 @@ export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube
         </table>
       </div>
       <p className="mt-2 text-micro text-text-faint">
-        Darker = leans further into the category; clear = at or below the world’s mix. <b className="font-bold text-text-dim">bold</b> = {MIX_LEAN.toFixed(1)}× or more, or {(1 / MIX_LEAN).toFixed(2)}× or less. ↑ ↓ = the lean moved by a tenth or more against the 12
+        A stronger tint = leans further into the category; clear = at or below the world’s mix. <b className="font-bold text-text-dim">bold</b> = {MIX_LEAN.toFixed(1)}× or more, or {(1 / MIX_LEAN).toFixed(2)}× or less. ↑ ↓ = the lean moved by a tenth or more against the 12
         months to a year earlier. A lean says what a market favours, not how much it takes. Exports are where goods were declared to; a hub’s mix is its onward trade’s.
       </p>
     </section>
@@ -117,18 +117,21 @@ export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube
 function Cell({ c, title }: { c: MixCell; title: string }) {
   if (c.index == null) return <td className="bg-panel" />;
   // One neutral ramp: opacity grows with log2 of the lean above 1, capped at 3×.
-  const a = c.index > 1 ? Math.min(1, Math.log2(c.index) / Math.log2(3)) * 0.32 : 0;
+  const a = mixTint(c.index);
   const strong = c.index >= MIX_LEAN || c.index <= 1 / MIX_LEAN;
   const d = c.priorIndex != null ? c.index - c.priorIndex : null;
   const arrow = d != null && Math.abs(d) >= 0.1 ? (d > 0 ? "↑" : "↓") : "";
   const tip = `${title}\n${c.index.toFixed(2)}× the world's share${c.share != null ? ` · ${(c.share * 100).toFixed(1)}% of this market` : ""}${c.priorIndex != null ? `\nA year earlier: ${c.priorIndex.toFixed(2)}×` : ""}`;
+  // The share and the arrow sit on the cell's own tint: a shade that clears 4.5:1 on it (tradeMix.mixSubTone).
+  const sub = mixSubTone(a);
   return (
     <td title={tip} className="relative px-2 py-1 text-right align-middle">
       <span aria-hidden className="absolute inset-0 bg-text" style={{ opacity: a }} />
       <span className={`num relative block ${strong ? "font-bold text-text" : "text-text-dim"}`}>
-        {c.index.toFixed(2)}×{arrow && <span className="ml-0.5 font-normal text-text-faint">{arrow}</span>}
+        {c.index.toFixed(2)}×{arrow && <span className={`ml-0.5 font-normal ${sub}`}>{arrow}</span>}
       </span>
-      {c.share != null && <span className="num relative block text-micro text-text-faint">{(c.share * 100).toFixed(0)}%</span>}
+      {c.share != null && <span className={`num relative block text-micro ${sub}`}>{(c.share * 100).toFixed(0)}%</span>}
     </td>
   );
 }
+
