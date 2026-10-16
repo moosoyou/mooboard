@@ -1,0 +1,186 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { NO_TURNOVER, WINDOW_OK_DAYS, type MarketEvent } from "../history";
+import { IMPORT_AMAZON_STORES } from "../importRules";
+import { IMPORT_MARKETS } from "../importShare";
+import { AMAZON_ROW_LABEL, amazonChange, amazonLevel, amazonLines, amazonTurnoverSentence, daySpan } from "../importShelf";
+import { SHELF_STALE_DAYS, shelfMarkets, type ShelfMarketRead, type ShelfWindow } from "../overview";
+import { L, ledgerOf, type Place } from "./shelfFixtures";
+
+/**
+ * Korea's share · row D — On Amazon. The lines are the Overview's own shelf
+ * read (`shelfMarkets`), store by store for each import block's market:
+ * nothing new is computed, and nothing is set against an import figure. The
+ * ledgers in the second half are real `buildHistory` folds (shelfFixtures.ts),
+ * so the windows, gates and sale days are the fold's own.
+ */
+
+const win = (from: string, to: string, k: number | null, days = 7, bare = 0): ShelfWindow => ({ from, to, days, k, bare });
+
+/** One store's read as `shelfMarkets` returns it: a 30-day change that passed its gates unless `why` is given. */
+function read(market: string, o: { k?: number; then?: number; why?: ShelfMarketRead["change"]["why"]; lag?: number; days?: number; bare?: number; latest?: boolean } = {}): ShelfMarketRead {
+  const k = o.k ?? 17.3;
+  const then = o.then ?? 15.2;
+  const now = win("2026-10-10", "2026-10-16", k, o.days ?? 7, o.bare ?? 0);
+  return {
+    market,
+    label: market,
+    latest: o.latest === false ? null : { date: "2026-10-16", k: Math.round(k), kt: 10, bare: o.bare ?? 0 },
+    coverage: { read: 70, span: 70, low: false },
+    lagDays: o.lag ?? 0,
+    change: { delta: o.why ? null : k - then, why: o.why ?? null, detail: null, caution: false, now, then: win("2026-09-10", "2026-09-16", then) },
+    turnovers: { dates: ["2026-10-08"], after: null },
+    brands: [],
+  };
+}
+
+const ev = (date: string): MarketEvent => ({ kind: "market_event", date, from: "2026-10-07", markets: ["US", "UK", "DE", "FR", "ES"], churn: { US: 0.4, UK: 0.4, DE: 0.4, FR: 0.4, ES: 0.4 } });
+const ALL = ["US", "UK", "DE", "FR", "ES", "JP"].map((m) => read(m));
+
+describe("which stores each import block reads", () => {
+  it("Japan's for Japan; Germany's, France's and Spain's for the EU-27, one line each; the US's for the US — never the UK's", () => {
+    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"] });
+    // One entry per import block, and a block for every entry.
+    expect(Object.keys(IMPORT_AMAZON_STORES).sort()).toEqual(IMPORT_MARKETS.map((m) => m.reporter).sort());
+    expect(Object.values(IMPORT_AMAZON_STORES).flat()).not.toContain("UK");
+    expect(amazonLines("EU27", ALL, []).map((l) => l.store)).toEqual(["Amazon Germany", "Amazon France", "Amazon Spain"]);
+    expect(amazonLines("JP", ALL, []).map((l) => l.store)).toEqual(["Amazon Japan"]);
+    expect(amazonLines("US", ALL, []).map((l) => l.store)).toEqual(["Amazon US"]);
+  });
+
+  it("labels the row by its basis: K-brands, wherever made, from the board's own read", () => {
+    expect(AMAZON_ROW_LABEL).toBe("On Amazon · K-brands, wherever made (the board's own daily read)");
+  });
+});
+
+describe("a store's line", () => {
+  it("is the 7-day mean of K-brand slots, a floor while slots are untitled, and the Overview's 30-day change in its own words", () => {
+    const [de] = amazonLines("EU27", [read("DE", { k: 17.3, then: 15.2, bare: 1.4 })], []);
+    expect(amazonLevel(de)).toBe("Amazon Germany, Beauty top 100: ≥17.3 K-brand slots a day (10–16 Oct)");
+    expect(amazonChange(de)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
+    expect(de.direction).toBe("up");
+    const [us] = amazonLines("US", [read("US", { k: 20, then: 20.4 })], []);
+    // No untitled slot: no floor mark. A move under one slot is flat.
+    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: 20.0 K-brand slots a day (10–16 Oct)");
+    expect(amazonChange(us)).toEqual({ value: "−0.4", words: "vs 30 days earlier" });
+    expect(us.direction).toBe("flat");
+    // Never a percent of the shelf, never a sum across stores.
+    const eu = amazonLines("EU27", ALL, []);
+    expect(eu).toHaveLength(3);
+    for (const l of eu) expect(amazonLevel(l)).not.toMatch(/%|total|combined|EU-27/);
+  });
+
+  it("keeps the level and leaves the change out wherever the Overview leaves it blank — no reason printed", () => {
+    for (const why of ["not_collected", "thin", "break", "bare"] as const) {
+      const [l] = amazonLines("US", [read("US", { why })], []);
+      expect(l.delta, why).toBeNull();
+      expect(amazonChange(l), why).toBeNull();
+      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (10–16 Oct)");
+    }
+  });
+
+  it("is left out for a store with no read, one whose newest read is 3 days or more behind, or one with too few days read in its window", () => {
+    expect(SHELF_STALE_DAYS).toBe(3);
+    expect(amazonLines("US", [read("US", { latest: false })], [])).toEqual([]);
+    expect(amazonLines("US", [read("US", { lag: SHELF_STALE_DAYS })], [])).toEqual([]);
+    expect(amazonLines("US", [read("US", { lag: SHELF_STALE_DAYS - 1 })], [])).toHaveLength(1);
+    expect(amazonLines("US", [read("US", { days: WINDOW_OK_DAYS - 1 })], [])).toEqual([]);
+    expect(amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], [])).toHaveLength(1);
+    // A market missing from the read altogether: no line, and the block's other stores stand.
+    expect(amazonLines("EU27", [read("DE"), read("ES")], []).map((l) => l.market)).toEqual(["DE", "ES"]);
+  });
+
+  it("writes its window in the board's date style", () => {
+    expect(daySpan({ from: "2026-10-10", to: "2026-10-16" })).toBe("10–16 Oct");
+    expect(daySpan({ from: "2026-09-29", to: "2026-10-05" })).toBe("29 Sep – 5 Oct");
+  });
+});
+
+describe("the sale label", () => {
+  it("labels a change by both its windows, and a level alone by its own window — as everywhere on the board", () => {
+    // The change spans 8 Oct (its windows run 10 Sep – 16 Oct): the read's own label.
+    const [withChange] = amazonLines("US", [read("US")], [ev("2026-10-08")]);
+    expect(withChange.turnovers).toEqual({ dates: ["2026-10-08"], after: null });
+    // A level alone, 10–16 Oct: within 5 weeks after 8 Oct.
+    const [level] = amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-08")]);
+    expect(level.turnovers).toEqual({ dates: [], after: "2026-10-08" });
+    // Japan runs its own sale calendar: never labelled.
+    const [jp] = amazonLines("JP", [read("JP", { why: "not_collected" })], [ev("2026-10-08")]);
+    expect(jp.turnovers).toEqual(NO_TURNOVER);
+  });
+
+  it("says it once under the row, the date named once", () => {
+    const events = [ev("2026-10-08")];
+    expect(amazonTurnoverSentence(amazonLines("EU27", ALL, events))).toBe("The Amazon readings span the market-wide turnover of 8 Oct.");
+    expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The Amazon reading includes days within 5 weeks after the market-wide turnover of 8 Oct.");
+    expect(amazonTurnoverSentence(amazonLines("JP", [read("JP", { why: "not_collected" })], events))).toBeNull();
+    expect(amazonTurnoverSentence([])).toBeNull();
+  });
+});
+
+/* ── On real folds ───────────────────────────────────────────────────── */
+
+const FROM = "2026-08-01";
+/** Four K-brand listings at ranks 3, 5, 9 and 12 every day; filler elsewhere. */
+const shelf: Record<number, Place> = { 3: L("MC1", "medicube cream"), 5: L("AN1", "Anua toner"), 9: L("MC2", "medicube pad"), 12: L("AN2", "Anua serum") };
+const WEST = ["US", "UK", "DE", "FR", "ES"] as const;
+/** Every market read every day to `to`; the Western filler turns over by 40 on `sale` (a market-wide turnover); JP from its declared first day. */
+function ledger(to: string, o: { sale?: string; skip?: Record<string, (d: string) => boolean> } = {}) {
+  const day = (m: string) => (d: string) => (o.skip?.[m]?.(d) ? null : { place: shelf, shift: o.sale && d >= o.sale ? 40 : 0 });
+  return ledgerOf(FROM, to, { ...Object.fromEntries(WEST.map((m) => [m, day(m)])), JP: (d: string) => (d >= "2026-09-20" ? { place: shelf } : null) });
+}
+
+describe("on the Overview's own read of a real ledger", () => {
+  it("reads 16 Oct as the Overview does: four slots a day in each store; Japan's change not yet open (collected from 20 Sep)", () => {
+    const h = ledger("2026-10-16", { sale: "2026-10-08" });
+    expect(h.marketEvents.map((e) => e.date)).toEqual(["2026-10-08"]);
+    const ms = shelfMarkets(h);
+    const eu = amazonLines("EU27", ms, h.marketEvents);
+    expect(eu.map((l) => `${amazonLevel(l)}${amazonChange(l) ? ` · ${amazonChange(l)!.value} ${amazonChange(l)!.words}` : ""}`)).toEqual([
+      "Amazon Germany, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon France, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct) · 0.0 vs 30 days earlier",
+    ]);
+    expect(amazonTurnoverSentence(eu)).toBe("The Amazon readings span the market-wide turnover of 8 Oct.");
+    const [jp] = amazonLines("JP", ms, h.marketEvents);
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (10–16 Oct)");
+    expect(amazonChange(jp)).toBeNull();
+    // Every number is the Overview's: the level its window's mean, the change its 30-day change.
+    for (const l of [...eu, jp]) {
+      const m = ms.find((x) => x.market === l.market)!;
+      expect(l.k).toBe(m.change.now.k);
+      expect(l.delta).toBe(m.change.delta);
+    }
+  });
+
+  it("opens Japan's change with the read of 26 Oct, whose earlier window starts on 20 Sep", () => {
+    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-25")), [])[0])).toBeNull();
+    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-26")), [])[0])).toEqual({ value: "0.0", words: "vs 30 days earlier" });
+  });
+
+  it("leaves out a store whose newest read is 3 days behind the ladder's newest day, and keeps the others", () => {
+    const h = ledger("2026-10-16", { skip: { FR: (d) => d >= "2026-10-14" } });
+    const ms = shelfMarkets(h);
+    expect(ms.find((m) => m.market === "FR")!.lagDays).toBe(3);
+    expect(amazonLines("EU27", ms, h.marketEvents).map((l) => l.market)).toEqual(["DE", "ES"]);
+  });
+});
+
+describe("the view", () => {
+  const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ImportSharePanel.tsx"), "utf8");
+
+  it("reads the Overview's node through the Overview's own cached request, and prints a failed read as such", () => {
+    expect(panel).toMatch(/const history = useShelfHistory\(SHELF_NODE\);/);
+    expect(panel).toMatch(/history\.data \? shelfMarkets\(history\.data\) : null/);
+    expect(panel).toContain("Amazon reads could not be loaded.");
+    // Its change in the Overview's movement tones; the turnover label in its usual dim line, its term linked.
+    expect(panel).toMatch(/<span className=\{`num \$\{MOVEMENT_TONE\[l\.direction!\]\.text\}`\}>\{c\.value\}<\/span>/);
+    expect(panel).toMatch(/<TurnoverTerm text=\{turnover\} \/>/);
+    // Rows B and D: no blue and no amber (only the dev fixture's banner, above the view, is amber); row B neutral.
+    const rows = panel.slice(panel.indexOf("function BlockRows("), panel.indexOf("function ShareChart("));
+    expect(rows.length).toBeGreaterThan(500);
+    expect(rows).not.toMatch(/tradable|caution|accent|text-up|text-down/);
+    expect(rows.match(/MOVEMENT_TONE/g)).toHaveLength(1);
+  });
+});

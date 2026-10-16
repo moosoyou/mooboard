@@ -23,7 +23,7 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { CENSUS_NOTICE, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, fellReadsAs } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -389,6 +389,55 @@ const AMAZON_LEAVES_OUT: string[] = [
   deniedNamesSentence(),
 ];
 
+/**
+ * The US related-party line (the imports entry's limits), transcribed from the
+ * Census Bureau's related-party trade file rp_naics6_2021_to_2025.csv (latest
+ * report 2025, released 7 Jul 2026;
+ * https://www.census.gov/foreign-trade/Press-Release/related_party/index.html),
+ * NAICS 325620 "Perfumes, makeups and other toiletries", 2025, Imports (for
+ * consumption, at customs value), in whole dollars — read 2026-10-16. "All
+ * countries" is the sum of every country row: the file has no World row and no
+ * regional aggregates. Related is the importer's own R/N flag on each entry
+ * (19 USC 1401a(g)(1): among other ties, 5% or more of the voting shares);
+ * entries without a flag are "not reported" and stay in the total, so a
+ * related share is a floor (Korea's not reported: $397,359 in 2025). Only the
+ * three shares are printed, never a value and never a reading of them.
+ *
+ * `hs3304Korea`: Korea's HS 3304 imports for consumption in 2025 at customs
+ * value (Census API imports/hs, CON_VAL_YR at 2025-12, read 2026-10-16) — what
+ * "about 90%" is computed from. Next refresh: the 2026 report, about July 2027.
+ */
+export const US_RELATED_PARTY = {
+  year: 2025,
+  naics: "325620",
+  korea: { total: 2_004_142_160, related: 130_580_402 },
+  france: { total: 3_536_677_933, related: 1_931_143_118 },
+  all: { total: 15_609_999_808, related: 5_855_652_148 },
+  hs3304Korea: 1_798_710_386,
+} as const;
+
+/** "6.5%" — a related share to one decimal. */
+const sharePct = (x: { total: number; related: number }) => `${(Math.round((x.related / x.total) * 1000) / 10).toFixed(1)}%`;
+
+/** The related-party fact line: three shares, their basis, and what the line is not. */
+export function relatedPartySentence(r: typeof US_RELATED_PARTY = US_RELATED_PARTY): string {
+  const hs = Math.round((r.hs3304Korea / r.korea.total) * 10) * 10;
+  return (
+    `Related-party imports, from the Census Bureau's related-party trade data (parties related through, among other ties, 5% or more of the voting shares, as importers flag each entry): ` +
+    `perfumes, make-up and toiletries (NAICS ${r.naics}, US imports for consumption at customs value), ${r.year}: from Korea ${sharePct(r.korea)}, from France ${sharePct(r.france)}, all countries ${sharePct(r.all)}. ` +
+    `Annual; shares computed by Mooboard. For Korea, HS 3304 is about ${hs}% of NAICS ${r.naics}, which is not the HS 3304 series above and is never combined with it.`
+  );
+}
+
+/** The Amazon stores the import blocks read, in words: "Japan's store for Japan; Germany's, France's and Spain's for the EU-27; the US's for the US". */
+function importStoresSentence(): string {
+  const owner = (m: string) => `${m === "US" ? "the US" : MARKET_LABEL[m].replace(/^Amazon /, "")}'s`;
+  const of = { JP: "Japan", EU27: "the EU-27", US: "the US" } as const;
+  return (Object.keys(IMPORT_AMAZON_STORES) as (keyof typeof IMPORT_AMAZON_STORES)[])
+    .map((r) => `${listJoin(IMPORT_AMAZON_STORES[r].map(owner))} ${IMPORT_AMAZON_STORES[r].length > 1 ? "stores" : "store"} for ${of[r]}`)
+    .join("; ");
+}
+
 /** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */
 const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
@@ -446,13 +495,16 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "imports",
     name: "Importers' trade statistics — Japan, the EU-27 and the US",
-    feeds: "Exports — Share of imports",
+    feeds: "Exports — Korea's share",
     measures:
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
       "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen), Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count) " +
       "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       `${IMPORT_SCOPE_EXCLUDES} ` +
-      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries).`,
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries). ` +
+      "The long run: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. " +
+      `Shares that fell: the other origins whose printed share fell most over the long run's two years and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
+      `On Amazon: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — ${importStoresSentence()} — each store on its own line.`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
@@ -495,9 +547,12 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // stated, and the dates named.
       "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
+      fellReadsAs("imports from all other origins combined"),
+      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
+      relatedPartySentence(),
     ],
     leavesOut: [
-      "The United Kingdom: its monthly statistics by product record imports by the country they were dispatched from, not where they were made; origin figures come only in an annual release.",
+      "The United Kingdom: HMRC records imports by the country they were dispatched from, not where they were made, so Korean-made goods sent on from EU warehouses count as EU trade and a UK share would understate Korea.",
       "Hong Kong: a re-export hub.",
       "China: its customs publishes no source by product and country of origin that the board can read automatically within its terms.",
       // The test the board applies to every source (importSource.ts): a public
@@ -517,6 +572,16 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "ASEAN: its members each publish their own trade statistics; none is read.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
       "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
+      "EU members one by one: goods from outside the EU are credited to the member where they are declared on entry, which need not be where they are sold, so a single member's figures do not show what it buys; the EU-27 is shown as one unit.",
+      // Japan's production statistics (METI's monthly survey of chemical products, on e-Stat): the research of 2026-10-16
+      // put a 2025 supply share near 17% with biases both ways it could not size (the survey's coverage of small makers,
+      // tax-inclusive selling prices against CIF and FOB trade values, face washes outside HS 3304); METI's own pages
+      // could not be read to confirm its definitions. No figure is kept or shown.
+      "A share of Japan's total supply (production plus imports, less exports): Japan's production statistics for cosmetics leave out the smallest makers and value sales on a different basis from imports and exports, and neither gap can be sized from public figures, so the ratio cannot be pinned down.",
+      // Pinned to Cosmax's declaration (companyHistory/cosmax.ts: the export line ends at 2Q25) by reference.test.ts.
+      "Korean ODMs' direct exports as one national figure: Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25, so a total would be incomplete; Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.",
+      "A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.",
+      `On Amazon: a store with no read, one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, or one with fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read has no line; its 30-day change is left out wherever the Overview leaves it blank (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
     ],
     notice: CENSUS_NOTICE,
   },

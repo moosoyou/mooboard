@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { censusFixtureRows, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
-import { chartLabel, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, stepPoint, windowKey } from "../importChart";
-import { CENSUS_NOTICE } from "../importRules";
+import { chartLabel, gainedOnYearBefore, hasImportChart, importChartLayout, othersKey, rankText as trailText, readout, readouts, stepPoint, windowKey } from "../importChart";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, fellReadsAs } from "../importRules";
 import {
   IMPORT_FIXTURE_BANNER,
   IMPORT_MARKETS,
@@ -13,8 +13,11 @@ import {
   buildImportPayload,
   buildMarketView,
   changeText,
+  fellText,
   firstWholeYear,
   inText,
+  longRunText,
+  printedPp,
   marketDecl,
   monthPos,
   ordinal,
@@ -27,7 +30,7 @@ import {
 import { addMonths, periodRange } from "../tradePeriods";
 
 /**
- * The Share of imports fold. The plan's headlines are re-derived here from the
+ * The Korea's share fold (formerly Share of imports). The plan's headlines are re-derived here from the
  * captured public files through the REAL parsers — the same rows the dev
  * fixture serves and the backfill will bank — so a wrong parser, a wrong
  * denominator or a wrong rank rule fails a named figure.
@@ -210,7 +213,10 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
   const before = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
   // The one label the audit fixes changed since main 6188b5c: a change in share reads "+2.9pp", the board's unit for a
   // difference of shares, where main printed "+2.9 pts". Read back in main's words, every field must still be main's.
-  const asMain = (x: unknown) => JSON.parse(JSON.stringify(x).replace(/(\d)pp of share on /g, "$1 pts of share on "));
+  // Korea's share (step 1) ADDED the long run and row B (`fell`, `text.longRun`, `text.fellLabel`, `text.fellReadsAs`),
+  // pinned in their own describe below: without them, every field main had is main's, number for number.
+  const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs"]);
+  const asMain = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (ADDED.has(k) ? undefined : v)).replace(/(\d)pp of share on /g, "$1 pts of share on "));
 
   it("builds the same Japan and EU-27 views, field for field, as before the US was added", () => {
     expect(before.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
@@ -785,12 +791,18 @@ describe("the chart", () => {
     expect(windowKey(lone)).toBe("12 months to Dec 2028, at its last month");
   });
 
-  it("hover lists the drawn series and Korea's rank, naming the origins ahead of it — drawn or not", () => {
-    expect(readout(jp, year(jp, 2020))).toBe("2020 · Korea 28.8% (2nd, behind France) · France 29.5% · China 6.5%");
+  it("hover lists the drawn series and Korea's rank, naming the origins ahead of it — drawn or not — and each year's points on the year before", () => {
+    expect(readout(jp, year(jp, 2020))).toBe("2020 · Korea 28.8% (2nd, behind France) · +9.3pp on 2019 · France 29.5% · China 6.5%");
+    // The first year drawn has no year before it: no points.
     expect(readout(jp, year(jp, 2015))).toBe("2015 · Korea 7.6% (3rd, behind France and the US) · France 33.3% · China 7.2%");
+    expect(readout(jp, year(jp, 2025))).toBe("2025 · Korea 42.9% (1st) · +2.6pp on 2024 · France 23.7% · China 7.6%");
     expect(readout(eu, year(eu, 2021))).toBe("2021 · Korea 6.9% (5th, behind the US, the UK, Switzerland and China) · China 13.6% · US 27.8%");
+    expect(readout(eu, year(eu, 2025))).toBe("2025 · Korea 21.0% (1st) · +6.5pp on 2024 · China 20.0% · US 19.4%");
+    // A 12-month window carries none: the block's change line states the latest one's.
     expect(readout(eu, eu.latest)).toBe("12 months to Jul 2026 · Korea 25.1% (1st) · China 20.3% · US 16.9%");
     expect(readout(us, year(us, 2010))).toBe("2010 · Korea 1.9% (10th, behind 9 origins, led by Canada) · Canada 20.8% · France 18.0%");
+    // A fall is a true minus, on the printed shares (2.1% → 2.0%).
+    expect(readout(us, year(us, 2012))).toBe("2012 · Korea 2.0% (11th, behind 10 origins, led by China) · −0.1pp on 2011 · Canada 18.8% · France 16.5%");
     expect(readout(us, us.latest)).toBe("12 months to Aug 2026 · Korea 27.1% (1st) · Canada 14.9% · France 12.3%");
   });
 
@@ -860,5 +872,166 @@ describe("the chart", () => {
     ]);
     expect(firstWholeYear(marketDecl("US"), 0)).toBe(2010);
     expect(addMonths("2021-01", -1)).toBe("2020-12");
+  });
+});
+
+/* ── Korea's share, step 1: the long run and the shares that fell ─────── */
+
+describe("Korea's share — row A's long run, from the captured files", () => {
+  it("states the first and the newest calendar year drawn, each with its share and rank", () => {
+    expect(jp.text.longRun).toBe("2015: 7.6% (3rd) → 2025: 42.9% (1st).");
+    expect(eu.text.longRun).toBe("2021: 6.9% (5th) → 2025: 21.0% (1st).");
+    expect(us.text.longRun).toBe("2010: 1.9% (10th) → 2025: 24.8% (1st).");
+    // Two facts, as drawn: never a rate, an average, a ceiling or room to grow.
+    for (const m of [jp, eu, us]) expect(m.text.longRun).not.toMatch(/a year|per year|average|headroom|room|ceiling|runway|penetration/i);
+  });
+
+  it("is left out under two calendar years drawn, and reads the latest like-for-like segment only", () => {
+    expect(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1, "210": 1 })))!.text.longRun).toBeNull();
+    expect(buildMarketView(JP, jpRows("2024-01", "2025-12", () => ({ "103": 1, "210": 3 })))!.text.longRun).toBe("2024: 25.0% (2nd) → 2025: 25.0% (2nd).");
+    // Across HS 2028: 2026–2027 then 2028–2029 — the long run is 2028 → 2029, never 2026 → 2029.
+    const v = buildMarketView(JP, jpRows("2026-01", "2029-12", (p) => ({ "103": p < "2028-01" ? 1 : 3, "210": 2 })))!;
+    expect(v.text.longRun).toBe("2028: 60.0% (1st) → 2029: 60.0% (1st).");
+    // A printed tie reads "joint".
+    const [y28, y29] = v.years.filter((y) => y.segment === 1);
+    expect(longRunText({ ...y28, rank: { n: 2, joint: ["US"], ahead: ["France"] } }, y29)).toBe("2028: 60.0% (joint 2nd) → 2029: 60.0% (1st).");
+  });
+
+  it("gives each calendar year's points on the year before in the readout — the printed shares' difference, within a segment, never over a gap", () => {
+    expect(gainedOnYearBefore(jp, year(jp, 2025))).toBe("+2.6pp on 2024");
+    expect(gainedOnYearBefore(jp, year(jp, 2015))).toBeNull();
+    expect(gainedOnYearBefore(jp, jp.latest)).toBeNull();
+    expect(gainedOnYearBefore(jp, jp.prior!)).toBeNull();
+    // Each year's points add up to the long run's, year by year (printed shares): 7.6 → 42.9 is +35.3.
+    const sum = jp.years.slice(1).reduce((t, p, i) => t + printedPp(jp.years[i].korea, p.korea), 0);
+    expect(Math.round(sum * 10) / 10).toBe(35.3);
+    // Unchanged on the printed shares; none across HS 2028; none over a year not drawn.
+    const flat = buildMarketView(JP, jpRows("2024-01", "2025-12", () => ({ "103": 1, "210": 3 })))!;
+    expect(gainedOnYearBefore(flat, flat.years[1])).toBe("unchanged on 2024");
+    const brk = buildMarketView(JP, jpRows("2026-01", "2029-12", (p) => ({ "103": p < "2028-01" ? 1 : 3, "210": 2 })))!;
+    expect(brk.years.map((y) => gainedOnYearBefore(brk, y))).toEqual([null, "unchanged on 2026", null, "unchanged on 2028"]);
+    const holed = buildMarketView(JP, jpRows("2023-01", "2025-12", () => ({ "103": 1, "210": 3 })).filter((r) => r.period !== "2024-05"))!;
+    expect(holed.years.map((y) => y.label)).toEqual(["2023", "2025"]);
+    expect(holed.years.map((y) => gainedOnYearBefore(holed, y))).toEqual([null, null]);
+  });
+});
+
+describe("Korea's share — row B, the shares that fell, from the captured files", () => {
+  it("Japan: the US, France and the UK, over 2015–2025 and over the latest 12 months", () => {
+    expect(jp.text.fellLabel).toBe("Shares that fell");
+    expect(jp.fell.map((f) => f.text)).toEqual([
+      "2015 to 2025: the US 19.8% → 7.9% (−11.9pp), France 33.3% → 23.7% (−9.6pp) and the UK 6.7% → 2.2% (−4.5pp).",
+      "12 months to Aug 2026 against a year earlier: the US 8.3% → 6.7% (−1.6pp), France 23.9% → 23.1% (−0.8pp) and the UK 2.3% → 1.9% (−0.4pp).",
+    ]);
+    expect(jp.fell.map((f) => [f.span, f.from, f.to])).toEqual([
+      ["long", "2015", "2025"],
+      ["year", "12 months to Aug 2025", "12 months to Aug 2026"],
+    ]);
+    expect(jp.text.fellReadsAs).toBe(
+      "A falling share means that origin's imports grew more slowly, or fell more, than imports from all other origins combined; it does not show where buyers switched.",
+    );
+  });
+
+  it("the EU-27: non-EU origins only — the US, Switzerland and the UK", () => {
+    expect(eu.text.fellLabel).toBe("Non-EU shares that fell");
+    expect(eu.fell.map((f) => f.text)).toEqual([
+      "2021 to 2025: the US 27.8% → 19.4% (−8.4pp), Switzerland 14.4% → 8.9% (−5.5pp) and the UK 15.8% → 13.9% (−1.9pp).",
+      "12 months to Jul 2026 against a year earlier: the US 20.3% → 16.9% (−3.4pp), the UK 14.8% → 12.9% (−1.9pp) and Switzerland 9.1% → 7.8% (−1.3pp).",
+    ]);
+    expect(eu.text.fellReadsAs).toBe(fellReadsAs("imports from all other non-EU origins combined"));
+    // No member, no special code and no aggregate is ever named: France and Italy are not in this count.
+    const EU = marketDecl("EU27");
+    for (const f of eu.fell) for (const i of f.items) expect(EU.kind(i.code), i.code).toBe("origin");
+    expect(eu.fell.flatMap((f) => f.items.map((i) => i.name))).not.toEqual(expect.arrayContaining(["France"]));
+  });
+
+  it("the US: China, Canada and France since 2010 — and a printed tie at the cut names both (Italy and China, −0.6)", () => {
+    expect(us.fell.map((f) => f.text)).toEqual([
+      "2010 to 2025: China 18.6% → 8.1% (−10.5pp), Canada 20.8% → 14.5% (−6.3pp) and France 18.0% → 13.7% (−4.3pp).",
+      "12 months to Aug 2026 against a year earlier: France 14.7% → 12.3% (−2.4pp), Sweden 2.2% → 0.4% (−1.8pp), Italy 11.6% → 11.0% (−0.6pp) and China 8.6% → 8.0% (−0.6pp).",
+    ]);
+    const cut = us.fell[1].items;
+    expect(cut).toHaveLength(FELL_MAX + 1);
+    expect(cut.slice(-2).map((i) => [i.name, i.pp])).toEqual([
+      ["Italy", -0.6],
+      ["China", -0.6],
+    ]);
+  });
+
+  it("names who the figures say fell — computed over every origin, never assumed — and never Korea", () => {
+    for (const m of [jp, eu, us]) {
+      for (const f of m.fell) {
+        expect(f.items.length).toBeGreaterThan(0);
+        expect(f.items.map((i) => i.code)).not.toContain(marketDecl(m.reporter).korea);
+        for (const i of f.items) {
+          expect(i.pp).toBeLessThanOrEqual(-FELL_MIN_PP);
+          expect(i.pp).toBe(printedPp(i.from, i.to));
+        }
+        // Most negative first.
+        expect([...f.items].sort((a, b) => a.pp - b.pp).map((i) => i.code)).toEqual(f.items.map((i) => i.code));
+      }
+      // Never a verdict on who lost to whom.
+      const words = [...m.fell.map((f) => f.text), m.text.fellReadsAs ?? ""].join(" ");
+      expect(words).not.toMatch(/took share|at the expense|displac|lost to|Korea gained|price|premium|demand|penetration/i);
+    }
+  });
+
+  it("the rules, on synthetic rows: never Korea or a special code, an origin gone reads 0.0%, no fall under 0.1pp", () => {
+    // Korea and Japan's special code 702 both fall; neither is ever named — 702 counts in the total, never ranked or named.
+    const special = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 40, "210": 20, "304": 20, "702": 20 } : { "103": 30, "210": 40, "304": 20, "702": 10 })))!;
+    expect(special.fell.flatMap((f) => f.items.map((i) => i.code))).toEqual([]);
+    // An origin with no row at the later end: its share is 0.0%.
+    const gone = buildMarketView(JP, jpRows("2024-01", "2025-12", (p): Record<string, number> => (p < "2025-01" ? { "103": 50, "210": 30, "304": 20 } : { "103": 70, "210": 30 })))!;
+    expect(gone.fell[0].text).toBe("2024 to 2025: the US 20.0% → 0.0% (−20.0pp).");
+    // A fall that prints 0.0 is not named; with no fall in either span, the row and its sentence are left out.
+    const none = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 5000, "210": 3002, "304": 1998 } : { "103": 5000, "210": 3000, "304": 2000 })))!;
+    expect(none.fell).toEqual([]);
+    expect(none.text.fellReadsAs).toBeNull();
+    // A fall of exactly 0.1pp, printed, is named.
+    const tenth = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => (p < "2025-01" ? { "103": 500, "210": 301, "304": 199 } : { "103": 501, "210": 300, "304": 199 })))!;
+    expect(tenth.fell[0].text).toBe("2024 to 2025: France 30.1% → 30.0% (−0.1pp).");
+  });
+
+  it("cuts at three unless the fourth prints the same fall as the third", () => {
+    const at = (p: string, a: Record<string, number>, b: Record<string, number>) => (p < "2025-01" ? a : b);
+    const base = { "103": 1000, "210": 1000, "304": 1000, "105": 1000, "113": 1000, "118": 1000 };
+    // Falls of 3, 2, 1 and 1 points (of 6,000 → 6,000): the fourth ties with the third.
+    const tie = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => at(p, base, { "103": 1420, "210": 820, "304": 880, "105": 940, "113": 940, "118": 1000 })))!;
+    expect(tie.fell[0].items.map((i) => [i.name, i.pp])).toEqual([
+      ["France", -3],
+      ["US", -2],
+      ["China", -1],
+      ["Malaysia", -1],
+    ]);
+    const cut = buildMarketView(JP, jpRows("2024-01", "2025-12", (p) => at(p, base, { "103": 1426, "210": 820, "304": 880, "105": 940, "113": 946, "118": 988 })))!;
+    expect(cut.fell[0].items).toHaveLength(FELL_MAX);
+  });
+
+  it("states the latest-year span only where Korea's change is shown — the same like-for-like gate", () => {
+    // A month missing from the year-earlier window (Mar 2025): no change for Korea, so no latest-year span — the long run
+    // over the years drawn (2023 and 2024; 2025 is not drawn) still stands.
+    const holed = jpRows("2023-01", "2026-06", (p) => (p < "2024-01" ? { "103": 1, "210": 2, "304": 1 } : { "103": 2, "210": 1, "304": 1 })).filter((r) => r.period !== "2025-03");
+    const v = buildMarketView(JP, holed)!;
+    expect(v.latest.end).toBe("2026-06");
+    expect(v.prior).toBeNull();
+    expect(v.years.map((y) => y.label)).toEqual(["2023", "2024"]);
+    expect(v.fell.map((f) => [f.span, f.from, f.to])).toEqual([["long", "2023", "2024"]]);
+    expect(v.fell[0].text).toBe("2023 to 2024: France 50.0% → 25.0% (−25.0pp).");
+    // Across HS 2028 the latest window has no year-earlier one, and its segment no two years: no row at all.
+    const across = buildMarketView(JP, jpRows("2027-01", "2028-12", (p) => (p < "2028-01" ? { "103": 1, "210": 2 } : { "103": 2, "210": 1 })))!;
+    expect(across.prior).toBeNull();
+    expect(across.fell).toEqual([]);
+    // Before the market's first like-for-like month: no prior, so no latest-year span.
+    const early = buildMarketView(JP, jpRows("2014-01", "2015-12", (p) => (p < "2015-01" ? { "103": 1, "210": 2 } : { "103": 2, "210": 1 })))!;
+    expect(early.fell).toEqual([]);
+  });
+
+  it("writes a span's items as a sentence, with true minuses", () => {
+    expect(fellText("2015 to 2025", [{ code: "304", name: "US", from: 0.198, to: 0.079, pp: -11.9 }])).toBe("2015 to 2025: the US 19.8% → 7.9% (−11.9pp).");
+  });
+
+  it("carries shares and points only — no value, no currency, nothing from Korea's side", () => {
+    const json = JSON.stringify(payload);
+    expect(json).not.toMatch(/"value"|USD|\$|kcs|customs|penetration|headroom/i);
   });
 });

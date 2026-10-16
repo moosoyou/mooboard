@@ -283,7 +283,7 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             >
               {tab === "exports"
                 ? exportsView === "import-share"
-                  ? "Updated monthly · 12-month and yearly shares · each importer’s trade statistics"
+                  ? "Shares updated monthly · each importer’s trade statistics · Amazon read daily"
                   : `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
                 : "Maintainers · brands the map doesn’t know"}
             </span>

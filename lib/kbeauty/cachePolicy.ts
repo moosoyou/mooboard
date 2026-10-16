@@ -67,7 +67,7 @@ export const TRADE_EMPTY_CACHE_CONTROL = SHELF_CACHE_CONTROL;
 export const TRADE_HISTORY_CACHE_CONTROL = "public, s-maxage=21600, stale-while-revalidate=86400";
 
 /**
- * Edge cache for /api/kbeauty/imports — the Exports tab's Share of imports.
+ * Edge cache for /api/kbeauty/imports — the Exports tab's Korea's share.
  * Its sources move at most a few times a month (the cron runs on the 1st, 8th,
  * 15th and 22nd), so six hours fresh and a day of stale-while-revalidate whenever
  * a market is drawn; an empty answer (tables not yet provisioned, nothing

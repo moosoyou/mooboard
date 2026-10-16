@@ -10,7 +10,7 @@
  *   /kbeauty/shelf/distributor    Shelf · Distributor ranking
  *   /kbeauty/exports              Exports · Monthly
  *   /kbeauty/exports/history      Exports · the long run ("Since {year}")
- *   /kbeauty/exports/import-share Exports · Share of imports
+ *   /kbeauty/exports/import-share Exports · Korea's share
  *   /kbeauty/companies            Companies · Latest period
  *   /kbeauty/companies/history    Companies · 10-year view, Amorepacific (also …/history/amorepacific)
  *   /kbeauty/companies/history/lg-hnh | cosmax | kolmar-korea

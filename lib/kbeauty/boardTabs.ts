@@ -113,9 +113,11 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *    earliest: World, the categories and the destinations, growth by
  *    five-year period, and home beauty devices. It loads its own data only
  *    when opened, so the Monthly view reads exactly what it read before;
- *  · Share of imports — Korea's share of Japan's, the EU-27's and the US's own
- *    HS 3304 imports, from each importer's trade statistics (lib/kbeauty/importShare.ts).
- *    Its own request too, made only when it is opened.
+ *  · Korea's share — Korea's share of Japan's, the EU-27's and the US's own
+ *    HS 3304 imports, from each importer's trade statistics (lib/kbeauty/importShare.ts),
+ *    with K-brands' Amazon top-100 slots in those markets from the board's own
+ *    read (lib/kbeauty/importShelf.ts). Its own request too, made only when it
+ *    is opened; its address is still /kbeauty/exports/import-share.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
  * from the first complete year the bank holds (tradeLongRun.longRunFirstYear,
@@ -148,8 +150,9 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
       : { id: "history", label: `Since ${firstYear}`, title: `Complete calendar years from ${firstYear}: ${what}` },
     {
       id: "import-share",
-      label: "Share of imports",
-      title: "Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics",
+      label: "Korea's share",
+      title:
+        "Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics; and K-brands' Amazon top-100 slots in those markets, from the board's own read",
     },
   ];
 }

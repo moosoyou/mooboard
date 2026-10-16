@@ -9,7 +9,7 @@ export type { ImportPayload };
 export class ImportsError extends Error {}
 
 /**
- * The Exports tab's Share of imports (see /api/kbeauty/imports): Korea's
+ * The Exports tab's Korea's share (see /api/kbeauty/imports): Korea's
  * share of Japan's, the EU-27's and the US's own HS 3304 imports, folded server-side.
  * Its own key, fetched only by its own view — the Monthly view and the long
  * run make no new request because of it.

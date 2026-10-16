@@ -93,12 +93,13 @@ describe("the Shelf tab's views", () => {
 });
 
 describe("the Exports tab's views", () => {
-  it("are Monthly (the default), the long run — labelled by the first year the payload holds, never the declared start — and Share of imports", () => {
+  it("are Monthly (the default), the long run — labelled by the first year the payload holds, never the declared start — and Korea's share", () => {
+    // Korea's share keeps the address and the place in the switch Share of imports had.
     expect(EXPORTS_VIEWS.map((v) => v.id)).toEqual(["monthly", "history", "import-share"]);
     // Before the long run's payload is read: no year claimed.
-    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run", "Share of imports"]);
-    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017", "Share of imports"]);
-    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002", "Share of imports"]);
+    expect(EXPORTS_VIEWS.map((v) => v.label)).toEqual(["Monthly", "Long run", "Korea's share"]);
+    expect(exportsViews(2017).map((v) => v.label)).toEqual(["Monthly", "Since 2017", "Korea's share"]);
+    expect(exportsViews(2002).map((v) => v.label)).toEqual(["Monthly", "Since 2002", "Korea's share"]);
     expect(LONG_RUN_FROM.slice(0, 4)).toBe("2002");
     expect(DEFAULT_EXPORTS_VIEW).toBe("monthly");
   });
@@ -108,6 +109,8 @@ describe("the Exports tab's views", () => {
     expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years, from Jan 2002 at the earliest: /);
     expect(exportsViews(2017)[1].title).toMatch(/^Complete calendar years from 2017: /);
     expect(EXPORTS_VIEWS[2].title).toMatch(/^Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports \(HS 3304\)/);
+    // The Amazon row's basis is named in the switch's tooltip too: K-brands' slots, from the board's own read.
+    expect(EXPORTS_VIEWS[2].title).toMatch(/; and K-brands' Amazon top-100 slots in those markets, from the board's own read$/);
   });
 });
 
