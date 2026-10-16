@@ -557,6 +557,9 @@ describe("the K-beauty board's text shades", () => {
     const cell = mix.slice(mix.indexOf("function Cell("));
     expect(cell).toContain("const sub = mixSubTone(a);");
     expect(cell).not.toContain("text-text-faint");
+    // The tint is the text colour at rising opacity: darker in light, lighter in dark. The legend holds in both.
+    expect(mix).toContain("A stronger tint = leans further into the category; clear = at or below the world’s mix.");
+    expect(mix).not.toMatch(/Darker =|Lighter =/);
   });
 
   it("writes an Exports chapter's question in dim on its panel-2/60 header, and draws the market map's trails in dim, a series shade", () => {

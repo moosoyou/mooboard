@@ -26,6 +26,8 @@ import {
 } from "../reference";
 import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
+import { COMPANY_SHELF_NODES, nodeShortLabel } from "../companyShelf";
+import { formatPctUnits } from "../tradeFormat";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { COMPANIES_METHOD } from "../companyFold";
@@ -1092,9 +1094,48 @@ describe("About the data — the audit's wording", () => {
   it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {
     // The exception companyShelf applies: a day the listing was credited to another owner is not counted (`elsewhere`).
     expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner)");
-    // The pointer names what the list below holds: listed owners with no slot on ANY ladder, not every owner that is not a row.
-    expect(text("amazon")).toContain("(the listed owners with no slot on any ladder are named below)");
+    // No static pointer to the live list of listed owners with no slot: that list appears only once every ladder is
+    // read, and only when it names someone, so a sentence pointing at it could point at nothing. The list says what it is.
+    expect(text("amazon")).toContain(
+      "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings.",
+    );
+    for (const s of ABOUT_THE_DATA) expect([s.feeds, ...s.leavesOut].join(" "), s.id).not.toMatch(/named below|listed below|is below/);
     expect(text("amazon")).toContain("the two windows' mean untitled slots a day differ by less than 2.5");
+  });
+
+  it("pins the round-3 wording: what Amazon feeds, a profile with no channel row, an unread quote", () => {
+    expect(entry("amazon").feeds).toBe(
+      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
+        "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
+    );
+    expect(entry("filings").leavesOut.join(" ")).toMatch(/^A relation that .* A company whose Amazon channel has not been assessed shows no channel row, and so no shelf line, on its profile \(\d+ companies\)\.$/);
+    // ReferenceDrawer passes only quotes that were read (t > 0, price > 0); a row without one prints no change.
+    expect(entry("yahoo").leavesOut).toContain("A listed ticker whose quote was not read prints no day change on the map.");
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    expect(drawer).toContain("const readQuotes = useMemo(() => (quotesQ.data ?? []).filter((q) => q.t > 0 && q.price > 0), [quotesQ.data]);");
+    expect(drawer).toContain("const quoteBy = useMemo(() => new Map(readQuotes.map((q) => [q.symbol, q.changePct])), [readQuotes]);");
+  });
+
+  it("dates the Beauty coverage line by the ladder's first and last days read, and scopes the left-out line to the card's two ladders", () => {
+    const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
+    const cov = drawer.slice(drawer.indexOf("function ShelfCoverage()"));
+    expect(cov).toContain("const [from, to] = [readFrom(beauty), readTo(beauty)];");
+    expect(cov).toContain("if (!from) return null;");
+    expect(cov).toMatch(/On the Beauty ladder, \{dayMonthLabel\(from\)\} to \{dayMonthLabel\(to\)\}: mapped K-brands hold/);
+    expect(cov).not.toMatch(/h\.window\.(first|last)/);
+    // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.
+    expect(cov).toMatch(/their only slots on the \{andList\(COMPANY_SHELF_NODES\.map\(nodeShortLabel\)\)\} ladders in\s+that window are on lanes read on fewer than \{MIN_HISTORY_DAYS\} of its days\./);
+    expect(COMPANY_SHELF_NODES.map(nodeShortLabel)).toEqual(["Beauty", "Facial skin care"]);
+  });
+
+  it("prints the map's day change with the board's true minus, coloured by the figure as printed", () => {
+    const rows = read("components/kbeauty/UniverseRows.tsx");
+    expect(rows).toContain("{formatPctUnits(change)}");
+    expect(rows).not.toMatch(/change\.toFixed\(2\)/);
+    expect(formatPctUnits(-1.234)).toBe("−1.23%");
+    expect(formatPctUnits(2.5)).toBe("+2.50%");
+    expect(formatPctUnits(-0.001)).toBe("0.00%");
+    expect(formatPctUnits(0)).toBe("0.00%");
   });
 
   it("says a company with no filed compared line has no quarter not yet filed either", () => {

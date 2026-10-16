@@ -690,6 +690,7 @@ function ShelfCoverage() {
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>
+      {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
       {ladders && absent.length > 0 && (
         <li>
           Listed owners with no attributed slot on any ladder, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
@@ -699,7 +700,8 @@ function ShelfCoverage() {
       {held && <li>{held}</li>}
       {leftOut.length > 0 && (
         <li>
-          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots in that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
+          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} ladders in
+          that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
         </li>
       )}
     </ul>

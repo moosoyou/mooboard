@@ -382,7 +382,7 @@ const AMAZON_LEAVES_OUT: string[] = [
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
   `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
   `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
-  "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings (the listed owners with no slot on any ladder are named below).",
+  "Owners with no attributed slot on any day of the window are not rows: an untitled slot or a title the map does not match may still hold their listings.",
   ...territorySentences(),
   deniedNamesSentence(),
 ];
@@ -394,7 +394,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Amazon best-seller ladders",
     feeds:
       "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
-      "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read) and the listed owners named below with none",
+      "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
     measures:
       `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
@@ -557,6 +557,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `A period's USD/KRW average is left out until the period has ended, and when any of its months has fewer than ${MIN_CLOSES_PER_MONTH} closes; a company's USD figures and its USD/KRW line are then left out, and its KRW figures stay.`,
       "A share-price period that spans a move beyond ±30%, and every period of a stock whose last close is carried (no bar for several sessions), are left out; the 1Y line is drawn from the day after a break.",
       "An index that was not read has no row and no 'against' figure. The K-beauty equal-weight line is shown only when every member was read.",
+      "A listed ticker whose quote was not read prints no day change on the map.",
       "Survivorship: a member delisted inside the window leaves the basket at its last rebalance, and a member whose provider had no close at listing joins at the next rebalance — applied by rule, not flagged.",
     ],
   },

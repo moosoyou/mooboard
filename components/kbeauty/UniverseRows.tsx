@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
+import { formatPctUnits } from "@/lib/kbeauty/tradeFormat";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type { BrandOwnership, ChannelMateriality, Company, Confidence, IpoState } from "@/lib/kbeauty/types";
@@ -341,11 +342,10 @@ export function OwnerRow({
             <>
               <span
                 title={changeSession ? `Day change, ${changeSession} session` : "Day change"}
-                className={`num text-data ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-text-dim"}`}
+                className={`num text-data ${formatPctUnits(change).startsWith("+") ? "text-up" : formatPctUnits(change).startsWith("−") ? "text-down" : "text-text-dim"}`}
               >
                 <span className="sr-only">Day change{changeSession ? `, ${changeSession} session` : ""}: </span>
-                {change > 0 ? "+" : ""}
-                {change.toFixed(2)}%
+                {formatPctUnits(change)}
               </span>
               {/* The list says the session once, above it; a profile stands alone, so it says it here. */}
               {profile && changeSession && <span className="num block text-micro text-text-faint">day · {changeSession}</span>}
