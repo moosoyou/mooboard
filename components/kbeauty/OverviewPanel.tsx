@@ -637,10 +637,11 @@ function YtdLines({ read, entries }: { read: ReturnType<typeof ytdRead>; entries
                 <Mark letters={contribution} entries={entries} />
               </span>
             ))}
+            {/* Rest of world's gloss ("a residual of many countries") is given once on the tile: in the breadth line above and the Limit. */}
             {residual && (
               <>
                 {" "}
-                (Rest of world, a residual of many countries, <span className="num">{formatPp(residual.contribution)}</span>
+                (Rest of world <span className="num">{formatPp(residual.contribution)}</span>
                 <Mark letters={residualMarks} entries={entries} />)
               </>
             )}

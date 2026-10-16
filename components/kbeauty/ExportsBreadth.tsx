@@ -63,7 +63,10 @@ import { Mark, Marked, plainMarks } from "./EntryMarks";
  * the destination's name in its readout and tooltip. Every bar is pp of
  * World's year-earlier window: when that window holds one (a year on), one
  * line under the bars says so, once, instead of a letter on every bar — the
- * sentence's named destination carries it. A count of destinations is not
+ * sentence's named destination carries it. The ticks are the same reading a
+ * year earlier: Rest of world's carries its own windows' letters in its table
+ * cell and tooltip, and when World's window two years earlier holds one (two
+ * years on), one line says so for every tick. A count of destinations is not
  * lettered.
  */
 
@@ -426,6 +429,16 @@ function slotLetters(c: Contributions, marks: ContributionMarks | null, key: Con
   return key === RESIDUAL ? marks?.residual : key === c.largest?.key && marks ? lettersBeyond(marks.largest, marks.base) : undefined;
 }
 
+/**
+ * A year-before tick's letters, in its table cell and its tooltip: Rest of
+ * world's own windows a year earlier, beyond the letters its row already
+ * carries. World's window two years earlier (`ghostBase`), which every tick
+ * is pp of, is said once under the bars.
+ */
+function ghostLetters(marks: ContributionMarks | null, key: ContributionSlot["key"]): string[] | undefined {
+  return key === RESIDUAL && marks ? lettersBeyond(marks.ghostResidual, marks.residual) : undefined;
+}
+
 function ContributionBars({ c, marks, entries }: { c: Contributions; marks: ContributionMarks | null; entries: readonly EntryMark[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [table, setTable] = useState(false);
@@ -441,8 +454,9 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
   // On a 320px phone "0" can give way to the scale ("−5pp  +5pp"); every row still draws the zero rule.
   const ticks = contributionTicks(lo, hi, k);
   const footer = contributionsFooter(c, marks?.world);
-  // The entries World's year-earlier window holds: every bar is pp of it.
+  // The entries World's year-earlier window holds: every bar is pp of it; and its window two years earlier: every tick is.
   const inBase = entries.filter((e) => marks?.base.includes(e.letter));
+  const inGhostBase = entries.filter((e) => marks?.ghostBase.includes(e.letter) && !marks.base.includes(e.letter));
   return (
     <div className="min-w-0">
       <div className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
@@ -459,7 +473,7 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
           <Fragment key={s.key}>
             {/* One rule across both columns: the residual is a different kind of row, not a bloc. */}
             {s.key === RESIDUAL && <div aria-hidden className="col-span-2 mt-0.5 border-t border-border-strong" />}
-            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} letters={slotLetters(c, marks, s.key)} entries={entries} />
+            <BarRow s={s} ghost={c.ghost[s.key] ?? null} x={x} tw={tw} ticks={ticks} letters={slotLetters(c, marks, s.key)} ghostLetters={ghostLetters(marks, s.key)} entries={entries} />
           </Fragment>
         ))}
       </div>
@@ -476,6 +490,11 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
       {inBase.map((e) => (
         <p key={e.id} className="mt-1 text-micro text-text-faint">
           Every bar here is pp of a World year-earlier window that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
+        </p>
+      ))}
+      {inGhostBase.map((e) => (
+        <p key={`${e.id}-ticks`} className="mt-1 text-micro text-text-faint">
+          Every tick for the same months a year earlier is pp of a World window two years earlier that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
         </p>
       ))}
       <button type="button" onClick={() => setTable((t) => !t)} aria-expanded={table} className="mt-1 rounded-sm text-micro text-text-faint underline decoration-dotted underline-offset-2 hover:text-text-dim">
@@ -503,7 +522,10 @@ function ContributionBars({ c, marks, entries }: { c: Contributions; marks: Cont
                   <td className="num py-0.5 pr-2 text-right text-text">{formatPp(s.pp, 2)}</td>
                   <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.value)}</td>
                   <td className="num py-0.5 pr-2 text-right text-text-dim">{formatUsd(s.prior)}</td>
-                  <td className="num py-0.5 text-right text-text-faint">{formatPp(c.ghost[s.key] ?? null, 2)}</td>
+                  <td className="num py-0.5 text-right text-text-faint">
+                    {formatPp(c.ghost[s.key] ?? null, 2)}
+                    {c.ghost[s.key] != null && <Mark letters={ghostLetters(marks, s.key)} entries={entries} />}
+                  </td>
                 </tr>
               );
             })}
@@ -521,6 +543,7 @@ function BarRow({
   tw,
   ticks,
   letters,
+  ghostLetters,
   entries,
 }: {
   s: ContributionSlot;
@@ -529,6 +552,7 @@ function BarRow({
   tw: number;
   ticks: number[];
   letters?: string[];
+  ghostLetters?: string[];
   entries: readonly EntryMark[];
 }) {
   const tone = contributionTone(s.movement);
@@ -537,7 +561,7 @@ function BarRow({
   if (s.pp == null) return null;
   const pp = s.pp;
   // Its letters read as words in a tooltip: "Rest of world (c): …".
-  const title = `${s.label}${plainMarks(markText(letters))}: ${formatPp(pp, 2)} of World's year-earlier window (${formatUsd(s.value)} against ${formatUsd(s.prior)})${ghost != null ? `; the same months a year earlier ${formatPp(ghost, 2)}` : ""}`;
+  const title = `${s.label}${plainMarks(markText(letters))}: ${formatPp(pp, 2)} of World's year-earlier window (${formatUsd(s.value)} against ${formatUsd(s.prior)})${ghost != null ? `; the same months a year earlier ${formatPp(ghost, 2)}${plainMarks(markText(ghostLetters))}` : ""}`;
   return (
     <>
       <span title={title} className="min-w-0 py-1 text-micro leading-tight text-text-dim">

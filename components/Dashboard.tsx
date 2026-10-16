@@ -492,7 +492,8 @@ export function Dashboard({ initial }: { initial?: DashboardInitial }) {
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-border bg-panel px-4 py-1 text-label text-text-faint">
-        <span>© {new Date().getFullYear()} Mooboard. Built by Moo.</span>
+        {/* The year is the build's on the prerendered page; on 1 Jan the browser's may differ for that text only. */}
+        <span suppressHydrationWarning>© {new Date().getFullYear()} Mooboard. Built by Moo.</span>
         <span className="hidden truncate sm:inline">
           Market data may be delayed · For informational purposes only, not investment advice.
         </span>

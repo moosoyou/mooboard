@@ -205,7 +205,7 @@ export function breadthText(b: BreadthMonth, c?: Contributions | null, marks?: C
 /**
  * Rest of world beside the named destination. The residual is never the
  * named destination contributing most — it is several dozen countries, not a
- * destination — but when its bar is at least as long as the named one's, as
+ * destination — but when it added at least as much as the named one, as
  * printed (to 0.1pp), the sentence gives its pp too, so the named one never
  * reads as "most of the growth" (live, Aug 2026: United States and Rest of
  * world both +10.3pp).

@@ -176,7 +176,9 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
       })
     : Promise.all([
         readTradeCellsPooled({ since }),
-        entrySpan ? readTradeCellsPooled({ since: entrySpan.since, until: entrySpan.until, partners: entryPartners }) : Promise.resolve([]),
+        // The entry's year only letters figures: if it cannot be read, the letter goes (residualEntries
+        // words nothing on a year not read in full), never the market context the main read gives.
+        entrySpan ? readTradeCellsPooled({ since: entrySpan.since, until: entrySpan.until, partners: entryPartners }).catch((): TradeCell[] => []) : Promise.resolve([]),
         readTradeRuns(),
       ]).then(
         ([cells, entryCells, runs]) => ({ cells, entryCells, runs }),

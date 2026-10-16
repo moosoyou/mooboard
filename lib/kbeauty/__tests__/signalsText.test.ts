@@ -187,7 +187,7 @@ describe("R2.2 Breadth and concentration", () => {
     expect(src).toMatch(/\{breadthLimit\(\)\}/);
   });
 
-  it("gives Rest of world's pp beside the named destination when its bar is at least as long — never calls the named one the largest", () => {
+  it("gives Rest of world's pp beside the named destination when it added at least as much (to 0.1pp) — never calls the named one the largest", () => {
     const end = payload({}).periods.length - 1;
     const p = payload({ US: 1.2, ROW: 3.0 });
     const c = contributions(p.bases.all, p.periods, end, 3);
@@ -204,6 +204,8 @@ describe("R2.2 Breadth and concentration", () => {
     const withResidual = (pp: number) => ({ ...c, slots: c.slots.map((s) => (s.key === RESIDUAL ? { ...s, pp } : s)), largest: { ...c.largest!, pp: 10.28 } });
     expect(residualBeside(withResidual(10.27))).toEqual({ pp: 10.27 });
     expect(residualBeside(withResidual(10.24))).toBeNull();
+    // "At least as much" is signed, as the Reference says: a Rest of world that took away more than the named one added is not given.
+    expect(residualBeside(withResidual(-12.5))).toBeNull();
     // No named bloc, no residual clause.
     expect(residualBeside({ ...c, largest: null })).toBeNull();
     const q = payload({ US: 3.0, UK: 1.2 });

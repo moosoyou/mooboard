@@ -870,7 +870,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
 
   it("calls the contributor it names the named destination contributing most — Rest of world is never it, and is given beside it — on Breadth and on the Overview's year to date", () => {
     expect(DERIVED_SIGNALS.limits).toContain(
-      "The named destination contributing most is named only when World rose more than 1% and every destination was drawn; Rest of world, a residual of many countries, is never named as it, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.",
+      "The named destination contributing most is named only when World rose more than 1% and every destination was drawn; Rest of world, a residual of many countries, is never the one named, however large its bar; when it added at least as much as the named destination (to 0.1pp), the sentence gives its pp beside it.",
     );
     expect(DERIVED_SIGNALS.limits).toContain(
       "The Overview's year to date gives up to 3 named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than 3 given.",

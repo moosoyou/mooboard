@@ -10,9 +10,9 @@ interface Status {
   live: boolean;
 }
 
-function ago(ms: number): string {
+function ago(ms: number, now: number): string {
   if (!ms) return "";
-  const s = Math.floor((Date.now() - ms) / 1000);
+  const s = Math.floor((now - ms) / 1000);
   if (s < 5) return "just now";
   if (s < 60) return `${s}s ago`;
   return `${Math.floor(s / 60)}m ago`;
@@ -40,23 +40,30 @@ export function MarketStatus({
     queryFn: () => fetch("/api/status").then((r) => r.json()),
     staleTime: Infinity,
   });
-  // Re-render each second so the session badge + freshness stay current.
-  const [, tick] = useState(0);
+  // The clock is read only after mount, then each second, so the session
+  // badge and freshness stay current. The page is prerendered at build time:
+  // a session read on the server is the build's, and a label that differs in
+  // the browser fails hydration (React #418), which re-renders the whole page
+  // and drops <html data-theme>. Until mount the session is left out (as the
+  // header Clock does).
+  const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000);
+    setNow(new Date());
+    const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
 
   const demo = data ? !data.live : false;
-  const session = contextSession(context, new Date());
+  const session = now ? contextSession(context, now) : null;
+  const nowMs = now?.getTime() ?? 0;
   const sessionColor =
-    session.state === "open" ? "var(--up)" : session.state === "closed" ? "var(--text-faint)" : "var(--text-dim)";
+    session?.state === "open" ? "var(--up)" : session?.state === "closed" ? "var(--text-faint)" : "var(--text-dim)";
 
   // The live stream is US-equity only (Finnhub WS). "LIVE" therefore applies
   // solely when the current context is US equities AND ticks are flowing —
   // every other context (crypto, intl, FX, heatmap, mixed) is honestly DELAYED
   // (polled). This keeps the global data badge truthful per asset class.
-  const recentTick = lastUpdate > 0 && Date.now() - lastUpdate < 60_000;
+  const recentTick = now != null && lastUpdate > 0 && nowMs - lastUpdate < 60_000;
   const live = !demo && streaming && recentTick && marketOfContext(context) === "us";
   const mode = demo
     ? { label: "DEMO", color: "var(--accent-2)", title: "Simulated data — no API key configured." }
@@ -67,20 +74,20 @@ export function MarketStatus({
   const freshness = demo
     ? "simulated"
     : live
-      ? `updated ${ago(lastUpdate)}`
+      ? `updated ${ago(lastUpdate, nowMs)}`
       : `polling ${pollSeconds}s`;
 
   return (
     <div className="flex items-center gap-2 text-label uppercase tracking-wider">
       {/* Market session — scoped to the current board/symbol/region */}
       <span className="hidden items-center gap-1.5 xl:flex" title="Trading session for the current context">
-        {session.state !== "na" && (
+        {session && session.state !== "na" && (
           <span
             className="inline-block h-1.5 w-1.5 rounded-full"
             style={{ background: sessionColor, boxShadow: session.state === "open" ? `0 0 6px ${sessionColor}` : "none" }}
           />
         )}
-        <span className="text-text-faint normal-case">{session.label}</span>
+        {session && <span className="text-text-faint normal-case">{session.label}</span>}
       </span>
       {/* Data mode */}
       <span className="flex items-center gap-1.5" title={mode.title}>
