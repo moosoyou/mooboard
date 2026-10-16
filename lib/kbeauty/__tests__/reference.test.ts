@@ -1126,7 +1126,7 @@ describe("About the data — the audit's wording", () => {
     const cov = drawer.slice(drawer.indexOf("function ShelfCoverage()"));
     expect(cov).toContain("const [from, to] = [readFrom(beauty), readTo(beauty)];");
     expect(cov).toContain("if (!from) return null;");
-    expect(cov).toMatch(/On the Beauty ladder, \{dayMonthLabel\(from\)\} to \{dayMonthLabel\(to\)\}: mapped K-brands hold/);
+    expect(cov).toMatch(/On the Beauty ladder, \{shelfDay\(from, to\)\} to \{dayMonthLabel\(to\)\}: mapped K-brands hold/);
     expect(cov).not.toMatch(/h\.window\.(first|last)/);
     // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.
     expect(cov).toMatch(/their only slots on the \{andList\(COMPANY_SHELF_NODES\.map\(nodeShortLabel\)\)\} ladders in\s+that window are on lanes read on fewer than \{MIN_HISTORY_DAYS\} of its days\./);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, readFrom, readTo, type LadderHistory } from "../shelfPresence";
+import fs from "node:fs";
+import path from "node:path";
+import { absentListedOwners, heldLaddersLine, laddersFrom, ownersWithSlots, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "../shelfPresence";
 import { buildHistory, calendarDates } from "../history";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { NODES } from "../nodes";
@@ -170,6 +172,36 @@ describe("a clause opens on the first day read, not the first day collected", ()
     expect(presenceLine("lg-hnh", FAILED_FIRST)).toBe(
       "Read to 11 Oct (Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any ladder — a floor, not proof of absence.",
     );
+  });
+});
+
+describe("a range across New Year says the year of its earlier end", () => {
+  // The line's last day read is printed without a year ("Read to 3 Jan"); a day before it in another year carries
+  // its own, or "from 20 Dec" would read as the coming December.
+  const NY_TO = "2027-01-03";
+  const BEAUTY_NY = ledgerOf("2026-12-20", NY_TO, { US: () => ({ place: { 5: L("MC1", "medicube cream") } as Record<number, Place> }) });
+  const FACE_NY = ledgerOf("2027-01-01", NY_TO, { UK: () => ({ place: { 3: L("MC2", "medicube pad") } as Record<number, Place> }) }, "beauty/face");
+  // Stopped in the old year: both ends carry it.
+  const MAKEUP_NY = ledgerOf("2026-12-20", NY_TO, { JP: (d) => (d <= "2026-12-30" ? { place: { 12: L("IN1", "Innisfree tint") } as Record<number, Place> } : null) }, "beauty/makeup");
+  const NY: LadderHistory[] = [
+    { label: "Beauty", history: BEAUTY_NY },
+    { label: "Facial skin care", history: FACE_NY },
+    { label: "Makeup", history: MAKEUP_NY },
+  ];
+
+  it("adds the year to a day in an earlier year than the last day read, and to no other", () => {
+    expect(shelfDay("2026-12-20", NY_TO)).toBe("20 Dec 2026");
+    expect(shelfDay("2027-01-01", NY_TO)).toBe("1 Jan");
+    expect(shelfDay("2026-10-11", "2026-10-16")).toBe("11 Oct");
+    expect(readTo(NY)).toBe(NY_TO);
+    expect(presenceLine("apr", NY)).toBe("Read to 3 Jan: medicube held an attributed slot on some day — Beauty (from 20 Dec 2026): US; Facial skin care (from 1 Jan): UK.");
+    expect(presenceLine("amorepacific-holdings", NY)).toBe("Read to 3 Jan: Innisfree held an attributed slot on some day — Makeup (20 Dec 2026 to 30 Dec 2026): JP.");
+    expect(laddersFrom(NY)).toBe("Beauty from 20 Dec 2026; Makeup 20 Dec 2026 to 30 Dec 2026; Facial skin care from 1 Jan");
+  });
+
+  it("prints the Beauty coverage line's earlier end the same way", () => {
+    const drawer = fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/ReferenceDrawer.tsx"), "utf8");
+    expect(drawer).toContain("On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold");
   });
 });
 

@@ -47,6 +47,16 @@ const readMarkets = (l: LadderHistory): string[] => l.history.markets.filter((m)
 const readLadders = (ladders: readonly LadderHistory[]) => ladders.filter((l) => l.history.window.dates.length > 0 && readMarkets(l).length > 0);
 
 /**
+ * "26 Jul", or "26 Jul 2026" when the day falls in another year than `to`
+ * (the line's last day read, which is printed without one): a range across
+ * New Year says which year its earlier end is in — "from 26 Jul 2026 … Read to
+ * 3 Jan" — where a bare "26 Jul" would read as the coming July.
+ */
+export function shelfDay(day: string, to: string): string {
+  return to && day.slice(0, 4) !== to.slice(0, 4) ? `${dayMonthLabel(day)} ${day.slice(0, 4)}` : dayMonthLabel(day);
+}
+
+/**
  * The newest OBSERVED day across the ladders, any market: the date the reads
  * run to. Not a ladder's window end, which counts a day every lane failed on
  * (a run row with no ladder) — that day was not read.
@@ -96,7 +106,8 @@ function lateMarkets(l: LadderHistory): [string, string][] {
  *   "23 Sep to 12 Oct" — and when every market named stopped on the same
  *     earlier day, the clause's range closes there.
  *
- * Both ends are days read. Japan's Facial skin care and Makeup reads stopped
+ * Both ends are days read, and a day in an earlier year than `to` carries its
+ * year (`shelfDay`). Japan's Facial skin care and Makeup reads stopped
  * days before the others; "Read to 15 Oct: … Facial skin care (from 20 Sep):
  * JP" said they ran on. And the Makeup ladder's first day collected, 20 Sep,
  * failed (Japan's reads were short ladders until 23 Sep): "Makeup (20 Sep to
@@ -109,7 +120,7 @@ function spanText(l: LadderHistory, to: string, only?: readonly string[]): strin
     const d = lastRead(l, m);
     return d && d < to ? d : null;
   };
-  const day = dayMonthLabel;
+  const day = (d: string) => shelfDay(d, to);
   const parts: string[] = [];
   const base = named.filter((m) => !late.has(m));
   if (base.length) {

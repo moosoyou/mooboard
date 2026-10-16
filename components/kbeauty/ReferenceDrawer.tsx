@@ -15,7 +15,7 @@ import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, nodeShort
 import { andList } from "@/lib/kbeauty/companiesView";
 import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
 import { NODES } from "@/lib/kbeauty/nodes";
-import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
+import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import {
   byTier,
@@ -686,7 +686,7 @@ function ShelfCoverage() {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {dayMonthLabel(from)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>
