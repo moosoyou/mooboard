@@ -428,6 +428,7 @@ function YearSpark({
   top,
   marks,
   foot,
+  className = "",
 }: {
   label: string;
   title?: string;
@@ -435,6 +436,8 @@ function YearSpark({
   top: number;
   marks: SparkMark[];
   foot: React.ReactNode;
+  /** Extra grid classes, e.g. a span for a card alone on its row. */
+  className?: string;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHoverAt] = useState<number | null>(null);
@@ -463,7 +466,7 @@ function YearSpark({
   const at = hover ?? latestIdx;
   const step = n > 1 && w ? (w - 2 * PAD) / (n - 1) : 0;
   return (
-    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5" title={title}>
+    <div className={`row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border border-border bg-panel p-2.5 ${className}`} title={title}>
       <div className="flex items-baseline justify-between gap-2">
         <b className="min-w-0 text-label font-semibold text-text-dim [overflow-wrap:anywhere]">{label}</b>
         <span className="num whitespace-nowrap text-data font-semibold text-text">
@@ -584,7 +587,7 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
         <UsVsChina us={us} cn={cn} usLabel={label("US")} cnLabel={label("CN")} marks={cnMarks} largest={largest} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {others.map((d) => {
+          {others.map((d, i) => {
             const xs = share.get(d.key)?.shares ?? [];
             const m = shareMarks(xs)!;
             const top = m.high.share! * 1.15;
@@ -596,6 +599,8 @@ function DestinationMix({ basis, periods, data, notes, largest }: { basis: LongR
                 key={d.key}
                 label={d.label}
                 title={tip || undefined}
+                // The last card, alone on its row of three, spans it rather than leaving two empty cells.
+                className={i === others.length - 1 && others.length % 3 === 1 ? "sm:col-span-3" : ""}
                 shares={xs}
                 top={top}
                 marks={marks}

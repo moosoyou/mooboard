@@ -430,7 +430,7 @@ describe("About the data", () => {
     expect(customs.cadence).toContain(RELEASE_CADENCE);
     expect(customs.cadence).toContain(EARLIEST_HELD_NOTE);
     expect(EARLIEST_HELD_NOTE).toBe(
-      "For World's and the destinations' months before Aug 2026, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
+      "For World's and the named destinations' months before Aug 2026, other than Australia's, the earliest figure the board holds is Korea Customs' mid-Sep 2026 release, not its first; " +
         "for Australia's months before Sep 2026, it is the mid-Oct 2026 release, the first the board read of Australia.",
     );
     expect(CYCLE_REREAD_MONTHS).toBe(13);
@@ -506,10 +506,10 @@ describe("About the data", () => {
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
-    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, read 15 Oct 2026, as served since the mid-Oct 2026 release)");
+    expect(all).toContain("Months older than the 13 re-read at each monthly release stay as Korea Customs served them when the board last read them (Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; every Australia month, read 15 Oct 2026, as served since the mid-Oct 2026 release)");
     // One answer with the cadence's earliest figure held: the history read is that release, not a figure of its own.
     expect(customs.cadence).toContain("the earliest figure the board holds is Korea Customs' mid-Sep 2026 release");
-    expect(all).toContain("The long run marks no revision: for every month before Aug 2026, the earliest figure the board holds is the release it was read from, not a first print.");
+    expect(all).toContain("The long run marks no revision: for every month before Aug 2026 (Australia's, before Sep 2026), the earliest figure the board holds is the release it was read from, not a first print.");
     expect(all).not.toMatch(/a year loaded with the history/);
     expect(all).not.toMatch(/that load\b|when the history was loaded/);
     // Why the board's years before 2020 run above the totals most often cited — in words, no published figure.

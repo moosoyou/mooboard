@@ -143,6 +143,9 @@ export const RELEASE_CADENCE = `Korea Customs releases each month around the 15t
  */
 const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Region["firstRead"]> } => r.firstRead != null);
 
+/** "A", "A and B", "A, B and C". */
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
 /**
  * Which release the earliest figure held for a month is (EARLIEST_RELEASE_HELD,
  * and a late-read destination's own), in one sentence: the exception sits in
@@ -150,13 +153,19 @@ const LATE_READ = REGIONS.filter((r): r is Region & { firstRead: NonNullable<Reg
  * destination was read is HISTORY_READ_TEXT's (tradeLongRun), which the long
  * run's Method sets right before this.
  *
+ * "The named destinations", not "the destinations": Rest of world (World
+ * minus them) is one of the destinations the face counts, and its earliest
+ * figure for those months is no single release's (REVISION_SCOPE). A
+ * late-read destination is set apart in the first clause ("other than
+ * Australia's"), as its own clause then says.
+ *
  * Scoped to World and the destinations, the only series that carry an R: the
  * countries read one by one for By country and the market map alone
  * (tradeRegions EXTRA_PARTNERS — Switzerland, Norway, Türkiye, New Zealand,
  * India, Mongolia) were first read by the 15 Oct 2026 backfills, from the
  * mid-Oct 2026 release, and carry no R (the country cube holds values only).
  */
-export const EARLIEST_HELD_NOTE = `For World's and the destinations' months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first${LATE_READ.map(
+export const EARLIEST_HELD_NOTE = `For World's and the named destinations' months before ${monthLabel(addMonths(EARLIEST_RELEASE_HELD, -1))}${LATE_READ.length ? `, other than ${andList(LATE_READ.map((r) => `${r.label}'s`))}` : ""}, the earliest figure the board holds is Korea Customs' ${releaseLabel(EARLIEST_RELEASE_HELD)} release, not its first${LATE_READ.map(
   (r) => `; for ${r.label}'s months before ${monthLabel(addMonths(r.firstRead.release, -1))}, it is the ${releaseLabel(r.firstRead.release)} release, the first the board read of ${r.label}`,
 ).join("")}.`;
 
@@ -197,7 +206,7 @@ export const REVISION_SCOPE =
       data > EARLIEST_RELEASE_HELD
         ? `the ${releaseLabel(EARLIEST_RELEASE_HELD)} to ${releaseLabel(data)} releases`
         : `the ${releaseLabel(EARLIEST_RELEASE_HELD)} release`;
-    return ` Rest of world carries no R for any month to ${monthLabel(addMonths(data, -1))}: for those months ${r.label}'s earliest figure is from the ${releaseLabel(r.firstRead.release)} release, World's and the other destinations' from ${worlds}, so World minus the destinations is no single release's figure.`;
+    return ` Rest of world carries no R for any month to ${monthLabel(addMonths(data, -1))}: for those months ${r.label}'s earliest figure is from the ${releaseLabel(r.firstRead.release)} release, World's and the other destinations' from ${worlds}, so Rest of world's earliest figure (World's minus the destinations') comes from no single release.`;
   }).join("");
 
 /**

@@ -142,15 +142,16 @@ export const HISTORY_READ = { from: LONG_RUN_FROM, to: addMonths(CUSTOMS_BANK_FR
 
 /**
  * "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs'
- * mid-Sep 2026 release; Australia's, read 15 Oct 2026, as served since the
- * mid-Oct 2026 release" — the Method's and the Reference's one wording. A
- * destination named after the history fill (tradeRegions `firstRead`) had its
- * whole history read on its own day.
+ * mid-Sep 2026 release; every Australia month, read 15 Oct 2026, as served
+ * since the mid-Oct 2026 release" — the Method's and the Reference's one
+ * wording. A destination named after the history fill (tradeRegions
+ * `firstRead`) had its whole history — every month, not only those to Aug
+ * 2016 — read on its own day.
  */
 export const HISTORY_READ_TEXT =
   `${monthLabel(HISTORY_READ.from)} to ${monthLabel(HISTORY_READ.to)}: read ${HISTORY_READ.on}, as served since Korea Customs' ${releaseLabel(HISTORY_READ.release)} release` +
   REGIONS.filter((r) => r.firstRead)
-    .map((r) => `; ${r.label}'s, read ${r.firstRead!.on}, as served since the ${releaseLabel(r.firstRead!.release)} release`)
+    .map((r) => `; every ${r.label} month, read ${r.firstRead!.on}, as served since the ${releaseLabel(r.firstRead!.release)} release`)
     .join("");
 
 /** The months the sheet-mask migration is described at (the line's first month, the year's end, and late 2021). */

@@ -787,7 +787,7 @@ describe("the long-run view's face", () => {
     expect(HISTORY_READ).toEqual({ from: "2002-01", to: "2016-08", on: "6–9 Oct 2026", release: EARLIEST_RELEASE_HELD });
     // The history read and the earliest figure held are one release, said one way in the Method and the Reference.
     expect(HISTORY_READ_TEXT).toBe(
-      "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; Australia's, read 15 Oct 2026, as served since the mid-Oct 2026 release",
+      "Jan 2002 to Aug 2016: read 6–9 Oct 2026, as served since Korea Customs' mid-Sep 2026 release; every Australia month, read 15 Oct 2026, as served since the mid-Oct 2026 release",
     );
     expect(code).toMatch(/\(\$\{HISTORY_READ_TEXT\}\)/);
     expect(code).toMatch(/is not known\. \{EARLIEST_HELD_NOTE\} So\s+this view marks no revision\./);
