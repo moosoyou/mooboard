@@ -214,6 +214,22 @@ describe("declared histories: words that stay true", () => {
     );
   });
 
+  it("Cosmax: no text its block shows says the brand owners do the exporting — only that they do any", () => {
+    // The revenue line's note said "sales to Korean brand owners (who do the exporting)" directly beside the proxy
+    // definition, which makes no exporting claim ("who do any exporting"): the filing says neither that they export
+    // nor where to.
+    const shown = [
+      ...texts(CX),
+      ...CX.series
+        .filter((s) => s.compared && s.comparator.link !== "none")
+        .flatMap((s) => [LINK_NOTE[s.comparator.link], mappingNoteFor(s.comparator) ?? ""]),
+    ];
+    for (const t of shown) expect(t, t.slice(0, 80)).not.toMatch(/do the exporting|export onward|who export\b/i);
+    expect(byId(CX, "cosmax.parent.revenue").note).toBe(
+      "Cosmax Inc.'s separate revenue: sales to Korean brand owners (who do any exporting) plus its own direct exports. Equals the IR deck's Korea row from 2021.",
+    );
+  });
+
   it("Kolmar: the limit's 92% is the parent's H1 2026, the period it holds for, not Kolmar's revenue or every quarter", () => {
     // The consolidated Kolmar is mostly not the parent (₩773bn of ₩1.59tn in H1 2026), and 3Q18 (88.7%), 3Q25 (91.2%)
     // and 1Q26 (91.9%) were under 92% Korea; nor does the filing say the Korea line's customers export.

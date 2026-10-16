@@ -2872,7 +2872,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
       // the note carries that qualifier rather than stating the link as a fact.
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be that customer's demand, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
     brands: [],
   },
   {

@@ -996,7 +996,7 @@ describe("channel materiality is declared, never inferred", () => {
         if (named.length) expect(target!.channelNote, `${target!.nameEn} · ${owner.nameEn}`).toMatch(/reported, not disclosed/);
       }
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "genic")!.channelNote).toBe(
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be that customer's demand, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
     );
   });
 
