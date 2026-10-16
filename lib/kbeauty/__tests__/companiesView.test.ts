@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ABOUT_THE_DATA } from "../aboutData";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
 import {
@@ -333,6 +334,8 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(panel).toMatch(/Market growth\s*<span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months<\/span>/);
     expect(panel).toMatch(/Quarter not yet filed\s*<span className="block font-normal normal-case tracking-normal">its markets, YoY<\/span>/);
     expect(panel).not.toMatch(/Market growth at its mix|weighted like the filed comparison|market growth at each company’s mix/);
+    // The customs entry's "Read on" names the same column the same way.
+    expect(ABOUT_THE_DATA.find((s) => s.id === "customs")!.feeds).toContain("Companies (each company's market growth, at its mix or its one comparator);");
   });
 
   it("says 'all 3 months' once the quarter is read in full", () => {

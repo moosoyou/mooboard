@@ -414,7 +414,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "customs",
     name: "Korea Customs exports",
-    feeds: "Exports — Monthly and the long run; Companies (market growth at each company's mix); the Overview's Exports and Companies tiles and its exports-and-shelf rows",
+    feeds: "Exports — Monthly and the long run; Companies (each company's market growth, at its mix or its one comparator); the Overview's Exports and Companies tiles and its exports-and-shelf rows",
     measures:
       "Korean cosmetics exports by destination and HS line, in FOB US dollars and net kilograms — Korea Customs Service trade statistics via data.go.kr (item × country, dataset 15100475; item × World, 15101609). " +
       "Cosmetics are the 33 HSK10 lines of the export basket of the Korea Cosmetic Industry Institute (KCII); home beauty devices (8543702020) are kept on a panel of their own. " +
