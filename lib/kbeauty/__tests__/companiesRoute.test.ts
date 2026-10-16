@@ -6,6 +6,7 @@ import { trackRecordMonths } from "../companyFold";
 import { resolvedMembers } from "../equityBasket";
 import { SAMPLE_BANNER } from "../trade";
 import { ALL_TRADE_CODES, COSMETICS_CODES, DEVICE_LINE } from "../tradeCodes";
+import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
 import type { TradeVintage } from "../tradeTypes";
 import type { DailyHistory } from "../yahooDaily";
 import { EXCHANGE_HOLIDAYS } from "@/lib/marketHolidays.generated";
@@ -145,6 +146,36 @@ describe("companies route", () => {
     // World is its own read, not a sum of partners: the ODMs are untouched.
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "cosmax").state).toBe("complete");
     expect(body.companies.find((c: { companyId: string }) => c.companyId === "amorepacific").fold.lines.find((l: { id: string }) => l.id === "greater_china").market.growth).not.toBeNull();
+  });
+
+  it("once every comparison has moved past the Aug 2026 entry's year, also reads that year for World and every named partner, so c is still found", async () => {
+    // Every record on H1 2027 against H1 2026, at 20 Oct 2027 (Sep 2027 due): the market read starts Jan 2026, after Sep 2025.
+    vi.doMock("@/lib/kbeauty/companyDrivers", async (orig) => {
+      const real = await orig<typeof import("@/lib/kbeauty/companyDrivers")>();
+      return {
+        ...real,
+        COMPANY_DRIVERS: real.COMPANY_DRIVERS.map((d) => ({ ...d, current: { label: "H1 2027", from: "2027-01", to: "2027-06" }, prior: { label: "H1 2026", from: "2026-01", to: "2026-06" } })),
+      };
+    });
+    vi.setSystemTime(new Date("2027-10-20T03:00:00Z"));
+    // World's 3304991000 in Aug 2026 $20mn heavier at 50,000 kg: inside Rest of world, as the entry is.
+    const all = syntheticCells("2025-01", "2027-09", { region: { US: 1.3, ROW: 1.25 } }).map((c) =>
+      c.partner === WORLD && c.period === "2026-08" && c.hs10 === "3304991000" ? { ...c, value: c.value + 20_000_000, qty: c.qty + 50_000, first: c.first + 20_000_000 } : c,
+    );
+    store.readTradeCellsPooled.mockImplementation(async (q: { since: string; until?: string; partners?: string[] }) =>
+      all.filter((c) => c.period >= q.since && (!q.until || c.period <= q.until) && (!q.partners || q.partners.includes(c.partner))),
+    );
+    try {
+      const res = await get();
+      expect(res.status).toBe(200);
+      const calls = store.readTradeCellsPooled.mock.calls.map((c) => c[0]);
+      expect(calls[0].since).toBe("2026-01");
+      expect(calls[1]).toEqual({ since: "2025-09", until: "2025-12", partners: [WORLD, ...NAMED_PARTNERS] });
+      expect((await res.json()).entries.map((e: { letter: string }) => e.letter)).toEqual(["c"]);
+    } finally {
+      vi.doUnmock("@/lib/kbeauty/companyDrivers");
+      vi.setSystemTime(NOW);
+    }
   });
 
   it("applies the 10-year register: a line a declared acquisition, disposal or exit touches is not compared", async () => {

@@ -5,13 +5,15 @@ import { TradeError, useTrade, type TradePayload } from "@/lib/kbeauty/useTrade"
 import { EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, EXPORTS_TAB_MONTHS, RELEASE_CADENCE, kstStamp, type BucketOrTotal, type TradeStatus, type View } from "@/lib/kbeauty/trade";
 import type { StoredByKind } from "@/lib/kbeauty/tradeCycle";
 import type { BasisKey } from "@/lib/kbeauty/tradeCodes";
+import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { formatTonnes, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { addMonths, monthLabel, monthsSoFarLabel, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
-import { exportsLede, formatMeasure, headline, type Headline, type Measure } from "@/lib/kbeauty/tradeView";
-import { recordsLine, windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { exportsLede, formatMeasure, headline, headlineMarks, quarterLabel, type Headline, type HeadlineMarks, type Measure } from "@/lib/kbeauty/tradeView";
+import { recordMarks, recordsLine, windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { useTradeRecords } from "@/lib/kbeauty/useTradeRecords";
 import { gridWindow } from "@/lib/kbeauty/trade";
-import { DeltaText, SectionHeader, Tile, Toggle } from "./ExportsBits";
+import { DeltaText, MomBand, SectionHeader, ShiftNote, Tile, Toggle } from "./ExportsBits";
 import { ExportsBreadth } from "./ExportsBreadth";
 import { ExportsDevices } from "./ExportsDevices";
 import { ExportsCountries } from "./ExportsCountries";
@@ -23,6 +25,7 @@ import { ExportsSeasonal } from "./ExportsSeasonal";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
 import { ExportsUnitValue } from "./ExportsUnitValue";
 import { ExportsYtd } from "./ExportsYtd";
+import { EntryList, Mark, Marked } from "./EntryMarks";
 import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 
 /**
@@ -66,6 +69,15 @@ import { EXPORTS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * (useTradeRecords, about 3KB, made beside this view's request, never the
  * long run's). On the All cosmetics basis only, and only when the readings
  * end at this view's month: otherwise the line is not there.
+ *
+ * LETTERED ENTRIES. A declared single-month entry inside Rest of world
+ * (tradeNotes.RESIDUAL_ENTRIES, payload `entries`, present only while the
+ * stored month still carries it) is lettered after every figure that holds
+ * it — tiles, lede, record line, chart readouts, the calendar-year readout,
+ * the year-to-date table's World and Rest of world rows, grid cells, the
+ * breadth and unit-value sentences, the market map's World line — each mix
+ * view says once that its shares are of a World that holds it, and its words
+ * are listed once, under the lede.
  *
  * NOT HERE, deliberately: company link cards (exports → tickers) — the
  * Companies tab compares each company with its own export markets, under a
@@ -173,6 +185,9 @@ function FeedNotReady({ data }: { data: TradePayload }) {
 /** The tab reads value in US dollars; unit value lives in Volume and unit value only. */
 const MEASURE: Measure = "usd";
 
+/** Where this view lists a lettered entry's words, for a chart's legend. */
+const ENTRIES_WHERE = "listed at the top of the tab";
+
 function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean; allRecords: TradeRecords | null }) {
   const [basis, setBasis] = useState<BasisKey>("all");
   const [view, setView] = useState<View>("monthly");
@@ -180,6 +195,11 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
   const [picked, setPicked] = useState<Pick | null>(null);
   const cube = data.bases[basis];
   const periods = data.periods;
+  // A payload cached before the field existed has none.
+  const entries: EntryMark[] = data.entries ?? [];
+  const worldEntries = useMemo(() => entriesOn(entries, basis, "total", "WORLD"), [entries, basis]);
+  // Listed once, under the lede: the entries in World on this basis whose month is on the axis.
+  const listed = useMemo(() => worldEntries.filter((e) => periods.includes(e.period)), [worldEntries, periods]);
   const world = cube.series.WORLD.total!;
   const h = useMemo(() => headline(world, periods, measure), [world, periods, measure]);
   const lede = useMemo(() => exportsLede(cube, periods, data.destinations), [cube, periods, data.destinations]);
@@ -193,7 +213,7 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
   const pickedLabel = picked ? `${data.destinations.find((d) => d.key === picked.dest)?.label ?? picked.dest} · ${bucketLabel(cube, picked.bucket)}` : "";
   // A picked Total's record line, as in its tooltip — the tap's way to it on a phone — and, as there,
   // only under a grid window ending at the readings' month: never above a Q2 2026 or a 2025 chart.
-  const pickedRecord = picked?.bucket === "total" ? windowLine(records, gw ? periods[gw.end] : null, picked.dest) : null;
+  const pickedRecord = picked?.bucket === "total" ? windowLine(records, gw ? periods[gw.end] : null, picked.dest, entries) : null;
   // The picked series' customs lines: its $/kg is printed only for a bucket of at most two.
   const pickedLines = picked ? (picked.bucket === "total" ? cube.buckets.reduce((n, b) => n + b.codes.length, 0) : (cube.buckets.find((b) => b.key === picked.bucket)?.codes.length ?? Infinity)) : Infinity;
 
@@ -216,29 +236,29 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
         <b className="font-semibold text-text-dim">{cube.label}:</b> {cube.note}
       </p>
 
-      {lede && <LedeBar lede={lede} basisLabel={cube.label} records={records} />}
+      {lede && <LedeBar lede={lede} basisLabel={cube.label} records={records} basis={basis} entries={entries} listed={listed} />}
 
       <ChapterNav />
 
       <Chapter id="world" title="World" question="How much left Korea, and how does this year compare?">
         <section className="border-b border-border px-4 pb-4 pt-4">
-          {h && <HeadlineTiles h={h} measure={measure} />}
+          {h && <HeadlineTiles h={h} measure={measure} marks={headlineMarks(h, worldEntries)} entries={entries} />}
           <div className={h ? "mt-4" : ""}>
             <SectionHeader title={`World · ${cube.label} · ${view}${view === "monthly" ? ", last 36 months" : ""}`}>
               {view === "monthly" ? "Raw MoM is mostly seasonality; read the 3-month line and the YoY strip." : `Each ${view === "quarterly" ? "quarter" : "year"} is the sum of its months.`}
             </SectionHeader>
-            <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`World, ${cube.label}`} barsHeight={170} />
+            <ExportsSeriesChart series={world} periods={periods} view={view} measure={measure} label={`World, ${cube.label}`} barsHeight={170} entries={worldEntries} entriesWhere={ENTRIES_WHERE} />
           </div>
         </section>
-        <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} subject={`World · ${cube.label}`} />
+        <ExportsSeasonal series={world} periods={periods} measure={measure} label={`World, ${cube.label}`} subject={`World · ${cube.label}`} entries={worldEntries} />
       </Chapter>
 
       <Chapter id="destinations" title="Destinations" question="Where did it go, who added the growth, what does each market buy, and is the growth broad?">
-        <ExportsYtd cube={cube} periods={periods} destinations={data.destinations} />
+        <ExportsYtd cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
         {hasGrid && (
           <section className="border-b border-border px-4 pb-4 pt-4">
             <SectionHeader title="Destination × category" />
-            <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} records={records} />
+            <ExportsGrid cube={cube} periods={periods} view={view} measure={measure} destinations={data.destinations} picked={picked} onPick={setPicked} records={records} entries={entries} />
             {picked && pickedSeries && (
               <div className="mt-3 rounded-lg border border-border bg-panel p-3">
                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
@@ -247,30 +267,44 @@ function Board({ data, maint, allRecords }: { data: TradePayload; maint: boolean
                     Close
                   </button>
                 </div>
-                {pickedRecord && <p className="mb-1 text-label leading-snug text-text-dim">{pickedRecord}</p>}
-                <ExportsSeriesChart series={pickedSeries} periods={periods} view={view} measure={measure} label={pickedLabel} barsHeight={130} lines={pickedLines} />
+                {pickedRecord && (
+                  <p className="mb-1 text-label leading-snug text-text-dim">
+                    <Marked text={pickedRecord} entries={entries} />
+                  </p>
+                )}
+                <ExportsSeriesChart
+                  series={pickedSeries}
+                  periods={periods}
+                  view={view}
+                  measure={measure}
+                  label={pickedLabel}
+                  barsHeight={130}
+                  lines={pickedLines}
+                  entries={entriesOn(entries, basis, picked.bucket, picked.dest)}
+                  entriesWhere={ENTRIES_WHERE}
+                />
               </div>
             )}
           </section>
         )}
-        <ExportsMix cube={cube} periods={periods} destinations={data.destinations} />
-        <ExportsBreadth cube={cube} periods={periods} />
-        <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} />
+        <ExportsMix cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
+        <ExportsBreadth cube={cube} periods={periods} entries={entries} />
+        <ExportsMixShift cube={cube} periods={periods} destinations={data.destinations} entries={entries} />
       </Chapter>
 
       {data.countries && (
         <Chapter id="countries" title="Countries" question="Every country read: who is growing, who is slowing — and inside the blocs, how much of it is hubs?">
-          <ExportsMarketMap countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} />
+          <ExportsMarketMap countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} entries={entries} />
           <ExportsCountries countries={data.countries} basis={basis} cube={cube} periods={periods} view={view} />
         </Chapter>
       )}
 
       <Chapter id="products" title="Products" question="Kilograms or dollars per kilogram — and the home beauty devices kept out of the total.">
-        <ExportsUnitValue cube={cube} periods={periods} />
+        <ExportsUnitValue cube={cube} periods={periods} entries={entries} />
         <ExportsDevices devices={data.devices} periods={periods} view={view} measure={measure} />
       </Chapter>
 
-      <Footer data={data} maint={maint} />
+      <Footer data={data} maint={maint} listed={listed} />
     </>
   );
 }
@@ -364,19 +398,39 @@ function StatusStrip({ status, maint }: { status: TradeStatus; maint: boolean })
  * lede is the one line a reader may take away, and a Sep 2026 "−9%" that is
  * two lost Chuseok working days must not travel without it. A change that is
  * not shown takes its label and its marker with it. Under it, when there is
- * one, the record line (recordsLine) in the lede's secondary text.
+ * one, the record line (recordsLine) in the lede's secondary text, and the
+ * view's lettered entries, listed once (`listed`): each figure above that
+ * holds one carries its letter, the month's YoY as well as its value.
  */
-function LedeBar({ lede, basisLabel, records }: { lede: NonNullable<ReturnType<typeof exportsLede>>; basisLabel: string; records: TradeRecords | null }) {
+function LedeBar({
+  lede,
+  basisLabel,
+  records,
+  basis,
+  entries,
+  listed,
+}: {
+  lede: NonNullable<ReturnType<typeof exportsLede>>;
+  basisLabel: string;
+  records: TradeRecords | null;
+  basis: BasisKey;
+  entries: EntryMark[];
+  listed: EntryMark[];
+}) {
   const h = lede.world;
-  const record = records ? recordsLine(records) : null;
+  const m = headlineMarks(h, entriesOn(entries, basis, "total", "WORLD"));
+  const yoy3 = (key: SeriesKey) => windowLetters(entriesOn(entries, basis, "total", key), lede.period, 3, 12);
+  const record = records ? recordsLine(records, recordMarks(records, entries, "WORLD")) : null;
   return (
     <div className="border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
         <b className="font-semibold">{monthLabel(lede.period)}</b> <span className="text-text-dim">{basisLabel}</span> <b className="num font-semibold">{formatUsd(h.usd)}</b>
+        <Mark letters={m.value} entries={entries} />
         {h.yoy.delta.pct != null && (
           <>
             {" "}
             <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy.delta} label="YoY" />
+            <Mark letters={m.yoy} entries={entries} />
             {h.shift && (
               <span className="text-caution" title={h.shift.note}>
                 {" "}
@@ -395,6 +449,7 @@ function LedeBar({ lede, basisLabel, records }: { lede: NonNullable<ReturnType<t
           <>
             {" "}
             <span className="text-text-faint">·</span> <DeltaText className="num" d={h.yoy3mma} label="3‑mo YoY" />
+            <Mark letters={m.yoy3} entries={entries} />
             {h.shift3 && (
               <span className="text-caution" title={h.shift3.note}>
                 {" "}
@@ -407,12 +462,19 @@ function LedeBar({ lede, basisLabel, records }: { lede: NonNullable<ReturnType<t
           <>
             {" "}
             <span className="text-text-faint">· of the {lede.of} destinations, fastest on 3‑mo YoY</span> <span className="text-text-dim">{lede.fastest.label}</span>{" "}
-            <DeltaText className="num" d={{ pct: lede.fastest.pct, why: null }} /> <span className="text-text-faint">· slowest</span> <span className="text-text-dim">{lede.weakest.label}</span>{" "}
+            <DeltaText className="num" d={{ pct: lede.fastest.pct, why: null }} />
+            <Mark letters={yoy3(lede.fastest.key)} entries={entries} /> <span className="text-text-faint">· slowest</span> <span className="text-text-dim">{lede.weakest.label}</span>{" "}
             <DeltaText className="num" d={{ pct: lede.weakest.pct, why: null }} />
+            <Mark letters={yoy3(lede.weakest.key)} entries={entries} />
           </>
         )}
       </p>
-      {record && <p className="mt-0.5 text-label leading-snug text-text-dim">{record}</p>}
+      {record && (
+        <p className="mt-0.5 text-label leading-snug text-text-dim">
+          <Marked text={record} entries={entries} />
+        </p>
+      )}
+      <EntryList entries={listed} className="mt-0.5" />
     </div>
   );
 }
@@ -420,43 +482,55 @@ function LedeBar({ lede, basisLabel, records }: { lede: NonNullable<ReturnType<t
 /**
  * The headline tiles. A tile whose main figure is a change that is not shown
  * is left out (the grid closes up); the quarter to date names its months
- * first, as a fact for the months published.
+ * first, as a fact for the months published. Each figure that holds a
+ * lettered entry carries its letter (`marks`, headlineMarks), a change
+ * printed under its value as well as the value.
  */
-function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
+function HeadlineTiles({ h, measure, marks: m, entries }: { h: Headline; measure: Measure; marks: HeadlineMarks; entries: EntryMark[] }) {
   const month = monthLabel(h.period);
   const priorYear = monthLabel(addMonths(h.period, -12));
-  const qtd = monthsSoFarLabel(h.period);
+  const qtd = monthsSoFarLabel(h.period, quarterLabel(h.period));
   const range = (from: Period, to: Period) => (from === to ? shortMonth(to) : `${shortMonth(from)}–${shortMonth(to)}`);
+  const mk = (letters: string[]) => <Mark letters={letters} entries={entries} />;
   const tiles: React.ReactNode[] = [
-    <Tile key="latest" label={`Latest month · ${month}`} value={formatMeasure(h.value, measure)}>
+    <Tile
+      key="latest"
+      label={`Latest month · ${month}`}
+      value={
+        <>
+          {formatMeasure(h.value, measure)}
+          {mk(m.value)}
+        </>
+      }
+    >
       {h.mom.pct != null && (
         <p>
           <DeltaText d={h.mom} label="MoM" />
-          {h.momBand && (
-            <span className="num">
-              {" "}
-              · {shortMonth(h.period)}’s MoM over the prior {h.momBand.n} years: {pctRange(h.momBand.min, h.momBand.max)}
-            </span>
-          )}
+          {mk(m.mom)}
+          <MomBand band={h.momBand} period={h.period} marks={{ min: m.bandMin, max: m.bandMax }} entries={entries} />
         </p>
       )}
     </Tile>,
   ];
   if (h.yoy.delta.pct != null) {
     tiles.push(
-      <Tile key="yoy" label="YoY" value={<DeltaText d={h.yoy.delta} />}>
+      <Tile
+        key="yoy"
+        label="YoY"
+        value={
+          <>
+            <DeltaText d={h.yoy.delta} />
+            {mk(m.yoy)}
+          </>
+        }
+      >
         <p>
-          against {formatMeasure(h.yoy.prior, measure)} in {priorYear}
+          against {formatMeasure(h.yoy.prior, measure)}
+          {mk(m.yoyPrior)} in {priorYear}
         </p>
         {h.shift && (
           <p className="text-caution">
-            Calendar-shifted: {h.shift.note}
-            {h.pair?.pct != null && (
-              <>
-                {" "}
-                Combined: <DeltaText d={h.pair} />
-              </>
-            )}
+            Calendar-shifted: <ShiftNote note={h.shift.note} pair={h.pair} />
           </p>
         )}
       </Tile>,
@@ -464,7 +538,16 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
   }
   if (h.yoy3mma.pct != null) {
     tiles.push(
-      <Tile key="yoy3" label="3-month YoY" value={<DeltaText d={h.yoy3mma} />}>
+      <Tile
+        key="yoy3"
+        label="3-month YoY"
+        value={
+          <>
+            <DeltaText d={h.yoy3mma} />
+            {mk(m.yoy3)}
+          </>
+        }
+      >
         <p>
           {range(addMonths(h.period, -2), h.period)} {h.period.slice(0, 4)} against the same months a year earlier
         </p>
@@ -474,9 +557,20 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
   }
   if (h.qtd.delta.pct != null) {
     tiles.push(
-      <Tile key="qtd" label="Quarter to date" value={<DeltaText d={h.qtd.delta} />}>
+      <Tile
+        key="qtd"
+        label="Quarter to date"
+        value={
+          <>
+            <DeltaText d={h.qtd.delta} />
+            {mk(m.qtd)}
+          </>
+        }
+      >
         <p>
-          <b className="font-semibold text-text-dim">{qtd.text}</b> · {formatMeasure(h.qtd.value, measure)} vs {formatMeasure(h.qtd.prior, measure)} in {qtd.priorRange}
+          <b className="font-semibold text-text-dim">{qtd.text}</b> · {formatMeasure(h.qtd.value, measure)}
+          {mk(m.qtdValue)} vs {formatMeasure(h.qtd.prior, measure)}
+          {mk(m.qtdPrior)} in {qtd.priorRange}
         </p>
         {h.qtd.shift && <p className="text-caution">Calendar-shifted: {h.qtd.shift.note}</p>}
       </Tile>,
@@ -490,10 +584,12 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
         {h.ytd.value != null && (
           <span>
             <b className="font-semibold text-text-dim">YTD</b> ({range(`${h.period.slice(0, 4)}-01`, h.period)}) <span className="num text-text">{formatMeasure(h.ytd.value, measure)}</span>
+            {mk(m.ytdValue)}
             {h.ytd.delta.pct != null && (
               <>
                 {" "}
                 · <DeltaText d={h.ytd.delta} label="YoY" />
+                {mk(m.ytd)}
                 {h.ytd.shift && <span className="text-caution"> · calendar-shifted</span>}
               </>
             )}
@@ -502,10 +598,12 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
         {h.t12m.value != null && (
           <span>
             <b className="font-semibold text-text-dim">Trailing 12 months</b> <span className="num text-text">{formatMeasure(h.t12m.value, measure)}</span>
+            {mk(m.t12mValue)}
             {h.t12m.delta.pct != null && (
               <>
                 {" "}
                 · <DeltaText d={h.t12m.delta} label="YoY" />
+                {mk(m.t12m)}
               </>
             )}
           </span>
@@ -514,6 +612,7 @@ function HeadlineTiles({ h, measure }: { h: Headline; measure: Measure }) {
         {h.kg != null && (
           <span>
             <b className="font-semibold text-text-dim">{shortMonth(h.period)} volume</b> <span className="num">{formatTonnes(h.kg)}</span>
+            {mk(m.value)}
           </span>
         )}
       </p>
@@ -531,13 +630,11 @@ function storedLine(inserted: number, by: StoredByKind | null): string {
   return `${head}: ${parts.join(", ")}`;
 }
 
-const pctSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
-const pctRange = (a: number, b: number) => `${pctSigned(a)} to ${pctSigned(b)}`;
 
 /* ── footer ───────────────────────────────────────────────────────── */
 
-/** The method, folded; the feed's run log only for maintainers (?maint=1). */
-function Footer({ data, maint }: { data: TradePayload; maint: boolean }) {
+/** The method, folded; the feed's run log only for maintainers (?maint=1). `listed`: the lettered entries, with where each was found. */
+function Footer({ data, maint, listed }: { data: TradePayload; maint: boolean; listed: EntryMark[] }) {
   const run = maint && data.source === "banked" ? data.status.lastRun : null;
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
@@ -552,10 +649,22 @@ function Footer({ data, maint }: { data: TradePayload; maint: boolean }) {
         <p className="mt-3 max-w-[120ch]">
           <b className="font-medium text-text-dim">Source</b> Korea Customs Service (관세청) trade statistics via data.go.kr — item × country (15100475) and item × World (15101609). FOB US
           dollars and net kilograms. {RELEASE_CADENCE} {EARLIEST_HELD_NOTE} Cosmetics = the 33 HSK10 lines (the list of codes only) of the export basket of the Korea Cosmetic
-          Industry Institute (KCII); in 2025 they summed to within about $1mn of MOTIE’s cosmetics item (MTI 2273), our inference from the totals rather than a checked code
+          Industry Institute (KCII); in 2025 they summed to within about $1mn of the trade ministry’s (MOTIE) cosmetics export item (MTI 2273), our inference from the totals rather than a checked code
           list; home beauty devices (8543702020) are kept out of it. Quarterly, annual, YTD and trailing-12-month figures are summed from the monthly rows when you read them.
           No seasonal adjustment.
         </p>
+        {listed.length > 0 && (
+          <div className="mt-3 max-w-[120ch]">
+            <b className="font-medium text-text-dim">Single-month entries</b> Shown as published, never adjusted; the board does not know why they are as they are.
+            <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+              {listed.map((e) => (
+                <li key={e.id}>
+                  {e.letter}: {e.text} Source: {e.source}.
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </details>
       {run && (
         <p className="mt-2">

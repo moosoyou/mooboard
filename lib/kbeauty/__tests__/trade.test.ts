@@ -27,7 +27,7 @@ import {
   windowSum,
   type CellSeries,
 } from "../trade";
-import { ALL_TRADE_CODES, COSMETICS_CODES } from "../tradeCodes";
+import { ALL_TRADE_CODES, COSMETICS_CODES, settledFrom } from "../tradeCodes";
 import { periodRange, type Period } from "../tradePeriods";
 import { NAMED_PARTNERS, REGIONS, WORLD, type Region } from "../tradeRegions";
 import type { TradeCell, TradeRunRow } from "../tradeTypes";
@@ -189,14 +189,37 @@ describe("guards", () => {
   });
 
   it("withholds a comparison that spans a definition break", () => {
+    // A membership change (no settled year): withheld only across it.
     const p = periodRange("2019-01", "2020-12");
-    const s: CellSeries = { value: p.map(() => 5_000_000), kg: p.map(() => 1), breaks: ["2019-10"] };
+    const s: CellSeries = { value: p.map(() => 5_000_000), kg: p.map(() => 1), breaks: ["2019-07"] };
     const across = compare(s, p, p.indexOf("2020-03"), 1, 12);
     expect(across.broken).toBe(true);
     expect(across.pct).toBeNull();
-    expect(compare(s, p, p.indexOf("2020-10"), 1, 12).pct).toBe(0); // both sides after the split
+    expect(compare(s, p, p.indexOf("2020-07"), 1, 12).pct).toBe(0); // both sides after the change
     // A 3-month window reaching back across it is broken too.
-    expect(compare(s, p, p.indexOf("2020-11"), 3, 12).broken).toBe(true);
+    expect(compare(s, p, p.indexOf("2020-08"), 3, 12).broken).toBe(true);
+    expect(compare(s, p, p.indexOf("2020-09"), 3, 12).pct).toBe(0);
+  });
+
+  it("compares a series holding one side of the Oct 2019 sheet-mask split only once the earlier window starts on the settled line (Jan 2022), as the long run does", () => {
+    expect(settledFrom("2019-10")).toBe("2022-01");
+    expect(settledFrom("2002-01")).toBe("2002-01");
+    expect(settledFrom("2019-07")).toBe("2019-07");
+    const p = periodRange("2019-01", "2023-12");
+    const s: CellSeries = { value: p.map(() => 5_000_000), kg: p.map(() => 1), breaks: ["2019-10"] };
+    const yoy = (m: Period) => compare(s, p, p.indexOf(m), 1, 12);
+    // Both months on the new line, but the earlier one before exporters had finished moving to it: withheld.
+    expect(yoy("2020-10").broken).toBe(true);
+    expect(yoy("2021-12").broken).toBe(true);
+    expect(yoy("2022-12").broken).toBe(true);
+    expect(yoy("2023-01").pct).toBe(0);
+    // A month-on-month change inside the move is withheld too; one wholly before the split is not.
+    expect(compare(s, p, p.indexOf("2021-03"), 1, 1).broken).toBe(true);
+    expect(compare(s, p, p.indexOf("2022-02"), 1, 1).pct).toBe(0);
+    expect(compare(s, p, p.indexOf("2019-09"), 1, 1).pct).toBe(0);
+    // A 3-month YoY reads from Mar 2023: Jan–Mar 2023 against Jan–Mar 2022.
+    expect(compare(s, p, p.indexOf("2023-02"), 3, 12).broken).toBe(true);
+    expect(compare(s, p, p.indexOf("2023-03"), 3, 12).pct).toBe(0);
   });
 
   it("returns null $/kg without weight, and no $/kg change when the value change is withheld", () => {

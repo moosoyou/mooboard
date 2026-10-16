@@ -140,6 +140,12 @@ describe("calendar-shift flags", () => {
     expect(calendarShift("2022-09")).toBeNull();
   });
 
+  it("names the pair to read with an en dash, as every month range on the board is written", () => {
+    // The chart readout folds the pair's figure into this clause ("… combined YoY: +23.7%.", ExportsBits.ShiftNote).
+    expect(calendarShift("2026-09")!.note).toMatch(/; read the Sep–Oct combined YoY\.$/);
+    expect(calendarShift("2026-09")!.note).not.toMatch(/Sep-Oct/);
+  });
+
   it("never flags a window holding both months of the pair — the festival moved inside it", () => {
     expect(calendarShift("2026-10", 2)).toBeNull(); // Sep + Oct 2026 vs Sep + Oct 2025: 2 vs 3
     expect(calendarShift("2026-12", 12)).toBeNull();

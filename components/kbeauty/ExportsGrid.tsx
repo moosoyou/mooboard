@@ -5,10 +5,12 @@ import { SMALL_BASE_RULE, gridWindow, type BasisCube, type BucketOrTotal, type D
 import { formatPct } from "@/lib/kbeauty/tradeFormat";
 import { formatMeasure, gridShift, gridView, measureOfWindow, periodKeyLabel, type GridViewCell, type Measure } from "@/lib/kbeauty/tradeView";
 import { windowLine, type TradeRecords } from "@/lib/kbeauty/tradeRecords";
-import { shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { periodYear, shortMonth, type Period } from "@/lib/kbeauty/tradePeriods";
+import { entriesOn, lettersBeyond, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
 import { DeltaText, Swatch } from "./ExportsBits";
+import { Mark, plainMarks } from "./EntryMarks";
 
 /**
  * Destination × category at one window — the newest month, the newest
@@ -31,9 +33,18 @@ import { DeltaText, Swatch } from "./ExportsBits";
  * cosmetics only) and the grid's window ends at its month (windowLine) — words
  * in a tooltip, never a badge on the cell, and never under a quarter or a year
  * it does not read.
+ *
+ * A cell whose window, or whose year-earlier window, holds a lettered entry
+ * (tradeNotes, payload `entries` — Rest of world and World, in a bucket
+ * holding its lines) carries the letter once: after its value when the value
+ * holds it (its YoY beneath then holds it too), after its YoY when only the
+ * YoY's year-earlier window does. The tooltip gives the entry's words; they
+ * are listed once, under the lede.
  */
 
 export type Pick = { dest: SeriesKey; bucket: BucketOrTotal };
+
+const NO_ENTRIES: readonly EntryMark[] = [];
 
 export function ExportsGrid({
   cube,
@@ -44,6 +55,7 @@ export function ExportsGrid({
   picked,
   onPick,
   records = null,
+  entries = NO_ENTRIES,
 }: {
   cube: BasisCube;
   periods: Period[];
@@ -54,6 +66,8 @@ export function ExportsGrid({
   onPick: (p: Pick | null) => void;
   /** The record readings, when they are this cube's (All cosmetics) and to its newest month. */
   records?: TradeRecords | null;
+  /** The lettered entries (EntryMark), each placed on the series that hold it. */
+  entries?: readonly EntryMark[];
 }) {
   const w = useMemo(() => gridWindow(cube.series.WORLD.total!, periods, view), [cube, periods, view]);
   const cells = useMemo(() => {
@@ -67,11 +81,16 @@ export function ExportsGrid({
   const recordNote = useMemo(() => {
     const m = new Map<SeriesKey, string>();
     for (const d of destinations) {
-      const line = windowLine(records, w ? periods[w.end] : null, d.key);
+      const line = windowLine(records, w ? periods[w.end] : null, d.key, entries);
       if (line) m.set(d.key, line);
     }
     return m;
-  }, [records, w, periods, destinations]);
+  }, [records, w, periods, destinations, entries]);
+  // A cell's letters: the entries its window or its year-earlier window holds, on its own series.
+  const lettersAt = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len, 12) : []);
+  // Those its value's own window holds: the rest sit after its YoY.
+  const valueLetters = (dest: SeriesKey, bucket: BucketOrTotal) => (w ? windowLetters(entriesOn(entries, cube.key, bucket, dest), periods[w.end], w.len) : []);
+  const gridLetters = [...new Set(destinations.flatMap((d) => ["total" as BucketOrTotal, ...cube.buckets.map((b) => b.key)].flatMap((b) => lettersAt(d.key, b))))].sort();
 
   if (!w) return null;
 
@@ -84,7 +103,8 @@ export function ExportsGrid({
   return (
     <>
       <p className="mb-2 text-label text-text-faint">
-        <b className="font-semibold text-text-dim">{windowLabel}</b> {measure === "usd" ? "value, FOB USD," : "unit value, $ per kg,"} and YoY against {w.len === 1 ? "the same month" : w.len === 3 ? "the same quarter" : "the year"} a year earlier. Click a cell for its series.
+        <b className="font-semibold text-text-dim">{windowLabel}</b> {measure === "usd" ? "value, FOB USD," : "unit value, $ per kg,"} and YoY against{" "}
+        {w.len === 12 ? String(periodYear(periods[w.end]) - 1) : `the same ${w.len === 1 ? "month" : "quarter"} a year earlier`}. Click a cell for its series.
       </p>
       {shifted && (
         <p className="-mt-1 mb-2 max-w-[120ch] text-label text-caution">
@@ -124,6 +144,8 @@ export function ExportsGrid({
                   {cols.map((c) => {
                     const cell = cells.get(`${d.key}|${c.key}`);
                     const sel = picked?.dest === d.key && picked.bucket === c.key;
+                    const letters = lettersAt(d.key, c.key);
+                    const words = letters.flatMap((l) => entries.filter((e) => e.letter === l).map((e) => `${l}: ${e.text}`));
                     return (
                       // A cell with no rate keeps the panel's own fill: any grey would read as "flat" (the legend's grey). Why it has
                       // no rate is the method line under the table (SMALL_BASE_RULE), not a mark on the cell.
@@ -133,10 +155,10 @@ export function ExportsGrid({
                             type="button"
                             onClick={() => onPick(sel ? null : { dest: d.key, bucket: c.key })}
                             aria-pressed={sel}
-                            title={cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure, c.key === "total" ? (recordNote.get(d.key) ?? null) : null)}
+                            title={[cellTitle(cell, d.label, c.label, windowLabel, cube, periods, w, measure, c.key === "total" ? (recordNote.get(d.key) ?? null) : null), ...words].join("\n\n")}
                             className={`block w-full px-2 py-1 text-right ${sel ? "outline outline-2 -outline-offset-2 outline-accent-2" : "hover:bg-panel-2/70"}`}
                           >
-                            <CellBody cell={cell} measure={measure} />
+                            <CellBody cell={cell} measure={measure} letters={letters} valueLetters={valueLetters(d.key, c.key)} />
                           </button>
                         ) : null}
                       </td>
@@ -165,18 +187,28 @@ export function ExportsGrid({
           <b className="font-bold text-text-dim">bold</b> = |YoY| ≥ 25%
         </span>
         <span>{SMALL_BASE_RULE}</span>
+        {/* "lower case": the view's charts flag a calendar shift with an amber capital C. */}
+        {gridLetters.length > 0 && <span>{gridLetters.join(", ")} (lower case) in a cell: a single-month entry its value or YoY holds, listed at the top of the tab</span>}
       </p>
     </>
   );
 }
 
-function CellBody({ cell, measure }: { cell: GridViewCell; measure: Measure }) {
+function CellBody({ cell, measure, letters, valueLetters }: { cell: GridViewCell; measure: Measure; letters: string[]; valueLetters: string[] }) {
   if (cell.notDefined || cell.value == null) return null;
   const d = cell.delta;
   return (
     <>
-      <span className="num block text-text">{formatMeasure(cell.value, measure)}</span>
-      {d.pct != null && <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>{formatPct(d.pct)}</span>}
+      <span className="num block text-text">
+        {formatMeasure(cell.value, measure)}
+        <Mark letters={valueLetters} />
+      </span>
+      {d.pct != null && (
+        <span className={`num block text-micro ${cell.bold ? "font-bold text-text" : "text-text-dim"}`}>
+          {formatPct(d.pct)}
+          <Mark letters={lettersBeyond(letters, valueLetters)} />
+        </span>
+      )}
     </>
   );
 }
@@ -193,7 +225,8 @@ function cellTitle(
   record: string | null,
 ): string {
   const head = `${dest} · ${bucket} · ${windowLabel}`;
-  const rec = record ? `\n\n${record}\n` : "\n";
+  // Its letters read as words in a tooltip: "+43.3% (c)".
+  const rec = record ? `\n\n${plainMarks(record)}\n` : "\n";
   if (cell.notDefined || cell.value == null) return `${head}${rec}Click for the series.`;
   const s = cube.series[cell.destination][cell.bucket]!;
   const prior = measureOfWindow(s, w.end - 12, w.len, measure);

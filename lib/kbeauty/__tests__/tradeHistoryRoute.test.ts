@@ -137,7 +137,7 @@ describe("trade-records route", () => {
     const text = await res.text();
     expect(text.length).toBeLessThan(8_000);
     const { records } = JSON.parse(text);
-    expect(Object.keys(records)).toEqual(["from", "end", "world", "destinations", "atRecord", "largest"]);
+    expect(Object.keys(records)).toEqual(["from", "firstYear", "end", "world", "destinations", "atRecord", "largest"]);
     expect(records.from).toBe("2002-01");
     expect(records.end).toBe(expectedLatest(new Date()));
     expect(records.destinations).toHaveLength(12);

@@ -202,9 +202,9 @@ describe("the Exports tile's sentence", () => {
   it("states the month, both YoYs and the two ends over every destination", () => {
     const r = demandText(demand());
     expect(r.text).toBe(
-      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 12 destinations, United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
+      "Korean cosmetics exports were $1.31bn in Aug 2026, +52.0% YoY; Jun–Aug +43.3% on a year earlier. Of the 12 destinations, the United States had the highest 3-month YoY (+49.0%), Taiwan the lowest (−7.1%).",
     );
-    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are blocs; Rest of world is a residual.");
+    expect(r.limit).toBe("FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands. Destinations are countries or blocs of countries; Rest of world is a residual.");
   });
 
   it("leaves out a YoY it cannot compute — never a reason or a dash in its place", () => {
@@ -231,7 +231,7 @@ describe("the Exports tile's sentence", () => {
     expect(demandText(demandRead(c.cube, c.periods, c.destinations)!).text).toBe("Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier.");
     const all = cube({ WORLD: 1.3, US: 1.2, JP: 0.9 });
     expect(demandText(demandRead(all.cube, all.periods, all.destinations)!).text).toBe(
-      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 12 destinations, United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
+      "Korean cosmetics exports were $130mn in Aug 2026, +30.0% YoY; Jun–Aug +30.0% on a year earlier. Of the 12 destinations, the United States had the highest 3-month YoY (+20.0%), Japan the lowest (−10.0%).",
     );
     const oct = cube({ WORLD: 1.3 }, { to: "2026-10" });
     expect(demandText(demandRead(oct.cube, oct.periods, oct.destinations)!).text).toContain("Calendar-shifted by Chuseok; Sep–Oct combined +30.0%.");
@@ -641,18 +641,18 @@ function realDemand(region: Record<string, number>, skip?: (partner: string, hs1
 const ALL_UP = { US: 3.0, CN: 1.1, JP: 1.2, HK: 1.05, TW: 0.93, ASEAN: 1.3, EU27: 1.6, UK: 2.2, ROW: 1.3 };
 
 describe("Release 2: the Exports tile's breadth line", () => {
-  it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the largest contributor", () => {
-    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 12 destinations compared \(3-month YoY\); largest contributing bloc EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+  it("reads 'Rose in n of m destinations compared (3-month YoY)' — the Exports tab's own count — and the named destination contributing most", () => {
+    expect(breadthLine(realDemand(ALL_UP))).toMatch(/^Rose in 8 of 12 destinations compared \(3-month YoY\); the named destination contributing most: the EU-27, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
   });
 
-  it("adds the largest contributor only when World rose more than 1% and every bloc is drawn", () => {
-    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 12 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
+  it("adds the named destination contributing most only when World rose more than 1% and every bloc is drawn", () => {
+    expect(breadthLine(realDemand({ US: 3.0, UK: 1.2 }))).toMatch(/^Rose in 2 of 12 destinations compared \(3-month YoY\); the named destination contributing most: the United States, \+\d+\.\dpp of World's \+\d+\.\d%\.$/);
     expect(breadthLine(realDemand({ US: 0.5 }))).toBe("Rose in 0 of 12 destinations compared (3-month YoY).");
   });
 
   it("gives Rest of world's pp in brackets when its bar is at least as long as the named bloc's — still naming the bloc", () => {
     expect(breadthLine(realDemand({ US: 1.2, ROW: 3.0 }))).toMatch(
-      /^Rose in 2 of 12 destinations compared \(3-month YoY\); largest contributing bloc United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
+      /^Rose in 2 of 12 destinations compared \(3-month YoY\); the named destination contributing most: the United States, \+\d+\.\dpp of World's \+\d+\.\d% \(Rest of world, a residual of many countries, \+\d+\.\dpp\)\.$/,
     );
   });
 

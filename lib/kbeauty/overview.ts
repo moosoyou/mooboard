@@ -9,8 +9,10 @@ import { READ_COVERAGE_WARN, isTradable } from "./signal";
 import { brandMovements, poolablePair, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
 import type { ShelfCapture } from "./shelf";
 import { FLAT_YOY, windowSum, type BasisCube, type DestinationInfo } from "./trade";
-import { deltaOf, exportsLede, type Lede, type Why } from "./tradeView";
-import { BLOCK_SLOTS_KEY, breadthAt, contributions, hasBreadthReading, type BreadthMonth, type Contributions } from "./tradeBreadth";
+import { deltaOf, exportsLede, headlineMarks, type HeadlineMarks, type Lede, type Why } from "./tradeView";
+import { BLOCK_SLOTS_KEY, breadthAt, contributionMarks, contributions, hasBreadthReading, type BreadthMonth, type ContributionMarks, type Contributions } from "./tradeBreadth";
+import { MARK_SPLIT, entriesOn, windowLetters, type EntryMark } from "./tradeNotes";
+import { recordMarks, recordsLine, type TradeRecords } from "./tradeRecords";
 import { dayMonthLabel, type Period } from "./tradePeriods";
 import { WORLD, type RegionKey, type SeriesKey } from "./tradeRegions";
 
@@ -452,19 +454,93 @@ export interface DemandRead {
    */
   breadth?: BreadthMonth | null;
   contributions?: Contributions | null;
+  /**
+   * The letters of the entries the tile's figures hold (tradeNotes.EntryMark,
+   * from the payload's `entries`), worked out as the Exports tab works them
+   * out — absent when there is none, so every sentence reads as before.
+   */
+  marks?: DemandMarks;
+}
+
+export interface DemandMarks {
+  /** World's figures: the month, its YoY, the 3-month YoY. */
+  world: HeadlineMarks;
+  /** The fastest and slowest destination's 3-month YoY. */
+  fastest: string[];
+  weakest: string[];
+  contributions: ContributionMarks | null;
+  /**
+   * The entries the tile's figures can hold, for its one list and its bars'
+   * tooltips — in the DEMAND_MONTHS to its month: the bars it draws, and the
+   * year-earlier windows of its YoYs. A benchmark the record line names, or a
+   * World base the year to date reads, can be further back: demandEntries
+   * adds what those letter.
+   */
+  entries: EntryMark[];
 }
 
 /** The Exports tab's own lede, on the all-cosmetics basis — the Overview adds no export arithmetic of its own. */
-export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): DemandRead | null {
+export function demandRead(cube: BasisCube, periods: Period[], destinations: DestinationInfo[], entries?: readonly EntryMark[] | null): DemandRead | null {
   const lede = exportsLede(cube, periods, destinations);
   if (!lede) return null;
   const i = lede.world.index;
-  return {
+  const c = contributions(cube, periods, i, 3);
+  const out: DemandRead = {
     lede,
     destinations: destinations.filter((d) => d.key !== "WORLD").length,
     breadth: breadthAt(cube, periods, i),
-    contributions: contributions(cube, periods, i, 3),
+    contributions: c,
   };
+  const world = entriesOn(entries, cube.key, "total", "WORLD");
+  if (!world.length) return out;
+  const yoy3 = (key: SeriesKey | undefined) => (key ? windowLetters(entriesOn(entries, cube.key, "total", key), lede.period, 3, 12) : []);
+  return {
+    ...out,
+    marks: {
+      world: headlineMarks(lede.world, world),
+      fastest: yoy3(lede.fastest?.key),
+      weakest: yoy3(lede.weakest?.key),
+      contributions: contributionMarks(c, entries, cube.key, "total"),
+      // The tile's bars and stats reach back DEMAND_MONTHS: the bars, and their YoYs' year-earlier windows.
+      entries: world.filter((e) => windowLetters([e], lede.period, DEMAND_MONTHS).length > 0),
+    },
+  };
+}
+
+/**
+ * The months the Exports tile's bars and stats reach back: its bars, and
+ * their YoYs' year-earlier windows. The record line (a 12-month total, a
+ * 3-month YoY and benchmarks of any age) is lettered from every entry
+ * (demandRecordLine), not from these.
+ */
+export const DEMAND_MONTHS = 24;
+
+/**
+ * The Exports tab's record line on the tile, in the same words and letters:
+ * recordMarks on every entry, as the Exports lede — a month it names as a
+ * benchmark is at least two years back, past DEMAND_MONTHS. Only when the
+ * readings end at the tile's month, so the line and the stats above it are
+ * one month's reading.
+ */
+export function demandRecordLine(records: TradeRecords | null, demand: Pick<DemandRead, "lede">, entries: readonly EntryMark[]): string | null {
+  return records && records.end === demand.lede.period ? recordsLine(records, recordMarks(records, entries, "WORLD")) : null;
+}
+
+/** The letters a sentence carries in markText's form, each once. */
+export function lettersIn(text: string | null | undefined): string[] {
+  if (!text) return [];
+  return [...new Set(text.split(new RegExp(MARK_SPLIT.source, "g")).flatMap((p, i) => (i % 2 ? p.split(",") : [])))];
+}
+
+/**
+ * The Exports tile's entries, listed once: those its bars and stats reach
+ * (`own`, demandRead's marks.entries), and any of `all` whose letter the
+ * record line or the year to date prints (`letters`) — a benchmark month or a
+ * World base further back.
+ */
+export function demandEntries(all: readonly EntryMark[], own: readonly EntryMark[], letters: readonly string[]): EntryMark[] {
+  const extra = all.filter((e) => letters.includes(e.letter) && !own.some((o) => o.letter === e.letter));
+  return extra.length ? [...own, ...extra].sort((a, b) => a.letter.localeCompare(b.letter)) : [...own];
 }
 
 /**
@@ -472,7 +548,7 @@ export function demandRead(cube: BasisCube, periods: Period[], destinations: Des
  * small bar strip. A month that is not shown stays null — drawn as a gap,
  * never as a zero bar.
  */
-export function recentMonths(cube: BasisCube, periods: Period[], end: number, n = 24): { period: Period; value: number | null }[] {
+export function recentMonths(cube: BasisCube, periods: Period[], end: number, n = DEMAND_MONTHS): { period: Period; value: number | null }[] {
   const s = cube.series.WORLD.total;
   const out: { period: Period; value: number | null }[] = [];
   for (let i = Math.max(0, end - n + 1); i <= end; i++) out.push({ period: periods[i], value: s?.value[i] ?? null });

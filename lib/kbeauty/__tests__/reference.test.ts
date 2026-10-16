@@ -483,8 +483,8 @@ describe("About the data", () => {
     expect(LONG_RUN_FROM).toBe("2002-01");
     // The view is named by what it is, never by a year the board may not store: its switch names the year from the payload.
     expect(customs.feeds).toContain("Exports — Monthly and the long run");
-    // True before the view's data is read (boardTabs.exportsViews: "Long run") and after it.
-    expect(customs.measures).toContain("in US dollars only; once its data is read, its switch names the first year it draws.");
+    // True before the year is read (boardTabs.exportsViews: "Long run") and after it — from the record line's small read on any Exports view.
+    expect(customs.measures).toContain("in US dollars only; its switch names the first year it draws once the board has read it, on any Exports view.");
     expect(exportsViews(null).find((v) => v.id === "history")!.label).toBe("Long run");
     // KCII is spelled out where the Reference first names it.
     expect(customs.measures).toContain("the export basket of the Korea Cosmetic Industry Institute (KCII)");
@@ -499,7 +499,10 @@ describe("About the data", () => {
     expect(all).toContain("never starts before Jan 2002, the month the skin-washing line 3401300000 was created");
     // A split names every basis' bucket that holds one side of it, each once.
     expect(all).toContain("got a customs line of its own in Jan 2002 (out of ex3402.20 (outside the basket)): a change spanning it is not compared for Other cosmetics and Other cosmetics (MFDS), and");
-    expect(all).toContain("got a customs line of its own in Oct 2019 (out of 3307909000): a change spanning it is not compared for Sheet masks and Other cosmetics, and");
+    // The Monthly view compares a series holding one side of the sheet-mask split only once the move had settled, as the long run does.
+    expect(all).toContain(
+      "got a customs line of its own in Oct 2019 (out of 3307909000): a change whose window reaches it and whose earlier window starts before Jan 2022, while exporters were still moving to the new line, is not compared for Sheet masks and Other cosmetics, and their breadth count has no month from Oct 2019 to Feb 2023.",
+    );
     expect(all).toContain("one unbroken run of complete calendar years");
     expect(all).toContain("Sheet masks' and Other cosmetics' shares and growth rates start in 2022, the first complete year after the move");
     expect(all).toContain("The long run marks no revision");
@@ -530,7 +533,24 @@ describe("About the data", () => {
     expect(all).toContain("years before such a change (until Oct 2019 Other cosmetics also held fabric sheet masks)");
     expect(all).toContain("Dec 2004 under shampoo and Dec 2010 under the functional line");
     // HS 3304 holds no shampoo line, so entry a is not shown there.
-    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line;");
+    expect(all).toContain("wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them;");
+    // The entry inside Rest of world: lettered, never adjusted, and only while the stored month carries it — in every
+    // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
+    // filed, in both views), on World or Rest of world only in a total or category holding one of its lines.
+    expect(all).toContain(
+      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
+    );
+    expect(all).toContain(
+      "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
+    );
+    expect(all).not.toMatch(/both Exports views|read-only read/);
+    // A share is lettered on the card whose own series holds the entry: Rest of world's, World's own mix in What each
+    // market buys, and the long run's category cards holding its lines (tradeLongRun.entryNotes) — never every card of
+    // a World that holds it. A named destination's contribution is pp of World's year-earlier total: lettered in the
+    // Breadth and Overview sentences (contributionMarks, the Overview's YTD line), said once under Who added it.
+    expect(all).toContain(
+      "A count of destinations or a direction is not lettered. A share is lettered only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also Skincare's, Functional & sun care's and Skincare (MFDS)'s). A named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's); each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.",
+    );
     expect(all).toContain("Jul–Dec 2016");
     expect(all).toContain("3307902000");
     expect(all).not.toMatch(/Hallyu|THAAD|COVID|pandemic/i);
@@ -550,7 +570,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries)",
+      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -573,7 +593,12 @@ describe("About the data", () => {
     // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
     expect(panel).not.toMatch(/per item/);
-    expect(panel).toContain("the EU-27 from Jan 2021 (the first month after the Brexit transition)");
+    // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's: one clause each, by semicolons.
+    expect(panel).toContain("Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; and never across");
+    // The United Kingdom's monthly product statistics are by country of dispatch; origin comes only in an annual release.
+    expect(imports.leavesOut).toContain(
+      "The United Kingdom: its monthly statistics by product record imports by the country they were dispatched from, not where they were made; origin figures come only in an annual release.",
+    );
     expect([panel, imports.measures].join(" ")).not.toMatch(/the UK traded with the EU as a non-member|its goods recorded at customs by country of origin like any other's/);
     // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);
@@ -652,7 +677,7 @@ describe("About the data", () => {
     expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimis}`.replace(/'/g, "’"));
     for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not (record|include)[^.;]* at all|The US did not record|at either date/i);
     expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
-    expect(panel).toContain("the US from Jan 2010, and never across");
+    expect(panel).toContain("the US from Jan 2010; and never across");
     expect(panel).toContain("Why only Japan, the EU-27 and the US → Reference");
   });
 
@@ -824,6 +849,7 @@ describe("About the data — the exports-and-shelf rows carry no verdict", () =>
 // ─── Release 2: the Derived signals entry ───────────────────────────────────
 
 import { DERIVED_SIGNALS } from "../aboutData";
+import { EXTRA_PARTNERS } from "../tradeRegions";
 import { bannedIn } from "../signalsText";
 import { RECORDS_RULE } from "../tradeRecords";
 
@@ -840,6 +866,27 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     for (const s of ["more than 0.5%", "fewer than 14 banked days", "under 80%", "older than the others' prints its own date", "at least 4 days read", "differ by less than 2.5", "less than 1 slot either way is flat", "37 days of collection"]) {
       expect(everywhere, s).toContain(s);
     }
+  });
+
+  it("calls the contributor it names the named destination contributing most — Rest of world is never it, and is given beside it — on Breadth and on the Overview's year to date", () => {
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "The named destination contributing most is named only when World rose more than 1% and every destination was drawn; Rest of world, a residual of many countries, is never named as it, however large its bar — when its bar is at least as long as the named destination's, the sentence gives its pp beside it.",
+    );
+    expect(DERIVED_SIGNALS.limits).toContain(
+      "The Overview's year to date gives up to 3 named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than 3 given.",
+    );
+    expect(everywhere).not.toMatch(/largest contributing/);
+  });
+
+  it("says which countries inside Rest of world the market map plots — every extra partner, from EXTRA_PARTNERS", () => {
+    const line = ABOUT_THE_DATA.flatMap((x) => x.leavesOut ?? []).find((l) => l.startsWith("The market map leaves off"))!;
+    // Today: "… of the countries inside Rest of world, only Switzerland, Norway, Türkiye, New Zealand, India and Mongolia are read one by one …" (Australia is a destination of its own).
+    expect(line).toMatch(/; of the countries inside Rest of world, only Switzerland, Norway, Türkiye, .+ and Mongolia are read one by one, so no other is on it\.$/);
+    for (const m of EXTRA_PARTNERS) expect(line).toContain(m.name);
+    expect(line).not.toContain("Australia");
+    const src = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ExportsMarketMap.tsx"), "utf8");
+    expect(src).toMatch(/`Of the countries inside Rest of world, only \$\{extras\} read one by one, so no other is plotted\.`/);
+    expect(src).not.toMatch(/Countries in Rest of world are counted only in its total, so they are not plotted one by one/);
   });
 
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
@@ -870,7 +917,10 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       // The latest window at least as high, never a jargon "match"; and what a 12-month total says when there is none.
       "\"Last this high (low) in <month>\" names the latest window at least as high (low), only when it is 24 months or more back; otherwise a 12-month total gives how far it is below its highest window (\"N% below its <month> peak\").",
       // What ends a run.
-      "a month with no YoY, or touching a lettered entry, ends it — is named from 12 months",
+      "a month with no YoY, or touching one of the two entries to China, ends it — is named from 12 months",
+      // Named by its letter, and pointed to where it is described — never "lettered in Korea Customs exports", which reads as Korea Customs' mark.
+      // A window it skips none of can be a benchmark the line names: that month carries the letter too.
+      "An entry inside Rest of world (lettered c; see Korea Customs exports) skips no window: a reading whose window holds it — for a YoY, either window — carries its letter, and so does a month the line names whose window holds it (\"last this high in\", \"below its peak\", \"back to\").",
       // The largest destination is read from 2020 only, so it never names a pre-2020 window either; a shift moves no destination past another.
       "The largest destination (the long run's United States vs China) is the largest of the named destinations on 12-month totals, in windows from Jan–Dec 2020 on; it sets destinations against each other within one window, so a calendar-shifted window counts there. It is named only for an unbroken run of windows, reaching the newest month, that began when it passed another among them; Rest of world is never one.",
     ]) {
@@ -901,7 +951,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
     // The long run's lettered entries: the charts exclude nothing, and the record line's skip is pointed to, not contradicted.
     const exportsLimits = ABOUT_THE_DATA.flatMap((n) => n.limits).join(" ");
     expect(exportsLimits).toContain(
-      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line; nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
+      "lettered a and b, with their figures, wherever the long run reaches their years on a basis that holds the line, and on the next year's YoY, whose base holds them; each mix view says once which years' shares are of a World total that holds one. Nothing is adjusted, and the charts exclude nothing — the record line skips the windows that hold them (Derived signals).",
     );
     expect(exportsLimits).not.toMatch(/nothing is adjusted or excluded/);
     expect(all).not.toMatch(/latest match|In the record since/);

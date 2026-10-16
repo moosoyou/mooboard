@@ -32,13 +32,15 @@ import {
   largestByYear,
   lastFlipYear,
   ledeLines,
+  smallBaseText,
+  smallBaseYears,
   lineName,
   longRunEnd,
   longRunHeader,
   longRunLede,
   maskShareText,
   maskSplitText,
-  noteEvents,
+  mixEntriesLine,
   noteLands,
   notesFor,
   noteText,
@@ -55,7 +57,8 @@ import {
   type LongRunBasis,
   type LongRunNote,
 } from "../tradeLongRun";
-import { TRADE_NOTES } from "../tradeNotes";
+import { TRADE_NOTES, windowLetters } from "../tradeNotes";
+import { recordsOf } from "../tradeRecords";
 import { chartPoints } from "../tradeView";
 import { addMonths, periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS } from "../tradeRegions";
@@ -136,7 +139,7 @@ describe("complete years only", () => {
     expect(yearValue(t, PERIODS, 2002).why).toBeNull();
   });
 
-  it("omits Other cosmetics' 2019 — the definition changes inside it — and its YoY for 2019 and 2020, keeping 2018 and 2020", () => {
+  it("omits Other cosmetics' 2019 — the definition changes inside it — and its YoY until the base year is on the settled line (2022), keeping 2018 and 2020", () => {
     const o = basisAll().world.other!;
     expect(yearValue(o, PERIODS, 2019)).toEqual({ year: 2019, value: null, why: "break", at: "2019-10" });
     expect(yearValue(o, PERIODS, 2018).value).not.toBeNull();
@@ -144,8 +147,11 @@ describe("complete years only", () => {
     const yoy = (y: number) => compare(o, PERIODS, PERIODS.indexOf(`${y}-12`), 12, 12);
     expect(yoy(2019).broken).toBe(true);
     expect(yoy(2020).broken).toBe(true);
-    expect(yoy(2021).broken).toBe(false);
-    expect(yoy(2021).pct).toBeCloseTo(0.1, 12);
+    // 2021 on 2020 and 2022 on 2021: both years on the new line, but exporters were still moving to it (the growth table's "settling").
+    expect(yoy(2021).broken).toBe(true);
+    expect(yoy(2022).broken).toBe(true);
+    expect(yoy(2023).broken).toBe(false);
+    expect(yoy(2023).pct).toBeCloseTo(0.1, 12);
   });
 
   it("starts Sheet masks in 2020, its first complete year", () => {
@@ -397,6 +403,15 @@ describe("the lede and the header", () => {
     ]);
   });
 
+  it("letters the year in progress after its value and after its change, each by what its windows hold — the numbers as without", () => {
+    const l = longRunLede(basisAll(), PERIODS, DESTS)!;
+    const [one] = ledeLines(l, { value: ["c"], change: ["c"] });
+    expect(one).toBe("All cosmetics: $1.20bn in 2002 and $10.75bn in 2025, +10.0% a year on average. Jan–Aug 2026: $7.88bn[c], +10.0%[c] on the same months of 2025.");
+    // A year on, only the change's earlier window holds it.
+    expect(ledeLines(l, { value: [], change: ["c"] })[0]).toMatch(/Jan–Aug 2026: \$7\.88bn, \+10\.0%\[c\] on the same months/);
+    expect(one.replace(/\[c\]/g, "")).toBe(ledeLines(l)[0]);
+  });
+
   it("prints the span the data holds, never the declared start", () => {
     expect(longRunHeader(basisAll(), PERIODS)).toBe("Korea Customs · FOB USD · complete years 2002–2025 · Jan–Aug 2026");
     const late = basisAll();
@@ -441,10 +456,23 @@ describe("single-month entries", () => {
     expect(noteLands(functional, "all", "other", "WORLD")).toBe(false);
     const notes: LongRunNote[] = TRADE_NOTES.map((n) => ({ ...n, text: "x" }));
     expect(notesFor(notes, "hs3304", "total", "WORLD").map((n) => n.letter)).toEqual(["b"]);
-    expect(noteEvents(notesFor(notes, "all", "total", "CN"))).toEqual([
-      { key: "2004", letter: "a", title: "x" },
-      { key: "2010", letter: "b", title: "x" },
-    ]);
+    // The chart letters each over the year holding it, and on the next year's YoY (tradeView.pointMarks).
+    const cn = notesFor(notes, "all", "total", "CN");
+    expect(windowLetters(cn, "2004-12", 12)).toEqual(["a"]);
+    expect(windowLetters(cn, "2005-12", 12)).toEqual([]);
+    expect(windowLetters(cn, "2005-12", 12, 12)).toEqual(["a"]);
+    expect(windowLetters(cn, "2010-12", 12)).toEqual(["b"]);
+    expect(windowLetters(cn, "2011-12", 12, 12)).toEqual(["b"]);
+  });
+
+  it("are said once under each mix header: every card is a share of a World total that holds them", () => {
+    const notes: LongRunNote[] = TRADE_NOTES.map((n) => ({ ...n, text: "x" }));
+    expect(mixEntriesLine(notesFor(notes, "all", "total", "WORLD"))).toBe(
+      "Shares in 2004 (a) and 2010 (b) are of a World total that holds a single-month entry, listed under World exports by year.",
+    );
+    // HS 3304 holds the functional line only.
+    expect(mixEntriesLine(notesFor(notes, "hs3304", "total", "WORLD"))).toBe("Shares in 2010 (b) are of a World total that holds a single-month entry, listed under World exports by year.");
+    expect(mixEntriesLine([])).toBeNull();
   });
 
   it("are worded from the cells: the month, its dollars per kilogram, and the rest of the year's range", () => {
@@ -632,6 +660,8 @@ describe("the span the switch and the header claim — from the payload, never t
   it("reads 'Since 2002' once the history is loaded", () => {
     expect(longRunFirstYear(loaded)).toBe(2002);
     expect(label(longRunFirstYear(loaded)).label).toBe("Since 2002");
+    // The record line's small read carries the same year, so the switch names it before the long run is opened.
+    expect(recordsOf(loaded)!.firstYear).toBe(2002);
     expect(label(longRunFirstYear(loaded)).title).toMatch(/^Complete calendar years from 2002: /);
     const v = longRunView(loaded, "all")!;
     expect(v.from).toBe(2002);
@@ -648,6 +678,7 @@ describe("the span the switch and the header claim — from the payload, never t
     // A bank from Sep 2016: nothing before it at all.
     const recent = build(all.filter((c) => c.period >= "2016-09"));
     expect(longRunFirstYear(recent)).toBe(2017);
+    expect(recordsOf(recent)!.firstYear).toBe(2017);
     expect(beforeStartText(recent.bases.all.world.total!, recent.periods, 2017)).toBe("2002–2016 not drawn — not complete among the months the board stores.");
   });
 
@@ -668,6 +699,15 @@ describe("the span the switch and the header claim — from the payload, never t
     expect(devicesView(today, 2017)!.periods[0]).toBe("2017-01");
     expect(devicesView(loaded, 2002)!.first).toBe(2007);
     expect(devicesView(loaded, 2002)!.series.value).toHaveLength(devicesView(loaded, 2002)!.periods.length);
+  });
+
+  it("lists a YoY left empty for a small base once, in the Method's words — the device line's 2008 and 2009", () => {
+    // $0.8mn a month in 2007 and 2008, $1.2mn from 2009: the 2008 and 2009 YoYs stand on a base under $12mn a year.
+    const P = periodRange("2007-01", "2025-12");
+    const dev = series((p) => (yr(p) <= 2008 ? 0.8e6 : 1.2e6), { undefinedBefore: "2007-01" }, P);
+    expect(smallBaseYears(dev, P)).toEqual([2008, 2009]);
+    expect(smallBaseText("Home beauty devices", dev, P)).toBe("YoY 2008–2009, Home beauty devices: left empty — the year before is under $12mn, too small a base for a rate.");
+    expect(smallBaseText("World", series((p) => M(yr(p)), {}, P), P)).toBeNull();
   });
 });
 
@@ -694,7 +734,8 @@ describe("the R flag on the long run", () => {
   it("is decided in one place: the chart's lane, readout and legend all ask chartFlags, and the Method marks no revision", () => {
     const ROOT = path.resolve(__dirname, "../../..");
     const chart = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsSeriesChart.tsx"), "utf8");
-    expect(chart.match(/chartFlags\(p, completeOnly\)/g)).toHaveLength(3);
+    // The lane, the legend's C and R, and the readout's C and R.
+    expect(chart.match(/chartFlags\(p, completeOnly\)/g)).toHaveLength(5);
     expect(chart).not.toMatch(/p\.revised \? "R"/);
     expect(chart).not.toMatch(/any\(\(p\) => !!p\.revised\)/);
     const view = fs.readFileSync(path.join(ROOT, "components/kbeauty/ExportsLongRun.tsx"), "utf8");
@@ -723,11 +764,19 @@ describe("the long-run view's face", () => {
 
   it("tells the code changes and single-month entries of the open basis only, and leaves the published totals to the Reference", () => {
     expect(src).not.toMatch(/MFDS Skincare|Sheet masks and Other cosmetics|Skincare \(MFDS\) holds/);
-    // The Method lists the entries World by year letters on this basis: on HS 3304, b but not a (shampoo).
-    expect(code).toMatch(/const entries = notesFor\(notes, basisKey, "total", "WORLD"\);/);
+    // The Method lists the entries World by year letters on this basis — on HS 3304, b but not a (shampoo) — and the
+    // lede's that it does not, each once.
+    expect(code).toMatch(/const landed = notesFor\(notes, basisKey, "total", "WORLD"\);\s+const entries = \[\.\.\.landed, \.\.\.ledeEntries\(ytdEntries, landed\)\];/);
+    // The scented-sachets sentence only on the bases that hold 3307909000.
+    expect(code).toMatch(/\{basisKey !== "hs3304" &&\s+" 3307902000 \(scented sachets\)/);
     expect(code).toMatch(/const landed = notesFor\(notes, basis\.key, "total", "WORLD"\);/);
     // Untrue on HS 3304, whose years run below the cited all-cosmetics totals: said once, in the Reference's customs entry.
     expect(code).not.toMatch(/most often cited|AboutLink/);
+  });
+
+  it("lists the device line's small-base YoYs on their own, never under the open basis' gaps — the device line is in no basis", () => {
+    expect(code).toMatch(/<b className="font-medium text-text-dim">Not drawn on any basis<\/b> \{devSmall\}/);
+    expect(code).toMatch(/return \[\.\.\.\(before \? \[before\] : \[\]\), \.\.\.omissions\(basis, periods, data\.destinations\)\];/);
   });
 
   it("claims no more than is true of the start and of revisions", () => {
@@ -747,7 +796,8 @@ describe("the long-run view's face", () => {
 
   it("starts from the payload's run and lists entries on its axis only", () => {
     expect(code).toMatch(/const view = useMemo\(\(\) => longRunView\(data, basisKey\), \[data, basisKey\]\);/);
-    expect(code).toMatch(/notesOnAxis\(data\.notes, view\.periods\)/);
+    // a and b, and an entry inside Rest of world once its year is drawn (tradeLongRun.longRunNotes: notesOnAxis over both).
+    expect(code).toMatch(/longRunNotes\(data, view\.periods\)/);
     expect(code).not.toMatch(/data\.notes\.(?:some|filter)|notesFor\(data\.notes/);
     expect(code).not.toMatch(/Why \{LONG_RUN_FROM/);
   });

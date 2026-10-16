@@ -8,6 +8,7 @@ import {
   LONG_RUN_FROM,
   basisCodes,
   lineExists,
+  lineName,
   lineOf,
   type BasisKey,
   type BucketKey,
@@ -21,6 +22,7 @@ import {
   destinationSeries,
   indexCells,
   releaseLabel,
+  residualEntries,
   restOfWorldSeries,
   tradeStatus,
   windowSum,
@@ -34,7 +36,7 @@ import { calendarShift, type CalendarShift } from "./tradeCalendar";
 import { formatPct, formatPerKg, formatUsd } from "./tradeFormat";
 import { addMonths, monthLabel, periodMonth, periodRange, periodYear, shortMonth, type Period } from "./tradePeriods";
 import { REGIONS, REST_OF_WORLD, WORLD, WORLD_SERIES, compositionChanges, membersAt, namedPartnersAt, partnerName, regionByKey, type RegionKey, type SeriesKey } from "./tradeRegions";
-import { TRADE_NOTES, type TradeNote } from "./tradeNotes";
+import { TRADE_NOTES, markText, type EntryMark, type TradeNote } from "./tradeNotes";
 import { crossover } from "./tradeView";
 import type { TradeCell, TradeRunRow } from "./tradeTypes";
 
@@ -105,6 +107,13 @@ export interface LongRunPayload {
   devices: { hs10: string; label: string; tooltip: string; excluded: string; notAProxy: string; world: CellSeries };
   destinations: DestinationInfo[];
   notes: LongRunNote[];
+  /**
+   * The declared entries inside Rest of world the stored month still carries
+   * (trade.ts residualEntries) — lettered where the view shows a figure that
+   * holds one: the year in progress, in the lede; once its year is complete,
+   * as a and b are (entryNotes).
+   */
+  entries: EntryMark[];
   /** Method facts computed from the cells (never typed into the repo). */
   facts: {
     /** Sheet masks' share of 3307904000 + 3307909000 (World), in the months the split settled. */
@@ -185,16 +194,7 @@ export function destinationInfo(): DestinationInfo[] {
   ];
 }
 
-/**
- * A line's name in a note: its All cosmetics bucket's label when the line is
- * that bucket on its own ("Functional & sun care"), otherwise its English
- * customs title without the parenthesis ("Shampoo").
- */
-export function lineName(hs10: string): string {
-  const alone = BASES.all.buckets.find((b) => b.codes.length === 1 && b.codes[0] === hs10);
-  if (alone) return alone.label;
-  return (lineOf(hs10)?.titleEn ?? hs10).replace(/\s*\(.*$/, "");
-}
+export { lineName };
 
 /**
  * "Dec 2004: Shampoo (3305100000) to China $45.5mn at $1839.8/kg; the rest of
@@ -294,6 +294,7 @@ export function buildLongRunPayload(input: LongRunInput): LongRunPayload {
     devices: { hs10: DEVICE_LINE.hs10, ...DEVICE_PANEL, world: lean(destinationSeries(idx, periods, [DEVICE_LINE.hs10], () => [WORLD])) },
     destinations: destinationInfo(),
     notes: TRADE_NOTES.map((n) => ({ ...n, text: noteText(idx, n) })),
+    entries: residualEntries(idx),
     facts: { maskShare, skinWashFirst },
   };
 }
@@ -798,15 +799,19 @@ const years = (r: { from: number; to: number }) => (r.from === r.to ? String(r.f
  *  "All cosmetics: $155mn in 2002 and $11.42bn in 2025, +20.6% a year on
  *   average. Jan–Aug 2026: $9.63bn, +31.2% on the same months of 2025."
  *  "Largest destination: China 2002–2004; Japan 2005; …"
+ * `ytdMarks`: the entries the year in progress holds (EntryMark letters),
+ * in markText's form after its value (`value`) and after its change on the
+ * same months a year earlier (`change`, which also holds those of the earlier
+ * window) — the complete years hold none.
  */
-export function ledeLines(l: LongRunLede): string[] {
+export function ledeLines(l: LongRunLede, ytdMarks?: { value?: readonly string[]; change?: readonly string[] }): string[] {
   let one =
     l.first.year === l.latest.year
       ? `${l.basisLabel}: ${formatUsd(l.latest.value)} in ${l.latest.year}.`
       : `${l.basisLabel}: ${formatUsd(l.first.value)} in ${l.first.year} and ${formatUsd(l.latest.value)} in ${l.latest.year}${l.cagr != null ? `, ${formatPct(l.cagr)} a year on average` : ""}.`;
   if (l.ytd) {
-    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}`;
-    if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)} on the same months of ${l.ytd.year - 1}`;
+    one += ` ${l.ytd.label}: ${formatUsd(l.ytd.value)}${markText(ytdMarks?.value)}`;
+    if (l.ytd.pct != null) one += `, ${formatPct(l.ytd.pct)}${markText(ytdMarks?.change)} on the same months of ${l.ytd.year - 1}`;
     if (l.ytd.shift) one += ` (calendar-shifted: ${l.ytd.shift.festival})`;
     one += ".";
   }
@@ -845,14 +850,87 @@ export function noteLands(n: Pick<TradeNote, "partner" | "hs10" | "period">, bas
   return membersAt(regionByKey(dest), n.period).includes(n.partner);
 }
 
-/** The entries that land on a series, with their words. */
+/**
+ * The entries that land on a series, with their words — each letter once: an
+ * entry filed under two lines (entryNotes) lands on a total through both.
+ */
 export function notesFor(notes: LongRunNote[], basis: BasisKey, bucket: BucketOrTotal, dest: SeriesKey): LongRunNote[] {
-  return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest));
+  const seen = new Set<string>();
+  return notes.filter((n) => n.text != null && noteLands(n, basis, bucket, dest) && !seen.has(n.letter) && !!seen.add(n.letter));
 }
 
-/** Chart letters for those entries, keyed by year. */
-export function noteEvents(notes: LongRunNote[]): { key: string; letter: string; title: string }[] {
-  return notes.map((n) => ({ key: String(periodYear(n.period)), letter: n.letter, title: n.text ?? "" }));
+/**
+ * The entries inside Rest of world (payload `entries`, c) as the long run's
+ * notes: one per customs line, each with the entry's letter, words and
+ * source. Once its year is complete and drawn (notesOnAxis), the entry is
+ * lettered where a and b are — over its year in the World chart and on the
+ * next year's YoY, on the cards holding its lines, on Rest of world's card
+ * (the series holding its partner), in the growth table and in each mix
+ * line — and listed once, under World exports by year. While its year is in
+ * progress the axis does not reach it, and the lede letters it (ledeEntries).
+ */
+export function entryNotes(entries: readonly EntryMark[] | null | undefined): LongRunNote[] {
+  return (entries ?? []).flatMap((e) =>
+    e.lines.map((hs10) => ({ id: `${e.id}:${hs10}`, letter: e.letter, period: e.period, partner: e.partner, hs10, source: e.source, text: e.text })),
+  );
+}
+
+/** The view's lettered entries on its axis: the declared a and b, and every entry inside Rest of world whose year it draws. */
+export function longRunNotes(data: Pick<LongRunPayload, "notes" | "entries">, periods: Period[]): LongRunNote[] {
+  return notesOnAxis([...data.notes, ...entryNotes(data.entries)], periods);
+}
+
+/**
+ * The entries the lede letters that no chart lists — listed under the lede.
+ * One already listed under World exports by year (its year is drawn; the
+ * year in progress holds it only in its change's earlier months) is not
+ * listed twice: the view lists each entry once.
+ */
+export function ledeEntries<T extends { letter: string }>(ytd: readonly T[], landed: readonly { letter: string }[]): T[] {
+  return ytd.filter((e) => !landed.some((n) => n.letter === e.letter));
+}
+
+/** The letters of the entries in `years` — a figure on calendar years holds an entry when one of its years does. Sorted, each once. */
+export function yearLetters(notes: readonly Pick<LongRunNote, "letter" | "period">[], years: readonly number[]): string[] {
+  return [...new Set(notes.filter((n) => years.includes(periodYear(n.period))).map((n) => n.letter))].sort();
+}
+
+/**
+ * The one line under a mix section's header (Category mix, Destination mix):
+ * every card is a share of World, so World's lettered entries move every
+ * card's share in their years, not only the card holding the entry's line —
+ * "Shares in 2004 (a) and 2010 (b) are of a World total that holds a
+ * single-month entry, listed under World exports by year." Said once, never a
+ * letter on every card. `notes` are those landing on the basis' World total,
+ * on the axis (notesFor, notesOnAxis). Null when there are none: then no
+ * card's share holds one.
+ */
+export function mixEntriesLine(notes: readonly Pick<LongRunNote, "letter" | "period">[]): string | null {
+  if (!notes.length) return null;
+  const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  return `Shares in ${and(notes.map((n) => `${periodYear(n.period)} (${n.letter})`))} are of a World total that holds a single-month entry, listed under World exports by year.`;
+}
+
+/**
+ * Years of a series drawn by the year whose YoY is left empty for a small
+ * base — the year before under 12 × SMALL_BASE_USD (the device line's 2008
+ * and 2009) — for the view's Method, so an empty slot never reads as 0%.
+ */
+export function smallBaseYears(s: CellSeries, periods: Period[]): number[] {
+  return axisYears(periods).filter((y) => {
+    const end = periods.indexOf(`${y}-12`);
+    return end >= 12 && yearValue(s, periods, y).value != null && yearValue(s, periods, y - 1).value != null && compare(s, periods, end, 12, 12).smallBase;
+  });
+}
+
+/**
+ * smallBaseYears in the Method's "Not drawn" list, worded as omissions()
+ * words a growth cell: "YoY 2008–2009, Home beauty devices: left empty — the
+ * year before is under $12mn, too small a base for a rate." Null when none.
+ */
+export function smallBaseText(label: string, s: CellSeries, periods: Period[]): string | null {
+  const ys = smallBaseYears(s, periods);
+  return ys.length ? `YoY ${yearRunsText(ys)}, ${label}: left empty — the year before is under $${(12 * SMALL_BASE_USD) / 1e6}mn, too small a base for a rate.` : null;
 }
 
 /**
@@ -888,11 +966,12 @@ export function notesOnAxis(notes: LongRunNote[], periods: Period[]): LongRunNot
  * The Monthly view keeps R: there the newest months are set against the first
  * print a reader saw. C stays everywhere — it says a drawn YoY compares unlike
  * calendars (Seollal or Chuseok moved month), a complete figure the reader
- * WOULD misread without it; on a calendar year, which holds both months of
- * each festival pair, it never arises.
+ * WOULD misread without it — so only where a YoY is drawn; on a calendar
+ * year, which holds both months of each festival pair, it never arises.
  */
-export function chartFlags(p: { shift: unknown; revised: unknown }, completeOnly: boolean): { shift: boolean; revised: boolean } {
-  return { shift: !!p.shift, revised: !completeOnly && !!p.revised };
+export function chartFlags(p: { shift: unknown; revised: unknown; yoy?: { pct: number | null } }, completeOnly: boolean): { shift: boolean; revised: boolean } {
+  // C qualifies a YoY: a point that draws none (a year-earlier period not read, say) has nothing for it to qualify.
+  return { shift: !!p.shift && (p.yoy == null || p.yoy.pct != null), revised: !completeOnly && !!p.revised };
 }
 
 // ─── Method ─────────────────────────────────────────────────────────────────
