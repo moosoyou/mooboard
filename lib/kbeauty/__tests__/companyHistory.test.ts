@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import type { Comparator, CompanyHistoryRecord, HistorySeries, WorldOnlyComparator } from "../companyHistory/types";
 import { COMPANY_DRIVERS } from "../companyDrivers";
+import { eventDate, eventHeadline } from "../companyHistoryView";
 import { BANNED_WORDS, HISTORY_COMPANIES, LINK_NOTE, addQuarters, mappingNoteFor, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
 
 /**
@@ -236,6 +237,10 @@ describe("declared histories: words that stay true", () => {
       "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
     );
     expect(e.source).toContain("20261001000180");
+    // The break lists print the event's date beside its label: the label says that date is the planned closing.
+    expect(e.date).toEqual({ from: "2026-11-02", to: "2026-11-02" });
+    expect(e.label).toBe("Toothpaste transfer to Kolmar Orals (closing planned; board-approved 2026-10-01)");
+    expect(`${eventDate(e)} · ${eventHeadline(e)}`).toBe("2 Nov 2026 · Toothpaste transfer to Kolmar Orals (closing planned; board-approved 1 Oct 2026)");
     for (const t of texts(KM)) expect(t, t.slice(0, 80)).not.toMatch(/2026-03-11|11 Mar 2026/);
   });
 

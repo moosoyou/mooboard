@@ -131,7 +131,8 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "new_wave",
     listedOn: "2024-02-27",
     listedSource: "KOSPI IPO 2024-02-27 (universe revenue note); provider first bar is the same day.",
-    reason: "medicube holds 60+ listings across all six Amazon marketplaces the board reads, and APR sells its brands direct through its own sites — the clearest case of the wave.",
+    // No shelf fact written by hand ("60+ listings across all six marketplaces" goes stale); the shelf reads it live.
+    reason: "medicube's owner sells its brands direct through its own sites and abroad, with Amazon one of its shelves there; 90.5% of H1 2026 revenue was exported (universe) — the clearest case of the wave.",
     caveat: "Includes a beauty-device business (AGE-R) alongside cosmetics.",
   },
   {
@@ -146,14 +147,15 @@ export const BASKET_MEMBERS: BasketMember[] = [
     basket: "new_wave",
     listedOn: "2000-02-11",
     listedSource: BEFORE_BASE,
-    // VT is a member on its channel evidence (the universe's Amazon JP
-    // ladders). The universe now puts cosmetics at ~94% of revenue (H1 2026;
+    // VT is a member on its channel evidence (the universe's channel note: most
+    // sales abroad, Amazon one of its shelves there — no shelf fact written by
+    // hand, which goes stale). The universe now puts cosmetics at ~94% of revenue (H1 2026;
     // 93.6% in FY2025), but it records the segment mix only from FY2025, and
     // VT consolidated Cube Entertainment (bought Feb 2020, press) until a
     // 2024-07-22 partial sale. The caveat carries that and when it weighs
     // most: the New-wave line had two members until iFamily SC joined at the
     // Oct 2021 month-end, three until Manyo in June 2023.
-    reason: "VT Cosmetics (Reedle Shot) charts on both Japanese ladders the board reads — the market that made this ticker visible (universe).",
+    reason: "Cosmetics (VT Cosmetics, Reedle Shot) is nearly all of VT's revenue, and most of its sales are abroad, with Amazon one of its shelves there (universe).",
     caveat:
       "Cosmetics is about 94% of revenue today (H1 2026; 93.6% in FY2025), with GMP laminating most of the rest. Until a 2024-07-22 partial sale " +
       "VT also consolidated Cube Entertainment (a stake bought in Feb 2020, per press), so part of its earlier price was an entertainment read — and VT " +

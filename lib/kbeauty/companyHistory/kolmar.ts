@@ -335,8 +335,10 @@ export const KOLMAR_HISTORY: CompanyHistoryRecord = {
       // Date-neutral: "Planned: … leaves … on 2026-11-02" would be false the day after, until someone edits the record.
       // OVERRIDE (audit round 3, 2026-10-16): the board resolved on 2026-10-01 (the filing's item 5, 이사회 의결일),
       // not 2026-03-11, which no filing cited here gives; item 6 calls 2026-11-02 the expected closing date (거래종결
-      // 예정일), which may change.
-      label: "Board-approved transfer of toothpaste to Kolmar Orals",
+      // 예정일), which may change. The lists print the event's date (2 Nov 2026) beside the label, so the label says what
+      // that date is — the planned closing — and dates the approval itself: "Board-approved …" beside 2 Nov read as the
+      // day of the approval.
+      label: "Toothpaste transfer to Kolmar Orals (closing planned; board-approved 2026-10-01)",
       text: "The board approved (2026-10-01) transferring the toothpaste business to the affiliate Kolmar Orals, with 2026-11-02 as the planned closing date: the reverse of the 2020 change.",
       size: "Transfer value ₩14,135mn; the business's revenue is not disclosed",
       source: DART("20261001000180") + " (특수관계인에대한영업양도, 2026-10-01)",

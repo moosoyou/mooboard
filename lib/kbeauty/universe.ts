@@ -51,14 +51,23 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
 /**
  * Changes to the map after the October pass that were not row re-reads, oldest
  * first — the Search header's "last change" is the newest, and the DART entry's
- * cadence lists each, its date first ("on 2026-10-07, brand rights by …"). The header stopped at 2026-09-30 while the 7 Oct rules
+ * cadence lists each, its date first ("on 2026-10-07, added brand rights by …"). The header stopped at 2026-09-30 while the 7 Oct rules
  * (and the Reference sentences built from them) were already on the board.
+ *
+ * Each is dated by the day it reached main (main deploys on merge), not by its
+ * branch commits: the 13 Oct cut and the 16 Oct rewording reach the board
+ * together, in one merge, so they are one change. Whoever merges this on a
+ * later day moves that date to the merge day.
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
-  { on: "2026-10-07", what: "brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches" },
-  // Boosters' label was 'minor' from its first entry in the map (4996471): "back to unassessed" said it had been unassessed before.
-  { on: "2026-10-13", what: "channel and brand notes cut to the reason for each, with no shelf fact written by hand, and Boosters' (EQQUALBERRY) channel label changed from 'minor' to unassessed" },
-  { on: "2026-10-16", what: "Vitzrosys's PFD stake note and the channel notes of Amorepacific Corp, LG H&H, Vitzrosys and Genic reworded, with no label changed" },
+  // Merged to main in 874fb6e (2026-10-07).
+  { on: "2026-10-07", what: "added brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches" },
+  // ready/kbeauty-audit-cr. Boosters' label was 'minor' from its first entry in the map (4996471): "back to unassessed"
+  // said it had been unassessed before.
+  {
+    on: "2026-10-16",
+    what: "cut the channel and brand notes to the reason for each, with no shelf fact written by hand, reworded Vitzrosys's PFD stake note, and changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed",
+  },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -2861,7 +2870,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — any Biodance slot is Genic's customer's demand, not Genic's revenue.",
+      // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
+      // the note carries that qualifier rather than stating the link as a fact.
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be that customer's demand, not Genic's revenue.",
     brands: [],
   },
   {

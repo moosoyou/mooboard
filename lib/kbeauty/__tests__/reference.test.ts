@@ -1037,17 +1037,22 @@ describe("the map's day change carries its session", () => {
 
 describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
-    // The newest is the day the notes were last reworded (16 Oct), not the day they were cut (13 Oct).
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-13", "2026-10-16"]);
+    // Each is dated by the day it reaches main, not by its branch commits: the 13 Oct cut and the 16 Oct rewording
+    // reach the board in one merge, so they are one change.
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16"]);
+    // Each reads as an action, with its verb.
+    for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).toMatch(/^(added|cut|changed|reworded|removed|moved) /);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     // The date first: "…; brand names the board never matches, by rule on 2026-10-07" read as if the rule were dated.
     for (const x of UNIVERSE_CHANGES) expect(filings.cadence).toContain(`; on ${x.on}, ${x.what}`);
-    expect(filings.cadence).toContain("; on 2026-10-07, brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches; on 2026-10-13, ");
+    expect(filings.cadence).toContain("; on 2026-10-07, added brand rights by territory (LG H&H's Physiogel) and, by rule, brand names the board never matches; on 2026-10-16, cut ");
     // Boosters' channel was 'minor' on main and is withdrawn to unassessed, not "left" so — and never "back": it had
     // never been unassessed.
-    expect(UNIVERSE_CHANGES[1].what).toContain("Boosters' (EQQUALBERRY) channel label changed from 'minor' to unassessed");
+    expect(UNIVERSE_CHANGES[1].what).toContain("changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed");
     expect(UNIVERSE_CHANGES.map((x) => x.what).join(" ")).not.toMatch(/\bback to\b/);
-    expect(UNIVERSE_CHANGES[2].what).toBe("Vitzrosys's PFD stake note and the channel notes of Amorepacific Corp, LG H&H, Vitzrosys and Genic reworded, with no label changed");
+    expect(UNIVERSE_CHANGES[1].what).toBe(
+      "cut the channel and brand notes to the reason for each, with no shelf fact written by hand, reworded Vitzrosys's PFD stake note, and changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed",
+    );
     // The cadence joins the changes with "; ", so one with a semicolon of its own would read as two.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).not.toContain(";");
     const drawer = read("components/kbeauty/ReferenceDrawer.tsx");
