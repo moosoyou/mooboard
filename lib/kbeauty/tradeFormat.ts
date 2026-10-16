@@ -75,12 +75,14 @@ export function formatPerKg(v: number | null | undefined): string {
 /**
  * Net weight: "71,873 t" · "48.2 t" · "640 kg". Tonnes, because a month of
  * cosmetics exports is tens of thousands of them and kilograms would be an
- * eleven-digit number nobody reads.
+ * eleven-digit number nobody reads. The unit is chosen on the value as it
+ * ROUNDS, as formatUsd's is: 99.96 t prints "100 t", never "100.0 t" beside
+ * its neighbours' "109 t", and 999.6 kg prints "1.0 t", never "1000 kg".
  */
 export function formatTonnes(kg: number | null | undefined): string {
   if (kg == null || !Number.isFinite(kg)) return "—";
   const t = kg / 1000;
-  if (Math.abs(t) >= 100) return `${Math.round(t).toLocaleString("en-US")} t`;
-  if (Math.abs(t) >= 1) return `${t.toFixed(1)} t`;
+  if (Math.abs(t) >= 99.95) return `${Math.round(t).toLocaleString("en-US")} t`;
+  if (Math.abs(kg) >= 999.5) return `${t.toFixed(1)} t`;
   return `${Math.round(kg)} kg`;
 }

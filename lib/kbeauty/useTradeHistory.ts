@@ -3,6 +3,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { longRunFirstYear, type LongRunPayload } from "./tradeLongRun";
 import { TradeError } from "./useTrade";
+import { useTradeRecords } from "./useTradeRecords";
 
 export type { LongRunPayload };
 
@@ -39,12 +40,17 @@ export function useTradeHistory() {
 }
 
 /**
- * The long run's first complete year, for the Exports switch's label — read
- * from the payload once the long-run view has fetched it, and null until
- * then. It never fetches (`enabled: false`): it only watches the cache, so
- * the Monthly view never makes the long run's request.
+ * The long run's first complete year, for the Exports switch's label — from
+ * the long run's payload once its view has fetched it, and before that from
+ * the record line's small read (tradeRecords `firstYear`, the same year:
+ * every basis holds a subset of All cosmetics' lines), which the Monthly view
+ * and the Overview make anyway — so the switch says "Since 2002" on every
+ * Exports view, not "Long run" until the long run is opened. Null while
+ * neither is in. It never fetches the long run (`enabled: false`: it only
+ * watches that cache), so the Monthly view never makes the long run's request.
  */
 export function useLongRunFirstYear(): number | null {
   const q = useQuery({ ...historyQuery, enabled: false, select: longRunFirstYear });
-  return q.data ?? null;
+  const records = useTradeRecords();
+  return q.data ?? records.data?.firstYear ?? null;
 }

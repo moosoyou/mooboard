@@ -43,6 +43,11 @@ describe("weights are written in tonnes", () => {
     expect(formatTonnes(71_872_924)).toBe("71,873 t");
     expect(formatTonnes(48_200)).toBe("48.2 t");
     expect(formatTonnes(640)).toBe("640 kg");
+    // The unit is chosen on the rounded value: Jun 2026's devices, just under 100 t, read "100.0 t" beside "109 t".
+    expect(formatTonnes(99_960)).toBe("100 t");
+    expect(formatTonnes(99_940)).toBe("99.9 t");
+    expect(formatTonnes(999.6)).toBe("1.0 t");
+    expect(formatTonnes(999.4)).toBe("999 kg");
     expect(formatTonnes(null)).toBe("—");
   });
 });

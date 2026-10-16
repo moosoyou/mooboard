@@ -1,6 +1,7 @@
 import { compare, countrySeries, gridWindow, type BasisCube, type CellSeries, type Comparison, type CountryCube, type DestinationInfo, type GridWindow } from "./trade";
 import type { BasisKey } from "./tradeCodes";
-import { periodMonth, type Period } from "./tradePeriods";
+import { addMonths, periodMonth, type Period } from "./tradePeriods";
+import { entriesOn, windowLetters } from "./tradeNotes";
 import type { CountryMarket, SeriesKey } from "./tradeRegions";
 
 /**
@@ -76,6 +77,21 @@ export interface YtdTable {
   rows: YtdRow[];
 }
 
+/**
+ * The entries World's year-to-date totals hold, each with the figures every
+ * row reads through World that it moves: a share of World (this year's
+ * total), a share change (either year's) and a contribution (last year's,
+ * its base). ExportsYtd says so once, under the table.
+ */
+export function ytdWorldReads<T extends { letter: string; period: Period; partner: string; lines: readonly string[] }>(entries: readonly T[], basis: BasisKey, end: Period, len: number): { e: T; read: string[] }[] {
+  const world = entriesOn(entries, basis, "total", "WORLD");
+  const now = windowLetters(world, end, len);
+  const prior = windowLetters(world, addMonths(end, -12), len);
+  return entries
+    .map((e) => ({ e, read: [now.includes(e.letter) && "share of World", (now.includes(e.letter) || prior.includes(e.letter)) && "share change", prior.includes(e.letter) && "contribution"].filter((x): x is string => !!x) }))
+    .filter((x) => x.read.length > 0);
+}
+
 export function ytdTable(cube: BasisCube, periods: Period[], destinations: DestinationInfo[]): YtdTable | null {
   const worldS = cube.series.WORLD.total!;
   const w = ytdWindow(worldS, periods);
@@ -99,6 +115,30 @@ export function ytdTable(cube: BasisCube, periods: Period[], destinations: Desti
   const rest = destinations.find((d) => d.key === "ROW");
   if (rest) rows.push(row(rest));
   return { window: w, world: { ...row(destinations.find((d) => d.key === "WORLD")!), share: 1, sharePp: null }, rows };
+}
+
+/** How many named destinations the Overview's year to date gives as adding most. */
+export const YTD_ADDED_MOST = 3;
+
+/**
+ * The Overview's "named destinations that added most": the named destinations
+ * with the largest positive contributions to World's YTD growth, up to `n`,
+ * largest first. Rest of world, a residual of many countries, is never one of
+ * them — the Breadth rule (signalsText.residualBeside) — but `residual` gives
+ * its row when it would rank among them: it added, and fewer than `n` are
+ * named or its pp is at least the last one's as printed (to 0.1pp). Empty when
+ * no named destination added.
+ */
+export function ytdAddedMost(t: YtdTable, n = YTD_ADDED_MOST): { top: YtdRow[]; residual: YtdRow | null } {
+  const top = t.rows
+    .filter((r) => r.key !== "ROW" && r.contribution != null && r.contribution > 0)
+    .sort((a, b) => b.contribution! - a.contribution!)
+    .slice(0, n);
+  if (!top.length) return { top, residual: null };
+  const r = t.rows.find((x) => x.key === "ROW");
+  const tenths = (x: number) => Math.round(x * 10);
+  const ranks = r?.contribution != null && r.contribution > 0 && (top.length < n || tenths(r.contribution) >= tenths(top[top.length - 1].contribution!));
+  return { top, residual: ranks ? r! : null };
 }
 
 /**

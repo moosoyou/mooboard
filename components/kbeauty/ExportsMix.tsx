@@ -4,7 +4,10 @@ import { useMemo } from "react";
 import { lastShown, type BasisCube, type DestinationInfo } from "@/lib/kbeauty/trade";
 import { MIX_LEAN, mixTable, type MixCell } from "@/lib/kbeauty/tradeMix";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
+import { entriesOn, markText, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
+import type { SeriesKey } from "@/lib/kbeauty/tradeRegions";
 import { SectionHeader } from "./ExportsBits";
+import { Mark, plainMarks } from "./EntryMarks";
 
 /**
  * What each market buys: destination × category as an index of the world's
@@ -15,19 +18,36 @@ import { SectionHeader } from "./ExportsBits";
  * the category's share of the market and the arrow of its lean against a year
  * earlier. One sentence above names the strongest leans of the markets over
  * $100mn a year.
+ *
+ * A lettered entry (`entries`, tradeNotes) moves every index whose 12 months
+ * hold it, through World's mix: one line under the header says so, once,
+ * instead of a letter in every cell; only a row whose own series holds it
+ * (World mix, Rest of world) is lettered, after its name — World mix only on
+ * its own 12 months, since it has no arrow — and in each of its cells'
+ * tooltips, after the name as on a bar's ("Rest of world (c) · Skincare").
  */
-export function ExportsMix({ cube, periods, destinations }: { cube: BasisCube; periods: Period[]; destinations: DestinationInfo[] }) {
+export function ExportsMix({ cube, periods, destinations, entries = [] }: { cube: BasisCube; periods: Period[]; destinations: DestinationInfo[]; entries?: readonly EntryMark[] }) {
   const end = lastShown(cube.series.WORLD.total!);
   const t = useMemo(() => mixTable(cube, destinations, end), [cube, destinations, end]);
   if (!t || t.rows.every((r) => r.cells.every((c) => c.index == null))) return null;
   const label = (k: string) => cube.buckets.find((b) => b.key === k)?.label ?? k;
   const top = t.leans.slice(0, 4);
+  // A row's letters: the entries its 12 months, or the 12 a year earlier its arrow reads, hold on its own total.
+  const lettersOf = (key: SeriesKey) => windowLetters(entriesOn(entries, cube.key, "total", key), periods[end], 12, 12);
+  // Every index reads World's mix over both windows; the World mix row itself shows only the 12 months to `end`.
+  const inWorld = entries.filter((e) => lettersOf("WORLD").includes(e.letter));
+  const worldLetters = windowLetters(entriesOn(entries, cube.key, "total", "WORLD"), periods[end], 12);
 
   return (
     <section className="border-b border-border px-4 pb-4 pt-4">
       <SectionHeader title={`What each market buys · ${cube.label}`}>
         Each category’s share of a destination against its share of World, 12 months to {monthLabel(periods[end])}. 1.0× is the world’s mix; the arrow is the lean against a year earlier.
       </SectionHeader>
+      {inWorld.map((e) => (
+        <p key={e.id} className="-mt-2 mb-3 max-w-[120ch] text-label text-text-faint">
+          Every index over 12 months that include {monthLabel(e.period)} is against a World mix that holds <b className="font-semibold text-text-dim">{e.letter}</b>, listed at the top of the tab.
+        </p>
+      ))}
       {top.length > 0 && (
         <p className="mb-2 max-w-[120ch] text-data text-text">
           Strongest leans, against the world’s mix:{" "}
@@ -62,6 +82,7 @@ export function ExportsMix({ cube, periods, destinations }: { cube: BasisCube; p
             <tr className="border-b border-border-strong">
               <th scope="row" className="sticky left-0 z-[1] bg-panel px-2 py-1 text-left font-semibold text-text">
                 World mix
+                <Mark letters={worldLetters} entries={entries} />
               </th>
               {t.world.map((c) => (
                 <td key={c.bucket} className="num px-2 py-1 text-right text-text-dim">
@@ -72,10 +93,13 @@ export function ExportsMix({ cube, periods, destinations }: { cube: BasisCube; p
             {t.rows.map((r) => (
               <tr key={r.key} className={r.key === "ROW" ? "border-t border-border-strong" : "border-b border-border"}>
                 <th scope="row" className="sticky left-0 z-[1] bg-panel px-2 py-1 text-left font-medium text-text-dim">
-                  <span className="whitespace-nowrap">{r.label}</span>
+                  <span className="whitespace-nowrap">
+                    {r.label}
+                    <Mark letters={lettersOf(r.key)} entries={entries} />
+                  </span>
                 </th>
                 {r.cells.map((c) => (
-                  <Cell key={c.bucket} c={c} title={`${r.label} · ${label(c.bucket)}`} />
+                  <Cell key={c.bucket} c={c} title={`${r.label}${plainMarks(markText(lettersOf(r.key)))} · ${label(c.bucket)}`} />
                 ))}
               </tr>
             ))}

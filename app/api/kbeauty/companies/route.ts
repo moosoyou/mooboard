@@ -23,7 +23,9 @@ import { FX_SYMBOL, fxPeriodAverage, type FxAverage } from "@/lib/kbeauty/fx";
 import { publishedKrxHolidays } from "@/lib/kbeauty/krxHolidays";
 import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
 import { ALL_TRADE_CODES } from "@/lib/kbeauty/tradeCodes";
+import { entryReadSpan } from "@/lib/kbeauty/tradeNotes";
 import { addMonths, expectedLatest, kstDate, monthsBetween } from "@/lib/kbeauty/tradePeriods";
+import { NAMED_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
 import { readTradeCellsPooled, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
 import type { TradeCell, TradeRunRow } from "@/lib/kbeauty/tradeTypes";
@@ -144,6 +146,10 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
   // Every company's prior window, and a year behind the running quarter for
   // the quarter not yet filed.
   const since = [...drivers.map((d) => d.prior.from), ...drivers.map((d) => quarterWindow(quarterAfter(d.current.to)).from), addMonths(expected, -14)].sort()[0];
+  // A declared entry's year (its month and the ENTRY_PRIOR_MONTHS before), for World and every named partner,
+  // where `since` no longer reaches it: the quarter not yet filed can still compare against the entry's quarter.
+  const entrySpan = entryReadSpan(since, expected);
+  const entryPartners = [WORLD, ...NAMED_PARTNERS];
   const closedThrough = krxClosedThrough(nowMs);
   const priceBase = monthsBefore(closedThrough, PRICE_MONTHS);
   const priceFrom = daysBefore(priceBase, PRICE_LEAD_DAYS);
@@ -160,10 +166,20 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
 
   // ── read: trade store and the provider, side by side ──
   const fixture = tradeFixtureEnabled();
-  const tradeRead: Promise<{ cells: TradeCell[]; runs: TradeRunRow[] } | { error: string }> = fixture
-    ? Promise.resolve({ cells: syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 }), runs: syntheticRuns(expected) })
-    : Promise.all([readTradeCellsPooled({ since }), readTradeRuns()]).then(
-        ([cells, runs]) => ({ cells, runs }),
+  const tradeRead: Promise<{ cells: TradeCell[]; entryCells: TradeCell[]; runs: TradeRunRow[] } | { error: string }> = fixture
+    ? Promise.resolve({
+        cells: syntheticTradeCells({ through: expected, months: monthsBetween(since, expected) + 1 }),
+        entryCells: entrySpan
+          ? syntheticTradeCells({ through: entrySpan.until, months: monthsBetween(entrySpan.since, entrySpan.until) + 1 }).filter((c) => entryPartners.includes(c.partner))
+          : [],
+        runs: syntheticRuns(expected),
+      })
+    : Promise.all([
+        readTradeCellsPooled({ since }),
+        entrySpan ? readTradeCellsPooled({ since: entrySpan.since, until: entrySpan.until, partners: entryPartners }) : Promise.resolve([]),
+        readTradeRuns(),
+      ]).then(
+        ([cells, entryCells, runs]) => ({ cells, entryCells, runs }),
         (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
       );
   const [trade, yahoo] = await Promise.all([
@@ -262,7 +278,8 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
     priceError = e instanceof Error ? e.message : String(e);
   }
 
-  return buildCompaniesPayload({ now, drivers, exports: ex, fx, prices: { result, error: priceError, failed }, quarter, registers: REGISTERS });
+  const entryCells = "error" in trade ? undefined : trade.entryCells;
+  return buildCompaniesPayload({ now, drivers, exports: ex, entryCells, fx, prices: { result, error: priceError, failed }, quarter, registers: REGISTERS });
 }
 
 async function trackRecord(date: string, quarter: string | undefined, now: Date): Promise<NextResponse> {

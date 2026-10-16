@@ -7,9 +7,12 @@ import { formatPct, formatUsd } from "@/lib/kbeauty/tradeFormat";
 import { growthScale, growthTicks, marketMap, valueTicks, MILESTONE_USD, type MapPoint } from "@/lib/kbeauty/tradeMarketMap";
 import { monthLabel, type Period } from "@/lib/kbeauty/tradePeriods";
 import { formatTick, gridShift } from "@/lib/kbeauty/tradeView";
+import { entriesOn, windowLetters, type EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { MOVEMENT_TONE } from "@/lib/kbeauty/signal";
+import { extraPartnersText } from "@/lib/kbeauty/tradeRegions";
 import { DeltaText, SectionHeader, Toggle, useWidth } from "./ExportsBits";
 import { ExportsSeriesChart } from "./ExportsSeriesChart";
+import { Mark } from "./EntryMarks";
 
 /**
  * The market map: every country the board reads, by its last 12 months (x,
@@ -32,12 +35,38 @@ import { ExportsSeriesChart } from "./ExportsSeriesChart";
  * most, and who crossed $100mn a year. Click a dot or a name for its series.
  */
 
+/**
+ * Which countries inside Rest of world are on the map: only the extras read
+ * one by one (tradeRegions.EXTRA_PARTNERS), named from that list so the note
+ * follows it.
+ */
+const extras = extraPartnersText();
+export const INSIDE_ROW = extras
+  ? `Inside Rest of world, only ${extras} read one by one (for this map and By country), so no other country in it is plotted.`
+  : "Countries inside Rest of world are counted only in its total, so none is plotted.";
+
 const SHORT: Record<string, string> = { US: "US", GB: "UK", AE: "UAE", CZ: "Czechia", NL: "Netherlands" };
 const shortName = (p: MapPoint) => SHORT[p.iso2] ?? p.name;
 
-export function ExportsMarketMap({ countries, basis, cube, periods, view }: { countries: CountryCube; basis: BasisKey; cube: BasisCube; periods: Period[]; view: View }) {
+export function ExportsMarketMap({
+  countries,
+  basis,
+  cube,
+  periods,
+  view,
+  entries = [],
+}: {
+  countries: CountryCube;
+  basis: BasisKey;
+  cube: BasisCube;
+  periods: Period[];
+  view: View;
+  /** The lettered entries (tradeNotes): World's 12-month YoY, the dashed line, carries the letters it holds. */
+  entries?: readonly EntryMark[];
+}) {
   const world = cube.series.WORLD.total!;
   const end = lastShown(world);
+  const worldLetters = end >= 0 ? windowLetters(entriesOn(entries, basis, "total", "WORLD"), periods[end], 12, 12) : [];
   const map = useMemo(() => marketMap(countries, basis, periods, end), [countries, basis, periods, end]);
   const worldPct = useMemo(() => compare(world, periods, end, 12, 12).pct, [world, periods, end]);
   const shift = useMemo(() => (end >= 0 ? gridShift(world, periods, { end, len: 12, label: "" }, "usd") : null), [world, periods, end]);
@@ -68,7 +97,7 @@ export function ExportsMarketMap({ countries, basis, cube, periods, view }: { co
           ]}
         />
       </div>
-      {shift && <p className="mb-2 max-w-[120ch] text-label text-caution">Calendar-shifted, every point: {shift.shift.note}</p>}
+      {shift && <p className="mb-2 max-w-[120ch] text-label text-caution">Calendar-shifted, every point: {shift.shift.note.replace(/; read the .+ combined YoY\.$/, ".")}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <div ref={ref} className="relative w-full" style={{ height: w != null && w < 520 ? 380 : 460 }}>
@@ -78,6 +107,7 @@ export function ExportsMarketMap({ countries, basis, cube, periods, view }: { co
                 w={w}
                 h={w < 520 ? 380 : 460}
                 worldPct={worldPct}
+                worldLetters={worldLetters.join(",")}
                 trails={trails === "on"}
                 hover={hover}
                 picked={picked}
@@ -96,11 +126,16 @@ export function ExportsMarketMap({ countries, basis, cube, periods, view }: { co
               <i aria-hidden className="mr-1 inline-block size-2.5 rounded-full border-[1.5px] border-text align-middle" />
               hub or route — where goods were declared to (Netherlands, Poland, Hong Kong, Singapore, UAE; Kazakhstan and Kyrgyzstan, routes into Russia)
             </span>
-            {worldPct != null && <span>dashed: World {formatPct(worldPct)}</span>}
+            {worldPct != null && (
+              <span>
+                dashed: World {formatPct(worldPct)}
+                <Mark letters={worldLetters} entries={entries} />
+              </span>
+            )}
           </p>
           <p className="mt-1 max-w-[120ch] text-micro text-text-faint">
             Value on a log scale; growth on a ratio scale. {map.noRate.length > 0 && <>Off the plot, too small a year earlier for a steady rate (under $12mn a year): {map.noRate.join(", ")}. </>}
-            Countries in Rest of world are counted only in its total, so they are not plotted one by one.
+            {INSIDE_ROW}
           </p>
         </div>
         <Lists map={map} onPick={toggle} picked={picked} setHover={setHover} />
@@ -149,6 +184,7 @@ function Plot({
   w,
   h,
   worldPct,
+  worldLetters,
   trails,
   hover,
   picked,
@@ -160,6 +196,8 @@ function Plot({
   w: number;
   h: number;
   worldPct: number | null;
+  /** The entries' letters World's YoY holds, beside its label in neutral ink ("" when none). */
+  worldLetters: string;
   trails: boolean;
   hover: string | null;
   picked: string | null;
@@ -292,6 +330,11 @@ function Plot({
             <line x1={PADL} x2={PADL + plotW} y1={y(worldPct)} y2={y(worldPct)} className="stroke-text-dim" strokeWidth={1} strokeDasharray="5 4" />
             <text x={PADL + 4} y={y(worldPct) - 4} fontSize={10} className="fill-text-dim" fontFamily={mono}>
               World {formatPct(worldPct)}
+              {worldLetters && (
+                <tspan dy={-4} fontSize={8} fontWeight={600} className="fill-text-dim">
+                  {worldLetters}
+                </tspan>
+              )}
             </text>
           </g>
         )}
@@ -303,8 +346,8 @@ function Plot({
           const strong = p.iso2 === focus;
           return (
             <g key={`t${p.iso2}`} className="pointer-events-none">
-              <line x1={tx} y1={ty} x2={q.x} y2={q.y} className={strong ? "stroke-text" : "stroke-text-faint"} strokeOpacity={strong ? 0.8 : 0.45} strokeWidth={strong ? 1.5 : 1} />
-              <circle cx={tx} cy={ty} r={2.5} className={strong ? "fill-text" : "fill-text-faint"} fillOpacity={strong ? 0.8 : 0.5} />
+              <line x1={tx} y1={ty} x2={q.x} y2={q.y} className={strong ? "stroke-text" : "stroke-text-dim"} strokeOpacity={strong ? 0.8 : 0.9} strokeWidth={strong ? 1.5 : 1} />
+              <circle cx={tx} cy={ty} r={2.5} className={strong ? "fill-text" : "fill-text-dim"} fillOpacity={strong ? 0.8 : 0.9} />
             </g>
           );
         })}

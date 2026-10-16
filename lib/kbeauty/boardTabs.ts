@@ -118,10 +118,11 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *    Its own request too, made only when it is opened.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
- * from the payload's first complete year (tradeLongRun.longRunFirstYear) —
- * "Since 2017" on a bank from Sep 2016, "Since 2002" once the history is
- * loaded — and "Long run", with no year, until the payload has been read (the
- * Monthly view never requests it). Never the declared LONG_RUN_FROM: a label
+ * from the first complete year the bank holds (tradeLongRun.longRunFirstYear,
+ * or the record line's small read before the long run is opened —
+ * useTradeHistory.useLongRunFirstYear) — "Since 2017" on a bank from Sep 2016,
+ * "Since 2002" once the history is loaded — and "Long run", with no year,
+ * only while neither has been read. Never the declared LONG_RUN_FROM: a label
  * must not claim a span the bank does not hold.
  */
 export type ExportsView = "monthly" | "history" | "import-share";
@@ -230,4 +231,32 @@ export function parseMaintFlag(search: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The strip's fades, in px: at its start once scrolled, and at its end while more tabs lie past it. */
+export const NAV_FADE = { left: 20, right: 28 } as const;
+
+/**
+ * The tab strip's scroll cue (KBeautyBoard): an end with more tabs past it
+ * fades out over a tab's first letters — at 390px "Companies" sat clipped to
+ * "COMP" beside the Reference button with nothing to say there was more.
+ * None when every tab fits.
+ */
+export function navFade(edges: { left: boolean; right: boolean }): { maskImage: string; WebkitMaskImage: string } | undefined {
+  if (!edges.left && !edges.right) return undefined;
+  const g = `linear-gradient(to right, ${edges.left ? `transparent 0, #000 ${NAV_FADE.left}px` : "#000 0"}, ${edges.right ? `#000 calc(100% - ${NAV_FADE.right}px), transparent 100%` : "#000 100%"})`;
+  return { maskImage: g, WebkitMaskImage: g };
+}
+
+/**
+ * How far to scroll the strip (px, + to the right) so the active tab sits
+ * clear of both fades, not under one — at 320px the active "Exports" was
+ * scrolled just into the strip and its last letters faded, while the next
+ * tab showed nothing. The browser clamps the scroll at either end, where that
+ * end does not fade. `strip` and `tab` are their client rects.
+ */
+export function navScrollBy(strip: { left: number; right: number }, tab: { left: number; right: number }): number {
+  if (tab.left < strip.left + NAV_FADE.left) return tab.left - (strip.left + NAV_FADE.left);
+  if (tab.right > strip.right - NAV_FADE.right) return tab.right - (strip.right - NAV_FADE.right);
+  return 0;
 }
