@@ -2,24 +2,36 @@
 
 import { useMemo, useState } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { CENSUS_NOTICE, IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
-import { movementText } from "@/lib/kbeauty/signal";
+import { blockRows, listSep, type ShelfRead } from "@/lib/kbeauty/importRows";
+import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
+import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets } from "@/lib/kbeauty/overview";
+import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
+import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useWidth } from "./ExportsBits";
-import { AboutLink } from "./ReferenceLinks";
+import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 
 /**
- * Exports · Share of imports — Korea's share of each importer's OWN HS 3304
+ * Exports · Korea's share — Korea's share of each importer's OWN HS 3304
  * imports, Japan, the EU-27 and the US, computed inside that importer's statistics
  * (lib/kbeauty/importShare.ts decides every figure, rank and sentence; this
- * component only lays them out). Its own request, made only when the view is
- * opened; the Monthly view's Basis and View filters and its Korea Customs
- * status strip are not on this view, because none of them applies.
+ * component only lays them out), and, under each market's import rows, the
+ * K-brand slots on that market's Amazon stores (lib/kbeauty/importShelf.ts, on
+ * the Overview's own shelf read — the same cached request). Its own request,
+ * made only when the view is opened, and the shelf read's beside it, both at
+ * mount (neither waits on the other); the Monthly view's Basis and View filters
+ * and its Korea Customs status strip are not on this view, because none of
+ * them applies, and no Korean export figure is on it.
  *
  * One block per market, in a fixed order (Japan, the EU-27, then the US): no
- * total and no ranking across markets. Hue only for movement — the change in share
- * in green or red, grey when it prints 0.0 — and Korea told apart from the two
+ * total and no ranking across markets. Each block is row A (Korea's share: the
+ * figure, rank, change and long run, beside the chart), then, below a
+ * hairline, row B (the other origins' shares that fell most, neutral) and row D
+ * (Amazon top 100), as importRows.blockRows decides them. Hue only for movement — the change in share
+ * in green or red, grey when it prints 0.0, and the Amazon 30-day change in the
+ * Overview's tones — and Korea told apart from the two
  * grey origins by weight, and those two from each other by a dash, never by a
  * country colour — both in the dim grey, which holds 3:1 on the panel in
  * either theme (the faint grey, a step below it, is for labels, never a series). No blue (nothing here is
@@ -32,6 +44,9 @@ const SHOW_SETUP = process.env.NODE_ENV !== "production";
 
 export function ImportSharePanel() {
   const q = useImports();
+  // Row D's read — the Overview's node and read, the same cache entry — asked for beside the import shares, at mount, so
+  // the Amazon top 100 rows do not wait a round trip behind them and push the blocks down after they have drawn.
+  const history = useShelfHistory(SHELF_NODE);
   return (
     <div className="relative h-full overflow-y-auto">
       {q.isPending ? (
@@ -43,28 +58,36 @@ export function ImportSharePanel() {
           {SHOW_SETUP && q.error instanceof ImportsError && <p className="mt-1 max-w-[80ch] text-label text-text-faint">{q.error.message}</p>}
         </div>
       ) : (
-        <Board data={q.data} />
+        <Board data={q.data} history={history} />
       )}
     </div>
   );
 }
 
-function Board({ data }: { data: ImportPayload }) {
+function Board({ data, history }: { data: ImportPayload; history: ReturnType<typeof useShelfHistory> }) {
+  const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
+  // A read in hand is shown (a failed refetch keeps it); only no read at all is a failed load.
+  const shelf: ShelfRead = markets && history.data ? { state: "read", markets, events: history.data.marketEvents } : history.isPending ? { state: "pending" } : { state: "failed" };
   return (
     <>
       {data.banner && <FixtureBanner text={data.banner} note={data.bannerNote} />}
       <header className="border-b border-border px-4 py-3">
-        <h2 className="text-data font-semibold uppercase tracking-wider text-text">Share of imports · Make-up &amp; skin-care (HS 3304)</h2>
+        <h2 className="text-data font-semibold uppercase tracking-wider text-text">Korea’s share · Make-up &amp; skin-care (HS 3304)</h2>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
+        </p>
+        <p className="mt-1 max-w-[110ch] text-label text-text-dim">
+          Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
-          Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not. A share of imports, not of the market:
+          A share of imports, not of the market:
           Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US. Not reconciled
-          with Korea’s export figures.
+          with Korea’s export figures, and never divided by them.
         </p>
+        {/* A failed load, not an empty fact: said once, here, for every block's Amazon top 100 row; the import rows below still stand. */}
+        {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its Amazon top 100 row.</p>}
       </header>
       {data.markets.length === 0 ? (
         <div className="max-w-[90ch] px-4 py-6">
@@ -76,7 +99,7 @@ function Board({ data }: { data: ImportPayload }) {
           {SHOW_SETUP && !data.provisioned && <p className="mt-2 text-label text-text-faint">Import tables not provisioned — run scripts/kbeauty-imports.sql, then the backfill.</p>}
         </div>
       ) : (
-        data.markets.map((m) => <MarketBlock key={m.reporter} m={m} />)
+        data.markets.map((m) => <MarketBlock key={m.reporter} m={m} shelf={shelf} />)
       )}
       <Method />
     </>
@@ -95,7 +118,7 @@ function FixtureBanner({ text, note }: { text: string; note?: string }) {
   );
 }
 
-function MarketBlock({ m }: { m: ImportMarketView }) {
+function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
   const [market, ...rest] = m.title.split(" · ");
   const share = pctText(m.latest.korea);
   const figureRest = m.text.figure.slice(share.length);
@@ -121,6 +144,14 @@ function MarketBlock({ m }: { m: ImportMarketView }) {
               </>
             )}
           </p>
+          {/* The long-run share: the first and the newest calendar year drawn — two facts, never a rate or a ceiling. Not "Long run",
+              the name of Exports' Korea Customs view since 2002. */}
+          {m.text.longRun && (
+            <p className="mt-1 max-w-[60ch] text-label leading-snug text-text-dim">
+              <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Long-run share</b>
+              {m.text.longRun}
+            </p>
+          )}
           {m.text.readsAs.length > 0 && (
             <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">
               <b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Reads as</b>
@@ -132,7 +163,84 @@ function MarketBlock({ m }: { m: ImportMarketView }) {
         </div>
         {hasImportChart(m) && <ShareChart m={m} />}
       </div>
+      <BlockRows m={m} shelf={shelf} />
     </section>
+  );
+}
+
+/**
+ * Below a hairline: row B, the other origins' shares that fell most (neutral —
+ * a loss for another origin is neither good nor bad here), then row D, Amazon
+ * top 100. A row with nothing complete to say is left out, and with neither
+ * the hairline goes too (importRows.blockRows, which also leaves row B out on
+ * an answer cached before it). Each origin's fall, each window and each
+ * days-read count is kept on one line.
+ */
+function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
+  const rows = blockRows(m, shelf);
+  if (!rows) return null;
+  const { fell, amazon } = rows;
+  return (
+    <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3 [&>*]:max-w-[110ch]">
+      {fell && (
+        <div>
+          <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{fell.label}</p>
+          {fell.spans.map((f) => (
+            <p key={f.key} className="mt-0.5 text-label leading-snug text-text-dim">
+              {f.head}:{" "}
+              {f.items.map((item, i) => (
+                <span key={item}>
+                  {listSep(i, f.items.length)}
+                  <span className="whitespace-nowrap">{item}</span>
+                </span>
+              ))}
+              .
+            </p>
+          ))}
+          {/* Its label at the row heading's size, never above it. */}
+          {fell.readsAs && (
+            <p className="mt-1 text-label leading-snug text-text-dim">
+              <b className="mr-1 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</b>
+              {fell.readsAs}
+            </p>
+          )}
+        </div>
+      )}
+      {amazon && (
+        <div>
+          <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{AMAZON_ROW_LABEL}</p>
+          {amazon.lines.map((l) => {
+            const level = amazonLevelParts(l);
+            const c = amazonChange(l);
+            return (
+              <p key={l.market} className="mt-0.5 text-label leading-snug text-text-dim">
+                {level.lead} (<span className="whitespace-nowrap">{level.mean}</span>, <span className="whitespace-nowrap">{level.when}</span>
+                {level.read && (
+                  <>
+                    , <span className="whitespace-nowrap">{level.read}</span>
+                  </>
+                )}
+                )
+                {c && (
+                  <>
+                    {" · "}
+                    <span className="whitespace-nowrap">
+                      {/* One face across the line, as row A's change: the tone alone sets the change apart. */}
+                      <span className={MOVEMENT_TONE[l.direction!].text}>{c.value}</span> {c.words}
+                    </span>
+                  </>
+                )}
+              </p>
+            );
+          })}
+          {amazon.turnover && (
+            <p className="mt-1 text-label leading-snug text-text-dim">
+              <TurnoverTerm text={amazon.turnover} />
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -319,6 +427,21 @@ function Method() {
             codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
           </p>
           <p>
+            <b className="font-medium text-text-dim">Long-run share</b> Korea’s share and rank in the first and the newest calendar year drawn, both in one like-for-like
+            run; the chart’s readout gives each year’s change on the year before, in pp of the printed shares.
+          </p>
+          <p>
+            <b className="font-medium text-text-dim">Shares that fell most</b> The other origins whose printed share fell most, over the same two years as the long-run
+            share and over the latest 12 months against the same months a year earlier (shown only where Korea’s change is): up to {FELL_MAX}, more only where a printed tie falls at the
+            cut, and no fall under {FELL_MIN_PP.toFixed(1)}pp. EU members are never in the EU-27’s count.
+          </p>
+          <p>
+            <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
+            Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read in the{" "}
+            {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥, while some slots carry no title), and its change on the{" "}
+            {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not sales.
+          </p>
+          <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in
             Korea’s, so this is not the Korean exports HS 3304 basis.
           </p>
@@ -334,7 +457,7 @@ function Method() {
             US revises its months once a year: each June the Census Bureau recompiles the three years before.
           </p>
           <p>
-            <AboutLink entry="imports">Why only Japan, the EU-27 and the US → Reference</AboutLink>
+            <AboutLink entry="imports">Why these markets → Reference</AboutLink>
           </p>
         </div>
       </details>

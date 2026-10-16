@@ -24,7 +24,7 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES, US_RELATED_PARTY, relatedPartySentence } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_SHELF_NODES, nodeShortLabel } from "../companyShelf";
 import { formatPctUnits } from "../tradeFormat";
@@ -40,7 +40,12 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { CENSUS_NOTICE, IMPORT_SCOPE_EXCLUDES } from "../importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, fellReadsAs } from "../importRules";
+import { IMPORT_MARKETS, buildImportPayload } from "../importShare";
+import { AMAZON_ROW_LABEL } from "../importShelf";
+import { importFixtureRows } from "../fixtures/importFixture";
+import { SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "../overview";
+import { WINDOW_OK_DAYS } from "../history";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { TURNOVER_HORIZON_DAYS } from "../history";
@@ -562,7 +567,7 @@ describe("About the data", () => {
 
   it("states the import shares' sources, schedule, cache and omissions as the code has them — and no figure for an omitted market", () => {
     const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
-    expect(imports.feeds).toBe("Exports — Share of imports");
+    expect(imports.feeds).toBe("Exports — Korea's share");
     const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
     // 12:00 UTC = 21:00 KST, on the 1st, 8th, 15th and 22nd.
     expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports")?.schedule).toBe("0 12 1,8,15,22 * *");
@@ -586,7 +591,7 @@ describe("About the data", () => {
     expect(imports.measures).toContain(`HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value`);
     expect(imports.measures).toContain(IMPORT_SCOPE_EXCLUDES);
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
-    expect(panel).toContain("Share of imports · Make-up &amp; skin-care (HS 3304)");
+    expect(panel).toContain("Korea’s share · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
     // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
     expect(imports.limits).toContain(
@@ -599,10 +604,17 @@ describe("About the data", () => {
     expect(panel).not.toMatch(/per item/);
     // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's: one clause each, by semicolons.
     expect(panel).toContain("Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; and never across");
-    // The United Kingdom's monthly product statistics are by country of dispatch; origin comes only in an annual release.
+    // The United Kingdom's statistics are by country of dispatch (HMRC: "For goods entering the UK, country data is based
+    // on the country of dispatch"); there is no regular origin release — the 2024 one was ad hoc — so the line no longer
+    // says "origin figures come only in an annual release". HMRC HOLDS the origin (a declaration field) but does not
+    // publish by it: the line is about its statistics, never "HMRC records" by dispatch. It states only what is published —
+    // no direction ("would understate Korea"), which no source measures.
     expect(imports.leavesOut).toContain(
-      "The United Kingdom: its monthly statistics by product record imports by the country they were dispatched from, not where they were made; origin figures come only in an annual release.",
+      "The United Kingdom: HMRC's trade statistics credit imports to the country they were dispatched from, not where they were made, so Korean-made goods sent on from EU warehouses count as EU trade, and a UK figure by dispatch is not Korea's share of goods made in Korea.",
     );
+    expect(imports.leavesOut.join(" ")).not.toMatch(/understate Korea|overstate Korea/);
+    expect(imports.leavesOut.join(" ")).not.toMatch(/HMRC records/);
+    expect(imports.leavesOut.join(" ")).not.toMatch(/annual release/);
     expect([panel, imports.measures].join(" ")).not.toMatch(/the UK traded with the EU as a non-member|its goods recorded at customs by country of origin like any other's/);
     // Plain words: the figures are stored, never "banked", on the view and in its Reference entry.
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);
@@ -682,7 +694,133 @@ describe("About the data", () => {
     for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not (record|include)[^.;]* at all|The US did not record|at either date/i);
     expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
     expect(panel).toContain("the US from Jan 2010; and never across");
-    expect(panel).toContain("Why only Japan, the EU-27 and the US → Reference");
+    expect(panel).toContain("Why these markets → Reference");
+  });
+
+  it("states Korea's share's new rows once — the long-run share, the shares that fell and the Amazon row — from the constants that decide them", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    // "Long-run share", never "The long run": that is Exports' Korea Customs view since 2002 (the customs entry's term).
+    expect(imports.measures).toContain(
+      "Long-run share: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. ",
+    );
+    expect(imports.measures).not.toMatch(/[Tt]he long run/);
+    const panelRaw = read("components/kbeauty/ImportSharePanel.tsx");
+    expect(panelRaw).toContain('<b className="mr-1 font-semibold uppercase tracking-wider text-text-faint">Long-run share</b>');
+    expect(panelRaw).toContain('<b className="font-medium text-text-dim">Long-run share</b>');
+    expect(panelRaw).not.toMatch(/>Long run</);
+    expect(FELL_MAX).toBe(3);
+    expect(FELL_MIN_PP).toBe(0.1);
+    expect(imports.measures).toContain(
+      "Shares that fell most: the other origins whose printed share fell most over the same two years as the long-run share and over the latest 12 months against a year earlier — up to 3, more only where a printed tie falls at the cut, none under 0.1pp — from the same windows and printed shares as Korea's. ",
+    );
+    // The stores, from the declaration: never the UK's, and the EU-27's three each on a line of its own.
+    expect(imports.measures).toContain(
+      "Amazon top 100: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — Japan's store for Japan; Germany's, France's and Spain's stores for the EU-27; the US's store for the US — each store on its own line: the mean over the days read in the 7 days to its newest read day, with their number when fewer.",
+    );
+    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"] });
+    // The view's header says the two bases once, and its Limit that nothing here is set against Korea's export figures.
+    const panel = read("components/kbeauty/ImportSharePanel.tsx").replace(/\s+/g, " ");
+    expect(panel).toContain("Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.");
+    expect(panel).toContain("Not reconciled with Korea’s export figures, and never divided by them.");
+    expect(panel).toContain("Amazon Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US.");
+    // What a falling share means: the blocks' own Reads-as sentence, with no block's denominator — Japan's and the US's
+    // ("all other origins") and the EU-27's ("all other non-EU origins") differ, and the one Reference line covers all three.
+    const fell = fellReadsAs("the other imports in that importer's total");
+    expect(fell).toBe("A falling share means that origin's imports grew more slowly, or fell more, than the other imports in that importer's total; it does not show where buyers switched.");
+    expect(imports.limits).toContain(fell);
+    expect(imports.limits.join(" ")).not.toMatch(/that origin's imports[^.;]*all other (non-EU )?origins/);
+    const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(view.markets.find((m) => m.reporter === "JP")!.text.fellReadsAs).toBe(fellReadsAs("imports from all other origins combined"));
+    expect(view.markets.find((m) => m.reporter === "EU27")!.text.fellReadsAs).toBe(fellReadsAs("imports from all other non-EU origins combined"));
+    expect(fell).not.toMatch(/took share|at the expense|displac|lost to/i);
+    expect(imports.limits).toContain(
+      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
+    );
+    // The Amazon row's omissions, from the constants that decide them (importShelf.amazonLines): a stale or unread
+    // store has no line; a thin week keeps its level, with its days counted, and loses only the change (the
+    // Overview's own gate, overview.shelfWindows).
+    expect([SHELF_STALE_DAYS, WINDOW_OK_DAYS, SHELF_WINDOW_DAYS]).toEqual([3, 4, 7]);
+    expect(imports.leavesOut).toContain(
+      "Amazon top 100: a store with no read, or one whose newest read is 3 days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than 4 of its 7 days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.",
+    );
+    // One name per thing: the Reference's bare "On Amazon" is Companies' On Amazon · last 30 days (a lane read on fewer than
+    // 14 days of its 30 is not shown there), so this row is never called that — its own gates are the Overview's.
+    expect(AMAZON_ROW_LABEL).toBe("Amazon top 100 · K-brands, wherever made (the board's own daily read)");
+    expect([imports.measures, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/On Amazon/);
+    expect(panelRaw).not.toMatch(/On Amazon/);
+    const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
+    expect(amazon.leavesOut.join(" ")).toContain(`a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon,`);
+    // And the Amazon entry names this view among what it feeds.
+    expect(amazon.feeds).toContain("Exports — Korea's share (its Amazon top 100 rows)");
+  });
+
+  it("states the US related-party share as one fact line — three shares from the Census Bureau's file, their basis, and no reading of them", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    // Transcribed from rp_naics6_2021_to_2025.csv (NAICS 325620, 2025, imports): the shares the line prints follow from them.
+    expect(US_RELATED_PARTY.korea).toEqual({ total: 2_004_142_160, related: 130_580_402 });
+    expect(US_RELATED_PARTY.france).toEqual({ total: 3_536_677_933, related: 1_931_143_118 });
+    expect(US_RELATED_PARTY.all).toEqual({ total: 15_609_999_808, related: 5_855_652_148 });
+    expect((US_RELATED_PARTY.korea.related / US_RELATED_PARTY.korea.total) * 100).toBeCloseTo(6.52, 2);
+    expect((US_RELATED_PARTY.france.related / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(54.6, 1);
+    expect((US_RELATED_PARTY.all.related / US_RELATED_PARTY.all.total) * 100).toBeCloseTo(37.51, 2);
+    // Each origin's mix inside NAICS 325620 (Census API imports/hs, CON_VAL_YR, 2025): Korea's HS 3304 is 89.7% ("about
+    // 90%"); France's is 28.1% ("about 30%") and its perfume (HS 3303) 69.7% ("about 70%") — so France's 54.6% is not
+    // set beside Korea's as if the two lines held the same goods.
+    expect(US_RELATED_PARTY.mix).toEqual({ korea: { hs3304: 1_798_710_386 }, france: { hs3304: 992_530_909, hs3303: 2_463_759_516 } });
+    expect((US_RELATED_PARTY.mix.korea.hs3304 / US_RELATED_PARTY.korea.total) * 100).toBeCloseTo(89.75, 2);
+    expect((US_RELATED_PARTY.mix.france.hs3304 / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(28.06, 2);
+    expect((US_RELATED_PARTY.mix.france.hs3303 / US_RELATED_PARTY.france.total) * 100).toBeCloseTo(69.66, 2);
+    const line = relatedPartySentence();
+    expect(imports.limits).toContain(line);
+    // It leads with the measure and names each share's own denominator — the imports FROM that origin — so no figure
+    // reads as an origin's share of all related-party imports (Korea's would be 2.2%, France's 33.0%).
+    expect(line).toBe(
+      "The share of each origin's US imports traded between related parties (related through, among other ties, 5% or more of the voting shares, as importers flag each entry), from the Census Bureau's related-party trade data: perfumes, make-up and toiletries (NAICS 325620, imports for consumption at customs value), 2025: 6.5% of imports from Korea, 54.6% of those from France and 37.5% of those from all countries. Annual; shares computed by Mooboard. On the same customs-value basis, HS 3304 is about 90% of Korea's NAICS 325620 and about 30% of France's, where perfume (HS 3303) is about 70%; NAICS 325620 is not the HS 3304 series above and is never combined with it.",
+    );
+    expect((US_RELATED_PARTY.korea.related / US_RELATED_PARTY.all.related) * 100).toBeCloseTo(2.23, 2);
+    expect(line).not.toMatch(/2\.2%|33\.0%/);
+    // Shares only: no value, and no reading of what a share means for prices.
+    expect(line).not.toMatch(/\$|bn\b|mn\b|arm's-length|arm’s-length|transfer pric|priced|tariff|premium/i);
+    // In the Reference only: never on the view, never beside the US block's import figures.
+    expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/related-party|relatedParty|325620/i);
+    expect(read("lib/kbeauty/importShare.ts")).not.toMatch(/related-party|relatedParty|325620/i);
+  });
+
+  it("lists what Korea's share leaves out, each line pinned to what decides it — and no figure for any of them", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    const line = (start: string) => imports.leavesOut.find((l) => l.startsWith(start))!;
+    // The UK: no block is declared for it.
+    expect(IMPORT_MARKETS.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(line("The United Kingdom:")).toContain("to the country they were dispatched from, not where they were made");
+    // EU members: the EU-27 is one block, from the extra-EU aggregate.
+    expect(IMPORT_MARKETS.filter((m) => m.source === "comext").map((m) => m.reporter)).toEqual(["EU27"]);
+    expect(line("EU members one by one:")).toBe(
+      "EU members one by one: goods from outside the EU are credited to the member where they clear customs, which need not be where they are sold, so a single member's figures do not show what it buys; the EU-27 is shown as one unit.",
+    );
+    // Japan's supply share: the view has no such field, and the line gives no figure or range.
+    const supply = line("A share of Japan's total supply");
+    // The two gaps no public figure sizes — the survey's coverage, and producer prices against border values — named,
+    // not the consumption tax, which can be taken out; and no threshold number METI's own pages did not confirm.
+    expect(supply).toBe(
+      "A share of Japan's total supply (production plus imports, less exports): METI's monthly production survey for cosmetics covers only makers above a staff threshold and values sales at producer prices, tax included, while trade is valued at the border; the board has no source that sizes either gap, so the ratio cannot be pinned down.",
+    );
+    const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(JSON.stringify(view)).not.toMatch(/supply|production|METI/i);
+    // The ODM line: Cosmax's own declaration says its export line ends at 2Q25 (companyHistory/cosmax.ts).
+    const odm = line("Korean ODMs' direct exports");
+    const cosmax = COMPANY_HISTORIES.find((r) => r.companyId === "cosmax")!.series.find((x) => x.id === "cosmax.parent.exports")!;
+    expect(cosmax.throughQuarter).toBe("2025-Q2");
+    expect(odm).toContain("Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25");
+    expect(odm).toContain("Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.");
+    expect(COMPANY_HISTORIES.find((r) => r.companyId === "kolmar-korea")!.series.some((x) => x.id === "kolmar-korea.parent.abroad" && x.compared)).toBe(true);
+    // Retail share: named once, here, and estimated nowhere.
+    expect(line("A share of retail sales")).toBe("A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.");
+    for (const f of ["components/kbeauty/ImportSharePanel.tsx", "lib/kbeauty/importShare.ts", "lib/kbeauty/importShelf.ts", "lib/kbeauty/importChart.ts"]) {
+      expect(read(f), f).not.toMatch(/penetration|headroom|room to grow|runway/i);
+    }
+    // Reasons only: no figure in any of these lines (the Amazon line's thresholds are rules, not figures).
+    for (const l of [line("The United Kingdom:"), line("EU members one by one:").replace("EU-27", "EU"), supply, line("A share of retail sales")]) expect(l, l).not.toMatch(/\d/);
+    expect(odm.replace(/2Q25|10-year/g, "")).not.toMatch(/\d/);
   });
 
   it("prints no template placeholder — every {name} in a sentence is filled", () => {
@@ -1116,7 +1254,7 @@ describe("About the data — the audit's wording", () => {
 
   it("pins the round-3 wording: what Amazon feeds, a profile with no channel row, an unread quote", () => {
     expect(entry("amazon").feeds).toBe(
-      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; " +
+      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); " +
         "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
     );
     expect(entry("filings").leavesOut.join(" ")).toMatch(/^A relation that .* A company whose Amazon channel has not been assessed shows no channel row, and so no shelf line, on its profile \(\d+ companies\)\.$/);

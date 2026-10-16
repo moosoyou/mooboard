@@ -1,9 +1,9 @@
-import { behindText, inText, listJoin, marketDecl, monthPos, ordinal, pctText, printedPct, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
-import { monthLabel } from "./tradePeriods";
+import { behindText, inText, listJoin, marketDecl, monthPos, ordinal, pctText, ppText, printedPct, printedPp, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { monthLabel, periodYear } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
 /**
- * The geometry of one market's small chart on the Share of imports view —
+ * The geometry of one market's small chart on the Korea's share view —
  * pure, so the true time axis and the 375px layout are pinned by tests, and the
  * component only draws what this returns.
  *
@@ -280,13 +280,32 @@ export function othersKey(view: ImportMarketView): string | null {
 }
 
 /**
+ * The points Korea gained on the year before, for a calendar year: "+2.6pp on
+ * 2024" · "unchanged on 2024" — the difference of the two PRINTED shares, as
+ * the block's change is. Only where the year before is drawn in the same
+ * like-for-like segment; null otherwise, and for a 12-month window (the block's
+ * change line states the latest one's).
+ */
+export function gainedOnYearBefore(view: ImportMarketView, p: ImportPoint): string | null {
+  if (!view.years.includes(p)) return null;
+  const before = view.years.find((y) => periodYear(y.end) === periodYear(p.end) - 1 && y.segment === p.segment);
+  if (!before) return null;
+  const pp = printedPp(before.korea, p.korea);
+  return pp === 0 ? `unchanged on ${before.label}` : `${ppText(pp)} on ${before.label}`;
+}
+
+/**
  * The hover readout: the drawn series and Korea's rank, with the origins ahead
- * of it named — they need not be drawn: "2015 · Korea 7.6% (3rd, behind France
- * and the US) · France 33.3% · China 7.2%".
+ * of it named — they need not be drawn — and, for a calendar year, the points
+ * gained on the year before: "2015 · Korea 7.6% (3rd, behind France and the
+ * US) · France 33.3% · China 7.2%" · "2025 · Korea 42.9% (1st) · +2.6pp on
+ * 2024 · France 23.7% · China 7.6%". Year by year, never an average, so the
+ * reader sees when the gain happened.
  */
 export function readout(view: ImportMarketView, p: ImportPoint): string {
   const rank = `${p.rank.joint.length ? "joint " : ""}${ordinal(p.rank.n)}${p.rank.ahead.length ? `, ${behindText(p.rank)}` : ""}`;
-  return [p.label, `Korea ${pctText(p.korea)} (${rank})`, ...view.others.map((o, k) => `${o.name} ${pctText(p.others[k])}`)].join(" · ");
+  const gained = gainedOnYearBefore(view, p);
+  return [p.label, `Korea ${pctText(p.korea)} (${rank})`, ...(gained ? [gained] : []), ...view.others.map((o, k) => `${o.name} ${pctText(p.others[k])}`)].join(" · ");
 }
 
 /**

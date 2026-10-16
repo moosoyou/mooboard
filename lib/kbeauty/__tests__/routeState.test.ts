@@ -370,7 +370,7 @@ describe("the board's navigation", () => {
     expect(src).toMatch(/const exportsViewLink = useCallback\(\(v: ExportsView\) => linkTo\(\{ tab: "exports", exports: v \}\), \[linkTo\]\);/);
     expect(src).toMatch(/\{exportsView === "history" \? <ExportsLongRun \/> : exportsView === "import-share" \? <ImportSharePanel \/> : <ExportsPanel maint=\{maint === true\} \/>\}/);
     // The Monthly view never makes the long run's request; the long run's hook is called by its view alone,
-    // and so is Share of imports'. The record line under the Monthly lede (and in the Overview's Exports tile)
+    // and so is Korea's share's. The record line under the Monthly lede (and in the Overview's Exports tile)
     // reads its own small route, folded on the server from the same read — about 3KB, not the long run's 135KB.
     expect(read("components/kbeauty/ExportsPanel.tsx")).not.toMatch(/useTradeHistory|trade-history|useImports/);
     expect(read("components/kbeauty/OverviewPanel.tsx")).not.toMatch(/useTradeHistory|trade-history/);

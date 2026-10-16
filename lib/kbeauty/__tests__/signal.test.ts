@@ -574,7 +574,7 @@ describe("the K-beauty board's text shades", () => {
     expect(ratio(tok(light, "text-dim"), p2)).toBeGreaterThanOrEqual(4.5);
     const panel = fs.readFileSync(path.join(COMPONENTS, "ExportsPanel.tsx"), "utf8");
     expect(panel).toMatch(/bg-panel-2\/60 px-4 pb-1\.5 pt-3">[\s\S]{0,300}<p className="text-label text-text-dim">\{question\}<\/p>/);
-    // Main's Exports audit (8289929) draws the trails a data series carries in dim at 0.9, as Share of imports draws its
+    // Main's Exports audit (8289929) draws the trails a data series carries in dim at 0.9, as Korea's share draws its
     // grey origins: no faint shade, text or mark, on either. Dim at 0.9 holds 3:1 on the panel in both themes.
     const map = fs.readFileSync(path.join(COMPONENTS, "ExportsMarketMap.tsx"), "utf8");
     expect(map).toContain('className={strong ? "stroke-text" : "stroke-text-dim"} strokeOpacity={strong ? 0.8 : 0.9}');

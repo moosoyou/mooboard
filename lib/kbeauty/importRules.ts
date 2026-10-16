@@ -1,3 +1,4 @@
+import type { ImportReporter } from "./importSource";
 import type { Period } from "./tradePeriods";
 
 /**
@@ -71,6 +72,36 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * Census Bureau endorses the board.
  */
 export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
+
+/**
+ * The Amazon stores each import block's Amazon top 100 row reads (importShelf.ts):
+ * the market's own stores — the EU-27's three, each on its own line, never
+ * summed. Amazon UK stays on the Shelf tab: the UK has no import block.
+ */
+export const IMPORT_AMAZON_STORES: Readonly<Record<ImportReporter, readonly string[]>> = {
+  JP: ["JP"],
+  EU27: ["DE", "FR", "ES"],
+  US: ["US"],
+};
+
+/**
+ * Shares that fell (importShare.ts, row B): at most this many origins per
+ * span — more only where a printed tie falls at the cut — and only a fall of
+ * FELL_MIN_PP or more in the printed shares.
+ */
+export const FELL_MAX = 3;
+export const FELL_MIN_PP = 0.1;
+
+/**
+ * Row B's one Reads-as sentence, and the Reference's limit: what a falling
+ * share is — an origin's imports growing more slowly, or falling more, than
+ * every other origin's together, the same test Korea's own falling share is
+ * read by — and what it is not. Never "Korea took share from": a share says
+ * nothing about where any buyer switched.
+ */
+export function fellReadsAs(otherImports: string): string {
+  return `A falling share means that origin's imports grew more slowly, or fell more, than ${otherImports}; it does not show where buyers switched.`;
+}
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

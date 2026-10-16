@@ -1,12 +1,13 @@
 import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextKind, comextName, mofName } from "./importCodes";
-import { CENSUS_NOTICE, IMPORT_BREAKS, IMPORT_FIRST_MONTH } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, fellReadsAs } from "./importRules";
 import type { ImportReporter, ImportSourceId } from "./importSource";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
 
 /**
  * Korea's share of each importer's OWN HS 3304 imports — the Exports tab's
- * "Share of imports" view. Pure: banked rows in, the view's payload out. Every
- * figure, rank and sentence on the view is decided here.
+ * "Korea's share" view. Pure: banked rows in, the view's payload out. Every
+ * figure, rank and sentence on the view's import rows is decided here (its
+ * Amazon row, from the board's own shelf read, is importShelf.ts).
  *
  * WHY IT IS ITS OWN MEASURE. Korean export figures say how much left Korea;
  * they cannot say whether Korea is gaining share or only growing with the
@@ -40,6 +41,18 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
  * complete is not drawn. The Reference lists each omission once.
+ *
+ * TWO READINGS ON THE SAME WINDOWS, AND NO NEW KIND OF NUMBER:
+ *  · the long run (`text.longRun`): Korea's share and rank in the first and
+ *    the newest calendar year drawn in the latest like-for-like segment;
+ *  · shares that fell (`fell`): the OTHER origins whose printed share fell
+ *    most over those same two years, and over the latest 12 months against
+ *    the year-earlier window when Korea's change is shown (the same
+ *    like-for-like gate) — computed from every origin in the denominator,
+ *    never assumed: who lost share is whatever the importer's figures say.
+ *    Up to FELL_MAX, more only where a printed tie falls at the cut, and only
+ *    falls of FELL_MIN_PP or more. Points are the difference of the printed
+ *    shares, as Korea's change is.
  */
 
 /** One banked origin-month, in the importer's currency. */
@@ -78,6 +91,8 @@ export interface MarketDecl {
   rankScope: string;
   /** What Korea's imports are measured against in the implication sentence: every other origin in the denominator, combined. */
   otherImports: string;
+  /** Row B's label: "Shares that fell most" — "Non-EU shares that fell most" for the EU-27, whose members are not in its count. */
+  fellLabel: string;
   /**
    * The block's source line, where the source's terms ask for one to be shown
    * with its figures (the US: the Census Bureau's required notice). Absent for
@@ -101,6 +116,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     figureOf: "of Japan's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
+    fellLabel: "Shares that fell most",
   },
   {
     reporter: "EU27",
@@ -119,6 +135,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     figureOf: "of EU make-up and skin-care imports from outside the EU",
     rankScope: "of non-EU origins",
     otherImports: "imports from all other non-EU origins combined",
+    fellLabel: "Non-EU shares that fell most",
   },
   {
     reporter: "US",
@@ -137,6 +154,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     figureOf: "of US make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
+    fellLabel: "Shares that fell most",
     notice: `Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`,
   },
 ];
@@ -297,6 +315,12 @@ export interface ImportMarketView {
   others: { code: string; name: string }[];
   /** Calendar years with all twelve months, from the first like-for-like year. */
   years: ImportPoint[];
+  /**
+   * Row B: the other origins whose printed share fell most — over the long run, then over the latest 12 months. Empty when neither span has a fall: the row is left out.
+   * OPTIONAL, as every field added after a release: the edge holds an answer up to a day and a half (IMPORTS_CACHE_CONTROL), so the page can meet one cached
+   * before Korea's share — without it, or the three texts below — and must leave the row out, not throw (importRows.blockRows).
+   */
+  fell?: FellSpan[];
   /** The view's sentences, from templates. */
   text: {
     figure: string;
@@ -305,6 +329,11 @@ export interface ImportMarketView {
     change: string | null;
     tone: "up" | "down" | "flat" | null;
     readsAs: string[];
+    /** Row A's long run: "2015: 7.6% (3rd) → 2025: 42.9% (1st)." Null under two calendar years drawn; absent on an answer cached before it. */
+    longRun?: string | null;
+    /** Row B's label (`MarketDecl.fellLabel`) and its one Reads-as sentence; the sentence is null when the row is left out. Both absent on an answer cached before them. */
+    fellLabel?: string;
+    fellReadsAs?: string | null;
   };
   /** The newest banked month (it can be newer than `latest.end` only if a window is broken). */
   newest: Period;
@@ -409,6 +438,85 @@ export function firstWholeYear(decl: MarketDecl, segment: number): number {
   return periodMonth(start) === 1 ? periodYear(start) : periodYear(start) + 1;
 }
 
+/** The difference of two PRINTED shares, in points to one decimal: 8.6% → 8.0% is −0.6, whatever their unrounded values. */
+export function printedPp(from: number, to: number): number {
+  return Math.round((printedPct(to) - printedPct(from)) * 10) / 10;
+}
+
+/** "−1.6pp" · "+2.6pp" — a difference of printed shares, with a true minus. */
+export function ppText(pp: number): string {
+  return `${pp < 0 ? "−" : "+"}${Math.abs(pp).toFixed(1)}pp`;
+}
+
+/** A rank as the long run and the readout write it: "1st", "joint 2nd". */
+export function rankShort(rank: Rank): string {
+  return `${rank.joint.length ? "joint " : ""}${ordinal(rank.n)}`;
+}
+
+/** Row A's long run: "2015: 7.6% (3rd) → 2025: 42.9% (1st)." — the first and the newest calendar year drawn, as given. */
+export function longRunText(from: ImportPoint, to: ImportPoint): string {
+  return `${from.label}: ${pctText(from.korea)} (${rankShort(from.rank)}) → ${to.label}: ${pctText(to.korea)} (${rankShort(to.rank)}).`;
+}
+
+/** One origin whose printed share fell over a span. */
+export interface FellItem {
+  code: string;
+  name: string;
+  /** Its shares at the span's two ends (0 where it has no row at the later end). */
+  from: number;
+  to: number;
+  /** The difference of the printed shares — negative, FELL_MIN_PP or more in size. */
+  pp: number;
+}
+
+export interface FellSpan {
+  /** "long": the long run's two calendar years; "year": the latest 12 months against the year-earlier window. */
+  span: "long" | "year";
+  from: string;
+  to: string;
+  items: FellItem[];
+  text: string;
+}
+
+/**
+ * The other origins whose printed share fell most from `a` to `b`: every
+ * ORIGIN in the denominator with a share at `a` (never Korea, never a special
+ * code or aggregate — `Shares.ordered` holds origins only), its printed points
+ * of change, falls of FELL_MIN_PP or more only, most negative first (a larger
+ * earlier share first among equal falls). Up to FELL_MAX — and every origin
+ * whose fall prints the same as the last one named, so a printed tie at the
+ * cut is never broken silently.
+ */
+function fellBetween(decl: MarketDecl, a: Shares, b: Shares): FellItem[] {
+  const after = new Map(b.ordered.map((o) => [o.code, o.share]));
+  const falls = a.ordered
+    .filter((o) => o.code !== decl.korea && decl.kind(o.code) === "origin")
+    .map((o) => {
+      const to = after.get(o.code) ?? 0;
+      return { code: o.code, name: decl.name(o.code), from: o.share, to, pp: printedPp(o.share, to) };
+    })
+    .filter((f) => f.pp <= -FELL_MIN_PP)
+    .sort((x, y) => x.pp - y.pp || y.from - x.from || x.code.localeCompare(y.code));
+  if (falls.length <= FELL_MAX) return falls;
+  const cut = falls[FELL_MAX - 1].pp;
+  return falls.filter((f, i) => i < FELL_MAX || f.pp === cut);
+}
+
+/** A span's head: "2015 to 2025" (the long run) · "12 months to Aug 2026 against a year earlier" (the latest year). */
+export function fellHead(f: Pick<FellSpan, "span" | "from" | "to">): string {
+  return f.span === "long" ? `${f.from} to ${f.to}` : `${f.to} against a year earlier`;
+}
+
+/** One origin's fall: "the US 19.8% → 7.9% (−11.9pp)" — the view sets each on one line, never split. */
+export function fellItemText(f: FellItem): string {
+  return `${inText(f.name)} ${pctText(f.from)} → ${pctText(f.to)} (${ppText(f.pp)})`;
+}
+
+/** "2015 to 2025: the US 19.8% → 7.9% (−11.9pp), France 33.3% → 23.7% (−9.6pp) and the UK 6.7% → 2.2% (−4.5pp)." */
+export function fellText(head: string, items: readonly FellItem[]): string {
+  return `${head}: ${listJoin(items.map(fellItemText))}.`;
+}
+
 function point(decl: MarketDecl, s: Shares, others: string[], label: string, end: Period): ImportPoint {
   const shareOf = (code: string) => s.ordered.find((o) => o.code === code)?.share ?? 0;
   return { label, end, korea: s.korea, others: others.map(shareOf), rank: s.rank, segment: segmentOf(end) };
@@ -444,9 +552,29 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   const change = priorPt ? latestPt.korea - priorPt.korea : null;
 
   const years: ImportPoint[] = [];
+  const yearShares = new Map<ImportPoint, Shares>();
   for (let y = periodYear(decl.from); y <= periodYear(newest); y++) {
     const s = sharesOver(decl, months, windowMonths(makePeriod(y, 12)));
-    if (s) years.push(point(decl, s, otherCodes, String(y), makePeriod(y, 12)));
+    if (!s) continue;
+    const p = point(decl, s, otherCodes, String(y), makePeriod(y, 12));
+    years.push(p);
+    yearShares.set(p, s);
+  }
+
+  // The long run: the first and the newest calendar year drawn in the latest segment — two complete, like-for-like years.
+  const run = years.filter((y) => y.segment === years[years.length - 1]?.segment);
+  const ends = run.length >= 2 ? ([run[0], run[run.length - 1]] as const) : null;
+  // Row B over the same two years, then over row A's own two windows (only where its change is shown).
+  const fell: FellSpan[] = [];
+  if (ends) {
+    const items = fellBetween(decl, yearShares.get(ends[0])!, yearShares.get(ends[1])!);
+    const span = { span: "long", from: ends[0].label, to: ends[1].label } as const;
+    if (items.length) fell.push({ ...span, items, text: fellText(fellHead(span), items) });
+  }
+  if (priorShares && priorPt) {
+    const items = fellBetween(decl, priorShares, latest);
+    const span = { span: "year", from: priorPt.label, to: latestPt.label } as const;
+    if (items.length) fell.push({ ...span, items, text: fellText(fellHead(span), items) });
   }
 
   const others = otherCodes.map((code) => ({ code, name: decl.name(code) }));
@@ -478,12 +606,16 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     change,
     others,
     years,
+    fell,
     text: {
       figure: `${pctText(latestPt.korea)} ${decl.figureOf} · 12 months to ${monthLabel(latestEnd)}`,
       rank: rankText(latest.rank, decl.rankScope),
       change: ch?.text ?? null,
       tone: ch?.tone ?? null,
       readsAs,
+      longRun: ends ? longRunText(ends[0], ends[1]) : null,
+      fellLabel: decl.fellLabel,
+      fellReadsAs: fell.length ? fellReadsAs(decl.otherImports) : null,
     },
     newest,
   };
