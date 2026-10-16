@@ -149,7 +149,8 @@ async function historyPayload(record: NonNullable<ReturnType<typeof historyRecor
     : Promise.all([
         readTradeCellsPooled({ since, partners }),
         others.length ? readTradeCellsPooled({ since: boardSince, partners: others }) : Promise.resolve([]),
-        others.length && entrySpan ? readTradeCellsPooled({ since: entrySpan.since, until: entrySpan.until, partners: others }) : Promise.resolve([]),
+        // The entry's year only letters figures: if it cannot be read, the letter goes, never the history.
+        others.length && entrySpan ? readTradeCellsPooled({ since: entrySpan.since, until: entrySpan.until, partners: others }).catch((): TradeCell[] => []) : Promise.resolve([]),
         readTradeRuns(),
       ]).then(
         ([cells, rest, entryRest, runs]) => ({
