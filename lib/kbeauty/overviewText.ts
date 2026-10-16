@@ -297,8 +297,8 @@ export function stocksText(s: StocksRead, period: StockPeriod = "ytd"): ReadsAs 
 
 /**
  * The Companies tile's sentence: of the companies compared with their markets,
- * how many had compared revenue growth above and below market growth at their
- * mix (split at 0.0pp as printed). Only the companies compared — which are
+ * how many had compared revenue growth above and below their market's growth
+ * (at its mix, or its one comparator; split at 0.0pp as printed). Only the companies compared — which are
  * not, and why, is stated in the Reference. Null when none is compared.
  */
 export function companiesText(r: CompaniesRead): ReadsAs | null {
@@ -307,7 +307,7 @@ export function companiesText(r: CompaniesRead): ReadsAs | null {
   // Split by the sign of outgrowth only, so the wording must not say "grew": a name whose revenue fell less than
   // its market is "above".
   const text =
-    `Of the ${cmp.length} companies compared with their markets, ${r.faster.length} had compared revenue growth above market growth at their mix, ${r.slower.length} below` +
+    `Of the ${cmp.length} companies compared with their markets, ${r.faster.length} had compared revenue growth above their market's growth, ${r.slower.length} below` +
     (r.level.length ? `, ${r.level.length} level to one decimal` : "") +
     ".";
   const periods = new Map<string, string[]>();

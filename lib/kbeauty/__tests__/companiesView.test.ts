@@ -329,6 +329,10 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(panel).not.toMatch(/WORLD_ONLY/);
     expect(panel).toContain("{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}");
     expect(panel).toContain('{row.mix.oneLine ? "Market" : "Market at its mix"}');
+    // The table's headers sit above one-line rows too: no "at its mix" header, no "weighted" sub-label.
+    expect(panel).toMatch(/Market growth\s*<span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months<\/span>/);
+    expect(panel).toMatch(/Quarter not yet filed\s*<span className="block font-normal normal-case tracking-normal">its markets, YoY<\/span>/);
+    expect(panel).not.toMatch(/Market growth at its mix|weighted like the filed comparison|market growth at each company’s mix/);
   });
 
   it("says 'all 3 months' once the quarter is read in full", () => {

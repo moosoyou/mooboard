@@ -198,7 +198,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
       {/* lg and up: the table. */}
       <div className="hidden px-4 pb-4 lg:block">
         <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Companies: revenue growth against market growth at each company’s mix, and each share price against its own index</caption>
+          <caption className="sr-only">Companies: compared revenue growth against its market’s growth, and each share price against its own index</caption>
           <colgroup span={3} />
           <colgroup span={3} />
           <colgroup span={1} />
@@ -228,8 +228,8 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
                 <span className="block font-normal normal-case tracking-normal">USD, YoY · its period · share of revenue</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
-                Market growth at its mix
-                <span className="block font-normal normal-case tracking-normal">exports, same months</span>
+                Market growth
+                <span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months</span>
               </th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">
                 Outgrowth
@@ -237,7 +237,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
               </th>
               <th scope="col" className="py-2 font-semibold">
                 Quarter not yet filed
-                <span className="block font-normal normal-case tracking-normal">its markets, YoY · weighted like the filed comparison</span>
+                <span className="block font-normal normal-case tracking-normal">its markets, YoY</span>
               </th>
             </tr>
           </thead>

@@ -365,7 +365,7 @@ describe("words", () => {
     texts.push(...COMPANIES_METHOD, rev.measures, rev.cadence, ...rev.limits, ...(rev.leavesOut ?? []));
     const panel = jsxText("CompaniesPanel.tsx");
     // The scan reaches the headers: the two groups and the column.
-    for (const h of ["Last filing", "Not yet filed", "Quarter not yet filed", "its markets, YoY · weighted like the filed comparison"]) expect(panel.some((t) => t.includes(h)), h).toBe(true);
+    for (const h of ["Last filing", "Not yet filed", "Quarter not yet filed", "its markets, YoY"]) expect(panel.some((t) => t.includes(h)), h).toBe(true);
     texts.push(...panel, ...jsxText("OverviewPanel.tsx"));
     expect(texts.length).toBeGreaterThan(200);
     for (const t of texts) expect(affirmative(t), t).toBeNull();

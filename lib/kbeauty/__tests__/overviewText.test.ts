@@ -356,7 +356,7 @@ describe("the Stocks tile's sentence", () => {
 describe("the Companies tile's sentence", () => {
   it("counts the compared names above and below their markets, over the compared set only, and states the periods", () => {
     const r = companiesText(companies())!;
-    expect(r.text).toBe("Of the 5 companies compared with their markets, 2 had compared revenue growth above market growth at their mix, 3 below.");
+    expect(r.text).toBe("Of the 5 companies compared with their markets, 2 had compared revenue growth above their market's growth, 3 below.");
     expect(r.limit).toBe(
       "Latest filing, USD: H1 2026 vs H1 2025. Growth is of each company's compared revenue lines, not its total revenue. " +
         "ODMs are read by their Korea entities against total cosmetics exports to the World (Cosmecca Korea's Englewood Lab Korea against exports to the United States). " +
@@ -373,7 +373,7 @@ describe("the Companies tile's sentence", () => {
 
   it("counts a level company", () => {
     const r = companiesText(companies({ level: [co("x", "Level Co", 0.02, "brand")] }))!;
-    expect(r.text).toBe("Of the 6 companies compared with their markets, 2 had compared revenue growth above market growth at their mix, 3 below, 1 level to one decimal.");
+    expect(r.text).toBe("Of the 6 companies compared with their markets, 2 had compared revenue growth above their market's growth, 3 below, 1 level to one decimal.");
   });
 
   it("has no sentence when no company is compared, and names a single ODM in the singular", () => {
@@ -595,7 +595,7 @@ describe("what changed since you last looked", () => {
 
     it("reads a real payload into a sentence with no verdict in it", () => {
       const r = companiesText(companiesRead(PARTIAL))!;
-      expect(r.text).toMatch(/^Of the \d+ companies compared with their markets, \d+ had compared revenue growth above market growth at their mix, \d+ below\.$/);
+      expect(r.text).toMatch(/^Of the \d+ companies compared with their markets, \d+ had compared revenue growth above their market's growth, \d+ below\.$/);
       expect(r.text).not.toMatch(/grew faster|grew fastest/);
       // Built from the real lines: Cosmecca's Englewood Lab Korea is named with its US comparison.
       const cm = [...companiesRead(FULL).faster, ...companiesRead(FULL).slower, ...companiesRead(FULL).level].find((c) => c.companyId === "cosmecca")!;
