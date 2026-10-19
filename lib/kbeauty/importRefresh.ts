@@ -262,9 +262,9 @@ export interface ImportStore {
   /** Newest first. */
   readRuns(limit?: number): Promise<ImportRunRow[]>;
   /**
-   * Whether any run of `source` ever named `tag` among its files (a layout_changed run's files aside), however old: the
-   * NFDH files are replaced at irregular intervals, so an unchanged one's tag can fall out of the newest runs read for every
-   * source, and is then looked up here before the file is downloaded again. A store without it relies on those runs alone.
+   * Whether any run of `source` ever named `tag` among its files (a layout_changed run's files aside), however old: an
+   * NFDH file can stand unchanged for longer than the newest runs read for every source reach back, so its tag can fall out
+   * of them, and is then looked up here before the file is downloaded again. A store without it relies on those runs alone.
    */
   fileBanked?(source: ImportSourceId, tag: string): Promise<boolean>;
   /** Whether kb_import_obs has its kg column (scripts/kbeauty-imports-koreas-share.sql). A store without this method has none. */

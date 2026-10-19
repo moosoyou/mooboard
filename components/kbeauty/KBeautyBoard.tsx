@@ -283,8 +283,8 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             >
               {tab === "exports"
                 ? exportsView === "import-share"
-                  ? // Not "updated monthly": Australia's file of ABS figures, on the National Freight Data Hub, is replaced at irregular
-                    // intervals, months after the month it ends with: "each source", not "each importer".
+                  ? // Not "updated monthly": Australia's months are those of the National Freight Data Hub's file of ABS figures the board
+                    // read (the one of 7 Jul 2026 ends with Apr 2026): "each source", not "each importer".
                     "Shares as each source publishes · each importer’s trade statistics · Amazon read daily"
                   : `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
                 : "Maintainers · brands the map doesn’t know"}

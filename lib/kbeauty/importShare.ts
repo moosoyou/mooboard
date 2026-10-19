@@ -138,9 +138,10 @@ export interface MarketDecl {
   subLine: string | null;
   /**
    * A second clause for the sub-line, from the newest month shown: Australia's says where its months come from — a file of
-   * the ABS's figures on the National Freight Data Hub, replaced at no fixed time — so a block months behind the others is
-   * read for what it is, without saying who is late (the ABS does not release these figures itself, and the dataset's author
-   * and maintainer are the ABS). Composed here, so the page prints one string.
+   * the ABS's figures on the National Freight Data Hub — and the newest month shown, so a block months behind the others is
+   * read for what it is. It says nothing of when or how often the file is replaced, nor who is late: the dataset is listed as
+   * monthly, the ABS does not release these figures itself, and the dataset's author and maintainer are the ABS. Composed
+   * here, so the page prints one string.
    */
   lagLine?: (newest: Period) => string;
   /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
@@ -263,10 +264,12 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: nfdhName,
     title: "Australia · imports by country of origin, all origins",
     subLine: "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code.",
-    // What is observable, not who is late: the file is replaced whole at no fixed time (aboutData's cadence; the one of 7 Jul 2026
-    // ends at Apr 2026, while the ABS's API carries SITC 553 to Aug 2026). "The block's newest month", not "the file ends at": a
-    // month the file holds past the Table 92 check is not shown (importRules.AU_TABLE92_CHECKED_THROUGH).
-    lagLine: (newest) => `Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is ${monthLabel(newest)}.`,
+    // Only what is observable: where the months come from and the newest one shown. The dataset is listed as monthly (aboutData's
+    // cadence); the file the board read, nfdh:imports.csv@2026-07-07/694dba38, ends with Apr 2026, while the ABS's API carries
+    // SITC 553 to Aug 2026 — nothing on record says when the next file comes, so the line says neither that nor who is late.
+    // "The block's newest month", not "the file ends with": a month the file holds past the Table 92 check is not shown
+    // (importRules.AU_TABLE92_CHECKED_THROUGH).
+    lagLine: (newest) => `Read from the National Freight Data Hub's file of ABS figures; the block's newest month is ${monthLabel(newest)}.`,
     figureOf: "of Australia's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",

@@ -580,9 +580,11 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
-      // NFDH lists the file as monthly; the imports file was last replaced on 7 Jul 2026 (to Apr 2026), the exports file on 15 Oct. A new month waits for
-      // the Table 92 check (importRules.AU_TABLE92_CHECKED_THROUGH; the leaves-out line below). The quarters only while they are shown.
-      "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with, and a replacement may restate earlier months, whose new values replace the stored ones; a new month is shown once checked against the ABS's list of items withheld for confidentiality. " +
+      // Only what is on record: the NFDH dataset lists the file's frequency as monthly; the imports file the board read is of 7 Jul 2026 (to Apr 2026); the
+      // exports file was replaced on 15 Oct. Nothing on record says when the next imports file comes, so no interval and no lateness is said. What a
+      // re-statement does is said once, in "The board checks weekly" below. A new month waits for the Table 92 check (importRules.AU_TABLE92_CHECKED_THROUGH; the
+      // leaves-out line below). The quarters only while they are shown.
+      "Australia's monthly file is listed as monthly, and a new file may restate earlier months; a new month is shown once checked against the ABS's list of items withheld for confidentiality. " +
       (AU_QUARTERS_SHIPPED ? "Its quarterly history (Jul 2005 – Jun 2020) is a file frozen since 2022, not replaced when the ABS revises. " : "") +
       "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST (Australia's file at 21:30 KST, downloaded only when it has changed); a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [

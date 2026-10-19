@@ -572,8 +572,8 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
             US revises its months once a year: each June the Census Bureau recompiles the three years before.
-            {au &&
-              " Australia’s monthly file is replaced whole, at no fixed time, months after the month it ends with; a replacement may restate earlier months."}
+            {/* Only what is on record: the dataset's listed frequency and what a new file may do — never when it comes (aboutData's cadence). */}
+            {au && " Australia’s monthly file is listed as monthly; a new file may restate earlier months, whose new values replace the stored ones."}
           </p>
           <p>
             <AboutLink entry="imports">Why these markets → Reference</AboutLink>

@@ -786,13 +786,15 @@ describe("About the data", () => {
     for (const t of [NFDH_ATTRIBUTION, "Australia", "ABS", "A$1,000", "553"]) expect(noAu).not.toContain(t);
     // Not HS data: the block's own line names SITC 553.20; the Method and the Reference base the match to HS 3304 on the UN's
     // HS–SITC correspondence and the ABS's concordance, never on the files' wording, which differs (importSource.NFDH_COMMODITY_TEXT).
-    // Its sub-line says where its months come from — a file replaced at no fixed time — and the newest month shown, never who is late.
+    // Its sub-line says where its months come from and the newest month shown — never when or how often the file is replaced, nor who is late.
     expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe(
-      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is Apr 2026.",
+      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures; the block's newest month is Apr 2026.",
     );
-    // No page text says the NFDH republishes, nor that it (or the ABS) is late: the sources establish neither.
+    // No page text says the NFDH republishes, nor that it (or the ABS) is late: the sources establish neither. Nor does any give
+    // the file an interval: the dataset is listed as monthly, and nothing on record says when a new file comes.
     const auTexts = [panel, method, imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut, ...view.markets.map((m) => `${m.subLine ?? ""} ${m.notice ?? ""}`)].join(" ");
     expect(auTexts).not.toMatch(/republish|months after the ABS releases|the NFDH's lag/i);
+    expect(auTexts).not.toMatch(/irregular|no fixed time|no set time|months after the month|replaced at /i);
     // 553.20 is a basic heading of SITC Rev 4 (553 a group, 553.2 a subgroup): never called a subgroup. The UN table's own
     // relationship label is not one-to-one, so the match is said as what it is: all five of HS 3304's subheadings, and nothing else.
     expect(imports.measures).toContain(
@@ -813,11 +815,14 @@ describe("About the data", () => {
     expect(imports.measures).toContain(` ${AU_TOTAL_CHECK} ${NFDH_ATTRIBUTION}`);
     expect([imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toContain(AU_TOTAL_CHECK);
     expect(method).toContain(`and nothing else. ${AU_TOTAL_CHECK.replace(/'/g, "’")}`);
-    // What a replacement file does, as far as it is known: it may restate earlier months — no "amendments to the six months before".
+    // What is on record of the file's timing — its listed frequency — and what a new file does, as far as it is known: it may
+    // restate earlier months, whose new values replace the stored ones (said once, in the board's weekly check), and no
+    // "amendments to the six months before".
     expect(imports.cadence).toContain(
-      "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with, and a replacement may restate earlier months, whose new values replace the stored ones; a new month is shown once checked against the ABS's list of items withheld for confidentiality. ",
+      "Australia's monthly file is listed as monthly, and a new file may restate earlier months; a new month is shown once checked against the ABS's list of items withheld for confidentiality. ",
     );
-    expect(method).toContain("Australia’s monthly file is replaced whole, at no fixed time, months after the month it ends with; a replacement may restate earlier months.");
+    expect(imports.cadence).toContain("(Australia's file at 21:30 KST, downloaded only when it has changed); a re-statement replaces the stored value.");
+    expect(method).toContain("Australia’s monthly file is listed as monthly; a new file may restate earlier months, whose new values replace the stored ones.");
     // The check is the monthly file's: never said of "an Australian file", which the quarterly one, stored but failing it, is too.
     expect(auTexts).not.toMatch(/Before an Australian file is stored/);
     expect([method, imports.cadence].join(" ")).not.toMatch(/amendments/);

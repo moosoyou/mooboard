@@ -767,13 +767,14 @@ describe("Australia's block, from the captured files", () => {
     expect(au.others.map((o) => o.name)).toEqual(["US", "France"]);
     // The latest window ends with the newest month the file holds — never a month named by hand.
     expect(au.newest).toBe("2026-04");
-    // Its sub-line says where its months come from — the same newest month, composed for the page to print — and what is
-    // observable: a file replaced at no fixed time. Never who is late: the ABS's own API carries SITC 553 to Aug 2026 (the
-    // fixture), but the ABS does not release 553.20 by country itself, and the dataset's maintainer is the ABS.
+    // Its sub-line says where its months come from and the newest month shown — composed for the page to print — and nothing
+    // of when or how often the file is replaced: the dataset is listed as monthly, and no record gives an interval. Never who is
+    // late: the ABS's own API carries SITC 553 to Aug 2026 (the fixture), but the ABS does not release 553.20 by country itself,
+    // and the dataset's maintainer is the ABS.
     expect(au.subLine).toBe(
-      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is Apr 2026.",
+      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures; the block's newest month is Apr 2026.",
     );
-    expect(au.subLine).not.toMatch(/republish|months after|late/);
+    expect(au.subLine).not.toMatch(/republish|months after|late|irregular|no fixed time|replaced/i);
     const abs = parseAbsMerchImp(readImportFixture(ABS_MERCH_IMP_FIXTURE));
     expect(abs.ok && [...abs.total.keys()].sort().pop()).toBe("2026-08");
     const cut = buildImportPayload({ rows: nfdhFixtureRows().filter((r) => r.period <= "2025-12"), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-19T00:00:00Z"), source: "fixture", provisioned: false });
