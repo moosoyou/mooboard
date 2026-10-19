@@ -24,7 +24,7 @@ import {
   type ReferenceAction,
   type ReferenceState,
 } from "../reference";
-import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES, US_RELATED_PARTY, relatedPartySentence } from "../aboutData";
+import { ABOUT_THE_DATA, HISTORY_LINK_CLASSES, MARKET_WIDE_TURNOVER_RULE, SHELF_HISTORY_WINDOW_DAYS, SHELF_LANES, US_RELATED_PARTY, auWithheldSentence, relatedPartySentence } from "../aboutData";
 import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_SHELF_NODES, nodeShortLabel } from "../companyShelf";
 import { formatPctUnits } from "../tradeFormat";
@@ -39,9 +39,11 @@ import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
+import { addMonths, monthLabel } from "../tradePeriods";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { AU_THRESHOLD, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
-import { IMPORT_MARKETS, buildImportPayload, buildMarketView, marketDecl } from "../importShare";
+import { AU_THRESHOLD, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
+import { IMPORT_MARKETS, buildImportPayload, buildMarketView, firstWholeYear, marketDecl, type ImportObs, type ImportQtrObs } from "../importShare";
+import { gainedOnYearBefore } from "../importChart";
 import { AMAZON_ROW_LABEL } from "../importShelf";
 import { censusFixtureRows, censusHs10FixtureName, estatFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import { SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "../overview";
@@ -579,7 +581,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries; Australia from Nov 2005, the first full month after the threshold under which imports are left out rose to A$1,000, its 12-month windows from Jul 2020, where its months start)",
+      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries; Australia from Nov 2005, when its threshold for sea and air cargo, under which imports are left out, rose to A$1,000, as postal items' already was, its 12-month windows from Jul 2020, where its months start)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -766,21 +768,69 @@ describe("About the data", () => {
     expect(imports.limits).toContain(
       "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
     );
-    // Its like-for-like start: the first month after the threshold rose to A$1,000 (ABS 5439.0, Jun 2015 Quality Declaration).
+    // Its like-for-like start: the month the ABS dates the threshold's rise to A$1,000 for sea and air cargo (5368.0 Aug 2013
+    // Technical Note ¶3; 5489.0 Appendix 2). The threshold's history as the ABS documents it, and no share of value: the 2015
+    // Quality Declaration's "less than 1%" disagrees with the ABS's own A$7.6bn low-value adjustment of 2012-13.
     expect(IMPORT_FIRST_MONTH.AU).toBe("2005-11");
     expect(imports.limits[imports.limits.indexOf(AU_THRESHOLD) - 1]).toMatch(/^US trade statistics did not include duty-free parcels/);
     expect(AU_THRESHOLD).toBe(
-      "Australia leaves out imports valued at A$1,000 or less (A$250 or less until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.",
+      "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total. Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.",
     );
     expect(panel).toContain(`{AU_THRESHOLD.replace(/'/g, "’")}`);
+    // The month the threshold changed is the block's like-for-like start, one constant; and no size of what is left out is claimed.
+    expect(AU_THRESHOLD).toContain(`Before ${monthLabel(IMPORT_FIRST_MONTH.AU)} the threshold was A$250 for sea and air cargo and A$1,000 for postal items.`);
+    expect([read("components/kbeauty/ImportSharePanel.tsx"), read("lib/kbeauty/importRules.ts").split("export const AU_THRESHOLD")[1], ...imports.limits].join(" ")).not.toMatch(/(under|less than) 1% of|A\$250 or less until/);
     // Its months and quarters: the cadence from the data, never a month written by hand; the quarters for calendar years only.
     expect(imports.cadence).toContain("the block's window ends with the newest month the file holds");
     expect(imports.cadence).toContain("(Australia's file at 21:30 KST, downloaded only when it has changed)");
     // (The US's value-per-kg sentence names its own months, Apr 2026 among them: it is the US's, read from the Census Bureau.)
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ").replace(US_UNIT_VALUE_SHIFT, "")).not.toMatch(/Apr 2026|7 Jul 2026/);
+    // Its history, as the fold has it. The line once said no change in share reached before Jul 2020, while the chart's
+    // readout gave one for every year from 2007 (r3): only the 12-month windows, and the headline's change, wait for the months.
     expect(imports.leavesOut).toContain(
-      "Australia before Jul 2020: its history is by calendar quarter, so it gives calendar years only — no 12-month window, and no change in share, reaches before its months start; 2005, a half year, is not drawn.",
+      "Australia before Jul 2020: its history is by calendar quarter, so it gives calendar years only, from 2006 (2005, a half year, is not drawn). Its 12-month windows, and so the change in share beside its headline figure, start with its months in Jul 2020; its calendar years, with each one's change on the year before in the chart's readout, and its long-run share and the shares that fell over it, run from 2006.",
     );
+    expect(firstWholeYear(marketDecl("AU"), 0)).toBe(2006);
+    {
+      // A bank shaped as the stored one: quarters from the Sep quarter 2005 to the Jun quarter 2020 (kb_import_qtr), months
+      // from Jul 2020 to Apr 2026 (kb_import_obs) — Korea's share rising, the US's and France's not.
+      const AU = marketDecl("AU");
+      const quarters: ImportQtrObs[] = [];
+      for (let y = 2005; y <= 2020; y++)
+        for (let q = 1; q <= 4; q++) {
+          if ((y === 2005 && q < 3) || (y === 2020 && q > 2)) continue;
+          const i = (y - 2005) * 4 + q;
+          for (const [partner, value] of [["RKOR", 1 + i / 10], ["USA", 20], ["FRAN", 10 + (i % 3)]] as const) quarters.push({ reporter: "AU", partner, quarter: `${y}-Q${q}`, value });
+        }
+      const months: ImportObs[] = [];
+      for (let p = "2020-07", i = 0; p <= "2026-04"; p = addMonths(p, 1), i++)
+        for (const [partner, value] of [["RKOR", 3 + i / 20], ["USA", 7], ["FRAN", 4]] as const) months.push({ reporter: "AU", partner, period: p, value });
+      const v = buildMarketView(AU, months, quarters)!;
+      const drawn = v.years.map((y) => Number(y.label));
+      expect(drawn[0]).toBe(2006);
+      expect(drawn).toEqual([...Array.from({ length: 11 }, (_, k) => 2006 + k), ...Array.from({ length: 8 }, (_, k) => 2018 + k)]);
+      // Each drawn year's change on the year before, from 2007 — but for 2018, whose year before is not drawn.
+      const gained = v.years.map((y) => [y.label, gainedOnYearBefore(v, y) !== null]);
+      expect(gained.filter(([, g]) => g).map(([l]) => l)).toEqual(drawn.filter((y) => y > 2006 && y !== 2018).map(String));
+      expect(v.text.longRun).toMatch(/^2006: .* → 2025: /);
+      expect(v.fell?.find((f) => f.span === "long")?.from).toBe("2006");
+      // The headline's change: the 12 months to Apr 2026 on those to Apr 2025; with the months cut to Jun 2021, the first
+      // window (Jul 2020 – Jun 2021) has no window a year before it, and no quarter stands in for one.
+      expect(v.prior?.label).toBe("12 months to Apr 2025");
+      const first = buildMarketView(AU, months.filter((r) => r.period <= "2021-06"), quarters)!;
+      expect([first.latest.label, first.prior, first.text.change]).toEqual(["12 months to Jun 2021", null, null]);
+    }
+    // 2017: one month published with an HS 3304 item withheld, so one quarter and one year left out — the line from the constant.
+    expect(IMPORT_WITHHELD_MONTHS).toEqual({ AU: ["2017-05"] });
+    expect(AU_WITHHELD_ITEM).toBe("3304990023");
+    expect(auWithheldSentence()).toBe(
+      "Australia's 2017: for May 2017 the ABS withheld one of HS 3304's items (HTISC 3304990023: beauty, skin-care and sun preparations other than lip, eye, nail and powder ones) from SITC 553.20 for every country, under its confidentiality rules, so its April–June quarter, and the year, are incomplete: 2017 is not drawn, and no change in share is shown to or from it.",
+    );
+    expect(imports.leavesOut).toContain(auWithheldSentence());
+    expect(imports.leavesOut.indexOf(auWithheldSentence()!)).toBe(imports.leavesOut.findIndex((l) => l.startsWith("Australia before Jul 2020")) + 1);
+    // Named once: no other Reference line, the Method or the view names the year.
+    expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut.filter((l) => l !== auWithheldSentence())].join(" ")).not.toMatch(/2017/);
+    expect(read("components/kbeauty/ImportSharePanel.tsx")).not.toMatch(/2017/);
     // Weight: incomplete, not unpublished — the files have a weight column; and no Amazon store read for Australia.
     expect(imports.leavesOut).toContain(
       "Value and weight for Australia: its files carry a weight, but an incomplete one — many rows with a value weigh nothing and most give no quantity — so none is read, and its block has no such row.",

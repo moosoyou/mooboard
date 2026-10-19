@@ -97,8 +97,9 @@ import type { Period } from "./tradePeriods";
  * month in Jan–Apr 2025, $2.6–3.4bn from Jul 2025, the rise before 29 Aug
  * mostly China's.
  *
- * Australia from Nov 2005, the first full month after the Customs threshold
- * under which imports are left out of the ABS's statistics rose from A$250 to A$1,000
+ * Australia from Nov 2005, the month the ABS dates the rise of the Customs
+ * threshold under which imports are left out of its statistics, for sea and
+ * air cargo, from A$250 to A$1,000 — postal items' was A$1,000 already
  * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
  * starts with the Sep quarter 2005, a quarter before — with no break declared
  * since: both files code goods in SITC, and subgroup 553.20 is HS 3304 by
@@ -120,16 +121,28 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
 
 /**
  * Australia's threshold, in the Method's Threshold line and the Reference's
- * limits: imports valued at A$1,000 or less need no full import declaration (they
- * clear on a self-assessed clearance), and all such imports are left out of the
- * ABS's merchandise trade statistics — many shipments, under 1% of import
- * value; the threshold, Customs' and followed by the ABS, was
- * A$250 until Oct 2005 (ABS, 5439.0 International Merchandise Imports, Jun 2015
- * Quality Declaration, read 2026-10-19 — the latest such statement found; it
- * names Customs and Border Protection, the agency of the day).
+ * limits, as the ABS documents it:
+ *  · now: "goods with a value exceeding $1,000 require a full import
+ *    declaration" (5489.0 Concepts, Sources and Methods, released 2 Apr 2026,
+ *    ¶2.7); below it, air and sea cargo clears on a self-assessed clearance
+ *    and postal items on none, and neither is in the merchandise trade
+ *    statistics — e-commerce and postal or courier goods count only above it
+ *    (¶2.24, ¶2.34);
+ *  · before: "Prior to November 2005 the LVT was set at $250 for sea and air
+ *    cargo and $1,000 for postal items. In November 2005 the LVT for sea and
+ *    air cargo was raised to $1,000" (5368.0 Aug 2013, Technical Note, Low
+ *    Value Threshold, ¶3, read 2026-10-19); 5489.0's Appendix 2 dates the same
+ *    change November 2005.
+ * No size is stated. The 5439.0 Jun 2015 Quality Declaration put the records
+ * left out at under 1% of import value, but the ABS's own low-value adjustment
+ * to balance-of-payments goods debits was A$7,609m in 2012–13 (the same
+ * Technical Note, ¶10: about 3% of goods imports, 88–95% of it consumption
+ * goods) — the two do not agree, and the channel left out is the one
+ * cosmetics parcels travel by, so the line names that channel instead, in the
+ * Japan line's words.
  */
 export const AU_THRESHOLD =
-  "Australia leaves out imports valued at A$1,000 or less (A$250 or less until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.";
+  "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total. Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.";
 
 /**
  * The shift in US value per kg from Aug 2025, Korea's and the other origins'
@@ -143,6 +156,34 @@ export const US_UNIT_VALUE_SHIFT =
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
+
+/**
+ * Months an importer published with part of HS 3304 withheld for every
+ * origin: the month, and any quarter, calendar year or 12-month window that
+ * holds it, is incomplete, so the fold leaves it out (importShare.monthsOf,
+ * quartersOf) — never drawn short, never a change to or from it. The
+ * Reference says so once (aboutData, pinned in reference.test.ts).
+ *
+ * Australia, May 2017. The ABS's list of import items under confidentiality
+ * restrictions (5368.0, Table 92, "Historical Imports Restrictions", Aug 2026
+ * release) holds one HS 3304 item: HTISC 3304990023 — SITC Rev 4 55320, the
+ * line for beauty and skin-care preparations other than lip, eye, nail and
+ * powder ones — "No Commodity Details", in effect from 1 May 2017 and ceased
+ * 1 May 2017: its May 2017 imports left 553.20 for every country. The
+ * quarterly file shows the hole: 553.20's Apr–Jun 2017 quarter is A$183.6mn
+ * FOB, against A$242.5mn and A$278.1mn in the quarters either side and
+ * A$214.5mn and A$270.4mn a year before and after (file of 24 Nov 2022) —
+ * the only such dip in 2015–2019. The concordance check of 16 Oct 2026 put
+ * the missing value at about A$54mn (some 5% of 2017, 22% of that quarter;
+ * Korea's part about A$2.35mn); no size is printed. Australia's months start
+ * in Jul 2020, so it is reached through its quarter: 2017 Q2, and with it
+ * calendar 2017, is not drawn; 2016 and 2018 are, with no change in share
+ * between them.
+ */
+export const IMPORT_WITHHELD_MONTHS: Readonly<Partial<Record<ImportReporter, readonly Period[]>>> = { AU: ["2017-05"] };
+
+/** The HS 3304 item behind each withheld month (IMPORT_WITHHELD_MONTHS), for the Reference's line. */
+export const AU_WITHHELD_ITEM = "3304990023";
 
 /**
  * The notice the Census Bureau's API terms require, word for word, wherever

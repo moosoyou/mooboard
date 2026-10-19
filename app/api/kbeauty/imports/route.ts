@@ -3,6 +3,7 @@ import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "@/lib/kbeaut
 import { censusFixtureRows, importFixtureRows, importsFixtureEnabled, importsUsFixtureEnabled, nfdhFixtureQuarters } from "@/lib/kbeauty/fixtures/importFixture";
 import { buildImportPayload, type ImportObs, type ImportPayload, type ImportQtrObs } from "@/lib/kbeauty/importShare";
 import { importStoreNotProvisioned, readAllImportObs, readImportQtrs } from "@/lib/kbeauty/importStore.supabase";
+import { toWire } from "@/lib/kbeauty/importWire";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export type { ImportPayload };
 
 /**
  * Korea's share of Japan's, the EU-27's, the US's and Australia's own HS 3304 imports
- * (Australia's: SITC 553.20, its heading), folded
+ * (Australia's: SITC 553.20, which the UN's HS–SITC correspondence maps to HS 3304), folded
  * server-side (lib/kbeauty/importShare.ts) into the view's payload: per
  * market, the latest full 12 months, the same window a year earlier when like
  * for like, the calendar years, the ranks and every sentence the view prints.
@@ -42,12 +43,17 @@ export type { ImportPayload };
  *    out (logged, briefly cached) — Japan, the EU-27 and the US are still
  *    served;
  *  · otherwise 200 with every market that has a full 12-month window.
+ *
+ * Every answer goes out through importWire.toWire: Japan, the EU-27 and the US
+ * in `markets`, Australia in `addedMarkets`, so page code that predates
+ * Australia — an open tab, or a rollback while the edge holds this answer —
+ * never meets a block it would throw on (useImports joins them back).
  */
 export async function GET() {
   const now = new Date();
   if (importsFixtureEnabled()) {
     const payload = buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now, source: "fixture", provisioned: false });
-    return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(toWire(payload), { headers: { "Cache-Control": "no-store" } });
   }
   let rows: ImportObs[];
   let quarters: ImportQtrObs[] = [];
@@ -76,12 +82,12 @@ export async function GET() {
   }
   if (importsUsFixtureEnabled() && !rows.some((r) => r.reporter === "US")) {
     const payload = buildImportPayload({ rows: [...rows, ...censusFixtureRows()], quarters, now, source: "banked", provisioned, usFixture: true });
-    return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(toWire(payload), { headers: { "Cache-Control": "no-store" } });
   }
   if (!provisioned) {
     const payload = buildImportPayload({ rows: [], now, source: "banked", provisioned: false });
-    return NextResponse.json(payload, { headers: { "Cache-Control": IMPORTS_EMPTY_CACHE_CONTROL } });
+    return NextResponse.json(toWire(payload), { headers: { "Cache-Control": IMPORTS_EMPTY_CACHE_CONTROL } });
   }
   const payload = buildImportPayload({ rows, quarters, now, source: "banked", provisioned: true });
-  return NextResponse.json(payload, { headers: { "Cache-Control": payload.markets.length && !auLeftOut ? IMPORTS_CACHE_CONTROL : IMPORTS_EMPTY_CACHE_CONTROL } });
+  return NextResponse.json(toWire(payload), { headers: { "Cache-Control": payload.markets.length && !auLeftOut ? IMPORTS_CACHE_CONTROL : IMPORTS_EMPTY_CACHE_CONTROL } });
 }

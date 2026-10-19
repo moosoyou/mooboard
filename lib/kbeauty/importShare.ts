@@ -1,5 +1,5 @@
 import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, NFDH_KOREA, censusKind, censusName, comextKind, comextName, mofName, nfdhKind, nfdhName } from "./importCodes";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, NFDH_ATTRIBUTION, fellReadsAs } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, fellReadsAs } from "./importRules";
 import type { ImportReporter, ImportSourceId, Quarter } from "./importSource";
 import { formatPct } from "./tradeFormat";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
@@ -48,7 +48,11 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * its three months all stored, or, where none of them is, the quarter
  * stored — so 2020 is its first half from the quarterly file and its second
  * from the monthly one. A quarter never stands in for a month: no 12-month
- * window, and so no change in share, reaches before the months start.
+ * window, and so no 12-month change in share, reaches before the months
+ * start; calendar years, and each one's change on the year before, run from
+ * 2006. A quarter holding a month published with part of HS 3304 withheld
+ * (importRules.IMPORT_WITHHELD_MONTHS: May 2017) is never read, so its year,
+ * 2017, is not drawn, and neither 2018's change nor any other reaches it.
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -322,13 +326,15 @@ interface MonthCell {
  */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
+  // A month published with part of HS 3304 withheld (importRules.IMPORT_WITHHELD_MONTHS) is never a month of any window or year.
+  const withheld = new Set(IMPORT_WITHHELD_MONTHS[decl.reporter] ?? []);
   const cell = (p: Period) => {
     let c = out.get(p);
     if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map(), kg: decl.denominator === "sum" ? 0 : null, kgParts: 0, koreaKg: 0 }));
     return c;
   };
   for (const r of rows) {
-    if (r.reporter !== decl.reporter || !(r.value >= 0)) continue;
+    if (r.reporter !== decl.reporter || !(r.value >= 0) || withheld.has(r.period)) continue;
     const kind = decl.kind(r.partner);
     const c = cell(r.period);
     const kg = r.value > 0 ? (r.kg != null && r.kg >= 0 ? r.kg : null) : 0;
@@ -404,8 +410,10 @@ function sharesOver(decl: MarketDecl, months: Map<Period, MonthCell>, span: Peri
 function quartersOf(decl: MarketDecl, rows: readonly ImportQtrObs[]): Map<Quarter, ValueCell> {
   const out = new Map<Quarter, ValueCell>();
   if (decl.denominator !== "sum") return out;
+  // A quarter holding a withheld month (importRules.IMPORT_WITHHELD_MONTHS) is incomplete: never stored here, so its year is not drawn.
+  const withheld = new Set((IMPORT_WITHHELD_MONTHS[decl.reporter] ?? []).map((p) => `${periodYear(p)}-Q${Math.ceil(periodMonth(p) / 3)}`));
   for (const r of rows) {
-    if (r.reporter !== decl.reporter || !(r.value >= 0) || !/^\d{4}-Q[1-4]$/.test(r.quarter)) continue;
+    if (r.reporter !== decl.reporter || !(r.value >= 0) || !/^\d{4}-Q[1-4]$/.test(r.quarter) || withheld.has(r.quarter)) continue;
     const kind = decl.kind(r.partner);
     if (kind === "total") continue;
     let c = out.get(r.quarter);

@@ -1,4 +1,4 @@
-import { behindText, inText, listJoin, marketDecl, monthPos, ordinal, pctText, ppText, printedPct, printedPp, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
+import { IMPORT_MARKETS, behindText, inText, listJoin, monthPos, ordinal, pctText, ppText, printedPct, printedPp, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
 import { monthLabel, periodYear } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
@@ -246,9 +246,13 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
  * The chart's accessible name, with the importer's own words for its imports —
  * "Korea's share of Japan's make-up and skin-care imports by calendar year, …"
  * — and how to read it from the keyboard, as the board's other charts say.
+ * Never throws on a market this code does not declare (main's did, on
+ * Australia's block — importWire): its words are then the figure line's own,
+ * which the answer carries ("15.3% of Australia's … imports · 12 months to …").
  */
 export function chartLabel(view: ImportMarketView): string {
-  return `Korea's share ${marketDecl(view.reporter).figureOf} by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.`;
+  const figureOf = IMPORT_MARKETS.find((d) => d.reporter === view.reporter)?.figureOf ?? view.text.figure.slice(pctText(view.latest.korea).length + 1).split(" · ")[0];
+  return `Korea's share ${figureOf} by calendar year, and the latest 12 months. Use the arrow keys to read each year and window.`;
 }
 
 /**

@@ -129,7 +129,7 @@ describe("a file the parsers do not know is layout_changed, never a guess", () =
 
   it("refuses a changed header, a renamed heading, a moved Korea code, an aggregate, a value that is not a number, a gap and an empty read", () => {
     expect(reason([head.replace("valuefob", "value_fob"), ...rows])).toMatch(/unexpected monthly header/);
-    expect(reason([head, ...rows.map((l) => l.replace(NFDH_COMMODITY_TEXT, "Beauty preparations"))])).toMatch(/not HS 3304's heading/);
+    expect(reason([head, ...rows.map((l) => l.replace(NFDH_COMMODITY_TEXT, "Beauty preparations"))])).toMatch(/not the label this parser expects \(NFDH_COMMODITY_TEXT\)/);
     expect(reason([head, korea.replace("Korea, Republic of (South)", "Korea, Dem People's Rep")])).toMatch(/RKOR is "Korea, Dem People's Rep"/);
     expect(reason([head, korea.replace('"RKOR"', '"OECD"')])).toMatch(/not a single origin/);
     expect(reason([head, korea.replace('"RKOR"', '"#"')])).toMatch(/not a single origin/);
@@ -347,8 +347,10 @@ describe("runImportRefresh — Australia", () => {
     const store = memoryStore();
     const odd = makeZip([{ name: NFDH_MONTHLY_ENTRY, text: MONTHLY.replace("valuefob", "fob") }]);
     const s = await runImportRefresh({ ...quick, store, au: true, auQuarterly: true, zipHost: memoryZipHost({ ...HOST_FILES, [NFDH_MONTHLY_URL]: odd }) });
-    // One file changed and the other read: partial, as for a Japanese year (the cron, which reads the monthly file alone, goes red).
+    // One file changed and the other read: partial, as for a Japanese year (the cron, which reads the monthly file alone, goes red)
+    // — and the backfill, which reads both, exits 1: no Australian month is stored, so the board has no block.
     expect(s.sources[0].status).toBe("partial");
+    expect(importBackfillFailed(s, { dry: false })).toBe(true);
     expect(s.sources[0].note).toMatch(/^monthly \(nfdh:imports\.csv@[^)]+\): unexpected monthly header/);
     const alone = await runImportRefresh({ ...quick, store: memoryStore(), au: true, zipHost: memoryZipHost({ [NFDH_MONTHLY_URL]: odd }) });
     expect(alone.sources[0].status).toBe("layout_changed");
@@ -364,6 +366,68 @@ describe("runImportRefresh — Australia", () => {
     const e = await runImportRefresh({ ...quick, store: memoryStore(), au: true, zipHost: down });
     expect(e.sources[0]).toMatchObject({ status: "error" });
     expect(e.sources[0].note).toBe("monthly: not read (fetch failed (ECONNRESET))");
+  });
+
+  it("the backfill exits 1 whenever the quarterly file fails after the months are banked — for any reason — and only then", async () => {
+    const quarterlyFails: [string, (h: ZipHost) => ZipHost][] = [
+      // The ~420 MB stream cut short (a reset, the timeout): its body throws mid-read.
+      [
+        "a stream that dies",
+        (h) => ({
+          ...h,
+          stream: async (url, a, b) => {
+            const r = await h.stream(url, a, b);
+            if (url !== NFDH_QUARTERLY_URL || !r.body) return r;
+            const body = r.body;
+            return {
+              ...r,
+              body: (async function* () {
+                let n = 0;
+                for await (const c of body) {
+                  if (++n > 1) throw new TypeError("fetch failed", { cause: Object.assign(new Error("ECONNRESET"), { code: "ECONNRESET" }) });
+                  yield c;
+                }
+                throw new TypeError("terminated");
+              })(),
+            };
+          },
+        }),
+      ],
+      // No answer at all for its directory.
+      ["no answer", (h) => ({ ...h, size: async (url) => (url === NFDH_QUARTERLY_URL ? Promise.reject(new TypeError("fetch failed")) : h.size(url)) })],
+      // A throttle on it.
+      ["a throttle", (h) => ({ ...h, size: async (url) => (url === NFDH_QUARTERLY_URL ? { status: 429, size: null } : h.size(url)) })],
+      // A server error on it.
+      ["a 503", (h) => ({ ...h, size: async (url) => (url === NFDH_QUARTERLY_URL ? { status: 503, size: null } : h.size(url)) })],
+    ];
+    for (const [why, wrap] of quarterlyFails) {
+      const store = memoryStore();
+      const s = await runImportRefresh({ ...quick, store, au: true, auQuarterly: true, zipHost: wrap(memoryZipHost(HOST_FILES)) });
+      expect(store.obs.size, why).toBeGreaterThan(0);
+      expect(store.qtr.size, why).toBe(0);
+      expect(s.sources[0].status, why).not.toBe("ok");
+      expect(importBackfillFailed(s, { dry: false }), why).toBe(true);
+      expect(importBackfillFailed(s, { dry: true }), why).toBe(true);
+    }
+    // Its layout changed: the months stored, the quarters not.
+    const oddQ = makeZip([{ name: NFDH_QUARTERLY_ENTRY, text: QUARTERLY.replace("valuefob", "fob") }]);
+    const layoutStore = memoryStore();
+    const l = await runImportRefresh({ ...quick, store: layoutStore, au: true, auQuarterly: true, zipHost: memoryZipHost({ ...HOST_FILES, [NFDH_QUARTERLY_URL]: oddQ }) });
+    expect([layoutStore.obs.size > 0, layoutStore.qtr.size, l.sources[0].status]).toEqual([true, 0, "partial"]);
+    expect(importBackfillFailed(l, { dry: false })).toBe(true);
+    // The call cap reached before it.
+    const capStore = memoryStore();
+    const capped = await runImportRefresh({ ...quick, store: capStore, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES), maxCalls: 3 });
+    expect([capStore.obs.size > 0, capStore.qtr.size, capped.sources[0].status]).toEqual([true, 0, "partial"]);
+    expect(importBackfillFailed(capped, { dry: false })).toBe(true);
+    // Both read, or both already banked: success.
+    const whole = memoryStore();
+    const ok = await runImportRefresh({ ...quick, store: whole, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES) });
+    expect(ok.sources[0].status).toBe("ok");
+    expect(importBackfillFailed(ok, { dry: false })).toBe(false);
+    const again = await runImportRefresh({ ...quick, store: whole, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES) });
+    expect(again.sources[0].status).toBe("up_to_date");
+    expect(importBackfillFailed(again, { dry: false })).toBe(false);
   });
 
   it("before scripts/kbeauty-imports-koreas-share.sql: the store's refusal is not_configured, and no run row is written", async () => {

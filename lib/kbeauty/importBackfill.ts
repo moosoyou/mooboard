@@ -96,11 +96,22 @@ export function overlayQtrRows(banked: ImportQtrObs[], planned: ImportQtrRow[]):
  * a key the US is only skipped, with no call (the script says so before the
  * run, and `--only us` without one exits 1 before it), so a run that banks
  * Japan and the EU-27 succeeds. A dry run never fails on set-up.
+ *
+ * AUSTRALIA IS BOTH FILES OR A FAILURE. The backfill reads both of its files,
+ * and its block needs both — the read route leaves Australia out whenever its
+ * months have no quarters beside them — so any end but a whole read (`ok`) or
+ * nothing new (`up_to_date`) exits 1: one file read and the other not, for any
+ * reason — no answer, a stream cut short, a layout change, a throttle, the
+ * call cap (`partial`, `throttled`, …) — included, in a dry run too.
  */
 export function importBackfillFailed(summary: ImportRefreshSummary, o: { dry: boolean; censusKey?: string }): boolean {
   // The US is not_configured without a key too (not a failure); Australia only when the store refuses it.
   const usRefusedByStore = (s: ImportRefreshSummary["sources"][number]) => s.status === "not_configured" && !o.dry && (s.source === "nfdh" || Boolean(o.censusKey));
-  return Boolean(summary.storeError) || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || usRefusedByStore(s));
+  const auIncomplete = (s: ImportRefreshSummary["sources"][number]) => s.source === "nfdh" && s.status !== "ok" && s.status !== "up_to_date" && s.status !== "not_configured";
+  return (
+    Boolean(summary.storeError) ||
+    summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || usRefusedByStore(s) || auIncomplete(s))
+  );
 }
 
 export async function runImportBackfill(o: {

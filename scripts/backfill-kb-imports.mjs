@@ -43,6 +43,10 @@
  * Re-running it downloads nothing while both entries are the ones stored
  * (each named by its date and CRC-32 in the run row); --force re-reads them.
  * The cron reads the monthly file only (?source=nfdh); the quarterly is frozen.
+ * It exits 1 unless both files end read or already stored: one file banked
+ * and the other not, for any reason (no answer, a stream cut short, a layout
+ * change, a throttle, the call cap), is a failure, since the board shows no
+ * Australian block while its months have no quarters (importBackfillFailed).
  *
  * WEIGHT, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it adds
  * kb_import_obs.kg). Before it every run reads and writes values only, as

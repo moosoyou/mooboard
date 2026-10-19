@@ -6,6 +6,7 @@ import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePoli
 import { COMEXT_FIXTURE, censusFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import type { ImportObsRow, ImportRunRow } from "../importRefresh";
 import { IMPORT_FIXTURE_BANNER, IMPORT_US_FIXTURE_BANNER } from "../importShare";
+import { fromWire } from "../importWire";
 
 /**
  * The import-share routes: the read route (/api/kbeauty/imports) and the cron
@@ -58,9 +59,13 @@ describe("read route", () => {
     expect(body.source).toBe("banked");
     expect(body.provisioned).toBe(true);
     expect(body.banner).toBeUndefined();
-    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
+    // On the wire (importWire): Japan, the EU-27 and the US in `markets`, the field main's page code since step 1 maps through its
+    // own list of markets; Australia apart, in `addedMarkets`, which that code never reads. The page joins them back in order.
+    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(body.addedMarkets.map((m: { reporter: string }) => m.reporter)).toEqual(["AU"]);
+    expect(fromWire(body).markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
     // Australia's stored quarters reach its calendar years (2019, from the quarterly fixture), never a window.
-    const au = body.markets[3] as { years: { label: string }[]; prior: { label: string } };
+    const au = body.addedMarkets[0] as { years: { label: string }[]; prior: { label: string } };
     expect(au.years.map((y) => y.label)).toEqual(["2019", "2024", "2025"]);
     expect(au.prior.label).toBe("12 months to Apr 2025");
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
@@ -71,6 +76,7 @@ describe("read route", () => {
     const bareRes = await read();
     const bare = await bareRes.json();
     expect(bare.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(bare.addedMarkets).toBeUndefined();
     expect(bareRes.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
     expect(err).toHaveBeenCalled();
     // With no Australian month stored, an empty or failed quarters read changes nothing: the other blocks, cached as ever.
@@ -93,7 +99,7 @@ describe("read route", () => {
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
     const body = await res.json();
     expect(body.provisioned).toBe(true);
-    expect(body.markets.map((m: { reporter: string; weight: unknown }) => [m.reporter, m.weight])).toEqual([
+    expect(fromWire(body).markets.map((m) => [m.reporter, m.weight])).toEqual([
       ["JP", null],
       ["EU27", null],
       ["US", null],
@@ -105,7 +111,7 @@ describe("read route", () => {
     expect(body.markets[2].notice).toMatch(/; shares computed by Mooboard\. /);
     expect(withKg.markets[2].notice).toMatch(/; shares and growth rates computed by Mooboard\. /);
     // Every block but Australia's, whose weight is never read.
-    expect(withKg.markets.map((m: { reporter: string; weight: unknown }) => [m.reporter, Boolean(m.weight)])).toEqual([
+    expect(fromWire(withKg).markets.map((m) => [m.reporter, Boolean(m.weight)])).toEqual([
       ["JP", true],
       ["EU27", true],
       ["US", true],

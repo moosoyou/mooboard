@@ -23,7 +23,8 @@ import type { Period } from "./tradePeriods";
  *                  the US's countries of origin and total since 2010 (about
  *                  14,300), and Australia's origins since Jul 2020
  *                  (about 3,800), HS 3304 only (Australia's: SITC 553.20,
- *                  its heading — importSource.NFDH_COMMODITY).
+ *                  which the UN's HS–SITC correspondence maps to HS 3304 —
+ *                  importSource.NFDH_COMMODITY).
  *  kb_import_qtr   Australia's quarterly history, Jul 2005 – Jun 2020, per
  *                  origin and calendar quarter (about 3,600 rows) — a table
  *                  of its own, so no monthly reader can take a quarter for a

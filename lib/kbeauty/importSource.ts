@@ -930,7 +930,7 @@ function nfdhParser<R>(
       rows++;
       const period = kind === "monthly" ? nfdhMonth(r[iPeriod]) : nfdhQuarter(r[iPeriod]);
       if (!period) return fail(`${kind} period "${r[iPeriod]}" is not one this parser knows`);
-      if (kind === "monthly" && r[iText] !== NFDH_COMMODITY_TEXT) return fail(`${NFDH_COMMODITY} is described as "${r[iText].slice(0, 160)}", not HS 3304's heading`);
+      if (kind === "monthly" && r[iText] !== NFDH_COMMODITY_TEXT) return fail(`${NFDH_COMMODITY} is described as "${r[iText].slice(0, 160)}", not the label this parser expects (NFDH_COMMODITY_TEXT)`);
       const code = r[iCountry];
       if (!/^[A-Z]{2,5}$/.test(code) || nfdhKind(code) === "aggregate") return fail(`country code "${code}" (${period}) is not a single origin`);
       if (kind === "monthly" && code === NFDH_KOREA && r[iName] !== NFDH_KOREA_NAME) return fail(`code ${NFDH_KOREA} is "${r[iName]}", not ${NFDH_KOREA_NAME}`);
