@@ -1,6 +1,7 @@
 import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextKind, comextName, mofName } from "./importCodes";
 import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, fellReadsAs } from "./importRules";
 import type { ImportReporter, ImportSourceId } from "./importSource";
+import { formatPct } from "./tradeFormat";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
 
 /**
@@ -30,7 +31,8 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    printed tie reads "joint", not a rank the figures cannot show; the
  *    origins printed above Korea are named with its rank (`Rank.ahead`), since
  *    the chart draws only two other origins and they need not be those;
- *  · shares only: no value is printed, so no currency is converted;
+ *  · shares, points and growth rates only: no value or value-per-kg level is
+ *    printed, so no currency is converted;
  *  · a month counts only when it is whole: for the EU-27, its stored origins
  *    and special codes must add up to its stored EXT_EU27_2020, and for the
  *    US its stored countries to its stored total — the parser's check at
@@ -53,6 +55,22 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    Up to FELL_MAX, more only where a printed tie falls at the cut, and only
  *    falls of FELL_MIN_PP or more. Points are the difference of the printed
  *    shares, as Korea's change is.
+ *
+ * VALUE AND WEIGHT (`weight`, row C), ON ROW A'S TWO WINDOWS: imports from
+ * Korea in the latest 12 months against the same months a year earlier — the
+ * growth of their value, of their weight (kg), and of their value per kg; the
+ * same value-per-kg growth for all other origins combined (the denominator
+ * less Korea, never one named origin); and Korea's share by weight beside its
+ * share by value. One importer's own value and kilograms, so still nothing
+ * from Korea's side and no currency converted — each value growth rate names
+ * the importer's currency it is of (`MarketDecl.currency`) — and NO LEVEL: no yen, euros
+ * or dollars per kg is printed, which would invite comparisons across origins
+ * or markets that are comparisons of different products. Value per kg is a
+ * unit value, never called a price. LEFT OUT unless row A's change is shown
+ * (the same like-for-like gate) and every one of the 24 months has a weight
+ * for Korea and for the denominator — so a US window reaches back no further
+ * than Jan 2020 (importRules.US_KG_FROM), and a bank stored before the kg
+ * column, or before its weights were read, simply has no row C.
  */
 
 /** One banked origin-month, in the importer's currency. */
@@ -61,6 +79,8 @@ export interface ImportObs {
   partner: string;
   period: Period;
   value: number;
+  /** Its weight in kilograms: null where none is published; absent where the store holds none (before its kg column, or before the weights were read). Either way, no weight. */
+  kg?: number | null;
 }
 
 export { IMPORT_BREAKS };
@@ -93,12 +113,28 @@ export interface MarketDecl {
   otherImports: string;
   /** Row B's label: "Shares that fell most" — "Non-EU shares that fell most" for the EU-27, whose members are not in its count. */
   fellLabel: string;
+  /** Row C: what Korea's share by weight is of ("imports"; the EU-27's "imports from outside the EU"), and the others its value per kg is set beside ("all other origins"). */
+  weightOf: string;
+  otherOrigins: string;
+  /** Row C: the importer's own currency, which its value and value-per-kg growth rates are of — named in the row, never converted ("yen", "euros", "dollars"). */
+  currency: string;
   /**
    * The block's source line, where the source's terms ask for one to be shown
-   * with its figures (the US: the Census Bureau's required notice). Absent for
+   * with its figures (the US: the Census Bureau's required notice) — given
+   * whether the block has row C, so it names what Mooboard computed. Absent for
    * Japan and the EU-27, whose blocks carry none.
    */
-  notice?: string;
+  notice?: (growthRates: boolean) => string;
+}
+
+/**
+ * The US block's source line: the Census Bureau's figures, unaltered — CIF
+ * value, and where the block has row C its kilograms too (GEN_QY1_MO) — then
+ * what Mooboard computed from them — shares, and growth rates with row C —
+ * then the notice the API's terms require, word for word.
+ */
+export function censusSourceLine(growthRates: boolean): string {
+  return `Source: US Census Bureau, general imports at CIF value${growthRates ? " and in kilograms" : ""}; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard. ${CENSUS_NOTICE}`;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [
@@ -117,6 +153,9 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
     fellLabel: "Shares that fell most",
+    weightOf: "imports",
+    otherOrigins: "all other origins",
+    currency: "yen",
   },
   {
     reporter: "EU27",
@@ -136,6 +175,9 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     rankScope: "of non-EU origins",
     otherImports: "imports from all other non-EU origins combined",
     fellLabel: "Non-EU shares that fell most",
+    weightOf: "imports from outside the EU",
+    otherOrigins: "all other non-EU origins",
+    currency: "euros",
   },
   {
     reporter: "US",
@@ -155,7 +197,10 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
     fellLabel: "Shares that fell most",
-    notice: `Source: US Census Bureau, general imports at CIF value; shares computed by Mooboard. ${CENSUS_NOTICE}`,
+    weightOf: "imports",
+    otherOrigins: "all other origins",
+    currency: "dollars",
+    notice: censusSourceLine,
   },
 ];
 
@@ -199,36 +244,61 @@ interface MonthCell {
   /** Every row but the aggregate: origins and special codes. */
   parts: number;
   byOrigin: Map<string, number>;
+  /** The denominator's weight in kg — null where it has none: a summed row without one, or an aggregate without one or whose parts' weights do not add up to it. */
+  kg: number | null;
+  /** The parts' weights, a row without one counting none — for the aggregate's check, as `parts` is for its value. */
+  kgParts: number;
+  /** Korea's weight: 0 with no row (no imports), null where its row has none. */
+  koreaKg: number | null;
 }
 
 /**
  * The banked months of one market: the denominator and each ORIGIN's value. A
  * month with no denominator is not published; nor is an EU month whose parts
  * do not add up to its aggregate (a month stored in part).
+ *
+ * And each month's weight, for row C only — it never decides whether a month
+ * counts: the denominator's kg (Japan: every row's, so one row without a
+ * weight leaves the month without one; the EU-27 and the US: the aggregate's,
+ * kept only when the parts' weights add up to it within the same tolerance as
+ * their values) and Korea's. A row restated to nothing (value 0) weighs
+ * nothing, whatever its kg. But Korea or the denominator weighing 0 kg against
+ * a value has NO weight (null): 0 kg is the US API's answer where it has no
+ * quantity (before Jan 2020), never a weight, whichever source stored it — so
+ * row C is left out rather than read on it. (Japan's few value-with-0-kg rows,
+ * below one kilogram after rounding, are other origins', and count as 0.)
  */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
   const cell = (p: Period) => {
     let c = out.get(p);
-    if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map() }));
+    if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map(), kg: decl.denominator === "sum" ? 0 : null, kgParts: 0, koreaKg: 0 }));
     return c;
   };
   for (const r of rows) {
     if (r.reporter !== decl.reporter || !(r.value >= 0)) continue;
     const kind = decl.kind(r.partner);
     const c = cell(r.period);
+    const kg = r.value > 0 ? (r.kg != null && r.kg >= 0 ? r.kg : null) : 0;
     if (decl.denominator === "sum") {
-      if (kind !== "total") c.total += r.value;
+      if (kind !== "total") {
+        c.total += r.value;
+        c.kg = c.kg === null || kg === null ? null : c.kg + kg;
+      }
     } else if (r.partner === decl.denominator.aggregate) {
       c.total = r.value;
+      c.kg = kg;
     } else {
       c.parts += r.value;
+      c.kgParts += kg ?? 0;
     }
     if (kind === "origin") c.byOrigin.set(r.partner, (c.byOrigin.get(r.partner) ?? 0) + r.value);
+    if (r.partner === decl.korea) c.koreaKg = r.value > 0 && kg === 0 ? null : kg;
   }
   const d = decl.denominator;
   for (const [p, c] of out) {
     if (!(c.total > 0) || (d !== "sum" && Math.abs(c.parts - c.total) > c.total * d.tolerance)) out.delete(p);
+    else if (c.kg === 0 || (d !== "sum" && c.kg !== null && Math.abs(c.kgParts - c.kg) > c.kg * d.tolerance)) c.kg = null;
   }
   return out;
 }
@@ -321,6 +391,11 @@ export interface ImportMarketView {
    * before Korea's share — without it, or the three texts below — and must leave the row out, not throw (importRows.blockRows).
    */
   fell?: FellSpan[];
+  /**
+   * Row C, value and weight; null when it is left out (row A's change not shown, or a month of either window without a weight for Korea or the denominator).
+   * OPTIONAL, as `fell`: an answer cached before it has no such field, and the page leaves the row out (importRows.blockRows).
+   */
+  weight?: WeightRow | null;
   /** The view's sentences, from templates. */
   text: {
     figure: string;
@@ -458,6 +533,105 @@ export function longRunText(from: ImportPoint, to: ImportPoint): string {
   return `${from.label}: ${pctText(from.korea)} (${rankShort(from.rank)}) → ${to.label}: ${pctText(to.korea)} (${rankShort(to.rank)}).`;
 }
 
+/**
+ * Row C: imports from Korea over row A's two windows — growth rates and
+ * shares only, never a value or a value-per-kg level.
+ */
+export interface WeightRow {
+  /** Row A's latest window, "12 months to Aug 2026", set against the same months a year earlier. */
+  span: string;
+  /** Korea's growth on a year earlier, as fractions (unrounded): its value, its weight, its value per kg. */
+  valueGrowth: number;
+  kgGrowth: number;
+  perKgGrowth: number;
+  /** The same value-per-kg growth for all other origins combined: the denominator less Korea. */
+  othersPerKgGrowth: number;
+  /** Korea's share by weight in the latest window (by value it is row A's figure). */
+  kgShare: number;
+  /** "Imports from Korea, 12 months to Aug 2026 against a year earlier: value in yen +9.2%, weight +15.1%, value per kg in yen −5.1% (all other origins −6.7%)." */
+  text: string;
+  /** "By weight, Korea is 42.8% of imports (44.6% by value)." */
+  shares: string;
+}
+
+/**
+ * Row C's first sentence: growth rates in the board's growth format (one
+ * decimal, signed, a true minus), the value and value-per-kg ones naming the
+ * importer's currency they are of — so Japan's yen growth is never read as
+ * the US-dollar growth of Korea Customs' exports on the same tab.
+ */
+export function weightText(w: Pick<WeightRow, "span" | "valueGrowth" | "kgGrowth" | "perKgGrowth" | "othersPerKgGrowth">, otherOrigins: string, currency: string): string {
+  return `Imports from Korea, ${w.span} against a year earlier: value in ${currency} ${formatPct(w.valueGrowth)}, weight ${formatPct(w.kgGrowth)}, value per kg in ${currency} ${formatPct(w.perKgGrowth)} (${otherOrigins} ${formatPct(w.othersPerKgGrowth)}).`;
+}
+
+/** Row C's second sentence: Korea's share by weight, then by value — the same printed precision as every share. */
+export function weightSharesText(kgShare: number, valueShare: number, of: string): string {
+  return `By weight, Korea is ${pctText(kgShare)} of ${of} (${pctText(valueShare)} by value).`;
+}
+
+/**
+ * Row C over the twelve months to `end` and the twelve a year earlier, or
+ * null: unless every one of the 24 months has a weight for Korea and for the
+ * denominator, and every quantity it divides by is positive.
+ */
+function weightRow(decl: MarketDecl, months: Map<Period, MonthCell>, end: Period, valueShare: number): WeightRow | null {
+  const over = (last: Period) => {
+    let kv = 0;
+    let kk = 0;
+    let tv = 0;
+    let tk = 0;
+    for (const p of windowMonths(last)) {
+      const c = months.get(p);
+      if (!c || c.kg === null || c.koreaKg === null) return null;
+      kv += c.byOrigin.get(decl.korea) ?? 0;
+      kk += c.koreaKg;
+      tv += c.total;
+      tk += c.kg;
+    }
+    return { kv, kk, ov: tv - kv, ok: tk - kk, tk };
+  };
+  const now = over(end);
+  const then = over(addMonths(end, -12));
+  if (!now || !then) return null;
+  if (![now.kv, now.kk, now.ov, now.ok, then.kv, then.kk, then.ov, then.ok].every((x) => x > 0)) return null;
+  const g = {
+    span: `12 months to ${monthLabel(end)}`,
+    valueGrowth: now.kv / then.kv - 1,
+    kgGrowth: now.kk / then.kk - 1,
+    perKgGrowth: now.kv / now.kk / (then.kv / then.kk) - 1,
+    othersPerKgGrowth: now.ov / now.ok / (then.ov / then.ok) - 1,
+  };
+  const kgShare = now.kk / now.tk;
+  return { ...g, kgShare, text: weightText(g, decl.otherOrigins, decl.currency), shares: weightSharesText(kgShare, valueShare, decl.weightOf) };
+}
+
+/**
+ * Korea's kilograms and the denominator's in each calendar year whose twelve
+ * months all have a weight — for the backfill's --verify print only, to check
+ * a re-read against the sources' own totals. Never in the payload: the view
+ * prints no weight, only its growth and shares.
+ */
+export function koreaKgYears(decl: MarketDecl, rows: ImportObs[]): { year: number; korea: number; total: number }[] {
+  const months = monthsOf(decl, rows);
+  const out: { year: number; korea: number; total: number }[] = [];
+  const years = [...new Set([...months.keys()].map(periodYear))].sort((a, b) => a - b);
+  for (const y of years) {
+    let korea = 0;
+    let total = 0;
+    let whole = true;
+    for (const p of windowMonths(makePeriod(y, 12))) {
+      const c = months.get(p);
+      if (!c || c.kg === null || c.koreaKg === null) whole = false;
+      else {
+        korea += c.koreaKg;
+        total += c.kg;
+      }
+    }
+    if (whole) out.push({ year: y, korea, total });
+  }
+  return out;
+}
+
 /** One origin whose printed share fell over a span. */
 export interface FellItem {
   code: string;
@@ -576,6 +750,8 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     const span = { span: "year", from: priorPt.label, to: latestPt.label } as const;
     if (items.length) fell.push({ ...span, items, text: fellText(fellHead(span), items) });
   }
+  // Row C on row A's two windows, only where its change is shown.
+  const weight = priorPt ? weightRow(decl, months, latestEnd, latestPt.korea) : null;
 
   const others = otherCodes.map((code) => ({ code, name: decl.name(code) }));
   const ch = priorPt ? changeText(latestPt, priorPt) : null;
@@ -600,13 +776,14 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
     reporter: decl.reporter,
     title: decl.title,
     subLine: decl.subLine,
-    ...(decl.notice ? { notice: decl.notice } : {}),
+    ...(decl.notice ? { notice: decl.notice(weight !== null) } : {}),
     latest: latestPt,
     prior: priorPt,
     change,
     others,
     years,
     fell,
+    weight,
     text: {
       figure: `${pctText(latestPt.korea)} ${decl.figureOf} · 12 months to ${monthLabel(latestEnd)}`,
       rank: rankText(latest.rank, decl.rankScope),
@@ -621,10 +798,10 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   };
 }
 
-export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 7 Oct 2026 (Japan, EU-27) and 12 Oct 2026 (US), not the stored figures";
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 6–7 Oct 2026 (Japan), 7 and 15 Oct 2026 (EU-27) and 12 and 16 Oct 2026 (US), not the stored figures";
 export const IMPORT_FIXTURE_NOTE = "Local development only: real e-Stat and Comext files and Census API answers under the test fixtures, read through the real parsers.";
 /** The US-only preview (importsUsFixtureEnabled): stored Japan and EU-27 blocks, the US block from the captured answers. */
-export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 Oct 2026, not stored figures";
+export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 and 16 Oct 2026, not stored figures";
 export const IMPORT_US_FIXTURE_NOTE = "Local preview only, until the US is stored: Japan and the EU-27 are the stored figures; the US block reads the captured answers through the real parser.";
 
 export function buildImportPayload(input: {

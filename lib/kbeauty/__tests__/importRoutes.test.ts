@@ -19,7 +19,7 @@ const store = vi.hoisted(() => ({
   supabaseImportStore: {} as Record<string, unknown>,
 }));
 vi.mock("@/lib/kbeauty/importStore.supabase", () => store);
-const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026], scheduledUsYears: () => [2026] }));
+const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026], scheduledUsYears: () => [2026], KG_CALL_BUDGET_MS: 190_000 }));
 vi.mock("@/lib/kbeauty/importRefresh", () => refresh);
 
 const ENV = { ...process.env };
@@ -57,6 +57,30 @@ describe("read route", () => {
     expect(body.banner).toBeUndefined();
     expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+  });
+
+  it("before scripts/kbeauty-imports-koreas-share.sql (a bank with no weight): 200, every block, cached as ever — and no Value and weight row", async () => {
+    const withKg = await (async () => {
+      store.readAllImportObs.mockResolvedValue(importFixtureRows());
+      return (await read()).json();
+    })();
+    store.readAllImportObs.mockResolvedValue(importFixtureRows().map(({ kg: _kg, ...r }) => r));
+    const res = await read();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    const body = await res.json();
+    expect(body.provisioned).toBe(true);
+    expect(body.markets.map((m: { reporter: string; weight: unknown }) => [m.reporter, m.weight])).toEqual([
+      ["JP", null],
+      ["EU27", null],
+      ["US", null],
+    ]);
+    // Every value figure, rank and sentence as with weight — but the US source line, which names growth rates only beside row C.
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" || k === "generatedAt" ? undefined : k === "notice" ? v.replace("CIF value and in kilograms; shares and growth rates computed", "CIF value; shares computed") : v)));
+    expect(strip(body)).toEqual(strip(withKg));
+    expect(body.markets[2].notice).toMatch(/; shares computed by Mooboard\. /);
+    expect(withKg.markets[2].notice).toMatch(/; shares and growth rates computed by Mooboard\. /);
+    expect(withKg.markets.every((m: { weight: unknown }) => m.weight)).toBe(true);
   });
 
   describe("the US preview (KB_IMPORTS_US_FIXTURE=1, never on Vercel)", () => {
@@ -162,6 +186,8 @@ describe("cron", () => {
     let res = await cron();
     expect(res.status).toBe(200);
     expect(refresh.runImportRefresh.mock.calls[0][0]).toMatchObject({ jpYears: [2026], eu: true, usYears: [2026], dry: false });
+    // No HS10 call once the run has used 190 s of its 300: a slow run still ends inside maxDuration, with time for its writes.
+    expect(refresh.runImportRefresh.mock.calls[0][0].kgBudgetMs).toBe(190_000);
     // No key in the environment: the refresh is told so, and leaves the US not_configured.
     expect(refresh.runImportRefresh.mock.calls[0][0].censusKey).toBeUndefined();
     process.env.CENSUS_API_KEY = "k3y";

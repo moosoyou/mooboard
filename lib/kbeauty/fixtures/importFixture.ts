@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { parseCensusJson, parseComextCsv, parseEstatCsv } from "../importSource";
+import { parseCensusHs10, parseCensusJson, parseComextCsv, parseEstatCsv, withCensusKg } from "../importSource";
 import type { ImportObs } from "../importShare";
 
 /**
@@ -30,7 +30,14 @@ import type { ImportObs } from "../importShare";
  *    whole: DS-045409, M.EU27_2020..3304.1.VALUE_IN_EUROS, startPeriod
  *    2021-01, format SDMX-CSV, read 2026-10-07 (LAST UPDATE 15/09/26
  *    11:00:00; 10,774 rows, 240 partner codes, Jan 2021-Jul 2026). sha256
- *    125b6fee…646733.
+ *    125b6fee…646733. The answer to the value-only call (comextUrl() without
+ *    weight), which the refresh makes until the store has its kg column.
+ *  · comext-ds045409-eu27-3304-qty.csv.gz — the same release with weight:
+ *    M.EU27_2020..3304.1.QUANTITY_IN_100KG+VALUE_IN_EUROS, startPeriod
+ *    2021-01, SDMX-CSV, read 2026-10-15 (LAST UPDATE 15/09/26 11:00:00;
+ *    21,548 rows: the 10,774 value rows above, line for line, and a quantity
+ *    row for each). comextUrl(…, { kg: true }) names the two indicators the
+ *    other way round; the answer is the same series. sha256 3ffd4039…0c7155.
  *  · estat-list-2026.articles.html / estat-list-2015.articles.html — the
  *    Section V-VII entries of e-Stat's file listing for 2026 (read 2026-10-07,
  *    no month parameter) and 2015 (2026-10-06), for the listing parser.
@@ -47,6 +54,17 @@ import type { ImportObs } from "../importShare";
  *      2018 5a962213…2907f379  2019 391693d1…ce15aa25  2020 25d8713b…fa178233  2021 9eab9af0…923e6501
  *      2022 cb4aa566…6d863506  2023 57d04a33…ce59ce00  2024 a7a4d251…cfbee59c  2025 1cf097a6…551d7111
  *      2026 5863922a…c790bd63
+ *  · census-hs10-YYYY.json.gz, 2024-2026 — the API's answer to
+ *    importSource.censusHs10Url(YYYY, key) — get=CTY_CODE,GEN_CIF_MO,
+ *    GEN_QY1_MO,UNIT_QY1,I_COMMODITY, I_COMMODITY=3304*, COMM_LVL=HS10,
+ *    SUMMARY_LVL=DET, key=REDACTED — whole, as served, read 2026-10-16
+ *    (I_COMMODITY echoed twice; every line KG; 2026: Jan-Aug). In every
+ *    country-month the HS10 CIF values add up to the HS4 answers above to the
+ *    dollar, and the countries' kilograms to the total's. Checked byte for
+ *    byte for the key, as above. 10,052 rows. sha256 of the answers:
+ *      2024 678c0a3b…5b412a7b  2025 eab2a781…fa0699a  2026 fdce9513…aa49a4e
+ *    The US years 2020-2023 have no HS10 answer here, so in the fixture they
+ *    have no weight (the bank, backfilled, has it from Jan 2020).
  *
  * Reuse: e-Stat under the Government of Japan Standard Terms of Use (2.0);
  * Eurostat © European Union, reuse authorised with acknowledgement; the
@@ -66,29 +84,43 @@ export function readImportFixture(name: string, root = process.cwd()): string {
 
 export const estatFixtureName = (year: number) => `estat-${year}-section6.trim.csv.gz`;
 export const COMEXT_FIXTURE = "comext-ds045409-eu27-3304.csv.gz";
+/** The two-indicator answer (value and weight) of the same release. */
+export const COMEXT_QTY_FIXTURE = "comext-ds045409-eu27-3304-qty.csv.gz";
 export const CENSUS_FIXTURE_YEARS = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026] as const;
 export const censusFixtureName = (year: number) => `census-${year}-3304.json.gz`;
+export const CENSUS_HS10_FIXTURE_YEARS = [2024, 2025, 2026] as const;
+export const censusHs10FixtureName = (year: number) => `census-hs10-${year}.json.gz`;
 
-/** The US answers through the REAL parser, as the bank would hold them. Throws if the parser refuses one. */
+/**
+ * The US answers through the REAL parsers, as the bank would hold them — each
+ * HS4 year with its weight from the HS10 answer where one is captured
+ * (importSource.withCensusKg's check included), else none. Throws if a parser
+ * refuses one, or a month fails the check.
+ */
 export function censusFixtureRows(root = process.cwd()): ImportObs[] {
   const rows: ImportObs[] = [];
   for (const y of CENSUS_FIXTURE_YEARS) {
     const parsed = parseCensusJson(readImportFixture(censusFixtureName(y), root), y);
     if (!parsed.ok) throw new Error(`census fixture ${y}: ${parsed.reason}`);
-    for (const c of parsed.cells) rows.push({ reporter: "US", ...c });
+    const hs10 = (CENSUS_HS10_FIXTURE_YEARS as readonly number[]).includes(y) ? parseCensusHs10(readImportFixture(censusHs10FixtureName(y), root), y) : null;
+    if (hs10 && !hs10.ok) throw new Error(`census HS10 fixture ${y}: ${hs10.reason}`);
+    const merged = withCensusKg(parsed.cells, parsed.published, hs10 ? hs10.weights : null);
+    const gaps = [...merged.unmatched, ...merged.unsummed, ...merged.missing, ...merged.zeroKg];
+    if (gaps.length) throw new Error(`census HS10 fixture ${y}: no weight for ${gaps.join(", ")}`);
+    for (const c of merged.cells) rows.push({ reporter: "US", ...c });
   }
   return rows;
 }
 
-/** Every fixture file through the REAL parsers, as the bank would hold it — Japan, the EU-27, then the US. Throws if a parser refuses one. */
+/** Every fixture file through the REAL parsers, with weight, as the bank would hold it — Japan, the EU-27, then the US. Throws if a parser refuses one. */
 export function importFixtureRows(root = process.cwd()): ImportObs[] {
   const rows: ImportObs[] = [];
   for (const y of IMPORT_FIXTURE_YEARS) {
-    const parsed = parseEstatCsv(readImportFixture(estatFixtureName(y), root), y);
+    const parsed = parseEstatCsv(readImportFixture(estatFixtureName(y), root), y, { kg: true });
     if (!parsed.ok) throw new Error(`estat fixture ${y}: ${parsed.reason}`);
     for (const c of parsed.cells) rows.push({ reporter: "JP", ...c });
   }
-  const eu = parseComextCsv(readImportFixture(COMEXT_FIXTURE, root));
+  const eu = parseComextCsv(readImportFixture(COMEXT_QTY_FIXTURE, root), { kg: true });
   if (!eu.ok) throw new Error(`comext fixture: ${eu.reason}`);
   for (const c of eu.cells) rows.push({ reporter: "EU27", ...c });
   rows.push(...censusFixtureRows(root));

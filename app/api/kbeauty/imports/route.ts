@@ -29,7 +29,10 @@ export type { ImportPayload };
  *    not run): a 200 with `provisioned: false` and no markets — the view says
  *    nothing is banked yet; it never falls back to the fixture (but for the US
  *    preview above);
- *  · a store failure: an UNCACHED 500;
+ *  · a store failure: an UNCACHED 500 — but never the kg column missing:
+ *    before scripts/kbeauty-imports-koreas-share.sql the store reads without
+ *    it (importStore.supabase.ts), and the blocks simply have no Value and
+ *    weight row;
  *  · otherwise 200 with every market that has a full 12-month window.
  */
 export async function GET() {
