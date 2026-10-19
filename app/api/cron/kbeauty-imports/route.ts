@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
  * Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~2 MB with weight; ~15 s) and two to four Census answers
  * (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. The worst case is
  * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout, or a US call after one, would add
- * 90 s more — so no US call, HS4 or HS10, starts once the run has used KG_CALL_BUDGET_MS (200 s): the last one started ends by
- * 290 s. A year whose HS4 call was made keeps its values, with its stored weight where a value is unchanged, and is read next run.
+ * 90 s more — so no US call, HS4 or HS10, starts once the run has used KG_CALL_BUDGET_MS (190 s): the last one started, its 2 s
+ * gap included, ends by about 282 s, leaving ~18 s for the year's writes. A year whose HS4 call was made keeps its values, with its stored weight where a value is unchanged, and is read next run.
  */
 export const maxDuration = 300;
 

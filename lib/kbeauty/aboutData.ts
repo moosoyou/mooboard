@@ -23,7 +23,7 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, US_KG_FROM, US_OTHER_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -567,8 +567,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // did not step at any of the dates, so the changes across them are
       // stated, and the dates named.
       // The step checked in value at every date and in weight at 2025's (no US weight before 2020) — never in value per kg,
-      // which for the other origins did shift from Aug 2025, so the line says so (figures: importRules.IMPORT_FIRST_MONTH).
-      "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. The value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025; what moved it is not known.",
+      // which for the other origins did shift from Aug 2025, so the line says so, in the view's words (figures: importRules.IMPORT_FIRST_MONTH).
+      `US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. ${US_OTHER_UNIT_VALUE_SHIFT}`,
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
       fellReadsAs("the other imports in that importer's total"),

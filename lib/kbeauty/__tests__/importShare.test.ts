@@ -187,7 +187,7 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
     ]);
     // Census figures, unaltered; the shares — and, with row C, its growth rates — are Mooboard's arithmetic on them: the line says which is which.
     expect(us.weight).not.toBeNull();
-    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value; shares and growth rates computed by Mooboard. ${CENSUS_NOTICE}`);
+    expect(us.notice).toBe(`Source: US Census Bureau, general imports at CIF value and in kilograms; shares and growth rates computed by Mooboard. ${CENSUS_NOTICE}`);
     // Without row C (before the kg column, or its weights), the line is step 1's, word for word.
     const unweighed = buildMarketView(marketDecl("US"), censusFixtureRows().map(({ kg: _kg, ...r }) => r))!;
     expect(unweighed.weight).toBeNull();
@@ -1171,7 +1171,7 @@ describe("Korea's share — row C, value and weight, from the captured files", (
     const bare = importFixtureRows().map(({ kg: _kg, ...r }) => r);
     const p = buildImportPayload({ rows: bare, now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
     expect(p.markets.map((m) => m.weight)).toEqual([null, null, null]);
-    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : k === "notice" ? v.replace("shares and growth rates computed", "shares computed") : v)));
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : k === "notice" ? v.replace("CIF value and in kilograms; shares and growth rates computed", "CIF value; shares computed") : v)));
     expect(strip(p)).toEqual(strip(payload));
     expect(p.markets[2].notice).toBe(censusSourceLine(false));
     expect(payload.markets[2].notice).toBe(censusSourceLine(true));

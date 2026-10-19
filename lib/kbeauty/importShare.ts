@@ -128,12 +128,13 @@ export interface MarketDecl {
 }
 
 /**
- * The US block's source line: the Census Bureau's figures, unaltered, then what
- * Mooboard computed from them — shares, and growth rates where the block has
- * row C — then the notice the API's terms require, word for word.
+ * The US block's source line: the Census Bureau's figures, unaltered — CIF
+ * value, and where the block has row C its kilograms too (GEN_QY1_MO) — then
+ * what Mooboard computed from them — shares, and growth rates with row C —
+ * then the notice the API's terms require, word for word.
  */
 export function censusSourceLine(growthRates: boolean): string {
-  return `Source: US Census Bureau, general imports at CIF value; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard. ${CENSUS_NOTICE}`;
+  return `Source: US Census Bureau, general imports at CIF value${growthRates ? " and in kilograms" : ""}; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard. ${CENSUS_NOTICE}`;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [

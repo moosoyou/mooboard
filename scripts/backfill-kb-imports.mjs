@@ -55,7 +55,8 @@
  * --only jp|eu|us  one source.
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
- * --kg          with --only us: the HS10 call alone, for weight (no HS4 call).
+ * --kg          with --only us: the HS10 call alone, for weight (no HS4 call);
+ *               every year is read, final ones too, as with --force.
  *
  * THE KEY IS NEVER PRINTED. It is read from CENSUS_API_KEY, sent only in the
  * Census API's query string, and cut out of every note and log line

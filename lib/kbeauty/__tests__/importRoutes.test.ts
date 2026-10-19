@@ -19,7 +19,7 @@ const store = vi.hoisted(() => ({
   supabaseImportStore: {} as Record<string, unknown>,
 }));
 vi.mock("@/lib/kbeauty/importStore.supabase", () => store);
-const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026], scheduledUsYears: () => [2026], KG_CALL_BUDGET_MS: 200_000 }));
+const refresh = vi.hoisted(() => ({ runImportRefresh: vi.fn(), scheduledJpYears: () => [2026], scheduledUsYears: () => [2026], KG_CALL_BUDGET_MS: 190_000 }));
 vi.mock("@/lib/kbeauty/importRefresh", () => refresh);
 
 const ENV = { ...process.env };
@@ -76,7 +76,7 @@ describe("read route", () => {
       ["US", null],
     ]);
     // Every value figure, rank and sentence as with weight — but the US source line, which names growth rates only beside row C.
-    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" || k === "generatedAt" ? undefined : k === "notice" ? v.replace("shares and growth rates computed", "shares computed") : v)));
+    const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" || k === "generatedAt" ? undefined : k === "notice" ? v.replace("CIF value and in kilograms; shares and growth rates computed", "CIF value; shares computed") : v)));
     expect(strip(body)).toEqual(strip(withKg));
     expect(body.markets[2].notice).toMatch(/; shares computed by Mooboard\. /);
     expect(withKg.markets[2].notice).toMatch(/; shares and growth rates computed by Mooboard\. /);
@@ -186,8 +186,8 @@ describe("cron", () => {
     let res = await cron();
     expect(res.status).toBe(200);
     expect(refresh.runImportRefresh.mock.calls[0][0]).toMatchObject({ jpYears: [2026], eu: true, usYears: [2026], dry: false });
-    // No HS10 call once the run has used 200 s of its 300: a slow run still ends inside maxDuration.
-    expect(refresh.runImportRefresh.mock.calls[0][0].kgBudgetMs).toBe(200_000);
+    // No HS10 call once the run has used 190 s of its 300: a slow run still ends inside maxDuration, with time for its writes.
+    expect(refresh.runImportRefresh.mock.calls[0][0].kgBudgetMs).toBe(190_000);
     // No key in the environment: the refresh is told so, and leaves the US not_configured.
     expect(refresh.runImportRefresh.mock.calls[0][0].censusKey).toBeUndefined();
     process.env.CENSUS_API_KEY = "k3y";

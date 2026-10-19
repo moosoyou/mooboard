@@ -134,7 +134,8 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * old value (`planImportWrites`): row C is then left out until a run reads it.
  * A year whose weight was not read whole is not named as read (its file tag),
  * so a later run reads it again. `usKgOnly` (the backfill's --kg) makes the
- * HS10 call alone, checked against the values already stored.
+ * HS10 call alone, checked against the values already stored, for every year
+ * it is given — a final year's tag says its values were read, not its weight.
  */
 
 export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
@@ -194,13 +195,16 @@ export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
 
 /**
  * The cron's last moment for a US call, HS4 or HS10, from the run's start
- * (with weight on): 200 s of its 300 (maxDuration), so a call started before
- * it that times out (IMPORT_FETCH_TIMEOUT_MS) still ends by 290 s, and none
+ * (with weight on): 190 s of its 300 (maxDuration), so a call started before
+ * it waits up to IMPORT_CALL_GAP_MS (2 s) and, if it times out
+ * (IMPORT_FETCH_TIMEOUT_MS), still ends by about 282 s — leaving ~18 s for the
+ * year's writes after it (a read of the stored months, up to 12 month-chunk
+ * upserts, the run rows) and the table check before the stopwatch starts. None
  * starts after it. Before the HS10 call the worst case was one timeout each
  * for Japan, the EU-27 and the US (270 s); with it, a US call after a slow or
  * timed-out HS10 call could otherwise start past 210 s and end past 300 s.
  */
-export const KG_CALL_BUDGET_MS = 200_000;
+export const KG_CALL_BUDGET_MS = 190_000;
 
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
 export const defaultFetchText: FetchText = async (url) => {
@@ -739,7 +743,8 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
       try {
         for (const year of opts.usYears) {
           const done = `census:${year}@${year}-12`;
-          if (!opts.force && banked.has(done) && censusYearFinal(year, opts.now ?? new Date())) {
+          // A tag says the year's values were read, not its weight: a weight-only run is always an explicit re-read.
+          if (!opts.force && !opts.usKgOnly && banked.has(done) && censusYearFinal(year, opts.now ?? new Date())) {
             outcomes.push("skipped");
             notes.push(`${year}: final, already stored`);
             continue;

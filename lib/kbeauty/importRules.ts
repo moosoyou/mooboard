@@ -58,8 +58,11 @@ import type { Period } from "./tradePeriods";
  * 2025, then −23%, −11%, −14%, −12% and −22% in Aug–Dec 2025 (rechecked
  * 2026-10-19 from censusFixtureRows). Aug 2025 is mostly before the 29 Aug
  * cutoff, so the parcels need not be the cause; the board cannot tell. So the
- * view's Threshold line, with row C, says only what was checked (value at
- * every date, weight at 2025's), and the Reference names the shift.
+ * view's Threshold line, with row C, says what was checked (value at every
+ * date, weight at 2025's), and — where the US block has row C, whose comparator
+ * is mostly this shift — names the shift in the Reference's words
+ * (US_OTHER_UNIT_VALUE_SHIFT), anchored to the read it was checked on, since
+ * each June's revision of the three years before can move it.
  *
  * What is inside the series: the Census Bureau fully compiles imports on
  * shipments over $2,000 ($250 for certain quota items); smaller ones it
@@ -79,6 +82,15 @@ import type { Period } from "./tradePeriods";
  * mostly China's.
  */
 export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01" } as const satisfies Record<string, Period>;
+
+/**
+ * The other origins' shift in US value per kg from Aug 2025 (figures above),
+ * one sentence for the view's Threshold line (where the US block has row C)
+ * and the Reference, so they cannot drift apart. No apostrophe, so it reads
+ * the same in both.
+ */
+export const US_OTHER_UNIT_VALUE_SHIFT =
+  "As read from the Census Bureau on 16 Oct 2026, the value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025; what moved it is not known.";
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];

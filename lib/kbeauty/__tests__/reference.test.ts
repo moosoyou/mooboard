@@ -40,7 +40,7 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_OTHER_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
 import { IMPORT_MARKETS, buildImportPayload, buildMarketView, marketDecl } from "../importShare";
 import { AMAZON_ROW_LABEL } from "../importShelf";
 import { censusFixtureRows, censusHs10FixtureName, estatFixtureName, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
@@ -686,15 +686,22 @@ describe("About the data", () => {
     // claim about where the parcels are recorded since, which no Census statement makes. The limit itself rose from $200
     // to $800 on 10 Mar 2016, inside the run from Jan 2010, so that date is named too, with the same check. "US trade
     // statistics did not include", not "the US did not record": what is left out is the statistics' scope, not customs'.
-    // With row C the line says only what was checked — value at every date, weight at 2025's (none before 2020) — and the
-    // Reference names the other origins' shift in value per kg from Aug 2025, recomputed below from the captured answers.
+    // With row C the line says what was checked — value at every date, weight at 2025's (none before 2020) — and, where the
+    // US block has row C, whose comparator straddles it, the view names the other origins' shift in value per kg from Aug 2025
+    // in the Reference's own sentence (one constant, anchored to its read), recomputed below from the captured answers.
     const deMinimisHead =
       "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong);";
-    const deMinimis = `${deMinimisHead} HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. The value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025; what moved it is not known.`;
+    expect(US_OTHER_UNIT_VALUE_SHIFT).toBe(
+      "As read from the Census Bureau on 16 Oct 2026, the value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025; what moved it is not known.",
+    );
+    expect(US_OTHER_UNIT_VALUE_SHIFT).not.toMatch(/['’]/);
+    const deMinimis = `${deMinimisHead} HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. ${US_OTHER_UNIT_VALUE_SHIFT}`;
     expect(read("lib/kbeauty/importRules.ts")).toMatch(/10 Mar 2016, checked on the captured answers: HS 3304's total/);
     expect(imports.limits[imports.limits.indexOf(threshold) + 1]).toBe(deMinimis);
     expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimisHead}{" "}`.replace(/'/g, "’"));
     expect(panel).toContain('{weighed ? "HS 3304’s value shows no step at any of these dates, nor its weight at the two in 2025." : "HS 3304 shows no step at any of these dates."}');
+    expect(panel).toContain("{usWeighed && ` ${US_OTHER_UNIT_VALUE_SHIFT}`}");
+    expect(panel).toContain('usWeighed={hasWeightRow(data.markets.filter((m) => m.reporter === "US"))}');
     {
       const months = new Map<string, { tv: number; tk: number; kv: number; kk: number }>();
       for (const r of censusFixtureRows().filter((x) => x.period >= "2024-01")) {

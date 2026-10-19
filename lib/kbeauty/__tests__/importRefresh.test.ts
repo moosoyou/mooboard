@@ -941,6 +941,25 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     expect(web3.calls.map((c) => c.url)).toEqual([censusHs10Url(2025, KEY), censusHs10Url(2026, KEY)]);
     expect(r3.sources[0]).toMatchObject({ status: "layout_changed", files: ["census:2026@2026-08"] });
   });
+
+  it("the US weight alone reads a final year whose values are already stored, without --force: the year's tag says its values were read, not its weight", async () => {
+    const store = kgStore(true);
+    const values = fakeWeb({ [censusUrl(2025, KEY)]: census(2025), [censusUrl(2026, KEY)]: census(2026) });
+    await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, kg: false, fetchText: values.fetchText, sleep: values.sleep });
+    const later = new Date("2030-01-15T00:00:00Z");
+    expect(censusYearFinal(2025, later)).toBe(true);
+    // A value run skips it as final and stored …
+    const plain = fakeWeb(routes(true));
+    const r0 = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: later, fetchText: plain.fetchText, sleep: plain.sleep });
+    expect(plain.calls).toEqual([]);
+    expect(r0.sources[0].note).toContain("2025: final, already stored");
+    // … a weight-only run does not.
+    const web = fakeWeb(routes(true));
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025], censusKey: KEY, now: later, usKgOnly: true, fetchText: web.fetchText, sleep: web.sleep });
+    expect(web.calls.map((c) => c.url)).toEqual([censusHs10Url(2025, KEY)]);
+    expect(r.sources[0].status).toBe("ok");
+    expect([...store.obs.values()].filter((o) => o.period.startsWith("2025")).every((o) => typeof o.kg === "number")).toBe(true);
+  });
 });
 
 describe("planImportWrites — with weight", () => {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM } from "@/lib/kbeauty/importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_OTHER_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
@@ -103,7 +103,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
       ) : (
         data.markets.map((m) => <MarketBlock key={m.reporter} m={m} shelf={shelf} />)
       )}
-      <Method weighed={hasWeightRow(data.markets)} />
+      <Method weighed={hasWeightRow(data.markets)} usWeighed={hasWeightRow(data.markets.filter((m) => m.reporter === "US"))} />
     </>
   );
 }
@@ -467,9 +467,10 @@ function ShareChart({ m }: { m: ImportMarketView }) {
 /**
  * The view's Method. `weighed`: some block has row C — only then does it say growth rates are shown and describe the row, in a
  * paragraph its tail opens; with none (before the kg column, or before its weights are read) it is the Method as it was before
- * row C, word for word.
+ * row C, word for word. `usWeighed`: the US block has row C — only then does the Threshold line name the other origins' shift in
+ * value per kg.
  */
-function Method({ weighed }: { weighed: boolean }) {
+function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }) {
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details id={METHOD_ID}>
@@ -535,8 +536,10 @@ function Method({ weighed }: { weighed: boolean }) {
             such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total. The US records goods by product for shipments over $2,000
             and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total. US trade statistics did
             not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong);{" "}
-            {/* With row C, only what was checked: value at every date, weight at 2025's (none before 2020) — never value per kg (importRules.IMPORT_FIRST_MONTH). */}
+            {/* With row C, what was checked: value at every date, weight at 2025's (none before 2020); with the US's row C, whose comparator straddles it,
+                the other origins' shift in value per kg from Aug 2025 too, in the Reference's words (importRules.IMPORT_FIRST_MONTH). */}
             {weighed ? "HS 3304’s value shows no step at any of these dates, nor its weight at the two in 2025." : "HS 3304 shows no step at any of these dates."}
+            {usWeighed && ` ${US_OTHER_UNIT_VALUE_SHIFT}`}
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
