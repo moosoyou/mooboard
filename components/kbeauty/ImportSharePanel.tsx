@@ -477,9 +477,10 @@ function Method({ weighed }: { weighed: boolean }) {
         <div className="mt-2 max-w-[120ch] space-y-2">
           <p>
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
-            v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), and from the US Census Bureau’s international trade
-            data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves: yen against yen, euros against
-            euros, dollars against dollars.
+            v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), from the US Census Bureau’s international trade
+            data, general imports at CIF value (processed by Mooboard), and from the ABS’s international merchandise trade, as the National Freight Data Hub
+            republishes it. Each share is one importer’s own figures against themselves: yen against yen, euros against euros, US dollars against US dollars,
+            Australian dollars against Australian dollars.
           </p>
           {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
           <p className="text-text-dim">{CENSUS_NOTICE}</p>
@@ -514,7 +515,7 @@ function Method({ weighed }: { weighed: boolean }) {
               tabIndex={-1}
               className="rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-accent-2"
             >
-              <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from each
+              <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from the
               importer’s own value and weight in kilograms: Japan’s from the same e-Stat files, the EU-27’s from the same Comext call (quantity in hundreds of
               kilograms), the US’s from the Census Bureau’s figures by ten-digit line, which carry weight from {monthLabel(US_KG_FROM)} — so a US change is
               first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Value per kg divides value by weight, for Korea and for all other

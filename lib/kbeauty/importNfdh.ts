@@ -43,8 +43,8 @@ export interface ZipHost {
   stream(url: string, start: number, end: number): Promise<{ status: number; body: AsyncIterable<Uint8Array> | null; cancel: () => void }>;
 }
 
-/** How long the directory reads may take. */
-export const ZIP_DIRECTORY_TIMEOUT_MS = 60_000;
+/** How long each directory read (the HEAD, the ~66 kB tail range) may take: small reads, kept short so the cron's run fits its 300 s (importRefresh.NFDH_STREAM_TIMEOUT_MS). */
+export const ZIP_DIRECTORY_TIMEOUT_MS = 20_000;
 
 /** The real host: fetch with the board's user agent, a timeout on the small reads and `streamTimeoutMs` on the whole entry. */
 export function fetchZipHost(streamTimeoutMs: number): ZipHost {

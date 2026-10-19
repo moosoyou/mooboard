@@ -36,7 +36,9 @@ export type { ImportPayload };
  *    weight row;
  *  · Australia's quarterly history (kb_import_qtr) is read beside the months
  *    and feeds its calendar years only; before the table exists the read is
- *    empty (importStore.supabase.readImportQtrs), never a failure;
+ *    empty (importStore.supabase.readImportQtrs), never a failure; any other
+ *    failure of that read leaves out Australia's block alone (logged, briefly
+ *    cached) — Japan, the EU-27 and the US are still served;
  *  · otherwise 200 with every market that has a full 12-month window.
  */
 export async function GET() {
@@ -48,13 +50,27 @@ export async function GET() {
   let rows: ImportObs[];
   let quarters: ImportQtrObs[] = [];
   let provisioned = true;
+  // Australia's quarters are read beside the months but apart from them: their failure never takes the other blocks down.
+  const qtrRead = readImportQtrs().then(
+    (q) => ({ ok: true as const, q }),
+    (e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
+  );
   try {
-    [rows, quarters] = await Promise.all([readAllImportObs(), readImportQtrs()]);
+    rows = await readAllImportObs();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (!importStoreNotProvisioned(message)) return NextResponse.json({ error: `import share read failed: ${message}`, kind: "failed" }, { status: 500 });
     rows = [];
     provisioned = false;
+  }
+  const qtr = await qtrRead;
+  let auLeftOut = false;
+  if (qtr.ok) quarters = qtr.q;
+  else {
+    // Fact-only: the whole Australian block is left out rather than drawn with a long run that silently starts later; briefly cached, so it returns soon.
+    console.error(`[kbeauty imports] kb_import_qtr read failed — Australia's block left out: ${qtr.message}`);
+    rows = rows.filter((r) => r.reporter !== "AU");
+    auLeftOut = true;
   }
   if (importsUsFixtureEnabled() && !rows.some((r) => r.reporter === "US")) {
     const payload = buildImportPayload({ rows: [...rows, ...censusFixtureRows()], quarters, now, source: "banked", provisioned, usFixture: true });
@@ -65,5 +81,5 @@ export async function GET() {
     return NextResponse.json(payload, { headers: { "Cache-Control": IMPORTS_EMPTY_CACHE_CONTROL } });
   }
   const payload = buildImportPayload({ rows, quarters, now, source: "banked", provisioned: true });
-  return NextResponse.json(payload, { headers: { "Cache-Control": payload.markets.length ? IMPORTS_CACHE_CONTROL : IMPORTS_EMPTY_CACHE_CONTROL } });
+  return NextResponse.json(payload, { headers: { "Cache-Control": payload.markets.length && !auLeftOut ? IMPORTS_CACHE_CONTROL : IMPORTS_EMPTY_CACHE_CONTROL } });
 }

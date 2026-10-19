@@ -67,8 +67,8 @@ import type { Period } from "./tradePeriods";
  * month in Jan–Apr 2025, $2.6–3.4bn from Jul 2025, the rise before 29 Aug
  * mostly China's.
  *
- * Australia from Nov 2005, the first month after the ABS raised the value
- * under which imports are left out of its statistics from A$250 to A$1,000
+ * Australia from Nov 2005, the first full month after the Customs threshold
+ * under which imports are left out of the ABS's statistics rose from A$250 to A$1,000
  * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
  * starts with the Sep quarter 2005, a quarter before — with no break declared
  * since: both files code goods in SITC, and subgroup 553.20 is HS 3304's
@@ -90,15 +90,16 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
 
 /**
  * Australia's threshold, in the Method's Threshold line and the Reference's
- * limits: Customs needs no lodgement for imports below A$1,000, and all imports
- * below it are left out of the ABS's merchandise trade statistics — more
- * lodgements than those counted, under 1% of import value; the threshold was
+ * limits: imports below A$1,000 need no full import declaration (they clear on
+ * a self-assessed clearance), and all imports below it are left out of the
+ * ABS's merchandise trade statistics — many shipments, under 1% of import
+ * value; the threshold, Customs' and followed by the ABS, was
  * A$250 until Oct 2005 (ABS, 5439.0 International Merchandise Imports, Jun 2015
  * Quality Declaration, read 2026-10-19 — the latest such statement found; it
  * names Customs and Border Protection, the agency of the day).
  */
 export const AU_THRESHOLD =
-  "Australia leaves out imports valued under A$1,000 (A$250 before Nov 2005), for which customs needs no declaration — more declarations than those counted, though under 1% of all import value; they are in neither Korea's figure nor the total.";
+  "Australia leaves out imports valued under A$1,000 (A$250 until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.";
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
@@ -117,11 +118,13 @@ export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but i
  * conditions ask for "Based on Australian Bureau of Statistics data" on
  * material it has been changed or aggregated into — the board sums rows and
  * computes shares — and the National Freight Data Hub's catalogue lists the
- * dataset under Creative Commons Attribution 3.0 Australia, the ABS's own
- * material being CC BY 4.0.
+ * dataset under Creative Commons Attribution 3.0 Australia and no other licence
+ * (CKAN package_show?id=abs-data-for-international-merchandise-trade, read
+ * 2026-10-19). The ABS website's CC BY 4.0 does not cover these files: each
+ * resource says the ABS does not release the data publicly on its website.
  */
 export const NFDH_ATTRIBUTION =
-  "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0.";
+  "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.";
 
 /**
  * The Amazon stores each import block's Amazon top 100 row reads (importShelf.ts):

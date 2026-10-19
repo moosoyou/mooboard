@@ -85,7 +85,7 @@ import type { ImportObs, ImportQtrObs } from "../importShare";
  * Census Bureau's data are public, used under its API terms — "This product
  * uses the Census Bureau Data API but is not endorsed or certified by the
  * Census Bureau."; the ABS's, as republished by the National Freight Data
- * Hub, under CC BY 3.0 AU / CC BY 4.0 (importRules.NFDH_ATTRIBUTION).
+ * Hub, under CC BY 3.0 AU (importRules.NFDH_ATTRIBUTION).
  */
 
 export const IMPORT_FIXTURE_DIR = path.join("lib", "kbeauty", "__tests__", "fixtures", "imports");

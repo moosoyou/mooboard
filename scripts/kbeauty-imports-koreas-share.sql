@@ -33,7 +33,7 @@ alter table public.kb_import_runs add  constraint kb_import_runs_source_check
 
 -- 3. Australia's quarterly history (Jul 2005 – Jun 2020), kept apart from the
 --    monthly table so no monthly reader can mistake a quarter for a month.
---    About 5,000 rows.
+--    About 3,600 rows.
 create table if not exists public.kb_import_qtr (
   source     text        not null check (source = 'nfdh'),
   reporter   text        not null check (reporter = 'AU'),

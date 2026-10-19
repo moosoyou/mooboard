@@ -579,7 +579,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries; Australia from Nov 2005, the first month after the ABS raised the value below which imports are left out to A$1,000, its 12-month windows from Jul 2020, where its months start)",
+      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries; Australia from Nov 2005, the first full month after the threshold under which imports are left out rose to A$1,000, its 12-month windows from Jul 2020, where its months start)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -670,8 +670,9 @@ describe("About the data", () => {
     expect(imports.measures).not.toContain(CENSUS_NOTICE);
     expect(read("components/kbeauty/ReferenceDrawer.tsx")).toContain(`{s.notice && <p className="mt-2 text-data text-text-dim">{s.notice}</p>}`);
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
-    expect(panel).toContain("data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves");
-    expect(panel).toMatch(/dollars against dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="text-text-dim">\{CENSUS_NOTICE\}<\/p>/);
+    expect(panel).toContain("data, general imports at CIF value (processed by Mooboard), and from the ABS’s international merchandise trade, as the National Freight Data Hub");
+    expect(panel).toContain("republishes it. Each share is one importer’s own figures against themselves");
+    expect(panel).toMatch(/Australian dollars against Australian dollars\.\s*<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="text-text-dim">\{CENSUS_NOTICE\}<\/p>/);
     // The block's source line is printed whenever a market carries one (the US), in the dim tone, never the faint one.
     expect(panel).toContain(`{m.notice && <p className="mt-2 max-w-[60ch] text-label leading-snug text-text-dim">{m.notice}</p>}`);
     // Never a word that reads as endorsement, outside the notice that disclaims it.
@@ -708,7 +709,7 @@ describe("About the data", () => {
     const flat = panel.replace(/\s+/g, " ");
     // The attribution the ABS's conditions and the licence ask for: in the Reference, the Method (a line of its own) and the block.
     expect(NFDH_ATTRIBUTION).toBe(
-      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0.",
+      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.",
     );
     expect(imports.measures).toContain(NFDH_ATTRIBUTION);
     expect(panel).toContain('<p className="text-text-dim">{NFDH_ATTRIBUTION}</p>');
@@ -724,7 +725,7 @@ describe("About the data", () => {
     expect(IMPORT_FIRST_MONTH.AU).toBe("2005-11");
     expect(imports.limits[imports.limits.indexOf(AU_THRESHOLD) - 1]).toMatch(/^US trade statistics did not include duty-free parcels/);
     expect(AU_THRESHOLD).toBe(
-      "Australia leaves out imports valued under A$1,000 (A$250 before Nov 2005), for which customs needs no declaration — more declarations than those counted, though under 1% of all import value; they are in neither Korea's figure nor the total.",
+      "Australia leaves out imports valued under A$1,000 (A$250 until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.",
     );
     expect(panel).toContain(`{AU_THRESHOLD.replace(/'/g, "’")}`);
     // Its months and quarters: the cadence from the data, never a month written by hand; the quarters for calendar years only.

@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
  * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout would add 90 s more — so no HS10
  * call is made once the run has used KG_CALL_BUDGET_MS (200 s); that year keeps its stored weight and is read next run.
  * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — one ~450 MB
- * stream, inflated as it arrives, allowed NFDH_STREAM_TIMEOUT_MS (240 s).
+ * stream, inflated as it arrives, allowed NFDH_STREAM_TIMEOUT_MS (180 s; the two small calls 20 s each), so the writes and
+ * the run row still fit in the 300 s.
  */
 export const maxDuration = 300;
 

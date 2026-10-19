@@ -241,9 +241,14 @@ export const KG_CALL_BUDGET_MS = 200_000;
  * How long one NFDH entry's stream may take, download and inflation together:
  * the monthly file is ~450 MB, read and inflated in ~6 s from a local disk and
  * in ~90 s over a 5 MB/s line. The cron reads Australia in a run of its own
- * (?source=nfdh), so this is that run's, inside its 300 s.
+ * (?source=nfdh), so this is that run's, inside its 300 s: with the HEAD and
+ * the directory range (ZIP_DIRECTORY_TIMEOUT_MS, 20 s each) and the 2 s gap,
+ * the worst case before any write is 222 s, leaving ~78 s for the store's
+ * reads and writes and the run row — so a slow stream ends as this run's
+ * `error`, recorded, never a platform timeout with no run row. The backfill
+ * has no 300 s and allows its own, longer stream.
  */
-export const NFDH_STREAM_TIMEOUT_MS = 240_000;
+export const NFDH_STREAM_TIMEOUT_MS = 180_000;
 
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
 export const defaultFetchText: FetchText = async (url) => {
@@ -494,7 +499,8 @@ type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refu
 
 /**
  * A run's status from its years (Japan's and the US's): throttled stops
- * everything and says so; a lasting refusal (the US only) says so too, even
+ * everything and says so; a lasting refusal (the US's key or query, or the
+ * store refusing Australia's quarters after its months) says so too, even
  * after a banked year; a mix of banked and failed years is partial; otherwise
  * the failure, then ok, then up to date (a year whose first month is not out
  * is up to date too). A US year read with nothing to write is `skipped`, like
@@ -1102,7 +1108,11 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     // A throttle, the call cap or a store failure on the monthly file stops Australia: the quarterly file is not asked for.
     const stopped = opts.au ? (await readFile("monthly")) === "stop" : false;
     if (opts.auQuarterly && !stopped) await readFile("quarterly");
-    run.status = storeRefused && !outcomes.some((o) => o === "ok" || o === "skipped") ? "not_configured" : yearsStatus(outcomes);
+    const read = outcomes.some((o) => o === "ok" || o === "skipped");
+    // The months read but the store refused the quarters (kb_import_qtr missing): a lasting refusal, never a green run — the
+    // backfill exits 1 (importBackfillFailed) while Australia's history before Jul 2020 is not stored.
+    if (storeRefused && read) outcomes.push("refused");
+    run.status = storeRefused && !read ? "not_configured" : yearsStatus(outcomes);
     run.calls = calls - start;
     run.note = notes.join("; ") || null;
     summary.sources.push(run);

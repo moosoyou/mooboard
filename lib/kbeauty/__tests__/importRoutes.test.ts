@@ -147,6 +147,19 @@ describe("read route", () => {
     expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
   });
 
+  it("leaves out Australia's block alone when its quarters cannot be read — Japan, the EU-27 and the US still served, briefly cached", async () => {
+    store.readAllImportObs.mockResolvedValue(importFixtureRows());
+    store.readImportQtrs.mockRejectedValue(new Error("kb_import_qtr read failed: permission denied for table kb_import_qtr"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await read();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
   it("answers an uncached 500 when the store is down", async () => {
     store.readAllImportObs.mockRejectedValue(new Error("kb_import_obs read failed: connection reset"));
     const res = await read();

@@ -3,6 +3,7 @@ import { NFDH_MONTHLY_FIXTURE, NFDH_QUARTERLY_FIXTURE, nfdhFixtureQuarters, nfdh
 import { NFDH_KOREA, NFDH_SPECIAL, nfdhKind, nfdhName } from "../importCodes";
 import { memoryZipHost, readZipDirectory, streamZipEntryLines, zipEntryTag, type ZipHost } from "../importNfdh";
 import { planQtrWrites, runImportRefresh, storeRefusesAu, type ImportObsRow, type ImportQtrRow, type ImportRunRow, type ImportStore } from "../importRefresh";
+import { importBackfillFailed } from "../importBackfill";
 import { IMPORT_FIRST_MONTH, NFDH_ATTRIBUTION } from "../importRules";
 import { buildImportPayload, buildMarketView, marketDecl, nfdhSourceLine, type ImportObs, type ImportQtrObs } from "../importShare";
 import {
@@ -332,11 +333,23 @@ describe("runImportRefresh — Australia", () => {
     expect(storeRefusesAu(refusal)).toBe(true);
     expect(storeRefusesAu("kb_import_qtr upsert: import tables not provisioned — run scripts/kbeauty-imports.sql (Could not find the table 'public.kb_import_qtr' in the schema cache)")).toBe(true);
     expect(storeRefusesAu("kb_import_obs upsert failed: connection reset")).toBe(false);
-    // A store with no quarter table at all reads the months and names what it could not hold.
+    // A store with no quarter table at all reads the months and names what it could not hold — and the run is not green:
+    // `refused`, so the backfill exits 1 while the history is missing.
     const noQ = memoryStore({ quarters: false });
     const q = await runImportRefresh({ ...quick, store: noQ, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES) });
-    expect(q.sources[0].status).toBe("ok");
+    expect(q.sources[0].status).toBe("refused");
     expect(q.sources[0].note).toMatch(/quarterly: this store has no kb_import_qtr$/);
+    expect(importBackfillFailed(q, { dry: false })).toBe(true);
+    // The same when the quarter table is refused by the store after the months were banked (the SQL run only in part).
+    const partSql = memoryStore();
+    partSql.readQuarters = async () => {
+      throw new Error("kb_import_qtr read: import tables not provisioned — run scripts/kbeauty-imports.sql (Could not find the table 'public.kb_import_qtr' in the schema cache)");
+    };
+    const p = await runImportRefresh({ ...quick, store: partSql, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES) });
+    expect(p.sources[0].status).toBe("refused");
+    expect(p.sources[0].note).toMatch(/quarterly: the store refuses Australia's rows/);
+    expect(partSql.obs.size).toBeGreaterThan(0);
+    expect(importBackfillFailed(p, { dry: false })).toBe(true);
   });
 
   it("plans quarter writes by the months' rule: new or changed values, and a zero for an origin a quarter no longer lists", () => {
@@ -368,7 +381,7 @@ describe("Australia's block, from the captured files", () => {
     expect(au.notice).toBe(nfdhSourceLine(false));
     expect(au.notice!.startsWith(NFDH_ATTRIBUTION)).toBe(true);
     expect(nfdhSourceLine(false)).toBe(
-      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0. FOB value; shares computed by Mooboard.",
+      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU. FOB value; shares computed by Mooboard.",
     );
   });
 
