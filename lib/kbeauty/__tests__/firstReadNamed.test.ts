@@ -33,9 +33,17 @@ import { REGIONS } from "../tradeRegions";
 const ROOT = path.resolve(__dirname, "../../..");
 const FILE = "lib/kbeauty/tradeRegions.ts";
 
+/**
+ * The environment without git's repository variables (GIT_DIR, GIT_WORK_TREE,
+ * GIT_INDEX_FILE, GIT_COMMON_DIR, …), so every git call here finds its
+ * repository from `cwd` alone. On 20 Oct a run with GIT_DIR pointing at the
+ * real checkout made the scratch history below commit onto its main.
+ */
+const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))) as NodeJS.ProcessEnv;
+
 function git(cwd: string, args: string[]): string | null {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: GIT_ENV }).trim();
   } catch {
     return null;
   }
@@ -128,12 +136,14 @@ describe("the ship merge, on a scratch history", () => {
     execFileSync(
       "git",
       ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...(when ? { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } : {}) } },
+      { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...GIT_ENV, ...(when ? { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } : {}) } },
     ).trim();
   const write = (body: string) => fs.writeFileSync(path.join(dir, F), body);
   let ok = true;
   try {
     run(["init", "-q", "-b", "main"]);
+    // Nothing is committed unless the repository git now sees is the scratch one.
+    if (fs.realpathSync(run(["rev-parse", "--absolute-git-dir"])) !== fs.realpathSync(path.join(dir, ".git"))) throw new Error("not the scratch repository");
     write('{ key: "US", label: "United States" }\n');
     run(["add", F]);
     run(["commit", "-q", "-m", "base"], "2026-10-10T10:00:00+09:00");
