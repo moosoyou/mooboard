@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ImportMethod } from "@/components/kbeauty/ImportSharePanel";
+import { ImportMethod, keepMonthYear } from "@/components/kbeauty/ImportSharePanel";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -643,7 +643,7 @@ describe("About the data", () => {
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/\bbank/i);
     expect(panel.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")).not.toMatch(/\bbank/i);
     // What a reader must not miss is in the dim tone, not the faint one: the EU caveat, the Limit, the third series' name.
-    expect(panel).toContain(`{m.subLine && <p className="mt-0.5 text-label text-text-dim">{m.subLine}</p>}`);
+    expect(panel).toContain(`{m.subLine && <p className="mt-0.5 text-label text-text-dim">{keepMonthYear(m.subLine)}</p>}`);
     expect(panel).toMatch(/<p className="mt-1\.5 max-w-\[110ch\] text-label text-text-dim">\s*<b [^>]*>Limit<\/b>/);
     expect(panel).toContain(`className={l.tone === "korea" ? "fill-text" : "fill-text-dim"}`);
     // No Korean export figure on the view, not even as a weight in its Method: the shares stand on the importers' figures alone.
@@ -790,6 +790,12 @@ describe("About the data", () => {
     expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe(
       "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures; the block's newest month is Apr 2026.",
     );
+    // On the page, the month and its year never part at a line end (at 390px "2026." was left alone on the last line): a no-break
+    // space between them, printed by the panel only — the answer's string above is unchanged. Nothing else in a sub-line is touched.
+    expect(keepMonthYear(view.markets.find((m) => m.reporter === "AU")!.subLine!)).toMatch(/ the block's newest month is Apr\u00a02026\.$/);
+    expect(keepMonthYear(view.markets.find((m) => m.reporter === "AU")!.subLine!).replace(/\u00a0/g, " ")).toBe(view.markets.find((m) => m.reporter === "AU")!.subLine);
+    expect(keepMonthYear(view.markets.find((m) => m.reporter === "AU")!.subLine!).match(/\u00a0/g)).toHaveLength(1);
+    expect(keepMonthYear("EU members such as France and Italy are not in this count.")).toBe("EU members such as France and Italy are not in this count.");
     // No page text says the NFDH republishes, nor that it (or the ABS) is late: the sources establish neither. Nor does any give
     // the file an interval: the dataset is listed as monthly, and nothing on record says when a new file comes.
     const auTexts = [panel, method, imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut, ...view.markets.map((m) => `${m.subLine ?? ""} ${m.notice ?? ""}`)].join(" ");

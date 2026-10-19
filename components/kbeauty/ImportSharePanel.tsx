@@ -122,6 +122,13 @@ function FixtureBanner({ text, note }: { text: string; note?: string }) {
   );
 }
 
+/**
+ * A month and its year — "Apr 2026" — held on one line with a no-break space, so a narrow phone never leaves the year alone on
+ * the last line (at 390px Australia's sub-line did). On the page only: the answer's string, which the tests and the API carry, is
+ * unchanged.
+ */
+export const keepMonthYear = (s: string) => s.replace(/\b([A-Z][a-z]{2}) (\d{4})\b/g, "$1\u00a0$2");
+
 function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
   const [market, ...rest] = m.title.split(" · ");
   const share = pctText(m.latest.korea);
@@ -134,7 +141,7 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
             <b className="font-semibold uppercase tracking-wider text-text">{market}</b>
             {rest.length ? ` · ${rest.join(" · ")}` : ""}
           </h3>
-          {m.subLine && <p className="mt-0.5 text-label text-text-dim">{m.subLine}</p>}
+          {m.subLine && <p className="mt-0.5 text-label text-text-dim">{keepMonthYear(m.subLine)}</p>}
           <p className="mt-2 leading-snug">
             <span className="num text-2xl font-semibold text-text">{share}</span>
             <span className="text-data text-text-dim">{figureRest}</span>
