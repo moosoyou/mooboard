@@ -58,6 +58,9 @@ export const UNIVERSE_REVERIFIED = { on: "2026-09-30", reread: 39, spotChecked: 
  * branch commits: the 13 Oct cut and the 16 Oct rewording reach the board
  * together, in one merge, so they are one change. Whoever merges this on a
  * later day moves that date to the merge day.
+ *
+ * A later re-read of one row is listed too when it changes what the row says:
+ * left out, the header's "last change" would predate a sentence on the board.
  */
 export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   // Merged to main in 874fb6e (2026-10-07).
@@ -67,6 +70,12 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   {
     on: "2026-10-16",
     what: "cut the channel and brand notes to the reason for each, with no shelf fact written by hand, reworded Vitzrosys's PFD stake note, and changed Boosters' (EQQUALBERRY) channel label from 'minor' to unassessed",
+  },
+  // ready/kbeauty-silicon2-oct: the 2026-10-01 EGM result (DART 20261001900444). Dated for a merge on 2026-10-20;
+  // whoever merges it on a later day moves this date, and the one reference.test.ts pins, to the merge day.
+  {
+    on: "2026-10-20",
+    what: "changed Silicon2's note to say the two CVC Capital Partners executives nominated for the 2026-10-01 EGM were elected non-executive directors",
   },
 ];
 
@@ -2931,8 +2940,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // was about a third; Goodai is a brand SUPPLIER the press called a
     // "customer"; and the Hansung USA deal has no primary closing record (its
     // terms are now read from Goodai's own audit note). "CVC" is an INFERENCE
-    // from two board nominees — no filing names Starlink's owner — so the note
-    // says what it rests on.
+    // from the two directors the 2026-10-01 EGM elected, both CVC executives
+    // (임시주주총회결과, DART 20261001900444) — no filing names Starlink's
+    // owner, and the board, not Starlink, is filed as their 추천인 (EGM notice,
+    // DART 20260916000173) — so the note says what it rests on.
     revenueNote:
       "Operates StyleKorean; wholesale (CA) was 94.3% of H1 2026 revenue of ₩749.2bn. Not primarily a US " +
       "story: by the H1 2026 filing's regional note, EU 33.3% + UK 9.2% against US 18.0% + Canada 2.2%. NOT " +
@@ -2954,11 +2965,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "right of first offer. Starlink is filed as a joint holder; the founder's group holds 48.59% with it " +
       "(shares basis) and about 39.4% without, and 5.11% of the company's shares, held by the founder, are " +
       "lodged with the court as tax security. The filings do not name Starlink's owner: the CVC link rests " +
-      "on the 2026-10-01 EGM nominating two CVC Capital Partners executives (이원배, 조은철) as " +
-      "non-executive directors.",
-    // NOT 2026-12-31: the row says the CVC directors are NOMINATED, which goes
-    // stale the day the 2026-10-01 EGM result is filed. Re-read it then.
-    reviewBy: "2026-10-31",
+      "on the 2026-10-01 EGM electing two CVC Capital Partners executives as non-executive directors " +
+      "(기타비상무이사) for three-year terms, with 98.1% of votes cast: 이원배 (Principal, Singapore) and " +
+      "조은철 (Senior Managing Director, CVC Capital Partners Korea). The board, not Starlink, is filed as " +
+      "nominating both.",
+    // The 2026-10-01 EGM result is filed (DART 20261001900444): both CVC
+    // executives were elected. No known event before the year-end review makes
+    // a sentence stale: the 3Q26 report (due 2026-11-16) adds a period but
+    // leaves the dated H1 2026 / FY2025 facts true. It is also the first filing
+    // to list the board after the EGM, so the note gives no seat count until
+    // then: the H1 report's six directors are as of 2026-08-14, and an inside
+    // director's departure may not be filed on its own.
+    reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
       "Company IR says it exited Amazon's low-margin fulfilment business and its Amazon contribution is about zero; the filings never name Amazon, but fulfilment fell to 1.60% of H1 2026 revenue. Its top-10 book is a different lens, never an Amazon read-through.",
