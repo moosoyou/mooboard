@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
-import { missingSchema, pageAll } from "./storePaging";
+import { missingSchema, pageAllConcurrent, type PageRun } from "./storePaging";
 import type { ImportObs, ImportQtrObs } from "./importShare";
 import { monthChunks, type BankedObs, type ImportObsRow, type ImportQtrRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
 import type { ImportReporter, ImportSourceId, Quarter } from "./importSource";
@@ -95,7 +95,13 @@ export async function importTablesReady(): Promise<boolean> {
   return true;
 }
 
-/** Pages one reporter's read may take: the largest, the US, is ~15 pages of 1,000 rows today; this is the backstop. */
+/**
+ * Pages one reporter's read may take: the largest, the US, is ~15 pages of 1,000 rows today; this is the backstop.
+ *
+ * Every paged read here is pageAllConcurrent (lib/kbeauty/storePaging.ts): page 0 for the count, then the
+ * other pages side by side, put back in page order — the same rows in the same order as one page after
+ * another, which cost a cold /api/kbeauty/imports 5–8 s from Vercel's iad1 (the US's 15 pages in a row).
+ */
 const MAX_OBS_PAGES = 60;
 
 type ObsRecord = { reporter: string; partner: string; period: string; value: unknown; kg?: unknown };
@@ -129,15 +135,15 @@ function toObs(r: ObsRecord): ImportObs {
  * A paged select, with kg when asked for — and, when the column is not there
  * yet, the same select without it: rows with no kg, not a failure.
  */
-async function pageObs(label: string, kg: boolean, run: (columns: string) => Parameters<typeof pageAll<ObsRecord>>[1]): Promise<ObsRecord[]> {
+async function pageObs(label: string, kg: boolean, run: (columns: string) => PageRun<ObsRecord>): Promise<ObsRecord[]> {
   if (kg) {
     try {
-      return await pageAll<ObsRecord>(label, run(`${OBS_COLUMNS},kg`), MAX_OBS_PAGES);
+      return await pageAllConcurrent<ObsRecord>(label, run(`${OBS_COLUMNS},kg`), MAX_OBS_PAGES);
     } catch (e) {
       if (!kgColumnMissing(e instanceof Error ? e.message : String(e))) throw e;
     }
   }
-  return pageAll<ObsRecord>(label, run(OBS_COLUMNS), MAX_OBS_PAGES);
+  return pageAllConcurrent<ObsRecord>(label, run(OBS_COLUMNS), MAX_OBS_PAGES);
 }
 
 /** Every banked row of one reporter, paged on the primary key's order so offset paging can neither repeat nor drop a row — with its weight once the kg column exists. */
@@ -160,7 +166,13 @@ export async function readImportObs(reporter: ImportReporter): Promise<ImportObs
   return rows.map(toObs);
 }
 
-/** Every reporter, side by side. Before scripts/kbeauty-imports-us.sql (or, for Australia, -koreas-share.sql) a reporter's read is simply empty: a read is never refused by the checks. */
+/**
+ * Every reporter, side by side — each reading its own pages side by side, so at most 4 × PAGE_CONCURRENCY (24)
+ * requests are in flight, and a cold read costs about four round trips (the US's page 0, then its 14 other pages
+ * six at a time), not fifteen. Joined JP, EU-27, US, Australia, each in its table order, as before. Before
+ * scripts/kbeauty-imports-us.sql (or, for Australia, -koreas-share.sql) a reporter's read is simply empty: a read
+ * is never refused by the checks.
+ */
 export async function readAllImportObs(): Promise<ImportObs[]> {
   const [jp, eu, us, au] = await Promise.all([readImportObs("JP"), readImportObs("EU27"), readImportObs("US"), readImportObs("AU")]);
   return [...jp, ...eu, ...us, ...au];
@@ -183,7 +195,7 @@ function toQtr(r: QtrRecord): ImportQtrObs {
  * quarter beside stored Australian months (app/api/kbeauty/imports/route.ts).
  */
 export async function readImportQtrs(): Promise<ImportQtrObs[]> {
-  const rows = await pageAll<QtrRecord>(
+  const rows = await pageAllConcurrent<QtrRecord>(
     "kb_import_qtr read",
     (from, to) =>
       db()
@@ -204,7 +216,7 @@ export async function readImportQtrs(): Promise<ImportQtrObs[]> {
 /** The banked value of every key in these quarters, for the writer's comparison. */
 async function readQuarters(q: { source: "nfdh"; reporter: "AU"; quarters: Quarter[] }): Promise<{ partner: string; quarter: Quarter; value: number }[]> {
   if (!q.quarters.length) return [];
-  const rows = await pageAll<QtrRecord>(
+  const rows = await pageAllConcurrent<QtrRecord>(
     "kb_import_qtr quarter read",
     (from, to) =>
       db()

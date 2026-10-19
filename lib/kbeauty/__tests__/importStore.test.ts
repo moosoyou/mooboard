@@ -12,10 +12,10 @@ import { createClient } from "@supabase/supabase-js";
  * with an empty body into a 204 with no error. A HEAD probe therefore said
  * "present" before the SQL had run.
  */
-type Answer = { status: number; body?: string };
+type Answer = { status: number; body?: string; headers?: Record<string, string>; delayMs?: number };
 const fake = vi.hoisted(() => ({
   configured: true,
-  answer: (_table: string, _method: string, _url: URL): { status: number; body?: string } => ({ status: 200, body: "[]" }),
+  answer: (_table: string, _method: string, _url: URL): { status: number; body?: string; headers?: Record<string, string>; delayMs?: number } => ({ status: 200, body: "[]" }),
   requests: [] as { table: string; method: string }[],
   /** Each request's URL, as sent. */
   urls: [] as URL[],
@@ -37,15 +37,16 @@ vi.mock("@/lib/biopharma/supabaseClient", () => ({
               fake.urls.push(url);
               if (method === "POST") fake.bodies.push(JSON.parse(String(init?.body)));
               const a = fake.answer(table, method, url);
+              if (a.delayMs) await new Promise((r) => setTimeout(r, a.delayMs));
               // A HEAD answer never has a body, as on the wire.
-              return new Response(method === "HEAD" ? null : (a.body ?? null), { status: a.status, headers: { "content-type": "application/json" } });
+              return new Response(method === "HEAD" ? null : (a.body ?? null), { status: a.status, headers: { "content-type": "application/json", ...a.headers } });
             },
           },
         })
       : null,
 }));
 
-const { importTablesReady, kgColumnMissing, readImportObs, supabaseImportStore } = await import("../importStore.supabase");
+const { importTablesReady, kgColumnMissing, readAllImportObs, readImportObs, supabaseImportStore } = await import("../importStore.supabase");
 
 const PGRST205 = (table: string) =>
   JSON.stringify({ code: "PGRST205", details: null, hint: null, message: `Could not find the table 'public.${table}' in the schema cache` });
@@ -233,5 +234,94 @@ describe("fileBanked", () => {
     await expect(supabaseImportStore.fileBanked!("nfdh", tag)).resolves.toBe(false);
     fake.answer = () => ({ status: 500, body: JSON.stringify({ message: "timeout" }) });
     await expect(supabaseImportStore.fileBanked!("nfdh", tag)).rejects.toThrow(/kb_import_runs read/);
+  });
+});
+
+describe("a reporter's read — its pages side by side, through the real client", () => {
+  type Row = { reporter: string; partner: string; period: string; value: number; kg: number | null };
+  /** `n` rows of a reporter in the read's order (partner, then period), as the table holds them. */
+  const bank = (reporter: string, n: number): Row[] =>
+    Array.from({ length: n }, (_, i) => ({
+      reporter,
+      partner: `P${String(Math.floor(i / 200)).padStart(3, "0")}`,
+      period: `${2010 + Math.floor((i % 200) / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+      value: 1_000 + i,
+      kg: i % 7 === 0 ? null : i,
+    }));
+  /** Pages answer late, in an order unrelated to the order asked for. */
+  const late = (offset: number) => [9, 2, 14, 5, 0, 11, 7, 3, 13, 1, 8, 12, 4, 10, 6][(offset / 1000) % 15];
+  /**
+   * PostgREST's paged select with count=exact: the offset/limit window of the
+   * reporter's rows, only the columns asked for, its Content-Range — and,
+   * before the koreas-share SQL, 42703 for a select naming kg.
+   */
+  const served = (banks: Record<string, Row[]>, o: { hasKg?: boolean; fail?: (offset: number) => Answer | undefined } = {}) => (_t: string, method: string, url: URL): Answer => {
+    const cols = (url.searchParams.get("select") ?? "").split(",");
+    if (method === "GET" && cols.includes("kg") && o.hasKg === false)
+      return { status: 400, body: JSON.stringify({ code: "42703", details: null, hint: null, message: "column kb_import_obs.kg does not exist" }) };
+    const rows = banks[(url.searchParams.get("reporter") ?? "").replace(/^eq\./, "")] ?? [];
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    const failed = o.fail?.(offset);
+    if (failed) return { ...failed, delayMs: late(offset) };
+    const page = rows.slice(offset, offset + limit).map((r) => Object.fromEntries(cols.map((c) => [c, r[c as keyof Row]])));
+    const contentRange = page.length ? `${offset}-${offset + page.length - 1}/${rows.length}` : `*/${rows.length}`;
+    return { status: 200, body: JSON.stringify(page), headers: { "content-range": contentRange }, delayMs: late(offset) };
+  };
+
+  it("the US's 14,282 rows in 15 pages that arrive shuffled: every row once, in the table's order, with its weight", async () => {
+    const us = bank("US", 14_282);
+    fake.answer = served({ US: us });
+    const rows = await readImportObs("US");
+    expect(rows).toEqual(us.map((r) => ({ reporter: "US", partner: r.partner, period: r.period, value: r.value, kg: r.kg })));
+    const offsets = fake.urls.map((u) => Number(u.searchParams.get("offset")));
+    expect(offsets[0]).toBe(0);
+    expect([...offsets].sort((a, b) => a - b)).toEqual(Array.from({ length: 15 }, (_, k) => k * 1000));
+    for (const u of fake.urls) {
+      expect(u.searchParams.get("order")).toBe("source.asc,partner.asc,period.asc");
+      expect(u.searchParams.get("limit")).toBe("1000");
+    }
+  });
+
+  it("every reporter side by side, joined JP, EU-27, US, Australia — as before", async () => {
+    const banks = { JP: bank("JP", 6_126), EU27: bank("EU27", 8_983), US: bank("US", 14_282), AU: bank("AU", 3_780) };
+    fake.answer = served(banks);
+    const rows = await readAllImportObs();
+    expect(rows.map((r) => `${r.reporter}|${r.partner}|${r.period}|${r.value}`)).toEqual(
+      [...banks.JP, ...banks.EU27, ...banks.US, ...banks.AU].map((r) => `${r.reporter}|${r.partner}|${r.period}|${r.value}`),
+    );
+    expect(fake.urls).toHaveLength(7 + 9 + 15 + 4);
+  });
+
+  it("before the koreas-share SQL: kg's 42703 on page 0, then every page again without it — rows with no kg", async () => {
+    const us = bank("US", 14_282);
+    fake.answer = served({ US: us }, { hasKg: false });
+    const rows = await readImportObs("US");
+    expect(rows).toEqual(us.map((r) => ({ reporter: "US", partner: r.partner, period: r.period, value: r.value })));
+    expect(rows.some((r) => "kg" in r)).toBe(false);
+    const selects = fake.urls.map((u) => u.searchParams.get("select"));
+    expect(selects[0]).toBe("reporter,partner,period,value,kg");
+    expect(selects.slice(1)).toEqual(Array(15).fill("reporter,partner,period,value"));
+  });
+
+  it("a page that fails fails the read, with the message the one-page-after-another read gave", async () => {
+    fake.answer = served({ US: bank("US", 14_282) }, { fail: (offset) => (offset === 9000 ? { status: 500, body: JSON.stringify({ code: "57014", message: "canceling statement due to statement timeout" }) } : undefined) });
+    await expect(readImportObs("US")).rejects.toThrow(/^kb_import_obs read failed: canceling statement due to statement timeout$/);
+  });
+
+  it("rows landing mid-read: the read is made again, and the answer is the new table whole — never a row twice", async () => {
+    const before = bank("US", 3_500);
+    const after = [...bank("US", 3_500).slice(0, 10), { reporter: "US", partner: "P000", period: "2009-12", value: 1, kg: 1 }, ...before.slice(10)];
+    let pageZeros = 0;
+    const answer = served({ US: before });
+    const later = served({ US: after });
+    fake.answer = (t, m, url) => {
+      // The write lands just after the first read's page 0 is answered.
+      if (url.searchParams.get("offset") === "0") return ++pageZeros === 1 ? answer(t, m, url) : later(t, m, url);
+      return later(t, m, url);
+    };
+    const rows = await readImportObs("US");
+    expect(rows.map((r) => r.value)).toEqual(after.map((r) => r.value));
+    expect(pageZeros).toBe(2);
   });
 });
