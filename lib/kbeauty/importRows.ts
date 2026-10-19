@@ -53,15 +53,18 @@ export interface WeightView {
 /**
  * Row C's figure groups, each kept on one line as row B keeps each origin's
  * fall and row D each window: a window ("12 months to Aug 2026"), a measure
- * with its growth ("value +9.2%", "weight +15.1%") and anything in parentheses
- * ("(44.6% by value)") — value per kg WITH the comparison after it ("value per
- * kg −5.1% (all other origins −6.7%)"), so Korea's change and the one it is
- * set beside are never split across lines. Found in the fold's sentence
- * rather than rebuilt from its numbers, so an answer cached at the edge,
- * whatever its wording, is laid out as written. The longest, "value per kg
- * −5.7% (all other non-EU origins −3.2%)", fits one line at 320 px.
+ * with its growth and the currency it is of ("value in yen +9.2%", "weight
+ * +15.1%", "value per kg in yen −5.1%") and anything in parentheses ("(all
+ * other origins −6.7%)", "(44.6% by value)"). Korea's value per kg and the
+ * comparison after it are two groups, side by side, wrapping only at the
+ * space between them: together, the EU-27's ("value per kg in euros −15.7%
+ * (all other non-EU origins −13.2%)") would not fit the 288 px a 320 px
+ * screen leaves (Geist at text-label's ~12 px: about 5.5 px a character, so
+ * about 52 characters). Found in the fold's sentence rather than rebuilt from
+ * its numbers, so an answer cached at the edge, whatever its wording — with
+ * no currency named, as before it was — is laid out as written.
  */
-const WEIGHT_GROUPS = /12 months to [A-Z][a-z]{2} \d{4}|value per kg [+−-]?\d+(?:\.\d+)?%(?: \([^()]*\))?|\([^()]*\)|(?:value|weight) [+−-]?\d+(?:\.\d+)?%/g;
+const WEIGHT_GROUPS = /12 months to [A-Z][a-z]{2} \d{4}|value per kg(?: in [a-z]+)? [+−-]?\d+(?:\.\d+)?%|\([^()]*\)|(?:value(?: in [a-z]+)?|weight) [+−-]?\d+(?:\.\d+)?%/g;
 
 /** A sentence of row C as phrases: its figure groups whole, the words between free to wrap. Joined, the sentence as given. */
 export function weightPhrases(text: string): Phrase[] {

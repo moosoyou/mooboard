@@ -1046,22 +1046,22 @@ describe("Korea's share — row B, the shares that fell, from the captured files
 });
 
 describe("Korea's share — row C, value and weight, from the captured files", () => {
-  const GROWTH = /^Imports from Korea, 12 months to [A-Z][a-z]{2} \d{4} against a year earlier: value [+−]\d+\.\d%, weight [+−]\d+\.\d%, value per kg [+−]\d+\.\d% \(all other (non-EU )?origins [+−]\d+\.\d%\)\.$/;
+  const GROWTH = /^Imports from Korea, 12 months to [A-Z][a-z]{2} \d{4} against a year earlier: value in (yen|euros|dollars) [+−]\d+\.\d%, weight [+−]\d+\.\d%, value per kg in \1 [+−]\d+\.\d% \(all other (non-EU )?origins [+−]\d+\.\d%\)\.$/;
 
   it("Japan, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.1%, value per kg −5.1% (all other origins −6.7%); 42.8% by weight, 44.6% by value", () => {
-    expect(jp.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.1%, value per kg −5.1% (all other origins −6.7%).");
+    expect(jp.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value in yen +9.2%, weight +15.1%, value per kg in yen −5.1% (all other origins −6.7%).");
     expect(jp.weight!.shares).toBe("By weight, Korea is 42.8% of imports (44.6% by value).");
     // By value it is row A's own figure, to the digit.
     expect(jp.text.figure.startsWith("44.6%")).toBe(true);
   });
 
   it("the EU-27, 12 months to Jul 2026: value +50.4%, weight +59.4%, value per kg −5.7% (all other non-EU origins −3.2%); 18.3% by weight, 25.1% by value", () => {
-    expect(eu.weight!.text).toBe("Imports from Korea, 12 months to Jul 2026 against a year earlier: value +50.4%, weight +59.4%, value per kg −5.7% (all other non-EU origins −3.2%).");
+    expect(eu.weight!.text).toBe("Imports from Korea, 12 months to Jul 2026 against a year earlier: value in euros +50.4%, weight +59.4%, value per kg in euros −5.7% (all other non-EU origins −3.2%).");
     expect(eu.weight!.shares).toBe("By weight, Korea is 18.3% of imports from outside the EU (25.1% by value).");
   });
 
   it("the US on CIF, 12 months to Aug 2026: value +10.6%, weight +37.1%, value per kg −19.3% (all other origins −12.3%) — within a point of the research's customs-value +10.3% / +37.1% / −19.5%", () => {
-    expect(us.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value +10.6%, weight +37.1%, value per kg −19.3% (all other origins −12.3%).");
+    expect(us.weight!.text).toBe("Imports from Korea, 12 months to Aug 2026 against a year earlier: value in dollars +10.6%, weight +37.1%, value per kg in dollars −19.3% (all other origins −12.3%).");
     expect(us.weight!.shares).toBe("By weight, Korea is 19.0% of imports (27.1% by value).");
     for (const [got, research] of [
       [us.weight!.valueGrowth, 0.103],
@@ -1075,7 +1075,8 @@ describe("Korea's share — row C, value and weight, from the captured files", (
       const w = m.weight!;
       expect(w.text).toMatch(GROWTH);
       expect(Object.keys(w).sort()).toEqual(["kgGrowth", "kgShare", "othersPerKgGrowth", "perKgGrowth", "shares", "span", "text", "valueGrowth"]);
-      for (const t of [w.text, w.shares]) expect(t).not.toMatch(/price|premium|repric|discount|tariff|transfer|¥|€|\$|JPY|EUR|USD|\/kg|per kg [^−+]/i);
+      // The currency named only as the one a growth rate is of — "value per kg in yen −5.1%" — never beside a level.
+      for (const t of [w.text, w.shares]) expect(t.replace(/ in (yen|euros|dollars) (?=[−+])/g, " ")).not.toMatch(/price|premium|repric|discount|tariff|transfer|¥|€|\$|JPY|EUR|USD|\/kg|per kg [^−+]|yen|euro|dollar/i);
       expect(w.kgShare).toBeLessThan(1);
     }
     expect(JSON.stringify(payload)).not.toMatch(/"kg"|"value"/);
@@ -1177,9 +1178,11 @@ describe("Korea's share — row C, value and weight, from the captured files", (
   });
 
   it("templates: one decimal, signed, a true minus; shares at the printed precision", () => {
-    expect(weightText({ span: "12 months to Aug 2026", valueGrowth: 0.0924, kgGrowth: 0.15, perKgGrowth: -0.0506, othersPerKgGrowth: -0.00004 }, "all other origins")).toBe(
-      "Imports from Korea, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.0%, value per kg −5.1% (all other origins 0.0%).",
+    expect(weightText({ span: "12 months to Aug 2026", valueGrowth: 0.0924, kgGrowth: 0.15, perKgGrowth: -0.0506, othersPerKgGrowth: -0.00004 }, "all other origins", "yen")).toBe(
+      "Imports from Korea, 12 months to Aug 2026 against a year earlier: value in yen +9.2%, weight +15.0%, value per kg in yen −5.1% (all other origins 0.0%).",
     );
+    // Each value growth rate names the importer's own currency — never converted, never left for the reader to assume.
+    expect(IMPORT_MARKETS.map((m) => [m.reporter, m.currency])).toEqual([["JP", "yen"], ["EU27", "euros"], ["US", "dollars"]]);
     expect(weightSharesText(0.42834, 0.44553, "imports")).toBe("By weight, Korea is 42.8% of imports (44.6% by value).");
   });
 });

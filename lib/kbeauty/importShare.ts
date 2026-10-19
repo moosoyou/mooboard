@@ -62,7 +62,8 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * same value-per-kg growth for all other origins combined (the denominator
  * less Korea, never one named origin); and Korea's share by weight beside its
  * share by value. One importer's own value and kilograms, so still nothing
- * from Korea's side and no currency converted — and NO LEVEL: no yen, euros
+ * from Korea's side and no currency converted — each value growth rate names
+ * the importer's currency it is of (`MarketDecl.currency`) — and NO LEVEL: no yen, euros
  * or dollars per kg is printed, which would invite comparisons across origins
  * or markets that are comparisons of different products. Value per kg is a
  * unit value, never called a price. LEFT OUT unless row A's change is shown
@@ -115,6 +116,8 @@ export interface MarketDecl {
   /** Row C: what Korea's share by weight is of ("imports"; the EU-27's "imports from outside the EU"), and the others its value per kg is set beside ("all other origins"). */
   weightOf: string;
   otherOrigins: string;
+  /** Row C: the importer's own currency, which its value and value-per-kg growth rates are of — named in the row, never converted ("yen", "euros", "dollars"). */
+  currency: string;
   /**
    * The block's source line, where the source's terms ask for one to be shown
    * with its figures (the US: the Census Bureau's required notice) — given
@@ -151,6 +154,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     fellLabel: "Shares that fell most",
     weightOf: "imports",
     otherOrigins: "all other origins",
+    currency: "yen",
   },
   {
     reporter: "EU27",
@@ -172,6 +176,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     fellLabel: "Non-EU shares that fell most",
     weightOf: "imports from outside the EU",
     otherOrigins: "all other non-EU origins",
+    currency: "euros",
   },
   {
     reporter: "US",
@@ -193,6 +198,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     fellLabel: "Shares that fell most",
     weightOf: "imports",
     otherOrigins: "all other origins",
+    currency: "dollars",
     notice: censusSourceLine,
   },
 ];
@@ -541,15 +547,20 @@ export interface WeightRow {
   othersPerKgGrowth: number;
   /** Korea's share by weight in the latest window (by value it is row A's figure). */
   kgShare: number;
-  /** "Imports from Korea, 12 months to Aug 2026 against a year earlier: value +9.2%, weight +15.1%, value per kg −5.1% (all other origins −6.7%)." */
+  /** "Imports from Korea, 12 months to Aug 2026 against a year earlier: value in yen +9.2%, weight +15.1%, value per kg in yen −5.1% (all other origins −6.7%)." */
   text: string;
   /** "By weight, Korea is 42.8% of imports (44.6% by value)." */
   shares: string;
 }
 
-/** Row C's first sentence: growth rates in the board's growth format (one decimal, signed, a true minus). */
-export function weightText(w: Pick<WeightRow, "span" | "valueGrowth" | "kgGrowth" | "perKgGrowth" | "othersPerKgGrowth">, otherOrigins: string): string {
-  return `Imports from Korea, ${w.span} against a year earlier: value ${formatPct(w.valueGrowth)}, weight ${formatPct(w.kgGrowth)}, value per kg ${formatPct(w.perKgGrowth)} (${otherOrigins} ${formatPct(w.othersPerKgGrowth)}).`;
+/**
+ * Row C's first sentence: growth rates in the board's growth format (one
+ * decimal, signed, a true minus), the value and value-per-kg ones naming the
+ * importer's currency they are of — so Japan's yen growth is never read as
+ * the US-dollar growth of Korea Customs' exports on the same tab.
+ */
+export function weightText(w: Pick<WeightRow, "span" | "valueGrowth" | "kgGrowth" | "perKgGrowth" | "othersPerKgGrowth">, otherOrigins: string, currency: string): string {
+  return `Imports from Korea, ${w.span} against a year earlier: value in ${currency} ${formatPct(w.valueGrowth)}, weight ${formatPct(w.kgGrowth)}, value per kg in ${currency} ${formatPct(w.perKgGrowth)} (${otherOrigins} ${formatPct(w.othersPerKgGrowth)}).`;
 }
 
 /** Row C's second sentence: Korea's share by weight, then by value — the same printed precision as every share. */
@@ -590,7 +601,7 @@ function weightRow(decl: MarketDecl, months: Map<Period, MonthCell>, end: Period
     othersPerKgGrowth: now.ov / now.ok / (then.ov / then.ok) - 1,
   };
   const kgShare = now.kk / now.tk;
-  return { ...g, kgShare, text: weightText(g, decl.otherOrigins), shares: weightSharesText(kgShare, valueShare, decl.weightOf) };
+  return { ...g, kgShare, text: weightText(g, decl.otherOrigins, decl.currency), shares: weightSharesText(kgShare, valueShare, decl.weightOf) };
 }
 
 /**

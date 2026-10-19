@@ -50,6 +50,17 @@ import type { Period } from "./tradePeriods";
  * no step at 2 May or 29 Aug 2025. 10 Mar 2016 is before the US weight
  * (US_KG_FROM), so the Threshold line's "no step" is the value's there.
  *
+ * But NOT in value per kg, the figure row C prints across 29 Aug 2025 for the
+ * other origins: on the same HS10 answers, all origins but Korea's value per
+ * kg ran $15.9–19.1/kg a month from Jan 2024 to Jul 2025 ($16.0 in Jul 2025)
+ * and $13.3–15.8/kg in every month from Aug 2025 to Aug 2026 ($13.3 in Aug
+ * 2025) — on a year earlier +9%, −7%, −1%, −11%, −3%, −3% and −6% in Jan–Jul
+ * 2025, then −23%, −11%, −14%, −12% and −22% in Aug–Dec 2025 (rechecked
+ * 2026-10-19 from censusFixtureRows). Aug 2025 is mostly before the 29 Aug
+ * cutoff, so the parcels need not be the cause; the board cannot tell. So the
+ * view's Threshold line, with row C, says only what was checked (value at
+ * every date, weight at 2025's), and the Reference names the shift.
+ *
  * What is inside the series: the Census Bureau fully compiles imports on
  * shipments over $2,000 ($250 for certain quota items); smaller ones it
  * "rolls up" into the product detail where it can — those are in HS 3304 —
@@ -146,7 +157,10 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
  *    the research's answers of 2026-10-15) 78.6%, 77.7% and 81.9%, and 73.9%,
  *    74.9% and 75.2%;
  *  · the EU, its one line 33049900: 87.1% in 2024, 88.5% in 2025 and 92.6% in
- *    Jan–Jul 2026 (Comext CN8, the research's answer of 2026-10-15);
+ *    Jan–Jul 2026 (Comext CN8, the research's answer of 2026-10-15); rechecked
+ *    on Comext's answer of 2026-10-19 (last update 16/10/26), KR, VALUE_IN_EUROS:
+ *    €942,600,033 of €1,066,520,021 in 2025 = 88.38%, printed 88% (and
+ *    €592,369,912 of €681,136,086 in 2024 = 86.97%);
  *  · Japan, two lines (330499010, 330499090): 69.1% in 2024, 70.3% in 2025 and
  *    76.9% in Jan–Aug 2026, the e-Stat files — no single line holds most of it
  *    (38.7% in 2025 for the larger).
@@ -156,13 +170,14 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
  * year; within one line it cannot be seen at all.
  *
  * What row C compares: Korea's change in value per kg beside that of all
- * other origins combined — two changes, one market, the same windows — and
+ * other origins in the importer's count combined (for the EU-27, imports from
+ * outside the EU) — two changes, one market, the same windows — and
  * its share by weight beside its share by value, which shows only whether its
  * goods carry more or less value per kg than the market's imports as a whole.
  * Never a level, one named origin, or another market.
  */
 export const UNIT_VALUE_LIMIT =
-  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. No level is printed: Korea's change is set only beside that of all other origins combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
+  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. No level is printed: Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

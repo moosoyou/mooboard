@@ -149,7 +149,9 @@ function printHeadlines(m, rows, label) {
     console.log(`    others (fixed): ${v.others.map((o, k) => `${o.name} ${pct(v.latest.others[k])}`).join(", ")}`);
     console.log(`    years: ${v.years.map((y) => `${y.label} ${pct(y.korea)} (${y.rank.n})`).join(" · ")}`);
     console.log(`    rank trail: ${v.years.map((y) => y.rank.n).join(" ")} | ${v.latest.rank.n}`);
-    console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : "left out (a month of either window has no weight)"}`);
+    // Left out for one of the fold's reasons (importShare.weightRow): no change in share shown, or a window without a weight or a positive quantity.
+    const weightLeftOut = !v.prior ? "left out (Korea's change in share is not shown)" : "left out (a month of either window has no weight for Korea or the total, or a summed value or weight is not positive)";
+    console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : weightLeftOut}`);
     // The kilograms behind it, for checking against the sources' own totals: printed here only, never on the view.
     const kgYears = m.share.koreaKgYears(m.share.marketDecl(v.reporter), rows);
     console.log(`    Korea's kg by year (of the total): ${kgYears.length ? kgYears.map((y) => `${y.year} ${(y.korea / 1e6).toFixed(2)}mn of ${(y.total / 1e6).toFixed(2)}mn`).join(" · ") : "none stored"}`);
