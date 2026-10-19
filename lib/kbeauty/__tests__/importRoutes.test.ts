@@ -27,7 +27,7 @@ const ENV = { ...process.env };
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   for (const f of [store.readAllImportObs, store.readImportQtrs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
-  store.readImportQtrs.mockResolvedValue([]);
+  store.readImportQtrs.mockResolvedValue(nfdhFixtureQuarters());
   for (const k of Object.keys(store.supabaseImportStore)) delete store.supabaseImportStore[k];
   delete process.env.KB_IMPORTS_FIXTURE;
   delete process.env.KB_IMPORTS_US_FIXTURE;
@@ -64,10 +64,22 @@ describe("read route", () => {
     expect(au.years.map((y) => y.label)).toEqual(["2019", "2024", "2025"]);
     expect(au.prior.label).toBe("12 months to Apr 2025");
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
-    // Without its quarters (kb_import_qtr empty, or not created yet) the block stands, its years from the months alone.
+    // Australian months with no quarter beside them (kb_import_qtr empty — the monthly cron ran before the quarterly backfill):
+    // Australia's block alone is left out, never drawn with a long run that silently starts later — and briefly cached.
     store.readImportQtrs.mockResolvedValue([]);
-    const bare = await (await read()).json();
-    expect(bare.markets[3].years.map((y: { label: string }) => y.label)).toEqual(["2024", "2025"]);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bareRes = await read();
+    const bare = await bareRes.json();
+    expect(bare.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(bareRes.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
+    expect(err).toHaveBeenCalled();
+    // With no Australian month stored, an empty or failed quarters read changes nothing: the other blocks, cached as ever.
+    store.readAllImportObs.mockResolvedValue(importFixtureRows().filter((r) => r.reporter !== "AU"));
+    store.readImportQtrs.mockRejectedValue(new Error("Could not find the table 'public.kb_import_qtr' in the schema cache"));
+    const noAu = await read();
+    expect((await noAu.json()).markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(noAu.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    err.mockRestore();
   });
 
   it("before scripts/kbeauty-imports-koreas-share.sql (a bank with no weight): 200, every block, cached as ever — and no Value and weight row", async () => {
@@ -149,13 +161,19 @@ describe("read route", () => {
 
   it("leaves out Australia's block alone when its quarters cannot be read — Japan, the EU-27 and the US still served, briefly cached", async () => {
     store.readAllImportObs.mockResolvedValue(importFixtureRows());
-    store.readImportQtrs.mockRejectedValue(new Error("kb_import_qtr read failed: permission denied for table kb_import_qtr"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await read();
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
-    expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
+    // A refusal, and a transient schema-cache answer (PostgREST's PGRST002), alike: never read as "no quarters".
+    for (const message of [
+      "kb_import_qtr read failed: permission denied for table kb_import_qtr",
+      "Could not query the database for the schema cache. Retrying.",
+    ]) {
+      store.readImportQtrs.mockRejectedValue(new Error(message));
+      const res = await read();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+      expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
+    }
     expect(err).toHaveBeenCalled();
     err.mockRestore();
   });

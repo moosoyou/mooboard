@@ -7,6 +7,7 @@ import { importBackfillFailed } from "../importBackfill";
 import { IMPORT_FIRST_MONTH, NFDH_ATTRIBUTION } from "../importRules";
 import { buildImportPayload, buildMarketView, marketDecl, nfdhSourceLine, type ImportObs, type ImportQtrObs } from "../importShare";
 import {
+  IMPORT_CALL_GAP_MS,
   NFDH_COMMODITY_TEXT,
   NFDH_LINE_NEEDLE,
   NFDH_MONTHLY_ENTRY,
@@ -281,6 +282,55 @@ describe("runImportRefresh — Australia", () => {
     const forced = await runImportRefresh({ ...quick, store, au: true, auQuarterly: true, zipHost: host, force: true });
     expect(forced.sources[0]).toMatchObject({ status: "up_to_date", toWrite: 0 });
     expect(forced.sources[0].unchanged).toBe(store.obs.size + store.qtr.size);
+  });
+
+  it("keeps the per-host gap as `call` does — from the end of one request (a stream's body read out) to the start of the next", async () => {
+    // A slow host on a fake clock: every request takes 7 s, every chunk of a body 1 s; `sleep` advances the same clock.
+    let t = 0;
+    const raw = memoryZipHost(HOST_FILES);
+    const spans: { start: number; end: number }[] = [];
+    const slow: ZipHost = {
+      size: async (url) => {
+        const span = { start: t, end: 0 };
+        spans.push(span);
+        t += 7_000;
+        const a = await raw.size(url);
+        span.end = t;
+        return a;
+      },
+      bytes: async (url, a, b) => {
+        const span = { start: t, end: 0 };
+        spans.push(span);
+        t += 7_000;
+        const r = await raw.bytes(url, a, b);
+        span.end = t;
+        return r;
+      },
+      stream: async (url, a, b) => {
+        const span = { start: t, end: 0 };
+        spans.push(span);
+        t += 7_000;
+        const r = await raw.stream(url, a, b);
+        const body = r.body!;
+        return {
+          ...r,
+          body: (async function* () {
+            try {
+              for await (const c of body) {
+                t += 1_000;
+                yield c;
+              }
+            } finally {
+              span.end = t;
+            }
+          })(),
+        };
+      },
+    };
+    const s = await runImportRefresh({ ...quick, store: memoryStore(), au: true, auQuarterly: true, zipHost: slow, clock: () => t, sleep: async (ms) => void (t += ms) });
+    expect(s.sources[0].status).toBe("ok");
+    expect(spans).toHaveLength(6);
+    for (let k = 1; k < spans.length; k++) expect(spans[k].start - spans[k - 1].end).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS);
   });
 
   it("dry: reads and plans, writes nothing — not even a run row", async () => {

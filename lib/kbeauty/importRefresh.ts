@@ -307,7 +307,7 @@ export interface ImportRefreshOptions {
    * KG_CALL_BUDGET_MS; absent, no limit (the backfill, which has no 300 s).
    */
   kgBudgetMs?: number;
-  /** The run's stopwatch, in ms (`kgBudgetMs`). Default: Date.now. */
+  /** The run's clock, in ms: the stopwatch for `kgBudgetMs`, and what the per-host gap is measured on (so a test's `sleep` and its stamps share one time source). Default: Date.now. */
   clock?: () => number;
   /**
    * Every file's planned writes — what differs from the bank — whether or not
@@ -548,7 +548,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
   const call = async (url: string): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
     if (calls >= maxCalls) return { capped: true };
     const host = new URL(url).host;
-    const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - Date.now();
+    const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - clock();
     if (wait > 0) await sleep(wait);
     calls++;
     try {
@@ -559,7 +559,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
       log(`${host}: no answer — ${reason}`);
       return { unreached: reason };
     } finally {
-      lastCall.set(host, Date.now());
+      lastCall.set(host, clock());
     }
   };
 
@@ -984,19 +984,71 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     let storeRefused = false;
     const raw = opts.zipHost ?? fetchZipHost(NFDH_STREAM_TIMEOUT_MS);
     class Capped extends Error {}
-    /** The ZIP host behind the same courtesy as `call`: the per-host gap and the call cap. */
-    const gate = async (url: string) => {
+    /**
+     * The ZIP host behind the same courtesy as `call`: the per-host gap and the
+     * call cap, the gap measured as `call` measures it — from the END of one
+     * request (its answer, or a stream's body finished or cancelled) to the
+     * start of the next.
+     */
+    const gate = async (url: string): Promise<() => void> => {
       if (calls >= maxCalls) throw new Capped("call cap reached");
       const host = new URL(url).host;
-      const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - Date.now();
+      const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - clock();
       if (wait > 0) await sleep(wait);
       calls++;
-      lastCall.set(host, Date.now());
+      // Stamped at the start too, so a request whose end is never seen (a body left unread) still keeps the gap from its start.
+      lastCall.set(host, clock());
+      return () => void lastCall.set(host, clock());
+    };
+    const ended = async <T>(done: () => void, p: Promise<T>): Promise<T> => {
+      try {
+        return await p;
+      } finally {
+        done();
+      }
     };
     const host: ZipHost = {
-      size: async (url) => (await gate(url), raw.size(url)),
-      bytes: async (url, a, b) => (await gate(url), raw.bytes(url, a, b)),
-      stream: async (url, a, b) => (await gate(url), raw.stream(url, a, b)),
+      size: async (url) => {
+        const done = await gate(url);
+        return ended(done, raw.size(url));
+      },
+      bytes: async (url, a, b) => {
+        const done = await gate(url);
+        return ended(done, raw.bytes(url, a, b));
+      },
+      stream: async (url, a, b) => {
+        const done = await gate(url);
+        let answer: Awaited<ReturnType<ZipHost["stream"]>>;
+        try {
+          answer = await raw.stream(url, a, b);
+        } catch (e) {
+          done();
+          throw e;
+        }
+        const { status, body, cancel } = answer;
+        if (!body) {
+          done();
+          return answer;
+        }
+        let over = false;
+        const finish = () => {
+          if (!over) (over = true), done();
+        };
+        return {
+          status,
+          cancel: () => {
+            finish();
+            cancel();
+          },
+          body: (async function* () {
+            try {
+              yield* body;
+            } finally {
+              finish();
+            }
+          })(),
+        };
+      },
     };
     const httpOutcome = (status: number): YearOutcome => (THROTTLED.has(status) ? "throttled" : "error");
 

@@ -35,10 +35,12 @@ export type { ImportPayload };
  *    it (importStore.supabase.ts), and the blocks simply have no Value and
  *    weight row;
  *  · Australia's quarterly history (kb_import_qtr) is read beside the months
- *    and feeds its calendar years only; before the table exists the read is
- *    empty (importStore.supabase.readImportQtrs), never a failure; any other
- *    failure of that read leaves out Australia's block alone (logged, briefly
- *    cached) — Japan, the EU-27 and the US are still served;
+ *    and feeds its calendar years only; when Australian months are stored but
+ *    that read fails (a missing table or a transient schema-cache answer
+ *    included — importStore.supabase.readImportQtrs never reads either as
+ *    empty) or comes back with no quarter, Australia's block alone is left
+ *    out (logged, briefly cached) — Japan, the EU-27 and the US are still
+ *    served;
  *  · otherwise 200 with every market that has a full 12-month window.
  */
 export async function GET() {
@@ -65,10 +67,10 @@ export async function GET() {
   }
   const qtr = await qtrRead;
   let auLeftOut = false;
-  if (qtr.ok) quarters = qtr.q;
-  else {
+  if (qtr.ok && qtr.q.length) quarters = qtr.q;
+  else if (rows.some((r) => r.reporter === "AU")) {
     // Fact-only: the whole Australian block is left out rather than drawn with a long run that silently starts later; briefly cached, so it returns soon.
-    console.error(`[kbeauty imports] kb_import_qtr read failed — Australia's block left out: ${qtr.message}`);
+    console.error(`[kbeauty imports] ${qtr.ok ? "kb_import_qtr holds no quarter" : `kb_import_qtr read failed: ${qtr.message}`} — Australia's block left out`);
     rows = rows.filter((r) => r.reporter !== "AU");
     auLeftOut = true;
   }

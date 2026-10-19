@@ -236,7 +236,7 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     },
     name: nfdhName,
     title: "Australia · imports by country of origin, all origins",
-    subLine: null,
+    subLine: "Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code.",
     figureOf: "of Australia's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",

@@ -488,8 +488,8 @@ function Method({ weighed }: { weighed: boolean }) {
           <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>
           <p>
             Australia’s figures are the ABS’s merchandise imports by country of origin, at FOB value, in Australian dollars against Australian dollars — monthly
-            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: subgroup 553.20, whose heading is
-            HS 3304’s.
+            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: subgroup 553.20, which the UN’s
+            HS–SITC correspondence maps one to one to HS 3304.
           </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two windows are like for like:

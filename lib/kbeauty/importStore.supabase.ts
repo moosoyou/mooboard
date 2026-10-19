@@ -175,33 +175,29 @@ function toQtr(r: QtrRecord): ImportQtrObs {
 
 /**
  * Every stored quarter (Australia's history), paged on the primary key's
- * order. Before scripts/kbeauty-imports-koreas-share.sql the table does not
- * exist: the read is then empty — Australia's block simply draws no year
- * before 2020 — never a failure of the whole view.
+ * order. Any failure throws — a missing table (before
+ * scripts/kbeauty-imports-koreas-share.sql) and a transient schema-cache
+ * answer alike — and is never read as "no quarters": the route then leaves
+ * out Australia's block alone, as it does when the read comes back with no
+ * quarter beside stored Australian months (app/api/kbeauty/imports/route.ts).
  */
 export async function readImportQtrs(): Promise<ImportQtrObs[]> {
-  try {
-    const rows = await pageAll<QtrRecord>(
-      "kb_import_qtr read",
-      (from, to) =>
-        db()
-          .from("kb_import_qtr")
-          .select("reporter,partner,quarter,value", { count: "exact" })
-          .eq("source", "nfdh")
-          .eq("reporter", "AU")
-          .eq("hs", "3304")
-          .order("partner", { ascending: true })
-          .order("quarter", { ascending: true })
-          .range(from, to)
-          .overrideTypes<QtrRecord[], { merge: false }>(),
-      MAX_OBS_PAGES,
-    );
-    return rows.map(toQtr);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (missingSchema(message)) return [];
-    throw e;
-  }
+  const rows = await pageAll<QtrRecord>(
+    "kb_import_qtr read",
+    (from, to) =>
+      db()
+        .from("kb_import_qtr")
+        .select("reporter,partner,quarter,value", { count: "exact" })
+        .eq("source", "nfdh")
+        .eq("reporter", "AU")
+        .eq("hs", "3304")
+        .order("partner", { ascending: true })
+        .order("quarter", { ascending: true })
+        .range(from, to)
+        .overrideTypes<QtrRecord[], { merge: false }>(),
+    MAX_OBS_PAGES,
+  );
+  return rows.map(toQtr);
 }
 
 /** The banked value of every key in these quarters, for the writer's comparison. */

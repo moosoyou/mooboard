@@ -29,7 +29,8 @@ import { addMonths, makePeriod, type Period } from "./tradePeriods";
  *    two ZIP files, one CSV each — monthly from Jul 2020, replaced whole at each
  *    update, and quarterly for Jul 2005 – Jun 2020, frozen — one row per
  *    origin, port pair, mode and state, in SITC, with no HS code: subgroup
- *    553.20 is HS 3304's heading word for word (NFDH_COMMODITY). Read from the
+ *    553.20 is HS 3304 by the UN's HS–SITC correspondence (NFDH_COMMODITY; the
+ *    files' own label for it is worded differently). Read from the
  *    ZIP's central directory with byte ranges and inflated as a stream
  *    (importNfdh.ts); FOB value in Australian dollars.
  *
@@ -748,11 +749,11 @@ export const NFDH_MONTHLY_ENTRY = "imports.csv";
 export const NFDH_QUARTERLY_ENTRY = "qtr_imports.csv";
 
 /**
- * The SITC subgroup read, and the monthly file's heading for it. SITC 553.20
- * is "Beauty or make-up preparations for the care of the skin (excl.
- * medicaments) including sunscreen or suntan preparations; manicure or
- * pedicure preparations" — HS 3304's heading, matched one to one (the files
- * carry no HS code). A file whose 55320 rows name anything else has changed:
+ * The SITC subgroup read, and the monthly file's label for it, exactly. SITC
+ * 553.20 matches HS 3304 one to one by the UN's HS–SITC correspondence (the
+ * files carry no HS code); the label below is the files' own, not HS 3304's
+ * heading — it has no "and preparations", says "excl." for "other than" and
+ * adds "(excl. soaps)". A file whose 55320 rows name anything else has changed:
  * layout_changed, so the code is looked at before it is read as HS 3304.
  */
 export const NFDH_COMMODITY = "55320";

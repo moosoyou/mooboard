@@ -71,9 +71,9 @@ import type { Period } from "./tradePeriods";
  * under which imports are left out of the ABS's statistics rose from A$250 to A$1,000
  * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
  * starts with the Sep quarter 2005, a quarter before — with no break declared
- * since: both files code goods in SITC, and subgroup 553.20 is HS 3304's
- * heading word for word (importSource.NFDH_COMMODITY_TEXT; the files carry
- * no HS code). Before Jul 2020 the history is quarterly only, so it gives
+ * since: both files code goods in SITC, and subgroup 553.20 is HS 3304 by
+ * the UN's HS–SITC correspondence (the files carry no HS code, and their label
+ * for it, importSource.NFDH_COMMODITY_TEXT, is worded differently). Before Jul 2020 the history is quarterly only, so it gives
  * calendar years (four quarters each; the first drawn is 2006) and no
  * 12-month window: the windows, and so every change in share,
  * start with the monthly file in Jul 2020. The two files do not overlap (the
@@ -90,8 +90,8 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
 
 /**
  * Australia's threshold, in the Method's Threshold line and the Reference's
- * limits: imports below A$1,000 need no full import declaration (they clear on
- * a self-assessed clearance), and all imports below it are left out of the
+ * limits: imports valued at A$1,000 or less need no full import declaration (they
+ * clear on a self-assessed clearance), and all such imports are left out of the
  * ABS's merchandise trade statistics — many shipments, under 1% of import
  * value; the threshold, Customs' and followed by the ABS, was
  * A$250 until Oct 2005 (ABS, 5439.0 International Merchandise Imports, Jun 2015
@@ -99,7 +99,7 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
  * names Customs and Border Protection, the agency of the day).
  */
 export const AU_THRESHOLD =
-  "Australia leaves out imports valued under A$1,000 (A$250 until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.";
+  "Australia leaves out imports valued at A$1,000 or less (A$250 or less until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.";
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];

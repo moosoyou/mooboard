@@ -715,17 +715,21 @@ describe("About the data", () => {
     expect(panel).toContain('<p className="text-text-dim">{NFDH_ATTRIBUTION}</p>');
     const view = buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-19T00:00:00Z"), source: "fixture", provisioned: false });
     expect(view.markets.find((m) => m.reporter === "AU")!.notice!.startsWith(NFDH_ATTRIBUTION)).toBe(true);
-    // Not HS data: the face says SITC 553.20 is HS 3304's heading, the Reference that the match is the wording and the ABS's coding.
-    expect(imports.measures).toContain("coded in SITC, not HS: subgroup 553.20, whose heading is HS 3304's word for word.");
-    expect(flat).toContain("They are coded in SITC, not HS: subgroup 553.20, whose heading is HS 3304’s.");
+    // Not HS data: the block's own line names SITC 553.20; the Method and the Reference base the match to HS 3304 on the UN's
+    // HS–SITC correspondence (and the ABS's coding), never on the files' wording, which differs (importSource.NFDH_COMMODITY_TEXT).
+    expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe("Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code.");
+    expect(imports.measures).toContain(
+      "coded in SITC, not HS: subgroup 553.20, which the UN's HS–SITC correspondence maps one to one to HS 3304 (the files carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading).",
+    );
+    expect(flat).toContain("They are coded in SITC, not HS: subgroup 553.20, which the UN’s HS–SITC correspondence maps one to one to HS 3304.");
     expect(imports.limits).toContain(
-      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the two headings' identical wording, and the ABS's own coding of goods to it.",
+      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
     );
     // Its like-for-like start: the first month after the threshold rose to A$1,000 (ABS 5439.0, Jun 2015 Quality Declaration).
     expect(IMPORT_FIRST_MONTH.AU).toBe("2005-11");
     expect(imports.limits[imports.limits.indexOf(AU_THRESHOLD) - 1]).toMatch(/^US trade statistics did not include duty-free parcels/);
     expect(AU_THRESHOLD).toBe(
-      "Australia leaves out imports valued under A$1,000 (A$250 until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.",
+      "Australia leaves out imports valued at A$1,000 or less (A$250 or less until Oct 2005), which need no full import declaration — many shipments, though under 1% of all import value; they are in neither Korea's figure nor the total.",
     );
     expect(panel).toContain(`{AU_THRESHOLD.replace(/'/g, "’")}`);
     // Its months and quarters: the cadence from the data, never a month written by hand; the quarters for calendar years only.
