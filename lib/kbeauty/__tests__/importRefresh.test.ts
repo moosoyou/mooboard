@@ -676,6 +676,55 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     expect(again.sources.map((x) => x.status)).toEqual(["up_to_date", "up_to_date", "up_to_date"]);
   });
 
+  it("Japan: a file a value-only run banked (main's cron before weight) is downloaded once more for its weight — a revised value's unchecked weight replaced — then skipped, its tag naming the weight", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { eu: false, usYears: [] });
+    expect(store.runs[0].files).toEqual(["2026:000040507878@2026-09-29+kg"]);
+    // Main's value-only cron banks the next file: a revised August value (+¥7,000) is written beside the provisional weight,
+    // which it never reads (an upsert with no kg key leaves the column as it is), and the file is tagged in the value-only form.
+    const lines = readImportFixture(estatFixtureName(2026)).split("\n");
+    const head = lines[0].split(",");
+    const k = lines.findIndex((l) => l.includes("'330410000',103,"));
+    const cells = lines[k].split(",");
+    const [iVal, iQty] = [head.indexOf("Value-Aug"), head.indexOf("Quantity2-Aug")];
+    expect(Math.min(iVal, iQty)).toBeGreaterThan(0);
+    cells[iVal] = String(Number(cells[iVal]) + 7);
+    cells[iQty] = String(Number(cells[iQty]) + 500);
+    lines[k] = cells.join(",");
+    const key = "estat|JP|103|2026-08";
+    const provisional = store.obs.get(key)!;
+    expect(provisional.kg).toBeGreaterThan(0);
+    store.obs.set(key, { ...provisional, value: provisional.value + 7000 });
+    store.runs.unshift({ source: "estat", status: "ok", newestPeriod: "2026-08", calls: 2, files: ["2026:000040599999@2026-10-29"], upserted: 1, note: null });
+    const revised = { [estatListingUrl(2026)]: ok(listing(2026, "000040599999", "2026-10-29")), [estatFileUrl("000040599999")]: ok(lines.join("\n")) };
+    const web = fakeWeb(revised);
+    const r = await run(store, web, { eu: false, usYears: [] });
+    expect(web.calls.map((c) => c.url)).toEqual([estatListingUrl(2026), estatFileUrl("000040599999")]);
+    expect(r.sources[0]).toMatchObject({ status: "ok", toWrite: 1, files: ["2026:000040599999@2026-10-29+kg"] });
+    expect(store.obs.get(key)).toMatchObject({ value: provisional.value + 7000, kg: provisional.kg! + 500 });
+    // Read with its weight now: the next run skips it.
+    const web2 = fakeWeb(revised);
+    const again = await run(store, web2, { eu: false, usYears: [] });
+    expect(web2.calls.map((c) => c.url)).toEqual([estatListingUrl(2026)]);
+    expect(again.sources[0]).toMatchObject({ status: "up_to_date", upserted: 0 });
+  });
+
+  it("Japan: a value-only tag on a file whose weight is already stored costs one download and writes nothing; a run without weight skips either form", async () => {
+    const store = kgStore(true);
+    await run(store, fakeWeb(routes(true)), { eu: false, usYears: [] });
+    // The tags written before this form (the 19 Oct backfill's): value-only, though the weight was read.
+    for (const x of store.runs) x.files = x.files.map((f) => f.replace(/\+kg$/, ""));
+    const web = fakeWeb(routes(true));
+    const r = await run(store, web, { eu: false, usYears: [] });
+    expect(web.calls.map((c) => c.url)).toEqual([estatListingUrl(2026), estatFileUrl("000040507878")]);
+    expect(r.sources[0]).toMatchObject({ toWrite: 0, upserted: 0, files: ["2026:000040507878@2026-09-29+kg"] });
+    // Without weight (a store before its kg column), the "+kg" form is skipped too: a read with weight read the values.
+    const plain = fakeWeb(routes(false));
+    const valueOnly = await run(store, plain, { eu: false, usYears: [], kg: false });
+    expect(plain.calls.map((c) => c.url)).toEqual([estatListingUrl(2026)]);
+    expect(valueOnly.sources[0].status).toBe("up_to_date");
+  });
+
   it("null against a number is a change: the first read after the SQL writes every row it reads, with the values unchanged", async () => {
     const store = kgStore(false);
     await run(store, fakeWeb(routes(false)), { jpYears: [] });

@@ -101,7 +101,8 @@
  *               backfill, --verify must match it for every month both hold.
  *
  * RESUMABLE. Every banked Japanese file is named in its run row
- * ("year:statInfId@update-date"), and every banked US year
+ * ("year:statInfId@update-date", "…+kg" once read with its weight — a run
+ * with weight skips only that form), and every banked US year
  * ("census:year@newest-month"), so re-running the same command skips the
  * Japanese years already banked and the US years no revision can reach any
  * more (importRefresh.censusYearFinal), and picks up where a throttled or
