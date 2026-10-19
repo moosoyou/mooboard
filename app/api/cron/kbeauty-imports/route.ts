@@ -10,9 +10,10 @@ export const dynamic = "force-dynamic";
  * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout, or a US call after one, would add
  * 90 s more — so no US call, HS4 or HS10, starts once the run has used KG_CALL_BUDGET_MS (190 s): the last one started, its 2 s
  * gap included, ends by about 282 s, leaving ~18 s for the year's writes. A year whose HS4 call was made keeps its values, with its stored weight where a value is unchanged, and is read next run.
- * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — one ~450 MB
- * stream, inflated as it arrives, allowed NFDH_STREAM_TIMEOUT_MS (180 s; the two small calls 20 s each), so the writes and
- * the run row still fit in the 300 s.
+ * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — the ABS API's
+ * call for the total check (ABS_API_TIMEOUT_MS, 30 s) and one ~450 MB stream, inflated as it arrives, allowed
+ * NFDH_STREAM_TIMEOUT_MS (180 s; the two small calls 20 s each): 252 s at worst, so the writes and the run row still fit in
+ * the 300 s.
  */
 export const maxDuration = 300;
 
@@ -54,7 +55,10 @@ export const maxDuration = 300;
  * AUSTRALIA, ?source=nfdh: the monthly NFDH file only — its ZIP directory
  * (a HEAD and one ~66 kB byte range), and the entry itself only when its date
  * and CRC-32 are not the ones stored (the file is replaced whole at each
- * update, last on 7 Jul 2026): 2 calls a run, 3 when it is new. Its quarterly
+ * update, last on 7 Jul 2026), after one call to the ABS's own API, keyless,
+ * whose totals the file's must meet month by month before anything is written
+ * (importRefresh.ts): 2 calls a run, 4 when it is new. A file that fails the
+ * check, or whose link answers 404 or 410, is `layout_changed` (502). Its quarterly
  * history is frozen and is loaded once by the backfill (--only au). A run of
  * its own because the new entry's stream (~450 MB, ~4.4 GB inflated) needs
  * the time Japan, the EU-27 and the US already use. Before

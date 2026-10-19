@@ -128,6 +128,11 @@ export interface MarketDecl {
   name: (code: string) => string;
   title: string;
   subLine: string | null;
+  /**
+   * A second clause for the sub-line, from the newest banked month: Australia's says its file ends earlier than the others'
+   * and why, so a block four months behind is never read as a stale feed. Composed here, so the page prints one string.
+   */
+  lagLine?: (newest: Period) => string;
   /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
   figureOf: string;
   /** "of all origins" — after the rank. */
@@ -248,6 +253,8 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: nfdhName,
     title: "Australia · imports by country of origin, all origins",
     subLine: "Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code.",
+    // The NFDH republishes the ABS's file at no fixed time, months after the month it ends with (importRules, aboutData's cadence).
+    lagLine: (newest) => `Published with a longer lag: the file the board reads ends at ${monthLabel(newest)}.`,
     figureOf: "of Australia's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
@@ -890,7 +897,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[], quarters: r
   return {
     reporter: decl.reporter,
     title: decl.title,
-    subLine: decl.subLine,
+    subLine: [decl.subLine, decl.lagLine?.(newest)].filter((x): x is string => Boolean(x)).join(" ") || null,
     ...(decl.notice ? { notice: decl.notice(weight !== null) } : {}),
     latest: latestPt,
     prior: priorPt,

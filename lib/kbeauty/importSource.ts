@@ -1,4 +1,4 @@
-import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, NFDH_KOREA, NFDH_KOREA_NAME, censusKind, comextBanked, nfdhKind } from "./importCodes";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, NFDH_COUNTRIES, NFDH_KOREA, NFDH_KOREA_NAME, censusKind, comextBanked, nfdhKind } from "./importCodes";
 import { US_KG_FROM } from "./importRules";
 import { addMonths, makePeriod, type Period } from "./tradePeriods";
 
@@ -28,11 +28,20 @@ import { addMonths, makePeriod, type Period } from "./tradePeriods";
  *    National Freight Data Hub (Department of Infrastructure) republishes it:
  *    two ZIP files, one CSV each — monthly from Jul 2020, replaced whole at each
  *    update, and quarterly for Jul 2005 – Jun 2020, frozen — one row per
- *    origin, port pair, mode and state, in SITC, with no HS code: subgroup
- *    553.20 is HS 3304 by the UN's HS–SITC correspondence (NFDH_COMMODITY; the
- *    files' own label for it is worded differently). Read from the
- *    ZIP's central directory with byte ranges and inflated as a stream
- *    (importNfdh.ts); FOB value in Australian dollars.
+ *    origin, port pair, mode and state, in SITC, with no HS code: basic
+ *    heading 553.20 is HS 3304 by the UN's HS–SITC correspondence
+ *    (NFDH_COMMODITY; the files' own label for it is worded differently).
+ *    Read from the ZIP's central directory with byte ranges and inflated as a
+ *    stream (importNfdh.ts); FOB value in Australian dollars. FOB, not the
+ *    files' CIF beside it (the spec of 16 Oct chose CIF, to match the other
+ *    three markets; decided 20 Oct 2026 to keep FOB): FOB is the basis the
+ *    ABS publishes its own totals on, so it is the figure the ingest can
+ *    check against the ABS's API month by month (`nfdhTotalCheck`; the FOB
+ *    sums of SITC 553 come within 1% of the API's; the CIF ones, 4–6% above
+ *    FOB, would not), and a share is one importer's figures against
+ *    themselves on one basis: on CIF, Korea's share read about 0.1pt lower
+ *    (the research of 16 Oct). The Method, the Reference and the block's
+ *    source line all say "FOB value".
  *
  * WHAT A PARSER RETURNS. The 3304 value per origin and month, for the months
  * the file says are PUBLISHED, in the importer's own currency (yen; euros;
@@ -757,7 +766,7 @@ export const NFDH_MONTHLY_ENTRY = "imports.csv";
 export const NFDH_QUARTERLY_ENTRY = "qtr_imports.csv";
 
 /**
- * The SITC subgroup read, and the monthly file's label for it, exactly. SITC
+ * The SITC basic heading read, and the monthly file's label for it, exactly. SITC
  * 553.20 matches HS 3304 one to one by the UN's HS–SITC correspondence (the
  * files carry no HS code); the label below is the files' own, not HS 3304's
  * heading — it has no "and preparations", says "excl." for "other than" and
@@ -779,13 +788,22 @@ export const NFDH_QUARTERLY_HEADER = [
 ] as const;
 
 /**
- * The bytes a 553.20 row always holds, quoted as both files quote their codes
- * (`…,"55320",…`): the stream (importNfdh.ts) hands the parser only the lines
+ * SITC group 553, "perfumery, cosmetic or toilet preparations (excluding
+ * soaps)": 553.20 and its neighbours (perfumes, hair, oral, shaving and bath
+ * preparations). Only 553.20 is banked; the whole group is read too, because
+ * the ABS's own API publishes SITC to three digits only, so the group's sum is
+ * what the ingest checks against it (`nfdhTotalCheck`).
+ */
+export const NFDH_GROUP = "553";
+
+/**
+ * The bytes every SITC 553 row holds, quoted as both files quote their codes
+ * (`…,"553…`): the stream (importNfdh.ts) hands the parser only the lines
  * that hold them, so 15 million rows of other goods are never split into
  * fields. A file that stopped quoting its codes would hand over none, and the
  * parser says so (layout_changed).
  */
-export const NFDH_LINE_NEEDLE = `,"${NFDH_COMMODITY}",`;
+export const NFDH_LINE_NEEDLE = `,"${NFDH_GROUP}`;
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -871,12 +889,27 @@ export function nextQuarter(q: Quarter): Quarter {
  *
  *  · The header must be the file's columns exactly (NFDH_MONTHLY_HEADER,
  *    NFDH_QUARTERLY_HEADER).
- *  · Every 553.20 row: all its fields; a period of the file's kind ("June
- *    2025"; "20191"); the monthly file's commodity text exactly
- *    NFDH_COMMODITY_TEXT; a country code of 2–5 capitals, never an aggregate
- *    (importCodes.NFDH_AGGREGATES — it would count its members twice), and
- *    RKOR named "Korea, Republic of (South)" wherever the file names it; an FOB
- *    value that is a non-negative number.
+ *  · Every SITC 553 row: all its fields; a five-digit code; a period of the
+ *    file's kind ("June 2025"; "20191"); an FOB value that is a non-negative
+ *    number.
+ *  · EXACT DUPLICATES ARE DROPPED: a line identical in every field to one
+ *    already read is passed over and counted for its period (`checks().dupes`).
+ *    The file of 7 Jul 2026 repeats 984 of its SITC 553 lines, 739 of them
+ *    553.20's, all in May 2021: summed, they made May 2021's 553 total 1.507
+ *    times the ABS's own and Korea's 553.20 value more than its whole 553.
+ *    Lines that only share a key — origin, period, port pair, mode, state —
+ *    are never merged or dropped: thousands of 553.20 lines repeat a key with
+ *    other values or units, and each is a consignment of its own.
+ *  · Each 553 row's FOB value goes into its period's group sum, and Korea's
+ *    into Korea's (`checks()`), for the total check against the ABS's API
+ *    (`nfdhTotalCheck`); only 553.20's rows are banked.
+ *  · Every 553.20 row: the monthly file's commodity text exactly
+ *    NFDH_COMMODITY_TEXT; a country code of 2–5 capitals in the ABS's country
+ *    list (importCodes.NFDH_COUNTRIES) — never an aggregate (NFDH_AGGREGATES:
+ *    it would count its members twice) and never a code the list does not
+ *    hold: the denominator is the sum of every row, so an unknown aggregate
+ *    would count twice and a recoded country would split its series — and
+ *    RKOR named "Korea, Republic of (South)" wherever the file names it.
  *  · Rows are summed per country of origin and period (each row is one
  *    origin's goods through one port pair, mode and state: the overseas port
  *    is where the goods were loaded, never the origin), to the cent.
@@ -891,6 +924,39 @@ export interface NfdhParser<R> {
   header(line: string): string | null;
   line(line: string): string | null;
   done(): R;
+  /** What the total check needs (nfdhTotalCheck), for every period read. */
+  checks(): NfdhChecks;
+}
+
+/** A file's figures for the total check against the ABS's API — by period ("2021-05", or "2019-Q1"), after exact duplicates are dropped. */
+export interface NfdhChecks {
+  /** SITC 553's FOB value, every origin, in Australian dollars. */
+  group: Map<string, number>;
+  /** Korea's (RKOR) SITC 553 FOB value: logged against the API's, never a gate. */
+  korea: Map<string, number>;
+  /** Exact-duplicate lines dropped: of SITC 553, and of them 553.20's. Periods with none are absent. */
+  dupes: Map<string, { group: number; item: number }>;
+}
+
+/**
+ * A line's fingerprint for the exact-duplicate test: two 53-bit cyrb53 hashes
+ * of the whole line, under two seeds — ~100 bits, so ~400,000 lines a file
+ * never collide in practice, kept in a few MB rather than the lines' ~100 MB.
+ */
+function lineKey(s: string): string {
+  const h = (seed: number) => {
+    let h1 = 0xdeadbeef ^ seed;
+    let h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  };
+  return `${h(0).toString(36)}.${h(0x9e3779b9).toString(36)}`;
 }
 
 function nfdhParser<R>(
@@ -907,6 +973,9 @@ function nfdhParser<R>(
   const iName = kind === "monthly" ? at("country_description") : -1;
   const sums = new Map<string, number>();
   const periods = new Set<string>();
+  const seen = new Set<string>();
+  const checks: NfdhChecks = { group: new Map(), korea: new Map(), dupes: new Map() };
+  const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
   let rows = 0;
   let headed = false;
   let failed: string | null = null;
@@ -926,19 +995,36 @@ function nfdhParser<R>(
       const r = csvFields(line);
       // Every line holding the needle must be a whole row; one whose needle is in another column (a port code) is then skipped.
       if (!r || r.length !== head.length) return fail(`a line holding ${NFDH_LINE_NEEDLE} is not ${head.length} CSV fields: ${line.slice(0, 120)}`);
-      if (r[iCode] !== NFDH_COMMODITY) return null;
-      rows++;
+      const sitc = r[iCode];
+      if (!sitc.startsWith(NFDH_GROUP)) return null;
+      if (!/^\d{5}$/.test(sitc)) return fail(`SITC code "${sitc}" is not five digits`);
       const period = kind === "monthly" ? nfdhMonth(r[iPeriod]) : nfdhQuarter(r[iPeriod]);
       if (!period) return fail(`${kind} period "${r[iPeriod]}" is not one this parser knows`);
-      if (kind === "monthly" && r[iText] !== NFDH_COMMODITY_TEXT) return fail(`${NFDH_COMMODITY} is described as "${r[iText].slice(0, 160)}", not the label this parser expects (NFDH_COMMODITY_TEXT)`);
+      const item = sitc === NFDH_COMMODITY;
+      // An exact duplicate of a line already read: passed over, and counted. A line that only shares a key is read.
+      const key = lineKey(line);
+      if (seen.has(key)) {
+        const d = checks.dupes.get(period) ?? { group: 0, item: 0 };
+        d.group++;
+        if (item) d.item++;
+        checks.dupes.set(period, d);
+        return null;
+      }
+      seen.add(key);
       const code = r[iCountry];
-      if (!/^[A-Z]{2,5}$/.test(code) || nfdhKind(code) === "aggregate") return fail(`country code "${code}" (${period}) is not a single origin`);
-      if (kind === "monthly" && code === NFDH_KOREA && r[iName] !== NFDH_KOREA_NAME) return fail(`code ${NFDH_KOREA} is "${r[iName]}", not ${NFDH_KOREA_NAME}`);
       const raw$ = r[iFob];
-      if (!/^\d+(\.\d+)?$/.test(raw$)) return fail(`${period} ${code}: FOB value "${raw$}" is not a non-negative number`);
+      if (!/^\d+(\.\d+)?$/.test(raw$)) return fail(`${period} ${code} (${sitc}): FOB value "${raw$}" is not a non-negative number`);
+      const fob = Number(raw$);
+      add(checks.group, period, fob);
+      if (code === NFDH_KOREA) add(checks.korea, period, fob);
+      if (!item) return null;
+      rows++;
+      if (kind === "monthly" && r[iText] !== NFDH_COMMODITY_TEXT) return fail(`${NFDH_COMMODITY} is described as "${r[iText].slice(0, 160)}", not the label this parser expects (NFDH_COMMODITY_TEXT)`);
+      if (!/^[A-Z]{2,5}$/.test(code) || nfdhKind(code) === "aggregate") return fail(`country code "${code}" (${period}) is not a single origin`);
+      if (!Object.prototype.hasOwnProperty.call(NFDH_COUNTRIES, code)) return fail(`country code "${code}" (${period}) is not in the ABS's country list (importCodes.NFDH_COUNTRIES): an aggregate would count twice, a recoded country would split its series`);
+      if (kind === "monthly" && code === NFDH_KOREA && r[iName] !== NFDH_KOREA_NAME) return fail(`code ${NFDH_KOREA} is "${r[iName]}", not ${NFDH_KOREA_NAME}`);
       periods.add(period);
-      const key = `${code}|${period}`;
-      sums.set(key, (sums.get(key) ?? 0) + Number(raw$));
+      add(sums, `${code}|${period}`, fob);
       return null;
     },
     done() {
@@ -947,6 +1033,7 @@ function nfdhParser<R>(
       if (!rows) return { ok: false, status: "layout_changed", reason: `no ${NFDH_COMMODITY} row (the stream looks for ${NFDH_LINE_NEEDLE})` } as R;
       return finish(sums, periods);
     },
+    checks: () => checks,
   };
 }
 
@@ -993,4 +1080,129 @@ export function parseNfdhText<R>(text: string, parser: NfdhParser<R>): R {
   if (first.length) parser.header(first);
   for (const l of lines) if (l.length) parser.line(l);
   return parser.done();
+}
+
+/* ── Australia: the total check against the ABS's own API ──────────── */
+
+/**
+ * The ABS's Data API (keyless — its user guide says keys "have been removed",
+ * 29 Nov 2024; beta, availability "not guaranteed"): SITC group 553's imports
+ * (MERCH_IMP), every country of origin and the total (the wildcard is
+ * COUNTRY_ORIGIN; STATE_DEST TOT is all states), monthly from Jul 2005, in A$
+ * thousands, as labelled CSV. One call, made only when an NFDH file is read
+ * (a new entry, or forced). A cross-check only: nothing from it is shown or
+ * stored, but in the run's note. Its answer of 20 Oct 2026: 15,594 rows, 180
+ * codes (TOT and RKOR among them), Jul 2005 to Aug 2026, ~3.9 MB.
+ */
+export const ABS_MERCH_IMP_URL = "https://data.api.abs.gov.au/rest/data/ABS,MERCH_IMP,1.0.0/553..TOT.M?startPeriod=2005-07&format=csvfilewithlabels";
+
+/**
+ * The band an NFDH file's SITC 553 FOB sum must fall in, as a ratio to the
+ * API's total, for every month (and every quarter against its three months):
+ * [0.99, 1.01]. The file of 7 Jul 2026, its exact duplicates dropped, read
+ * 0.9937–0.9997 in its 70 months (the research of 16 Oct 2026); with them,
+ * May 2021 read 1.507. Never widened to let a file through: a
+ * month outside it stops the file (layout_changed) until it is looked at.
+ */
+export const ABS_TOTAL_BAND = [0.99, 1.01] as const;
+
+/** The API's SITC 553 totals and Korea's, by month, in Australian dollars. */
+export type AbsTotals = { ok: true; total: Map<Period, number>; korea: Map<Period, number> } | { ok: false; reason: string };
+
+/** The ABS API's labelled CSV → the total's and Korea's month by month, in A$ (thousands × 1,000); anything but SITC 553, all states, monthly, A$ thousands is refused. */
+export function parseAbsMerchImp(text: string): AbsTotals {
+  const lines = text.replace(/^﻿/, "").split("\n").map((l) => l.replace(/\r$/, "")).filter((l) => l.length);
+  const head = lines.length ? csvFields(lines[0]) : null;
+  const need = ["COMMODITY_SITC", "COUNTRY_ORIGIN", "STATE_DEST", "FREQ", "TIME_PERIOD", "OBS_VALUE", "UNIT_MEASURE", "UNIT_MULT"] as const;
+  if (!head) return { ok: false, reason: "the ABS API's answer is empty or not CSV" };
+  const at = Object.fromEntries(need.map((n) => [n, head.indexOf(n)])) as Record<(typeof need)[number], number>;
+  const missing = need.filter((n) => at[n] < 0);
+  if (missing.length) return { ok: false, reason: `the ABS API's answer has no ${missing.join(", ")} column` };
+  const total = new Map<Period, number>();
+  const korea = new Map<Period, number>();
+  for (const l of lines.slice(1)) {
+    const r = csvFields(l);
+    if (!r || r.length !== head.length) return { ok: false, reason: `an ABS API line is not ${head.length} CSV fields: ${l.slice(0, 120)}` };
+    if (r[at.COMMODITY_SITC] !== NFDH_GROUP || r[at.STATE_DEST] !== "TOT" || r[at.FREQ] !== "M") return { ok: false, reason: `the ABS API answered for ${r[at.COMMODITY_SITC]}/${r[at.STATE_DEST]}/${r[at.FREQ]}, not SITC ${NFDH_GROUP}, all states, monthly` };
+    if (r[at.UNIT_MEASURE] !== "AUD" || r[at.UNIT_MULT] !== "3") return { ok: false, reason: `the ABS API's unit is ${r[at.UNIT_MEASURE]} × 10^${r[at.UNIT_MULT]}, not A$ thousands` };
+    const code = r[at.COUNTRY_ORIGIN];
+    if (code !== "TOT" && code !== NFDH_KOREA) continue;
+    const period = r[at.TIME_PERIOD];
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return { ok: false, reason: `the ABS API's period "${period}" is not a month` };
+    const v = r[at.OBS_VALUE];
+    if (v === "") continue;
+    if (!/^\d+(\.\d+)?$/.test(v)) return { ok: false, reason: `the ABS API's value for ${code} ${period} is "${v}"` };
+    (code === "TOT" ? total : korea).set(period, Number(v) * 1000);
+  }
+  if (!total.size) return { ok: false, reason: "the ABS API's answer has no total (TOT) row" };
+  return { ok: true, total, korea };
+}
+
+const QUARTER_MONTHS = (q: string): Period[] => {
+  const y = Number(q.slice(0, 4));
+  const n = Number(q.slice(6));
+  return [1, 2, 3].map((k) => makePeriod(y, 3 * (n - 1) + k));
+};
+
+/**
+ * GUARD: an NFDH file's SITC 553 FOB sums, period by period, against the ABS
+ * API's totals (each quarter against its three months) — every one inside
+ * ABS_TOTAL_BAND, or the file is not banked (layout_changed: a month the API
+ * lacks, or one outside the band). A quarter none of whose three months the
+ * API holds is named in the note as not checked; a file of which no period
+ * could be checked is refused. Korea's own ratio is logged, never a gate
+ * (later ABS revisions can move one country by a few per cent, which the
+ * total cannot see; the board shows the file as published). The note — for
+ * the run row — names the exact duplicates dropped, the ratio's range with
+ * its periods, and Korea's.
+ */
+export function nfdhTotalCheck(kind: "monthly" | "quarterly", checks: NfdhChecks, abs: Extract<AbsTotals, { ok: true }>): { ok: true; note: string } | { ok: false; reason: string } {
+  const [lo, hi] = ABS_TOTAL_BAND;
+  const apiOf = (m: Map<Period, number>, p: string): number | null => {
+    if (kind === "monthly") return m.get(p) ?? null;
+    const ms = QUARTER_MONTHS(p);
+    return ms.every((x) => m.has(x)) ? ms.reduce((a, x) => a + m.get(x)!, 0) : null;
+  };
+  const r4 = (x: number) => x.toFixed(4);
+  const periods = [...checks.group.keys()].sort();
+  const lacking: string[] = [];
+  const outside: string[] = [];
+  let min: [number, string] | null = null;
+  let max: [number, string] | null = null;
+  for (const p of periods) {
+    const api = apiOf(abs.total, p);
+    if (api == null || api <= 0) {
+      lacking.push(p);
+      continue;
+    }
+    const ratio = checks.group.get(p)! / api;
+    if (!min || ratio < min[0]) min = [ratio, p];
+    if (!max || ratio > max[0]) max = [ratio, p];
+    if (ratio < lo || ratio > hi) outside.push(`${p} ${r4(ratio)}`);
+  }
+  const what = `SITC ${NFDH_GROUP} FOB against the ABS API's total`;
+  if (kind === "monthly" && lacking.length) return { ok: false, reason: `the ABS API has no SITC ${NFDH_GROUP} total for ${lacking.join(", ")}, so the file's total cannot be checked` };
+  if (!min || !max) return { ok: false, reason: `no ${kind === "monthly" ? "month" : "quarter"} of the file has an ABS API total to check it against` };
+  if (outside.length) return { ok: false, reason: `${what} is outside [${lo}, ${hi}]: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` and ${outside.length - 8} more` : ""}` };
+  const dupes = [...checks.dupes.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const dupeNote = dupes.length
+    ? `exact duplicate lines dropped: ${dupes.map(([p, d]) => `${p} ${d.group} (${d.item} of ${NFDH_COMMODITY})`).join(", ")}`
+    : "no exact duplicate line";
+  const checked = periods.length - lacking.length;
+  let kmin: [number, string] | null = null;
+  let kmax: [number, string] | null = null;
+  for (const p of periods) {
+    const api = apiOf(abs.korea, p);
+    const mine = checks.korea.get(p);
+    if (api == null || api <= 0 || mine == null) continue;
+    const ratio = mine / api;
+    if (!kmin || ratio < kmin[0]) kmin = [ratio, p];
+    if (!kmax || ratio > kmax[0]) kmax = [ratio, p];
+  }
+  const korea = kmin && kmax ? `; Korea's ${r4(kmin[0])} (${kmin[1]}) to ${r4(kmax[0])} (${kmax[1]}), logged only` : "";
+  const unchecked = lacking.length ? `; not checked, no API months: ${lacking.join(", ")}` : "";
+  return {
+    ok: true,
+    note: `${dupeNote}; ${what}: ${r4(min[0])} (${min[1]}) to ${r4(max[0])} (${max[1]}) over ${checked} ${kind === "monthly" ? "months" : "quarters, each against its three months"}${unchecked}${korea}`,
+  };
 }

@@ -1,5 +1,5 @@
 import { IMPORT_MARKETS, behindText, inText, listJoin, monthPos, ordinal, pctText, ppText, printedPct, printedPp, shortMonthYear, type ImportMarketView, type ImportPoint } from "./importShare";
-import { monthLabel, periodYear } from "./tradePeriods";
+import { makePeriod, monthLabel, periodYear } from "./tradePeriods";
 import { niceTicks, spreadLabels } from "./tradeView";
 
 /**
@@ -22,6 +22,11 @@ import { niceTicks, spreadLabels } from "./tradeView";
  *  · END LABELS at the latest window, nudged apart (spreadLabels), each after
  *    a short sample of its line — the name sits on the line it names, with no
  *    legend.
+ *  · YEAR LABELS BY CALENDAR YEAR: every `every` years back from the newest
+ *    drawn, each at its year's true place — so a year the fold leaves out (a
+ *    month withheld: Australia's 2017) keeps its label over an empty slot,
+ *    with no point and no rank, and the labels stay evenly stepped across the
+ *    gap rather than jumping it.
  *  · THE RANK TRAIL under the axis: Korea's rank under each labelled year
  *    (every year where they all fit; on a phone, the years the axis labels),
  *    then the latest window's after a bar, beside its dot in the right margin
@@ -80,8 +85,12 @@ export interface ChartLayout {
   /** Years drawn, then the windows (prior when like for like, then latest). */
   points: ChartPointGeo[];
   y: (share: number) => number;
-  /** Centred under each labelled year. */
-  yearLabels: { x: number; text: string }[];
+  /**
+   * Centred under each labelled year. `undrawn` (present only then) for a year inside the run that has no point — the fold
+   * left it out — whose label sits over an empty slot, with no rank under it; a chart with no such year is laid out exactly
+   * as before.
+   */
+  yearLabels: { x: number; text: string; undrawn?: true }[];
   /**
    * The latest window's month ("Aug 26"), left-aligned in the right margin beside its dot; null when it is a calendar
    * year, or when it would come within LABEL_GAP of the last year's label (a January window) — the figure line and the
@@ -169,12 +178,17 @@ export function importChartLayout(view: ImportMarketView, w: number): ChartLayou
     ...windows.map((p) => ({ kind: "window" as const, point: p, x: x(monthPos(p.end)) })),
   ];
 
-  // Year labels: the latest year always, then back in steps wide enough to read.
-  const yearXs = years.map((p) => x(monthPos(p.end)));
-  const step = years.length > 1 ? (yearXs[yearXs.length - 1] - yearXs[0]) / (years.length - 1) : Infinity;
-  const every = Math.max(1, Math.ceil((labelW("2020") + 8) / step));
-  const labelled = years.map((p, i) => ({ p, i, x: yearXs[i] })).filter(({ i }) => (years.length - 1 - i) % every === 0);
-  const yearLabels = labelled.map(({ p, x }) => ({ x, text: p.label }));
+  // Year labels: the latest year always, then back in steps of calendar years wide enough to read — by year, not by
+  // drawn point, so a year left out keeps its place (and its label) and the steps never jump a gap.
+  const yearPx = (12 / span) * (plotR - padL);
+  const every = Math.max(1, Math.ceil((labelW("2020") + 8) / yearPx));
+  const drawnYear = new Map(years.map((p) => [periodYear(p.end), p]));
+  const firstYear = periodYear(years[0].end);
+  const steps: { p: ImportPoint | null; year: number; x: number }[] = [];
+  for (let yr = periodYear(years[years.length - 1].end); yr >= firstYear; yr -= every) steps.unshift({ p: drawnYear.get(yr) ?? null, year: yr, x: x(monthPos(makePeriod(yr, 12))) });
+  const yearLabels = steps.map(({ p, year, x }) => (p ? { x, text: p.label } : { x, text: String(year), undrawn: true as const }));
+  // The rank trail is the drawn years' only: a year left out has no rank.
+  const labelled = steps.filter((l): l is { p: ImportPoint; year: number; x: number } => l.p != null);
   // The latest window sits at the right edge of the plot; its month and its
   // rank go in the right margin beside it, left-aligned, where the end labels
   // are; the rank's bar sits halfway. Each keeps LABEL_GAP from the last

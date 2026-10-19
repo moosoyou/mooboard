@@ -283,7 +283,8 @@ export function KBeautyBoard({ onSelect }: { onSelect?: (symbol: string) => void
             >
               {tab === "exports"
                 ? exportsView === "import-share"
-                  ? "Shares updated monthly · each importer’s trade statistics · Amazon read daily"
+                  ? // Not "updated monthly": Australia's file is replaced at irregular intervals, months after the month it ends with.
+                    "Shares as each importer publishes · its own trade statistics · Amazon read daily"
                   : `${exportsView === "history" ? "Complete years" : "Monthly"} · Korea Customs · FOB USD`
                 : "Maintainers · brands the map doesn’t know"}
             </span>

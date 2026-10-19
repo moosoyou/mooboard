@@ -760,14 +760,23 @@ describe("About the data", () => {
     expect(view.markets.find((m) => m.reporter === "AU")!.notice!.startsWith(NFDH_ATTRIBUTION)).toBe(true);
     // Not HS data: the block's own line names SITC 553.20; the Method and the Reference base the match to HS 3304 on the UN's
     // HS–SITC correspondence (and the ABS's coding), never on the files' wording, which differs (importSource.NFDH_COMMODITY_TEXT).
-    expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe("Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code.");
+    // Its sub-line says why its window ends months before the others' — from the newest month banked, never written by hand.
+    expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe(
+      "Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code. Published with a longer lag: the file the board reads ends at Apr 2026.",
+    );
+    // 553.20 is a basic heading of SITC Rev 4 (553 a group, 553.2 a subgroup): never called a subgroup.
     expect(imports.measures).toContain(
-      "coded in SITC, not HS: subgroup 553.20, which the UN's HS–SITC correspondence maps one to one to HS 3304 (the files carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading).",
+      "coded in SITC, not HS: basic heading 553.20, which the UN's HS–SITC correspondence maps one to one to HS 3304 (the files carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading).",
     );
-    expect(flat).toContain("They are coded in SITC, not HS: subgroup 553.20, which the UN’s HS–SITC correspondence maps one to one to HS 3304.");
+    expect(flat).toContain("They are coded in SITC, not HS: basic heading 553.20, which the UN’s HS–SITC correspondence maps one to one to HS 3304.");
     expect(imports.limits).toContain(
-      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
+      "Australia's figures are SITC 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
     );
+    expect([panel, imports.measures, ...imports.limits].join(" ")).not.toMatch(/subgroup 553\.20/);
+    // What a replacement file does, as far as it is known: it may restate earlier months — no "amendments to the six months before".
+    expect(imports.cadence).toContain("a replacement may restate earlier months, whose new values replace the stored ones");
+    expect(flat).toContain("Australia’s monthly file is republished months after the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months.");
+    expect([flat, imports.cadence].join(" ")).not.toMatch(/amendments/);
     // Its like-for-like start: the month the ABS dates the threshold's rise to A$1,000 for sea and air cargo (5368.0 Aug 2013
     // Technical Note ¶3; 5489.0 Appendix 2). The threshold's history as the ABS documents it, and no share of value: the 2015
     // Quality Declaration's "less than 1%" disagrees with the ABS's own A$7.6bn low-value adjustment of 2012-13.

@@ -102,7 +102,7 @@ import type { Period } from "./tradePeriods";
  * air cargo, from A$250 to A$1,000 — postal items' was A$1,000 already
  * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
  * starts with the Sep quarter 2005, a quarter before — with no break declared
- * since: both files code goods in SITC, and subgroup 553.20 is HS 3304 by
+ * since: both files code goods in SITC, and basic heading 553.20 is HS 3304 by
  * the UN's HS–SITC correspondence (the files carry no HS code, and their label
  * for it, importSource.NFDH_COMMODITY_TEXT, is worded differently). Before Jul 2020 the history is quarterly only, so it gives
  * calendar years (four quarters each; the first drawn is 2006) and no
@@ -136,8 +136,8 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
  * No size is stated. The 5439.0 Jun 2015 Quality Declaration put the records
  * left out at under 1% of import value, but the ABS's own low-value adjustment
  * to balance-of-payments goods debits was A$7,609m in 2012–13 (the same
- * Technical Note, ¶10: about 3% of goods imports, 88–95% of it consumption
- * goods) — the two do not agree, and the channel left out is the one
+ * Technical Note, ¶10–11; 88–95% of it consumption goods) — the two do not
+ * agree, and the channel left out is the one
  * cosmetics parcels travel by, so the line names that channel instead, in the
  * Japan line's words.
  */
@@ -179,6 +179,19 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * in Jul 2020, so it is reached through its quarter: 2017 Q2, and with it
  * calendar 2017, is not drawn; 2016 and 2018 are, with no change in share
  * between them.
+ *
+ * TABLE 92 IS CHECKED BY HAND, ON EVERY NEW NFDH FILE. No code reads it: an
+ * item restricted later would leave 553.20 for the months it covers, and the
+ * ingest's total check against the ABS's API (importSource.nfdhTotalCheck)
+ * cannot see it, since the API's SITC 553 total leaves it out too (its May
+ * 2017 total is A$106.7mn, against A$161.5mn and A$160.0mn in Apr and Jun).
+ * So when the weekly probe finds a new monthly file (its run row names a new
+ * entry), the maintainer opens the newest release's 5368.0 Table 92
+ * (…/international-trade-goods/<mon-yyyy>/5368092.xlsx, from the ABS's latest
+ * release page), looks for any HTISC 3304… item whose restriction overlaps a
+ * month the file holds, and adds its months here as soon as one is found
+ * (README, the Australian ingest's runbook). Checked on the Aug 2026 release
+ * (2026-10-16): 3304990023 only.
  */
 export const IMPORT_WITHHELD_MONTHS: Readonly<Partial<Record<ImportReporter, readonly Period[]>>> = { AU: ["2017-05"] };
 
@@ -198,11 +211,11 @@ export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but i
  * block's source line, the view's Method and the Reference. The ABS's
  * conditions ask for "Based on Australian Bureau of Statistics data" on
  * material it has been changed or aggregated into — the board sums rows and
- * computes shares — and the National Freight Data Hub's catalogue lists the
- * dataset under Creative Commons Attribution 3.0 Australia and no other licence
- * (CKAN package_show?id=abs-data-for-international-merchandise-trade, read
- * 2026-10-19). The ABS website's CC BY 4.0 does not cover these files: each
- * resource says the ABS does not release the data publicly on its website.
+ * computes shares — and the dataset's page on the National Freight Data Hub
+ * (importSource.NFDH_DATASET_URL, read 2026-10-19) gives its Licence as
+ * "Creative Commons Attribution 3.0 Australia" and its Source organisation as
+ * the ABS. The files are published there, not on the ABS's website, so the
+ * licence is the one that page names, not the ABS website's CC BY 4.0.
  */
 export const NFDH_ATTRIBUTION =
   "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.";

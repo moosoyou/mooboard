@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { NFDH_MONTHLY_FIXTURE, NFDH_QUARTERLY_FIXTURE, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { ABS_MERCH_IMP_FIXTURE, NFDH_MONTHLY_FIXTURE, NFDH_QUARTERLY_FIXTURE, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { NFDH_KOREA, NFDH_SPECIAL, nfdhKind, nfdhName } from "../importCodes";
 import { memoryZipHost, readZipDirectory, streamZipEntryLines, zipEntryTag, type ZipHost } from "../importNfdh";
 import { planQtrWrites, runImportRefresh, storeRefusesAu, type ImportObsRow, type ImportQtrRow, type ImportRunRow, type ImportStore } from "../importRefresh";
 import { importBackfillFailed } from "../importBackfill";
+import { importChartLayout } from "../importChart";
 import { IMPORT_FIRST_MONTH, NFDH_ATTRIBUTION } from "../importRules";
 import { buildImportPayload, buildMarketView, marketDecl, nfdhSourceLine, type ImportObs, type ImportQtrObs } from "../importShare";
 import {
+  ABS_MERCH_IMP_URL,
+  ABS_TOTAL_BAND,
   IMPORT_CALL_GAP_MS,
   NFDH_COMMODITY_TEXT,
   NFDH_LINE_NEEDLE,
@@ -20,9 +23,12 @@ import {
   nfdhMonthlyParser,
   nfdhQuarter,
   nfdhQuarterlyParser,
+  nfdhTotalCheck,
+  parseAbsMerchImp,
   parseNfdhText,
 } from "../importSource";
 import { addMonths } from "../tradePeriods";
+import { absAnswerFor, absFetch } from "./absApi";
 import { crc32, makeZip } from "./nfdhZip";
 
 /**
@@ -145,11 +151,15 @@ describe("a file the parsers do not know is layout_changed, never a guess", () =
   });
 
   it("skips a row whose needle sits in another column — the commodity code decides", () => {
-    // A port code that happens to read 55320 (none does today): the row is another good's, and is passed over.
-    const other = korea.replace(`"55320","${NFDH_COMMODITY_TEXT}"`, '"55321","Other preparations"').replace(/,"[^"]*","Busan[^"]*",|,"\d{6}",/, ',"55320",');
+    // A port code that happens to read 553… (none does today): the row is another good's (not SITC 553), and is passed over.
+    const other = korea.replace(`"55320","${NFDH_COMMODITY_TEXT}"`, '"69410","Nails"').replace(/,"[^"]*","Busan[^"]*",|,"\d{6}",/, ',"553201",');
     expect(other.includes(NFDH_LINE_NEEDLE)).toBe(true);
-    const r = parse([head, ...rows, other]);
+    const p = nfdhMonthlyParser();
+    const r = parseNfdhText([head, ...rows, other].join("\n"), p);
     expect(r.ok && r.cells).toEqual((parse([head, ...rows]) as { cells: unknown }).cells);
+    const q = nfdhMonthlyParser();
+    parseNfdhText([head, ...rows].join("\n"), q);
+    expect(p.checks()).toEqual(q.checks());
   });
 
   it("splits CSV as the files write it: quoted commas and doubled quotes, and nothing malformed", () => {
@@ -157,6 +167,103 @@ describe("a file the parsers do not know is layout_changed, never a guess", () =
     expect(csvFields("x,")).toEqual(["x", ""]);
     expect(csvFields('"open')).toBeNull();
     expect(csvFields('"a"b')).toBeNull();
+  });
+});
+
+describe("exact duplicate lines, the rest of SITC 553 and unknown codes (guards 3 and 7)", () => {
+  const [head, ...rest] = MONTHLY.split("\n");
+  const korea = rest.find((l) => l.includes(NFDH_LINE_NEEDLE) && l.includes('"RKOR"'))!.replace(/\r$/, "");
+  const f = csvFields(korea)!;
+  const fob = NFDH_MONTHLY_HEADER.indexOf("valuefob");
+  const period = nfdhMonth(f[0])!;
+  /** The Korea line with another FOB value — the same key (period, mode, ports, state, origin), another consignment. */
+  const withFob = (v: string) => korea.replace(`,${f[fob]},`, `,${v},`);
+  const perfume = korea.replace(`"55320","${NFDH_COMMODITY_TEXT}"`, '"55310","Perfumes and toilet waters"').replace(`,${f[fob]},`, ",1000.00,");
+  const parse = (lines: string[]) => {
+    const p = nfdhMonthlyParser();
+    const r = parseNfdhText([head, ...lines].join("\n"), p);
+    return { r, checks: p.checks() };
+  };
+  const korean = (r: ReturnType<typeof parse>["r"]) => (r.ok ? r.cells.find((c) => c.partner === NFDH_KOREA)!.value : null);
+
+  it("drops a line identical in every field to one already read, and counts it for its month", () => {
+    const once = parse([korea]);
+    const twice = parse([korea, korea, korea]);
+    expect(korean(twice.r)).toBe(korean(once.r));
+    expect(twice.checks.dupes.get(period)).toEqual({ group: 2, item: 2 });
+    expect(twice.checks.group.get(period)).toBe(once.checks.group.get(period));
+    expect(once.checks.dupes.size).toBe(0);
+  });
+
+  it("never merges lines that only share a key: another value is another consignment, summed", () => {
+    const two = parse([korea, withFob("12.34")]);
+    expect(korean(two.r)).toBe(Math.round((Number(f[fob]) + 12.34) * 100) / 100);
+    expect(two.checks.dupes.size).toBe(0);
+    // A line differing only by its CR (the files end lines with CRLF) is the same line.
+    expect(parse([korea, `${korea}\r`]).checks.dupes.get(period)).toEqual({ group: 1, item: 1 });
+  });
+
+  it("sums every SITC 553 line into the month's group total (and Korea's) for the ABS check, but banks 553.20's only", () => {
+    const r = parse([korea, perfume, perfume]);
+    expect(korean(r.r)).toBe(Number(f[fob]));
+    expect(r.checks.group.get(period)).toBeCloseTo(Number(f[fob]) + 1000, 6);
+    expect(r.checks.korea.get(period)).toBeCloseTo(Number(f[fob]) + 1000, 6);
+    expect(r.checks.dupes.get(period)).toEqual({ group: 1, item: 0 });
+    // A good outside 553 is never read, whatever its columns hold.
+    const soap = korea.replace(`"55320","${NFDH_COMMODITY_TEXT}"`, '"55410","Soap"');
+    expect(soap.includes(NFDH_LINE_NEEDLE)).toBe(false);
+    expect(parse([korea, soap]).checks.group.get(period)).toBe(Number(f[fob]));
+  });
+
+  it("stops at a country code the ABS's list does not hold — an aggregate would count twice, a recoded country split its series", () => {
+    const r = parse([korea, korea.replace('"RKOR","Korea, Republic of (South)"', '"QQQQ","Somewhere new"')]);
+    expect(r.r.ok).toBe(false);
+    expect(!r.r.ok && r.r.reason).toMatch(/country code "QQQQ" \(\d{4}-\d{2}\) is not in the ABS's country list/);
+    // Every code in both captured files is in it.
+    expect(parseNfdhText(MONTHLY, nfdhMonthlyParser()).ok).toBe(true);
+    expect(parseNfdhText(QUARTERLY, nfdhQuarterlyParser()).ok).toBe(true);
+  });
+});
+
+describe("the total check against the ABS's own API (guard 4)", () => {
+  const real = parseAbsMerchImp(readImportFixture(ABS_MERCH_IMP_FIXTURE));
+  if (!real.ok) throw new Error(real.reason);
+
+  it("reads the API's labelled CSV: the total and Korea's, month by month, in A$ (thousands × 1,000)", () => {
+    expect(real.total.size).toBe(254);
+    expect([...real.total.keys()][0]).toBe("2005-07");
+    expect(real.total.get("2026-08")).toBe(398_758_000);
+    expect(real.total.get("2021-05")).toBe(214_864_000);
+    // May 2017: the item the ABS restricted that month (IMPORT_WITHHELD_MONTHS) is out of the API's total too.
+    expect(real.total.get("2017-05")).toBe(106_661_000);
+    expect(real.korea.get("2017-05")).toBe(651_000);
+    const text = readImportFixture(ABS_MERCH_IMP_FIXTURE);
+    expect(parseAbsMerchImp(text.replace(",3,Thousands,", ",6,Millions,"))).toMatchObject({ ok: false, reason: expect.stringMatching(/not A\$ thousands/) });
+    expect(parseAbsMerchImp(text.replace("OBS_VALUE", "VALUE"))).toMatchObject({ ok: false, reason: "the ABS API's answer has no OBS_VALUE column" });
+    expect(parseAbsMerchImp("")).toMatchObject({ ok: false });
+  });
+
+  // The file of 7 Jul 2026, read by the research on 16 Oct 2026: SITC 553 FOB in May 2021 with its exact duplicates, and without.
+  const may2021 = (group: number) => ({ group: new Map([["2021-05", group]]), korea: new Map([["2021-05", 7_092_596.25]]), dupes: new Map([["2021-05", { group: 984, item: 739 }]]) });
+
+  it("passes the month without its duplicates and stops it with them — 1.506 times the API's", () => {
+    const ok = nfdhTotalCheck("monthly", may2021(214_694_729.08), real);
+    expect(ok).toEqual({
+      ok: true,
+      note: "exact duplicate lines dropped: 2021-05 984 (739 of 55320); SITC 553 FOB against the ABS API's total: 0.9992 (2021-05) to 0.9992 (2021-05) over 1 months; Korea's 0.9994 (2021-05) to 0.9994 (2021-05), logged only",
+    });
+    expect(nfdhTotalCheck("monthly", may2021(323_563_284.16), real)).toEqual({ ok: false, reason: "SITC 553 FOB against the ABS API's total is outside [0.99, 1.01]: 2021-05 1.5059" });
+    expect(ABS_TOTAL_BAND).toEqual([0.99, 1.01]);
+  });
+
+  it("refuses a month the API lacks; a quarter is checked against its three months, and one without them is named, not checked", () => {
+    const later = { group: new Map([["2026-09", 1]]), korea: new Map(), dupes: new Map() };
+    expect(nfdhTotalCheck("monthly", later, real)).toMatchObject({ ok: false, reason: expect.stringMatching(/has no SITC 553 total for 2026-09/) });
+    const q2017 = [4, 5, 6].reduce((a, m) => a + real.total.get(`2017-0${m}`)!, 0);
+    const quarters = { group: new Map([["2017-Q2", q2017 * 1.004], ["2004-Q4", 5]]), korea: new Map(), dupes: new Map() };
+    const q = nfdhTotalCheck("quarterly", quarters, real);
+    expect(q).toEqual({ ok: true, note: "no exact duplicate line; SITC 553 FOB against the ABS API's total: 1.0040 (2017-Q2) to 1.0040 (2017-Q2) over 1 quarters, each against its three months; not checked, no API months: 2004-Q4" });
+    expect(nfdhTotalCheck("quarterly", { ...quarters, group: new Map([["2004-Q4", 5]]) }, real)).toMatchObject({ ok: false, reason: "no quarter of the file has an ABS API total to check it against" });
   });
 });
 
@@ -256,7 +363,11 @@ function memoryStore(opts: { quarters?: boolean } = {}): ImportStore & { obs: Ma
 }
 
 const HOST_FILES = { [NFDH_MONTHLY_URL]: MONTHLY_ZIP, [NFDH_QUARTERLY_URL]: QUARTERLY_ZIP };
-const quick = { jpYears: [], eu: false, sleep: async () => {} };
+/** The ABS API's answer for the two captured files: their own SITC 553 sums (only 553.20's lines were kept), so the total check passes. */
+const ABS_ANSWER = absAnswerFor({ monthly: MONTHLY, quarterly: QUARTERLY });
+const quick = { jpYears: [], eu: false, sleep: async () => {}, fetchText: absFetch(ABS_ANSWER) };
+/** Only the ABS API's URL is ever fetched by Australia's run (the NFDH files come through the ZIP host). */
+const fetchUrlOnly = (calls: string[]) => calls.every((u) => u === ABS_MERCH_IMP_URL);
 
 describe("runImportRefresh — Australia", () => {
   it("reads both files, stores the months and the quarters apart, names each entry — and a re-run downloads nothing", async () => {
@@ -264,7 +375,8 @@ describe("runImportRefresh — Australia", () => {
     const host = memoryZipHost(HOST_FILES);
     const first = await runImportRefresh({ ...quick, store, au: true, auQuarterly: true, zipHost: host });
     const run = first.sources[0];
-    expect(run).toMatchObject({ source: "nfdh", status: "ok", newestPeriod: "2026-04", calls: 6 });
+    // Per file a HEAD, a directory range and the stream; one ABS API call for both, before the first stream.
+    expect(run).toMatchObject({ source: "nfdh", status: "ok", newestPeriod: "2026-04", calls: 7 });
     expect(run.files).toEqual([expect.stringMatching(/^nfdh:imports\.csv@2026-07-07\/[0-9a-f]{8}$/), expect.stringMatching(/^nfdh:qtr_imports\.csv@2026-07-07\/[0-9a-f]{8}$/)]);
     expect(store.obs.size).toBe(nfdhFixtureRows().length);
     expect(store.qtr.size).toBe(nfdhFixtureQuarters().length);
@@ -415,9 +527,9 @@ describe("runImportRefresh — Australia", () => {
     const l = await runImportRefresh({ ...quick, store: layoutStore, au: true, auQuarterly: true, zipHost: memoryZipHost({ ...HOST_FILES, [NFDH_QUARTERLY_URL]: oddQ }) });
     expect([layoutStore.obs.size > 0, layoutStore.qtr.size, l.sources[0].status]).toEqual([true, 0, "partial"]);
     expect(importBackfillFailed(l, { dry: false })).toBe(true);
-    // The call cap reached before it.
+    // The call cap reached before it (the monthly file's HEAD, range, ABS API call and stream: 4).
     const capStore = memoryStore();
-    const capped = await runImportRefresh({ ...quick, store: capStore, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES), maxCalls: 3 });
+    const capped = await runImportRefresh({ ...quick, store: capStore, au: true, auQuarterly: true, zipHost: memoryZipHost(HOST_FILES), maxCalls: 4 });
     expect([capStore.obs.size > 0, capStore.qtr.size, capped.sources[0].status]).toEqual([true, 0, "partial"]);
     expect(importBackfillFailed(capped, { dry: false })).toBe(true);
     // Both read, or both already banked: success.
@@ -466,6 +578,66 @@ describe("runImportRefresh — Australia", () => {
     expect(importBackfillFailed(p, { dry: false })).toBe(true);
   });
 
+  it("writes nothing of a file that fails the ABS total check, or holds an unknown country code — and names why in the run row", async () => {
+    // The API's totals 3% below the file's: every month is outside the band.
+    const store = memoryStore();
+    const off = await runImportRefresh({ ...quick, store, au: true, zipHost: memoryZipHost(HOST_FILES), fetchText: absFetch(absAnswerFor({ monthly: MONTHLY }, 0.97)) });
+    expect(off.sources[0].status).toBe("layout_changed");
+    expect(off.sources[0].note).toMatch(/^monthly \(nfdh:imports\.csv@[^)]+\): SITC 553 FOB against the ABS API's total is outside \[0\.99, 1\.01\]: 2024-01 1\.03\d\d, /);
+    expect(store.obs.size + store.runs.filter((r) => r.status !== "layout_changed").length).toBe(0);
+    // A month the file holds twice over (its lines duplicated) — what the file of 7 Jul 2026 did in May 2021 — is caught by
+    // the exact-duplicate rule first: the same file read whole, its months as the clean file's, the drops in the note.
+    const lines = MONTHLY.split("\n");
+    const may = lines.filter((l) => l.startsWith('"May 2025"'));
+    const doubled = makeZip([{ name: NFDH_MONTHLY_ENTRY, text: [...lines, ...may].join("\n") }]);
+    const dStore = memoryStore();
+    const d = await runImportRefresh({ ...quick, store: dStore, au: true, zipHost: memoryZipHost({ [NFDH_MONTHLY_URL]: doubled }) });
+    expect(d.sources[0].status).toBe("ok");
+    expect(d.sources[0].note).toMatch(new RegExp(`; exact duplicate lines dropped: 2025-05 ${may.length} \\(${may.length} of 55320\\); SITC 553 FOB against the ABS API's total: 1\\.0000 \\(\\d{4}-\\d{2}\\) to 1\\.0000 \\(\\d{4}-\\d{2}\\) over 28 months; Korea's 1\\.0000 `));
+    expect([...dStore.obs.values()].map((r) => r.value)).toEqual(nfdhFixtureRows().map((r) => r.value));
+    // An unknown origin code: the file stops, nothing written.
+    const korea = lines.find((l) => l.includes('"RKOR"') && l.includes(NFDH_LINE_NEEDLE))!;
+    const unknown = makeZip([{ name: NFDH_MONTHLY_ENTRY, text: [...lines, korea.replace('"RKOR","Korea, Republic of (South)"', '"QQQQ","Somewhere new"')].join("\n") }]);
+    const uStore = memoryStore();
+    const u = await runImportRefresh({ ...quick, store: uStore, au: true, zipHost: memoryZipHost({ [NFDH_MONTHLY_URL]: unknown }) });
+    expect(u.sources[0].status).toBe("layout_changed");
+    expect(u.sources[0].note).toMatch(/country code "QQQQ" .* is not in the ABS's country list/);
+    expect(uStore.obs.size).toBe(0);
+  });
+
+  it("never streams a file it cannot check: the ABS API unreachable is an error, throttled stops, another layout is layout_changed", async () => {
+    const run = async (fetchText: ReturnType<typeof absFetch>) => {
+      const host = memoryZipHost(HOST_FILES);
+      const store = memoryStore();
+      const s = await runImportRefresh({ ...quick, store, au: true, auQuarterly: true, zipHost: host, fetchText });
+      return { s: s.sources[0], streams: host.calls.filter((c) => c.endsWith("(stream)")).length, stored: store.obs.size + store.qtr.size, asked: fetchText.calls.length };
+    };
+    const down = absFetch(ABS_ANSWER);
+    const failing = Object.assign(async (url: string) => (down.calls.push(url), Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" }) }))), { calls: down.calls });
+    const e = await run(failing as unknown as ReturnType<typeof absFetch>);
+    // One call a run, shared: the quarterly file meets the same failure without a second call.
+    expect(e).toMatchObject({ streams: 0, stored: 0, asked: 1 });
+    expect(e.s.status).toBe("error");
+    expect(e.s.note).toMatch(/^monthly \(nfdh:imports\.csv@[^)]+\): the total check against the ABS API could not be made: no answer \(fetch failed \(ETIMEDOUT\)\); quarterly \(/);
+    const t = await run(absFetch("", 429));
+    expect(t).toMatchObject({ streams: 0, stored: 0, asked: 1 });
+    expect(t.s.status).toBe("throttled");
+    expect(t.s.note).toMatch(/HTTP 429 — stopped$/);
+    const l = await run(absFetch(ABS_ANSWER.replace(/,3,Thousands,/g, ",6,Millions,")));
+    expect(l).toMatchObject({ streams: 0, stored: 0 });
+    expect(l.s.status).toBe("layout_changed");
+    expect(fetchUrlOnly(down.calls)).toBe(true);
+  });
+
+  it("a file whose link answers 404 or 410 has moved: layout_changed (red), never a quiet error", async () => {
+    for (const status of [404, 410]) {
+      const gone: ZipHost = { ...memoryZipHost(HOST_FILES), size: async () => ({ status, size: null }) };
+      const s = await runImportRefresh({ ...quick, store: memoryStore(), au: true, zipHost: gone });
+      expect(s.sources[0].status).toBe("layout_changed");
+      expect(s.sources[0].note).toBe(`monthly: HEAD answered HTTP ${status} — the file has moved; find its new link on the dataset's page by hand`);
+    }
+  });
+
   it("plans quarter writes by the months' rule: new or changed values, and a zero for an origin a quarter no longer lists", () => {
     const plan = planQtrWrites([{ partner: "RKOR", quarter: "2019-Q1", value: 5 }], ["2019-Q1"], [
       { partner: "RKOR", quarter: "2019-Q1", value: 5 },
@@ -490,6 +662,12 @@ describe("Australia's block, from the captured files", () => {
     expect(au.others.map((o) => o.name)).toEqual(["US", "France"]);
     // The latest window ends with the newest month the file holds — never a month named by hand.
     expect(au.newest).toBe("2026-04");
+    // Its sub-line says why that is months before the other blocks' — the same newest month, composed for the page to print.
+    expect(au.subLine).toBe("Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code. Published with a longer lag: the file the board reads ends at Apr 2026.");
+    const cut = buildImportPayload({ rows: nfdhFixtureRows().filter((r) => r.period <= "2025-12"), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-19T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(cut.markets.find((m) => m.reporter === "AU")!.subLine).toMatch(/ the file the board reads ends at Dec 2025\.$/);
+    // The other blocks' sub-lines are as they were.
+    expect(marketDecl("JP").lagLine).toBeUndefined();
     // No row C (its weight is never read) and the ABS's attribution, word for word, as the block's source line.
     expect(au.weight).toBeNull();
     expect(au.notice).toBe(nfdhSourceLine(false));
@@ -548,5 +726,49 @@ describe("Australia's quarters in the fold", () => {
     expect(early.years.map((y) => y.label)).toEqual(["2006", "2021"]);
     // Another market's quarters are never read.
     expect(buildMarketView(marketDecl("JP"), [], quarters(2019, [1, 2, 3, 4], { "103": 1 }))).toBeNull();
+  });
+});
+
+describe("Australia's chart across the year it leaves out (2017)", () => {
+  // A bank shaped as the stored one: quarters Sep 2005 – Jun 2020, months Jul 2020 – Apr 2026; 2017 not drawn (May 2017 withheld).
+  const AU = marketDecl("AU");
+  const quarters: ImportQtrObs[] = [];
+  for (let y = 2005; y <= 2020; y++)
+    for (let q = 1; q <= 4; q++) {
+      if ((y === 2005 && q < 3) || (y === 2020 && q > 2)) continue;
+      const i = (y - 2005) * 4 + q;
+      for (const [partner, value] of [["RKOR", 1 + i / 10], ["USA", 20], ["FRAN", 10 + (i % 3)]] as const) quarters.push({ reporter: "AU", partner, quarter: `${y}-Q${q}`, value });
+    }
+  const months: ImportObs[] = [];
+  for (let p = "2020-07", i = 0; p <= "2026-04"; p = addMonths(p, 1), i++)
+    for (const [partner, value] of [["RKOR", 3 + i / 20], ["USA", 7], ["FRAN", 4]] as const) months.push({ reporter: "AU", partner, period: p, value });
+  const v = buildMarketView(AU, months, quarters)!;
+
+  it("labels the axis by calendar year, evenly stepped at every width — 2017's label over an empty slot, with no point and no rank", () => {
+    expect(v.years.map((y) => y.label)).not.toContain("2017");
+    let seen2017 = 0;
+    for (const w of [288, 358, 480, 640, 728, 968, 1100]) {
+      const geo = importChartLayout(v, w)!;
+      const years = geo.yearLabels.map((l) => Number(l.text));
+      // Every step the same number of calendar years, ending with the newest drawn year, and the labels evenly spaced.
+      const every = years.length > 1 ? years[1] - years[0] : 1;
+      expect(years.at(-1), `${w}px`).toBe(2025);
+      for (let k = 1; k < years.length; k++) {
+        expect(years[k] - years[k - 1], `${w}px`).toBe(every);
+        expect(geo.yearLabels[k].x - geo.yearLabels[k - 1].x).toBeCloseTo(geo.yearLabels[1].x - geo.yearLabels[0].x, 6);
+      }
+      expect(years[0] - every, `${w}px`).toBeLessThan(2006);
+      const l2017 = geo.yearLabels.find((l) => l.text === "2017");
+      if (l2017) {
+        seen2017++;
+        expect(l2017.undrawn).toBe(true);
+        expect(geo.rankLabels.some((r) => Math.abs(r.x - l2017.x) < 1)).toBe(false);
+      }
+      expect(geo.yearLabels.filter((l) => l.undrawn).map((l) => l.text)).toEqual(l2017 ? ["2017"] : []);
+      expect(geo.points.some((p) => p.point.label === "2017")).toBe(false);
+      // Every drawn labelled year has its rank under it.
+      expect(geo.rankLabels.map((r) => r.x)).toEqual(geo.yearLabels.filter((l) => !l.undrawn).map((l) => l.x));
+    }
+    expect(seen2017).toBeGreaterThan(0);
   });
 });

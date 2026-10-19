@@ -408,6 +408,8 @@ function ShareChart({ m }: { m: ImportMarketView }) {
               </text>
             ))}
             <line x1={geo.padL} x2={geo.plotR} y1={geo.bottom + 0.5} y2={geo.bottom + 0.5} className="stroke-border" strokeWidth={1} />
+            {/* A year inside the run the fold leaves out (a month withheld: importRules.IMPORT_WITHHELD_MONTHS) keeps its label, in the same
+                faint shade (never at reduced opacity: signal.test), over an empty slot — no point, no rank. */}
             {geo.yearLabels.map((l) => (
               <text key={l.text} x={l.x} y={geo.yearRow} fontSize={10} textAnchor="middle" className="fill-text-faint" fontFamily={mono}>
                 {l.text}
@@ -489,7 +491,7 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
           <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>
           <p>
             Australia’s figures are the ABS’s merchandise imports by country of origin, at FOB value, in Australian dollars against Australian dollars — monthly
-            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: subgroup 553.20, which the UN’s
+            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: basic heading 553.20, which the UN’s
             HS–SITC correspondence maps one to one to HS 3304.
           </p>
           <p>
@@ -554,8 +556,8 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
-            US revises its months once a year: each June the Census Bureau recompiles the three years before. Australia’s monthly file is replaced whole at each
-            update, which brings the ABS’s amendments to the six months before.
+            US revises its months once a year: each June the Census Bureau recompiles the three years before. Australia’s monthly file is republished months after
+            the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months.
           </p>
           <p>
             <AboutLink entry="imports">Why these markets → Reference</AboutLink>

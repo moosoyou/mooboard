@@ -539,7 +539,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
       // The files carry no HS code: the match is the UN's HS–SITC correspondence (553.20 ↔ HS 3304), not the files' wording — their label
       // for 553.20 (importSource.NFDH_COMMODITY_TEXT, which the parser checks on every monthly row; the quarterly file has no label) differs from HS 3304's heading.
-      "Australia's: the Australian Bureau of Statistics' international merchandise trade as the National Freight Data Hub (Department of Infrastructure) republishes it — imports by country of origin, all origins, at FOB value, in Australian dollars — monthly from Jul 2020, and by calendar quarter from Jul 2005 to Jun 2020, the quarters giving calendar years only; coded in SITC, not HS: subgroup 553.20, which the UN's HS–SITC correspondence maps one to one to HS 3304 (the files carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading). " +
+      "Australia's: the Australian Bureau of Statistics' international merchandise trade as the National Freight Data Hub (Department of Infrastructure) republishes it — imports by country of origin, all origins, at FOB value, in Australian dollars — monthly from Jul 2020, and by calendar quarter from Jul 2005 to Jun 2020, the quarters giving calendar years only; coded in SITC, not HS: basic heading 553.20, which the UN's HS–SITC correspondence maps one to one to HS 3304 (the files carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading). " +
       `${NFDH_ATTRIBUTION} ` +
       `${IMPORT_SCOPE_EXCLUDES} ` +
       `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries; Australia from ${monthLabel(IMPORT_FIRST_MONTH.AU)}, when its threshold for sea and air cargo, under which imports are left out, rose to A$1,000, as postal items' already was, its 12-month windows from Jul 2020, where its months start). ` +
@@ -552,7 +552,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
       // NFDH lists the file as monthly; the imports file was last replaced on 7 Jul 2026 (to Apr 2026), the exports file on 15 Oct.
-      "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with — the block's window ends with the newest month the file holds — and each replacement brings the ABS's amendments to the six months before; its quarterly history (Jul 2005 – Jun 2020) is fixed. " +
+      "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with — the block's window ends with the newest month the file holds — and a replacement may restate earlier months, whose new values replace the stored ones; its quarterly history (Jul 2005 – Jun 2020) is fixed. " +
       "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST (Australia's file at 21:30 KST, downloaded only when it has changed); a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
       "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, US imports leave out goods made in the US, and Australia's leave out goods made in Australia, but for the few it re-imports.",
@@ -593,14 +593,15 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // The step checked in value at every date and in weight at 2025's (no US weight before 2020) — never in value per kg,
       // which for the other origins did shift from Aug 2025, so the line says so, in the view's words (figures: importRules.IMPORT_FIRST_MONTH).
       `US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. ${US_UNIT_VALUE_SHIFT}`,
-      // ABS 5439.0 Quality Declaration, Jun 2015 (importRules.AU_THRESHOLD).
+      // ABS 5489.0 Concepts, Sources and Methods (2 Apr 2026) ¶2.7, and 5368.0 Aug 2013, Technical Note, Low Value Threshold, ¶3
+      // (importRules.AU_THRESHOLD).
       AU_THRESHOLD,
       // NFDH catalogue: "some of the statistics for certain commodities are
       // restricted in order to prevent their identification" — moved under
       // commodity 98888 (country NCD, ports 999/999999 elsewhere). Checked
       // 2026-10-19: no 553.20 row in either file carries NCD or a confidential port.
       "The ABS restricts some commodities' figures to protect confidentiality, moving them out of their own codes; any SITC 553.20 imports it restricts this way are in neither Korea's figure nor the total.",
-      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
+      "Australia's figures are SITC 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
       fellReadsAs("the other imports in that importer's total"),

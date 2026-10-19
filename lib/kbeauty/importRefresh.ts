@@ -1,4 +1,5 @@
 import {
+  ABS_MERCH_IMP_URL,
   COMEXT_FROM,
   IMPORT_CALL_GAP_MS,
   IMPORT_USER_AGENT,
@@ -20,10 +21,13 @@ import {
   parseEstatCsv,
   parseEstatListing,
   nfdhMonthlyParser,
+  nfdhTotalCheck,
+  parseAbsMerchImp,
   nfdhQuarterlyParser,
   pickEstatFile,
   redactKey,
   withCensusKg,
+  type AbsTotals,
   type CensusHs10Result,
   type ImportCell,
   type ImportQtrCell,
@@ -47,7 +51,8 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * file not already banked), then the EU-27 (one Comext call), then the US
  * (one Census call per year asked for — with weight, a second, at HS10),
  * then Australia (per NFDH file asked for: a HEAD and one byte range for the
- * ZIP's directory, then — only for a file not already banked — the one entry,
+ * ZIP's directory, then — only for a file not already banked — one call to
+ * the ABS's own API for the total check, once a run, and the one entry,
  * streamed: importNfdh.ts).
  * Calls to a host are at least IMPORT_CALL_GAP_MS apart. A throttling answer
  * (429, 403, 503) stops that source at once — nothing is retried around it;
@@ -166,6 +171,22 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * row's kg is null. Until scripts/kbeauty-imports-koreas-share.sql has run,
  * the store's checks refuse an Australian row, and Australia stops as
  * `not_configured`, as the US does before its SQL.
+ *
+ * AN NFDH FILE IS BANKED ONLY WHOLE AND CHECKED (all or nothing per file).
+ * Before its ~450 MB stream, one call to the ABS's own Data API
+ * (importSource.ABS_MERCH_IMP_URL: SITC 553, every origin, monthly, A$
+ * thousands; ABS_API_TIMEOUT_MS) — no answer, a throttle or an error is that
+ * file's `error` (or `throttled`), an answer in another layout its
+ * `layout_changed`, and the file is not streamed. After the stream, its exact
+ * duplicate lines dropped (importSource.nfdhParser), every period's SITC 553
+ * FOB sum must be within ABS_TOTAL_BAND of the API's (each quarter of the
+ * quarterly file against its three months: importSource.nfdhTotalCheck), or
+ * nothing of the file is written and it is `layout_changed` with the periods
+ * that failed. The run row's note gives, per file, the duplicates dropped, the
+ * ratio's range and Korea's (logged, not a gate). A HEAD answering 404 or 410
+ * is `layout_changed` too: the file has moved, and its new link is found by
+ * hand on the dataset's page (importSource.NFDH_DATASET_URL; never CKAN's
+ * /api/, which the catalogue's robots.txt disallows).
  */
 
 export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
@@ -232,7 +253,8 @@ export interface FetchAnswer {
   text: string;
 }
 
-export type FetchText = (url: string) => Promise<FetchAnswer>;
+/** One GET; `timeoutMs` (answer and body) defaults to IMPORT_FETCH_TIMEOUT_MS. */
+export type FetchText = (url: string, timeoutMs?: number) => Promise<FetchAnswer>;
 
 /** How long one call may take, answer and body: Comext's ~1 MB answer takes ~15 s. */
 export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
@@ -253,19 +275,24 @@ export const KG_CALL_BUDGET_MS = 190_000;
 /**
  * How long one NFDH entry's stream may take, download and inflation together:
  * the monthly file is ~450 MB, read and inflated in ~6 s from a local disk and
- * in ~90 s over a 5 MB/s line. The cron reads Australia in a run of its own
- * (?source=nfdh), so this is that run's, inside its 300 s: with the HEAD and
- * the directory range (ZIP_DIRECTORY_TIMEOUT_MS, 20 s each) and the 2 s gap,
- * the worst case before any write is 222 s, leaving ~78 s for the store's
- * reads and writes and the run row — so a slow stream ends as this run's
- * `error`, recorded, never a platform timeout with no run row. The backfill
- * has no 300 s and allows its own, longer stream.
+ * in ~90 s over a 5 MB/s line (never yet timed from Vercel's network). The
+ * cron reads Australia in a run of its own (?source=nfdh), so this is that
+ * run's, inside its 300 s: with the HEAD and the directory range
+ * (ZIP_DIRECTORY_TIMEOUT_MS, 20 s each), the ABS API's call
+ * (ABS_API_TIMEOUT_MS, 30 s, another host) and the 2 s gap, the worst case
+ * before any write is 252 s, leaving ~48 s for the store's reads and writes
+ * (~3,800 rows in whole-month chunks) and the run row — so a slow stream ends
+ * as this run's `error`, recorded, never a platform timeout with no run row.
+ * The backfill has no 300 s and allows its own, longer stream.
  */
 export const NFDH_STREAM_TIMEOUT_MS = 180_000;
 
+/** The ABS Data API's one call (~3.9 MB of labelled CSV; a few seconds): short, so the cron's Australian run keeps its 300 s (NFDH_STREAM_TIMEOUT_MS). */
+export const ABS_API_TIMEOUT_MS = 30_000;
+
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
-export const defaultFetchText: FetchText = async (url) => {
-  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS) });
+export const defaultFetchText: FetchText = async (url, timeoutMs = IMPORT_FETCH_TIMEOUT_MS) => {
+  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(timeoutMs) });
   return { status: res.status, text: await res.text() };
 };
 
@@ -567,14 +594,14 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
    * with its reason — never as a throw — so the caller can name it and stop
    * only its own source.
    */
-  const call = async (url: string): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
+  const call = async (url: string, timeoutMs?: number): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
     if (calls >= maxCalls) return { capped: true };
     const host = new URL(url).host;
     const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - clock();
     if (wait > 0) await sleep(wait);
     calls++;
     try {
-      return await fetchText(url);
+      return await (timeoutMs === undefined ? fetchText(url) : fetchText(url, timeoutMs));
     } catch (e) {
       // An error can quote the URL it was given: never let the Census key through.
       const reason = redactKey(failureReason(e), opts.censusKey);
@@ -1092,6 +1119,23 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     };
     const httpOutcome = (status: number): YearOutcome => (THROTTLED.has(status) ? "throttled" : "error");
 
+    /**
+     * The ABS API's totals for the total check — one call a run, made before the first file is streamed (a file is never
+     * streamed that could not be checked), and shared by both files. A failure is each file's: no answer, a throttle or an
+     * HTTP error, its error (or throttled); an answer in another layout, its layout_changed.
+     */
+    let absAnswer: Promise<Extract<AbsTotals, { ok: true }> | { ok: false; outcome: YearOutcome; note: string }> | null = null;
+    const absTotals = () =>
+      (absAnswer ??= (async () => {
+        const a = await call(ABS_MERCH_IMP_URL, ABS_API_TIMEOUT_MS);
+        const why = "the total check against the ABS API could not be made";
+        if ("capped" in a) return { ok: false as const, outcome: "capped" as const, note: "call cap reached" };
+        if ("unreached" in a) return { ok: false as const, outcome: "error" as const, note: `${why}: no answer (${a.unreached})` };
+        if (a.status !== 200) return { ok: false as const, outcome: httpOutcome(a.status), note: `${why}: HTTP ${a.status}${THROTTLED.has(a.status) ? " — stopped" : ""}` };
+        const parsed = parseAbsMerchImp(a.text);
+        return parsed.ok ? parsed : { ok: false as const, outcome: "layout_changed" as const, note: `${why}: ${parsed.reason}` };
+      })());
+
     /** One NFDH file: its directory, then — unless its entry is already banked — the entry, parsed and compared with the bank. */
     const readFile = async (part: "monthly" | "quarterly"): Promise<"stop" | void> => {
       const url = part === "monthly" ? NFDH_MONTHLY_URL : NFDH_QUARTERLY_URL;
@@ -1108,6 +1152,13 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
             outcomes.push("layout_changed");
             notes.push(`${part}: ${dir.layout}`);
             log(`nfdh ${part}: layout changed — ${dir.layout}`);
+            return;
+          }
+          if (dir.http === 404 || dir.http === 410) {
+            // The file has moved: a lasting change a maintainer must look at (its new link, by hand, on the dataset's page).
+            outcomes.push("layout_changed");
+            notes.push(`${part}: ${dir.note} — the file has moved; find its new link on the dataset's page by hand`);
+            log(`nfdh ${part}: the file has moved (HTTP ${dir.http})`);
             return;
           }
           outcomes.push(httpOutcome(dir.http));
@@ -1127,9 +1178,17 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           log(`nfdh ${part}: ${tag} already banked — skipped`);
           return;
         }
+        const abs = await absTotals();
+        if (!abs.ok) {
+          outcomes.push(abs.outcome);
+          notes.push(`${part} (${tag}): ${abs.note}`);
+          log(`nfdh ${part}: not read — ${abs.note}`);
+          return abs.outcome === "throttled" || abs.outcome === "capped" ? "stop" : undefined;
+        }
         const monthly = part === "monthly" ? nfdhMonthlyParser({ kg }) : null;
         const quarterly = part === "quarterly" ? nfdhQuarterlyParser() : null;
-        const read = await streamZipEntryLines(host, url, dir.size, entry, NFDH_LINE_NEEDLE, monthly ?? quarterly!);
+        const parser = monthly ?? quarterly!;
+        const read = await streamZipEntryLines(host, url, dir.size, entry, NFDH_LINE_NEEDLE, parser);
         if (!read.ok) {
           if ("layout" in read) {
             outcomes.push("layout_changed");
@@ -1148,6 +1207,15 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           log(`nfdh ${part}: layout changed — ${parsed.reason}`);
           return;
         }
+        // The total check: every period's SITC 553 sum against the ABS API's, or nothing of this file is written.
+        const check = nfdhTotalCheck(part, parser.checks(), abs);
+        if (!check.ok) {
+          outcomes.push("layout_changed");
+          notes.push(`${part} (${tag}): ${check.reason}`);
+          log(`nfdh ${part}: layout changed — ${check.reason}`);
+          return;
+        }
+        log(`nfdh ${part}: ${check.note}`);
         try {
           let plan: { rows: unknown[]; unchanged: number };
           if (monthly) {
@@ -1169,7 +1237,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           run.files.push(tag);
           outcomes.push(plan.rows.length ? "ok" : "skipped");
           const span = `${parsed.published.length} ${part === "monthly" ? "months" : "quarters"}, ${parsed.published[0]} to ${parsed.published[parsed.published.length - 1]}`;
-          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
+          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged; ${check.note}`);
           log(`nfdh ${part}: ${tag} — ${span}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);

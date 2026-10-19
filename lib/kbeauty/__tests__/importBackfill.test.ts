@@ -7,6 +7,7 @@ import { memoryZipHost } from "../importNfdh";
 import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
 import { NFDH_MONTHLY_ENTRY, NFDH_MONTHLY_URL, NFDH_QUARTERLY_ENTRY, NFDH_QUARTERLY_URL, censusHs10Url, censusUrl, comextUrl } from "../importSource";
+import { absAnswerFor, absFetch } from "./absApi";
 import { makeZip } from "./nfdhZip";
 
 /**
@@ -149,6 +150,8 @@ describe("runImportBackfill", () => {
       readAll: async () => [],
       readQtrs: async () => [{ reporter: "AU", partner: "RKOR", quarter: "2019-Q1", value: 1 }],
       zipHost,
+      // The ABS API's totals for the two files (the total check), from the files themselves.
+      fetchText: absFetch(absAnswerFor({ monthly: readImportFixture(NFDH_MONTHLY_FIXTURE), quarterly: readImportFixture(NFDH_QUARTERLY_FIXTURE) })),
       sleep: async () => {},
     });
     const months = nfdhFixtureRows().length;

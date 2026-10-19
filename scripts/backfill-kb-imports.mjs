@@ -7,8 +7,10 @@
  * Hub (monthly from Jul 2020 into kb_import_obs, the quarterly history into
  * kb_import_qtr: per file a HEAD, one byte range for its ZIP directory and,
  * unless that entry is already stored, the entry itself, streamed — ~450 MB
- * and ~420 MB). Japan, the EU-27 and Australia are keyless. About 48 calls in
- * all (Japan ~24, EU 1, US 17, Australia 6), at least 2 s apart per host.
+ * and ~420 MB — after one call to the ABS's own Data API, whose SITC 553
+ * totals each file must meet, period by period, before any of it is written).
+ * Japan, the EU-27 and Australia are keyless. About 49 calls in all (Japan
+ * ~24, EU 1, US 17, Australia 7), at least 2 s apart per host.
  *
  * Run locally with the Supabase config and CENSUS_API_KEY in .env.local
  * (scripts run under plain node; the npm script's --env-file-if-exists loads
@@ -42,6 +44,11 @@
  *
  * Re-running it downloads nothing while both entries are the ones stored
  * (each named by its date and CRC-32 in the run row); --force re-reads them.
+ * Each file's exact duplicate lines are dropped and counted, and its SITC 553
+ * FOB sums checked against the ABS Data API's, every month (each quarter
+ * against its three months) within [0.99, 1.01], or nothing of that file is
+ * written: the run row's note — printed in the summary, --dry included —
+ * gives the duplicates dropped per period, the ratio's range and Korea's.
  * The cron reads the monthly file only (?source=nfdh); the quarterly is frozen.
  * It exits 1 unless both files end read or already stored: one file banked
  * and the other not, for any reason (no answer, a stream cut short, a layout

@@ -79,13 +79,20 @@ import type { ImportObs, ImportQtrObs } from "../importShare";
  *    rows). Between them the fixture has no month of Jul 2020 – Dec 2023, so
  *    its Australian block draws 2019, 2024 and 2025 only; the full files give
  *    every year from 2006.
+ *  · abs-merch-imp-553.trim.csv.gz — the ABS Data API's answer to
+ *    importSource.ABS_MERCH_IMP_URL (MERCH_IMP, SITC 553, every country of
+ *    origin, all states, monthly, A$ thousands, labelled CSV), read
+ *    2026-10-20: 15,594 rows, Jul 2005 – Aug 2026, sha256 5b90e7fb…123a8208.
+ *    Kept: the header and the total's (TOT) and Korea's (RKOR) rows (254
+ *    each), byte for byte, CRLF kept — what the total check reads.
  *
  * Reuse: e-Stat under the Government of Japan Standard Terms of Use (2.0);
  * Eurostat © European Union, reuse authorised with acknowledgement; the
  * Census Bureau's data are public, used under its API terms — "This product
  * uses the Census Bureau Data API but is not endorsed or certified by the
  * Census Bureau."; the ABS's, as republished by the National Freight Data
- * Hub, under CC BY 3.0 AU (importRules.NFDH_ATTRIBUTION).
+ * Hub, under CC BY 3.0 AU (importRules.NFDH_ATTRIBUTION); the ABS Data
+ * API's, under CC BY 4.0 (the ABS website's licence).
  */
 
 export const IMPORT_FIXTURE_DIR = path.join("lib", "kbeauty", "__tests__", "fixtures", "imports");
@@ -107,6 +114,8 @@ export const CENSUS_HS10_FIXTURE_YEARS = [2024, 2025, 2026] as const;
 export const censusHs10FixtureName = (year: number) => `census-hs10-${year}.json.gz`;
 export const NFDH_MONTHLY_FIXTURE = "nfdh-imports-monthly.trim.csv.gz";
 export const NFDH_QUARTERLY_FIXTURE = "nfdh-imports-quarterly.trim.csv.gz";
+/** The ABS Data API's SITC 553 answer (importSource.ABS_MERCH_IMP_URL), its total and Korea's rows: the total check's other side. */
+export const ABS_MERCH_IMP_FIXTURE = "abs-merch-imp-553.trim.csv.gz";
 
 /** Australia's monthly fixture through the REAL parser, with weight asked for (none: every kg null), as the bank would hold it. Throws if the parser refuses it. */
 export function nfdhFixtureRows(root = process.cwd()): ImportObs[] {
