@@ -32,7 +32,7 @@
  *    countries add up to the total. The US has no special code — where the
  *    origin cannot be determined, the Census Bureau credits the country of
  *    shipment — so every row but the total is a country.
- *  · Australia (ABS International Merchandise Trade, as republished on the
+ *  · Australia (ABS International Merchandise Trade, as published on the
  *    National Freight Data Hub): every row is one origin's goods through one
  *    port pair, mode and state — "all origins" is the sum of every row, as for
  *    Japan, with no published total. Re-imports and the unknown-country codes

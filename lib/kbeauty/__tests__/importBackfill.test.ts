@@ -86,6 +86,9 @@ describe("runImportBackfill", () => {
     await expect(ro.upsertObs([])).rejects.toThrow(/read-only/);
     await expect(ro.putRun({ source: "estat", status: "ok", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null })).rejects.toThrow(/read-only/);
     expect(await readOnlyImportStore(null).readRuns()).toEqual([]);
+    // The tag lookup reads through, as readRuns does; a base without it has banked nothing it can name.
+    expect(await readOnlyImportStore({ ...base, fileBanked: async (s, t) => s === "nfdh" && t === "nfdh:imports.csv@2026-07-07/0000abcd" }).fileBanked!("nfdh", "nfdh:imports.csv@2026-07-07/0000abcd")).toBe(true);
+    expect(await readOnlyImportStore(base).fileBanked!("nfdh", "nfdh:imports.csv@2026-07-07/0000abcd")).toBe(false);
   });
 
   it("overlays planned writes on the bank, a planned row replacing its key", () => {
@@ -193,6 +196,11 @@ describe("runImportBackfill", () => {
     expect(script).toContain('auQuarterly: (!args.only || args.only === "au") && (args.part === "quarterly" || (args.part === undefined && m.rules.AU_QUARTERS_SHIPPED)),');
     expect(script).toContain("const shown = async (read) => (m.rules.AU_QUARTERS_SHIPPED ? read() : []);");
     expect(script.match(/await shown\(/g)).toHaveLength(3);
+    // The header says what a plain run reads — Australia's monthly file, the quarterly one only by name — and its calls.
+    expect(script).toContain('au: (!args.only || args.only === "au") && args.part !== "quarterly",');
+    expect(script).toContain("then Australia's monthly file (Jul 2020 on)");
+    expect(script).toContain("US 17, Australia 4 — 2 once its file is stored)");
+    expect(script).not.toMatch(/both of Australia's files|Australia 7\)|two import files/);
   });
 });
 

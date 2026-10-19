@@ -3,14 +3,17 @@
  * Ministry of Finance files on e-Stat (one listing and one file a year), the
  * EU-27 2021 on, from ONE Eurostat Comext call, the US 2010 on, from the
  * Census Bureau's API (one call a year, with CENSUS_API_KEY), and Australia
- * from Jul 2005, from the ABS's two import files on the National Freight Data
- * Hub (monthly from Jul 2020 into kb_import_obs, the quarterly history into
- * kb_import_qtr: per file a HEAD, one byte range for its ZIP directory and,
- * unless that entry is already stored, the entry itself, streamed — ~450 MB
- * and ~420 MB — after one call to the ABS's own Data API, whose SITC 553
- * totals each file must meet, period by period, before any of it is written).
- * Japan, the EU-27 and Australia are keyless. About 49 calls in all (Japan
- * ~24, EU 1, US 17, Australia 7), at least 2 s apart per host.
+ * from Jul 2020, from the ABS's monthly import file on the National Freight
+ * Data Hub, into kb_import_obs (a HEAD, one byte range for its ZIP directory
+ * and, unless that entry is already stored, the entry itself, streamed —
+ * ~450 MB — after one call to the ABS's own Data API, whose SITC 553 totals
+ * the file must meet, month by month, before any of it is written). Its
+ * quarterly history (Jul 2005 – Jun 2020, ~420 MB, into kb_import_qtr) is
+ * read only by name, `--only au --part quarterly`, while it is not shown
+ * (importRules.AU_QUARTERS_SHIPPED): 4 calls more. Japan, the EU-27 and
+ * Australia are keyless. About 46 calls in a plain run (Japan ~24, EU 1,
+ * US 17, Australia 4 — 2 once its file is stored), at least 2 s apart per
+ * host.
  *
  * Run locally with the Supabase config and CENSUS_API_KEY in .env.local
  * (scripts run under plain node; the npm script's --env-file-if-exists loads
@@ -18,7 +21,8 @@
  *
  *   npm run backfill:kb-imports -- --dry          read and compare, write NOTHING;
  *                                                 prints the headlines the bank would give
- *   npm run backfill:kb-imports                   Japan 2015 → this year, the EU-27, then the US 2010 → this year
+ *   npm run backfill:kb-imports                   Japan 2015 → this year, the EU-27, the US 2010 → this year,
+ *                                                 then Australia's monthly file (Jul 2020 on)
  *   npm run backfill:kb-imports -- --only jp --from 2015 --until 2020
  *   npm run backfill:kb-imports -- --verify       read the bank only, print every headline
  *   npm run backfill:kb-imports -- --fixture      no calls, no store: the same headlines from the
@@ -87,7 +91,8 @@
  *               source's first like-for-like year — Japan 2015, the US 2010;
  *               a year before a source's first is not read for it).
  * --until Y     the last year read, for Japan and the US (default this year, KST).
- * --only jp|eu|us|au  one source (au: both of Australia's files; --from/--until do not apply).
+ * --only jp|eu|us|au  one source (au: Australia's monthly file, and its quarterly one only while its
+ *               history is shown; --from/--until do not apply).
  * --part monthly|quarterly  with --only au: that one of Australia's files alone — the monthly is
  *               what the cron reads (?source=nfdh); the run then succeeds on that file alone.
  *               Without it, --only au reads the quarterly file too only while its history is

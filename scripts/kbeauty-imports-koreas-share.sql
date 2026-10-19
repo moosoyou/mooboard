@@ -1,5 +1,5 @@
 -- K-beauty Exports · Korea's share — weight (the "Value and weight" row) and
--- Australia (ABS's trade statistics, as republished on the National Freight
+-- Australia (ABS's trade statistics, as published on the National Freight
 -- Data Hub). Run ONCE in the Supabase SQL editor, in a NEW query, after
 -- scripts/kbeauty-imports.sql and scripts/kbeauty-imports-us.sql. Safe to
 -- re-run: every statement is idempotent. No existing row is read, changed or

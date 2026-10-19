@@ -324,5 +324,21 @@ async function readRuns(limit = 50): Promise<ImportRunRow[]> {
   }));
 }
 
+/**
+ * Whether any run of `source` (a layout_changed one aside) named `tag` among its files — one row looked up by the tag
+ * itself, so no window of recent runs can miss it. The tag is quoted as an array element ("nfdh:imports.csv@…/crc").
+ */
+async function fileBanked(source: ImportSourceId, tag: string): Promise<boolean> {
+  const { data, error } = await db()
+    .from("kb_import_runs")
+    .select("ran_at")
+    .eq("source", source)
+    .neq("status", "layout_changed")
+    .contains("files", `{"${tag.replace(/["\\]/g, "\\$&")}"}`)
+    .limit(1);
+  if (error) throw storeError("kb_import_runs read", error.message);
+  return (data ?? []).length > 0;
+}
+
 /** The store as the refresh uses it — an interface, so the cron's tests and the backfill run the same code against a fake. */
-export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns, kgStored, readQuarters, upsertQtr };
+export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns, fileBanked, kgStored, readQuarters, upsertQtr };

@@ -57,9 +57,10 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * (importRules.AU_QUARTERS_SHIPPED): Australia's years then start in 2021.
  *
  * AND NO AUSTRALIAN MONTH PAST THE TABLE 92 CHECK (importRules.IMPORT_SHOWN_THROUGH,
- * AU_TABLE92_CHECKED_THROUGH): a month the cron stored is shown only once the
- * ABS's confidentiality list has been checked for it, so an HS 3304 item
- * withheld there is never silently missing from a share.
+ * AU_TABLE92_CHECKED_THROUGH): a new month the cron stored is shown only once
+ * the ABS's confidentiality list has been checked for it, so an HS 3304 item
+ * withheld there is never silently missing from a share. A month on or before
+ * it that a newer file restates is shown with its new values once stored.
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -136,9 +137,10 @@ export interface MarketDecl {
   title: string;
   subLine: string | null;
   /**
-   * A second clause for the sub-line, from the newest month shown: Australia's says why it ends earlier than the others' — the
-   * National Freight Data Hub republishes the ABS's figures months after the ABS releases them — so a block four months behind
-   * is never read as a stale feed, nor the ABS as late. Composed here, so the page prints one string.
+   * A second clause for the sub-line, from the newest month shown: Australia's says where its months come from — a file of
+   * the ABS's figures on the National Freight Data Hub, replaced at no fixed time — so a block months behind the others is
+   * read for what it is, without saying who is late (the ABS does not release these figures itself, and the dataset's author
+   * and maintainer are the ABS). Composed here, so the page prints one string.
    */
   lagLine?: (newest: Period) => string;
   /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
@@ -261,10 +263,10 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     name: nfdhName,
     title: "Australia · imports by country of origin, all origins",
     subLine: "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code.",
-    // The lag is the NFDH's, not the ABS's: the ABS's own API carries SITC 553 to the same months as Japan, the EU-27 and the US,
-    // while the NFDH republishes its file at no fixed time, months later (aboutData's cadence). "The block's newest month", not
-    // "the file ends at": a month the file holds past the Table 92 check is not shown (importRules.AU_TABLE92_CHECKED_THROUGH).
-    lagLine: (newest) => `The National Freight Data Hub republishes the ABS's figures months after the ABS releases them; the block's newest month is ${monthLabel(newest)}.`,
+    // What is observable, not who is late: the file is replaced whole at no fixed time (aboutData's cadence; the one of 7 Jul 2026
+    // ends at Apr 2026, while the ABS's API carries SITC 553 to Aug 2026). "The block's newest month", not "the file ends at": a
+    // month the file holds past the Table 92 check is not shown (importRules.AU_TABLE92_CHECKED_THROUGH).
+    lagLine: (newest) => `Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is ${monthLabel(newest)}.`,
     figureOf: "of Australia's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",

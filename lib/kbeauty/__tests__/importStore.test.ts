@@ -216,3 +216,22 @@ describe("the kg column — either order with scripts/kbeauty-imports-koreas-sha
     expect(columns[1]).toContain('"kg"');
   });
 });
+
+describe("fileBanked", () => {
+  it("asks for one run of the source naming the tag — an array element, quoted — leaving out layout_changed runs, with no window of recent runs", async () => {
+    const tag = "nfdh:imports.csv@2026-07-07/694dba38";
+    fake.answer = () => ({ status: 200, body: JSON.stringify([{ ran_at: "2026-07-08T12:30:00Z" }]) });
+    await expect(supabaseImportStore.fileBanked!("nfdh", tag)).resolves.toBe(true);
+    const url = fake.urls[0];
+    expect(url.pathname).toMatch(/\/kb_import_runs$/);
+    expect(url.searchParams.get("source")).toBe("eq.nfdh");
+    expect(url.searchParams.get("status")).toBe("neq.layout_changed");
+    expect(url.searchParams.get("files")).toBe(`cs.{"${tag}"}`);
+    expect(url.searchParams.get("limit")).toBe("1");
+    expect(url.searchParams.get("order")).toBeNull();
+    fake.answer = () => ({ status: 200, body: "[]" });
+    await expect(supabaseImportStore.fileBanked!("nfdh", tag)).resolves.toBe(false);
+    fake.answer = () => ({ status: 500, body: JSON.stringify({ message: "timeout" }) });
+    await expect(supabaseImportStore.fileBanked!("nfdh", tag)).rejects.toThrow(/kb_import_runs read/);
+  });
+});

@@ -62,6 +62,7 @@ export function readOnlyImportStore(base: ImportStore | null): ImportStore {
   return {
     readMonths: async (q) => (base ? base.readMonths(q) : []),
     readRuns: async (limit) => (base ? base.readRuns(limit) : []),
+    fileBanked: async (source, tag) => (base?.fileBanked ? base.fileBanked(source, tag) : false),
     kgStored: async () => (base?.kgStored ? base.kgStored() : false),
     readQuarters: async (q) => (base?.readQuarters ? base.readQuarters(q) : []),
     upsertQtr: refuse,

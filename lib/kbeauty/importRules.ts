@@ -100,7 +100,7 @@ import type { Period } from "./tradePeriods";
  * Australia from Nov 2005, the month the ABS dates the rise of the Customs
  * threshold under which imports are left out of its statistics, for sea and
  * air cargo, from A$250 to A$1,000 — postal items' was A$1,000 already
- * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
+ * (AU_THRESHOLD_BEFORE, below) — its quarterly file on the National Freight Data Hub
  * starts with the Sep quarter 2005, a quarter before — with no break declared
  * since: both files code goods in SITC, and basic heading 553.20 is HS 3304 by
  * the UN's HS–SITC correspondence (the files carry no HS code, and their label
@@ -124,7 +124,9 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
 
 /**
  * Australia's threshold, in the Method's Threshold line and the Reference's
- * limits, as the ABS documents it:
+ * limits, as the ABS documents it — the rule now (AU_THRESHOLD), and before
+ * Nov 2005 (AU_THRESHOLD_BEFORE, printed after it only while the quarterly
+ * history, the only figures from before then, is shown: AU_QUARTERS_SHIPPED):
  *  · now: "goods with a value exceeding $1,000 require a full import
  *    declaration" (5489.0 International Merchandise Trade, Australia: Concepts,
  *    Sources and Methods, 2018 edition, released 29 Jun 2018, ¶2.7, read
@@ -148,7 +150,10 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
  * Japan line's words.
  */
 export const AU_THRESHOLD =
-  "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total. Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.";
+  "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.";
+
+/** The threshold before IMPORT_FIRST_MONTH.AU: a sentence after AU_THRESHOLD, only while a figure from before Jul 2020 is shown (AU_QUARTERS_SHIPPED). */
+export const AU_THRESHOLD_BEFORE = "Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.";
 
 /**
  * The shift in US value per kg from Aug 2025, Korea's and the other origins'
@@ -193,7 +198,12 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * 2017 total is A$106.7mn, against A$161.5mn and A$160.0mn in Apr and Jun).
  * The weekly cron stores a new monthly file as soon as it passes its checks,
  * so the fold shows no Australian month after AU_TABLE92_CHECKED_THROUGH
- * (below): the months stored past it wait, unseen, until the maintainer opens
+ * (below). Only those months wait: a month on or before it that a newer file
+ * restates is shown with its new values as soon as that file is stored, since
+ * the list was checked for that month (a restriction the ABS later backdated
+ * into it would be found at the next check, not before; the Reference says
+ * restated months are shown when stored). The months stored past it wait,
+ * unseen, until the maintainer opens
  * the newest release's 5368.0 Table 92 (…/international-trade-goods/<mon-yyyy>/
  * 5368092.xlsx, from the ABS's latest release page), looks for any HTISC
  * 3304… item whose restriction overlaps a month the file holds, adds its
@@ -240,10 +250,12 @@ const BAND_PCT = `${Math.round((ABS_TOTAL_BAND[1] - 1) * 100)}%`;
 /**
  * The total check, in one sentence for the Method's Australian paragraph and
  * the Reference's measures: what is checked, against what, how closely, and that
- * the API's figures are not shown. No apostrophe but in "ABS's", which the
- * panel turns typographic.
+ * the API's figures are not shown. The monthly file's only: the quarterly file,
+ * whose rows were stored on 19 Oct, fails the check and is not shown
+ * (AU_QUARTERS_SHIPPED). No apostrophe but in possessives, which the panel
+ * turns typographic.
  */
-export const AU_TOTAL_CHECK = `Before an Australian file is stored, each month's total in it for SITC group 553, which holds 553.20, is checked against the ABS's own total for the group (from its Data API, which goes no finer) to within ${BAND_PCT}; the API's figures are not shown.`;
+export const AU_TOTAL_CHECK = `Before Australia's monthly file is stored, each month's total in it for SITC group 553, which holds 553.20, is checked against the ABS's own total for the group (from its Data API, which goes no finer) to within ${BAND_PCT}; the API's figures are not shown.`;
 
 /** Australia's first month (the NFDH monthly file's, importSource.NFDH_MONTHLY_FROM): its 12-month windows start here, and, while its quarterly history is not shown, its calendar years with the first whole year after it. */
 export const AU_MONTHS_FROM: Period = "2020-07";
@@ -292,9 +304,13 @@ export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but i
  * "Creative Commons Attribution 3.0 Australia" and its Source organisation as
  * the ABS. The files are published there, not on the ABS's website, so the
  * licence is the one that page names, not the ABS website's CC BY 4.0.
+ * "Published on", not "republished by": the ABS does not release these
+ * figures (SITC 553.20 by country) itself — its API stops at SITC 553 — and
+ * the dataset's author and maintainer are the ABS, so who sets the file's
+ * timing is not known (spec §2.7's own wording).
  */
 export const NFDH_ATTRIBUTION =
-  "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.";
+  "Based on Australian Bureau of Statistics data (International Merchandise Trade), as published on the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.";
 
 /**
  * The Amazon stores each import block's Amazon top 100 row reads (importShelf.ts):
@@ -383,11 +399,12 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
  * goods carry more or less value per kg than the market's imports as a whole.
  * Never a level, one named origin, or another market. Why no level is said
  * once, in the Reference's leaves-out line, not here.
- * All three importers value at CIF, so freight and insurance are inside every
- * value, and each in its own currency, so exchange rates move it too.
+ * The three importers with the row value at CIF, so freight and insurance are
+ * inside every value, and each in its own currency, so exchange rates move it
+ * too; Australia values at FOB, and has no row, so the CIF clause names them.
  */
 export const UNIT_VALUE_LIMIT =
-  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF), and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
+  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (Japan's, the EU-27's and the US's values are CIF), and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

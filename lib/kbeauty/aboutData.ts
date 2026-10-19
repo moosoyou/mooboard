@@ -23,7 +23,7 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { ABS_TOTAL_BAND, AU_MONTHS_FROM, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
+import { ABS_TOTAL_BAND, AU_MONTHS_FROM, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -567,7 +567,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // The files carry no HS code: the match is the UN's HS–SITC correspondence (553.20 ↔ HS 3304) and the ABS's concordance (5489.0 Appendix 6.2),
       // not the files' wording — their label for 553.20 (importSource.NFDH_COMMODITY_TEXT, which the parser checks on every monthly row; the quarterly
       // file has no label) differs from HS 3304's heading. The quarters only while they are shown (importRules.AU_QUARTERS_SHIPPED).
-      `Australia's: the Australian Bureau of Statistics' international merchandise trade as the National Freight Data Hub (Department of Infrastructure) republishes it — imports by country of origin, all origins, at FOB value, in Australian dollars — monthly from ${monthLabel(AU_MONTHS_FROM)}${AU_QUARTERS_SHIPPED ? ", and by calendar quarter from Jul 2005 to Jun 2020, the quarters giving calendar years only" : ""}; coded in SITC, not HS: basic heading 553.20, which the UN's HS–SITC correspondence and the ABS's own concordance match to HS 3304 exactly — all five of its subheadings, and nothing else (the files the board reads carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading). ` +
+      `Australia's: the Australian Bureau of Statistics' international merchandise trade as published on the National Freight Data Hub (Department of Infrastructure) — imports by country of origin, all origins, at FOB value, in Australian dollars — monthly from ${monthLabel(AU_MONTHS_FROM)}${AU_QUARTERS_SHIPPED ? ", and by calendar quarter from Jul 2005 to Jun 2020, the quarters giving calendar years only" : ""}; coded in SITC, not HS: basic heading 553.20, which the UN's HS–SITC correspondence and the ABS's own concordance match to HS 3304 exactly — all five of its subheadings, and nothing else (the files the board reads carry no HS code, and their own label for 553.20 is worded differently from HS 3304's heading). ` +
       `${AU_TOTAL_CHECK} ` +
       `${NFDH_ATTRIBUTION} ` +
       `${IMPORT_SCOPE_EXCLUDES} ` +
@@ -625,13 +625,12 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // which for the other origins did shift from Aug 2025, so the line says so, in the view's words (figures: importRules.IMPORT_FIRST_MONTH).
       `US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304's value shows no step at any of these dates, nor its weight at the two in 2025. ${US_UNIT_VALUE_SHIFT}`,
       // ABS 5489.0 Concepts, Sources and Methods, 2018 edition, ¶2.7 (read 2026-10-19), and 5368.0 Aug 2013, Technical Note, Low Value
-      // Threshold, ¶3 (importRules.AU_THRESHOLD).
-      AU_THRESHOLD,
-      // NFDH catalogue: "some of the statistics for certain commodities are
-      // restricted in order to prevent their identification" — moved under
-      // commodity 98888 (country NCD, ports 999/999999 elsewhere). Checked
+      // Threshold, ¶3 (importRules.AU_THRESHOLD); before Nov 2005 only while a figure from before Jul 2020 is shown (AU_QUARTERS_SHIPPED).
+      AU_QUARTERS_SHIPPED ? `${AU_THRESHOLD} ${AU_THRESHOLD_BEFORE}` : AU_THRESHOLD,
+      // No line for the ABS's confidentiality restrictions here: a month with an HS 3304 item restricted is not shown (the
+      // Table 92 line in leavesOut). NFDH catalogue: "some of the statistics for certain commodities are restricted in order to
+      // prevent their identification" — moved under commodity 98888 (country NCD, ports 999/999999 elsewhere). Checked
       // 2026-10-19: no 553.20 row in either file carries NCD or a confidential port.
-      "The ABS restricts some commodities' figures to protect confidentiality, moving them out of their own codes; any SITC 553.20 imports it restricts this way are in neither Korea's figure nor the total.",
       "Australia's figures are SITC 553.20, not an HS line: the files the board reads carry no HS code, so the match to HS 3304 is the UN's HS–SITC correspondence, and the ABS's own coding of goods to it.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
@@ -675,8 +674,10 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
             ...[auWithheldSentence()].filter((s): s is string => s !== null),
           ]
         : [auHistorySentence()]),
-      // The Table 92 check comes before a month is shown (importRules.AU_TABLE92_CHECKED_THROUGH, importShare.monthsOf).
-      `Australia's newest months, until checked: a month is shown only once the ABS's list of items withheld for confidentiality (5368.0, Table 92) has been checked for it — so far through ${monthLabel(AU_TABLE92_CHECKED_THROUGH)} — since an item withheld there leaves SITC 553.20 for every country, and neither the file nor the check against the ABS's own total shows the gap.`,
+      // The Table 92 check comes before a new month is shown (importRules.AU_TABLE92_CHECKED_THROUGH, importShare.monthsOf); a month
+      // with an HS 3304 item restricted is not shown at all (IMPORT_WITHHELD_MONTHS) — whatever the restriction withholds, the item's
+      // code or its country. Only months after the one checked wait: a restated earlier month is shown when its file is stored.
+      `Australia's newest months, until checked: a month in which the ABS withheld an HS 3304 item for confidentiality is not shown, since an item withheld leaves SITC 553.20, or its country, for the months it covers, and neither the file nor the check against the ABS's own total shows the gap; so a new month is shown only once the ABS's list of such items (5368.0, Table 92) has been checked for it, so far through ${monthLabel(AU_TABLE92_CHECKED_THROUGH)}. An earlier month that a newer file restates is shown with its new values as soon as the file is stored.`,
       "EU members one by one: goods from outside the EU are credited to the member where they clear customs, which need not be where they are sold, so a single member's figures do not show what it buys; the EU-27 is shown as one unit.",
       // Japan's production statistics (METI's monthly survey of chemical products, on e-Stat): the research of 2026-10-16
       // put a 2025 supply share near 17% with biases both ways it could not size (the survey's coverage of small makers,

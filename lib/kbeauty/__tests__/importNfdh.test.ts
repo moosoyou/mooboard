@@ -443,6 +443,38 @@ describe("runImportRefresh — Australia", () => {
     expect(forced.sources[0].unchanged).toBe(store.obs.size + store.qtr.size);
   });
 
+  it("an unchanged file whose tag is older than the runs read is looked up by its tag, and not downloaded again", async () => {
+    const store = memoryStore();
+    const host = memoryZipHost(HOST_FILES);
+    await runImportRefresh({ ...quick, store, au: true, zipHost: host });
+    const streams = host.calls.filter((c) => c.endsWith("(stream)")).length;
+    expect(streams).toBe(1);
+    const tag = store.runs[0].files[0];
+    // Two hundred newer runs of the other sources push Australia's out of the newest runs the refresh reads.
+    for (let i = 0; i < 200; i++) store.runs.unshift({ source: "estat", status: "up_to_date", newestPeriod: null, calls: 1, files: [`2026:x${i}@2026-08-01`], upserted: 0, note: null });
+    const lookups: string[] = [];
+    const windowed: ImportStore = {
+      ...store,
+      readRuns: async (limit = 50) => store.runs.slice(0, limit),
+      fileBanked: async (source, t) => {
+        lookups.push(`${source} ${t}`);
+        return store.runs.some((r) => r.source === source && r.status !== "layout_changed" && r.files.includes(t));
+      },
+    };
+    const again = await runImportRefresh({ ...quick, store: windowed, au: true, zipHost: host });
+    expect(lookups).toEqual([`nfdh ${tag}`]);
+    expect(again.sources[0]).toMatchObject({ status: "up_to_date", toWrite: 0 });
+    expect(host.calls.filter((c) => c.endsWith("(stream)")).length).toBe(streams);
+    // A failed lookup is the store's error: the file is not read.
+    const failing = await runImportRefresh({ ...quick, store: { ...windowed, fileBanked: async () => Promise.reject(new Error("kb_import_runs read: timeout")) }, au: true, zipHost: host });
+    expect(failing.storeError).toBe("kb_import_runs read: timeout");
+    expect(host.calls.filter((c) => c.endsWith("(stream)")).length).toBe(streams);
+    // Without the lookup, the same window downloads the file again (the store before it).
+    const { fileBanked: _, ...bare } = windowed;
+    await runImportRefresh({ ...quick, store: bare, au: true, zipHost: host });
+    expect(host.calls.filter((c) => c.endsWith("(stream)")).length).toBe(streams + 1);
+  });
+
   it("keeps the per-host gap as `call` does — from the end of one request (a stream's body read out) to the start of the next", async () => {
     // A slow host on a fake clock: every request takes 7 s, every chunk of a body 1 s; `sleep` advances the same clock.
     let t = 0;
@@ -735,11 +767,13 @@ describe("Australia's block, from the captured files", () => {
     expect(au.others.map((o) => o.name)).toEqual(["US", "France"]);
     // The latest window ends with the newest month the file holds — never a month named by hand.
     expect(au.newest).toBe("2026-04");
-    // Its sub-line says why that is months before the other blocks' — the same newest month, composed for the page to print.
-    // The lag is the National Freight Data Hub's, never the ABS's: the ABS's own API carries SITC 553 to Aug 2026 (the fixture).
+    // Its sub-line says where its months come from — the same newest month, composed for the page to print — and what is
+    // observable: a file replaced at no fixed time. Never who is late: the ABS's own API carries SITC 553 to Aug 2026 (the
+    // fixture), but the ABS does not release 553.20 by country itself, and the dataset's maintainer is the ABS.
     expect(au.subLine).toBe(
-      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. The National Freight Data Hub republishes the ABS's figures months after the ABS releases them; the block's newest month is Apr 2026.",
+      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is Apr 2026.",
     );
+    expect(au.subLine).not.toMatch(/republish|months after|late/);
     const abs = parseAbsMerchImp(readImportFixture(ABS_MERCH_IMP_FIXTURE));
     expect(abs.ok && [...abs.total.keys()].sort().pop()).toBe("2026-08");
     const cut = buildImportPayload({ rows: nfdhFixtureRows().filter((r) => r.period <= "2025-12"), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-19T00:00:00Z"), source: "fixture", provisioned: false });
@@ -751,7 +785,7 @@ describe("Australia's block, from the captured files", () => {
     expect(au.notice).toBe(nfdhSourceLine(false));
     expect(au.notice!.startsWith(NFDH_ATTRIBUTION)).toBe(true);
     expect(nfdhSourceLine(false)).toBe(
-      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU. FOB value; shares computed by Mooboard.",
+      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as published on the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU. FOB value; shares computed by Mooboard.",
     );
   });
 
@@ -789,6 +823,13 @@ describe("Australia's block, from the captured files", () => {
     expect(withLater.markets.find((m) => m.reporter === "AU")!.newest).toBe("2026-04");
     // Only Australia's months wait: no other market has a limit.
     expect(Object.keys(IMPORT_SHOWN_THROUGH)).toEqual(["AU"]);
+    // Only months after it: a month on or before it that a newer file restates is shown with its new value once stored,
+    // as the Reference says (aboutData's Table 92 line).
+    const restated = nfdhFixtureRows().map((r) => (r.period === "2026-04" && r.partner === NFDH_KOREA ? { ...r, value: r.value * 2 } : r));
+    const withRestated = buildImportPayload({ rows: [...restated, ...later], now, source: "fixture", provisioned: false });
+    const auOf = (p: typeof without) => p.markets.find((m) => m.reporter === "AU")!;
+    expect(auOf(withRestated).newest).toBe("2026-04");
+    expect(auOf(withRestated).latest.korea).toBeGreaterThan(auOf(without).latest.korea);
   });
 });
 

@@ -24,8 +24,8 @@ import { addMonths, makePeriod, type Period } from "./tradePeriods";
  *    general imports at CIF value (GEN_CIF_MO), every country of origin and
  *    the total (SUMMARY_LVL=DET), monthly from Jan 2010; and, for weight, a
  *    second call per year from 2020 at HS10 (the API has no quantity at HS4).
- *  · AUSTRALIA — the ABS's international merchandise trade, imports, as the
- *    National Freight Data Hub (Department of Infrastructure) republishes it:
+ *  · AUSTRALIA — the ABS's international merchandise trade, imports, as
+ *    published on the National Freight Data Hub (Department of Infrastructure):
  *    two ZIP files, one CSV each — monthly from Jul 2020, replaced whole at each
  *    update, and quarterly for Jul 2005 – Jun 2020, frozen — one row per
  *    origin, port pair, mode and state, in SITC, with no HS code: basic

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { AU_MONTHS_FROM, AU_QUARTERS_SHIPPED, AU_THRESHOLD, AU_TOTAL_CHECK, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
+import { AU_MONTHS_FROM, AU_QUARTERS_SHIPPED, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
@@ -485,7 +485,7 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
             v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), {au ? "from" : "and from"} the US Census Bureau’s
             international trade data, general imports at CIF value{usWeighed && " and in kilograms"} (processed by Mooboard)
-            {au && ", and from the ABS’s international merchandise trade, as the National Freight Data Hub republishes it"}. Each share is one importer’s own figures
+            {au && ", and from the ABS’s international merchandise trade, as published on the National Freight Data Hub"}. Each share is one importer’s own figures
             against themselves: yen against yen, euros against euros, US dollars against US dollars{au && ", Australian dollars against Australian dollars"}.
           </p>
           {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
@@ -536,7 +536,7 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
               first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Each value and value-per-kg growth rate is of the importer’s own
               yen, euros or dollars, as the row names, and is never converted. Value per kg divides value by weight, for Korea and for all other origins in
               that importer’s count combined (its total less Korea; for the EU-27, imports from outside the EU less Korea’s). {UNIT_VALUE_NOT_PRICE} It
-              moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF). No level is printed,
+              moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (the row’s values are CIF). No level is printed,
               since a level beside another origin’s or market’s would compare different products: Korea’s change is set only beside that of all other
               origins in the importer’s count combined, in the same market over the same months, never beside one named origin or another market; and its
               share by weight beside its share by value says only whether its goods carry more or less value per kg than that market’s imports as a
@@ -565,13 +565,15 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
                 (importRules.IMPORT_FIRST_MONTH). */}
             {weighed ? "HS 3304’s value shows no step at any of these dates, nor its weight at the two in 2025." : "HS 3304 shows no step at any of these dates."}
             {usWeighed && ` ${US_UNIT_VALUE_SHIFT}`}
+            {/* The threshold before Nov 2005 only while a figure from before Jul 2020 is shown (importRules.AU_QUARTERS_SHIPPED). */}
             {au && ` ${AU_THRESHOLD.replace(/'/g, "’")}`}
+            {au && AU_QUARTERS_SHIPPED && ` ${AU_THRESHOLD_BEFORE}`}
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
             US revises its months once a year: each June the Census Bureau recompiles the three years before.
             {au &&
-              " Australia’s monthly file is republished months after the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months."}
+              " Australia’s monthly file is replaced whole, at no fixed time, months after the month it ends with; a replacement may restate earlier months."}
           </p>
           <p>
             <AboutLink entry="imports">Why these markets → Reference</AboutLink>

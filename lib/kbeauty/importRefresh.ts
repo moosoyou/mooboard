@@ -173,13 +173,16 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * AUSTRALIA, BY FILE (`au`, `auQuarterly`). Each NFDH file is named in its run
  * row by its ZIP entry's own date and CRC-32 ("nfdh:imports.csv@2026-07-07/
  * 694dba38", importNfdh.zipEntryTag), read from the directory alone, so a run
- * that finds the same entry downloads nothing — the monthly file is replaced
+ * that finds the same entry — in the newest runs read, or else by the store's
+ * lookup of the tag itself (ImportStore.fileBanked), however long the file
+ * has stood unchanged — downloads nothing — the monthly file is replaced
  * whole at each update and was last replaced on 7 Jul 2026. A new entry is
  * streamed (~450 MB, ~4.4 GB inflated) and every month it publishes compared
  * with the bank, as Japan's files are. A new file's months past
  * importRules.AU_TABLE92_CHECKED_THROUGH are stored but not shown until the
  * maintainer has checked the ABS's confidentiality list (Table 92) for them
- * and raised it; the run row's note names them. The quarterly file (Jul 2005 –
+ * and raised it; the run row's note names them. Earlier months it restates are
+ * shown with their new values as soon as they are stored. The quarterly file (Jul 2005 –
  * Jun 2020, frozen since Nov 2022) goes to kb_import_qtr, never to the monthly
  * table, and only when asked for (the backfill's --part quarterly while its
  * history is not shown, importRules.AU_QUARTERS_SHIPPED): the cron reads the
@@ -258,6 +261,12 @@ export interface ImportStore {
   putRun(run: ImportRunRow): Promise<void>;
   /** Newest first. */
   readRuns(limit?: number): Promise<ImportRunRow[]>;
+  /**
+   * Whether any run of `source` ever named `tag` among its files (a layout_changed run's files aside), however old: the
+   * NFDH files are replaced at irregular intervals, so an unchanged one's tag can fall out of the newest runs read for every
+   * source, and is then looked up here before the file is downloaded again. A store without it relies on those runs alone.
+   */
+  fileBanked?(source: ImportSourceId, tag: string): Promise<boolean>;
   /** Whether kb_import_obs has its kg column (scripts/kbeauty-imports-koreas-share.sql). A store without this method has none. */
   kgStored?(): Promise<boolean>;
   /** The banked value of every key for these quarters (kb_import_qtr). A store without the two quarter methods cannot hold Australia's history. */
@@ -1195,7 +1204,20 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           return;
         }
         const tag = zipEntryTag("nfdh", entry);
-        if (banked.has(tag) && !opts.force) {
+        // The newest runs first; a tag older than they reach (an unchanged file outlives them), from the store by name.
+        let seen = banked.has(tag);
+        if (!seen && !opts.force && opts.store.fileBanked) {
+          try {
+            seen = await opts.store.fileBanked("nfdh", tag);
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            summary.storeError = message;
+            outcomes.push("error");
+            notes.push(`${part}: store — ${message}`);
+            return "stop";
+          }
+        }
+        if (seen && !opts.force) {
           outcomes.push("skipped");
           notes.push(`${part}: unchanged (${tag})`);
           log(`nfdh ${part}: ${tag} already banked — skipped`);

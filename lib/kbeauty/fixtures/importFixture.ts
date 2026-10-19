@@ -91,7 +91,7 @@ import type { ImportObs, ImportQtrObs } from "../importShare";
  * Eurostat © European Union, reuse authorised with acknowledgement; the
  * Census Bureau's data are public, used under its API terms — "This product
  * uses the Census Bureau Data API but is not endorsed or certified by the
- * Census Bureau."; the ABS's, as republished by the National Freight Data
+ * Census Bureau."; the ABS's, as published on the National Freight Data
  * Hub, under CC BY 3.0 AU (importRules.NFDH_ATTRIBUTION); the ABS Data
  * API's, under CC BY 4.0 (the ABS website's licence).
  */

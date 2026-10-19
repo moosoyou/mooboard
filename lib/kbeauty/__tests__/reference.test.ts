@@ -44,7 +44,7 @@ import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { addMonths, monthLabel } from "../tradePeriods";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { ABS_TOTAL_BAND, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
+import { ABS_TOTAL_BAND, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
 import { IMPORT_MARKETS, buildImportPayload, buildMarketView, firstWholeYear, marketDecl, type ImportObs, type ImportQtrObs } from "../importShare";
 import { gainedOnYearBefore } from "../importChart";
 import { AMAZON_ROW_LABEL } from "../importShelf";
@@ -690,7 +690,7 @@ describe("About the data", () => {
     const panel = read("components/kbeauty/ImportSharePanel.tsx");
     // With the US's row C the Sources name the kilograms it is computed from too, as the US block's source line does; then Australia's source.
     expect(methodText({ weighed: true, usWeighed: true, au: true })).toContain(
-      "from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), from the US Census Bureau’s international trade data, general imports at CIF value and in kilograms (processed by Mooboard), and from the ABS’s international merchandise trade, as the National Freight Data Hub republishes it. Each share is one importer’s own figures against themselves: yen against yen, euros against euros, US dollars against US dollars, Australian dollars against Australian dollars. " +
+      "from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), from the US Census Bureau’s international trade data, general imports at CIF value and in kilograms (processed by Mooboard), and from the ABS’s international merchandise trade, as published on the National Freight Data Hub. Each share is one importer’s own figures against themselves: yen against yen, euros against euros, US dollars against US dollars, Australian dollars against Australian dollars. " +
         CENSUS_NOTICE,
     );
     // Without Australia's block, the Sources name three importers, as before it.
@@ -773,8 +773,9 @@ describe("About the data", () => {
     const method = methodText({ weighed: true, usWeighed: true, au: true });
     const noAu = methodText({ weighed: true, usWeighed: true, au: false });
     // The attribution the ABS's conditions and the licence ask for: in the Reference, the Method (a line of its own) and the block.
+    // "Published on", never "republished": the ABS does not release these figures itself, and who sets the file's timing is not known.
     expect(NFDH_ATTRIBUTION).toBe(
-      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.",
+      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as published on the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU.",
     );
     expect(imports.measures).toContain(NFDH_ATTRIBUTION);
     expect(panel).toContain('{au && <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>}');
@@ -785,10 +786,13 @@ describe("About the data", () => {
     for (const t of [NFDH_ATTRIBUTION, "Australia", "ABS", "A$1,000", "553"]) expect(noAu).not.toContain(t);
     // Not HS data: the block's own line names SITC 553.20; the Method and the Reference base the match to HS 3304 on the UN's
     // HS–SITC correspondence and the ABS's concordance, never on the files' wording, which differs (importSource.NFDH_COMMODITY_TEXT).
-    // Its sub-line says why its window ends months before the others' — the NFDH's lag, not the ABS's — from the newest month shown.
+    // Its sub-line says where its months come from — a file replaced at no fixed time — and the newest month shown, never who is late.
     expect(view.markets.find((m) => m.reporter === "AU")!.subLine).toBe(
-      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. The National Freight Data Hub republishes the ABS's figures months after the ABS releases them; the block's newest month is Apr 2026.",
+      "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code. Read from the National Freight Data Hub's file of ABS figures, replaced at no fixed time; the block's newest month is Apr 2026.",
     );
+    // No page text says the NFDH republishes, nor that it (or the ABS) is late: the sources establish neither.
+    const auTexts = [panel, method, imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut, ...view.markets.map((m) => `${m.subLine ?? ""} ${m.notice ?? ""}`)].join(" ");
+    expect(auTexts).not.toMatch(/republish|months after the ABS releases|the NFDH's lag/i);
     // 553.20 is a basic heading of SITC Rev 4 (553 a group, 553.2 a subgroup): never called a subgroup. The UN table's own
     // relationship label is not one-to-one, so the match is said as what it is: all five of HS 3304's subheadings, and nothing else.
     expect(imports.measures).toContain(
@@ -804,7 +808,7 @@ describe("About the data", () => {
     // The total check the ingest runs (importSource.nfdhTotalCheck): said once in the Reference, and in the Method, from the band it uses.
     expect(ABS_TOTAL_BAND).toEqual([0.99, 1.01]);
     expect(AU_TOTAL_CHECK).toBe(
-      "Before an Australian file is stored, each month's total in it for SITC group 553, which holds 553.20, is checked against the ABS's own total for the group (from its Data API, which goes no finer) to within 1%; the API's figures are not shown.",
+      "Before Australia's monthly file is stored, each month's total in it for SITC group 553, which holds 553.20, is checked against the ABS's own total for the group (from its Data API, which goes no finer) to within 1%; the API's figures are not shown.",
     );
     expect(imports.measures).toContain(` ${AU_TOTAL_CHECK} ${NFDH_ATTRIBUTION}`);
     expect([imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toContain(AU_TOTAL_CHECK);
@@ -813,7 +817,9 @@ describe("About the data", () => {
     expect(imports.cadence).toContain(
       "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with, and a replacement may restate earlier months, whose new values replace the stored ones; a new month is shown once checked against the ABS's list of items withheld for confidentiality. ",
     );
-    expect(method).toContain("Australia’s monthly file is republished months after the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months.");
+    expect(method).toContain("Australia’s monthly file is replaced whole, at no fixed time, months after the month it ends with; a replacement may restate earlier months.");
+    // The check is the monthly file's: never said of "an Australian file", which the quarterly one, stored but failing it, is too.
+    expect(auTexts).not.toMatch(/Before an Australian file is stored/);
     expect([method, imports.cadence].join(" ")).not.toMatch(/amendments/);
     // Its like-for-like start: the month the ABS dates the threshold's rise to A$1,000 for sea and air cargo (5368.0 Aug 2013
     // Technical Note ¶3; 5489.0 Appendix 2). The threshold's history as the ABS documents it, and no share of value: the 2015
@@ -821,19 +827,26 @@ describe("About the data", () => {
     expect(IMPORT_FIRST_MONTH.AU).toBe("2005-11");
     expect(imports.limits[imports.limits.indexOf(AU_THRESHOLD) - 1]).toMatch(/^US trade statistics did not include duty-free parcels/);
     expect(AU_THRESHOLD).toBe(
-      "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total. Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.",
+      "Australia leaves out imports valued at A$1,000 or less, which need no full import declaration, such as most cross-border e-commerce parcels; they are in neither Korea's figure nor the total.",
     );
+    expect(imports.limits).toContain(AU_THRESHOLD);
     expect(method).toContain(AU_THRESHOLD.replace(/'/g, "’"));
     // The month the threshold changed is the block's like-for-like start, one constant; and no size of what is left out is claimed.
-    expect(AU_THRESHOLD).toContain(`Before ${monthLabel(IMPORT_FIRST_MONTH.AU)} the threshold was A$250 for sea and air cargo and A$1,000 for postal items.`);
+    // Its history only while a figure from before Jul 2020 is shown (AU_QUARTERS_SHIPPED on: the test below).
+    expect(AU_THRESHOLD_BEFORE).toBe(`Before ${monthLabel(IMPORT_FIRST_MONTH.AU)} the threshold was A$250 for sea and air cargo and A$1,000 for postal items.`);
+    expect(auTexts).not.toMatch(/Before Nov 2005|A\$250/);
     expect([panel, read("lib/kbeauty/importRules.ts").split("export const AU_THRESHOLD")[1], ...imports.limits].join(" ")).not.toMatch(/(under|less than) 1% of|A\$250 or less until/);
     // 5489.0 is cited as the edition read (2018), never as "released 2 Apr 2026" — the date of its appendix workbook.
     expect([read("lib/kbeauty/importRules.ts"), read("lib/kbeauty/aboutData.ts")].join(" ")).not.toMatch(/Methods,? \(?(released )?2 Apr 2026/);
     // Its months: the cadence from the data, never a month written by hand — but for the Table 92 check's, from its constant.
     expect(imports.cadence).toContain("(Australia's file at 21:30 KST, downloaded only when it has changed)");
     expect(AU_TABLE92_CHECKED_THROUGH).toBe("2026-04");
-    const table92 = `Australia's newest months, until checked: a month is shown only once the ABS's list of items withheld for confidentiality (5368.0, Table 92) has been checked for it — so far through ${monthLabel(AU_TABLE92_CHECKED_THROUGH)} — since an item withheld there leaves SITC 553.20 for every country, and neither the file nor the check against the ABS's own total shows the gap.`;
+    // A month with an HS 3304 item withheld is not shown, whatever the restriction withholds — the item's code or its country —
+    // so no other line says shown shares may lack restricted items; only months after the one checked wait, and a restated
+    // earlier month is shown once its file is stored.
+    const table92 = `Australia's newest months, until checked: a month in which the ABS withheld an HS 3304 item for confidentiality is not shown, since an item withheld leaves SITC 553.20, or its country, for the months it covers, and neither the file nor the check against the ABS's own total shows the gap; so a new month is shown only once the ABS's list of such items (5368.0, Table 92) has been checked for it, so far through ${monthLabel(AU_TABLE92_CHECKED_THROUGH)}. An earlier month that a newer file restates is shown with its new values as soon as the file is stored.`;
     expect(imports.leavesOut).toContain(table92);
+    expect(auTexts).not.toMatch(/restricts some commodities|restricts this way|leaves SITC 553\.20 for every country/);
     // (The US's value-per-kg sentence names its own months, Apr 2026 among them: it is the US's, read from the Census Bureau.)
     expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut.filter((l) => l !== table92)].join(" ").replace(US_UNIT_VALUE_SHIFT, "")).not.toMatch(/Apr 2026|7 Jul 2026/);
     // Its quarterly history is NOT shown (importRules.AU_QUARTERS_SHIPPED): five of its quarters fail the total check (spec §11, 3b).
@@ -909,6 +922,11 @@ describe("About the data", () => {
       expect(imports.leavesOut).not.toContain(about.auHistorySentence());
       expect(method).toContain("monthly from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC");
       expect(method).toContain("the US from Jan 2010; Australia from Nov 2005, after its threshold last changed, with its 12-month windows from Jul 2020, where its months start; and never across");
+      // The threshold's history with the figures it applies to, in the Method's Threshold line and the Reference's limits.
+      const threshold = `${AU_THRESHOLD} Before Nov 2005 the threshold was A$250 for sea and air cargo and A$1,000 for postal items.`;
+      expect(imports.limits).toContain(threshold);
+      expect(imports.limits).not.toContain(AU_THRESHOLD);
+      expect(method).toContain(threshold.replace(/'/g, "’"));
     } finally {
       vi.doUnmock("../importRules");
       vi.resetModules();
@@ -1016,7 +1034,7 @@ describe("About the data", () => {
     // what — the change beside all other origins combined, and the share by weight beside the share by value — never one
     // named origin or another market. Why no level is the leaves-out line's alone: an omission is listed once.
     expect(UNIT_VALUE_LIMIT).toBe(
-      "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF), and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.",
+      "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (Japan's, the EU-27's and the US's values are CIF), and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.",
     );
     expect(imports.limits).toContain(UNIT_VALUE_LIMIT);
     expect(UNIT_VALUE_LIMIT).not.toMatch(/never across origins|No level/);
@@ -1091,7 +1109,7 @@ describe("About the data", () => {
     expect(panel).toMatch(/\{weighed && \(\s*<p\s+id=\{METHOD_WEIGHT_ID\}/);
     expect(panel).toContain('"Shares only — no value is shown, so no currency is converted."');
     // Why no level: a level would compare different products — not because value per kg moves with the mix.
-    expect(panel.replace(/\s+/g, " ")).toContain("It moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF). No level is printed, since a level beside another origin’s or market’s would compare different products: Korea’s change is set only beside that of all other origins in the importer’s count combined, in the same market over the same months, never beside one named origin or another market;");
+    expect(panel.replace(/\s+/g, " ")).toContain("It moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (the row’s values are CIF). No level is printed, since a level beside another origin’s or market’s would compare different products: Korea’s change is set only beside that of all other origins in the importer’s count combined, in the same market over the same months, never beside one named origin or another market;");
     // Row C's growth rates are of the importer's own currency, said where the row is described — as the row names it.
     expect(panel.replace(/\s+/g, " ")).toContain("Each value and value-per-kg growth rate is of the importer’s own yen, euros or dollars, as the row names, and is never converted. Value per kg divides value by weight, for Korea and for all other origins in that importer’s count combined (its total less Korea; for the EU-27, imports from outside the EU less Korea’s).");
     // The share pair's caveat, as the Reference's limit has it: the market's imports are a mix of products too.
